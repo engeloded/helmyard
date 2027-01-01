@@ -37,6 +37,7 @@ type agent struct {
 	name, named                       string
 	harness, conversation, transcript string
 	rollout                           *os.File // Codex keeps its transcript open
+	queued                            bool     // a message waits for the next turn
 }
 
 // fakeAgent claims its conversation the way the real program does, logs its start and then
@@ -45,6 +46,9 @@ func fakeAgent(harness string, args []string) error {
 	if harness == "claude" && slices.Equal(args, []string{"--version"}) {
 		// A version response need not wait for the racing fixture's exit delay.
 		return syscall.Exec("/bin/sh", []string{"sh", "-c", `printf '%s\n' "$1"`, "sh", "2.1.358 (Claude Code)"}, os.Environ())
+	}
+	if harness == "claude" && len(args) > 2 && args[2] == "plugin" {
+		return syscall.Exec("/bin/sh", []string{"sh", "-c", ":"}, os.Environ()) // it takes the app's plugin
 	}
 	if harness == "codex" && slices.Equal(args, []string{"app-server"}) {
 		return fakeAppServer()
@@ -103,6 +107,8 @@ func fakeAgent(harness string, args []string) error {
 			err = a.ask()
 		case "answer":
 			err = a.answer()
+		case "finish": // its turn, with a message still queued if it says so
+			err = a.finish(len(words) > 1 && words[1] == "queued")
 		case "exit":
 			return nil
 		case "rename": // the user's /rename
@@ -277,6 +283,33 @@ func (a *agent) answer() error {
 		return err
 	}
 	return a.say("user", `{"type":"tool_result","tool_use_id":"toolu_1"}`)
+}
+
+// finish ends the turn and shows an empty message box. The turn read what was queued before it.
+func (a *agent) finish(queued bool) error {
+	queue := func(operation string) error {
+		return appendTo(a.transcript, fmt.Sprintf(`{"type":"queue-operation","operation":%q,"timestamp":%q,"content":"and then this"}`,
+			operation, time.Now().UTC().Format(time.RFC3339Nano)))
+	}
+	if a.queued {
+		if err := queue("remove"); err != nil {
+			return err
+		}
+	}
+	if err := appendTo(a.transcript, fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"stop_reason":"end_turn"}}`,
+		time.Now().UTC().Format(time.RFC3339Nano))); err != nil {
+		return err
+	}
+	if a.queued = queued; queued {
+		if err := queue("enqueue"); err != nil {
+			return err
+		}
+	}
+	fmt.Print("\x1b[2J\x1b[H────\r\n❯ \r\n────\x1b[2;3H")
+	if a.harness == "codex" {
+		return a.hook("Stop", nil)
+	}
+	return a.hook("Notification", map[string]any{"notification_type": "idle_prompt", "message": "Claude is waiting for your input"})
 }
 
 // fakeAppServer answers a request to rename a conversation as Codex does.

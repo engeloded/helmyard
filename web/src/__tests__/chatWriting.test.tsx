@@ -181,6 +181,7 @@ describe('what became of it', () => {
     write('hello')
     await press('Send')
     api.getChat.mockResolvedValueOnce({ conversation: 'c~1', entries: [{ id: '9.0', kind: 'user', at: '2026-01-01T12:00:09Z', text: 'hello' }], newer: 'c~1~30' })
+    api.getChatMessage.mockResolvedValue({ id: 'x', outcome: 'delivered' }) // the daemon has seen it too
     await act(() => vi.advanceTimersByTimeAsync(3000))
     await act(async () => answer({ id: 'x', outcome: 'unconfirmed' }))
     expect(screen.queryByText('This message may not have arrived')).toBeNull()

@@ -17,6 +17,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/engeloded/helmyard/internal/chat"
+	"github.com/engeloded/helmyard/internal/claudemod"
 	"github.com/engeloded/helmyard/internal/editor"
 	"github.com/engeloded/helmyard/internal/peer"
 	"github.com/engeloded/helmyard/internal/remote"
@@ -157,6 +158,9 @@ func isPeer(r *http.Request) bool { return r.Context().Value(peerKey{}) != nil }
 // holds no token, but the secret of its session.
 var draftRoute = regexp.MustCompile("^" + chat.DraftPath("([0-9a-zA-Z-]+)") + "$")
 
+// reportRoute is where the plugin in an agent says what it runs with, with a secret of its own.
+var reportRoute = regexp.MustCompile("^" + claudemod.Path("([0-9a-zA-Z-]+)") + "$")
+
 // guard admits a request that names this machine or an allowed origin, comes from no other
 // site, and carries a credential. It keeps a page of another site from driving the daemon,
 // also one whose name was made to point here.
@@ -239,7 +243,7 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// What is open without a credential is this list and nothing else.
 	switch {
-	case r.Method == http.MethodPost && isOwnDraft(g.drafts, r): // an agent's hook
+	case r.Method == http.MethodPost && (isOwnDraft(g.drafts, r) || isOwnReport(g.drafts, r)): // an agent's hook
 		next.ServeHTTP(w, r)
 		return
 	case !isAPI && reads(r): // files that are the same for everybody
@@ -334,6 +338,12 @@ func (g *guard) host(value string) bool {
 func isOwnDraft(key chat.DraftKey, r *http.Request) bool {
 	path := draftRoute.FindStringSubmatch(r.URL.Path)
 	return path != nil && isLocalProcess(r) && key.Proves(path[1], r.Header.Get(chat.DraftHeader))
+}
+
+// isOwnReport is isOwnDraft for what the agent runs with.
+func isOwnReport(key chat.DraftKey, r *http.Request) bool {
+	path := reportRoute.FindStringSubmatch(r.URL.Path)
+	return path != nil && isLocalProcess(r) && key.ProvesSettings(path[1], r.Header.Get(claudemod.Header))
 }
 
 // isLocalProcess reports whether a program on this computer asks. A browser names an Origin or

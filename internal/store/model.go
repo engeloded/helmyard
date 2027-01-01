@@ -166,6 +166,8 @@ const (
 	EventAgainEnded EventKind = "again_ended"
 	// EventSettings is that the ledger was last told what the run has now. See NoteSettings.
 	EventSettings EventKind = "settings"
+	// EventModel is that the user last chose a model for the run. See NoteSettings.
+	EventModel EventKind = "model"
 )
 
 // Event is a lifecycle event. ExitCode is nil when none was observed.

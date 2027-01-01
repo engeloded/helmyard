@@ -67,6 +67,8 @@ type File struct {
 	LiveProblem error
 	// Started is when its agent was started, zero when that is not known.
 	Started time.Time
+	// ByHand says that the user started it in the terminal, and not Helmyard.
+	ByHand bool
 	// Launched is what it was told then to run this conversation with.
 	Launched runtime.Setup
 	// subagent says that it is the conversation of a subagent, see SubagentFile. from is the number
@@ -128,6 +130,9 @@ type Page struct {
 	// Setup is what the agent runs with at the end of the conversation or, after a cursor, what
 	// changed of that. It is not set on an older page.
 	Setup *Setup `json:"setup,omitempty"`
+	// Reported is what the agent itself said that it runs with now, nil when it does not. It can be
+	// newer than Setup. It is not set on an older page.
+	Reported *runtime.Setup `json:"reported,omitempty"`
 	// Started is when the agent was started. Nothing from before says what it runs with.
 	Started *time.Time `json:"started,omitempty"`
 }

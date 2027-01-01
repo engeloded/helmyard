@@ -1,11 +1,17 @@
 package daemon
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/helmyard/internal/notifier"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/watcher"
 )
@@ -40,4 +46,71 @@ func TestWhichTemporarySessionsLookDone(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The daemon itself stops it: from the command line to the end of the agent, and back.
+func TestTheDaemonStopsATemporarySession(t *testing.T) {
+	every, idle := temporaryEvery, temporaryIdle
+	t.Cleanup(func() { temporaryEvery, temporaryIdle = every, idle })
+	temporaryEvery, temporaryIdle = 20*time.Millisecond, 100*time.Millisecond
+
+	goEnv := os.Environ() // before the rig moves the home, where Go keeps its caches
+	r := newRig(t)
+	u := &user{rig: r, program: buildProgram(t, r, goEnv)}
+	u.cli("hooks", "install", "--claude-settings", filepath.Join(r.dir, ".claude", "settings.json"),
+		"--codex-hooks", filepath.Join(r.dir, ".codex", "hooks.json"))
+	u.daemon, _ = r.serve()
+	launch := func(args ...string) string {
+		before := len(r.starts())
+		id, _, _ := strings.Cut(u.cli(append([]string{"launch", "--agent", "wrapped"}, args...)...), "\n")
+		r.waitFor("the agent", func() bool { return len(r.starts()) == before+1 })
+		return id
+	}
+	goesOn := func(id, why string) {
+		t.Helper()
+		time.Sleep(20 * temporaryEvery)
+		if state := u.session(id).State; state != store.StateRunning {
+			t.Fatalf("%s, and the session is %s", why, state)
+		}
+	}
+	waits := func(id string, kind marker.Kind) bool {
+		return slices.ContainsFunc(u.daemon.Waits(), func(w notifier.Wait) bool { return w.LedgerID == id && w.Asks == kind })
+	}
+	looksDone := func(id string) {
+		t.Helper()
+		r.waitFor("the watcher to see its end", func() bool { return slices.Contains(u.daemon.temporaries.get(), id) })
+	}
+
+	normal := launch("--", "hello")
+	u.typeIn(normal, "finish")
+	r.waitFor("the end of its turn", func() bool { return waits(normal, marker.Message) })
+	id := launch("--temporary", "--", "hello")
+	agent := r.starts()[1]
+	u.typeIn(id, "ask")
+	r.waitFor("the question", func() bool { return waits(id, marker.Question) })
+	goesOn(id, "it asks something")
+	u.typeIn(id, "answer")
+	u.typeIn(id, "finish queued")
+	looksDone(id)
+	goesOn(id, "a message is queued")
+	u.typeIn(id, "finish") // the turn that read it
+	r.waitFor("the stop", func() bool { return u.session(id).State == store.StateDead })
+	r.waitFor("the end of the agent", func() bool { return !alive(agent.PID) })
+	signals, _, err := u.daemon.Store().Signals(context.Background(), store.SignalFilter{Limit: 100})
+	r.check(err)
+	if !slices.ContainsFunc(signals, func(s store.Signal) bool {
+		return s.SessionID == id && s.Kind == store.SignalStopped && s.Reason == "temporary_done"
+	}) {
+		t.Errorf("nobody was told why: %+v", signals)
+	}
+	goesOn(normal, "it is a normal one")
+
+	u.cli("resume", id)
+	r.waitFor("the agent again", func() bool { return len(r.starts()) == 3 })
+	if again := r.starts()[2]; again.Conversation != agent.Conversation {
+		t.Errorf("resumed %s, want %s", again.Conversation, agent.Conversation)
+	}
+	u.typeIn(id, "finish")
+	r.waitFor("the end of its turn", func() bool { return waits(id, marker.Message) })
+	goesOn(id, "it was resumed")
 }

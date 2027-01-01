@@ -166,9 +166,9 @@ func (s *Supervisor) keepChoice(ctx context.Context, row store.Session, model, e
 	if model == defaultModel {
 		model = ""
 	}
-	s.noteSettings(ctx, row, func(set store.Settings) store.Settings {
-		set.Model, set.Effort = model, effort
-		return set
+	s.noteSettings(ctx, row, func(seen settingsSeen) settingsSeen {
+		seen.Model, seen.Effort, seen.modelAt = model, effort, time.Now()
+		return seen
 	})
 }
 

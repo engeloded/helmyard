@@ -136,6 +136,11 @@ type Supervisor struct {
 	launch  string            // the folder of the launch envelopes
 	runs    sessionLocks
 	sending sessionLocks
+	// noting is held while the settings in the ledger are read and written anew.
+	noting sessionLocks
+	// heard is when the plugin in the agent of a session last reported, by its ID.
+	heard     sync.Map
+	startedAt time.Time
 	// answered keeps a second key from a dialog that has its answer.
 	answered answeredDialogs
 	steps    dialogSteps
@@ -154,6 +159,7 @@ type Supervisor struct {
 	said     commandAnswers
 	menus    openedMenus // that commands from Chat opened
 	lines    heldLines   // that wait until the agent is free
+	doubts   doubts      // messages that may still turn out to have arrived
 	// inServers has a serversOpen for each session whose menu of MCP servers may be open.
 	inServers sync.Map
 	// markKey is for pageMark.
@@ -215,16 +221,17 @@ func New(cfg Config) (*Supervisor, error) {
 	}
 	cfg.SessionPath = cmp.Or(cfg.SessionPath, login[pathName])
 	s := &Supervisor{liveLog: findLiveLog, markKey: []byte(rand.Text()),
-		cfg:     cfg,
-		login:   login,
-		exits:   filepath.Join(cfg.DataDir, "exits"),
-		launch:  LaunchDir(cfg.Tmux.Dir()),
-		kin:     procfs.NewKin(tmux.RunEnv, filepath.Join(cfg.DataDir, "processes.json")),
-		screens: tmuxTerminals{cfg.Tmux},
-		streams: tmuxStreams{cfg.Tmux},
-		input:   cfg.Tmux,
-		past:    conversations.New(),
-		names:   sessionNames{wake: make(chan struct{}, 1), sent: map[string]string{}, retries: map[string]nameRetry{}},
+		cfg:       cfg,
+		startedAt: time.Now(),
+		login:     login,
+		exits:     filepath.Join(cfg.DataDir, "exits"),
+		launch:    LaunchDir(cfg.Tmux.Dir()),
+		kin:       procfs.NewKin(tmux.RunEnv, filepath.Join(cfg.DataDir, "processes.json")),
+		screens:   tmuxTerminals{cfg.Tmux},
+		streams:   tmuxStreams{cfg.Tmux},
+		input:     cfg.Tmux,
+		past:      conversations.New(),
+		names:     sessionNames{wake: make(chan struct{}, 1), sent: map[string]string{}, retries: map[string]nameRetry{}},
 	}
 	s.versions.Env = s.ProgramEnv
 	if err := os.MkdirAll(s.exits, 0o700); err != nil {
