@@ -56,8 +56,8 @@ const SECTIONS = ['General', 'Agents', 'Projects', 'Notifications', 'Servers', '
 const isSession = (path: string) => path.startsWith('/sessions/')
 
 /** Where a page says that the connected server is away and offers to try again: only where that server
- *  is in question, which is Overview and a session of it. */
-const awayNotice = (path: string, { far }: Terminals): Control[] => only(path === '/' || path === far, ['button', 'Try my-vm again', 'in the page'])
+ *  is in question, which is a session of it. Overview says so only when that server is chosen there. */
+const awayNotice = (path: string, { far }: Terminals): Control[] => only(path === far, ['button', 'Try my-vm again', 'in the page'])
 
 /** On every page the list's filter or the rail says so besides. */
 const AWAY_FILTER: Control = ['button', /^Filter: .*a server is offline$/]

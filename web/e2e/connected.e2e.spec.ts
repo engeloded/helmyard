@@ -159,7 +159,10 @@ test('the session list shows them beside its own, by name and by filter', async 
     await page.goto(hub.state.baseURL)
     const far = page.locator('[data-session-list] [data-name="far away"]')
     await expect(far).toBeVisible()
+    // Overview says why only where that server is the chosen one.
+    const chip = page.getByRole('main').getByRole('group', { name: 'Servers' }).getByRole('button', { name: /my-vm/ })
     await stopDaemon(there.state)
+    await chip.click()
     await expect(page.getByText(/my-vm is (offline|not connected)/)).toBeVisible({ timeout: 40_000 })
     await expect(far).toBeVisible()
     await expect(page.getByRole('button', { name: 'Try my-vm again' })).toBeVisible()
@@ -414,7 +417,7 @@ test('a server behind a VPN that goes off is said to be away where it matters, a
     // A terminal of the main server has nothing to do with it.
     const own = await open(false, `/sessions/${atHome}`)
     await showTerminal(own)
-    const pages = { home, terminal, small, chat, list }
+    const pages = { terminal, small, chat, list }
     await home.waitForTimeout(4_000) // the hub knows what waited before
 
     // No terminal changes its size, which would paint the agent anew.
@@ -426,7 +429,7 @@ test('a server behind a VPN that goes off is said to be away where it matters, a
     for (const [name, page] of Object.entries(pages)) {
       const line = awayOn(page)
       await expect(line).toContainText('my-vm is offline', { timeout: 45_000 })
-      if (name === 'home') expect(Date.now() - began).toBeLessThan(30_000)
+      if (name === 'terminal') expect(Date.now() - began).toBeLessThan(30_000)
       await expect(line).toContainText('if it needs a VPN, is that on?', { timeout: 20_000 })
       await expect(line.getByRole('button', { name: 'Try my-vm again' })).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
@@ -434,12 +437,19 @@ test('a server behind a VPN that goes off is said to be away where it matters, a
     }
     // A page that has nothing to do with that server says nothing. Its list marks the button of the filter.
     await expect(awayOn(own)).toHaveCount(0)
+    // Neither does Overview for all servers. It does for that one.
+    await expect(awayOn(home)).toHaveCount(0)
     await expect(own.getByRole('button', { name: /^Filter: .*offline/ })).toBeVisible()
     await expect(home.getByRole('link', { name: 'Open session far away' })).toBeVisible()
     await expect(home.getByText('(offline)').first()).toBeVisible()
     // Nothing claims to know how they stand.
     await expect(home.getByText('One is open. Two are out of reach.')).toBeVisible()
     await expect(home.locator('main [data-session]').getByText('not known')).toHaveCount(2)
+    const chips = home.getByRole('main').getByRole('group', { name: 'Servers' })
+    await chips.getByRole('button', { name: /my-vm/ }).click()
+    await expect(awayOn(home)).toContainText('my-vm is offline')
+    await chips.getByRole('button', { name: 'All', exact: true }).click()
+    await expect(awayOn(home)).toHaveCount(0)
     await expect(terminal.getByText('running', { exact: true })).toHaveCount(0)
     const refused = await home.evaluate(async (key) => {
       const began = Date.now()

@@ -13,7 +13,8 @@ interface ServerFilterProps {
   onOnly: (server: string | null) => void
 }
 
-/** ServerFilter narrows the page to one server, and says what is wrong with one, why it is away included.
+/** ServerFilter narrows the page to one server, and says what is wrong with one. Why a server is away it
+ *  says only where that server is the chosen one; for all, its button has the mark.
  *  What waits on a server that is not shown keeps its count here. */
 export function ServerFilter({ only, onOnly }: ServerFilterProps) {
   const { servers = [], selfName, snapshot } = useShell()
@@ -34,7 +35,7 @@ export function ServerFilter({ only, onOnly }: ServerFilterProps) {
           </Button>
         ))}
       </div>
-      <ServersAwayNote of={only} />
+      {only !== null && <ServersAwayNote of={only} />}
       {troubles.map(({ key, text }) => (
         <p key={key} role="status" className="break-words px-1.5 text-sm text-muted-foreground">{text}</p>
       ))}
