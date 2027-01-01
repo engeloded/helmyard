@@ -95,9 +95,14 @@ func claudeScreenChosen(s ScreenSetup) bool {
 const maxSettings = 4 << 20
 
 // readSettings reads a settings file. Part of them are a project's, which may put anything
-// there: only a regular file is read, without waiting for it, and no more than maxSettings.
+// there: only a regular file is read, without waiting for it, and no more than maxSettings. A
+// folder that is not known gives a relative path, which would be read from where the daemon runs.
 func readSettings(path string) ([]byte, bool) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	clean := filepath.Clean(path)
+	if !strings.HasPrefix(clean, string(filepath.Separator)) {
+		return nil, false
+	}
+	f, err := os.OpenFile(clean, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, false
 	}

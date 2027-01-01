@@ -110,3 +110,15 @@ func TestNormalScreenOfCodex(t *testing.T) {
 		}
 	}
 }
+
+func TestScreenChosenReadsNothingRelativeToTheDaemon(t *testing.T) {
+	here := t.TempDir()
+	if err := os.WriteFile(filepath.Join(here, "settings.json"), []byte(`{"tui":"fullscreen"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(here)
+	unknownFolder := ScreenSetup{HasEnv: func(string) bool { return false }}
+	if ScreenChosen(store.HarnessClaude, unknownFolder) {
+		t.Error("a settings file in the daemon's own folder chose the screen")
+	}
+}
