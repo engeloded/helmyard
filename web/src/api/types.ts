@@ -895,7 +895,10 @@ export interface AgentModel {
 }
 
 export interface ModelChosen {
-  outcome: 'changed' | 'kept' | 'unconfirmed' | 'open' | 'refused'
+  /** `asks`: the agent asked before it would take the choice, and nothing was changed. */
+  outcome: 'changed' | 'kept' | 'unconfirmed' | 'open' | 'refused' | 'asks'
+  /** What the agent asked, in its own words, with `asks`. */
+  question?: { title: string; text: string[] }
   /** Why nothing was typed. */
   reason?: ChatRefusal
   /** What the agent has after the change, absent when that is not known. */
@@ -915,7 +918,7 @@ export interface ModeChosen {
   /** `unsure`: it asks less than now, which the user has to confirm. `missing`: the agent went
    *  through its modes, and this one is not among them. `looser`: it was left in one on the way,
    *  which asks less than both. */
-  outcome: ModelChosen['outcome'] | 'unsure' | 'missing' | 'looser' | 'after-turn'
+  outcome: Exclude<ModelChosen['outcome'], 'asks'> | 'unsure' | 'missing' | 'looser' | 'after-turn'
   reason?: ChatRefusal
   /** The one that the agent showed last, absent when it did not tell. */
   mode?: PermissionMode

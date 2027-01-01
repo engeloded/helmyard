@@ -21,7 +21,9 @@ type modelMenuShown struct {
 	said string
 	// noSession leaves out the hint for this session only, and strange shows another menu.
 	noSession, strange bool
-	keepsDefault       bool // whether a key made something the default
+	// quiet takes a choice without asking anything about it.
+	quiet        bool
+	keepsDefault bool // whether a key made something the default
 	// unclear is the page from which on a small screen shows neither the title nor a choice, and
 	// stuck a menu that takes no Escape.
 	unclear string
@@ -99,6 +101,8 @@ func (m *modelMenuShown) press(key string) {
 		m.effort++
 	case key == "Enter" && unfolds:
 		m.extra = true
+	case key == "s" && !m.noSession && m.quiet:
+		m.open, m.said = false, "Set model to "+m.names()[m.at]+" for this session only with "+menuEfforts[m.effort]+" effort"
 	case key == "s" && !m.noSession:
 		m.asks = true
 	default:
@@ -145,7 +149,7 @@ func TestChooseModel(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			menu := tc.menu
 			sup, tap, row := choosingFixture(t, &menu)
-			got, err := sup.ChooseModel(ctx, row.ID, tc.model, tc.effort)
+			got, err := sup.ChooseModel(ctx, row.ID, tc.model, tc.effort, true)
 			if err != nil || got.Outcome != tc.want || (tc.want != ModelOpen && menu.open) || menu.keepsDefault {
 				t.Fatalf("%+v, %v; pressed %q; %+v", got, err, tap.keys, menu)
 			}
@@ -156,12 +160,40 @@ func TestChooseModel(t *testing.T) {
 	}
 }
 
+// What the agent asks is answered by the user, never by helmyard on its own.
+func TestChooseModelLeavesTheQuestionToTheUser(t *testing.T) {
+	menu := modelMenuShown{at: 2}
+	sup, tap, row := choosingFixture(t, &menu)
+	got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "", false)
+	if err != nil || got.Outcome != ModelAsks || got.Question == nil || got.Question.Title != "Switch model?" {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if menu.open || menu.keepsDefault || !slices.Equal(tap.keys, []string{"s", "Escape", "Escape"}) {
+		t.Errorf("pressed %q; %+v", tap.keys, menu)
+	}
+
+	tap.keys = nil
+	got, err = sup.ChooseModel(ctx, row.ID, "haiku 5.5", "", true)
+	if err != nil || got.Outcome != ModelChanged || got.Question != nil || !slices.Equal(tap.keys, []string{"s", "Enter"}) {
+		t.Errorf("confirmed: %+v, %v; pressed %q", got, err, tap.keys)
+	}
+}
+
+func TestChooseModelThatAsksNothing(t *testing.T) {
+	menu := modelMenuShown{at: 2, quiet: true}
+	sup, tap, row := choosingFixture(t, &menu)
+	got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "", false)
+	if err != nil || got.Outcome != ModelChanged || got.Question != nil || !slices.Equal(tap.keys, []string{"s"}) {
+		t.Errorf("%+v, %v; pressed %q", got, err, tap.keys)
+	}
+}
+
 // Claude's answer to the choice can leave the effort out, which its menu has.
 func TestChooseModelTellsEffort(t *testing.T) {
 	for _, tc := range []struct{ effort, want string }{{"", "high"}, {"low", "low"}} {
 		menu := modelMenuShown{at: 2, effort: 2}
 		sup, _, row := choosingFixture(t, &menu)
-		if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", tc.effort); err != nil || got != (ModelResult{Outcome: ModelChanged, Effort: tc.want}) {
+		if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", tc.effort, true); err != nil || got != (ModelResult{Outcome: ModelChanged, Effort: tc.want}) {
 			t.Errorf("%q: %+v, %v", tc.effort, got, err)
 		}
 	}
@@ -183,7 +215,7 @@ func TestOldModelNoticeDoesNotConfirmLiveEffort(t *testing.T) {
 		}
 		return press(key)
 	}
-	got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "high")
+	got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "high", true)
 	if err != nil || got != (ModelResult{Outcome: ModelUnconfirmed}) {
 		t.Errorf("old notice confirmed the new effort: %+v, %v", got, err)
 	}
@@ -202,7 +234,7 @@ func TestNoDialogWhileChoosing(t *testing.T) {
 		looks++
 		return press(key)
 	}
-	if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelChanged || looks == 0 {
+	if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "", true); err != nil || got.Outcome != ModelChanged || looks == 0 {
 		t.Fatalf("%+v, %v", got, err)
 	}
 	got, err := sup.AgentScreen(ctx, row.ID)
@@ -231,7 +263,7 @@ func TestChooseModelNotNow(t *testing.T) {
 				t.Fatal(err)
 			}
 			tap.view = tc.view
-			got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
+			got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "", true)
 			if err != nil || got != (ModelResult{Outcome: ModelRefused, Reason: tc.want}) || len(tap.submitted)+len(tap.keys) > 0 {
 				t.Errorf("%+v, %v; typed %q, pressed %q", got, err, tap.submitted, tap.keys)
 			}
@@ -266,7 +298,7 @@ func TestChooseModelWhileWorking(t *testing.T) {
 			if !tc.listed {
 				tap.onKey = func(string) error { tap.view = claudeEmpty; return nil } // clear the pasted command
 			}
-			got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
+			got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "", true)
 			if err != nil || got.Outcome != tc.want || (tap.submitKey == "Enter") != tc.listed {
 				t.Fatalf("%+v, %v; submitted with %q", got, err, tap.submitKey)
 			}
@@ -284,7 +316,7 @@ func TestFailedSettingsSubmitLeavesNewDialogAlone(t *testing.T) {
 	}
 	tap.pasted = harness.Screen{Styled: "────\n❯ /model\n────", CursorX: 8, CursorY: 1}
 	tap.onKey = func(string) error { tap.view = permissionShown; return nil }
-	got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
+	got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "", true)
 	if err != nil || got.Outcome != ModelUnconfirmed || tap.submitKey != "" || !slices.Equal(tap.keys, []string{"C-u"}) {
 		t.Errorf("%+v, %v; submitted with %q; pressed %q", got, err, tap.submitKey, tap.keys)
 	}
@@ -293,7 +325,7 @@ func TestFailedSettingsSubmitLeavesNewDialogAlone(t *testing.T) {
 func TestChooseModelThatIsNotOffered(t *testing.T) {
 	sup, tap, row := choosingFixture(t, &modelMenuShown{})
 	for _, choice := range [][2]string{{"gpt", ""}, {"haiku 5.5", "ultra"}, {"sonnet", "low"}} {
-		if _, err := sup.ChooseModel(ctx, row.ID, choice[0], choice[1]); err != ErrNoModel {
+		if _, err := sup.ChooseModel(ctx, row.ID, choice[0], choice[1], true); err != ErrNoModel {
 			t.Errorf("%q: %v", choice, err)
 		}
 	}
@@ -338,7 +370,7 @@ func TestMenuThatCanStillBeOpen(t *testing.T) {
 		"it stays, and is not seen": {at: 2, unclear: "menu", stuck: true},
 	} {
 		sup, tap, row := choosingFixture(t, &menu)
-		got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "")
+		got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "", true)
 		wantKeys := maxMenuEscapes
 		if menu.unclear != "" {
 			wantKeys = 0
@@ -351,7 +383,7 @@ func TestMenuThatCanStillBeOpen(t *testing.T) {
 	// Escape would answer what the agent asks.
 	sup, tap, row := choosingFixture(t, &modelMenuShown{})
 	tap.onSubmit = func() error { tap.view = permissionShown; return nil }
-	if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelOpen || len(tap.keys) > 0 {
+	if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "", true); err != nil || got.Outcome != ModelOpen || len(tap.keys) > 0 {
 		t.Errorf("another dialog: %+v, %v; pressed %q", got, err, tap.keys)
 	}
 }
@@ -362,12 +394,12 @@ func TestChooseModelFromTwoDevices(t *testing.T) {
 	press, others := tap.onKey, 0
 	tap.onKey = func(key string) error {
 		others++
-		if got, err := sup.ChooseModel(ctx, row.ID, "opus 5.6", ""); err != nil || got != (ModelResult{Outcome: ModelRefused, Reason: store.RefusedBusy}) {
+		if got, err := sup.ChooseModel(ctx, row.ID, "opus 5.6", "", true); err != nil || got != (ModelResult{Outcome: ModelRefused, Reason: store.RefusedBusy}) {
 			t.Errorf("the other: %+v, %v", got, err)
 		}
 		return press(key)
 	}
-	if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelChanged || others == 0 {
+	if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "", true); err != nil || got.Outcome != ModelChanged || others == 0 {
 		t.Errorf("%+v, %v", got, err)
 	}
 }
@@ -380,7 +412,7 @@ func TestMenuLeftOpenByADaemonThatEnded(t *testing.T) {
 	if got, err := sup.AgentScreen(ctx, row.ID); err != nil || got.Hold == HoldNone || !strings.Contains(got.Text, "Select model") {
 		t.Errorf("shown: %+v, %v", got, err)
 	}
-	if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelRefused || len(tap.submitted)+len(tap.keys) > 0 {
+	if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "", true); err != nil || got.Outcome != ModelRefused || len(tap.submitted)+len(tap.keys) > 0 {
 		t.Errorf("%+v, %v; typed %q, pressed %q", got, err, tap.submitted, tap.keys)
 	}
 }

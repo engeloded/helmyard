@@ -28,6 +28,7 @@ const refusalOf = (reason: ChatRefusal | undefined) => (reason && REFUSALS[reaso
 /** What the user has to know when the agent does not run with the choice. */
 function problemOf({ outcome, reason }: ModelChosen): string {
   if (outcome === 'refused') return refusalOf(reason)
+  if (outcome === 'asks') return 'The agent asks before it changes the model, so nothing was changed. Choose again to answer.'
   if (outcome === 'kept') return 'The menu of the agent was not as expected, or Terminal is too small for it, so nothing was changed. Change the model in Terminal.'
   if (outcome === 'open') return 'A menu of the agent may still be open in Terminal. Close it there, and see which model the agent has.'
   return 'It is not known whether the model was changed. Look in Terminal.'
@@ -109,6 +110,8 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
   const [choosing, setChoosing] = useState<{ id: string; effort?: string } | null>(null)
   /** A model for which the agent has to be started again, until the user has confirmed that. */
   const [asked, setAsked] = useState<{ model: AgentModel; effort?: string } | null>(null)
+  /** What the agent asks about a choice, until the user has answered. */
+  const [question, setQuestion] = useState<(NonNullable<ModelChosen['question']> & { model: AgentModel; effort?: string }) | null>(null)
   const [changingMode, setChangingMode] = useState(false)
   const [applied, setApplied] = useState(false)
   /** The choice that the agent took, until the conversation tells what it runs with. */
@@ -124,6 +127,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
     let left = false
     setProblem(null)
     setAsked(null)
+    setQuestion(null)
     setApplied(false)
     getChatModels(sessionId).then(
       (found) => {
@@ -146,7 +150,8 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
     onNotice(next)
   }
 
-  const choose = async (model: AgentModel, effort?: string, sure = false) => {
+  /** sure: the user confirmed a restart. confirmed: they answered yes to what the agent asks. */
+  const choose = async (model: AgentModel, effort?: string, sure = false, confirmed = false) => {
     if (off || (model.restart && restartBlocked)) return
     if (model.restart && !sure) return setAsked({ model, effort })
     setChoosing({ id: model.id, effort })
@@ -155,7 +160,16 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
     let failed: string | null
     let has = effort
     try {
-      const result = await (sure ? chooseChatModel(sessionId, model.id, effort, true) : chooseChatModel(sessionId, model.id, effort))
+      const result = await (sure
+        ? chooseChatModel(sessionId, model.id, effort, true)
+        : confirmed
+          ? chooseChatModel(sessionId, model.id, effort, false, true)
+          : chooseChatModel(sessionId, model.id, effort))
+      if (result.outcome === 'asks' && result.question && isOpen.current) {
+        setQuestion({ ...result.question, model, effort })
+        setChoosing(null)
+        return
+      }
       failed = result.outcome === 'changed' ? null : problemOf(result)
       has = result.effort ?? effort
     } catch (error) {
@@ -163,6 +177,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
     }
     setChoosing(null)
     setAsked(null)
+    setQuestion(null)
     if (failed === null) {
       setTaken({ model, effort: has })
       onModel(model.runs, has)
@@ -221,7 +236,23 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
           </div>
         </div>
       )}
-      {!asked && models && models.length > 0 && (
+      {question && (
+        <div className="shrink-0 px-2 py-1.5">
+          <div role="alert" className="pb-2 text-sm">
+            <p className="font-medium">{question.title}</p>
+            {question.text.map((paragraph) => (
+              <p key={paragraph} className="pt-1.5 text-warning-foreground">{paragraph}</p>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <Item chip checked={false} disabled={Boolean(choosing)} onChoose={() => setQuestion(null)}>No, go back</Item>
+            <Item chip checked={false} disabled={off} onChoose={() => void choose(question.model, question.effort, false, true)}>
+              {choosing ? 'Changing…' : `Yes, switch to ${question.model.runs}`}
+            </Item>
+          </div>
+        </div>
+      )}
+      {!asked && !question && models && models.length > 0 && (
         // The efforts below stay in sight. Where that leaves less than two models, all of it scrolls.
         <div ref={inSight} data-models className={cn('scroll-hint overflow-y-auto', models.length > 2 ? 'min-h-[6.5rem]' : 'shrink-0')}>
           {models.map((m) => (
@@ -236,7 +267,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
           ))}
         </div>
       )}
-      {!asked && current && hasEfforts && (
+      {!asked && !question && current && hasEfforts && (
         <div role="group" aria-label={`Effort of ${current.runs}`} className="shrink-0 border-t border-border px-2 pb-1 pt-2">
           <p className="pb-1.5 text-[13px] text-muted-foreground" aria-hidden="true">Effort of {current.runs}</p>
           <div className="flex flex-wrap gap-1.5">

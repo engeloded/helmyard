@@ -733,9 +733,10 @@ export function getContextLimit(id: string, model: string, window: AgentSetup['w
 }
 
 /** chooseChatModel changes the model of this session alone, or its effort. `restart` says that the
- *  user confirmed to have the agent started again for it. */
-export function chooseChatModel(id: string, model: string, effort = '', restart = false): Promise<ModelChosen> {
-  return change('POST', chatPath(id, '/model'), { model, effort, ...(restart && { restart }) }, AbortSignal.timeout(CHAT_SEND_TIMEOUT_MS))
+ *  user confirmed to have the agent started again for it, `confirm` that they answered yes to what
+ *  the agent asks about the choice. */
+export function chooseChatModel(id: string, model: string, effort = '', restart = false, confirm = false): Promise<ModelChosen> {
+  return change('POST', chatPath(id, '/model'), { model, effort, ...(restart && { restart }), ...(confirm && { confirm }) }, AbortSignal.timeout(CHAT_SEND_TIMEOUT_MS))
 }
 
 /** getChatModes are the permission modes that the session can change to while it runs. */

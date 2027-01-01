@@ -23,6 +23,7 @@ func claudeModels() Models {
 		Launched:      claudeLaunched,
 		LimitSettings: claudeLimitSettings,
 		NextKey:       claudeModelKey,
+		Asked:         claudeAsked,
 		MenuShown:     claudeModelMenu,
 		MenuEffort:    claudeMenuEffort,
 		Chosen:        claudeChosen,
@@ -199,11 +200,34 @@ func claudeMenuEffort(rows []string, model Model) string {
 	return effort
 }
 
+// claudeAsked is the question that Claude has when going on with another model costs more.
+func claudeAsked(rows []string) *ModelQuestion {
+	asked := below(rows, claudeSwitchTitle)
+	isYes := func(row menuRow) bool { return strings.HasPrefix(row.label, "Yes, switch to ") }
+	if _, there := toRow(menuRows(asked), isYes); !there || !menuSays(asked, "enter to confirm") {
+		return nil
+	}
+	question := &ModelQuestion{Title: claudeSwitchTitle, Text: []string{}}
+	paragraph := ""
+	for _, row := range asked {
+		isChoice := menuLine.MatchString(row)
+		if text := strings.TrimSpace(row); text != "" && !isChoice {
+			paragraph = strings.TrimSpace(paragraph + " " + text)
+			continue
+		}
+		if paragraph != "" {
+			question.Text, paragraph = append(question.Text, paragraph), ""
+		}
+		if isChoice {
+			break
+		}
+	}
+	return question
+}
+
 func claudeModelKey(rows []string, want ModelChoice) (key string, chooses bool) {
-	if asked := below(rows, claudeSwitchTitle); asked != nil {
-		// It costs more to go on with another model, which Chat says before the choice.
-		isYes := func(row menuRow) bool { return strings.HasPrefix(row.label, "Yes, switch to ") }
-		if _, there := toRow(menuRows(asked), isYes); there && menuSays(asked, "enter to confirm") {
+	if below(rows, claudeSwitchTitle) != nil {
+		if claudeAsked(rows) != nil {
 			return "Enter", false
 		}
 		return "", false

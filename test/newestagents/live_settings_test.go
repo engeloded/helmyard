@@ -66,27 +66,10 @@ func checkNativeLiveSettings(t *testing.T, h store.Harness) {
 	defer server.Close()
 	defer close(release)
 	r.connect(&model{Server: server})
-	serverTmux, err := tmux.New(tmux.Options{Dir: filepath.Join(r.dir, "run"), NoSystemd: true})
-	if err != nil {
-		t.Fatal(err)
+	if h == store.HarnessClaude {
+		r.addLongSkill()
 	}
-	t.Cleanup(func() { _ = exec.Command("tmux", "-S", serverTmux.Socket(), "kill-server").Run() })
-	dir := filepath.Join(r.dir, "data")
-	ledger, err := store.Open(filepath.Join(dir, "ledger.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ledger.Close()
-	op := map[string]string{}
-	for _, pair := range r.env {
-		k, v, _ := strings.Cut(pair, "=")
-		op[k] = v
-	}
-	spec := supervisor.AgentSpec{Name: string(h), Harness: h, Command: []string{filepath.Join(os.Getenv(agentsEnv), string(h))}, Env: op}
-	sup, err := supervisor.New(supervisor.Config{Store: ledger, Tmux: serverTmux, DataDir: dir, Home: r.home, SessionPath: op["PATH"], Resolve: func(context.Context, string) (supervisor.AgentSpec, error) { return spec, nil }, Questions: func(string, time.Time) (bool, error) { return false, nil }})
-	if err != nil {
-		t.Fatal(err)
-	}
+	sup, serverTmux, spec := r.supervise(h)
 	began, want, permission := "sonnet", "Haiku 5.5", store.PermissionPlan
 	modelEffort := "low"
 	if h == store.HarnessCodex {
@@ -132,7 +115,7 @@ func checkNativeLiveSettings(t *testing.T, h store.Harness) {
 	if at < 0 {
 		t.Fatalf("model %s not offered: %v", want, models)
 	}
-	if got, err := sup.ChooseModel(ctx, row.ID, models[at].ID, modelEffort); err != nil || got.Outcome != supervisor.ModelChanged {
+	if got, err := sup.ChooseModel(ctx, row.ID, models[at].ID, modelEffort, false); err != nil || got.Outcome != supervisor.ModelChanged {
 		t.Errorf("model %+v %v\n%s", got, err, screen())
 	}
 	if observed, err := sup.AgentScreen(ctx, row.ID); err != nil || observed.Now.Model != want || observed.Now.Effort != modelEffort {
@@ -150,5 +133,98 @@ func checkNativeLiveSettings(t *testing.T, h store.Harness) {
 	}
 	if _, over, err := harness.TurnOver(conversation.Path); err != nil || over {
 		t.Errorf("the turn ended while its model response was still pending: %v", err)
+	}
+}
+
+// Claude asks before it changes the model of a conversation that has an answer. The user decides.
+func TestSupervisorLeavesClaudesQuestionToTheUser(t *testing.T) {
+	ctx := context.Background()
+	r := newRig(t)
+	r.connect(startModel(t, func([]string) []step { return nil }))
+	sup, serverTmux, spec := r.supervise(store.HarnessClaude)
+	row, err := sup.Launch(ctx, supervisor.LaunchRequest{Agent: spec, Model: "opus", Cwd: r.work, PermissionMode: store.PermissionAcceptEdits, Prompt: "Made up prompt", ByUser: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, err := sup.Kill(ctx, row.ID, supervisor.KillOptions{}); err != nil {
+			t.Errorf("stop private agent: %v", err)
+		}
+	}()
+	screen := func() string {
+		out, _ := exec.Command("tmux", "-S", serverTmux.Socket(), "capture-pane", "-p", "-t", "="+row.TmuxSession+":").Output()
+		return blankLines.ReplaceAllString(strings.TrimSpace(string(out)), "\n")
+	}
+	for deadline := time.Now().Add(turnWait); ; time.Sleep(200 * time.Millisecond) {
+		if text := screen(); strings.Contains(text, "made-up answer") && !strings.Contains(text, "esc to interrupt") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no answer\n%s", screen())
+		}
+	}
+	models, err := sup.Models(ctx, row.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := slices.IndexFunc(models, func(m harness.Model) bool { return m.Runs == "Haiku 5.5" })
+	if at < 0 {
+		t.Fatalf("no Haiku: %v", models)
+	}
+	got, err := sup.ChooseModel(ctx, row.ID, models[at].ID, "", false)
+	if err != nil || got.Outcome != supervisor.ModelAsks || got.Question == nil {
+		t.Fatalf("%+v %v\n%s", got, err, screen())
+	}
+	t.Logf("asked: %s %q", got.Question.Title, got.Question.Text)
+	if text := strings.Join(got.Question.Text, " "); !strings.Contains(text, "Haiku 5.5") {
+		t.Errorf("the question is not about the choice: %q", text)
+	}
+	if got, err := sup.ChooseModel(ctx, row.ID, models[at].ID, "", true); err != nil || got.Outcome != supervisor.ModelChanged {
+		t.Errorf("confirmed: %+v %v\n%s", got, err, screen())
+	}
+}
+
+// supervise has a supervisor of this rig, with its own tmux server and ledger.
+func (r *rig) supervise(h store.Harness) (*supervisor.Supervisor, *tmux.Server, supervisor.AgentSpec) {
+	t := r.t
+	t.Helper()
+	serverTmux, err := tmux.New(tmux.Options{Dir: filepath.Join(r.dir, "run"), NoSystemd: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = exec.Command("tmux", "-S", serverTmux.Socket(), "kill-server").Run() })
+	dir := filepath.Join(r.dir, "data")
+	ledger, err := store.Open(filepath.Join(dir, "ledger.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ledger.Close() })
+	op := map[string]string{}
+	for _, pair := range r.env {
+		k, v, _ := strings.Cut(pair, "=")
+		op[k] = v
+	}
+	spec := supervisor.AgentSpec{Name: string(h), Harness: h, Command: []string{filepath.Join(os.Getenv(agentsEnv), string(h))}, Env: op}
+	sup, err := supervisor.New(supervisor.Config{Store: ledger, Tmux: serverTmux, DataDir: dir, Home: r.home, SessionPath: op["PATH"], Resolve: func(context.Context, string) (supervisor.AgentSpec, error) { return spec, nil }, Questions: func(string, time.Time) (bool, error) { return false, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sup, serverTmux, spec
+}
+
+// addLongSkill gives Claude what many users have: a skill that its completion list
+// offers for "/model" too, with a name that does not fit and so is cut short.
+func (r *rig) addLongSkill() {
+	r.t.Helper()
+	const name = "model-routing-and-selection-strategy-for-multi-agent-orchestration"
+	dir := filepath.Join(r.config(store.HarnessClaude), "skills", name)
+	// Its description has several lines, as many have.
+	text := "---\nname: " + name + "\ndescription: |\n  Choose the model for each agent.\n\n  Compare the prices and " +
+		"the limits of every model,\n  then record the decision for the whole team\n---\nMade up.\n"
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(text), 0o600); err != nil {
+		r.t.Fatal(err)
 	}
 }

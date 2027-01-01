@@ -112,7 +112,7 @@ func TestAChoiceInChatIsWhatAResumeHas(t *testing.T) {
 		if _, err := sup.cfg.Store.SetModel(row.ID, "", before); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "low"); err != nil || got.Outcome != ModelChanged {
+		if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", "low", true); err != nil || got.Outcome != ModelChanged {
 			t.Fatalf("%+v %v", got, err)
 		}
 		want := []string{"", ""}

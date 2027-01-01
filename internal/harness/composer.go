@@ -195,7 +195,12 @@ func commandComposer(v Screen, command string) (composerBox, bool) {
 }
 
 // ComposerListsCommand checks the native command picker immediately above the
-// input. A matching line in the transcript does not count as a completion.
+// input: its highlighted entry has to be the command. A matching line in the
+// transcript does not count as a completion.
+//
+// How many rows the picker has depends on the skills and commands that the user
+// has, and on the width: names are cut short and descriptions go on in further
+// rows. So all of it is walked through, from the input up to the highlighted entry.
 func ComposerListsCommand(v Screen, command string) bool {
 	box, ok := commandComposer(v, command)
 	if !ok || box.top == 0 {
@@ -206,29 +211,24 @@ func ComposerListsCommand(v Screen, command string) bool {
 	if strings.HasPrefix(rows[picker-1], Rule) {
 		picker--
 	}
-	if picker == 0 {
-		return false
-	}
-	listed := func(row, prefix string) bool {
-		desc, ok := strings.CutPrefix(row, prefix+command+"  ")
-		return ok && strings.TrimSpace(desc) != ""
-	}
+	// Claude marks the highlighted entry with ❯, and indents all others by four.
+	selected, marker, indent := rows, "  ❯ ", "    "
 	if !strings.HasPrefix(rows[box.top], "❯") {
 		// Codex's borderless picker leaves one blank row above the input.
 		if picker == box.top && strings.TrimSpace(rows[picker-1]) == "" {
 			picker--
 		}
-		// Only the selected popup row is inverse. Transcript lines use the
-		// same prompt marker, even when they are close to the input.
-		return picker > 0 && listed(InverseOnly(v.Styled)[picker-1], "› ")
+		// Only the selected entry is inverse. Transcript lines use the same
+		// prompt marker, even when they are close to the input.
+		selected, marker, indent = InverseOnly(v.Styled), "› ", "  "
 	}
-	// Claude highlights one row and can show other suggestions below it.
-	for i := picker - 1; i >= max(0, picker-8); i-- {
-		row := rows[i]
-		if listed(row, "  ❯ ") {
-			return true
+	for i := picker - 1; i >= 0; i-- {
+		if strings.HasPrefix(selected[i], marker) {
+			desc, ok := strings.CutPrefix(selected[i], marker+command+"  ")
+			return ok && strings.TrimSpace(desc) != ""
 		}
-		if !strings.HasPrefix(row, "    /") && !strings.HasPrefix(row, "            ") {
+		// Anything else than another row of the picker ends it.
+		if strings.TrimSpace(rows[i]) == "" || !strings.HasPrefix(rows[i], indent) {
 			break
 		}
 	}

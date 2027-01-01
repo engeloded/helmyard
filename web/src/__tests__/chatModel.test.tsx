@@ -315,6 +315,49 @@ describe('the model button', () => {
     })
   })
 
+  describe('when the agent asks before it changes the model', () => {
+    const question = { title: 'Switch model?', text: ['Your next response will be slower.', 'The full history gets re-read.'] }
+    const ask = async () => {
+      api.chooseChatModel.mockResolvedValueOnce({ outcome: 'asks', question })
+      await show()
+      await openList()
+      await click(screen.getByRole('radio', { name: /Haiku/ }))
+    }
+
+    it('shows its words, and changes only after a yes', async () => {
+      await ask()
+      const alert = screen.getByRole('alert')
+      for (const words of [question.title, ...question.text]) expect(alert).toHaveTextContent(words)
+      expect(screen.queryByRole('radio', { name: /Opus 5.6/ })).toBeNull()
+      expect(screen.queryByText('Haiku 5.5, in this session only.')).toBeNull()
+      expect(document.querySelector('[data-model-now]')).toHaveTextContent('Current: Opus 5.6')
+      expect(api.chooseChatModel).toHaveBeenCalledOnce()
+      await click(screen.getByRole('radio', { name: 'Yes, switch to Haiku 5.5' }))
+      expect(api.chooseChatModel).toHaveBeenLastCalledWith(`m${n}`, 'haiku', undefined, false, true)
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByText('Haiku 5.5, in this session only.')).toBeInTheDocument()
+    })
+
+    it('changes nothing after going back', async () => {
+      await ask()
+      await click(screen.getByRole('radio', { name: 'No, go back' }))
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByRole('radio', { name: /Opus 5.6/ })).toBeChecked()
+      expect(api.chooseChatModel).toHaveBeenCalledOnce()
+    })
+
+    it('says so when the list was closed meanwhile', async () => {
+      let done: (value: unknown) => void = () => {}
+      api.chooseChatModel.mockReturnValue(new Promise((resolve) => (done = resolve)))
+      await show()
+      await openList()
+      await click(screen.getByRole('radio', { name: /Haiku/ }))
+      await click(screen.getByRole('button', { name: 'Close' }))
+      await act(async () => done({ outcome: 'asks', question }))
+      expect(screen.getByText(/nothing was changed. Choose again to answer/)).toBeInTheDocument()
+    })
+  })
+
   it('goes by the conversation again when it tells something else than the choice', async () => {
     await show()
     await openList()

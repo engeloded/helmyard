@@ -28,7 +28,10 @@ func (f *fakeWriter) ContextLimit(_ context.Context, _, model string, window har
 	return harness.ContextLimit{Limit: 367_000, Compacts: true}, f.writeErr
 }
 
-func (f *fakeWriter) ChooseModel(_ context.Context, _, model, effort string) (supervisor.ModelResult, error) {
+func (f *fakeWriter) ChooseModel(_ context.Context, _, model, effort string, confirmed bool) (supervisor.ModelResult, error) {
+	if confirmed {
+		effort += " confirmed"
+	}
 	f.answered = append(f.answered, model+" "+effort)
 	return f.chosen, f.writeErr
 }
@@ -78,6 +81,14 @@ func TestChatChooseModel(t *testing.T) {
 	w.chosen.Effort = "high"
 	if _, body := ask(http.MethodPost, "model", `{"model":"opus"}`); body != `{"effort":"high","outcome":"changed"}` {
 		t.Errorf("the effort that it has: %s", body)
+	}
+	w.chosen = supervisor.ModelResult{Outcome: supervisor.ModelAsks, Question: &harness.ModelQuestion{Title: "Switch model?", Text: []string{"It costs more."}}}
+	if _, body := ask(http.MethodPost, "model", `{"model":"opus"}`); body != `{"outcome":"asks","question":{"title":"Switch model?","text":["It costs more."]}}` {
+		t.Errorf("what the agent asks: %s", body)
+	}
+	w.chosen = supervisor.ModelResult{Outcome: supervisor.ModelChanged}
+	if ask(http.MethodPost, "model", `{"model":"opus","confirm":true}`); w.answered[len(w.answered)-1] != "opus  confirmed" {
+		t.Errorf("confirmed: %q", w.answered)
 	}
 	w.chosen = supervisor.ModelResult{Outcome: supervisor.ModelRefused, Reason: store.RefusedDraft}
 	if status, body := ask(http.MethodPost, "model", `{"model":"opus"}`); status != http.StatusOK || body != `{"outcome":"refused","reason":"draft"}` {

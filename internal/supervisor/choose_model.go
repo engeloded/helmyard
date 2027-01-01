@@ -28,6 +28,9 @@ const (
 	ModelOpen ModelOutcome = "open"
 	// ModelRefused means that nothing was typed, for the given reason.
 	ModelRefused ModelOutcome = "refused"
+	// ModelAsks means that the agent asked before it would take the choice, and that its menu was
+	// closed without an answer. Nothing was changed.
+	ModelAsks ModelOutcome = "asks"
 )
 
 type ModelResult struct {
@@ -35,6 +38,8 @@ type ModelResult struct {
 	Reason  store.MessageRefusal // "" unless refused
 	// Effort is what the agent has after the change, "" when that is not known.
 	Effort string
+	// Question is what the agent asked, nil unless it asks.
+	Question *harness.ModelQuestion
 }
 
 const (
@@ -50,8 +55,9 @@ var modelProofWait = 5 * time.Second
 // ChooseModel changes the model of the session, and of no other: it goes through the menu of the
 // agent, where alone that can be said. Every key follows a look at the screen that proves what it
 // does there. When one does not, the menu is closed again. A model that the menu is without is
-// ModeUnsure: the user has to confirm RestartWithModel.
-func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string) (ModelResult, error) {
+// ModeUnsure: the user has to confirm RestartWithModel. What the agent asks about the choice is
+// left to the user too: it is answered only when confirmed.
+func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string, confirmed bool) (ModelResult, error) {
 	// Someone who hangs up must not leave the menu open.
 	ctx = context.WithoutCancel(ctx)
 	models, err := s.Models(ctx, id)
@@ -87,13 +93,13 @@ func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string
 	s.choosing.Store(id, true)
 	s.said.forget(id)
 	defer s.choosing.Delete(id)
-	menu := modelMenu{s: s, to: to, before: before.Rows(), models: harness.ModelsOf(to.row.Harness), want: harness.ModelChoice{Model: models[at], Effort: effort}}
+	menu := modelMenu{s: s, to: to, before: before.Rows(), models: harness.ModelsOf(to.row.Harness), want: harness.ModelChoice{Model: models[at], Effort: effort, Confirmed: confirmed}}
 	if outcome := s.openSettings(ctx, to, e); outcome != "" {
 		return ModelResult{Outcome: outcome}, nil
 	}
-	outcome, taken := menu.walk(ctx)
+	outcome, taken, question := menu.walk(ctx)
 	if outcome != ModelChanged {
-		return ModelResult{Outcome: outcome}, nil
+		return ModelResult{Outcome: outcome, Question: question}, nil
 	}
 	s.keepChoice(to.row, models[at].ID, effort)
 	return ModelResult{Outcome: outcome, Effort: cmp.Or(effort, taken)}, nil
@@ -169,12 +175,18 @@ type modelMenu struct {
 }
 
 // walk makes the choice. effort is the one that the menu had for it, "" when it did not tell.
-func (m modelMenu) walk(ctx context.Context) (outcome ModelOutcome, effort string) {
+// question is set when the outcome is ModelAsks.
+func (m modelMenu) walk(ctx context.Context) (outcome ModelOutcome, effort string, question *harness.ModelQuestion) {
 	last, chosen := "", false
 	for range maxMenuSteps {
 		at, ok := m.settled(ctx, last)
 		if !ok || at.place != placeMenu {
 			break
+		}
+		if m.models.Asked != nil && !m.want.Confirmed {
+			if question = m.models.Asked(at.rows); question != nil {
+				break
+			}
 		}
 		key, chooses := m.models.NextKey(at.rows, m.want)
 		if key == "" {
@@ -195,13 +207,15 @@ func (m modelMenu) walk(ctx context.Context) (outcome ModelOutcome, effort strin
 	switch left, closed := m.close(ctx); {
 	case !closed:
 		log.Printf("choose model: session=%s: the menu can still be open", m.to.row.ID)
-		return ModelOpen, ""
+		return ModelOpen, "", nil
+	case question != nil:
+		return ModelAsks, "", question
 	case left || !chosen:
-		return ModelKept, ""
+		return ModelKept, "", nil
 	case m.confirmed(ctx):
-		return ModelChanged, effort
+		return ModelChanged, effort, nil
 	}
-	return ModelUnconfirmed, ""
+	return ModelUnconfirmed, "", nil
 }
 
 // menuPlace is what the screen shows while someone goes through the menu.

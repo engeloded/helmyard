@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net/http"
@@ -79,6 +80,8 @@ type ChatModelInput struct {
 	Effort string `json:"effort"`
 	// Restart says that the user confirmed to have the agent started again, for a model with "restart".
 	Restart bool `json:"restart"`
+	// Confirm says that the user read what the agent asks about this choice, and answered yes.
+	Confirm bool `json:"confirm"`
 }
 
 // chatModel answers POST /sessions/{id}/chat/model.
@@ -92,7 +95,9 @@ func (s *Server) chatModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	choose := s.cfg.Supervisor.ChooseModel
+	choose := func(ctx context.Context, id, model, effort string) (supervisor.ModelResult, error) {
+		return s.cfg.Supervisor.ChooseModel(ctx, id, model, effort, in.Confirm)
+	}
 	if in.Restart {
 		choose = s.cfg.Supervisor.RestartWithModel
 	}
@@ -120,6 +125,9 @@ func (s *Server) chatModel(w http.ResponseWriter, r *http.Request) {
 	}
 	if result.Effort != "" {
 		body["effort"] = result.Effort
+	}
+	if result.Question != nil {
+		body["question"] = result.Question
 	}
 	writeJSON(w, http.StatusOK, body)
 }

@@ -117,6 +117,20 @@ for (const engine of ['webkit', 'chromium'] as const) {
           // A choice, below what the menu shows at first.
           await press(modelButton(page, first))
           await press(choice(new RegExp(`^${hidden ?? second}`)))
+          if (agent === 'claude') {
+            // What the agent asks is the user's to answer. Going back changes nothing.
+            const asked = page.getByRole('alert').filter({ hasText: 'Switch model?' })
+            await expect(asked).toContainText('slower and use more tokens')
+            await expect(asked).toContainText('the full history gets re-read')
+            await expect(choice(`Yes, switch to ${hidden ?? second}`)).toBeInViewport({ ratio: 1 })
+            await shot('asks')
+            expect(onScreen(talk)).not.toMatch(/Select [Mm]odel|Switch model/)
+            await press(choice('No, go back'))
+            await expect(asked).toHaveCount(0)
+            await expect(choice(new RegExp(`^${first}`)).first()).toHaveAttribute('aria-checked', 'true')
+            await press(choice(new RegExp(`^${hidden ?? second}`)))
+            await press(choice(`Yes, switch to ${hidden ?? second}`))
+          }
           // It stays open for the next choice. Escape closes it.
           await expect(page.getByText('Applied.')).toBeVisible()
           await expect(choice(new RegExp(`^${hidden ?? second}`)).first()).toHaveAttribute('aria-checked', 'true')
@@ -218,6 +232,7 @@ for (const agent of ['claude', 'codex'] as const) {
       await modelButton(page, first).click()
       const choice = (name: string | RegExp) => page.getByRole(phone ? 'radio' : 'menuitemradio', { name })
       await choice(new RegExp(`^${second}`)).click()
+      if (agent === 'claude') await choice(`Yes, switch to ${second}`).click()
       await expect(choice(new RegExp(`^${second}`)).first()).toHaveAttribute('aria-checked', 'true')
       await choice('high').click()
       await expect(choice('high')).toHaveAttribute('aria-checked', 'true')
