@@ -167,12 +167,7 @@ func serveStream(conn *websocket.Conn, handle supervisor.StreamTerminal, limits 
 	// The socket is read on while a message is applied, so that its end is known at once.
 	gone, isGone := context.WithCancel(context.Background())
 	c.gone = gone
-	// Known before the close is answered, as the answer can wait for a write that is under way.
-	reply := conn.CloseHandler()
-	conn.SetCloseHandler(func(code int, text string) error {
-		isGone()
-		return reply(code, text)
-	})
+	c.onClose(isGone)
 	incoming := make(chan pageFrame, pageBacklog)
 	running.Go(func() {
 		defer close(incoming)
@@ -183,26 +178,7 @@ func serveStream(conn *websocket.Conn, handle supervisor.StreamTerminal, limits 
 		defer stop()
 		c.apply(incoming)
 	})
-	// Next is asked only when the page has room, so that what waits stays in the stream.
-	running.Go(func() {
-		for {
-			select {
-			case <-c.done:
-				return
-			case <-want:
-			}
-			f, err := handle.Next()
-			if err != nil {
-				over <- err
-				return
-			}
-			select {
-			case frames <- f:
-			case <-c.done:
-				return
-			}
-		}
-	})
+	running.Go(func() { c.pull(want, frames, over) })
 
 	ping := time.NewTicker(limits.ping)
 	defer ping.Stop()
@@ -236,6 +212,39 @@ func serveStream(conn *websocket.Conn, handle supervisor.StreamTerminal, limits 
 			return
 		}
 		if err != nil {
+			return
+		}
+	}
+}
+
+// onClose has closed called when the page closes, before the close is answered, as the answer
+// can wait for a write that is under way.
+func (c *streamSocket) onClose(closed func()) {
+	reply := c.conn.CloseHandler()
+	c.conn.SetCloseHandler(func(code int, text string) error {
+		closed()
+		return reply(code, text)
+	})
+}
+
+// pull takes a frame from the stream for each one wanted, until the stream ends, which it tells
+// over, or the connection does. Next is asked only when the page has room, so that what waits
+// stays in the stream.
+func (c *streamSocket) pull(want <-chan struct{}, frames chan<- tmux.Frame, over chan<- error) {
+	for {
+		select {
+		case <-c.done:
+			return
+		case <-want:
+		}
+		f, err := c.handle.Next()
+		if err != nil {
+			over <- err
+			return
+		}
+		select {
+		case frames <- f:
+		case <-c.done:
 			return
 		}
 	}
