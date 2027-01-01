@@ -81,7 +81,9 @@ not in each page **(checked)**.
 ## The scene
 
 - In full on the Overview and the login. Quiet behind other pages. Small beside the sidebar's menu and around the message box.
-- Never behind a conversation, a terminal, the Browser, the editor, a question or an approval.
+- Never behind a conversation, a terminal, the Browser, the editor, a question or an approval. One exception: a terminal
+  that is connecting and still empty, or a session that has ended with nothing to show, has the quiet shore at its foot.
+  It is gone with the first output, is never behind text, and changes no size.
 - It takes only room that is empty. It never moves a control, adds a scroll bar or makes a list shorter.
 - Words on it stand on a surface or in a place that the scene leaves free.
 - On a work page it stands back: it is the sky of the title and is gone below it, so that nothing is drawn behind what is
@@ -96,7 +98,8 @@ Bay is the default. Fern is spring, Lagoon summer, Lichen autumn, Iris winter. P
 
 A new theme needs its own status tokens (`telemetry`, `success`, `destructive`, and the `warning` surfaces) for light and
 dark **(checked)**, an entry in `lib/palette.ts`, its scene or
-none, the editor's colours (`npm run editor-theme`, **checked**) and its terminal colours.
+none, the editor's colours (`npm run editor-theme`, **checked**) and its terminal
+colours (`npm run term-theme`, **checked**).
 
 ## Before the pull request
 

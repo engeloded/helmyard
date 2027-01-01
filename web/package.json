@@ -16,6 +16,7 @@
     "test:e2e:small": "playwright test --grep @small",
     "icons": "node scripts/icons.mjs",
     "editor-theme": "node scripts/editor-theme.mjs",
+    "term-theme": "node scripts/term-theme.mjs",
     "design-system:contrast": "node scripts/contrast-floor-lint.mjs",
     "design-system:offtoken": "node scripts/offtoken-color-lint.mjs && node scripts/status-box-lint.mjs"
   },

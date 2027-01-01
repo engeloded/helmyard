@@ -32,7 +32,7 @@ const allText = (page: Page) =>
   term<string>(page, 'Array.from({ length: term.buffer.active.length }, (_, n) => term.buffer.active.getLine(n).translateToString(true).trimEnd()).join("\\n")')
 const bar = (page: Page) => page.locator('[data-terminal-bar]')
 const searchBox = (page: Page) => page.getByPlaceholder('Search terminal')
-const jump = (page: Page) => bar(page).getByRole('button', { name: /new lines?$|^Latest$/ })
+const jump = (page: Page) => page.locator('[data-new-lines]')
 
 async function open(browser: Browser, session: AgentSession, prepare?: (context: BrowserContext) => Promise<unknown>) {
   const page = await openViewer(browser, session, DESKTOP, async (context) => {
@@ -433,10 +433,12 @@ for (const engine of [chromium, firefox, webkit]) {
           await searchBox(page).fill('4')
           await expect(bar(page).locator('output')).toHaveText(/ of /)
           const marks = await term<string[]>(page, '[...term._core._decorationService.decorations].map((each) => each.options.backgroundColor)')
-          const active = (await term<Record<string, string>>(page, 'term.options.theme')).selectionBackground
+          // The match that is looked at is the selection, with a text colour of its own.
+          const { selectionBackground: active, selectionForeground } = await term<Record<string, string>>(page, 'term.options.theme')
           expect(marks.length, `${palette} ${mode} marks`).toBeGreaterThan(0)
-          for (const mark of new Set([...marks.filter(Boolean), active])) {
-            expect(contrast(ink, hexToRgb(mark)), `${palette} ${mode} mark ${mark}`).toBeGreaterThanOrEqual(4.5)
+          for (const mark of new Set([...marks.filter(Boolean), active.slice(0, 7)])) {
+            const text = mark === active.slice(0, 7) ? hexToRgb(selectionForeground) : ink
+            expect(contrast(text, hexToRgb(mark)), `${palette} ${mode} mark ${mark}`).toBeGreaterThanOrEqual(4.5)
           }
         }
       }

@@ -618,7 +618,7 @@ export function SessionDetailPage() {
           {view === 'terminal' && (
             <div className={cn('flex flex-1 flex-col overflow-hidden border-border bg-card', titleHidden ? 'min-h-0 border-t' : 'min-h-0 rounded-lg border md:p-1')}>
               {/* Without a live terminal the page says why, and opens no connection. */}
-              {currentSession && !hasLiveTmuxSession && <NoTerminalState reason={noTerminalReason(currentSession)} />}
+              {currentSession && !hasLiveTmuxSession && <NoTerminalState reason={noTerminalReason(currentSession)} isEnded={currentSession.state === 'dead'} />}
               {terminalWire && (
                 <WebTerminal
                   key={`${sessionId}:${terminalGeneration}`}

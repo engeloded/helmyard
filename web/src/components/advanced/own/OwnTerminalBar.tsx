@@ -1,9 +1,9 @@
-// The row above the terminal in the own view, on a computer. All that SessionBay adds to a
-// terminal stands here and not on its text: what it has to say, the way back to the end, the
-// search and a few actions. Its height never changes, so the terminal's never does.
+// The row above the terminal in the own view, on a computer: what SessionBay has to say, the
+// search and a few actions. None of it stands on the terminal's text, and its height never
+// changes, so the terminal's never does.
 
 import { useState, type ReactNode, type RefObject } from "react";
-import { ArrowDown, ChevronDown, ChevronUp, ClipboardPaste, Copy, Ellipsis, Maximize, Minimize, Search, X } from "lucide-react";
+import { ChevronDown, ChevronUp, ClipboardPaste, Copy, Ellipsis, Maximize, Minimize, Search, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tip";
 import { usePanePlace } from "@/hooks/usePane";
@@ -13,7 +13,6 @@ import { cn } from "@/lib/utils";
 import type { TerminalNotice } from "../terminalCopyPaste";
 import type { SearchPreferences } from "../terminalSearch";
 import { MAX_TERMINAL_FONT_SIZE, MIN_TERMINAL_FONT_SIZE } from "../useTerminalFontSize";
-import type { Reading } from "./newLines";
 
 const BUTTON =
   "inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-40";
@@ -57,8 +56,6 @@ interface OwnTerminalBarProps {
   notice: TerminalNotice | null;
   onDismissNotice: () => void;
   isOutputWaiting: boolean;
-  reading: Reading;
-  onEnd: () => void;
   font: { size: number; onAdjust: (delta: number, focusTerminal: boolean) => void; onReset: () => void };
   isConnecting: boolean;
   isOutputPaused: boolean;
@@ -96,7 +93,7 @@ function SearchField({ search, onFocusTerminal }: { search: BarSearch; onFocusTe
     <div
       // Its buttons keep it open while they are used.
       onMouseDown={(event) => !(event.target instanceof HTMLInputElement) && event.preventDefault()}
-      className={cn("flex min-w-0 items-center rounded-full border border-transparent", isOpen && "border-border bg-popover pr-0.5 shadow-sm")}
+      className={cn("flex min-w-0 items-center rounded-full border border-transparent", isOpen && "border-border bg-card pr-0.5")}
     >
       <div className="relative min-w-0">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -125,7 +122,7 @@ function SearchField({ search, onFocusTerminal }: { search: BarSearch; onFocusTe
           }}
           placeholder="Search terminal"
           className={cn(
-            "h-8 w-44 min-w-0 max-w-full rounded-full border border-input bg-transparent pl-8 pr-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring",
+            "h-8 w-44 min-w-0 max-w-full rounded-full border border-input bg-card pl-8 pr-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring",
             isOpen && "border-transparent focus:border-transparent",
             search.error && "text-destructive-text",
           )}
@@ -161,7 +158,7 @@ function SearchField({ search, onFocusTerminal }: { search: BarSearch; onFocusTe
 }
 
 export function OwnTerminalBar(props: OwnTerminalBarProps) {
-  const { search, notice, reading, font, isFullscreen, isOutputPaused } = props;
+  const { search, notice, font, isFullscreen, isOutputPaused } = props;
   const modifier = isMac() ? "Cmd" : "Ctrl";
   const fullscreenLabel = isFullscreen ? "Exit full screen" : "Enter full screen";
   // With other panes beside it, the keys that enlarge one are not those of the full screen.
@@ -190,17 +187,6 @@ export function OwnTerminalBar(props: OwnTerminalBarProps) {
           props.lead
         )}
       </div>
-      {reading.isUp ? (
-        <button
-          type="button"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={props.onEnd}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground shadow-sm"
-        >
-          {reading.newLines > 0 ? `${reading.newLines.toLocaleString("en-US")} new ${reading.newLines === 1 ? "line" : "lines"}` : "Latest"}
-          <ArrowDown className="h-3.5 w-3.5" />
-        </button>
-      ) : null}
       <SearchField search={search} onFocusTerminal={props.onFocusTerminal} />
       <IconButton label="Copy terminal text" tip={`Copy (${modifier}+C). Without a selection, all the text to choose from.`} onClick={props.onCopy}>
         <Copy className="h-4 w-4" />

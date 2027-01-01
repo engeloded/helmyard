@@ -446,3 +446,18 @@ describe("G3 WebTerminal adapted-mode chrome gating", () => {
     expect(queryByTestId("mobile-terminal-chrome")).toBeNull();
   });
 });
+
+describe("the shore of an empty terminal", () => {
+  it("stands while the terminal is connecting and empty, and is gone with the first output", () => {
+    const { container } = render(
+      <WebTerminal loadText={noText} checkTerminal={noRefusal} onNoTerminal={noNotice} sendPhoto={noPhoto} onLateNotice={noNotice} connectUrl="ws://x/s1/terminal" subprotocols={["terminal"]} />,
+    );
+    expect(container.querySelector("[data-bay]")).not.toBeNull();
+    const ws = wsInstance!;
+    ws.readyState = MockWebSocket.OPEN;
+    act(() => ws.onopen?.());
+    expect(container.querySelector("[data-bay]")).not.toBeNull();
+    act(() => ws.onmessage?.({ data: new TextEncoder().encode("$ ").buffer }));
+    expect(container.querySelector("[data-bay]")).toBeNull();
+  });
+});

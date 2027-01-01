@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { isMac } from "@/lib/platform";
 import { useCoarsePointer } from "@/lib/useCoarsePointer";
+import { BayShore } from "@/components/scene/BayShore";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { MobileTerminalChrome } from "./MobileTerminalChrome";
 import { TerminalToolbar } from "./TerminalToolbar";
@@ -15,10 +16,11 @@ import { TerminalPasteSheet } from "./TerminalPasteSheet";
 import { createPhotoQueue } from "./terminalPhotos";
 import { useFileDrop } from "./useFileDrop";
 import { OwnTerminalBar } from "./own/OwnTerminalBar";
-import { searchColours } from "./own/ownTheme";
+import { ownSearchColours } from "./own/ownTheme";
 import { clearSearchMarks } from "./own/searchMarks";
 import { TerminalMenu, type MenuPoint } from "./own/TerminalMenu";
 import { JumpBar } from "./own/JumpBar";
+import { MessageTicks, NewLines } from "./own/PaneMarks";
 import { useJump, useJumpWiring } from "./own/useJump";
 import { useTerminalView } from "./own/useTerminalView";
 import { PhoneInput } from "./own/PhoneInput";
@@ -103,7 +105,7 @@ export function WebTerminal({
         caseSensitive: preferences.caseSensitive,
         regex: preferences.regex,
         wholeWord: preferences.wholeWord,
-        decorations: isOwn ? searchColours() : undefined,
+        decorations: isOwn ? ownSearchColours() : undefined,
       });
       setSearchError(null);
       return true;
@@ -161,6 +163,7 @@ export function WebTerminal({
     focusTerminalRef,
     refreshSearchSummaryRef,
     connectionState,
+    isEmpty,
     isOutputPaused,
     isOutputWaiting,
     copyPasteRef,
@@ -379,7 +382,7 @@ export function WebTerminal({
       data-terminal
       className={cn(
         "flex w-full flex-col overflow-hidden rounded-md border",
-        view === "tmux" ? "border-border bg-white dark:bg-[var(--terminal-night)]" : "border-transparent",
+        view === "tmux" ? "border-border bg-[var(--term)]" : "border-transparent",
         className,
         // Fullscreen overlay: over the page and its tabs, under the dialogs (z-50).
         isFullscreen && "fixed inset-0 z-[45] rounded-none border-0",
@@ -396,8 +399,6 @@ export function WebTerminal({
           notice={isInputRefused ? null : notice}
           onDismissNotice={dismissNotice}
           isOutputWaiting={isOutputWaiting}
-          reading={reading}
-          onEnd={() => xtermRef.current?.scrollToBottom()}
           onSelectAll={selectAll}
         />
       ) : showToolbar && !showAdaptedMode && view !== null ? (
@@ -429,13 +430,15 @@ export function WebTerminal({
       <div
         className={cn(
           "relative flex min-h-0 flex-1 flex-col",
-          isOwn ? "terminal-own rounded-[14px] py-1.5 pl-3 pr-1 shadow-[inset_0_0_0_1px_hsl(var(--hairline))]" : "mx-2 my-1",
-          isOwn && showAdaptedMode && "rounded-none pl-2",
+          isOwn ? "terminal-own rounded-xl py-2.5 pl-3.5 pr-1" : "mx-2 my-1",
+          isOwn && showAdaptedMode && "rounded-none py-1.5 pl-2",
+          isEmpty && connectionState.phase !== "stopped" && "terminal-empty",
         )}
       >
         {/* The selection's handles are placed from the corner of the terminal itself, inside the padding. */}
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div ref={terminalRef} className="terminal-shell min-h-0 flex-1 overflow-hidden" />
+          {isOwn ? <MessageTicks at={jump.ticks} /> : null}
           {touchSelection && copyPasteRef.current ? (
             <TerminalSelectionOverlay
               shape={touchSelection}
@@ -446,6 +449,8 @@ export function WebTerminal({
             />
           ) : null}
         </div>
+        {isEmpty && connectionState.phase !== "stopped" ? <BayShore /> : null}
+        {isOwn && showToolbar && !showAdaptedMode ? <NewLines reading={reading} onEnd={() => xtermRef.current?.scrollToBottom()} /> : null}
       </div>
       {showToolbar && isPhone ? (
         <PhoneInput
@@ -488,13 +493,7 @@ export function WebTerminal({
         onSelectAll={selectAll}
       />
       <TerminalPasteSheet open={isPasteOpen} onOpenChange={setIsPasteOpen} onPaste={(text) => copyPasteRef.current?.paste(text)} />
-      <TerminalTextSheet
-        open={isTextOpen}
-        onOpenChange={setIsTextOpen}
-        loadText={loadText}
-        onCopied={setNotice}
-        onFocusTerminal={showAdaptedMode ? undefined : () => focusTerminalRef.current()}
-      />
+      <TerminalTextSheet open={isTextOpen} onOpenChange={setIsTextOpen} loadText={loadText} onCopied={setNotice} onFocusTerminal={showAdaptedMode ? undefined : () => focusTerminalRef.current()} />
     </div>
   );
 }

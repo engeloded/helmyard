@@ -22,8 +22,9 @@ as before, and 500,000 lines took 1.2 s instead of 0.6 s.
 
 ## What the user gets
 
-- **It looks like SessionBay.** The colours of the terminal come from the tokens of the palette, by day and by night, and
-  change with them. Red, green and yellow keep their meaning in every palette. No tmux status line, no copy mode.
+- **It looks like SessionBay.** Each palette has the terminal's own colours, by day and by night, and they change with it
+  (`web/scripts/term-theme.mjs`). Red, green and yellow keep their meaning in every palette. A hairline and the light of
+  the horizon frame the pane; Paper and Graphite have no light. No tmux status line, no copy mode.
 - **It scrolls as any page does**: wheel, trackpad, finger and scrollbar. New output never moves someone who reads further
   up. A button says how many lines are new and goes to the end.
 - **Selecting only selects.** Dragging past the edge scrolls on. Ctrl+C or Cmd+C copies to the system's clipboard and ends

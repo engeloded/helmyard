@@ -127,6 +127,8 @@ export function useTerminalConnection({
   const [isOutputPaused, setIsOutputPaused] = useState(false);
   const [pausedChunkCount, setPausedChunkCount] = useState(0);
   const xtermRef = useRef<Terminal | null>(null);
+  // Until the first output of a connection's terminal the pane shows its scene.
+  const [isEmpty, setIsEmpty] = useState(true);
   // sendResizeRef fits the terminal and sends its new cols/rows to the PTY. A bare
   // fit() resizes only the xterm, and tmux would keep drawing for the old size.
   const sendResizeRef = useRef<() => void>(() => {});
@@ -416,6 +418,7 @@ export function useTerminalConnection({
       },
     });
 
+    setIsEmpty(!welcomeMessage);
     if (welcomeMessage) {
       term.write(welcomeMessage.replace(/\r?\n/g, "\r\n"));
       refreshSearchSummary();
@@ -513,6 +516,7 @@ export function useTerminalConnection({
           isFrozen: () => isOutputPausedRef.current || copyPaste.isPressed(),
           onHeld: setPausedChunkCount,
           onReplacing: () => {
+            setIsEmpty(false);
             // While their rows are there: xterm cannot take away the marks of rows that are gone.
             clearSearchMarks(term, searchAddon);
             restoreSelection = copyPaste.keepSelection();
@@ -545,6 +549,7 @@ export function useTerminalConnection({
           writeIncomingChunk(START_AFRESH);
         }
         hasShownTerminal = true;
+        setIsEmpty(false);
         writeIncomingChunk(output);
       },
       onRefused: ({ noTerminal }) => {
@@ -686,6 +691,7 @@ export function useTerminalConnection({
     focusTerminalRef,
     refreshSearchSummaryRef,
     connectionState,
+    isEmpty,
     isOutputPaused,
     isOutputWaiting: isSelecting && !isOutputPaused && pausedChunkCount > 0,
     copyPasteRef,
