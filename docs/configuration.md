@@ -33,6 +33,9 @@ alerts:
 theme: { palette: bay, clock: true } # bay | fern | lichen | lagoon | iris | paper | graphite; clock: on Home
 ```
 
+Every palette but two draws the same cove, each in its season: `bay` at dusk, `fern` in spring, `lagoon` in summer, `lichen` in
+autumn and `iris` in winter. `paper` and `graphite` are plain, with no scene. One boat lies in the cove for each open session.
+
 An agent can have its own `command`, which is how you put a wrapper in front of it. Keys and tokens are never written in the
 file. You name a variable, a file or a command that has them, and a file must be readable by you alone (`chmod 600`).
 

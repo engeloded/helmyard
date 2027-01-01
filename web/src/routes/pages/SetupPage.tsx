@@ -184,7 +184,7 @@ export function SetupPage() {
   const editorBusy = editor.setup?.supported === true && editor.setup.job?.running === true
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <h1 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">Setup</h1>
+      <h1 className="text-[1.75rem] font-display font-normal leading-[1.08] tracking-[-0.02em] md:pt-2 md:text-[2.625rem]">Setup</h1>
       <ol aria-label="Steps" className="flex flex-wrap gap-x-4 gap-y-1 px-1.5 text-sm text-muted-foreground">
         {steps.map((name, i) => (
           <li key={name} aria-current={i === step ? 'step' : undefined} className="max-md:hidden max-md:aria-[current]:list-item aria-[current]:font-semibold aria-[current]:text-foreground">

@@ -1,5 +1,5 @@
 import type { ITerminalOptions } from "@xterm/xterm";
-import type { Palette } from "@/lib/palette";
+import { PALETTES, type Palette } from "../../lib/palette.ts";
 
 type TerminalLook = Required<Pick<ITerminalOptions, "theme" | "minimumContrastRatio">>;
 
@@ -42,12 +42,20 @@ const DAY: TerminalLook = {
   minimumContrastRatio: 4.5,
 };
 
-/** The Bay and neutral palettes have their own night backgrounds in index.css. */
-const NIGHT_BACKGROUND: Partial<Record<Palette, string>> = { bay: "#0c1526", paper: "#0a0a0a", graphite: "#121212" };
+/** Each palette has its night background in index.css, as --terminal-night. */
+const NIGHT_BACKGROUND: Record<Palette, string> = {
+  bay: "#0c1526",
+  fern: PALETTES.fern.dark,
+  lichen: PALETTES.lichen.dark,
+  lagoon: PALETTES.lagoon.dark,
+  iris: PALETTES.iris.dark,
+  paper: "#0a0a0a",
+  graphite: "#121212",
+};
 
 /** The colours of the terminal, and so of tmux in it, in the app's day or night mode. */
 export function terminalLook(isDay: boolean, palette: Palette): TerminalLook {
   if (isDay) return DAY;
   const background = NIGHT_BACKGROUND[palette];
-  return background ? { ...NIGHT, theme: { ...NIGHT.theme, background } } : NIGHT;
+  return { ...NIGHT, theme: { ...NIGHT.theme, background } };
 }

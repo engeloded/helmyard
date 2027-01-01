@@ -273,7 +273,6 @@ test.describe('on a phone', () => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await expect(needs.getByText('1', { exact: true })).toBeVisible()
     await expect(wait).toHaveCount(0)
-    await expect(needs.getByRole('link', { name: 'Session list' })).toBeVisible()
     await openSessionList(page)
     await expect(group(page, 'Needs you').locator(`[data-item="${talk.id}"]`)).toBeVisible()
     const last = row(page, sessions[11].id)

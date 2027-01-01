@@ -1,7 +1,8 @@
-// The sheltered cove behind the app in the Bay palette: headlands on both sides of still water, moored
-// boats and a lighthouse, whose lamp is lit while something needs the user. Each side is drawn from its
+// The sheltered cove behind the app: headlands on both sides of still water, a lighthouse, whose lamp is
+// lit while something needs the user, and a moored boat for each open session. Each side is drawn from its
 // own edge, so that a wide window only gets more water. The colours are the --cove tokens of index.css,
-// and cove.css places the parts.
+// and cove.css places the parts and shows each palette its own small detail.
+import { memo } from 'react'
 
 /** Where the water begins, in the drawings. cove.css puts this line on --cove-horizon. */
 const HORIZON = 260
@@ -30,10 +31,25 @@ function Mirrored({ id, width, children }: { id: string; width: number; children
   )
 }
 
-/** A moored sailing boat with its sail furled and a light in the cabin. Its waterline is at y = 0. */
-function Boat({ at: [x, y], size, flip }: { at: [number, number]; size: number; flip?: boolean }) {
+type Mooring = { at: [number, number]; size: number; flip?: boolean }
+
+/** Where boats lie, beside the lighthouse at x = 600, in the order in which they are taken. */
+const MOORINGS: Mooring[] = [
+  { at: [356, 297], size: 0.95 },
+  { at: [470, 278], size: 0.58, flip: true },
+  { at: [695, 293], size: 0.72 },
+  { at: [250, 272], size: 0.46, flip: true },
+  { at: [535, 315], size: 0.5 },
+  { at: [196, 309], size: 0.62 },
+  { at: [420, 267], size: 0.34, flip: true },
+  { at: [294, 320], size: 0.46, flip: true },
+]
+
+/** A moored sailing boat with its sail furled and a light in the cabin, and one at the masthead while its
+ *  session runs. Its waterline is at y = 0. */
+function Boat({ at: [x, y], size, flip, lit }: Mooring & { lit: boolean }) {
   return (
-    <g transform={`translate(${x} ${y}) scale(${flip ? -size : size} ${size})`}>
+    <g data-boat transform={`translate(${x} ${y}) scale(${flip ? -size : size} ${size})`}>
       <g opacity="0.34">
         <path d="M-22 1H23L16 7H-14Z" fill={ink('hull')} />
         <path d="M-1 7L1 20L-2 31L1 44" fill="none" stroke={ink('mast')} strokeWidth="1.2" />
@@ -45,6 +61,12 @@ function Boat({ at: [x, y], size, flip }: { at: [number, number]; size: number; 
       <path d="M-13 -5L-10 -10H5L9 -5Z" fill={ink('sail')} />
       <rect x="-8" y="-8.6" width="3.4" height="2.2" rx="0.6" fill={ink('lamp')} />
       <rect x="-2" y="-8.6" width="3.4" height="2.2" rx="0.6" fill={ink('lamp')} />
+      {lit && (
+        <g data-boat-light fill="hsl(var(--primary))">
+          <circle cy="-56" r="7" opacity="0.25" />
+          <circle cy="-56" r="3" />
+        </g>
+      )}
       <path d="M-23 -6H26Q21 1 15 1H-16Q-21 0 -23 -6Z" fill={ink('hull')} />
       <path d="M-22.5 -4.6H24.8" stroke={ink('sail')} strokeWidth="1" opacity="0.8" />
     </g>
@@ -55,8 +77,57 @@ function Boat({ at: [x, y], size, flip }: { at: [number, number]; size: number; 
 const pine = (x: number, y: number, h: number) =>
   `M${x} ${y - h}L${x + h * 0.17} ${y - h * 0.58}H${x + h * 0.09}L${x + h * 0.25} ${y - h * 0.26}H${x + h * 0.12}L${x + h * 0.3} ${y + 2}H${x - h * 0.3}L${x - h * 0.12} ${y - h * 0.26}H${x - h * 0.25}L${x - h * 0.09} ${y - h * 0.58}H${x - h * 0.17}Z`
 
-const LEFT_PINES = [[262, 190, 34], [283, 197, 44], [306, 204, 31], [330, 212, 38], [352, 220, 26], [384, 230, 22]].map(([x, y, h]) => pine(x, y, h)).join('')
-const RIGHT_PINES = [[712, 196, 36], [735, 188, 46], [757, 181, 33], [792, 169, 42], [818, 160, 52], [846, 150, 38]].map(([x, y, h]) => pine(x, y, h)).join('')
+/** The snow on the top of a pine. */
+const tip = (x: number, y: number, h: number) => `M${x} ${y - h}L${x + h * 0.15} ${y - h * 0.63}L${x} ${y - h * 0.7}L${x - h * 0.15} ${y - h * 0.63}Z`
+
+const LEFT_TREES = [[262, 190, 34], [283, 197, 44], [306, 204, 31], [330, 212, 38], [352, 220, 26], [384, 230, 22]]
+const RIGHT_TREES = [[712, 196, 36], [735, 188, 46], [757, 181, 33], [792, 169, 42], [818, 160, 52], [846, 150, 38]]
+const LEFT_PINES = LEFT_TREES.map(([x, y, h]) => pine(x, y, h)).join('')
+const RIGHT_PINES = RIGHT_TREES.map(([x, y, h]) => pine(x, y, h)).join('')
+
+/** Winter's snow: along the ridges, on the tree tops and on the shore. */
+function Snow({ ridges, trees, shore }: { ridges: string; trees: number[][]; shore: string }) {
+  return (
+    <g className="cove-detail-iris">
+      <g fill="none" stroke={ink('detail')} strokeLinecap="round">
+        <path d={ridges} strokeWidth="3.5" opacity="0.75" />
+        <path d={shore} strokeWidth="4" opacity="0.85" />
+      </g>
+      <path d={trees.map(([x, y, h]) => tip(x, y, h)).join('')} fill={ink('detail')} />
+    </g>
+  )
+}
+
+/** Spring's meadow edge along the shore by day, and its fireflies over it by night. */
+function Spring({ meadow, flies }: { meadow: string; flies: number[][] }) {
+  return (
+    <g className="cove-detail-fern">
+      <path className="cove-by-day" d={meadow} fill={ink('detail')} />
+      <g className="cove-by-night" fill={ink('detail')}>
+        {flies.map(([x, y]) => (
+          <g key={x}>
+            <circle cx={x} cy={y} r="5" opacity="0.18" />
+            <circle cx={x} cy={y} r="1.7" opacity="0.85" />
+          </g>
+        ))}
+      </g>
+    </g>
+  )
+}
+
+/** Where summer's sun or moon lies on the water: how far down, half the length. */
+const SUN_PATH = [[266, 13], [274, 24], [285, 17], [297, 30], [311, 21], [327, 34], [345, 25], [365, 38]]
+
+/** Summer's moon, which is the sun by day, and its path on the water. */
+function Summer() {
+  return (
+    <g className="cove-detail-lagoon" fill={ink('detail')}>
+      <circle cx="702" cy="72" r="38" opacity="0.14" />
+      <circle cx="702" cy="72" r="19" />
+      {SUN_PATH.map(([y, half], i) => <ellipse key={y} cx={702 + (i % 2 ? 7 : -6)} cy={y} rx={half} ry="1.6" opacity={0.85 - i * 0.07} />)}
+    </g>
+  )
+}
 
 function LeftShore() {
   return (
@@ -65,8 +136,9 @@ function LeftShore() {
         <path d="M0 176C90 168 170 188 262 204C380 224 470 222 560 240C640 253 700 258 760 260H0Z" fill={ink('far')} />
         <path d="M0 108C70 112 120 146 186 164C250 180 300 192 350 214C400 234 440 246 486 260H0Z" fill={ink('near')} />
         <path d={LEFT_PINES} fill={ink('near')} />
+        <Snow ridges="M0 108C70 112 120 146 186 164C250 180 300 192 350 214C400 234 440 246 486 260" trees={LEFT_TREES} shore="M0 258H486" />
+        <Spring meadow="M0 250C90 244 160 252 240 250C330 247 400 254 486 260H0Z" flies={[[228, 240], [262, 252], [318, 244], [405, 250], [452, 238]]} />
       </Mirrored>
-      <Boat at={[640, 279]} size={0.6} />
     </svg>
   )
 }
@@ -112,7 +184,24 @@ function LitLamp() {
   )
 }
 
-function RightShore() {
+/** The lighthouse, which stands with its foot at (600, 232). */
+function Lighthouse() {
+  return (
+    <>
+      <path d="M588.500 232L593 156H607L611.500 232Z" fill={ink('tower')} />
+      <path d="M600 156H607L611.500 232H602Z" fill={ink('tower-shade')} />
+      <path d="M591.700 178H608.300L609.500 198H590.500Z" fill={ink('band')} />
+      <path d="M590 152.500H610V156H590Z" fill={ink('band')} />
+      <path d="M594.500 138.500H605.500V152.500H594.500Z" fill={ink('glass')} />
+      <path d="M592.500 139Q600 126 607.500 139Z" fill={ink('band')} />
+      <path d="M600 124V132" stroke={ink('band')} strokeWidth="1.400" />
+    </>
+  )
+}
+
+type Fleet = { boats: number; running: number }
+
+function RightShore({ boats, running }: Fleet) {
   return (
     <svg viewBox="0 0 900 520" className="cove-right">
       <Mirrored id="cove-right-land" width={900}>
@@ -120,21 +209,19 @@ function RightShore() {
         <path d="M330 260C420 250 470 236 560 232C660 226 740 196 900 176V260Z" fill={ink('mid')} />
         <path d="M506 260C530 246 556 234 590 231C640 228 668 220 704 203C770 178 820 164 900 132V260Z" fill={ink('near')} />
         <path d={RIGHT_PINES} fill={ink('near')} />
+        <Snow ridges="M506 260C530 246 556 234 590 231C640 228 668 220 704 203C770 178 820 164 900 132" trees={RIGHT_TREES} shore="M506 259H900" />
+        <Spring meadow="M506 260C560 244 620 250 690 243C760 238 830 250 900 244V260Z" flies={[[548, 240], [668, 248], [726, 232], [790, 246], [858, 228]]} />
         <path d="M630 228V214L643 205L656 214V226Z" fill={ink('house')} />
         <path d="M627 215L643 203L659 215L657 217L643 207L629 217Z" fill={ink('near')} />
-        <path d="M588.500 232L593 156H607L611.500 232Z" fill={ink('tower')} />
-        <path d="M600 156H607L611.500 232H602Z" fill={ink('tower-shade')} />
-        <path d="M591.700 178H608.300L609.500 198H590.500Z" fill={ink('band')} />
-        <path d="M590 152.500H610V156H590Z" fill={ink('band')} />
-        <path d="M594.500 138.500H605.500V152.500H594.500Z" fill={ink('glass')} />
-        <path d="M592.500 139Q600 126 607.500 139Z" fill={ink('band')} />
-        <path d="M600 124V132" stroke={ink('band')} strokeWidth="1.400" />
+        <Lighthouse />
       </Mirrored>
       <rect x="640" y="215" width="5.500" height="6" rx="0.800" fill={ink('lamp')} />
+      <Summer />
       <LitLamp />
-      <Boat at={[250, 272]} size={0.46} flip />
-      <Boat at={[356, 297]} size={0.95} />
-      <Boat at={[470, 278]} size={0.58} flip />
+      {/* The farthest first, so that a nearer boat lies in front. */}
+      {MOORINGS.slice(0, boats).map((mooring, i) => ({ ...mooring, lit: i < running })).sort((a, b) => a.at[1] - b.at[1]).map((boat) => (
+        <Boat key={boat.at[0]} {...boat} />
+      ))}
     </svg>
   )
 }
@@ -149,7 +236,8 @@ const STARS = [
   [36, 34, 1], [118, 92, 0.7], [190, 22, 0.8], [262, 66, 1.1], [344, 30, 0.7], [402, 108, 0.8], [470, 48, 0.9], [548, 16, 0.7], [596, 82, 1], [668, 40, 0.7], [700, 118, 0.6], [80, 138, 0.6],
 ]
 
-export function Cove() {
+/** Drawn again only when the number of boats or of their lights changes. */
+export const Cove = memo(function Cove({ boats, running }: Fleet) {
   return (
     <div aria-hidden="true" data-cove className="cove">
       <svg className="cove-stars">
@@ -158,8 +246,9 @@ export function Cove() {
         </pattern>
         <rect width="100%" height="100%" fill="url(#cove-sky)" />
       </svg>
+      <div className="cove-aurora cove-detail-iris cove-by-night" />
       <LeftShore />
-      <RightShore />
+      <RightShore boats={boats} running={running} />
       <svg className="cove-glints">
         <pattern id="cove-water" width="860" height="60" patternUnits="userSpaceOnUse">
           {GLINTS.map(([x, y, half]) => (
@@ -168,6 +257,34 @@ export function Cove() {
         </pattern>
         <rect width="100%" height="60" fill="url(#cove-water)" />
       </svg>
+      <div className="cove-fog cove-detail-lichen" />
+    </div>
+  )
+})
+
+/** A small part of the cove for the foot of the sidebar, which shows while the large one is hidden: one
+ *  headland, the lighthouse and still water. Its lamp is lit as the large one's is. */
+export function CoveFoot() {
+  return (
+    <div aria-hidden="true" data-cove-foot className="cove-foot">
+      <div>
+        <svg viewBox="466 104 200 176" preserveAspectRatio="xMidYMax slice">
+          <path d="M440 260C480 244 540 250 590 231C630 226 660 214 700 196V260Z" fill={ink('near')} />
+          <Lighthouse />
+          <g className="cove-lit" fill="hsl(var(--signal))">
+            <circle cx="600" cy="144.5" r="34" opacity="0.14" />
+            <circle cx="600" cy="144.5" r="16" opacity="0.28" />
+            <rect x="595.5" y="139.5" width="9" height="10.5" rx="1.5" />
+            <ellipse cx="601" cy="266" rx="11" ry="1.4" opacity="0.6" />
+            <ellipse cx="598" cy="274" rx="15" ry="1.4" opacity="0.35" />
+          </g>
+          <g fill={ink('glint')} opacity="0.45">
+            <ellipse cx="520" cy="265" rx="20" ry="0.8" />
+            <ellipse cx="566" cy="272" rx="13" ry="0.9" />
+            <ellipse cx="636" cy="268" rx="18" ry="0.8" />
+          </g>
+        </svg>
+      </div>
     </div>
   )
 }

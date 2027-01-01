@@ -32,7 +32,7 @@ export function SessionsPage() {
   const title = <h1 className="mr-auto text-lg font-semibold">Sessions</h1>
   const history = <Link to="/history" search={roster.only === null ? {} : { server: roster.only }} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>Session history</Link>
   return (
-    <div className="space-y-3" data-plain={compact || undefined}>
+    <div className="space-y-3" data-plain={compact || undefined} data-roster={compact || undefined}>
       {compact
         ? <SessionListContent
             isPhone

@@ -4,7 +4,6 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ChromiumUpdateDialog } from '@/components/browser/ChromiumUpdateDialog'
-import { Canopy } from '@/components/Canopy'
 import { Cove } from '@/components/Cove'
 import { DaemonBadge } from '@/components/DaemonBadge'
 import { DaemonDownOverlay } from '@/components/DaemonDownOverlay'
@@ -56,6 +55,7 @@ import { IN_PANE } from '@/lib/workspace/pane'
 import { BackButton, useSystemBack } from './BackButton'
 import { Dock } from './Dock'
 import { Brand, FEW_PAGES, navItems } from './Nav'
+import { moorings } from '@/lib/moorings'
 import { isAsked } from '@/lib/isAsked'
 import { PaneShell } from './PaneShell'
 import { ShellContext, type ShellState } from './shellContext'
@@ -212,8 +212,7 @@ function Shell() {
           data-needs-you={isAsked(snapshot, servers) || undefined}
           style={shellStyle}
         >
-          <Canopy />
-          <Cove />
+          <Cove {...moorings(snapshot, servers)} />
           {hasSidebar && <Sidebar bell={bell} install={installPrompt} onNew={launch} phone={touchShell} />}
           {!hasSidebar && <WaitNews />}
           <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">

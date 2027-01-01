@@ -27,7 +27,6 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { startersOf, useAgents, useQuickStart } from '@/hooks/useQuickStart'
 import { plural } from '@/lib/plural'
 import { sessionLabel } from '@/lib/sessionName'
-import { ALL_ROSTER_SERVERS } from '@/lib/sessionsSearch'
 import { countWords } from '@/lib/pulls'
 import { useShell } from '../shellContext'
 
@@ -86,7 +85,6 @@ export function HomePage() {
         waits={questions}
         instead={waitActions}
         emptyText={snapshot ? waitingSummary : undefined}
-        rosterLink={<Link to="/sessions" search={{ server: only ?? ALL_ROSTER_SERVERS }} className={OVERVIEW_LINK}>Session list <ArrowUpRight aria-hidden="true" className="size-3.5" /></Link>}
       />
       <ServerFilter only={only} onOnly={onOnly} />
       {installPrompt && <InstallNudge {...installPrompt} className="mx-0" />}

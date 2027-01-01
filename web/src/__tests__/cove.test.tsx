@@ -3,31 +3,44 @@ import { render } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import type { ServerStatus } from '../api/servers'
 import type { Snapshot, Wait } from '../api/types'
-import { Cove } from '../components/Cove'
+import { Cove, CoveFoot } from '../components/Cove'
 import { isAsked } from '../lib/isAsked'
-import { hslToRgb, parseScopedTokens } from '../../scripts/contrast-floor-lint.mjs'
+import { MOORING_COUNT, moorings } from '../lib/moorings'
 
 const css = readFileSync('src/index.css', 'utf8')
 
-it('says nothing to a screen reader and uses only tokens that Bay has by day and by night', () => {
-  const { container } = render(<Cove />)
+const PALETTES_WITH_A_SCENE = ['bay', 'fern', 'lagoon', 'lichen', 'iris']
+
+it('says nothing to a screen reader and uses only tokens that every scene has by day and by night', () => {
+  const { container } = render(<><Cove boats={3} running={1} /><CoveFoot /></>)
   expect(container.querySelector('[data-cove]')).toHaveAttribute('aria-hidden', 'true')
+  expect(container.querySelector('[data-cove-foot]')).toHaveAttribute('aria-hidden', 'true')
   const used = new Set([...container.innerHTML.matchAll(/var\((--cove-[a-z-]+)\)/g)].map(([, name]) => name))
   expect(used.size).toBeGreaterThan(8)
-  for (const rule of [":root[data-palette='bay'] {", ":root.dark[data-palette='bay'] {"]) {
-    const tokens = css.split(rule)[1].split('}')[0]
-    for (const name of used) expect(tokens).toContain(`${name}:`)
+  // Only a palette with a detail of its season has a colour for it, and elsewhere the detail is hidden.
+  used.delete('--cove-detail')
+  for (const palette of PALETTES_WITH_A_SCENE) {
+    for (const rule of [`:root[data-palette='${palette}'] {`, `:root.dark[data-palette='${palette}'] {`]) {
+      const tokens = css.split(rule)[1].split('}')[0]
+      for (const name of used) expect(tokens).toContain(`${name}:`)
+    }
   }
 })
 
-it('holds the text against the lightest and the darkest part of the scene', () => {
-  for (const rule of [":root[data-palette='bay'] {", ":root.dark[data-palette='bay'] {"]) {
-    const value = (name: string) => new RegExp(`${name}: ([^;]+);`).exec(css.split(rule)[1].split('}')[0])![1]
-    expect(value('--leaf-1')).toBe(value('--cove-glow'))
-    expect(value('--leaf-2')).toBe(value('--cove-near'))
-  }
-  // The glow is a token of the lint too.
-  expect(hslToRgb(parseScopedTokens(css, 'bay').dark['--leaf-1']!)).toHaveLength(3)
+it('moors the boats it is told of, with a light on each that runs', () => {
+  const { container, rerender } = render(<Cove boats={0} running={0} />)
+  expect(container.querySelectorAll('[data-boat]')).toHaveLength(0)
+  rerender(<Cove boats={5} running={2} />)
+  expect(container.querySelectorAll('[data-boat]')).toHaveLength(5)
+  expect(container.querySelectorAll('[data-boat-light]')).toHaveLength(2)
+})
+
+it('counts one boat for each open session of a server that answers, and no more than there are moorings', () => {
+  const session = (id: string, more: object = {}) => ({ id, state: 'live', activity: 'idle', ...more })
+  const of = (sessions: object[]) => ({ sessions, needs_you: [], groups: [] }) as unknown as Snapshot
+  expect(moorings(null)).toEqual({ boats: 0, running: 0 })
+  expect(moorings(of([session('a', { activity: 'working' }), session('b'), session('c', { agent_exited: true })]))).toEqual({ boats: 2, running: 1 })
+  expect(moorings(of(Array.from({ length: 11 }, (_, i) => session(`s${i}`, { activity: 'working' }))))).toEqual({ boats: MOORING_COUNT, running: MOORING_COUNT })
 })
 
 it('lights the lamp for a question of a server that answers, and for no finished turn', () => {

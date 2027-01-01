@@ -53,7 +53,7 @@ export function PullsPage() {
     <div className={cn('@container mx-auto space-y-5', pr ? 'max-w-6xl' : 'max-w-4xl')}>
       <div className="flex items-end gap-3">
         <div className="min-w-0 flex-1">
-          <h1 ref={heading} tabIndex={-1} className="outline-none text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">Pull requests</h1>
+          <h1 ref={heading} tabIndex={-1} className="outline-none text-[1.75rem] font-display font-normal leading-[1.08] tracking-[-0.02em] md:pt-2 md:text-[2.625rem]">Pull requests</h1>
           {on && list.fetched_at && (
             <p className="mt-1 text-sm text-muted-foreground">
               {list.login && `${list.login} · `}read {formatRelative(list.fetched_at)}

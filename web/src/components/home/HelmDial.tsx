@@ -11,13 +11,13 @@ export function HelmDial({ hours, minutes, className }: { hours: number; minutes
   return (
     <svg data-helm viewBox="-50 -50 100 100" aria-hidden="true" className={className}>
       <circle r="31" className="fill-[hsl(var(--glass)/var(--glass-lit))]" />
-      <circle r="33.5" fill="none" strokeWidth="7" className="stroke-primary/20" />
-      <g className="fill-primary">
+      <circle r="33.5" fill="none" strokeWidth="7" className="stroke-primary/20 dark:stroke-foreground/20" />
+      <g className="fill-primary dark:fill-foreground">
         {HOURS.map((angle) => (
           <path key={angle} d={angle === 0 ? KING_HANDLE : HANDLE} transform={`rotate(${angle})`} />
         ))}
       </g>
-      <g className="stroke-primary" strokeWidth="1.3">
+      <g className="stroke-primary dark:stroke-foreground" strokeWidth="1.3">
         {HOURS.map((angle) => (
           <g key={angle} transform={`rotate(${angle})`}>
             <path d="M0-30V-37" />
@@ -25,15 +25,15 @@ export function HelmDial({ hours, minutes, className }: { hours: number; minutes
           </g>
         ))}
       </g>
-      <g fill="none" className="stroke-primary">
+      <g fill="none" className="stroke-primary dark:stroke-foreground">
         <circle r="37" strokeWidth="1.8" />
         <circle r="30" strokeWidth="1.2" />
       </g>
-      <g className="stroke-foreground" strokeLinecap="round">
+      <g className="stroke-foreground dark:stroke-primary" strokeLinecap="round">
         <path data-hand="hour" d="M0 0V-16" strokeWidth="3.6" transform={`rotate(${(hours % 12) * 30 + minutes / 2})`} />
         <path data-hand="minute" d="M0 0V-26.5" strokeWidth="2" transform={`rotate(${minutes * 6})`} />
       </g>
-      <circle r="4.2" className="fill-foreground" />
+      <circle r="4.2" className="fill-foreground dark:fill-primary" />
       <circle r="1.5" className="fill-background" />
     </svg>
   )

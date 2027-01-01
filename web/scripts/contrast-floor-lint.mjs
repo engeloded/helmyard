@@ -218,17 +218,17 @@ export function evaluatePairs(scopes) {
   return { results, failures };
 }
 
-// --- Text on the glass and on the light behind it -------------------------------
+// --- Text on the glass and on the scene behind it -------------------------------
 //
 // A pane lets through what lies behind it, so no single token is its background. What counts is
-// the worst place it can hang: over the plain page, over either leaf, or in the amber shaft, each
-// at its full strength, seen through the pane's thinnest and its best lit part.
+// the worst place it can hang: over the plain page, over the lightest or darkest part of the scene, or in the lamp's
+// amber beam, seen through the pane's thinnest and its best lit part.
 
-/** The text that stands on a pane, on an amber pane, and right on the page's light. */
+/** The text that stands on a pane, on an amber pane, and right on the scene. */
 export const GLASS_TEXT = Object.freeze({
   glass: ["--foreground", "--muted-foreground", "--primary", "--warning-foreground", "--destructive-text", "--success"],
   "amber glass": ["--foreground", "--muted-foreground", "--warning-foreground"],
-  canopy: ["--foreground", "--muted-foreground", "--primary", "--warning-foreground", "--destructive-text"],
+  scene: ["--foreground", "--muted-foreground", "--primary", "--warning-foreground", "--destructive-text"],
 });
 
 const over = (top, alpha, below) => top.map((c, i) => c * alpha + below[i] * (1 - alpha));
@@ -248,17 +248,17 @@ export function evaluateGlass(css, palette = DEFAULT_PALETTE) {
   const results = [];
   for (const scope of ["root", "dark"]) {
     const missing = [
-      ...["--background", "--leaf-1", "--leaf-2", "--signal", "--glass"].filter((t) => !scopes[scope][t]),
-      ...["--shaft", "--amber-shaft", "--glass-lit", "--glass-thin", "--amber-pane"].filter((t) => numbers[scope][t] === undefined),
+      ...["--background", "--cove-glow", "--cove-near", "--signal", "--glass"].filter((t) => !scopes[scope][t]),
+      ...["--amber-beam", "--glass-lit", "--glass-thin", "--amber-pane"].filter((t) => numbers[scope][t] === undefined),
     ];
     const color = (token) => hslToRgb(scopes[scope][token]);
-    const surfaces = { glass: [], "amber glass": [], canopy: [] };
+    const surfaces = { glass: [], "amber glass": [], scene: [] };
     if (missing.length === 0) {
       const n = numbers[scope];
       const page = color("--background");
-      const lights = [page, over(color("--leaf-1"), n["--shaft"], page), over(color("--leaf-2"), n["--shaft"], page)];
-      surfaces.canopy = [...lights, ...lights.map((light) => over(color("--signal"), n["--amber-shaft"], light))];
-      const through = (alpha) => surfaces.canopy.map((light) => over(color("--glass"), alpha, light));
+      const lights = [page, color("--cove-glow"), color("--cove-near")];
+      surfaces.scene = [...lights, ...lights.map((light) => over(color("--signal"), n["--amber-beam"], light))];
+      const through = (alpha) => surfaces.scene.map((light) => over(color("--glass"), alpha, light));
       surfaces.glass = [...through(n["--glass-thin"]), ...through(n["--glass-lit"])];
       surfaces["amber glass"] = through(n["--glass-thin"]).flatMap((pane) => [pane, over(color("--signal"), n["--amber-pane"], pane)]);
     }

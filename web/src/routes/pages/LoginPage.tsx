@@ -2,7 +2,6 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { logIn } from '@/api/client'
 import { APIError } from '@/api/types'
-import { Canopy } from '@/components/Canopy'
 import { Cove } from '@/components/Cove'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -63,8 +62,8 @@ export function LoginPage() {
 
   return (
     <main className="flex min-h-full w-full items-center justify-center atmosphere cove-arrival p-4 text-foreground">
-      <Canopy />
-      <Cove />
+      {/* Nobody is logged in here, so no session is known. */}
+      <Cove boats={2} running={0} />
       <Card className="w-full max-w-sm">
         <CardContent className="space-y-4 p-6">
           <img src="/icons/icon-192.png" alt="" width="52" height="52" className="size-13" />

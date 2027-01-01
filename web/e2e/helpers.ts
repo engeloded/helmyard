@@ -82,6 +82,7 @@ export const kill = (id: string) => daemonApi().post(`/sessions/${id}/kill`)
 
 /** Leaves the Overview for the complete live-session list. */
 export async function openSessionList(page: Page): Promise<void> {
-  await page.getByRole('link', { name: /^(Live sessions|Session list)$/ }).click()
+  await page.getByRole('button', { name: 'Search or start anything' }).filter({ visible: true }).first().click()
+  await page.getByRole('option', { name: /Live sessions/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
 }

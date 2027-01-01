@@ -82,7 +82,7 @@ test('a new session can be started from any page with a dock', async ({ page }) 
 test.describe('the palette', () => {
   test.use({ serviceWorkers: 'block' })
 
-  test('comes from the daemon, and is there from the first paint of the next visit', async ({ page }) => {
+  test('comes from the daemon, and is there from the first paint of the next visit', async ({ page, isMobile }) => {
     const html = page.locator('html')
     const background = () => page.locator('.atmosphere').first().evaluate((el) => getComputedStyle(el).backgroundColor)
     await authenticate(page)
@@ -92,23 +92,18 @@ test.describe('the palette', () => {
     await expect(wordmark).toBeVisible()
     const search = page.getByRole('button', { name: 'Search or start anything' }).filter({ visible: true })
     expect((await wordmark.boundingBox())!.x + (await wordmark.boundingBox())!.width).toBeLessThanOrEqual((await search.first().boundingBox())!.x)
-    await expect(page.locator('.canopy-leaves').first()).toBeHidden()
-    const atmosphere = page.locator('.atmosphere').first()
-    const decoration = () => atmosphere.evaluate((el) => getComputedStyle(el, '::before').backgroundImage)
-    expect(await atmosphere.evaluate((el) => getComputedStyle(el, '::before').display)).toBe('none')
     await expect(page.locator('[data-cove]').first()).toBeVisible()
-    await expect(page.locator('[data-overview-clock] svg')).toBeHidden()
+    await expect(page.locator('[data-helm]')).toBeVisible()
     const bay = await background()
-    await page.getByRole('link', { name: 'Settings', exact: true }).click()
+    const menu = isMobile ? dock(page, true) : page.getByRole('complementary', { name: 'Sidebar' })
+    await menu.getByRole('link', { name: 'Settings', exact: true }).click()
     await page.route('**/api/healthz', async (route) => {
       const answer = await route.fetch()
       await route.fulfill({ json: { ...((await answer.json()) as object), palette: 'iris' } })
     })
     await page.reload()
     await expect(html).toHaveAttribute('data-palette', 'iris')
-    await expect(page.locator('.canopy-leaves').first()).toBeVisible()
-    await expect(page.locator('[data-cove]').first()).toBeHidden()
-    expect(await decoration()).toContain('conic-gradient')
+    await expect(page.locator('[data-cove]').first()).toBeVisible()
     expect(await background()).not.toBe(bay)
     await page.unrouteAll()
     await page.route('**/api/healthz', () => undefined)
@@ -116,7 +111,7 @@ test.describe('the palette', () => {
     await expect(html).toHaveAttribute('data-palette', 'iris')
   })
 
-  test('a neutral palette has no tint behind the page and no leaves', async ({ page }) => {
+  test('a neutral palette has no tint behind the page and no scene', async ({ page }) => {
     await authenticate(page)
     await page.route('**/api/healthz', async (route) => {
       const answer = await route.fetch()
@@ -125,6 +120,6 @@ test.describe('the palette', () => {
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-palette', 'paper')
     await expect(page.locator('.atmosphere').first()).toHaveCSS('background-color', /^rgb\((\d+), \1, \1\)$/)
-    await expect(page.locator('.canopy-leaves').first()).toBeHidden()
+    await expect(page.locator('[data-cove]').first()).toBeHidden()
   })
 })

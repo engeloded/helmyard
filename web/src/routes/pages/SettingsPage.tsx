@@ -189,7 +189,7 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 md:space-y-5">
-      <h1 className={cn('text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]', named && 'max-md:sr-only')}>Settings</h1>
+      <h1 className={cn('text-[1.75rem] font-display font-normal leading-[1.08] tracking-[-0.02em] md:pt-2 md:text-[2.625rem]', named && 'max-md:sr-only')}>Settings</h1>
       <div className="grid grid-cols-[minmax(0,1fr)] md:grid-cols-[14.5rem_minmax(0,1fr)] md:gap-6">
         <SettingsNav section={section} marks={marks} className={named && 'max-md:hidden'} />
         <div className={cn('min-w-0 space-y-4', !named && 'max-md:order-first')}>

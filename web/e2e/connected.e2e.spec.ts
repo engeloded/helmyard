@@ -26,7 +26,6 @@ test('the Ended history tab retains the Sessions server filter', async ({ browse
         const main = page.getByRole('main')
         const servers = main.getByRole('group', { name: 'Servers' })
         await servers.getByRole('button', { name: 'my-vm' }).click()
-        await expect(main.getByRole('link', { name: 'Session list' })).toHaveAttribute('href', /\/sessions\?server=[a-z0-9]{6}$/)
         await openSessionList(page)
         await expect(main.locator(`[data-session$="~${remote.id}"]`)).toBeVisible()
         await main.getByRole('link', { name: 'Session history' }).click()

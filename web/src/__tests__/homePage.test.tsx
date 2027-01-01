@@ -104,7 +104,6 @@ describe('Overview hierarchy', () => {
     const action = await screen.findByRole('button', { name: 'Choose the folder, the model and the first message' })
     const welcome = screen.getByText('Welcome to SessionBay.')
     expect(welcome.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByRole('link', { name: /^(Live sessions|Session list)$/ })).toBeInTheDocument()
   })
 
   it('shows configured pull requests before the first session', async () => {
@@ -115,26 +114,12 @@ describe('Overview hierarchy', () => {
     expect(within(screen.getByRole('region', { name: 'Progress' })).getByRole('link', { name: /Pull requests: 1 failed/ })).toBeInTheDocument()
   })
 
-  it('takes an All-servers Overview to the full phone list despite a saved drawer filter', async () => {
-    stubScreen(390, true)
-    world.servers = [{ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'online' }]
-    world.snapshot = snapshotOf([make({ id: 'here', name: 'Here' }), make({ id: 'kf3x9a~there', name: 'There' })])
-    filterChoice.set('kf3x9a')
-    renderHome()
-    fireEvent.click(await screen.findByRole('link', { name: 'Session list' }))
-    const list = within(await screen.findByRole('navigation', { name: 'Sessions' }))
-    expect(screen.getByRole('radio', { name: 'All' })).toBeChecked()
-    expect(list.getByRole('link', { name: /Here/ })).toBeInTheDocument()
-    expect(list.getByRole('link', { name: /There/ })).toBeInTheDocument()
-  })
-
-  it.each([null, 'Sessions could not be read.'])('keeps welcome and the session list reachable without a snapshot (%s)', async (error) => {
+  it.each([null, 'Sessions could not be read.'])('keeps welcome without a snapshot (%s)', async (error) => {
     world.snapshot = null
     overviewErrors.snapshot = error
     overviewErrors.home = 'Overview details could not be read.'
     renderHome()
     expect(await screen.findByText('Welcome back.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Session list' })).toBeInTheDocument()
     expect(screen.queryByText('Nothing needs your attention.')).toBeNull()
     expect(await screen.findByText(overviewErrors.home)).toHaveAttribute('role', 'alert')
     if (error) expect(screen.getByText(error)).toHaveAttribute('role', 'alert')

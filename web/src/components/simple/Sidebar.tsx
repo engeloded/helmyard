@@ -1,6 +1,7 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { PanelLeftClose, Play, RotateCcw, Search } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
+import { CoveFoot } from '@/components/Cove'
 import { Button } from '@/components/ui/button'
 import { ModeToggle } from '@/components/ui/mode-toggle'
 import { Tip } from '@/components/ui/tip'
@@ -134,7 +135,7 @@ function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'b
         {pages.filter((item) => item.to !== '/settings').map((item) => link(item))}
       </nav>
       <div className="flex min-h-0 flex-1 flex-col border-t border-border [@media(max-height:32rem)]:flex-none [@media(max-height:32rem)]:[&_[data-session-list]]:overflow-visible">
-        <SessionList onNew={onNew} isPhone={phone} inDrawer={phone} />
+        <SessionList onNew={onNew} isPhone={phone} inDrawer={phone} foot={onCollapse && !phone ? <CoveFoot /> : undefined} />
       </div>
       <div className="flex shrink-0 items-center border-t border-border py-1.5 pl-3 pr-1.5">
         {pages.filter((item) => item.to === '/settings').map((item) => link(item, 'min-w-0 flex-1'))}

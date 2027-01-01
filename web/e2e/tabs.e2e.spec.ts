@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { hasTmux, inTerminal, kill, launch, loadState, loginCode, type SessionRow } from './helpers'
+import { hasTmux, inTerminal, kill, launch, loadState, loginCode, type SessionRow, openSessionList } from './helpers'
 import { claudeTalk, needsPermission, viewers } from './chat-talk'
 import { expectFocused, inPane, inTerminalOf, paneOf, panes, pick, sidebar, tabBar, tabs } from './tabs'
 
@@ -136,7 +136,7 @@ test('the menu of a session opens it here, in a split, a tab or a window', async
   await inTerminalOf(page, LANTERN)
 
   // By the right button on the dedicated Sessions page, inside its pane.
-  await inPane(page, 'Overview').getByRole('link', { name: 'Session list' }).click()
+  await openSessionList(page)
   await inPane(page, 'Sessions').getByRole('link', { name: new RegExp(ORCHARD) }).click({ button: 'right' })
   await inPane(page, 'Sessions').getByRole('menuitem', { name: 'Open in new tab' }).click()
   await expect(tabs(page)).toHaveCount(2)

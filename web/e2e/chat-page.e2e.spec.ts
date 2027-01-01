@@ -82,15 +82,14 @@ for (const [device, options] of DEVICES) {
           await page.waitForTimeout(400) // the colours fade
           const seen = await page.evaluate(() => {
             const header = getComputedStyle(document.querySelector('[data-chat-header]')!)
-            const drawn = (el: Element | null, part?: string) => !!el && getComputedStyle(el, part).display !== 'none' && getComputedStyle(el, part).content !== 'none'
+            const drawn = (el: Element | null) => !!el && getComputedStyle(el).display !== 'none'
             return {
               solid: header.backgroundColor === getComputedStyle(document.documentElement).backgroundColor && !header.backgroundColor.startsWith('rgba'),
               edge: header.borderBottomWidth,
-              leaves: [...document.querySelectorAll('.canopy-leaves')].some((el) => drawn(el)),
-              light: drawn(document.querySelector('.atmosphere'), '::before'),
+              scene: drawn(document.querySelector('.cove')),
             }
           })
-          expect(seen, `${palette} ${theme}`).toEqual({ solid: true, edge: '1px', leaves: false, light: false })
+          expect(seen, `${palette} ${theme}`).toEqual({ solid: true, edge: '1px', scene: false })
           await page.screenshot({ path: info.outputPath(`chat-${palette}-${theme}.png`) })
         }
       }

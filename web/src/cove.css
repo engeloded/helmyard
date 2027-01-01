@@ -1,9 +1,10 @@
-/* The scene behind the app in the Bay palette (Cove.tsx). Its colours are the --cove tokens of index.css. */
+/* The scene behind the app (Cove.tsx). Its colours are the --cove tokens of index.css, and each palette
+   shows one small detail of its season. paper and graphite have no scene. */
 .cove {
     display: none;
 }
 
-:root[data-palette='bay'] .cove {
+:root:not([data-palette='paper'], [data-palette='graphite']) .cove {
     --cove-horizon: 15.5rem;
     --cove-scale: 1;
     display: block;
@@ -69,22 +70,22 @@
 }
 
 /* The login page has room for more of it. What is read there lies on a closer pane. */
-:root[data-palette='bay'] .cove-arrival .cove {
+:root .cove-arrival .cove {
     --cove-horizon: 40%;
 }
 
-:root[data-palette='bay'] .cove-arrival .glass {
+:root .cove-arrival .glass {
     background-color: hsl(var(--card) / 0.8);
 }
 
 @media (max-width: 47.99rem) {
-    :root[data-palette='bay'] .cove {
+    :root:not([data-palette='paper'], [data-palette='graphite']) .cove {
         --cove-horizon: 13.75rem;
         --cove-scale: 0.66;
         --cove-right: -5.5rem;
     }
 
-    :root[data-palette='bay'] .cove-arrival .cove {
+    :root .cove-arrival .cove {
         --cove-horizon: 24%;
     }
 
@@ -94,91 +95,138 @@
 }
 
 /* Only the overview and the login show the cove in full. On other pages it stands back behind the work. */
-:root[data-palette='bay'] .atmosphere:not(.cove-arrival, :has(.overview-welcome)) .cove {
+:root .atmosphere:not(.cove-arrival, :has(.overview-welcome)) .cove {
     opacity: 0.5;
 }
 
 @media (max-width: 47.99rem) {
-    :root[data-palette='bay'] .atmosphere:not(.cove-arrival, :has(.overview-welcome)) .cove {
+    :root .atmosphere:not(.cove-arrival, :has(.overview-welcome)) .cove {
         opacity: 0.3;
     }
 }
 
 /* The bar of a page is part of the sky. In a chat and over a terminal there is no sky behind it. */
-:root[data-palette='bay'] [data-pane-bar] {
+:root [data-pane-bar] {
     border-color: transparent;
     background: none;
 }
 
 /* What is read for long has still water behind it. */
-:root[data-palette='bay'] .atmosphere:has([data-chat], [data-terminal]) .cove {
+:root .atmosphere:has([data-chat], [data-terminal]) .cove {
     display: none;
 }
 
-/* The welcome stands in the sky, and the view stays open beside it. */
-:root[data-palette='bay'] .overview-welcome {
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: 0.5rem;
-    min-height: 12.5rem;
-    padding: 0.25rem 0 0;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    overflow: visible;
-}
-
-:root[data-palette='bay'] .overview-welcome::before,
-:root[data-palette='bay'] .overview-welcome::after,
-:root[data-palette='bay'] [data-overview-clock] > svg {
-    display: none;
-}
-
-:root[data-palette='bay'] .overview-welcome-title {
-    font-family: 'Young Serif', Georgia, serif;
-    font-size: clamp(2.25rem, 5.4cqw, 3.75rem);
-    font-weight: 400;
-    line-height: 1.05;
-    letter-spacing: -0.02em;
-}
-
-:root[data-palette='bay'] [data-overview-clock] {
-    order: -1;
-}
-
-:root[data-palette='bay'] [data-overview-clock] > div {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 0.75rem;
-}
-
-:root[data-palette='bay'] [data-clock] {
-    font-family: 'Young Serif', Georgia, serif;
-    font-size: clamp(1.375rem, 2.6cqw, 1.75rem);
-    font-weight: 400;
-    letter-spacing: -0.01em;
-}
-
-:root[data-palette='bay'] [data-clock] > span {
-    font-family: 'Geist', system-ui, sans-serif;
-    font-size: 0.5em;
-}
-
-:root[data-palette='bay'] [data-overview-clock] p {
-    margin: 0;
-    font-size: 0.875rem;
-}
-
-/* Amber lies over the pane here: under it, the navy would turn it grey. */
-:root[data-palette='bay'] [data-urgent-card] {
+/* Amber lies over the pane here: under it, the pane's colour would turn it grey. */
+:root [data-urgent-card] {
     background:
         linear-gradient(155deg, hsl(var(--signal) / var(--amber-pane)), hsl(var(--signal) / 0.04) 70%),
         hsl(var(--card) / 0.88);
 }
 
-@media (prefers-reduced-transparency: reduce) {
-    :root[data-palette='bay'] .cove {
+/* A list of sessions is read on a phone. The sky stays behind its heading, and the scene is gone before
+   the first name. */
+@media (max-width: 47.99rem) {
+    .atmosphere:has([data-roster]) .cove {
+        mask-image: linear-gradient(black 4rem, transparent 7.5rem);
+    }
+}
+
+/* The detail of each season, and nothing of it elsewhere. */
+.cove [class*='cove-detail-'] {
+    display: none;
+}
+
+:root[data-palette='fern'] .cove .cove-detail-fern,
+:root[data-palette='lagoon'] .cove .cove-detail-lagoon,
+:root[data-palette='iris'] .cove .cove-detail-iris {
+    display: inline;
+}
+
+:root[data-palette='lichen'] .cove .cove-detail-lichen,
+:root[data-palette='iris'] .cove .cove-aurora {
+    display: block;
+}
+
+:root.dark .cove .cove-by-day,
+:root:not(.dark) .cove .cove-by-night {
+    display: none;
+}
+
+/* Autumn's fog lies in low bands over the water. */
+.cove-fog {
+    position: absolute;
+    inset: calc(var(--cove-horizon) - 3rem) 0 auto;
+    height: 9rem;
+    background:
+        radial-gradient(34rem 0.7rem at 78% 34%, hsl(var(--cove-detail) / 0.26), hsl(var(--cove-detail) / 0.18) 45%, transparent 72%),
+        radial-gradient(30rem 0.55rem at 30% 52%, hsl(var(--cove-detail) / 0.24), hsl(var(--cove-detail) / 0.15) 45%, transparent 72%),
+        radial-gradient(44rem 0.9rem at 60% 74%, hsl(var(--cove-detail) / 0.2), hsl(var(--cove-detail) / 0.12) 45%, transparent 72%);
+}
+
+/* Winter's aurora: still bands of violet and teal, high in the night sky. */
+.cove-aurora {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--cove-horizon);
+    background:
+        radial-gradient(28rem 3.5rem at 58% 28%, hsl(172 70% 52% / 0.2), transparent 70%),
+        radial-gradient(34rem 2.75rem at 76% 14%, hsl(268 80% 66% / 0.3), transparent 70%),
+        radial-gradient(18rem 5rem at 90% 34%, hsl(172 70% 52% / 0.16), transparent 70%),
+        radial-gradient(26rem 3rem at 30% 12%, hsl(268 80% 66% / 0.2), transparent 70%);
+}
+
+/* In a chat and beside a terminal the large scene is hidden. A small cove then stands at the foot of the
+   sidebar, above Settings, and fades into the sidebar's colour. It takes only the room that the list of
+   sessions leaves over, so it never lies behind a name. */
+.cove-foot {
+    display: none;
+}
+
+:root:not([data-palette='paper'], [data-palette='graphite']) .atmosphere:has([data-chat], [data-terminal]) .cove-foot {
+    display: block;
+    flex: 1 1 0;
+    min-height: 0;
+    position: relative;
+    margin-inline: -0.5rem;
+    container-type: size;
+    pointer-events: none;
+}
+
+.cove-foot > div {
+    position: absolute;
+    inset: auto 0 0;
+    height: 9rem;
+    background: linear-gradient(transparent 20%, hsl(var(--cove-glow) / 0.5) 82%, hsl(var(--cove-shallow) / 0.5));
+    opacity: 0.65;
+    mask-image: linear-gradient(transparent, black 55%);
+}
+
+.cove-foot svg {
+    width: 100%;
+    height: 100%;
+}
+
+/* Too little room, as below a long list or in a short window. */
+@container (max-height: 8rem) {
+    .cove-foot > div {
         display: none;
+    }
+}
+
+/* The header of a session has a breath of the horizon's colour. The conversation below it stays plain. */
+:root:not([data-palette='paper'], [data-palette='graphite']) [data-chat-header],
+:root:not([data-palette='paper'], [data-palette='graphite']) [data-session-bar] {
+    background-image: linear-gradient(hsl(var(--cove-glow) / 0.2), transparent);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    :root .atmosphere .cove,
+    :root .atmosphere .cove-foot {
+        display: none;
+    }
+
+    :root [data-chat-header],
+    :root [data-session-bar] {
+        background-image: none;
     }
 }

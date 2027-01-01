@@ -43,13 +43,13 @@ it('tells whoever draws its own colours', () => {
   expect(told).toBe(1)
 })
 
-it('gives a neutral palette a terminal without a tint at night, the one of its tokens, and white by day', () => {
+it('gives each palette the terminal background of its tokens at night, without a tint if neutral, and white by day', () => {
   const css = readFileSync('src/index.css', 'utf8')
-  for (const palette of ['paper', 'graphite'] as const) {
+  for (const palette of Object.keys(PALETTES) as (keyof typeof PALETTES)[]) {
     const night = terminalLook(false, palette).theme.background!
-    expect(night).toMatch(/^#([0-9a-f]{2})\1\1$/)
-    expect(css.split(`:root.dark[data-palette='${palette}'] {`)[1].split('}')[0]).toContain(`--terminal-night: ${night};`)
+    if (palette === 'paper' || palette === 'graphite') expect(night).toMatch(/^#([0-9a-f]{2})\1\1$/)
+    expect(css.split(`:root${palette === 'bay' ? '' : '.dark'}[data-palette='${palette}'] {`)[1].split('}')[0]).toContain(`--terminal-night: ${night};`)
     expect(terminalLook(true, palette).theme.background).toBe('#ffffff')
   }
-  expect(terminalLook(false, 'fern').theme.background).toBe('#070b09')
+  expect(terminalLook(false, 'fern').theme.background).toBe(PALETTES.fern.dark)
 })
