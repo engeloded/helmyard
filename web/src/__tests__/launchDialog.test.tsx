@@ -3,6 +3,7 @@ import { screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { APIError, type Agents } from '../api/types'
 import { groupOf, offeredOf, settingsOf, snapshotOf } from './homeWorld'
 import { calls, make, renderHome, resetWorld, world } from './homeHarness'
+import { projectChoice } from '../hooks/useServerFilter'
 
 const there = vi.hoisted(() => ({ servers: [] as unknown[], agents: vi.fn() }))
 vi.mock('../api/client', async () => {
@@ -51,6 +52,14 @@ async function open() {
 }
 
 describe('LaunchDialog', () => {
+  it('starts in the folder of the project that the list shows', async () => {
+    world.snapshot = snapshotOf([], { projects: [{ name: 'shop', folder: '/w/shop' }, { name: 'site', folder: '/w/site' }] })
+    projectChoice.set('site')
+    const { field } = await open()
+    expect(field('Folder')).toHaveValue('/w/site')
+    projectChoice.set('*')
+  })
+
   it('lists an agent that cannot be used, with why, and says it when that is the default', async () => {
     world.agents = {
       default: 'work',

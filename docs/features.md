@@ -49,9 +49,14 @@ A wide window keeps the full session list in the sidebar beside the page:
 - The sidebar collapses to a narrow column of initials. In a narrow window it opens over the page.
   Drag the right edge of the open sidebar to change its width; a double-click there goes back to the default.
 - On a phone, open **Live sessions** from Overview. The way back from a session leads to that list and says how many others wait.
-- With [connected servers](configuration.md#connected-servers), each row names its server. The button on top of the list,
-  **All sessions** until you choose, opens a menu that shows those of one server, with a count for each. **X** shows all again,
-  and a note says how many more need you while some are hidden. The choice is kept in this browser.
+- With two [projects](configuration.md) or more, or with [connected servers](configuration.md#connected-servers), a button on
+  top of the list, **All sessions** until you choose, opens a menu that shows those of one project, of one server, or both,
+  with a count for each. **X** shows all again, and a note says how many more need you while some are hidden. The choice is
+  kept in this browser.
+- A session belongs to the project whose folder holds its folder, the deepest such one, also from a git worktree of it
+  elsewhere. A group is where its lead is, and without a lead where its oldest session is. One of no project is only under
+  **All projects**. Projects of one name on several servers count as one. **New session** starts in the chosen project's folder.
+- With connected servers, each row names its server.
 - A server that is offline has an icon on that button and in its menu, and in the collapsed sidebar. Choose it to see why, with
   **Try again**. The page of one of its sessions says the same. Overview and the Sessions page say it under their own filter.
 

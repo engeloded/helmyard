@@ -7,20 +7,20 @@ import { useFolds } from '@/hooks/useFolds'
 import { useListKeys } from '@/hooks/useListKeys'
 import { useOpenInView } from '@/hooks/useOpenInView'
 import { useOpenSession } from '@/hooks/useOpenSession'
-import { useServerFilter } from '@/hooks/useServerFilter'
+import { projectNames, useProjectFilter, useServerFilter } from '@/hooks/useServerFilter'
 import { useSessionSource, type ListedSession } from '@/hooks/useSessionSource'
 import { useStill } from '@/hooks/useStill'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
 import { splitRef } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
-import { isDimmed, onServer, sectionOf as stateOf, type Block, type ListSection } from '@/lib/sessionOrder'
+import { isDimmed, onProject, onServer, sectionOf as stateOf, type Block, type ListSection } from '@/lib/sessionOrder'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 import { FoldedLead, GroupHeading, LeadChevron, SectionHeading } from './GroupLines'
 import type { GroupActions } from './GroupMenu'
 import { ListRow } from './ListRow'
 import { OutsideRow } from './OutsideRow'
-import { FilterNotes, ListFilter, serverPart } from './ListFilter'
+import { FilterNotes, ListFilter, projectPart, serverPart } from './ListFilter'
 
 interface SessionListProps {
   /** The rows of a phone are made for a thumb, and the page scrolls and not the list. */
@@ -52,10 +52,12 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
     saved.setFilter(server)
     if (pageFilter?.explicit) pageFilter.onOnly(server)
   }
-  const listed = onServer(source, filter)
+  const names = projectNames(snapshot?.projects)
+  const { filter: project, setFilter: setProject } = useProjectFilter(names)
+  const listed = onProject(onServer(source, filter), project)
   const list = useRef<HTMLDivElement>(null)
   const { isStill, holds } = useStill()
-  const sections = useSteadyOrder(listed, isStill, filter)
+  const sections = useSteadyOrder(listed, isStill, `${filter} ${project}`)
   const { folded, toggle } = useFolds()
   const open = useOpenSession()
 
@@ -139,10 +141,17 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
   }
 
   const chosen = servers.find((server) => server.key === filter)
-  const parts = servers.length > 1 ? [serverPart(source, filter, setFilter)] : []
-  const clear = () => setFilter(null)
+  const parts = [
+    ...(names.length > 0 ? [projectPart(source, names, project, setProject)] : []),
+    ...(servers.length > 1 ? [serverPart(source, filter, setFilter)] : []),
+  ]
+  const clear = () => {
+    setProject(null)
+    setFilter(null)
+  }
+  const where = [project !== null && `in ${project}`, chosen && `on ${chosen.name}`].filter(Boolean).join(' ')
   // The page of a phone has its own words for that, with a way to start.
-  const isEmpty = snapshot !== null && sections.length === 0 && (chosen !== undefined || !isPhone || inDrawer)
+  const isEmpty = snapshot !== null && sections.length === 0 && (where !== '' || !isPhone || inDrawer)
   const scrolls = !isPhone || inDrawer
   return (
     <div className={cn('flex min-h-0 flex-col', scrolls && 'flex-1')}>
@@ -171,12 +180,12 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
         {sections.map(sectionOf)}
         {isEmpty && (
           <div className="flex flex-col items-center gap-3 px-4 py-7 text-center text-sm text-muted-foreground">
-            <p>{chosen ? `Nothing runs on ${chosen.name}.` : 'Nothing is running.'}</p>
-            {chosen && (
+            <p>{where ? `Nothing runs ${where}.` : 'Nothing is running.'}</p>
+            {where && (
               <>
-                <Button variant="outline" size="sm" className="gap-2 text-foreground" disabled={!chosen.online} onClick={() => onNew(chosen.key)}>
+                <Button variant="outline" size="sm" className="gap-2 text-foreground" disabled={chosen && !chosen.online} onClick={() => onNew(chosen?.key)}>
                   <Play aria-hidden="true" className="h-4 w-4" />
-                  Start one there
+                  {chosen ? 'Start one there' : 'Start one'}
                 </Button>
                 <Button variant="ghost" size="sm" onClick={clear}>
                   Show all

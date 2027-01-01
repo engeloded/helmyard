@@ -4,7 +4,7 @@ import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { Listed, SessionSource } from '@/hooks/useSessionSource'
-import { hiddenWaits, onServer, waitsOn } from '@/lib/sessionOrder'
+import { hiddenWaits, isBlocked, onProject, onServer, waitsOn } from '@/lib/sessionOrder'
 import { cn } from '@/lib/utils'
 
 const ALL = '*'
@@ -26,6 +26,17 @@ export const serverPart = (source: SessionSource, value: string | null, onChoose
   value,
   onChoose,
   options: source.servers.map(({ key, name, online }) => ({ value: key, name, count: onServer(source, key).sessions.length, waits: waitsOn(source, key), offline: !online })),
+})
+
+export const projectPart = (source: SessionSource, names: string[], value: string | null, onChoose: FilterPart['onChoose']): FilterPart => ({
+  title: 'Project',
+  all: 'All projects',
+  value,
+  onChoose,
+  options: names.map((name) => {
+    const { sessions } = onProject(source, name)
+    return { value: name, name, count: sessions.length, waits: sessions.some(isBlocked) }
+  }),
 })
 
 /** What the button says: "All sessions", the choice, or one choice "on" the other. */

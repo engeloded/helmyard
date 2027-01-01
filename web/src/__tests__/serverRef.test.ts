@@ -82,6 +82,12 @@ describe('the live lists of several servers', () => {
     expect(all.recovery_count).toBe(2)
   })
 
+  it('have the projects of each, with its server', () => {
+    const projects = [{ name: 'shop', folder: '/w/shop' }]
+    const all = mergeSnapshots({ ...own, projects }, [adoptSnapshot('kf3x9a', snapshotOf([], { projects }))])
+    expect(all.projects).toEqual([...projects, { ...projects[0], server: 'kf3x9a' }])
+  })
+
   it('can be narrowed to one server', () => {
     const all = mergeSnapshots(own, [there])
     expect(onlyServer(all, 'kf3x9a')).toMatchObject({ sessions: [{ id: 'kf3x9a~a' }], groups: [{ key: 'kf3x9a~g' }], needs_you: [{ key: 'kf3x9a~early' }] })

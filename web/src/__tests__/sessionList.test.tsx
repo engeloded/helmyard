@@ -29,7 +29,7 @@ vi.mock('../hooks/useSessionSource', async (original) => {
 
 import { SessionList } from '../components/simple/SessionList'
 import { foldChoice } from '../hooks/useFolds'
-import { filterChoice } from '../hooks/useServerFilter'
+import { filterChoice, projectChoice } from '../hooks/useServerFilter'
 import { STILL_MS } from '../hooks/useStill'
 import { listedOf } from '../hooks/useSessionSource'
 import { told } from './told'
@@ -59,6 +59,7 @@ const usual = () =>
 beforeEach(() => {
   localStorage.clear()
   filterChoice.recall()
+  projectChoice.recall()
   foldChoice.recall()
   resetWorld()
   more.source = null
@@ -74,6 +75,65 @@ async function openFilter(label: string) {
   fireEvent.keyDown(screen.getByRole('button', { name: `Filter: ${label}` }), { key: 'Enter' })
   await screen.findByRole('menu')
 }
+
+const onTwo = (online = true): Partial<SessionSource> => ({
+  servers: [{ key: '', name: 'workshop', online: true, listed: true }, { key: 'k1', name: 'attic', online, listed: true, lastSeen: '2026-06-27T12:00:00Z' }],
+  sessions: listedOf(usual()).sessions.map((item) => (item.ref === 'gamma' || item.ref === 'delta' ? { ...item, ref: `k1~${item.ref}`, server: 'k1', stale: !online } : item)),
+  retry: vi.fn(),
+})
+
+describe('the project filter', () => {
+  const projects = [{ name: 'shop', folder: '/w/shop' }, { name: 'site', folder: '/w/site' }]
+  const two = (more = {}) =>
+    snapshotOf([session('alpha', 1, { project: 'shop' }), session('beta', 2, { project: 'shop' }), session('gamma', 3, { project: 'site' }), session('delta', 4)], {
+      projects, groups: [groupOf('photos', ['alpha', 'beta'])], needs_you: [waitOf({ ledger_id: 'gamma' })], ...more,
+    })
+
+  it('shows one project, its groups whole, says what it hides, and is remembered', async () => {
+    world.snapshot = two()
+    const { list } = await show()
+    await openFilter('All sessions')
+    expect(screen.getByRole('menuitemradio', { name: /site.*something waits/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /shop/ }))
+    expect(names(list)).toEqual([['Idle', 'alpha', 'beta']])
+    expect(localStorage.getItem('sessionbay-project-filter')).toBe('shop')
+    expect(screen.getByText('1 more needs you')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }))
+    expect(names(list)).toEqual([['Needs you', 'gamma'], ['Idle', 'alpha', 'beta', 'delta']])
+  })
+
+  it('a remembered project that is gone means all', async () => {
+    projectChoice.set('gone')
+    world.snapshot = two()
+    const { list } = await show()
+    expect(screen.getByRole('button', { name: 'Filter: All sessions' })).toBeInTheDocument()
+    expect(names(list)).toHaveLength(2)
+  })
+
+  it('is no part of anything with fewer than two projects', async () => {
+    projectChoice.set('shop')
+    world.snapshot = two({ projects: projects.slice(0, 1) })
+    const { list } = await show()
+    expect(screen.queryByRole('button', { name: /^Filter/ })).toBeNull()
+    expect(names(list)).toHaveLength(2)
+  })
+
+  it('goes together with the server, and X clears both', async () => {
+    const source = onTwo()
+    more.source = { ...source, sessions: source.sessions!.map((one) => ({ ...one, session: { ...one.session, project: one.ref.endsWith('alpha') ? 'shop' : 'site' } })) }
+    world.snapshot = snapshotOf([], { projects })
+    const { list } = await show()
+    await openFilter('All sessions')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^shop/ }))
+    await openFilter('shop')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /attic/ }))
+    expect(screen.getByRole('button', { name: 'Filter: shop on attic' })).toBeInTheDocument()
+    expect(list).toHaveTextContent('Nothing runs in shop on attic.')
+    expect(screen.getByText('1 more needs you')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show all sessions' }))
+    expect(screen.getByRole('button', { name: 'Filter: All sessions' })).toBeInTheDocument()
+  })
+})
 
 describe('the list of sessions', () => {
   it('shows what waits on top with its question, then what rests, groups together', async () => {
@@ -399,11 +459,6 @@ describe('the order while the pointer is in the list', () => {
 })
 
 describe('with several servers', () => {
-  const onTwo = (online = true): Partial<SessionSource> => ({
-    servers: [{ key: '', name: 'workshop', online: true, listed: true }, { key: 'k1', name: 'attic', online, listed: true, lastSeen: '2026-06-27T12:00:00Z' }],
-    sessions: listedOf(usual()).sessions.map((item) => (item.ref === 'gamma' || item.ref === 'delta' ? { ...item, ref: `k1~${item.ref}`, server: 'k1', stale: !online } : item)),
-    retry: vi.fn(),
-  })
 
   it('every row names its server, and its address has it too', async () => {
     more.source = onTwo()

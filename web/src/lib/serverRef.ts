@@ -92,6 +92,7 @@ export function adoptSnapshot(server: string, said: Snapshot): Snapshot {
     // An older server also groups by folder, which is no group here.
     groups: snapshot.groups.filter((group) => group.kind !== 'folder').map((group) => adoptGroup(server, group)),
     progress: snapshot.progress.map((progress) => adoptProgress(server, progress)),
+    projects: snapshot.projects?.map((project) => ({ ...project, server })),
   }
 }
 
@@ -120,6 +121,7 @@ export function mergeSnapshots(own: Snapshot, others: Snapshot[]): Snapshot {
     needs_you: all.flatMap((s) => s.needs_you).sort((a, b) => Date.parse(a.since) - Date.parse(b.since)),
     groups: all.flatMap((s) => s.groups),
     progress: all.flatMap((s) => s.progress),
+    projects: all.flatMap((s) => s.projects ?? []),
   }
 }
 

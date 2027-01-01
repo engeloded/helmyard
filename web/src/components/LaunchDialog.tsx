@@ -15,6 +15,7 @@ import { useActionPrompt, type TicketStart } from '@/hooks/useActionPrompt'
 import { useAgentsOf } from '@/hooks/useAgentsOf'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { useFolderChoices } from '@/hooks/useFolderChoices'
+import { projectNames, useProjectFilter } from '@/hooks/useServerFilter'
 import { AUTOMATIC, groupChoices, groupError, joinOf, NEW_GROUP } from '@/lib/groups'
 import { passFocus } from '@/lib/passFocus'
 import { modeFor, modesOf, modeWords } from '@/lib/permissionModes'
@@ -102,10 +103,13 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
   // The daemon's answer can change the agent too, and a model is of one agent.
   const { model, effort } = ownModel && ownModel.agent === agent?.name ? ownModel : OWN_CHOICE
   const mode = modeFor(agent?.harness, ownMode ?? agents?.permission_mode ?? 'ask')
+  // The folder of the project that the list shows, unless something says which folder it is.
+  const { filter: project } = useProjectFilter(projectNames(snapshot?.projects))
+  const projectFolder = snapshot?.projects?.find((one) => one.name === project && (one.server ?? '') === server)?.folder
   // A ticket's session opens in its project's folder, or in one that the user says.
-  const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : choices ? (choices[0] ?? (server ? '' : healthz?.default_cwd) ?? '') : '')
+  const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : (projectFolder ?? (choices ? (choices[0] ?? (server ? '' : healthz?.default_cwd) ?? '') : '')))
   /** The folder to preselect is still being read. */
-  const waitingForFolder = !start && choices === null && ownFolder === null && !shell?.cwd
+  const waitingForFolder = !start && choices === null && ownFolder === null && !shell?.cwd && !projectFolder
   const name = ownName ?? filled.answer?.label ?? ''
   const prompt = edited?.text ?? filled.answer?.prompt ?? ''
   /** The answer whose text is shown: an edited one keeps its own, however late another comes. */

@@ -22,7 +22,9 @@ import (
 type Live struct {
 	Session
 	// HelperOf is the live session that looks after this one.
-	HelperOf     string     `json:"helper_of,omitempty"`
+	HelperOf string `json:"helper_of,omitempty"`
+	// Project is the name of the configured project it belongs to, that of its group's lead for all in one.
+	Project      string     `json:"project,omitempty"`
 	LastActivity *time.Time `json:"last_activity,omitempty"`
 	// Latest is what the agent did or said last, a line of it.
 	Latest *chat.Glance `json:"latest,omitempty"`
@@ -45,10 +47,12 @@ type Snapshot struct {
 	NeedsYou []notifier.Wait  `json:"needs_you"`
 	Groups   []overview.Group `json:"groups"`
 	// Progress is what is reported of these groups, the latest first.
-	Progress         []Progress `json:"progress"`
-	RecoveryCount    int        `json:"recovery_count"`
-	UnparseableCount int        `json:"unparseable_count"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	Progress []Progress `json:"progress"`
+	// Projects are those of the configuration that have a folder, in the order of the file.
+	Projects         []ProjectFolder `json:"projects,omitempty"`
+	RecoveryCount    int             `json:"recovery_count"`
+	UnparseableCount int             `json:"unparseable_count"`
+	UpdatedAt        time.Time       `json:"updated_at"`
 	// TicketsUpdatedAt moves when the tickets changed; the page then reads them again.
 	TicketsUpdatedAt *time.Time  `json:"tickets_updated_at,omitempty"`
 	Pulls            *PullCounts `json:"pulls,omitempty"`
@@ -196,7 +200,7 @@ func (s *Server) Refresh(unparseable int) error {
 		exited[row.ID] = session.AgentExited
 	}
 	for i, row := range live {
-		one := Live{Session: sessions[i], HelperOf: view.HelperOf(row.ID, exited), Mail: mail[row.ID], Activity: activity[row.ID]}
+		one := Live{Session: sessions[i], HelperOf: view.HelperOf(row.ID, exited), Mail: mail[row.ID], Activity: activity[row.ID], Project: s.projectOf(row.Cwd)}
 		if file := s.readTranscript(row); file.path != "" {
 			seen[transcriptKey(row)] = file
 			one.LastActivity, one.Latest = &file.at, file.latest
@@ -216,6 +220,8 @@ func (s *Server) Refresh(unparseable int) error {
 		members = append(members, member)
 	}
 	out.Groups = view.Groups(members)
+	gatherProjects(out.Sessions, out.Groups)
+	out.Projects = s.projectFolders()
 	if out.Progress, err = s.progressOf(out, view); err != nil {
 		return err
 	}

@@ -182,6 +182,7 @@ type Server struct {
 	said      said
 	peers     peers
 	homes     homeCache
+	finder    projectCache
 	git       *gitview.Viewer
 	// worktreesFailed are the sessions whose failed list of worktrees is in the log already.
 	worktreesFailed sync.Map

@@ -1,3 +1,4 @@
+import type { ProjectFolder } from './projects'
 import type { EditorUpdateStatus } from './editor'
 // The shapes of the daemon's API (internal/api), field by field.
 
@@ -53,6 +54,8 @@ export interface LiveSession extends Session {
   seen_end_key?: string
   /** The live session that looks after this one. */
   helper_of?: string
+  /** The configured project it belongs to, absent for none and from an older server. */
+  project?: string
   last_activity?: string
   latest?: LatestOutput
   /** The usage or rate limit that stopped its agent, absent while it can work. */
@@ -171,6 +174,7 @@ export interface Snapshot {
   groups: Group[]
   /** Of these groups, the latest first. */
   progress: Progress[]
+  projects?: ProjectFolder[]
   recovery_count: number
   unparseable_count: number
   /** How many sessions of a newer server this page cannot show. The page counts them, not the daemon. */
