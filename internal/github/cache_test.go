@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/engeloded/helmyard/internal/guard"
 )
 
 type rig struct {
@@ -347,5 +349,38 @@ func TestReviewsAfterAPartialFirstRead(t *testing.T) {
 	r.after(refreshEvery)
 	if got := said(r.alerts[len(r.alerts)-1]); got != "review(old) review" {
 		t.Errorf("after a whole read: %q", got)
+	}
+}
+
+// What panics is a read that failed: the page says so, and it is tried again.
+func TestAPanicIsAReadThatFailed(t *testing.T) {
+	for name, breaks := range map[string]func(*rig) (mend func()){
+		"reading": func(r *rig) func() {
+			program := r.client.Program
+			r.client.Program = func() (string, error) { panic("the title of a pull request") }
+			return func() { r.client.Program = program }
+		},
+		"the alerts": func(r *rig) func() {
+			alerts := r.Cache.alerts
+			r.Cache.alerts = func([]Alert) { panic("the title of a pull request") }
+			return func() { r.Cache.alerts = alerts }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, true)
+			r.serve(t, "someone", 4000, pullJSON(opts{}, bad("test")))
+			mend := breaks(r)
+			if err := guard.Do("a test", func() error { r.Step(context.Background()); return nil }); err != nil {
+				t.Error(err)
+			}
+			mend()
+			if s := r.State(); s.Refreshing || s.Problem == nil || s.Problem.Reason != ReasonBadAnswer {
+				t.Fatalf("%+v", s)
+			}
+			r.asksAfter(t, firstBackoff)
+			if s := r.State(); s.Problem != nil || len(s.Items) != 1 || len(r.alerts) != 1 {
+				t.Errorf("%+v, alerts %+v", s, r.alerts)
+			}
+		})
 	}
 }

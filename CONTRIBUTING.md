@@ -65,6 +65,13 @@ The README is short on purpose. How to use Helmyard, with pictures, is on the we
 The newest versions of Claude Code and Codex that Helmyard was tested with are in `internal/harness/versions.go`. Raise
 them after testing with newer ones: `helmyard doctor` and the app warn of a newer one.
 
+## Worktrees and temporary files
+
+Local work goes in `.dev/`, which git ignores. `scripts/dev.sh new fix/my-topic` makes a worktree there with a branch off
+`develop`, `scripts/dev.sh tmp my-topic` a folder for scratch files, and `scripts/dev.sh status` lists them.
+[docs/agents.md](docs/agents.md) has the conventions. Coding agents must follow them; `AGENTS.md` and `CLAUDE.md` are links
+to that file.
+
 ## Rules for the code
 
 - The core knows sessions, groups, alerts and links. It knows no company, ticket prefix, branch name or skill. Those belong
