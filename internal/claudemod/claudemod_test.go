@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestInstall(t *testing.T) {
@@ -72,7 +73,7 @@ func TestRead(t *testing.T) {
 	if err != nil || r.Choice == nil || *r.Choice.Asked != "opus[1m]" || r.Began != "claude-sonnet-4-5[1m]" || *r.Effort != (Effort{"high", 8}) || r.Choice.At != 7 {
 		t.Errorf("%+v, %v", r, err)
 	}
-	if r, err := Read([]byte(good + `,"choice":{"asked":null,"model":"","at":1}}`)); err != nil || r.Choice.Asked != nil {
+	if r, err := Read([]byte(good + `,"choice":{"asked":null,"model":"a","at":1}}`)); err != nil || r.Choice.Asked != nil {
 		t.Errorf("the default: %+v, %v", r, err)
 	}
 	for name, body := range map[string]string{
@@ -93,6 +94,17 @@ func TestRead(t *testing.T) {
 		if r, err := Read([]byte(body)); !errors.Is(err, ErrBadReport) || r != (Report{}) {
 			t.Errorf("%s: %+v, %v", name, r, err)
 		}
+	}
+}
+
+// The daemon takes the plugin for gone when it is silent for longer.
+func TestThePluginTellsThatItIsStillHere(t *testing.T) {
+	source, err := embedded.ReadFile("mod/hooks/report.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "const STILL_HERE_MS = 30_000\n"; StillHere != 30*time.Second || !strings.Contains(string(source), want) {
+		t.Errorf("the plugin is without %q", want)
 	}
 }
 

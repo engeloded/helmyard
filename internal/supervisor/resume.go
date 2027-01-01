@@ -186,12 +186,13 @@ func (s *Supervisor) reopen(ctx context.Context, row store.Session, last store.S
 	if err != nil {
 		return row, "", err
 	}
+	hasOwnModels := s.hasOwnModels(spec, row)
 	cmd, err := newCommand(next.set, func(set store.Settings) store.Settings {
 		told := row.With(set)
 		if choice.Effort == "" {
 			told = asItWas(told)
 		}
-		told.Model = s.modelToStart(spec, told, old)
+		told.Model = s.modelToStart(spec, told, old, hasOwnModels)
 		return told.Settings()
 	}, func(told store.Settings) ([]string, error) {
 		return s.argv(ctx, keepingBypass(build, old), spec, row.With(told), prompt, name)

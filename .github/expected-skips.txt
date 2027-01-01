@@ -17,6 +17,8 @@ any      internal/supervisor TestRealCodexNames
 any      internal/supervisor TestRealClaudeSettings
 any      internal/supervisor TestRealClaudeReportedSettings
 any      internal/supervisor TestRealClaudeTwoModelSettings
+any      internal/supervisor TestRealClaudeMenuDefaultSettings
+any      internal/supervisor TestRealClaudeSettingsInTheNextConversation
 any      internal/supervisor TestRealCodexSettings
 # Uses Codex's real TUI with an unwritable private temp directory and a local model API.
 any      internal/supervisor TestRealCodexInputFailure

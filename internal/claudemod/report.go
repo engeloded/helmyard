@@ -5,6 +5,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // PluginOption is how Claude is told to load a plugin from a folder.
@@ -33,8 +34,10 @@ type Report struct {
 	Model string `json:"model"`
 	// Mode is the permission mode as Claude calls it.
 	Mode string `json:"mode"`
-	// Began is the model that it started with, "" once that was told, and where the configuration says
-	// what the default stands for.
+	// Elsewhere says that the models are not those that Claude has by itself: another service has them,
+	// or the configuration says what their names stand for.
+	Elsewhere bool `json:"elsewhere"`
+	// Began is the model that it started with, "" once that was told.
 	Began string `json:"began"`
 	// Choice is set when the user has chosen a model since the last report.
 	Choice *Choice `json:"choice"`
@@ -46,7 +49,7 @@ type Report struct {
 type Choice struct {
 	// Asked is the name it was chosen by, such as "opus[1m]", nil for Claude's default.
 	Asked *string `json:"asked"`
-	// Model is the ID of what that stands for, "" for a default that is for the configuration to say.
+	// Model is the ID of what that stands for.
 	Model string `json:"model"`
 	// At is when, in milliseconds since 1970. A report can come long after.
 	At int64 `json:"at"`
@@ -58,6 +61,12 @@ type Effort struct {
 	// At is when that turn ended, as in Choice.
 	At int64 `json:"at"`
 }
+
+// IsNews reports that it tells of something that happened, and not only of how things are.
+func (r Report) IsNews() bool { return r.Began != "" || r.Choice != nil || r.Effort != nil }
+
+// StillHere is how often the plugin reports when nothing happens.
+const StillHere = 30 * time.Second
 
 // ErrBadReport refuses what the plugin does not send.
 var ErrBadReport = errors.New("claudemod: not a report")
@@ -78,7 +87,7 @@ func Read(body []byte) (Report, error) {
 	isGood := idPattern.MatchString(r.Run) && idPattern.MatchString(r.Conversation) && modelPattern.MatchString(r.Model) &&
 		modePattern.MatchString(r.Mode) && (r.Began == "" || modelPattern.MatchString(r.Began))
 	if c := r.Choice; c != nil {
-		isGood = isGood && c.At > 0 && (c.Asked == nil && c.Model == "" || modelPattern.MatchString(c.Model)) &&
+		isGood = isGood && c.At > 0 && modelPattern.MatchString(c.Model) &&
 			(c.Asked == nil || modelPattern.MatchString(*c.Asked))
 	}
 	if e := r.Effort; e != nil {

@@ -1,11 +1,11 @@
 package supervisor
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"log"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/chat"
@@ -92,17 +92,26 @@ func (s *Supervisor) TakeReport(ctx context.Context, id string, said claudemod.R
 	if said.Conversation != row.ConversationID && !s.isIn(ctx, row, said.Conversation) {
 		return ErrEarlyReport
 	}
+	last := s.lastReport(id)
+	s.heard.Store(id, time.Now())
+	if !said.IsNews() && last.RunID == said.Run && last.Model == said.Model && last.Mode == said.Mode {
+		return nil // it only says that it is still there
+	}
 	// One that started with a named model has no other for its default, whatever that is by now. Claude
 	// itself tells of a name for two models only which one runs.
 	if named := harness.ClaudeModelOption(run.Argv); named != "" &&
 		(claudemod.IsTwoModels(said.Began) || row.Model == "" && claudemod.IsTwoModels(named)) {
 		said.Began = named
 	}
-	report := reportAfter(s.lastReport(id), said)
-	if err := s.changeSettings(ctx, id, run.ID, func(seen settingsSeen) settingsSeen { return settingsAfter(row, run, seen, said) }); err != nil {
+	isLate := false
+	err = s.changeSettings(ctx, id, run.ID, func(seen settingsSeen) settingsSeen {
+		isLate = said.Choice != nil && seen.isNewerThan(*said.Choice)
+		return settingsAfter(row, run, seen, said)
+	})
+	if err != nil {
 		return err
 	}
-	return s.cfg.Store.SetReport(id, report)
+	return s.cfg.Store.SetReport(id, reportAfter(s.lastReport(id), said, isLate))
 }
 
 // isIn reports that the agent in the session's terminal is in that conversation, which the ledger has
@@ -121,15 +130,19 @@ func (s *Supervisor) isIn(ctx context.Context, row store.Session, conversation s
 }
 
 // reportAfter is what is known of a run after its next report, which leaves out what it told before.
-func reportAfter(last store.Report, said claudemod.Report) store.Report {
-	next := store.Report{RunID: said.Run, Model: said.Model, Mode: said.Mode}
+// isLate says that the user has made another choice since the one in it.
+func reportAfter(last store.Report, said claudemod.Report, isLate bool) store.Report {
+	next := store.Report{RunID: said.Run, Model: said.Model, Mode: said.Mode, Usual: said.Began}
 	if last.RunID == said.Run {
+		// A Claude that starts itself again tells of a start again, which is none of the session.
 		next.Usual, next.Effort = last.Usual, last.Effort
 	}
-	// A Claude that starts itself again tells of a start again, which is none of the session.
-	next.Usual = cmp.Or(next.Usual, said.Began)
 	if said.Choice != nil {
 		next.Usual, next.Effort = said.Choice.Model, ""
+	}
+	// A name goes with its model wherever that is from. The default is for the other service to say.
+	if isDefault := said.Choice == nil && said.Began != "" || said.Choice != nil && said.Choice.Asked == nil; isLate || said.Elsewhere && isDefault {
+		next.Usual = ""
 	}
 	if said.Effort != nil {
 		next.Effort = said.Effort.Level
@@ -204,10 +217,24 @@ func (s *Supervisor) hasReportedChoice(row store.Session, name string) bool {
 	return ok && harness.ModelName(told.Usual) == name
 }
 
-// setupReported is reportOf as Chat shows it, empty for nothing.
+// reportsLast is how long a report holds when none follows, for which the plugin always sees.
+const reportsLast = 2*claudemod.StillHere + 10*time.Second
+
+// isHeard reports that the agent of a session still tells of each change. One that Helmyard was
+// started after has as long to say so.
+func (s *Supervisor) isHeard(id string) bool {
+	at := s.startedAt
+	if heard, ok := s.heard.Load(id); ok {
+		at = heard.(time.Time)
+	}
+	return time.Since(at) < reportsLast
+}
+
+// setupReported is reportOf as Chat shows it, empty for nothing. Without further reports the
+// conversation and the screen know better.
 func (s *Supervisor) setupReported(id string) harness.Setup {
 	report, ok := s.reportOf(id)
-	if !ok {
+	if !ok || !s.isHeard(id) {
 		return harness.Setup{}
 	}
 	return harness.ClaudeReported(report.Model, report.Mode, report.Effort)
@@ -227,18 +254,25 @@ func (s *Supervisor) SetupReported(id string, file chat.File) *harness.Setup {
 }
 
 // modelToStart names the model that the agent's default stood for, where the user chose none. By now
-// the default can be another one, and the session would move to it. Where the configuration says which
-// models there are, it does: the one before can be gone.
-func (s *Supervisor) modelToStart(spec AgentSpec, row store.Session, last store.Run) string {
-	isConfigured := spec.OtherProvider || harness.ClaudeModelOption(spec.Command) != "" || spec.Env[harness.ClaudeModelEnv] != "" ||
-		harness.ClaudeHasOwnModels(s.configDir(row), s.ownVariables(spec))
+// the default can be another one, and the session would move to it. Where Claude has the models of
+// another service by now, it does: that one may not have it. hasOwnModels is asked last, as it takes
+// longest.
+func (s *Supervisor) modelToStart(spec AgentSpec, row store.Session, last store.Run, hasOwnModels func() bool) string {
+	isConfigured := spec.OtherProvider || harness.ClaudeModelOption(spec.Command) != "" || spec.Env[harness.ClaudeModelEnv] != ""
 	if row.Model != "" || row.Harness != store.HarnessClaude || isConfigured {
 		return row.Model
 	}
 	report := s.lastReport(row.ID)
 	// A run that told nothing, as one that ended at once, has the model still if it was started with it.
-	if report.RunID != last.ID && harness.ClaudeModelOption(last.Argv) != report.Usual || !validModel(report.Usual) {
+	if report.RunID != last.ID && harness.ClaudeModelOption(last.Argv) != report.Usual || report.Usual == "" || !validModel(report.Usual) || hasOwnModels() {
 		return ""
 	}
 	return report.Usual
+}
+
+// hasOwnModels looks that up once, as the agent itself would.
+func (s *Supervisor) hasOwnModels(spec AgentSpec, row store.Session) func() bool {
+	return sync.OnceValue(func() bool {
+		return harness.ClaudeHasOwnModels(s.configDir(row), s.agentVariables(spec, harness.ClaudeServiceNames))
+	})
 }

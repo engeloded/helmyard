@@ -19,6 +19,11 @@ import (
 func newReportingRig(t *testing.T) *rig {
 	t.Helper()
 	r := newRig(t)
+	// What the login shell of whoever runs the tests exports is not looked at.
+	for name, spec := range r.agents {
+		spec.Unset = append(slices.Clone(spec.Unset), harness.ClaudeServiceNames...)
+		r.agents[name] = spec
+	}
 	r.cfg.Addr, r.cfg.DraftKey = "127.0.0.1:9191", chat.DraftKey("k")
 	return r
 }
@@ -135,7 +140,7 @@ func TestAReportChangesTheSettings(t *testing.T) {
 	}
 	// A choice that no report tells counts still.
 	r.says(row, claudeTold("model", "haiku", "Set model to `Haiku 5.5`"))
-	next.Choice = nil
+	next.Choice, next.Effort = nil, thought("low")
 	r.tells(row, next)
 	wants("only in the conversation", store.Settings{Model: "haiku", Effort: "low", PermissionMode: asks})
 
@@ -293,7 +298,7 @@ func TestAResumeKeepsTheTwoModelsOfTheDefault(t *testing.T) {
 
 // Another provider need not have the model that the default stood for.
 func TestAResumeGoesByTheConfiguredModels(t *testing.T) {
-	old := AgentSpec{Name: "plain-claude", Harness: store.HarnessClaude}
+	own := AgentSpec{Name: "plain-claude", Harness: store.HarnessClaude, Unset: harness.ClaudeServiceNames}
 	for name, tc := range map[string]struct {
 		spec     AgentSpec
 		settings string
@@ -301,24 +306,33 @@ func TestAResumeGoesByTheConfiguredModels(t *testing.T) {
 		"another provider": {AgentSpec{OtherProvider: true}, `{}`},
 		"its models":       {AgentSpec{Env: map[string]string{"ANTHROPIC_DEFAULT_SONNET_MODEL": "team-2"}}, `{}`},
 		"the settings":     {AgentSpec{}, `{"env":{"CLAUDE_CODE_USE_BEDROCK":"1"}}`},
+		"another address":  {AgentSpec{}, `{"env":{"ANTHROPIC_BASE_URL":"https://gateway.example"}}`},
+		"the login shell":  {AgentSpec{}, `{}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, row, said := reporting(t, store.Settings{PermissionMode: asks})
 			said.Began = "claude-sonnet-5-6"
 			r.tells(row, said)
 			r.killed(row.ID)
-			tc.spec.Name, tc.spec.Harness = old.Name, old.Harness
+			tc.spec.Name, tc.spec.Harness, tc.spec.Unset = own.Name, own.Harness, own.Unset
+			if name == "the login shell" {
+				home := t.TempDir()
+				r.put(filepath.Join(home, ".profile"), "export ANTHROPIC_BASE_URL=https://gateway.example\n")
+				t.Setenv("HOME", home)
+				t.Setenv("SHELL", "/bin/bash") // which macOS asks, for .profile
+				tc.spec.Unset = nil
+			}
 			r.agents["plain-claude"] = tc.spec
 			r.put(filepath.Join(r.configDir(row), "settings.json"), tc.settings)
 			r.resumed(row.ID)
 			if got := harness.ClaudeModelOption(r.started(2).Args); got != "" {
 				t.Errorf("started with %q", got)
 			}
-			// There Claude does not say what the default stands for, so nothing is kept of it either.
-			said.Run, said.Began = r.run(row.ID).ID, ""
+			// The model of the other service is not for the maker's either.
+			said.Run, said.Began, said.Elsewhere = r.run(row.ID).ID, "team-2", true
 			r.tells(row, said)
 			r.killed(row.ID)
-			r.agents["plain-claude"] = old
+			r.agents["plain-claude"] = own
 			r.put(filepath.Join(r.configDir(row), "settings.json"), `{}`)
 			r.resumed(row.ID)
 			if got := harness.ClaudeModelOption(r.started(3).Args); got != "" {
@@ -351,8 +365,21 @@ func TestALateReportDoesNotUndoALaterChoice(t *testing.T) {
 			}
 		})
 	}
+	// Nor is a default that is told late what the next start goes by.
+	r, row, late := reporting(t, store.Settings{PermissionMode: asks})
+	late.Began = "claude-opus-5-6"
+	r.tells(row, late)
+	late.Began, late.Choice = "", chose("", "claude-fable-5-2")
+	time.Sleep(2 * time.Millisecond)
+	r.keepChoice(ctx, row, defaultModel, "")
+	r.tells(row, late)
+	r.killed(row.ID)
+	r.resumed(row.ID)
+	if got := harness.ClaudeModelOption(r.started(2).Args); got != "" {
+		t.Errorf("started with %q", got)
+	}
 	// Only another setting was noted since, so it is still the last one. Nor is it from the future.
-	r, row, late := reporting(t, store.Settings{Model: "opus", PermissionMode: asks})
+	r, row, late = reporting(t, store.Settings{Model: "opus", PermissionMode: asks})
 	late.Choice = chose("fable", "claude-fable-5-2")
 	late.Choice.At += time.Hour.Milliseconds()
 	r.noteSettings(ctx, row, func(seen settingsSeen) settingsSeen { seen.Effort = "high"; return seen })
@@ -366,4 +393,61 @@ func TestALateReportDoesNotUndoALaterChoice(t *testing.T) {
 	if got := r.row(row.ID).Model; got != "haiku" {
 		t.Errorf("after one from the future: %q", got)
 	}
+}
+
+// In plan mode the default of the menu is the model that runs already, so Claude tells of no change.
+func TestAnUntoldDefaultIsNotTheTwoModels(t *testing.T) {
+	for name, more := range map[string]func(*rig, store.Session, claudemod.Report){
+		"at the resume": func(*rig, store.Session, claudemod.Report) {},
+		"noted":         func(r *rig, row store.Session, said claudemod.Report) { said.Mode = "default"; r.tells(row, said) },
+		"told of a start again": func(r *rig, row store.Session, said claudemod.Report) {
+			said.Mode = "default"
+			r.tells(row, said)
+			said.Began = "opusplan"
+			r.tells(row, said)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, row, said := reporting(t, store.Settings{PermissionMode: plans})
+			said.Mode, said.Began = "plan", "opusplan"
+			r.tells(row, said)
+			said.Began = ""
+			r.says(row, claudeTold("model", "default", "Set model to `Opus 5.6 (default)` and saved as your default for new sessions"))
+			more(r, row, said)
+			r.killed(row.ID)
+			r.resumed(row.ID)
+			if got := harness.ClaudeModelOption(r.started(2).Args); got != "" || r.row(row.ID).Model != "" {
+				t.Errorf("started with %q, and the ledger has %q", got, r.row(row.ID).Model)
+			}
+		})
+	}
+}
+
+// A plugin that is silent for too long tells of no change either, so its last word is not the newest.
+func TestReportsHoldOnlyWhileTheyCome(t *testing.T) {
+	r, row, said := reporting(t, store.Settings{PermissionMode: asks})
+	shows := func(what string, want bool) {
+		t.Helper()
+		if got := r.setupReported(row.ID) != (harness.Setup{}); got != want {
+			t.Errorf("%s: shown %v", what, got)
+		}
+	}
+	r.tells(row, said)
+	shows("at once", true)
+	r.heard.Store(row.ID, time.Now().Add(-reportsLast))
+	shows("silent", false)
+	at, err := r.store.SettingsNoted(row.ID, said.Run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.tells(row, said)
+	shows("still there", true)
+	if again, err := r.store.SettingsNoted(row.ID, said.Run); err != nil || !again.Equal(at) {
+		t.Errorf("the conversation was read for no news: %v, %v", again, err)
+	}
+	// After a start of Helmyard the agent has a while to say so.
+	r.heard.Delete(row.ID)
+	shows("just started", true)
+	r.startedAt = time.Now().Add(-reportsLast)
+	shows("on another address", false)
 }

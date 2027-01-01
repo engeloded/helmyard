@@ -85,6 +85,11 @@ func (s *Supervisor) beginResume(ctx context.Context, row store.Session, oldRun 
 	if err != nil {
 		return store.Session{}, run, err
 	}
+	if last.modelAt.After(last.ledgerAt) {
+		if err := s.leaveTwoModels(row.ID, last); err != nil {
+			return store.Session{}, run, err
+		}
+	}
 	set := next.after(last)
 	if cmd, err = cmd.with(set); err != nil {
 		return store.Session{}, run, fmt.Errorf("supervisor: the settings changed last: %w", err)

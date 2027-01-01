@@ -2,8 +2,10 @@ package supervisor
 
 import (
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,6 +22,18 @@ import (
 func (r *realAgent) takesReports() (isDown *atomic.Bool) {
 	r.t.Helper()
 	isDown = &atomic.Bool{}
+	// Only Claude knows of the stand-in, which the daemon would take for another service.
+	spec := r.agents["real"]
+	wrapper := filepath.Join(r.dir, "claude-of-the-stand-in")
+	r.put(wrapper, "#!/bin/sh\nexport ANTHROPIC_BASE_URL='"+r.api.url+"'\nexec '"+spec.Command[0]+"' \"$@\"\n")
+	if err := os.Chmod(wrapper, 0o700); err != nil {
+		r.t.Fatal(err)
+	}
+	spec.Command = append([]string{wrapper}, spec.Command[1:]...)
+	spec.Env = maps.Clone(spec.Env)
+	delete(spec.Env, "ANTHROPIC_BASE_URL")
+	spec.Unset = harness.ClaudeServiceNames
+	r.agents["real"] = spec
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		id := strings.Split(req.URL.Path, "/")[3]
 		if isDown.Load() {
@@ -35,6 +49,7 @@ func (r *realAgent) takesReports() (isDown *atomic.Bool) {
 			r.t.Errorf("a report that is refused: %s, %v", body, err)
 			return
 		}
+		said.Elsewhere = false // the stand-in is the maker here
 		if err := r.TakeReport(ctx, id, said); err != nil {
 			r.t.Logf("%s: %v", body, err)
 			w.WriteHeader(http.StatusConflict)
@@ -130,11 +145,40 @@ func TestRealClaudeTwoModelSettings(t *testing.T) {
 		runs("Sonnet")
 	}
 
-	// The default of the menu is one model, also where new sessions start with two.
+	// In plan mode the default is the model that runs already, and nothing tells of the choice.
+	r.key(row, "BTab")
+	r.key(row, "BTab")
+	runs("Opus")
+	r.types(row, "/model default")
+	r.shows(row, "(default)")
+	r.types(row, "say ok in plan") // Claude writes the command down along with the next message
+	r.until(row, "the choice in the conversation", func() bool {
+		path, err := r.TranscriptPath(row)
+		raw, readErr := os.ReadFile(path)
+		return err == nil && readErr == nil && strings.Contains(string(raw), "(default)")
+	})
 	r.killed(row.ID)
-	r.put(settings, `{}`)
-	r.put(filepath.Join(r.work, ".claude", "settings.json"), `{"model":"opusplan"}`)
+	if got := r.lastReport(row.ID).Usual; got != "opusplan[1m]" {
+		t.Errorf("Claude told of it, as %q", got)
+	}
 	row = r.resumed(row.ID)
+	if got := harness.ClaudeModelOption(r.run(row.ID).Argv); got != "" {
+		t.Errorf("resumed with %q after the default was chosen", got)
+	}
+}
+
+// The default of the menu is one model, also where new sessions start with two.
+func TestRealClaudeMenuDefaultSettings(t *testing.T) {
+	r := newRealAgent(t, "HELMYARD_REAL_CLAUDE", store.HarnessClaude)
+	r.takesReports()
+	r.put(filepath.Join(r.work, ".claude", "settings.json"), `{"model":"opusplan"}`)
+	req := r.request("real")
+	req.Prompt, req.PermissionMode = "say ok", store.PermissionAsk
+	row := r.launched(req)
+	runs := func(model string) {
+		t.Helper()
+		r.until(row, model, func() bool { return strings.HasPrefix(r.setupReported(row.ID).Model, model) })
+	}
 	runs("Sonnet")
 	r.types(row, "/model default")
 	if strings.Contains(r.screen(row), "Yes, switch") {
@@ -144,4 +188,30 @@ func TestRealClaudeTwoModelSettings(t *testing.T) {
 	if got := r.lastReport(row.ID).Usual; !strings.HasPrefix(got, "claude-opus-") || r.row(row.ID).Model != "" {
 		t.Errorf("the default stands for %q, and the ledger has %q", got, r.row(row.ID).Model)
 	}
+}
+
+// Claude drops what a plugin keeps with a conversation when another one begins. The reports go on.
+func TestRealClaudeSettingsInTheNextConversation(t *testing.T) {
+	r := newRealAgent(t, "HELMYARD_REAL_CLAUDE", store.HarnessClaude)
+	r.takesReports()
+	req := r.request("real")
+	req.Prompt, req.PermissionMode = "say ok", store.PermissionAsk
+	row := r.launched(req)
+	first := row.ConversationID
+	mode := func(want string) {
+		t.Helper()
+		r.until(row, want, func() bool { return r.setupReported(row.ID).Mode == want })
+	}
+	mode("manual mode")
+	r.types(row, "say ok again") // without a message there is nothing to branch from, or to go back to
+	r.shows(row, "say ok again")
+	r.types(row, "/branch")
+	r.key(row, "BTab")
+	mode("accept edits")
+	r.types(row, "/clear")
+	r.key(row, "BTab")
+	mode("plan mode")
+	r.types(row, "/resume "+first)
+	r.key(row, "BTab")
+	r.until(row, "the mode after plan", func() bool { got := r.setupReported(row.ID).Mode; return got != "" && got != "plan mode" })
 }

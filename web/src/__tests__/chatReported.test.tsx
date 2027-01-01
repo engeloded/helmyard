@@ -76,6 +76,14 @@ describe('what the agent reports', () => {
     expect(last()).toMatchObject({ model: 'Opus 5.6', mode: 'plan mode' })
   })
 
+  it('goes by the screen again when the agent says nothing any more', async () => {
+    api.getAgentScreen.mockResolvedValue({ hold: '', text: '', now: { model: 'Haiku 5.5', mode: 'plan mode' }, began: {} })
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    expect(last()).toMatchObject({ model: 'Opus 5.6', mode: 'manual mode' })
+    await then({ reported: undefined })
+    expect(last()).toMatchObject({ model: 'Haiku 5.5', mode: 'plan mode' })
+  })
+
   it('keeps a mode chosen in Chat only until the agent says another one', async () => {
     api.getChatModes.mockResolvedValue({ modes: ['ask', 'plan'], began: 'ask', now: 'ask', harness: 'claude' })
     api.chooseChatMode.mockResolvedValue({ outcome: 'changed', mode: 'plan' })

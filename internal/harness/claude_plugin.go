@@ -41,11 +41,14 @@ var claudeModelNames = []string{
 	"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_ANTHROPIC_AWS",
 }
 
-// ClaudeHasOwnModels reports that the agent's variables, or the settings in this folder, which count
-// more, say what the names of models stand for.
-func ClaudeHasOwnModels(configDir string, env func(string) (value string, ok bool)) bool {
-	get := claudeSettings(configDir).variable(func(name string) string { value, _ := env(name); return value })
-	return slices.ContainsFunc(claudeModelNames, func(name string) bool { return get(name) != "" })
+// ClaudeServiceNames are the variables that ClaudeHasOwnModels looks up.
+var ClaudeServiceNames = append([]string{claudeBaseURL}, claudeModelNames...)
+
+// ClaudeHasOwnModels reports that a Claude with these variables and the settings in this folder, which
+// count more, has its models from another service than the maker's, or its own names for them.
+func ClaudeHasOwnModels(configDir string, env func(string) string) bool {
+	get := claudeSettings(configDir).variable(env)
+	return ClaudeGateway(configDir, env) != nil || slices.ContainsFunc(claudeModelNames, func(name string) bool { return get(name) != "" })
 }
 
 // ClaudeModelOption is the model that a command line of Claude names, "" for none.

@@ -85,6 +85,28 @@ func TestLastSetup(t *testing.T) {
 	}
 }
 
+// What is from before the agent was started is not read, whatever it is about: there can be a lot of it.
+func TestLastSetupStopsAtTheStart(t *testing.T) {
+	old := toldOf(-1, "model", "haiku", "Set model to `Haiku 5.5`") // without a time nothing tells its age
+	for name, before := range map[string]string{
+		"an answer":  answerOf(4, "claude-opus-5-6", "high"),
+		"a snapshot": lineAt(4, `"type":"progress","data":{"timestamp":"2026-01-02T03:09:00Z"}`),
+	} {
+		file := transcriptOf(t, runtime.TranscriptFormatClaude, strings.Join([]string{old, before, promptIn(6, "plan"), answerOf(6, "claude-opus-5-6", "low")}, "\n")+"\n")
+		file.Started = time.Date(2026, 1, 2, 3, 5, 0, 0, time.UTC)
+		if got, err := ReadLastSetup(file, false); err != nil || got.Chosen != nil || got.Effort != "low" {
+			t.Errorf("%s: %+v (chosen %+v), %v", name, got, got.Chosen, err)
+		}
+	}
+	// A time within a line is not that of the line.
+	file := transcriptOf(t, runtime.TranscriptFormatClaude, strings.Join([]string{toldOf(6, "model", "haiku", "Set model to `Haiku 5.5`"),
+		lineAt(-1, `"type":"file-history-snapshot","snapshot":{"timestamp":"2026-01-02T03:01:00Z"}`), promptIn(7, "plan"), answerOf(7, "claude-haiku-5-5", "low")}, "\n")+"\n")
+	file.Started = time.Date(2026, 1, 2, 3, 5, 0, 0, time.UTC)
+	if got, err := ReadLastSetup(file, false); err != nil || got.Chosen == nil || got.Chosen.Asked != "haiku" {
+		t.Errorf("%+v, %v", got, err)
+	}
+}
+
 // Lines are found wherever the parts end that the file is read in.
 func TestLinesFromTheEnd(t *testing.T) {
 	want := []string{"one", strings.Repeat("long", 30), "", "three"}

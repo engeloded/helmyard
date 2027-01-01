@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/engeloded/helmyard/internal/chat"
+	"github.com/engeloded/helmyard/internal/claudemod"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
 )
@@ -175,7 +176,13 @@ func (s *Supervisor) changeSettings(ctx context.Context, id, runID string, chang
 	if err != nil {
 		return err
 	}
+	before := seen.ledgerAt
 	seen = change(seen)
+	if seen.modelAt.After(before) {
+		if err := s.leaveTwoModels(id, seen); err != nil {
+			return err
+		}
+	}
 	_, err = s.cfg.Store.NoteSettings(id, runID, store.Noted{Settings: seen.Settings, At: now, ModelAt: seen.modelAt})
 	return err
 }
@@ -187,6 +194,17 @@ type settingsSeen struct {
 	// says of that, nil where only the ledger has it.
 	modelAt time.Time
 	chosen  *chat.ChosenModel
+	// ledgerAt is modelAt as only the ledger has it.
+	ledgerAt time.Time
+}
+
+// leaveTwoModels is for a default that the user has chosen just now. It is one model, and when that
+// runs already, as in plan mode, no report tells of it. So the two of the start are not it.
+func (s *Supervisor) leaveTwoModels(id string, seen settingsSeen) error {
+	if seen.Model != "" || !claudemod.IsTwoModels(s.lastReport(id).Usual) {
+		return nil
+	}
+	return s.cfg.Store.ForgetUsual(id)
 }
 
 func (s *Supervisor) settingsSeen(ctx context.Context, row store.Session, runID string) (settingsSeen, error) {
@@ -195,7 +213,7 @@ func (s *Supervisor) settingsSeen(ctx context.Context, row store.Session, runID 
 		return settingsSeen{}, err
 	}
 	row, chosen := s.lastSettings(ctx, row, false)
-	seen := settingsSeen{Settings: row.Settings(), modelAt: at}
+	seen := settingsSeen{Settings: row.Settings(), modelAt: at, ledgerAt: at}
 	if chosen != nil && chosen.At.After(at) {
 		seen.modelAt, seen.chosen = chosen.At, chosen
 	}
@@ -223,6 +241,9 @@ func (s *Supervisor) followSettings(ctx context.Context, left store.Session, run
 		return
 	}
 	seen, err := s.settingsSeen(ctx, left, runID)
+	if err == nil && seen.modelAt.After(seen.ledgerAt) {
+		err = s.leaveTwoModels(left.ID, seen)
+	}
 	if err == nil {
 		at := info.ModTime()
 		if at.Before(since) {

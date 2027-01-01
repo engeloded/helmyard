@@ -22,7 +22,8 @@ type Report struct {
 	RunID string
 	// Model is the one that runs, by its ID.
 	Model string
-	// Usual is the ID of what the user's last choice stood for, or that of no choice.
+	// Usual is the ID of what the user's last choice stood for, or that of no choice, "" when that is
+	// not known.
 	Usual string
 	// Mode is the permission mode, and Effort "" when that was not told.
 	Mode, Effort string
@@ -40,6 +41,18 @@ func (s *Store) LastReport(sessionID string) (Report, error) {
 		return Report{}, fmt.Errorf("store: read report: %w", err)
 	}
 	return r, nil
+}
+
+// ForgetUsual is for a session whose last choice stands for a model that nobody told.
+func (s *Store) ForgetUsual(sessionID string) error {
+	err := s.write(func(tx *sql.Tx, _ string) error {
+		_, err := tx.Exec(`UPDATE session_reports SET usual='' WHERE session_id=?`, sessionID)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("store: forget the usual model: %w", err)
+	}
+	return nil
 }
 
 // SetReport keeps a report of the session's newest run, and refuses one of another with ErrRunChanged.

@@ -152,9 +152,10 @@ func (s *Supervisor) restart(ctx context.Context, row store.Session, with restar
 		set:   store.Settings{Model: with.model, Effort: with.effort, PermissionMode: keptMode(row, with.mode)},
 		known: with.known, chosenAt: with.chosenAt,
 	}
+	hasOwnModels := s.hasOwnModels(spec, row)
 	cmd, err := newCommand(next.set, func(set store.Settings) store.Settings {
 		told := row.With(set)
-		told.Model = s.modelToStart(spec, told, old)
+		told.Model = s.modelToStart(spec, told, old, hasOwnModels)
 		return told.Settings()
 	}, func(told store.Settings) ([]string, error) {
 		return s.argv(ctx, keepingBypass(build, old), spec, row.With(told), "", name)

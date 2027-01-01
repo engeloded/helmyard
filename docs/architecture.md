@@ -75,13 +75,15 @@ update breaks something.
 
 Claude Code loads a small plugin of Helmyard's (`internal/claudemod`) with `--plugin-dir`, for that start only. It hears Claude's
 own events for these settings and reports them to the daemon. It returns nothing to Claude, so it adds nothing to the
-conversation or the screen and costs no tokens. What it could not deliver it says again once the daemon is back.
+conversation or the screen and costs no tokens. What it could not deliver it says again once the daemon is back. It also reports
+every 30 seconds that it is still there. When it is silent for longer, Helmyard goes by the conversation and the screen again.
 
 - The ledger takes a **choice of the user** as it was made, such as `opus[1m]` or the default. A model that Claude takes by
   itself, as in plan mode, is shown in Chat and is no choice.
 - For a session on Claude's **default**, the ledger also has the model that this stood for. A resume names it, since Claude
-  by itself can go on with a default that was changed meanwhile. It does not where the configuration says what Claude's names
-  for models stand for (another provider, `ANTHROPIC_DEFAULT_*_MODEL`, Bedrock and the like): the model before can be gone.
+  by itself can go on with a default that was changed meanwhile. It does not where Claude gets its models from another service
+  (`ANTHROPIC_BASE_URL`, Bedrock and the like) or has other names for them (`ANTHROPIC_DEFAULT_*_MODEL`): the model before can
+  be gone there.
 - A report counts only for the newest run of the session, and never gives an agent a mode that it was not started to allow. Each
   choice comes with its time, so one that is told late does not undo a later one. What is told while an agent is being replaced
   counts for the next.

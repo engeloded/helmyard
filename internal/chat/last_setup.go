@@ -64,7 +64,7 @@ func ReadLastSetup(file File, onlyMode bool) (LastSetup, error) {
 	search := lastSearch{onlyMode: onlyMode, codex: file.Format == runtime.TranscriptFormatCodex, ids: map[string]string{}}
 	err = r.eachBack(func(raw []byte) (more bool) {
 		if !search.wants(raw) {
-			return true
+			return !isBefore(raw, file.Started)
 		}
 		line := r.parse(raw)
 		if line.at != nil && line.at.Before(file.Started) {
@@ -73,6 +73,18 @@ func ReadLastSetup(file File, onlyMode bool) (LastSetup, error) {
 		return search.take(line)
 	})
 	return search.result(), err
+}
+
+// isBefore reports that the line has a time, which is before that.
+func isBefore(raw []byte, at time.Time) bool {
+	var line struct {
+		Timestamp string `json:"timestamp"`
+	}
+	if at.IsZero() || !bytes.Contains(raw, []byte(`"timestamp"`)) || json.Unmarshal(raw, &line) != nil {
+		return false
+	}
+	said := parseTime(line.Timestamp)
+	return said != nil && said.Before(at)
 }
 
 // lastSearch goes from the end of a conversation back.
