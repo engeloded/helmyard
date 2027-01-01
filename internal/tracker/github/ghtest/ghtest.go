@@ -68,13 +68,17 @@ type World struct {
 	// Mode is "", or how all requests fail: logged_out, refused, limited, limited_body, forbidden, sso, partial, scope, saml, broken, html,
 	// offline, slow. null answers with an error and no data, and holes with one beside the data of the first.
 	Mode string `json:"mode"`
+	// ModeFrom is the number of the first request that meets Mode; 0 for all.
+	ModeFrom int `json:"mode_from"`
 	// NoLabels fails for the labels of an issue alone: they are null, with an error beside the data.
 	NoLabels bool `json:"no_labels"`
 	// Hole is a field of an issue that GitHub fails to tell: it is null, with an error for it beside the data.
 	Hole string `json:"hole"`
 	// Hidden are the keys of issues that the login may not see: they are counted in lists, and null.
 	Hidden []string `json:"hidden"`
-	// Next is what happens to the next write only: other (another blocker goes, and the wanted one is hidden), drop, silence, cut (only a part of a comment
+	// Left are the keys of issues that lists leave out in the same way, and that can be read by themselves.
+	Left []string `json:"left"`
+	// Next is what happens to the next write only: other (another blocker goes, and the wanted one is Left out), drop, silence, cut (only a part of a comment
 	// arrives), no_labels (it is done, and the answer has none), hole:NAME (the answer has that Hole)
 	// or mode:NAME (it is done, and all after it meet that Mode).
 	Next     string `json:"next"`
@@ -159,7 +163,11 @@ func (w *World) serve(in io.Reader, out io.Writer) int {
 		fmt.Fprintf(out, "HTTP/2.0 %s\r\n%s\r\n%s", status, strings.Join(append(headers, ""), "\r\n"), body)
 	}
 	const refusal = `{"message":"no"}`
-	switch w.Mode {
+	mode := w.Mode
+	if w.Requests < w.ModeFrom {
+		mode = ""
+	}
+	switch mode {
 	case "logged_out":
 		return 4
 	case "offline":
@@ -272,7 +280,7 @@ func (w *World) run(kind string, of []field) (data any, failed string, silent bo
 			input := of[0].args["input"].(map[string]any)
 			wanted := strings.TrimPrefix(input["blockingIssueId"].(string), "I_")
 			w.Issue(strings.TrimPrefix(input["issueId"].(string), "I_")).BlockedBy = []string{wanted}
-			w.Hidden = append(w.Hidden, wanted)
+			w.Left = append(w.Left, wanted)
 		}
 		if before := w.NoLabels; next == "no_labels" {
 			w.NoLabels = true
@@ -418,7 +426,7 @@ func person(login string) object {
 
 func (w *World) refs(keys []string) (out []object) {
 	for _, key := range keys {
-		if slices.Contains(w.Hidden, key) {
+		if slices.Contains(w.Hidden, key) || slices.Contains(w.Left, key) {
 			out = append(out, nil)
 		} else if i := w.Issue(key); i != nil {
 			out = append(out, w.issue(i))

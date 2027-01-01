@@ -212,6 +212,23 @@ func TestRemovalsBesideHiddenIssues(t *testing.T) {
 	}
 }
 
+// A limit that is met by the look before a removal is told, with nothing written and no doubt.
+func TestALimitBeforeARemoval(t *testing.T) {
+	w := newWorld(t)
+	w.update(func(g *ghtest.World) {
+		g.Hidden = []string{key("5")}
+		g.Issue(key("4")).BlockedBy = []string{key("5")}
+		g.Mode, g.ModeFrom = "limited", 3 // after the boards and the issue itself
+	})
+	c := tracker.Change{Key: key("4"), Field: tracker.FieldDepends, Remove: key("2")}
+	if o := one(t, w.source(true, repo), c); o.Done || o.Unsure || !strings.Contains(o.Error, "2 minutes") {
+		t.Errorf("%+v", o)
+	}
+	if requests, writes := w.count(); requests != 3 || writes != 0 {
+		t.Errorf("%d requests, %d writes", requests, writes)
+	}
+}
+
 func TestMilestonesOfManyRepositories(t *testing.T) {
 	w := newWorld(t)
 	s := tracker.Guard{Source: w.source(true, repo)}
