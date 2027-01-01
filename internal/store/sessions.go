@@ -242,6 +242,38 @@ func (s *Store) SetTicket(id, project, key string) (Session, error) {
 	return out, nil
 }
 
+// AdoptTickets names the project of each link that an older version made, as far as projectOf knows one.
+func (s *Store) AdoptTickets(projectOf func(Session) string) error {
+	rows, err := s.ListSessions(Filter{}, 0, 0)
+	if err != nil {
+		return err
+	}
+	found := map[string]string{}
+	for _, row := range rows {
+		if row.TicketKey == "" || row.TicketKey == NoTicket || row.TicketProject != "" {
+			continue
+		}
+		if project := projectOf(row); project != "" {
+			found[row.ID] = project
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	err = s.write(func(tx *sql.Tx, _ string) error {
+		for id, project := range found {
+			if _, err := tx.Exec(`UPDATE sessions SET ticket_project=? WHERE id=? AND ticket_project=''`, project, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("store: name the projects of tickets: %w", err)
+	}
+	return nil
+}
+
 // SetGroup puts the session in a group; an empty name takes it out.
 func (s *Store) SetGroup(id, group string) (Session, error) {
 	return s.setField(id, "group_name", nullable(group))

@@ -329,12 +329,17 @@ func (s *Source) ticket(i jira.Issue) tracker.Ticket {
 		}
 		t.Priority = &tracker.Priority{Name: i.Priority, Rank: rank}
 	}
+	moreLinks := i.MoreLinks
 	for _, link := range i.Links {
+		if !link.Blocks && !s.has(link.Key) {
+			moreLinks = true // how one that is none of the project stands is not told
+			continue
+		}
 		if !link.Blocks && !stateOf(link.StatusCategory).Closed() {
 			t.BlockedBy = append(t.BlockedBy, s.linked(link))
 		}
 	}
-	if i.MoreLinks {
+	if moreLinks {
 		t.More = append(t.More, tracker.FieldDepends)
 	}
 	return t

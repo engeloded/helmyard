@@ -129,7 +129,7 @@ describe('changing one ticket', () => {
     expect(within(panel).getByRole('textbox', { name: 'Text' })).toHaveValue('Long words')
   })
 
-  it.each(['before', 'after'])('asks nothing about it on the board of another project, when the answer comes %s the page goes there', async (when) => {
+  it.each(['before', 'after', 'after coming back once'])('asks nothing about it on the board of another project, when the answer comes %s the page goes there', async (when) => {
     taskApi.projects.mockResolvedValue([projectOf('P'), projectOf('Q')])
     let answer = (_: TaskOutcome[]) => {}
     taskApi.change.mockReturnValue(new Promise<TaskOutcome[]>((resolve) => { answer = resolve }))
@@ -139,9 +139,14 @@ describe('changing one ticket', () => {
     fireEvent.change(within(panel).getByLabelText('Status'), { target: { value: 'Doing' } })
     const leave = () => fireEvent.change(screen.getByRole('combobox', { name: 'Project', hidden: true }), { target: { value: 'Q' } })
     const isThere = () => waitFor(() => expect(taskApi.boards).toHaveBeenCalledWith('Q'))
-    if (when === 'after') {
+    if (when !== 'before') {
       leave()
       await isThere()
+    }
+    if (when === 'after coming back once') {
+      const before = taskApi.boards.mock.calls.length
+      fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: 'P' } })
+      await waitFor(() => expect(taskApi.boards.mock.calls.length).toBeGreaterThan(before))
     }
     await act(async () => answer([{ key: 'A-1', done: false, conflict }]))
     if (when === 'before') {

@@ -71,6 +71,18 @@ func (d *Daemon) tasks(opts Options) (*tracker.Projects, error) {
 		}
 		return opts.Config.TicketPattern
 	}
+	// A link of an older version has no project. It gets the one that it is shown in now, once, and then
+	// stays with it like any other.
+	find := out.Finder()
+	err := d.store.AdoptTickets(func(row store.Session) string {
+		if p, ok := find(row.Cwd); ok && p.IsKey(row.TicketKey) {
+			return p.Name
+		}
+		return ""
+	})
+	if err != nil {
+		return nil, fmt.Errorf("daemon: %w", err)
+	}
 	return out, nil
 }
 

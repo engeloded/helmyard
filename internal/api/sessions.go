@@ -225,7 +225,7 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 		return req, invalidRequest("cwd is required")
 	}
 	// What is checked is the very folder that the agent opens in. One that cannot be resolved is refused there.
-	if real, err := filepath.EvalSymlinks(req.Cwd); err == nil {
+	if real, err := filepath.EvalSymlinks(req.Cwd); err == nil && filepath.IsAbs(req.Cwd) {
 		req.Cwd = real
 	}
 	if req.TicketProject, err = s.projectOfTicket(ctx, body, req.Cwd); err != nil {

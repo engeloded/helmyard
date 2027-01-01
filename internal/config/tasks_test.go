@@ -37,11 +37,11 @@ func TestTasksDefaultsAndCloudID(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 	got, _ = ofP(t, project("jira: true", jiraKeys+`"https://x.example", cloud_id: 0a1b-2C, my_tickets: mine, boards: [AB]`))
-	if got.CloudID != "0a1b-2C" || got.MyTickets != "mine" || !got.OnlyBoards {
+	if got.CloudID != "0a1b-2C" || got.MyTickets != `project in ("AB") AND (mine)` || !got.OnlyBoards {
 		t.Errorf("%+v", got)
 	}
 	got, _ = ofP(t, project("jira: true", jiraKeys+`"https://x.example", boards: [AB, SHOP]`))
-	if got.MyTickets != `project in ("AB", "SHOP") AND `+defaultMyTickets || !got.OnlyBoards {
+	if got.MyTickets != `project in ("AB", "SHOP") AND (assignee = currentUser() AND statusCategory != Done) ORDER BY updated DESC` || !got.OnlyBoards {
 		t.Errorf("%+v", got)
 	}
 	got, c := ofP(t, "projects: {p: {}}\n")
@@ -167,5 +167,19 @@ func TestTokensOfAllProjectsAreWithheld(t *testing.T) {
 	text := "# opaque-marker\nprojects: {a: {tasks: {token: {file: " + secret + "}}}}\n"
 	if why := Exposed(t.Context(), []byte(text), loaded(t, text), nil); !strings.Contains(why, "projects.a.tasks.token") || strings.Contains(why, "opaque") {
 		t.Errorf("%q", why)
+	}
+}
+
+func TestAQueryIsHeldToTheBoards(t *testing.T) {
+	for jql, want := range map[string]string{
+		`a = 1 OR b = 2`:                         ` AND (a = 1 OR b = 2)`,
+		`a = 1 OR b = 2 order  by "My rank"`:     ` AND (a = 1 OR b = 2) order  by "My rank"`,
+		`text ~ "the \" order by hand" OR b = 2`: ` AND (text ~ "the \" order by hand" OR b = 2)`,
+		`(a = 1)ORDER BY key`:                    ` AND ((a = 1)) ORDER BY key`,
+		`ORDER BY key`:                           ` ORDER BY key`,
+	} {
+		if got := inBoards([]string{"AB"}, jql); got != `project in ("AB")`+want {
+			t.Errorf("%s: %s", jql, got)
+		}
 	}
 }

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -247,5 +248,26 @@ func TestBellKeepsItsLastID(t *testing.T) {
 	}
 	if last, err := s.LastBellID(); err != nil || last != 3 {
 		t.Fatalf("last id %d, %v", last, err)
+	}
+}
+
+func TestOldLinksGetTheirProjectOnce(t *testing.T) {
+	s, _ := newStore(t)
+	for id, key := range map[string]string{"old": "AB-1", "none": NoTicket, "free": ""} {
+		if err := s.write(func(tx *sql.Tx, now string) error {
+			return insertSession(tx, Session{ID: id, Agent: "a", Harness: HarnessClaude, PermissionMode: PermissionAsk, Cwd: "/w", TmuxSession: id, State: StateDead, TicketKey: key}, now)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, project := range []string{"", "shop", "other"} {
+		if err := s.AdoptTickets(func(Session) string { return project }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, want := range map[string]string{"old": "shop", "none": "", "free": ""} {
+		if row, err := s.GetSession(id); err != nil || row.TicketProject != want {
+			t.Errorf("%s: %+v %v", id, row, err)
+		}
 	}
 }
