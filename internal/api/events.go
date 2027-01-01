@@ -78,7 +78,9 @@ func (s *Server) eventQuery(query url.Values) (q eventQuery, err error) {
 	if err != nil {
 		return q, err
 	}
-	q.filter.Limit = max(1, int(limit))
+	if limit <= maxEventPage { // positive refused more; said again where the number gets smaller
+		q.filter.Limit = max(1, int(limit))
+	}
 	q.filter.Standing = query.Get("standing") == "true"
 	for kind := range strings.SplitSeq(query.Get("kind"), ",") {
 		if kind == "" {

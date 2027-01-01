@@ -212,8 +212,14 @@ func (r *reading) find(s string) (cursor, error) {
 	return c, nil
 }
 
+// maxOneRead is more than any page or search may read, so no one read is longer.
+const maxOneRead = 256 << 20
+
 // readAt reads length bytes and counts them.
 func (r *reading) readAt(offset, length int64) ([]byte, error) {
+	if length < 0 || length > maxOneRead {
+		return nil, fmt.Errorf("chat: cannot read %d bytes at once", length)
+	}
 	buf := make([]byte, length)
 	n, err := r.f.ReadAt(buf, offset)
 	r.left -= int64(n)

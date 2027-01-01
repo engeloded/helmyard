@@ -44,7 +44,7 @@ export function showHidden(text: string): string {
 }
 
 /** Colours, moves of the cursor, titles and links. */
-const TERMINAL_ONLY = /\x1b(?:\[[0-?]*[ -/]*[@-~]|[\]PX^_][^\x07\x1b]*(?:\x07|\x1b\\)|[ -/]*[0-Z\\^-~])/g
+const TERMINAL_ONLY = /\x1b(?:\[[0-?]*[ -/]*[@-~]|[\]PX^_][^\x07\x1b]*(?:\x07|\x1b\\)|[ -/]*[\x30-\x5A\x5C\x5E-\x7E])/g
 const MOVES_RIGHT = /\x1b\[(\d*)C/g
 /** A program can move by any number, but no gap in a text is wider. */
 const MAX_GAP = 40
