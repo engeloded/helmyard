@@ -19,6 +19,7 @@ const lineLook = (isPhone: boolean, isOpen: boolean, amber: boolean) =>
     isPhone ? 'min-h-12 text-sm' : 'min-h-[2.125rem] text-[13px]',
     !isOpen && 'hover:bg-foreground/5',
     amber && AMBER,
+    amber && !isOpen && 'hover:bg-[hsl(var(--signal)/0.15)]',
     isOpen && 'bg-accent shadow-[inset_0_0_0_1px_hsl(var(--telemetry-border))]',
     isOpen && amber && 'shadow-[inset_0_0_0_1px_hsl(var(--warning-border))]',
   )
