@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/engeloded/helmyard/internal/guard"
 )
 
 const (
@@ -283,16 +285,12 @@ func (c *Cache) Step(ctx context.Context) {
 		return
 	}
 	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	c.running, c.forced, c.last, c.cancel = true, false, now, cancel
 	gen := c.gen
 	c.mu.Unlock()
-	defer func() { // also after a panic
-		cancel()
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		c.running, c.cancel = false, nil
-	}()
-	found, failed := c.client.read(ctx)
+
+	found, failed := c.client.guardedRead(ctx)
 
 	c.applying.Lock()
 	defer c.applying.Unlock()
@@ -306,7 +304,9 @@ func (c *Cache) Step(ctx context.Context) {
 		c.fail(failed)
 		return
 	}
-	c.take(found)
+	if guard.Do("taking the pull requests", func() error { c.take(found); return nil }) != nil {
+		c.fail(failure(ReasonBadAnswer))
+	}
 }
 
 // fail notes why the list stays as it was. The lock is held.
@@ -422,7 +422,7 @@ func (c *Cache) take(found answer) {
 
 	func() {
 		c.mu.Unlock()
-		defer c.mu.Lock() // also after a panic, since Step lets go of it
+		defer c.mu.Lock() // also after a panic, since Step goes on with it
 		if err := save(c.file, cacheFile{next, kept, left}); err != nil {
 			log.Printf("github: the list of pull requests is not saved: %v", err)
 		}
