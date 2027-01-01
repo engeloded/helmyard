@@ -105,8 +105,8 @@ function Shell() {
   useEffect(() => setPalette(healthz?.palette), [healthz?.palette])
 
   // The server that the dialog starts with, '' for this one.
-  const [launchOn, setLaunchOn] = useState<{ server: string; returnFocus?: string } | null>(null)
-  const launch = (server = '', returnFocus?: string) => setLaunchOn({ server, returnFocus })
+  const [launchOn, setLaunchOn] = useState<{ server: string; group?: string; returnFocus?: string } | null>(null)
+  const launch = (server = '', group?: string, returnFocus?: string) => setLaunchOn({ server, group, returnFocus })
   const [resumeOpen, setResumeOpen] = useState(false)
   const palette = usePaletteKey()
   // With tabs and panes the pages are in frames beside the sidebar.
@@ -241,7 +241,7 @@ function Shell() {
               >
                 <div className="group/header-start flex min-w-0 items-center gap-2">
                   <BackButton />
-                  {showMobileShell && <PhoneSessions onNew={(server) => launch(server, '[data-phone-sessions]')} />}
+                  {showMobileShell && <PhoneSessions onNew={(server, group) => launch(server, group, '[data-phone-sessions]')} />}
                   <span className={cn(showMobileShell && (pathname === '/' ? 'hidden min-[380px]:inline group-has-[button[aria-label=Back]]/header-start:hidden' : 'hidden'), !showMobileShell && fillsPage && (navItems(healthz, browser.canBrowse).length > FEW_PAGES ? 'max-2xl:sr-only' : 'max-xl:sr-only'))}>
                     <Brand />
                   </span>

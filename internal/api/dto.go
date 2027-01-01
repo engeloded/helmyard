@@ -70,7 +70,7 @@ func (s *Server) toSession(row store.Session, view *overview.View) Session {
 		AttachCommand: s.cfg.Supervisor.AttachCommand(row), SessionID: row.ConversationID, State: row.State,
 		AgentExited: exited, ExitCode: code, Resumable: (row.ConversationID != "" || row.Harness.IsShell()) && (row.State == store.StateDead || exited),
 		RestartRunID: restartRunID,
-		TicketKey:    view.Ticket(row), GroupName: row.GroupName, GroupKey: view.GroupOf(row.ID).Key,
+		TicketKey:    view.Ticket(row), GroupName: overview.ChosenName(row.GroupName), GroupKey: view.GroupOf(row.ID).Key,
 		ParentID: row.ParentSessionID, Action: row.Action, Recovery: row.Recovery,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}

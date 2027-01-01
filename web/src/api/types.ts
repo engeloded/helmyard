@@ -462,6 +462,8 @@ export interface LaunchRequest {
   label?: string
   ticket_key?: string
   group?: string
+  /** The group to start in, as lib/groups says it. Not with group, and unknown to an older server. */
+  join?: string
   action?: string
   recovery?: Recovery
   parent_id?: string

@@ -5,14 +5,17 @@ import type { SessionSource } from '../hooks/useSessionSource'
 import type { ServerStatus } from '../api/servers'
 import type { Snapshot } from '../api/types'
 import { adoptSnapshot, mergeSnapshots } from '../lib/serverRef'
-import { groupOf, make, resetWorld, snapshotOf, waitOf, world } from './homeWorld'
+import { calls, groupOf, make, resetWorld, snapshotOf, waitOf, world } from './homeWorld'
 
 // The list of the simple view: its groups and rows, the keys, the order that holds still, and what
 // more than one server adds.
 
 const more = vi.hoisted(() => ({ source: null as Partial<SessionSource> | null }))
 const retry = vi.hoisted(() => vi.fn())
-vi.mock('../api/client', () => ({}))
+vi.mock('../api/client', async () => {
+  const { calls } = await import('./homeWorld')
+  return { moveSession: calls.move, killSession: calls.kill }
+})
 vi.mock('../routes/shellContext', async () => {
   const { useSyncExternalStore } = await import('react')
   const { world } = await import('./homeWorld')
@@ -60,6 +63,8 @@ beforeEach(() => {
   resetWorld()
   more.source = null
   onNew.mockReset()
+  calls.move.mockReset()
+  calls.kill.mockReset()
   world.snapshot = usual()
 })
 afterEach(() => vi.useRealTimers())
@@ -497,4 +502,62 @@ it('leaves quota out of session rows', async () => {
   const { list } = await show()
   expect(row(list, 'alpha')).toHaveTextContent('Edit queue.py')
   expect(row(list, 'alpha').querySelector('[data-quota]')).toBeNull()
+})
+
+describe('the menu of a group', () => {
+  const openMenu = async (list: HTMLElement, name: string) => {
+    fireEvent.keyDown(within(list).getByRole('button', { name: `Actions for ${name}` }), { key: 'Enter' })
+    return screen.findByRole('menu')
+  }
+  const items = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map((item) => item.textContent)
+  const led = () =>
+    snapshotOf([session('lead', 1), session('h1', 2, { helper_of: 'lead' })], {
+      groups: [groupOf('parent_session:lead', ['lead', 'h1'], { kind: 'parent_session', title: 'lead' })],
+    })
+
+  it('starts a session there from the line of a group', async () => {
+    const { list } = await show()
+    fireEvent.click(within(await openMenu(list, 'photos')).getByRole('menuitem', { name: 'New session here' }))
+    expect(onNew).toHaveBeenCalledWith('', 'photos')
+  })
+
+  it('is in the menu of the lead while its group is unfolded, and on the line once it is folded', async () => {
+    world.snapshot = led()
+    const { list } = await show()
+    expect(within(list).getAllByRole('button', { name: 'Actions for lead' })).toHaveLength(1)
+    const menu = await openMenu(list, 'lead')
+    expect(items(menu)).toContain('End session')
+    expect(items(menu)).toContain('New session here')
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize lead' }))
+    expect(items(await openMenu(list, 'lead'))).not.toContain('End session')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New session here' }))
+    expect(onNew).toHaveBeenCalledWith('', 'parent_session:lead')
+  })
+
+  it('names the server of the group by its own key, and is gone while that does not answer', async () => {
+    const there = () => mergeSnapshots(snapshotOf([]), [adoptSnapshot('kf3x9a', snapshotOf([session('a', 1), session('b', 2)], { groups: [groupOf('name:x', ['a', 'b'], { title: 'x' })] }))])
+    world.servers = [{ key: 'kf3x9a', name: 'attic', address: 'box', state: 'online', listed: true }]
+    world.snapshot = there()
+    const { list } = await show()
+    fireEvent.click(within(await openMenu(list, 'x')).getByRole('menuitem', { name: 'New session here' }))
+    expect(onNew).toHaveBeenCalledWith('kf3x9a', 'name:x')
+    world.servers = [{ key: 'kf3x9a', name: 'attic', address: 'box', state: 'offline', listed: true }]
+    await snapshotNow(there())
+    expect(within(list).queryByRole('button', { name: 'Actions for x' })).toBeNull()
+  })
+
+  it('moves a session to a group from its menu', async () => {
+    calls.move.mockResolvedValue({})
+    world.snapshot = snapshotOf([session('alpha', 1, { group_key: 'photos' }), session('beta', 2)], { groups: [groupOf('photos', ['alpha', 'beta'])] })
+    const { list } = await show()
+    fireEvent.click(within(await openMenu(list, 'alpha')).getByRole('menuitem', { name: 'Move to group...' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText('Group')).toHaveValue('photos')
+    fireEvent.change(within(dialog).getByLabelText('Group'), { target: { value: 'none' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }))
+    await waitFor(() => expect(calls.move).toHaveBeenCalledWith('alpha', 'none'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
 })

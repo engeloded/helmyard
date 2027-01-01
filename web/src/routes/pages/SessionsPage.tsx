@@ -23,7 +23,7 @@ export function SessionsPage() {
   const { snapshot, healthz, toast, servers } = useShell()
   // The compact and detailed lists remount on resize, but their dialogs stay with the page.
   const { actionsOf, dialog } = useSessionDialogs(toast, () => {}, servers)
-  const [launchOn, setLaunchOn] = useState<string | null>(null)
+  const [launchOn, setLaunchOn] = useState<{ server: string; group?: string } | null>(null)
   const hasSidebar = useSidebarLayout()
   const compact = !hasSidebar && !IN_PANE
   const roster = useRosterSnapshot(compact)
@@ -39,17 +39,17 @@ export function SessionsPage() {
             heading={<div className="flex items-center gap-2">{title}{history}</div>}
             pageFilter={roster}
             actionsOf={actionsOf}
-            onNew={(server = '') => setLaunchOn(server)}
+            onNew={(server = '', group) => setLaunchOn({ server, group })}
           />
         : <>
             <div className="flex flex-wrap items-center gap-x-2">{title}{history}</div>
-            <DetailedSessions roster={roster} actionsOf={actionsOf} onNew={() => setLaunchOn('')} />
+            <DetailedSessions roster={roster} actionsOf={actionsOf} onNew={() => setLaunchOn({ server: '' })} />
           </>}
       {compact && snapshot?.sessions.length === 0 && snapshot.needs_you.length === 0 && (
-        <LiveEmpty healthz={healthz} onLaunch={() => setLaunchOn('')} />
+        <LiveEmpty healthz={healthz} onLaunch={() => setLaunchOn({ server: '' })} />
       )}
       {dialog}
-      {launchOn !== null && <LaunchDialog server={launchOn} onClose={() => setLaunchOn(null)} />}
+      {launchOn !== null && <LaunchDialog {...launchOn} onClose={() => setLaunchOn(null)} />}
     </div>
   )
 }

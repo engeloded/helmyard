@@ -66,4 +66,4 @@ export const homeOf = (more: Partial<Home> = {}): Home => ({
   recent: [], projects: [], activity: [], days: [{ day: '2026-06-26', started: 2 }, { day: '2026-06-27', started: 1 }], sessions: 3, ...more,
 })
 
-export const calls = { launch: vi.fn(), resume: vi.fn(), kill: vi.fn(), remove: vi.fn(), dropProgress: vi.fn(), history: vi.fn(), palette: vi.fn() }
+export const calls = { launch: vi.fn(), move: vi.fn(), resume: vi.fn(), kill: vi.fn(), remove: vi.fn(), dropProgress: vi.fn(), history: vi.fn(), palette: vi.fn() }

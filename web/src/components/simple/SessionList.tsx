@@ -10,11 +10,13 @@ import { useServerFilter } from '@/hooks/useServerFilter'
 import { useSessionSource, type ListedSession } from '@/hooks/useSessionSource'
 import { useStill } from '@/hooks/useStill'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
+import { splitRef } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { isDimmed, onServer, type Block, type ListSection } from '@/lib/sessionOrder'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 import { FoldedLead, GroupHeading, LeadChevron, SectionHeading } from './GroupLines'
+import type { GroupActions } from './GroupMenu'
 import { ListRow } from './ListRow'
 import { OutsideRow } from './OutsideRow'
 import { ServerFilter, ServerNotes } from './ServerFilter'
@@ -26,8 +28,8 @@ interface SessionListProps {
   inDrawer?: boolean
   pageFilter?: { only: string | null; explicit: boolean; onOnly: (server: string | null) => void }
   heading?: ReactNode
-  /** Starts a session, on that server when one is named. */
-  onNew: (server?: string) => void
+  /** Starts a session, on that server when one is named, in that group of it. */
+  onNew: (server?: string, group?: string) => void
 }
 
 /** The sidebar list owns its action dialogs. */
@@ -81,7 +83,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
   }
 
   const serverOf = (key: string) => (servers.length > 1 ? servers.find((server) => server.key === key) : undefined)
-  const rowOf = (item: ListedSession, more?: { isIndented?: boolean; isDimmed?: boolean; chevron?: ReactNode }) => (
+  const rowOf = (item: ListedSession, more?: { isIndented?: boolean; isDimmed?: boolean; chevron?: ReactNode; group?: GroupActions }) => (
     <ListRow key={item.ref} item={item} server={serverOf(item.server)} isOpen={item.ref === open} isPhone={isPhone} tabIndex={tabIndexOf(item.ref)} actions={actionsOf(item.session)} {...more} />
   )
   const blockOf = (block: Block, section: ListSection) => {
@@ -91,7 +93,9 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
     const isShut = isFolded(fold)
     const head = members.find(({ ref }) => ref === lead)
     const member = (item: ListedSession) => rowOf(item, { isIndented: true, isDimmed: isDimmed(item, section.key) })
-    const line = { items: members, isFolded: isShut, open, isPhone, server: serverOf(members[0].server) }
+    // Nothing starts or ends on a server that does not answer.
+    const actions = members.every(({ stale }) => stale) ? undefined : { title: head ? sessionLabel(head.session) : group.title, onNew: () => onNew(members[0].server, splitRef(group.key).id) }
+    const line = { items: members, isFolded: isShut, open, isPhone, server: serverOf(members[0].server), actions }
     if (!head) {
       return (
         <section key={id} aria-label={group.title}>
@@ -106,7 +110,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
         {isShut
           ? <FoldedLead lead={head} title={name} tabIndex={tabIndexOf(head.ref)} onToggle={() => toggleLead(name, fold)} {...line} />
           : <>
-              {rowOf(head, { isDimmed: isDimmed(head, section.key), chevron: <LeadChevron name={name} isFolded={false} isPhone={isPhone} onToggle={() => toggleLead(name, fold)} className={cn('absolute left-1.5', isPhone ? 'top-2' : 'top-1.5')} /> })}
+              {rowOf(head, { group: actions, isDimmed: isDimmed(head, section.key), chevron: <LeadChevron name={name} isFolded={false} isPhone={isPhone} onToggle={() => toggleLead(name, fold)} className={cn('absolute left-1.5', isPhone ? 'top-2' : 'top-1.5')} /> })}
               {members.filter((item) => item !== head).map(member)}
             </>}
       </section>

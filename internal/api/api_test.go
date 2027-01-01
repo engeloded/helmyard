@@ -16,6 +16,7 @@ import (
 	"github.com/engeloded/sessionbay/internal/notifier"
 	"github.com/engeloded/sessionbay/internal/peer"
 	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/overview"
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/supervisor"
 )
@@ -389,5 +390,70 @@ func TestASessionTellsWithWhatItsAgentEnded(t *testing.T) {
 	r.sup.exited["a"] = true
 	if _, body := r.call("GET", "/api/sessions/a", ""); !strings.Contains(body, `"exit_code":3`) {
 		t.Error(body)
+	}
+}
+
+func TestJoinAGroup(t *testing.T) {
+	r := newRig(t)
+	r.add("lead")
+	r.add("other")
+	join := func(id, key string, status int) Session {
+		t.Helper()
+		got, raw := r.call("PATCH", "/api/sessions/"+id, `{"join":`+quote(key)+`}`)
+		var out struct{ Session Session }
+		if got != status || json.Unmarshal([]byte(raw), &out) != nil {
+			t.Fatalf("%s %s: %d %s", id, key, got, raw)
+		}
+		return out.Session
+	}
+	join("other", "parent_session:lead", 400) // it leads nothing
+	if s := join("lead", "name:release", 200); s.GroupKey != "name:release" || s.GroupName != "release" {
+		t.Fatalf("%+v", s)
+	}
+	if s := join("other", "ticket:AB-1", 200); s.GroupKey != "ticket:AB-1" {
+		t.Fatalf("%+v", s)
+	}
+	if s := join("other", "none", 200); s.GroupKey != "" || s.GroupName != "" {
+		t.Fatalf("%+v", s)
+	}
+	if s := join("other", "", 200); s.GroupKey != "" {
+		t.Fatalf("%+v", s)
+	}
+	for _, key := range []string{"name:", "name:a\u0007b", "ticket:nonsense", "parent_session:nobody", "folder:x"} {
+		join("other", key, 400)
+	}
+	if got, raw := r.call("PATCH", "/api/sessions/lead", `{"join":"none","group":"x"}`); got != 400 {
+		t.Fatalf("%d %s", got, raw)
+	}
+}
+
+func quote(text string) string {
+	out, _ := json.Marshal(text)
+	return string(out)
+}
+
+func TestStartAndMoveIntoTheGroupOfASession(t *testing.T) {
+	r := newRig(t)
+	r.add("lead")
+	r.add("helper", func(s *store.Session) { s.ParentSessionID = "lead" })
+	r.add("other")
+	status, raw := r.call("PATCH", "/api/sessions/other", `{"join":"parent_session:lead"}`)
+	var out struct{ Session Session }
+	if status != 200 || json.Unmarshal([]byte(raw), &out) != nil || out.Session.GroupKey != "parent_session:lead" || out.Session.GroupName != "" {
+		t.Fatalf("%d %s", status, raw)
+	}
+	// It stays so once the lead has ended.
+	_, err := r.store.MarkMissing("lead", "run-lead", store.StateRunning)
+	r.check(err)
+	if status, raw = r.call("POST", "/api/sessions", `{"cwd":"/x","join":"parent_session:lead"}`); status != 201 {
+		t.Fatalf("%d %s", status, raw)
+	}
+	if got := r.sup.launches[len(r.sup.launches)-1].GroupName; got != overview.Joined("lead") {
+		t.Errorf("%q", got)
+	}
+	for _, body := range []string{`{"cwd":"/x","join":"parent_session:nobody"}`, `{"cwd":"/x","join":"name:a","group":"b"}`} {
+		if status, raw = r.call("POST", "/api/sessions", body); status != 400 {
+			t.Errorf("%s: %d %s", body, status, raw)
+		}
 	}
 }

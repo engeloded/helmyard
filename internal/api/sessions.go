@@ -127,9 +127,11 @@ type launchBody struct {
 	Label          string               `json:"label"`
 	TicketKey      string               `json:"ticket_key"`
 	Group          string               `json:"group"`
-	Action         string               `json:"action"`
-	Recovery       store.Recovery       `json:"recovery"`
-	ParentID       string               `json:"parent_id"`
+	// Join is the key of the group to start in, see joinGroup. Not with Group.
+	Join     *string        `json:"join"`
+	Action   string         `json:"action"`
+	Recovery store.Recovery `json:"recovery"`
+	ParentID string         `json:"parent_id"`
 	// ByUser is what the app says when a person starts the session there.
 	ByUser bool `json:"by_user"`
 }
@@ -191,6 +193,14 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 	_, view, err := s.view()
 	if err != nil {
 		return req, err
+	}
+	if body.Join != nil {
+		if body.Group != "" {
+			return req, invalidRequest("give group or join, not both")
+		}
+		if req.GroupName, err = joinGroup(view, "", *body.Join); err != nil {
+			return req, err
+		}
 	}
 	if body.TicketKey != "" && !view.IsTicket(body.TicketKey) {
 		return req, invalidRequest("ticket_key is not a ticket's key")
@@ -298,6 +308,33 @@ func cleanGroup(name string) (string, error) {
 	return name, nil
 }
 
+// joinGroup is the group_name that puts the session self, "" for a new one, in the group of that
+// key: "" to leave it to group_by, "none" for no group, name:NAME for a name, old or new, else the
+// key of a group as a session's group_key says it. It is a field of its own beside group, so that an
+// older server refuses it and does not take a key for a name.
+func joinGroup(view *overview.View, self, key string) (string, error) {
+	kind, rest, _ := strings.Cut(key, ":")
+	switch {
+	case key == "":
+		return "", nil
+	case key == "none":
+		return overview.NoGroup, nil
+	case kind == "name":
+		name, err := cleanGroup(rest)
+		if err == nil && name == "" {
+			err = invalidRequest("a group needs a name")
+		}
+		return name, err
+	case (kind == "ticket" || kind == "epic") && view.IsTicket(rest):
+		return rest, nil
+	case kind == "parent_session" && rest == self:
+		return "", nil
+	case kind == "parent_session" && view.GroupOf(rest).Key == key:
+		return overview.Joined(rest), nil
+	}
+	return "", invalidRequest("that group is gone")
+}
+
 func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 	row, err := s.cfg.Store.GetSession(r.PathValue("id"))
 	if err != nil {
@@ -312,6 +349,7 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Label    *string         `json:"label"`
 		Group    *string         `json:"group"`
+		Join     *string         `json:"join"`
 		Recovery *store.Recovery `json:"recovery"`
 	}
 	if !readBody(w, r, &body) {
@@ -328,6 +366,20 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	var group string
 	if err == nil && body.Group != nil {
 		group, err = cleanGroup(*body.Group)
+	}
+	if err == nil && body.Join != nil {
+		var view *overview.View
+		switch {
+		case body.Group != nil:
+			err = invalidRequest("give group or join, not both")
+		default:
+			_, view, err = s.view()
+		}
+		// A session that is in the group already stays there as it did.
+		if err == nil && (*body.Join == "" || view.GroupOf(id).Key != *body.Join) {
+			group, err = joinGroup(view, id, *body.Join)
+			body.Group = &group
+		}
 	}
 	if err == nil && body.Recovery != nil && !body.Recovery.Valid() {
 		err = invalidRequest("unknown recovery setting")

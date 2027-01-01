@@ -9,7 +9,7 @@ import { pwaManifest } from '@/pwa/pwaConfig'
 import type { Session } from '@/api/types'
 
 const session = { id: 'ab 1', state: 'running', cwd: '/srv/my app', tmux_session: 't', resumable: false } as Session
-const handlers = { onResume: vi.fn(), onAttach: vi.fn(), onEnd: vi.fn(), onDelete: vi.fn(), onRename: vi.fn(), onRestart: vi.fn() }
+const handlers = { onResume: vi.fn(), onAttach: vi.fn(), onEnd: vi.fn(), onDelete: vi.fn(), onRename: vi.fn(), onRestart: vi.fn(), onMove: vi.fn() }
 
 /** Answers the media queries named as true. */
 const media = (...on: string[]) =>

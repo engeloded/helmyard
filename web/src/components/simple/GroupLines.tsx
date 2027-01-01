@@ -7,6 +7,7 @@ import { answerView } from '@/lib/answerView'
 import { countOf, isBlocked, marksOf, marksText, type ListSection, type SectionKey } from '@/lib/sessionOrder'
 import { LOOKS, type SessionView } from '@/lib/sessionState'
 import { cn } from '@/lib/utils'
+import { GroupMenuItems, RowMenu, type GroupActions } from './GroupMenu'
 import { AMBER } from './ListRow'
 import { ServerName } from './ServerName'
 
@@ -29,10 +30,10 @@ const Chevron = ({ isOpen }: { isOpen: boolean }) => (
 )
 
 /** What a folded group has inside: a dot and a count for each state. */
-function Marks({ items }: { items: ListedSession[] }) {
+function Marks({ items, className }: { items: ListedSession[]; className?: string }) {
   const marks = marksOf(items)
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-2 text-xs font-normal tabular-nums" title={marksText(marks)}>
+    <span className={cn('ml-auto flex shrink-0 items-center gap-2 text-xs font-normal tabular-nums', className)} title={marksText(marks)}>
       <span aria-hidden="true" className="flex items-center gap-2">
         {marks.map(({ section, count }) => (
           <span key={section} className="flex items-center gap-1">
@@ -75,24 +76,37 @@ interface GroupLineProps {
   isPhone: boolean
   /** Its server, where there are several. */
   server?: ListServer
+  /** Absent where nothing can be done, as with a server that is away. */
+  actions?: GroupActions
   tabIndex: number
   onToggle: () => void
 }
+
+/** Room for the menu button, which covers the end of the line. */
+const menuRoom = (isPhone: boolean) => (isPhone ? 'pr-12' : 'pointer-coarse:min-h-11 pointer-coarse:pr-12')
+const HIDES = 'pointer-fine:group-hover/row:invisible pointer-fine:group-has-[:focus-visible]/row:invisible pointer-fine:group-has-[[data-state=open]]/row:invisible'
+
+const LineMenu = ({ actions, isPhone }: { actions: GroupActions; isPhone: boolean }) => (
+  <RowMenu name={actions.title} isPhone={isPhone} className={isPhone ? 'top-0.5' : 'pointer-coarse:top-0'}>
+    <GroupMenuItems {...actions} />
+  </RowMenu>
+)
 
 const looksOf = ({ items, isFolded, open, isPhone }: GroupLineProps) =>
   lineLook(isPhone, isFolded && items.some((item) => item.ref === open), isFolded && items.some(isBlocked))
 
 /** The line of a group that no session of its own stands for: the whole of it folds. */
 export function GroupHeading({ id, ...line }: GroupLineProps & { id: string }) {
-  const { title, items, isFolded, server, tabIndex, onToggle } = line
+  const { title, items, isFolded, server, actions, isPhone, tabIndex, onToggle } = line
   return (
-    <div data-row className="mb-px">
-      <button type="button" data-item={`group ${id}`} data-name={title} tabIndex={tabIndex} aria-expanded={!isFolded} onClick={onToggle} className={cn(looksOf(line), FOCUS)}>
+    <div data-row className="group/row relative mb-px">
+      <button type="button" data-item={`group ${id}`} data-name={title} tabIndex={tabIndex} aria-expanded={!isFolded} onClick={onToggle} className={cn(looksOf(line), FOCUS, actions && menuRoom(isPhone), actions && !isFolded && 'pointer-fine:group-hover/row:pr-10 pointer-fine:group-has-[:focus-visible]/row:pr-10')}>
         <Chevron isOpen={!isFolded} />
         <span className="min-w-0 truncate font-semibold" title={title}>{title}</span>
         {isFolded && server && <ServerName server={server} className="max-w-[5.25rem] shrink-0" />}
-        {isFolded && <Marks items={items} />}
+        {isFolded && <Marks items={items} className={actions && !isPhone ? HIDES : undefined} />}
       </button>
+      {actions && <LineMenu actions={actions} isPhone={isPhone} />}
     </div>
   )
 }
@@ -116,10 +130,10 @@ export function LeadChevron({ name, isFolded, isPhone, onToggle, className }: { 
 
 /** A folded group of a session and those it started: one line that leads to that session. */
 export function FoldedLead({ lead, ...line }: GroupLineProps & { lead: ListedSession }) {
-  const { title, items, open, isPhone, server, tabIndex, onToggle } = line
+  const { title, items, open, isPhone, server, actions, tabIndex, onToggle } = line
   const opens = useOpens(!isPhone)
   return (
-    <div data-row className={cn(looksOf(line), 'relative mb-px gap-1.5')}>
+    <div data-row className={cn(looksOf(line), 'group/row relative mb-px gap-1.5', actions && menuRoom(isPhone))}>
       <LeadChevron name={title} isFolded isPhone={isPhone} onToggle={onToggle} className="relative -ml-1 shrink-0" />
       <Link
         to="/sessions/$sessionId"
@@ -134,8 +148,9 @@ export function FoldedLead({ lead, ...line }: GroupLineProps & { lead: ListedSes
       >
         <span className="min-w-0 truncate font-semibold" title={title}>{title}</span>
         {server && <ServerName server={server} className="max-w-[5.25rem] shrink-0" />}
-        <Marks items={items} />
+        <Marks items={items} className={actions && !isPhone ? HIDES : undefined} />
       </Link>
+      {actions && <LineMenu actions={actions} isPhone={isPhone} />}
     </div>
   )
 }

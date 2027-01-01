@@ -122,7 +122,12 @@ func (f Filter) where() (string, []any) {
 		var ways []string
 		var values []any
 		for _, column := range []string{"label", "ticket_key", "group_name", "cwd", "model", "agent", "action"} {
-			ways, values = append(ways, column+` LIKE ? ESCAPE '\'`), append(values, "%"+text+"%")
+			in := column
+			if column == "group_name" {
+				// What starts with a control character is no name, see internal/overview.
+				in = `CASE WHEN substr(group_name,1,1)=char(1) THEN NULL ELSE group_name END`
+			}
+			ways, values = append(ways, in+` LIKE ? ESCAPE '\'`), append(values, "%"+text+"%")
 		}
 		ways, values = append(ways, `tmux_session=?`), append(values, f.Search)
 		if len(f.Search) >= minID {

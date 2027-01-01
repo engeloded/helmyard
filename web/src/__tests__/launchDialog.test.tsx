@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { APIError, type Agents } from '../api/types'
-import { offeredOf, settingsOf } from './homeWorld'
+import { groupOf, offeredOf, settingsOf, snapshotOf } from './homeWorld'
 import { calls, make, renderHome, resetWorld, world } from './homeHarness'
 
 const there = vi.hoisted(() => ({ servers: [] as unknown[], agents: vi.fn() }))
@@ -323,5 +323,42 @@ describe('LaunchDialog with other servers', () => {
     fireEvent.change(field('Server'), { target: { value: '' } })
     await waitFor(() => expect(field('Agent')).toHaveValue('work'))
     expect(dialog).not.toHaveTextContent('it is gone')
+  })
+})
+
+describe('the group of a new session', () => {
+  beforeEach(() => {
+    world.snapshot = snapshotOf([], { groups: [groupOf('name:release', []), groupOf('abcdef~name:there', [])] })
+    calls.launch.mockResolvedValue({ session: make({ id: 'new' }), attach_command: 'tmux attach' })
+  })
+  const launchIn = async (dialog: HTMLElement) => {
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Launch' })).toBeEnabled())
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
+  }
+
+  it('is chosen by itself, among those of the server, or by a new name', async () => {
+    const { dialog, field } = await open()
+    expect(field('Group')).toHaveValue('')
+    expect(within(field('Group')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Automatic', 'name:release', 'New group…'])
+    fireEvent.change(field('Group'), { target: { value: 'new' } })
+    expect(within(dialog).getByRole('button', { name: 'Launch' })).toBeDisabled()
+    fireEvent.change(field('Name of the new group'), { target: { value: ' Photos ' } })
+    await launchIn(dialog)
+    await waitFor(() => expect(calls.launch).toHaveBeenCalledWith(expect.objectContaining({ join: 'name:Photos' })))
+  })
+
+  it('sends nothing about it while it is automatic', async () => {
+    const { dialog } = await open()
+    await launchIn(dialog)
+    await waitFor(() => expect(calls.launch).toHaveBeenCalled())
+    expect(calls.launch.mock.calls[0][0]).not.toHaveProperty('join')
+  })
+
+  it('says that an older SessionBay cannot do it', async () => {
+    calls.launch.mockRejectedValue(new APIError('invalid request body: json: unknown field "join"', 400))
+    const { dialog, field } = await open()
+    fireEvent.change(field('Group'), { target: { value: 'name:release' } })
+    await launchIn(dialog)
+    expect(await within(dialog).findByText(/is older and cannot choose groups/)).toBeInTheDocument()
   })
 })
