@@ -237,12 +237,13 @@ func TestAnswerToAQuestionThatIsGone(t *testing.T) {
 	} {
 		menu := modelMenuShown{at: 2}
 		sup, tap, row := choosingFixture(t, &menu)
-		if got, err := sup.ChooseModel(ctx, row.ID, "haiku 5.5", ""); err != nil || got.Outcome != ModelAsks {
+		got, err := onFakeClock(t, func() (ModelResult, error) { return sup.ChooseModel(ctx, row.ID, "haiku 5.5", "") })
+		if err != nil || got.Outcome != ModelAsks {
 			t.Fatalf("%+v, %v", got, err)
 		}
 		change(&menu)
 		tap.view = menu.view()
-		got, err := sup.AnswerModelQuestion(ctx, row.ID, "haiku 5.5", "", true)
+		got, err = onFakeClock(t, func() (ModelResult, error) { return sup.AnswerModelQuestion(ctx, row.ID, "haiku 5.5", "", true) })
 		if err != nil || got.Outcome != ModelGone || len(tap.keys) != 1 {
 			t.Errorf("%s: %+v, %v; pressed %q", name, got, err, tap.keys)
 		}

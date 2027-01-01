@@ -164,7 +164,8 @@ func TestChooseModeStuckInALooserOne(t *testing.T) {
 				k.view = claudeIn(at)
 				return nil
 			}
-			if got, err := k.ChooseMode(ctx, k.row.ID, tc.want, true); err != nil || got != tc.got || at != got.Mode {
+			got, err := onFakeClock(t, func() (ModeResult, error) { return k.ChooseMode(ctx, k.row.ID, tc.want, true) })
+			if err != nil || got != tc.got || at != got.Mode {
 				t.Errorf("%+v, %v; pressed %q, at %q", got, err, k.keys, at)
 			}
 		})
