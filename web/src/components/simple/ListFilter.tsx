@@ -3,6 +3,7 @@ import { ServersAwayNote } from '@/components/ServersAway'
 import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Tip } from '@/components/ui/tip'
 import type { Listed, SessionSource } from '@/hooks/useSessionSource'
 import { hiddenWaits, isBlocked, onProject, onServer, waitsOn } from '@/lib/sessionOrder'
 import { cn } from '@/lib/utils'
@@ -66,9 +67,11 @@ export function ListFilter({ parts, onClear }: { parts: FilterPart[]; onClear: (
         </DropdownMenuContent>
       </DropdownMenu>
       {isSet && (
-        <Button variant="outline" size="sm" className="min-tap-44 shrink-0 bg-background px-2.5" aria-label="Show all sessions" onClick={onClear}>
-          <X aria-hidden="true" className="h-4 w-4" />
-        </Button>
+        <Tip label="Show all sessions">
+          <Button variant="outline" size="sm" className="min-tap-44 shrink-0 bg-background px-2.5" aria-label="Show all sessions" onClick={onClear}>
+            <X aria-hidden="true" className="h-4 w-4" />
+          </Button>
+        </Tip>
       )}
     </div>
   )
