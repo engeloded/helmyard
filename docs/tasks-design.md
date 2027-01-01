@@ -405,4 +405,5 @@ and commits. Only these differ:
 ## Not here yet
 
 A log of changes in a database itself, boards of files in a
-repository of their own, a board page, the setup wizard's question. `tasks.mode` in `helmyard.yaml` still knows only `off` and `jira`.
+repository of their own, changes on the Tasks page, the setup wizard's question. The page and the contract behind it are in
+[tasks-contract.md](tasks-contract.md).

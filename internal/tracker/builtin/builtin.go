@@ -44,7 +44,8 @@ type kept struct {
 
 // About names the source.
 func (s *Source) About() tracker.About {
-	return tracker.About{ID: "builtin", Name: "Helmyard Tasks", Note: "Boards on this machine, one for each project."}
+	return tracker.About{ID: "builtin", Name: "Helmyard Tasks", Note: "Boards on this machine, one for each project.",
+		None: "Make one with: helmyard taskctl project add NAME --root FOLDER --prefix KEY"}
 }
 
 // Changed moves whenever a list may have changed.

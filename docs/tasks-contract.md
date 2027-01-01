@@ -1,0 +1,97 @@
+# Tickets: one contract for every source
+
+**Experimental and off by default.** The Tasks page, the names of sessions on the home page and the actions of tickets work with one
+source: Helmyard Tasks, Jira Cloud or GitHub Issues. They know only the types in `internal/tracker`. A source says itself what its
+boards can do, and the page offers exactly that. No page asks which source it has.
+
+## Turning one on
+
+```yaml
+experimental: { jira: true }     # or github, or tasks for Helmyard Tasks
+tasks:
+  mode: jira                     # off, jira, github or builtin
+  site: https://company.atlassian.net
+  email: me@company.example
+  token: { file: ~/.config/helmyard/jira-token }
+  boards: [AB, SHOP]             # projects of Jira, or owner/repo on GitHub, beside your own tickets
+  write: true                    # lets you change tickets in Jira and on GitHub; off by default
+```
+
+`github` needs no login here: it runs `gh`, which has yours (`gh auth login`), and only ever asks github.com. `builtin` needs
+`helmyard tasks install` and a project (`helmyard taskctl project add`), and neither `boards` nor `write`. `ticket_pattern` finds the
+keys in the names of sessions, and is `owner/repo#12` by default with `github`.
+
+## What each source can do
+
+| | Helmyard Tasks | Jira Cloud | GitHub Issues |
+|---|---|---|---|
+| Boards | its projects | my tickets, each project of `boards` | my issues, each repository of `boards` |
+| Change | nothing yet | title, status, priority, labels | title, status, labels, assignees, text |
+| New ticket | not yet | in a project, for types that ask for no more than the form has | in a repository |
+| Comments | none | read and write | read and write |
+| History | not yet | changelog | timeline |
+| Closed tickets, search in all texts | yes | in a project | in a repository, my issues too |
+| Many at once | not yet | one after the other | one after the other |
+
+A login that may not do something on one ticket does not get it offered there.
+
+## The parts
+
+- `tracker.go`: `Source`, and what goes over it. A `Board` has `fields` (kind, known values, whether it can be changed, changed for many,
+  given for a new ticket), `can`, and `why_not`: what turns on what is held back. A `Ticket` has the source's word for its status and a
+  `state` that means the same everywhere: `doing`, `todo`, `later`, `done`, `dropped`. A `Detail` adds the text, relations, comments and
+  what **this login can do with this ticket now**: `moves`, `editable`, `can_comment`.
+- `guard.go`: `Guard` holds every use to what the board declares, so that no adapter has to.
+- `shelf.go`: remembers lists of a source that is slow to ask.
+- `errors.go`: reasons, with words made for the user. They never hold a login, a command line or a ticket's text.
+- `trackertest`: the tests that every adapter passes.
+
+The API is `GET /api/tasks`, `/api/tasks/tickets`, `/ticket` and `/history` with `board` and `key` as parameters, and `POST
+/api/tasks/create`, `/change` and `/comment`. With `tasks.mode: off` there is none of it.
+
+## Changes and conflicts
+
+**One change is one field of one ticket**, so it cannot succeed by half. A value goes `from` what the user saw `to` a new one. A list
+gets one entry or loses one, by the source's own way to do that; a whole list is never written back.
+
+**`from` stands for the exact value.** Titles are shown on one line, cleaned and cut. If that is not exactly what the source has, `seen` holds a
+digest of the exact value and is what a change gives as `from`. So a change is never made against something that only looks the same. A
+text or title that cannot be shown exactly is not `editable`.
+
+The adapter reads the ticket itself right before it writes, past every cache. If the field is no longer `from`, nothing is written, and the
+outcome has the value of now. The page shows both, and the user decides. Changes of other fields do not disturb.
+
+**What cannot be promised.** Jira and GitHub have no write that depends on the value from before. What somebody else changes between that
+last look and the write is overwritten without a word. That is usually well under a second, and has no upper bound on a slow line. The
+source's own history keeps the older value.
+
+**What the source did is checked.** GitHub and Jira are read again after a write. If the value is not there, the ticket is listed as not
+changed. If no answer came, the outcome says `unsure`: it may have happened. Nothing is sent again by itself. A new ticket comes back
+with the names of the fields that the source did not take.
+
+At most 100 tickets are changed at once. After a refused login, a request to wait or an end of the time, the others are not tried, and
+each says so.
+
+## Keys and folders
+
+A key is unique in its **space**: a project of Helmyard Tasks, or all of Jira and all of GitHub. Two projects can have the same prefix, so board and
+key always go together. A session belongs to the project whose folder holds its own, the deepest one, worktrees included. If that is not
+clear, it has only its key and no name. Its folder is the project's root with Helmyard Tasks, else that of `projects` in the
+configuration, by the part of the key before the number.
+
+## Care with logins and texts
+
+- Jira's token is read when it is needed and never written to disk. A login that Jira refuses is not sent again until you ask: Atlassian
+  locks accounts. Every request goes through that one rule.
+- GitHub's login stays with `gh`. Names and texts go to it on standard input, never as arguments, which other users of the machine could
+  see.
+- Texts, comments and history are read when a ticket is opened and never written to disk. Titles of your Jira tickets are kept in
+  `jira-cache.json` in the private data folder.
+- What others wrote is shown as Markdown without HTML, scripts or remote pictures. Control characters are taken out.
+
+## Adding a source
+
+1. A package below `internal/tracker` with a type that has the methods of `Source`. Return a `*tracker.Error` for what the user should read.
+2. A test that calls `trackertest.Run` with a `World`: a fake of the source, and ways to change a ticket behind the adapter's back. A case is
+   left out only if the board does not declare the ability, and a declared one without its case fails.
+3. A mode in `internal/config` with its own `experimental` switch, and its line in `internal/daemon/tasks.go`.

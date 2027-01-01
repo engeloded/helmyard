@@ -166,7 +166,7 @@ func (s *Source) renew(ctx context.Context, done chan struct{}) {
 
 // readBoards asks for the projects. What fails is as it was before, or says why.
 func (s *Source) readBoards(ctx context.Context, before []tracker.Board) (out []tracker.Board, complete bool) {
-	out, complete = []tracker.Board{}, true
+	out = []tracker.Board{}
 	var priorities []string
 	err := s.Cache.With(ctx, func(c *jira.Client, login jira.Login) (err error) {
 		priorities, err = c.Priorities(ctx, login)

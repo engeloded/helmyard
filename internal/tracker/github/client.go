@@ -103,8 +103,8 @@ func (c *Client) mutate(ctx context.Context, call, inputType, node string, input
 		}
 		return nil, err
 	}
-	for _, e := range refused {
-		switch e.Type {
+	if len(refused) > 0 {
+		switch refused[0].Type {
 		case "FORBIDDEN", "INSUFFICIENT_SCOPES":
 			return nil, tracker.Fail(tracker.Forbidden, messageForbidden)
 		case "NOT_FOUND":
