@@ -159,6 +159,24 @@ check off (`-c check_for_update_on_startup=false`). This applies only to the ses
 written into Codex's config. Update Codex with its own command, `codex update`. To keep the check, choose so in the
 setup or the Settings, or set `updates: { codex: true }`.
 
+## Moving from the earlier name
+
+<!-- legacy-names:begin -->
+SessionBay was called Helmyard. The installer finds a Helmyard install and moves it in one run: run the one-line installer
+above. It says what it will do and asks. Without a terminal, give `--move` (`... | sh -s -- --move`).
+
+- Open sessions close, and recovery brings them back in the same conversation, as your recovery setting says. An agent in the
+  middle of a turn stops the move, unless you give `--force`. Run it outside Helmyard's own sessions and its VS Code.
+- `~/.config/helmyard` and `~/.local/share/helmyard` are copied to the `sessionbay` folders and stay as they are, as the
+  backup. The service, the agents' hooks and the SSH key lines of connected servers are replaced, and the old program goes.
+- Until the new version has answered, nothing is lost: the sessions stay open and the move goes back by itself.
+- `HELMYARD_*` variables of your own, in the shell, the service or its drop-ins, stop the move: remove them first.
+- Afterwards, approve the hooks for Codex with `sessionbay hooks approve`, and change what of your own runs `helmyard`, such
+  as an MCP server. With tasks and MCP, run `sessionbay tasks install --mcp`.
+- Update connected servers too: the old and the new version do not talk to each other. Browsers may need a new login.
+- The Helmyard app's own update button cannot get there: it refuses the release, and nothing changes.
+<!-- legacy-names:end -->
+
 ## Uninstall
 
 ```sh

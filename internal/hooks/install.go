@@ -97,7 +97,12 @@ func Install(f File, program string, dryRun bool) (Result, error) {
 }
 
 // Uninstall takes the app's hooks out of the file.
-func Uninstall(f File, dryRun bool) (Result, error) {
+func Uninstall(f File, dryRun bool) (Result, error) { return UninstallTagged(f, tag, dryRun) }
+
+// UninstallTagged takes out the hooks whose command ends in this tag, as those of an earlier name of
+// the app do.
+func UninstallTagged(f File, tag string, dryRun bool) (Result, error) {
+	ours := tagged(tag)
 	return edit(f, dryRun, func(events map[string]any, result *Result) error {
 		for _, reg := range registrations(f.Harness) {
 			list, err := entries(events, reg.event)
@@ -107,7 +112,7 @@ func Uninstall(f File, dryRun bool) (Result, error) {
 			if !slices.ContainsFunc(list, func(entry any) bool { return slices.ContainsFunc(handlers(entry), ours) }) {
 				continue // an empty list is not ours to tidy away
 			}
-			kept, moved := without(list, 0)
+			kept, moved := without(list, 0, ours)
 			result.Changed = true
 			result.Changes = append(result.Changes, "remove the "+reg.event+" hook")
 			if moved && f.Harness == store.HarnessCodex {
@@ -151,10 +156,14 @@ func Mentioned(path string) bool {
 	return err == nil && bytes.Contains(raw, []byte(tag))
 }
 
-func ours(handler any) bool {
-	m, _ := handler.(map[string]any)
-	command, _ := m["command"].(string)
-	return strings.HasSuffix(command, tag)
+var ours = tagged(tag)
+
+func tagged(tag string) func(any) bool {
+	return func(handler any) bool {
+		m, _ := handler.(map[string]any)
+		command, _ := m["command"].(string)
+		return strings.HasSuffix(command, tag)
+	}
 }
 
 func handlers(entry any) []any {
@@ -190,7 +199,7 @@ func install(events map[string]any, reg registration, run string, result *Result
 		}
 		entry["hooks"] = inner
 		out[at] = entry
-		rest, _ := without(out, at+1)
+		rest, _ := without(out, at+1, ours)
 		out = rest
 	}
 	if reflect.DeepEqual(out, list) {
@@ -204,7 +213,7 @@ func install(events map[string]any, reg registration, run string, result *Result
 
 // without removes the app's handlers from the entries from the given one on, and the entries
 // that are then empty. moved reports that another tool's entry changes its position.
-func without(list []any, from int) (out []any, moved bool) {
+func without(list []any, from int, ours func(any) bool) (out []any, moved bool) {
 	removed := false
 	for i, entry := range list {
 		inner := handlers(entry)

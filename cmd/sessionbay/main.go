@@ -39,6 +39,8 @@ const usageText = `usage:
   sessionbay install                         install for this user, or upgrade
       [--hooks|--no-hooks] [--vscode|--no-vscode] [--accept-vscode-license] [--browser|--no-browser]
       [--no-service|--service] [--no-login] [--dry-run]
+      [--move] [--force]                     move an install under the earlier name without asking; also
+                                             while agents are in the middle of a turn
       [--listen ADDRESS [--public]]          open it to the network at once, over plain HTTP: whoever can read
                                              the traffic can run programs as you
   sessionbay update [--check] [--yes]        to the newest release, after asking; --check only looks

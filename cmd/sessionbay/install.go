@@ -21,6 +21,7 @@ import (
 	"github.com/engeloded/sessionbay/internal/cloudflared"
 	"github.com/engeloded/sessionbay/internal/editor"
 	"github.com/engeloded/sessionbay/internal/install"
+	"github.com/engeloded/sessionbay/internal/legacy"
 	"github.com/engeloded/sessionbay/internal/service"
 	"github.com/engeloded/sessionbay/internal/supervisor"
 	"github.com/engeloded/sessionbay/internal/tailscale"
@@ -44,6 +45,15 @@ func host(stdout io.Writer) (*install.Host, error) {
 		Open:      func(dataDir string) (install.API, error) { return client.Open(dataDir) },
 		Tailscale: tailscale.Installed(), Cloudflared: cloudflared.Installed(home),
 		Tunnel: func(folder string) *cloudflared.Service { return cloudflared.ServiceFor(home, folder) },
+	}
+	h.OpenEarlier = func(dataDir string) (install.API, error) { return client.OpenAs(dataDir, legacy.TokenHeader) }
+	for _, variable := range os.Environ() {
+		if name, _, _ := strings.Cut(variable, "="); strings.HasPrefix(name, legacy.EnvPrefix) {
+			h.LegacyEnv = append(h.LegacyEnv, name)
+			if name == legacy.SessionEnv {
+				h.Env[name] = "1"
+			}
+		}
 	}
 	if u, err := user.Current(); err == nil {
 		h.User = u.Username
@@ -79,7 +89,8 @@ func host(stdout io.Writer) (*install.Host, error) {
 		}
 		h.Editor = vscode
 		// A Mac has no cgroups, but the terminals of the editor have its folder for temporary files.
-		h.InEditor = strings.Contains(cgroup, editor.UnitName) || goos == "darwin" && os.Getenv("TMPDIR") == editor.MacSocketDir(vscode.DataDir)
+		h.InEditor = strings.Contains(cgroup, editor.UnitName) || strings.Contains(cgroup, legacy.EditorUnit) ||
+			goos == "darwin" && (os.Getenv("TMPDIR") == editor.MacSocketDir(vscode.DataDir) || strings.HasSuffix(os.Getenv("TMPDIR"), "/"+legacy.Name+"/run/vs"))
 	}
 	if h.Tasks, err = tasksOf(home, func(name string) string { return env[name] }, stdout); err != nil {
 		return nil, err
@@ -163,10 +174,11 @@ func installCommand(args []string, stdout, stderr io.Writer) int {
 	license := flags.Bool("accept-vscode-license", false, "")
 	dryRun := flags.Bool("dry-run", false, "")
 	listen, public := flags.String("listen", "", ""), flags.Bool("public", false, "")
+	move, force := flags.Bool("move", false, ""), flags.Bool("force", false, "")
 	noLogin := flags.Bool("no-login", false, "") // an update has an older program give this and --no-vscode
 	return installer(flags, args, stdout, stderr, func(ctx context.Context, h *install.Host) error {
 		o := install.Options{
-			Version: version, Commit: commit, AcceptLicense: *license, DryRun: *dryRun,
+			Version: version, Commit: commit, AcceptLicense: *license, DryRun: *dryRun, Move: *move, Force: *force,
 			Login:  func(dataDir string) error { return printLogin(ctx, dataDir, stdout) },
 			Listen: *listen, Headless: seatHere().away,
 			Network: func(ctx context.Context, address string) error {
