@@ -29,6 +29,9 @@ const (
 	drainTimeout   = 5 * time.Second
 	// joinTimeout outlasts an attempt of recovery, which is finished before the end.
 	joinTimeout = 70 * time.Second
+	// learnEvery is how long the first question of a new Codex can go unnoticed: it is told once the
+	// session's conversation is known.
+	learnEvery = 2 * time.Second
 )
 
 var (
@@ -74,6 +77,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		}
 	})
 	work.Go(func() { every(ctx, reconcileEvery, "reconcile", d.supervisor.Reconcile) })
+	work.Go(func() { every(ctx, learnEvery, "conversations", d.supervisor.LearnConversations) })
 	work.Go(func() { every(ctx, watchEvery, "watcher", d.observe) })
 	// A loop of its own: an agent's program that is slow to rename holds nothing else up.
 	work.Go(func() { everyOr(ctx, namesEvery, d.supervisor.NamesChanged(), "names", d.supervisor.SyncNames) })
