@@ -93,6 +93,34 @@ function keepPlace(term: Terminal): () => void {
   };
 }
 
+/** Calls `end` for what takes the reader to the end without a scroll or a key to tell of it
+ *  while the view is there already: a wheel or a finger that goes further down, and text from an
+ *  input method. */
+function trackGesturesDown(term: Terminal, end: () => void): () => void {
+  const element = term.element;
+  if (!element) return () => {};
+  const atEnd = () => term.buffer.active.viewportY === term.buffer.active.baseY;
+  let finger: number | undefined;
+  const listeners: [string, (event: Event) => void][] = [
+    ["wheel", (event) => (event as WheelEvent).deltaY > 0 && atEnd() && end()],
+    ["touchstart", (event) => (finger = (event as TouchEvent).touches[0]?.clientY)],
+    [
+      "touchmove",
+      (event) => {
+        const at = (event as TouchEvent).touches[0]?.clientY;
+        if (finger !== undefined && at !== undefined && at < finger && atEnd()) end();
+        finger = at;
+      },
+    ],
+    ["compositionend", end],
+  ];
+  const options = { capture: true, passive: true };
+  for (const [type, listener] of listeners) element.addEventListener(type, listener, options);
+  return () => {
+    for (const [type, listener] of listeners) element.removeEventListener(type, listener, options);
+  };
+}
+
 /** Notes how far the reader scrolls while a snapshot is written, from the reset on. The text
  *  itself keeps the view at the end, and leaves one that the reader moved where it is. */
 function trackScroll(term: Terminal) {
@@ -114,10 +142,12 @@ function trackScroll(term: Terminal) {
     scrollToBottom.call(term);
   };
   const keys = term.onKey(() => (moved = "end"));
+  const gestures = trackGesturesDown(term, () => (moved = "end"));
   /** Ends the noting, and then goes that far again from where the reader is. */
   return () => {
     subscription.dispose();
     keys.dispose();
+    gestures();
     term.scrollToBottom = scrollToBottom;
     return () => {
       if (moved === "end") term.scrollToBottom();

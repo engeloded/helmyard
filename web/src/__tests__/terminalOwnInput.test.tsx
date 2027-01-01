@@ -280,6 +280,8 @@ describe('a reader who moves while the terminal is drawn anew', () => {
         return { dispose: () => typing.splice(typing.indexOf(listener), 1) }
       },
     })
+    // What the gestures are heard on, which an opened terminal has.
+    Object.defineProperty(term, 'element', { value: document.createElement('div') })
     const connection = createOwnConnection({
       term,
       connectUrl: 'ws://test/terminal',
@@ -324,6 +326,20 @@ describe('a reader who moves while the terminal is drawn anew', () => {
 
   it.each(['before', 'after'] as const)('stays at the end that they went to, %s the reset', async (when) => {
     expect(await redrawn(50, when, (term) => term.scrollToBottom())).toBe('line 91')
+  })
+
+  const swipe = (element: HTMLElement) => {
+    for (const [type, clientY] of [['touchstart', 300], ['touchmove', 200]] as const) {
+      element.dispatchEvent(Object.assign(new Event(type), { touches: [{ clientY }] }))
+    }
+  }
+
+  it.each([
+    ['a wheel turned down', (element: HTMLElement) => element.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }))],
+    ['a finger swiped up', swipe],
+    ['text from an input method', (element: HTMLElement) => element.dispatchEvent(new Event('compositionend'))],
+  ])('stays at the end after %s', async (_, gesture) => {
+    expect(await redrawn(50, 'after', (term) => gesture(term.element!))).toBe('line 91')
   })
 
   it('stays at the end that they scrolled back to', async () => {

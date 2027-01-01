@@ -138,7 +138,8 @@ func TestStreamCloseEndsAWriteToAStalledServer(t *testing.T) {
 		t.Fatalf("the write did not wait: %v", err)
 	case <-time.After(200 * time.Millisecond):
 	}
-	_ = s.Close()
+	// Close can itself wait where this fails: the server has to go on then, for the test to end.
+	go func() { _ = s.Close() }()
 	select {
 	case err := <-wrote:
 		if err == nil {
