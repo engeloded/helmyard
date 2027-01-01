@@ -74,7 +74,10 @@ The JSON reports sanitized graphics modes for the measurement browsers. On Linux
 runtime's Vulkan flags. The standard comparison uses the direct browser's default graphics mode.
 
 The required `Browser / visible scroll motion` CI job runs `run-display.sh` against the normal `make build` binary
-and applies the same motion and control thresholds to all three scenarios. It uploads the required reports as
+and applies the same motion and control thresholds to all three scenarios. The iframe burst runs only where CI runs
+everything: every night, by hand, for a release and for a change of a sensitive area. It measures the shared runner as
+much as Browser, so a reduced run sets `HELMYARD_INSPECTOR_BURST=skip`; without that value it runs. When it fails in a
+nightly, look for the cause and do not raise the limits. It uploads the required reports as
 `browser-scroll-motion`. A companion runs the same gesture and checks with Chromium's headless screencast
 observer, which adds another capture and JPEG encode while the gesture is active. CI records the companion
 exit code and reports as diagnostic data. The hosted functional job still uses a coverage-instrumented build.

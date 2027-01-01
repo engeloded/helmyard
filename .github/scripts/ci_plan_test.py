@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -317,6 +318,48 @@ class WorkflowTest(unittest.TestCase):
         declared = set(re.findall(r"^      ([a-z]+): \$\{\{ steps\.plan\.outputs\.\1 \}\}$", self.jobs["plan"], re.M))
         self.assertEqual(declared, set(plan(*PULL, None)))
         self.assertLessEqual(read, declared)
+
+
+class ScrollBurstTest(unittest.TestCase):
+    """The burst of "Browser / visible scroll motion" stays out of the reduced run, and only of it."""
+
+    def setUp(self):
+        self.job = CI.split("\n  browser-motion:\n", 1)[1].split("\n  coverage-go:\n", 1)[0]
+        step = self.job.split("- name: Compare displayed scroll motion with direct Chromium\n", 1)[1]
+        script = step.split("        run: |\n", 1)[1].split("\n      - name:", 1)[0]
+        self.check = "\n".join(line[10:] for line in script.splitlines() if "run-display.sh" not in line)
+
+    def test_only_a_reduced_run_says_to_leave_it_out(self):
+        self.assertIn("    needs: plan\n", self.job)
+        # Of the whole job, so that the headless companion measures the same.
+        setting = "      HELMYARD_INSPECTOR_BURST: ${{ needs.plan.outputs.full == 'false' && 'skip' || 'run' }}\n"
+        self.assertIn("\n    env:\n" + "      # ", self.job)
+        self.assertIn(setting, self.job.split("    steps:\n", 1)[0])
+        # No step sets it otherwise.
+        self.assertEqual(len(re.findall(r"^ +HELMYARD_INSPECTOR_BURST:", self.job, re.M)), 1)
+        spec = (ROOT / "test" / "browser" / "inspector" / "responsiveness.spec.ts").read_text()
+        self.assertIn("scenario !== 'iframe-burst' || process.env.HELMYARD_INSPECTOR_BURST !== 'skip'", spec)
+        self.assertIn("for (const scenario of measured)", spec)
+
+    def missing(self, burst, *written):
+        with tempfile.TemporaryDirectory() as results:
+            for name in written:
+                (Path(results) / f"{name}-scroll-motion.json").write_text("{}")
+            env = {"PATH": os.environ["PATH"], "HELMYARD_INSPECTOR_RESULTS": results}
+            if burst is not None:
+                env["HELMYARD_INSPECTOR_BURST"] = burst
+            done = subprocess.run(["bash", "-eo", "pipefail", "-c", self.check], env=env, check=False)
+            return done.returncode != 0
+
+    def test_the_step_asks_for_a_result_of_each_scenario_that_ran(self):
+        all_three = ("ordinary", "iframe-churn", "iframe-burst")
+        for burst in ("run", "skip", "", "anything", None):
+            with self.subTest(burst=burst):
+                self.assertFalse(self.missing(burst, *all_three))
+                for name in ("ordinary", "iframe-churn"):
+                    self.assertTrue(self.missing(burst, *(one for one in all_three if one != name)))
+                # Only "skip" leaves the burst out: anything else fails towards running more.
+                self.assertEqual(self.missing(burst, "ordinary", "iframe-churn"), burst != "skip")
 
 
 if __name__ == "__main__":

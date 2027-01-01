@@ -123,6 +123,10 @@ they change is known not to need them:
 | Install and Browser on an Intel Mac, and the comparison of the release with one built on a Mac | pages (below), ordinary packages of `internal/`, the ticket engine in Python, or the test of the newest agents |
 | Also Go and install on macOS, for a pull request only | pages: `web/src/`, `web/public/`, `web/e2e/`, `web/e2e-vm/`, `web/demo/`, `web/index.html`, `docs/`, `site/` and Markdown files of the root |
 
+A run that leaves jobs out also leaves the iframe burst out of "Browser / visible scroll motion". Ordinary scrolling and
+iframe churn stay, with the same limits. The burst runs whenever everything does. When it fails in a nightly, look for the
+cause and do not raise the limits.
+
 Everything runs for every other file, so also for a new package or folder until it is listed. That includes tmux and the
 terminal, starting, stopping and reconciling agents, Browser and the editor, migrations, install, update, packaging and
 signing, the command line, `.github/`, the Makefile, the modules of Go, the packages of the web app and any code for one
