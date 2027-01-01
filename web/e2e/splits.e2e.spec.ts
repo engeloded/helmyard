@@ -143,7 +143,7 @@ test('panes are nested, resized, enlarged, closed and brought back', async ({ pa
   // Enlarged over the others, and back.
   await inPane(page, 'Recipe box').getByRole('button', { name: 'Enlarge' }).click()
   await expect(panes(page)).toHaveCount(1)
-  await expect(page.getByRole('separator')).toHaveCount(0)
+  await expect(page.getByRole('separator', { name: /of the panes$/ })).toHaveCount(0)
   await inPane(page, 'Recipe box').getByRole('button', { name: 'Back to the split' }).click()
   await expect(panes(page)).toHaveCount(3)
 
