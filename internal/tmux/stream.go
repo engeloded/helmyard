@@ -122,15 +122,8 @@ func (s *Server) Stream(ctx context.Context, name string, o StreamOptions) (*Str
 	cmd := exec.Command(s.bin, s.args("-C", "set-option", "-s", "message-limit", "0", ";",
 		"attach-session", "-t", exact(name), "-f", flags)...)
 	cmd.Env = s.clientEnv("TERM=xterm-256color")
-	stdin, err := cmd.StdinPipe()
+	stdin, stdout, err := startControl(cmd)
 	if err != nil {
-		return nil, fmt.Errorf("tmux: stream: %w", err)
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, fmt.Errorf("tmux: stream: %w", err)
-	}
-	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("tmux: stream: %w", err)
 	}
 	c := &Stream{
@@ -151,6 +144,28 @@ func (s *Server) Stream(ctx context.Context, name string, o StreamOptions) (*Str
 		return nil, fmt.Errorf("tmux: stream of %q: %w", name, err)
 	}
 	return c, nil
+}
+
+// startControl starts a control client and returns the daemon's ends of its pipes.
+func startControl(cmd *exec.Cmd) (stdin, stdout *os.File, err error) {
+	in, stdin, err := os.Pipe()
+	if err != nil {
+		return nil, nil, fmt.Errorf("make a pipe: %w", err)
+	}
+	defer in.Close()
+	stdout, out, err := os.Pipe()
+	if err != nil {
+		_ = stdin.Close()
+		return nil, nil, fmt.Errorf("make a pipe: %w", err)
+	}
+	defer out.Close()
+	cmd.Stdin, cmd.Stdout = in, out
+	endWithDaemon(cmd, stdin)
+	if err := cmd.Start(); err != nil {
+		_, _ = stdin.Close(), stdout.Close()
+		return nil, nil, fmt.Errorf("start the control client: %w", err)
+	}
+	return stdin, stdout, nil
 }
 
 func (s *Server) hasSession(ctx context.Context, name string) (bool, error) {
@@ -239,10 +254,11 @@ func (c *Stream) sendLocked(lines string) error {
 }
 
 // read takes what tmux says until the client ends.
-func (c *Stream) read(stdout io.Reader, reader *control) {
+func (c *Stream) read(stdout io.ReadCloser, reader *control) {
 	defer func() {
 		c.queue.end()
 		_ = c.cmd.Wait()
+		_, _ = stdout.Close(), c.stdin.Close()
 		close(c.done)
 	}()
 	var tail []byte // the last bytes of the shown pane's output
