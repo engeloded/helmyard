@@ -332,7 +332,7 @@ export function SessionDetailPage() {
     <Tip label="Git">
       <Button
         size="sm"
-        variant="ghost"
+        variant={side.beside && sideOpen ? 'secondary' : 'ghost'}
         className="relative min-tap-44 h-9 shrink-0 gap-1.5 px-2 max-md:w-9 max-md:p-0"
         aria-label={changedFiles > 0 ? `Git, ${changedFiles} not committed` : 'Git'}
         aria-expanded={sideOpen}
@@ -511,10 +511,10 @@ export function SessionDetailPage() {
             {inChat && currentSession && <ChatTextSize />}
             {viewSwitch}
             {splitMenu}
-            {/* Beside the terminal the actions are in view. The switch stays in its place. */}
+            {/* The switch stays in its place. Chat opens the side panel with the Git button only. */}
             <span className="flex items-center">
               {inChat ? sheetButton('icon') : viewSwitch && <span className="hidden w-9 md:block" />}
-              {sideButton}
+              {!inChat && sideButton}
               {endButton}
             </span>
           </div>
