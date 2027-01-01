@@ -63,7 +63,7 @@ func TestBackgroundBusy(t *testing.T) {
 		for _, line := range tc.lines {
 			f.apply([]byte(line))
 		}
-		if got := f.work.busy(tc.now); got != tc.busy {
+		if got := f.work.busy(time.Time{}, tc.now); got != tc.busy {
 			t.Errorf("%s: busy = %v", tc.name, got)
 		}
 	}
