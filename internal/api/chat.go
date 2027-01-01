@@ -79,6 +79,7 @@ func (s *Server) chatRoutes() map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
 		"GET /api/sessions/{id}/chat":                       s.chat,
 		"POST /api/sessions/{id}/chat/draft":                s.chatDraft,
+		"POST /api/sessions/{id}/chat/reported":             s.chatReported,
 		"GET /api/sessions/{id}/chat/entry":                 s.chatEntry,
 		"GET /api/sessions/{id}/chat/photo":                 s.chatPhoto,
 		"POST /api/sessions/{id}/chat/messages":             s.chatSend,
@@ -175,6 +176,9 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	page.Queued = queued
 	if before == "" && !page.More {
 		page.Draft = draft
+	}
+	if isMain && before == "" {
+		page.Reported = s.cfg.Supervisor.SetupReported(r.PathValue("id"), file)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, page)

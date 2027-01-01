@@ -64,6 +64,7 @@ const bringsNothing = (window: ChatWindow, page: ChatPage) =>
   !page.turn &&
   page.idle_since === window.idleSince &&
   page.started === window.started &&
+  JSON.stringify(page.reported) === JSON.stringify(window.reported) &&
   page.draft?.id === window.draft?.id &&
   page.draft?.text === window.draft?.text &&
   window.atEnd

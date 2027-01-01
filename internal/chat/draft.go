@@ -102,15 +102,26 @@ const DraftHeader = "X-Helmyard-Draft"
 type DraftKey []byte
 
 // Secret is the one of a session. It is good for its reports only.
-func (k DraftKey) Secret(session string) string {
+func (k DraftKey) Secret(session string) string { return k.sign(session) }
+
+// SettingsSecret is another one, for what the agent of a session runs with. Unlike the first it is in
+// no command line, where everybody on the computer could read it.
+func (k DraftKey) SettingsSecret(session string) string { return k.sign("settings of " + session) }
+
+func (k DraftKey) sign(text string) string {
 	mac := hmac.New(sha256.New, k)
-	mac.Write([]byte(session))
+	mac.Write([]byte(text))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
 // Proves reports whether a secret is that of the session. Without a key none is.
 func (k DraftKey) Proves(session, secret string) bool {
 	return len(k) > 0 && hmac.Equal([]byte(k.Secret(session)), []byte(secret))
+}
+
+// ProvesSettings is Proves for the SettingsSecret.
+func (k DraftKey) ProvesSettings(session, secret string) bool {
+	return len(k) > 0 && hmac.Equal([]byte(k.SettingsSecret(session)), []byte(secret))
 }
 
 // Drafts holds the message that each agent writes now, in memory only.
