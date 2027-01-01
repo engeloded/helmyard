@@ -4,9 +4,9 @@ import type { ListedSession } from '../hooks/useSessionSource'
 import { arrange, hiddenWaits, inOrder, keepOrder, waitCount, waitsOn } from '../lib/sessionOrder'
 import { make, waitOf } from './homeWorld'
 
-// The order beside a session: status first, then stable project and start order.
+// The order beside a session: status first, then then activity within projects.
 
-const at = (minute: number) => new Date(Date.UTC(2026, 5, 27, 12, minute)).toISOString()
+const at = (minute: number) => new Date(Date.UTC(2026, 5, 27, 12) + minute * 60_000).toISOString()
 
 interface More {
   asks?: Asks
@@ -46,7 +46,7 @@ describe('arrange', () => {
     }
     expect(shape(list.map((item) => ({ ...item, session: { ...item.session, ...changes[item.ref] } })))).toEqual([
       ['Needs you', 'needs'], ['Finished', 'finished'], ['Live', 'live'], ['Paused', 'paused'], ['Idle', 'idle'],
-      ['Starting or stopping', 'starting', 'stopping'], ['Open', 'open'], ['Out of reach', 'away'], ['Agent exited', 'exited'],
+      ['Starting or stopping', 'stopping', 'starting'], ['Open', 'open'], ['Out of reach', 'away'], ['Agent exited', 'exited'],
     ])
   })
 
@@ -68,9 +68,31 @@ describe('arrange', () => {
     expect(shape(list)).toEqual([['Needs you', 'plan', 'may', 'asks'], ['Finished', 'done too', 'done']])
   })
 
-  it('sorts groups and sessions by their start, and puts those alone in a group together at the end', () => {
-    const list = [listed('late', 9, { group: 'new' }), listed('mid', 5, { group: 'new' }), listed('b', 4, { group: 'old' }), listed('a', 1, { group: 'old' }), listed('single', 3, { group: 'one' }), listed('first', 0, { group: 'two' })]
-    expect(shape(list)).toEqual([['Open', 'a', 'b', 'mid', 'late', 'first', 'single']])
+  const activeAt = (item: ListedSession, minute: number): ListedSession => ({ ...item, session: { ...item.session, last_activity: at(minute) } })
+  const order = (sessions: ListedSession[], now: number) => inOrder(arrange({ sessions, outside: [] }, Date.parse(at(now)))).map(({ ref }) => ref)
+
+  it('puts the project and the session with the newest activity first, and those alone in a group at the end', () => {
+    const list = [
+      activeAt(listed('old', 1, { group: 'new' }), 10), activeAt(listed('recent', 2, { group: 'new' }), 40),
+      activeAt(listed('a', 3, { group: 'old' }), 30), activeAt(listed('b', 4, { group: 'old' }), 20),
+      activeAt(listed('single', 5, { group: 'one' }), 50),
+    ]
+    expect(order(list, 60)).toEqual(['recent', 'old', 'a', 'b', 'single'])
+  })
+
+  it('takes the start of a session that has no activity yet', () => {
+    const list = [listed('first', 1), listed('third', 30), activeAt(listed('second', 2), 20)]
+    expect(order(list, 60)).toEqual(['third', 'second', 'first'])
+  })
+
+  it('keeps those active in the last minute in the order of their start', () => {
+    const list = [activeAt(listed('later', 2), 60), activeAt(listed('earlier', 1), 59.5), activeAt(listed('quiet', 3), 50)]
+    expect(order(list, 60)).toEqual(['earlier', 'later', 'quiet'])
+  })
+
+  it('moves a lead up with the activity of its helper, and keeps the helpers in their start order', () => {
+    const list = [listed('lead', 1), activeAt(listed('h1', 2, { helperOf: 'lead' }), 5), activeAt(listed('h2', 3, { helperOf: 'lead' }), 40), activeAt(listed('other', 4), 20)]
+    expect(order(list, 60)).toEqual(['lead', 'h1', 'h2', 'other'])
   })
 
   it('leaves the others of a group where they are while one of them waits', () => {
@@ -93,7 +115,7 @@ describe('arrange', () => {
 
   it('keeps groups of one name on two servers apart', () => {
     const list = [listed('a', 1, { server: 'x' }), listed('b', 4, { server: 'x' }), listed('c', 2, { server: 'y' }), listed('d', 3, { server: 'y' })]
-    expect(shape(list)).toEqual([['Open', 'a', 'b', 'c', 'd']])
+    expect(shape(list)).toEqual([['Open', 'b', 'a', 'd', 'c']])
   })
 
   it('has what waits outside the app among the others', () => {
@@ -107,8 +129,8 @@ describe('keepOrder', () => {
   it('holds the order of surviving sessions and removes terminated rows', () => {
     const before = arrange({ sessions: [listed('a', 1), listed('b', 2), listed('gone', 3)], outside: [] })
     const kept = keepOrder(before, [listed('new', 0), listed('a', 1), listed('b', 2, { asks: 'question' })])
-    expect(inOrder(kept).map((item) => item.ref)).toEqual(['a', 'b'])
-    expect(inOrder(kept)[1].wait?.asks).toBe('question')
+    expect(inOrder(kept).map((item) => item.ref)).toEqual(['b', 'a'])
+    expect(inOrder(kept)[0].wait?.asks).toBe('question')
   })
 })
 
