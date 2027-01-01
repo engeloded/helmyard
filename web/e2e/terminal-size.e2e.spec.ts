@@ -1,5 +1,6 @@
 import { devices, expect, test, webkit, type Browser, type Page } from '@playwright/test'
-import { agentSizes, expectWholeScreen, keepSizes, launchFakeAgent, openViewer, rigTmux, viewerScreen, type AgentSession } from './agent-terminal'
+import { agentSizes, expectWholeScreen, keepSizes, launchFakeAgent, openViewer, tmuxOnTouch, rigTmux, viewerScreen, type AgentSession } from './agent-terminal'
+import { OWN_VIEW, useTool } from './terminal-view'
 import { loadState } from './helpers'
 
 // The terminal always shows the agent's whole screen, from its first to its last row, at the
@@ -34,7 +35,7 @@ test.describe('terminal size', () => {
   let session: AgentSession
   const pages: Page[] = []
   const open = async (browser: Browser, ...how: [Parameters<typeof openViewer>[2], Parameters<typeof openViewer>[3]?]) => {
-    const page = await openViewer(browser, session, ...how)
+    const page = await openViewer(browser, session, how[0], tmuxOnTouch(how[0], how[1]))
     pages.push(page)
     return page
   }
@@ -75,7 +76,7 @@ test.describe('terminal size', () => {
     await focusWindow(desktop)
     await expectWholeScreen(desktop)
     const sizes = agentSizes(session)
-    expect(sizes).toContain(`${cols}x${rows - 1}`)
+    expect(sizes).toContain(`${cols}x${rows}`)
     // Every size is one a phone's or this desktop's layout gave, never tmux's default client.
     expect(sizes.filter((size) => size === '80x23' || size === '80x24')).toEqual([])
   })
@@ -121,8 +122,8 @@ test.describe('terminal size', () => {
       return (await expectWholeScreen(page)).rows
     }
     const button = (name: string) => page.getByRole('button', { name })
-    const larger = await changesTo((rows) => expect(rows).toBeLessThan(start.rows), () => button('Make terminal text larger').click({ clickCount: 3 }))
-    await changesTo((rows) => expect(rows).toBeGreaterThan(larger), () => button('Reset terminal text size').click())
+    const larger = await changesTo((rows) => expect(rows).toBeLessThan(start.rows), () => useTool(page, 'Make terminal text larger', 3))
+    await changesTo((rows) => expect(rows).toBeGreaterThan(larger), () => useTool(page, 'Reset terminal text size'))
     const full = await changesTo((rows) => expect(rows).toBeGreaterThan(start.rows), () => button('Enter full screen').click())
     await changesTo((rows) => expect(rows).toBeLessThan(full), () => page.setViewportSize({ width: 1000, height: 600 }))
     await changesTo((rows) => expect(rows).toBeGreaterThan(full), () => page.setViewportSize({ width: 1700, height: 1000 }))
@@ -130,7 +131,7 @@ test.describe('terminal size', () => {
     await changesTo((rows) => expect(rows).toBe(start.rows), () => button('Exit full screen').click())
   })
 
-  for (const [width, height, minRows] of [[1280, 720, 22], [1440, 900, 32], [1920, 1080, 42], [2560, 1300, 54]]) {
+  for (const [width, height, minRows] of [[1280, 720, 22], [1440, 900, 32], [1920, 1080, 42], [2560, 1300, OWN_VIEW ? 53 : 54]]) {
     test(`fills a ${width}x${height} window without scrolling the page`, async ({ browser }) => {
       const page = await open(browser, { viewport: { width, height } })
       const { rows } = await expectWholeScreen(page)
@@ -249,7 +250,7 @@ test.describe('terminal size', () => {
       const page = await open(browser, { ...PHONE, viewport })
       await expectWholeScreen(page)
       await typeInTerminal(page, keyboard)
-      await expect.poll(async () => (await viewerScreen(page)).lastRow).toMatch(/^LAST-ROW \d+x4$/)
+      await expect.poll(async () => (await viewerScreen(page)).lastRow).toMatch(/^LAST-ROW \d+x5$/)
       const { above, below, row } = await cursorView(page)
       expect(above).toBeLessThanOrEqual(1)
       expect(below).toBeLessThanOrEqual(1)
@@ -331,7 +332,7 @@ test.describe('terminal size', () => {
     serveFonts()
     const { grid, rows } = await expectWholeScreen(page)
     await page.waitForTimeout(500)
-    expect(agentSizes(session)).toEqual([`${grid.split('x')[0]}x${rows - 1}`])
+    expect(agentSizes(session)).toEqual([`${grid.split('x')[0]}x${rows}`])
   })
 
   test('reconnecting changes no size', async ({ browser }) => {
@@ -341,7 +342,7 @@ test.describe('terminal size', () => {
     const firstOutput = new Promise<void>((resolve) => {
       page.on('websocket', (ws) => ws.on('framereceived', () => ws.url().includes('/terminal') && resolve()))
     })
-    await page.getByRole('button', { name: 'Reconnect terminal' }).click()
+    await useTool(page, 'Reconnect terminal')
     await firstOutput
     await expectWholeScreen(page)
     await page.waitForTimeout(500)

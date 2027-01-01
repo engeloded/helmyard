@@ -1,8 +1,10 @@
 import { chromium, devices, expect, test, webkit, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
-import { agentInput, launchFakeAgent, launchMouseShell, openViewer, rigTmux, type AgentSession } from './agent-terminal'
+import { agentInput, launchFakeAgent, launchMouseShell, openViewer, tmuxOnTouch, rigTmux, type AgentSession } from './agent-terminal'
+import { OWN_VIEW, waitForTerminal } from './terminal-view'
 
 // Scrolling covers the distance of the gesture, whoever scrolls: an agent that tracks the mouse,
 // or tmux in a shell. And it ends with the gesture, also over a slow connection.
+// The run's HOME has no tmux.conf: that a shell scrolls at all is Helmyard's own `mouse on`.
 
 const DESKTOP = { viewport: { width: 1440, height: 900 } }
 const PHONE = { ...devices['iPhone 13'], defaultBrowserType: undefined, deviceScaleFactor: 1 }
@@ -19,8 +21,8 @@ for (const engine of [chromium, webkit]) {
       await browser.close()
     })
     const open = async (session: AgentSession, options: BrowserContextOptions, prepare?: Parameters<typeof openViewer>[3]) => {
-      const page = await openViewer(browser, session, options, prepare)
-      await page.waitForFunction(() => (window as any).__helmyardXterm.modes.mouseTrackingMode !== 'none')
+      const page = await openViewer(browser, session, options, tmuxOnTouch(options, prepare))
+      await waitForTerminal(page)
       return page
     }
 
@@ -88,10 +90,12 @@ for (const engine of [chromium, webkit]) {
       const page = await open(session, DESKTOP)
       const height = await pointAtTerminal(page)
       await page.mouse.wheel(0, -100)
-      await expect.poll(() => copyModePosition(session)).toBe(Math.floor(100 / height))
+      // The own view scrolls its own history, tmux's view tmux's copy mode.
+      const position = () => OWN_VIEW ? rowsUp(page) : copyModePosition(session)
+      await expect.poll(position).toBe(Math.floor(100 / height))
       await page.mouse.wheel(0, 60)
       // 40 px are left. The part of a row that was not scrolled yet counts for the way back.
-      await expect.poll(() => copyModePosition(session)).toBe(Math.ceil((100 - 60) / height))
+      await expect.poll(position).toBe(Math.ceil((100 - 60) / height))
       await page.context().close()
     })
 
@@ -182,6 +186,14 @@ function scrolled(session: AgentSession): number {
 
 function copyModePosition(session: AgentSession): number {
   return Number(rigTmux(session, 'display-message', '-p', '-t', session.tmuxName, '#{scroll_position}'))
+}
+
+/** How many rows the page is up from the end. */
+function rowsUp(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const buffer = (window as any).__helmyardXterm.buffer.active
+    return buffer.baseY - buffer.viewportY
+  })
 }
 
 function rowHeight(page: Page): Promise<number> {

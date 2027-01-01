@@ -236,7 +236,7 @@ func ownSubagents(req LaunchRequest) bool {
 func (s *Supervisor) argv(ctx context.Context, build func(store.Harness, harness.Options) ([]string, error), spec AgentSpec, row store.Session, prompt, name string) ([]string, error) {
 	options := harness.Options{
 		Command: spec.Command, Model: row.Model, Effort: row.Effort, PermissionMode: row.PermissionMode, Prompt: prompt, ConversationID: row.ConversationID,
-		OwnSubagents: row.OwnSubagents, UpdateCheck: spec.UpdateCheck,
+		OwnSubagents: row.OwnSubagents, UpdateCheck: spec.UpdateCheck, NormalScreen: s.normalScreen(spec, row),
 		DraftURL: s.draftURL(row.ID), DraftHeaders: map[string]string{chat.DraftHeader: s.cfg.DraftKey.Secret(row.ID)},
 	}
 	if err := argvSecrets(spec.Command, spec.Secrets); err != nil {
@@ -329,6 +329,9 @@ func (s *Supervisor) env(spec AgentSpec, row store.Session, runID string) (env m
 		}
 	}
 	unset = append(unset, spec.Unset...)
+	if row.Harness == store.HarnessClaude && s.normalScreen(spec, row) {
+		env[harness.ClaudeNormalScreen] = "1"
+	}
 	env[tmux.SessionEnv], env[tmux.RunEnv] = row.ID, runID
 	return env, unset
 }

@@ -2,7 +2,7 @@ import type { Command } from '@/lib/workspace/shortcuts'
 
 // Every command of the app that has keys, with those that it has until the user gives it others.
 
-export type KeyCommand = Command | 'new window' | 'palette' | 'sidebar' | 'shortcuts' | 'rename tab' | 'find' | 'full screen' | 'send now'
+export type KeyCommand = Command | 'new window' | 'palette' | 'sidebar' | 'shortcuts' | 'rename tab' | 'find' | 'full screen' | 'previous message' | 'next message' | 'send now'
 
 export type Group = 'Tabs and panes' | 'Everywhere' | 'Terminal' | 'Chat'
 export const GROUPS: readonly Group[] = ['Tabs and panes', 'Everywhere', 'Terminal', 'Chat']
@@ -57,6 +57,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: 'sidebar', title: 'To the list of sessions, and back', group: 'Everywhere', place: 'window', mac: ['page:F6'], other: ['page:F6'] },
   { id: 'shortcuts', title: 'Open the keyboard shortcuts', group: 'Everywhere', place: 'window', mac: ['Mod+Slash'], other: ['page:Mod+Slash'] },
   { id: 'find', title: 'Find in the terminal', group: 'Terminal', place: 'terminal', mac: ['Mod+KeyF'], other: ['Mod+KeyF'] },
+  { id: 'previous message', title: 'To the message before', group: 'Terminal', place: 'terminal', mac: ['Mod+ArrowUp'], other: ['Mod+ArrowUp'] },
+  { id: 'next message', title: 'To the next message', group: 'Terminal', place: 'terminal', mac: ['Mod+ArrowDown'], other: ['Mod+ArrowDown'] },
   { id: 'full screen', title: 'Full screen, and back', group: 'Terminal', place: 'terminal', mac: ['Mod+Shift+Enter', 'F11'], other: ['F11', 'Mod+Shift+Enter'] },
   { id: 'send now', title: 'Send now, also what is queued', group: 'Chat', place: 'chat', mac: ['Mod+Enter', 'Ctrl+Enter'], other: ['Mod+Enter'] },
 ]

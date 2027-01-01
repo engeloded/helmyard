@@ -54,6 +54,8 @@ export interface Session {
 /** A session in the snapshot. */
 export interface LiveSession extends Session {
   activity?: Activity
+  /** `activity` is how the session stood a moment ago, and nothing tells how it stands now. */
+  activity_held?: boolean
   /** The finished turn that can be marked unread. */
   seen_end_key?: string
   /** The live session that looks after this one. */
@@ -687,7 +689,7 @@ export interface ConfigProblem {
 /** One key of the file. A * in the path stands for a name that the user chooses. */
 export interface ConfigField {
   path: string
-  type: 'text' | 'number' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'group'
+  type: 'text' | 'number' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'servers' | 'group'
   choices?: string[]
   /** What holds without the key; absent where that depends on others. */
   default?: string | number | boolean | string[]
@@ -1223,3 +1225,6 @@ export interface AgentVersion {
   /** The configured agents that run it. */
   agents: string[]
 }
+
+/** A view of a session's terminal: Helmyard's own, or tmux's. */
+export type TerminalView = 'own' | 'tmux'

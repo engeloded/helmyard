@@ -28,6 +28,7 @@ type Settings struct {
 	Alerts         AlertSettings        `json:"alerts"`
 	Theme          ThemeSettings        `json:"theme"`
 	Updates        UpdateSettings       `json:"updates"`
+	Terminal       TerminalSettings     `json:"terminal"`
 	HookFolders    []string             `json:"hook_folders"`
 	Listen         string               `json:"listen"`
 	AllowedOrigins []string             `json:"allowed_origins"`
@@ -113,6 +114,13 @@ type UpdateSettings struct {
 	Codex bool `json:"codex"`
 }
 
+// TerminalSettings is how the sessions' terminals work.
+type TerminalSettings struct {
+	View         TerminalView `json:"view"`
+	HistoryLimit int          `json:"history_limit"`
+	AgentScreen  AgentScreen  `json:"agent_screen"`
+}
+
 // some is a copy that JSON shows as a list, also when it is empty.
 func some(list []string) []string { return append([]string{}, list...) }
 
@@ -131,6 +139,7 @@ func (c *Config) Settings() Settings {
 			Token: c.Tasks.Token.settings(), MyTickets: c.Tasks.MyTickets},
 		GroupBy: some(c.GroupBy), TicketPattern: c.TicketPattern.String(), Permissions: c.Permissions,
 		Recovery: RecoverySettings(c.Recovery), Alerts: AlertSettings(c.Alerts), Theme: ThemeSettings(c.Theme), Updates: UpdateSettings(c.Updates),
+		Terminal:    TerminalSettings(c.Terminal),
 		HookFolders: some(c.HookFolders), Listen: c.Listen, AllowedOrigins: some(c.AllowedOrigins), PublicURL: c.PublicURL,
 	}
 	for _, a := range c.Agents {

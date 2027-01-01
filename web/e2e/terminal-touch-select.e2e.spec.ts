@@ -1,5 +1,5 @@
 import { chromium, devices, expect, test, webkit, type Browser, type BrowserContextOptions, type Page, type WebSocketRoute } from '@playwright/test'
-import { agentInput, expectWholeScreen, launchFakeAgent, launchMouseShell, openViewer, rigTmux, type AgentSession } from './agent-terminal'
+import { agentInput, expectWholeScreen, launchFakeAgent, launchMouseShell, openViewer, tmuxOnTouch, rigTmux, type AgentSession } from './agent-terminal'
 
 // A finger selects in the live terminal by a long press, while tmux and a full-screen agent both
 // track the mouse. The agent sees none of it, and nothing is ever pasted by it.
@@ -24,14 +24,14 @@ for (const engine of [chromium, webkit]) {
     })
 
     async function open(session: AgentSession, options: BrowserContextOptions = PHONE, prepare?: Parameters<typeof openViewer>[3]) {
-      const page = await openViewer(browser, session, options, async (context) => {
+      const page = await openViewer(browser, session, options, tmuxOnTouch(options, async (context) => {
         // WebKit cannot let a test read the clipboard, so the page keeps what it copied.
         await context.addInitScript(() => {
           const clipboard = { writeText: async (text: string) => void ((window as any).__copied = text), read: async () => [{ types: ['text/plain'], getType: async () => new Blob(['PASTED']) }] }
           Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard })
         })
         await prepare?.(context)
-      })
+      }))
       pages.push(page)
       await page.waitForFunction(() => (window as any).__helmyardXterm.modes.mouseTrackingMode !== 'none')
       return page

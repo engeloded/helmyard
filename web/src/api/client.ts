@@ -583,13 +583,15 @@ export function getTerminalScreen(id: string): Promise<TerminalText> {
   return get<TerminalText>(`${sessionPath(id)}/terminal/text?screen=1`)
 }
 
-const TERMINAL_CHECK_TIMEOUT_MS = 10_000
+export const TERMINAL_CHECK_TIMEOUT_MS = 10_000
 
 /** Rejects with the daemon's answer if it would not admit a viewer now. The browser does not
  *  tell a page why its WebSocket was refused. */
 export async function checkTerminal(id: string): Promise<void> {
   await call(`${sessionPath(id)}/terminal/check?viewer=${PAGE_ID}`, { signal: AbortSignal.timeout(TERMINAL_CHECK_TIMEOUT_MS) })
 }
+
+export { getTerminalViews } from './terminalViews'
 
 /** Gives a live terminal one photo: the daemon stores it and pastes its path. */
 export async function sendTerminalPhoto(id: string, photo: Blob): Promise<void> {

@@ -54,6 +54,10 @@ func (s *Server) CanBorrowRows(ctx context.Context, pane Pane) (bool, error) {
 
 // quiet is ErrInUse while somebody types in a terminal of the pane's session.
 func (s *Server) quiet(ctx context.Context, pane Pane) error {
+	// tmux does not count what is typed through a stream as the activity of a client.
+	if s.typedIn(pane.ID) {
+		return ErrInUse
+	}
 	used, err := s.ask(ctx, "list-clients", "-t", pane.ID, "-F", "#{client_activity}")
 	if err != nil {
 		return fmt.Errorf("tmux: borrow rows: %w", err)
@@ -73,11 +77,28 @@ func (s *Server) BorrowRows(ctx context.Context, pane Pane) (giveBack func() err
 		return nil, err
 	}
 	ctx = context.WithoutCancel(ctx)
-	out, err := s.borrow(ctx, pane, isLow, LowRows)
-	if err != nil || out == "" {
+	window, err := s.windowOf(ctx, pane)
+	if err != nil {
 		return nil, err
 	}
-	return func() error { return s.giveBack(ctx, pane) }, nil
+	hidden := s.lend(window)
+	out, err := s.borrow(ctx, pane, isLow, LowRows)
+	if err != nil || out == "" {
+		hidden.back()
+		return nil, err
+	}
+	return func() error {
+		defer hidden.back()
+		return s.giveBack(ctx, pane, window)
+	}, nil
+}
+
+func (s *Server) windowOf(ctx context.Context, pane Pane) (string, error) {
+	window, err := s.ask(ctx, "display-message", "-p", "-t", pane.ID, "#{window_id}")
+	if err != nil {
+		return "", fmt.Errorf("tmux: borrow rows: %w", err)
+	}
+	return strings.TrimSpace(window), nil
 }
 
 func backCommand(pane Pane) string {
@@ -85,13 +106,21 @@ func backCommand(pane Pane) string {
 }
 
 // giveBack gives the window the size of its terminal again.
-func (s *Server) giveBack(ctx context.Context, pane Pane) error {
+func (s *Server) giveBack(ctx context.Context, pane Pane, window string) error {
+	// A window that was pinned to a viewer's size goes back to that, and stays pinned.
+	// The lock keeps the pin as it is while it is looked at and restored.
+	s.streamsMu.Lock()
+	defer s.streamsMu.Unlock()
+	restore := backCommand(pane)
+	if cols, rows, ok := s.pinnedSizeLocked(window); ok {
+		restore = fmt.Sprintf("resize-window -t %[1]s -x %[2]d -y %[3]d ; set-option -w -u -t %[1]s %[4]s", pane.ID, cols, rows, borrowedOption)
+	}
 	var err error
 	for try := range giveBackTries {
 		if try > 0 {
 			time.Sleep(giveBackPause)
 		}
-		if _, err = s.ask(ctx, "if-shell", "-F", "-t", pane.ID, "1", backCommand(pane)); err == nil {
+		if _, err = s.ask(ctx, "if-shell", "-F", "-t", pane.ID, "1", restore); err == nil {
 			return nil
 		}
 		if gone, _ := s.gone(err); gone {

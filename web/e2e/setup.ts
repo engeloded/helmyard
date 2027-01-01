@@ -34,6 +34,8 @@ export function config(): string {
     agent('claude-asks-inline', 'claude', 'claude, asks, inline', 'fake-talk.py'),
     agent('claude-asks-account-switch', 'claude', 'claude, asks, account-switch', 'fake-talk.py'),
     'default_agent: shell',
+    // HELMYARD_E2E_VIEW=tmux runs the specs against tmux's view of a terminal, the way back.
+    ...(process.env.HELMYARD_E2E_VIEW === 'tmux' ? ['terminal: { view: tmux }'] : []),
     '',
   ].join('\n')
 }

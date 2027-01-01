@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { attachTerminalShortcuts } from '../components/advanced/terminalShortcuts'
+import { NOTHING_CHANGED, setChanged } from '../lib/keys/store'
 
 describe('the shortcuts of the terminal', () => {
   afterEach(() => document.body.replaceChildren())
@@ -23,6 +24,28 @@ describe('the shortcuts of the terminal', () => {
     }
     expect(onFind).toHaveBeenCalledTimes(1)
     expect(toggle).toHaveBeenCalledTimes(2)
+    detach()
+  })
+
+  it('jump with the keys that the user chose, again while held, and leave other text fields theirs', () => {
+    const go = vi.fn()
+    let isAny = true
+    const detach = attachTerminalShortcuts({ onFind: vi.fn(), jumps: { canGo: () => isAny, go }, fullscreen: () => null })
+    const press = (key: string, more: KeyboardEventInit = {}, at: Element = document.body) => {
+      const event = new KeyboardEvent('keydown', { key, code: key, cancelable: true, bubbles: true, ...more })
+      at.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect([press('ArrowUp', { ctrlKey: true }), press('ArrowDown', { ctrlKey: true, repeat: true })]).toEqual([true, true])
+    expect(go.mock.calls).toEqual([[-1], [1]])
+    const field = document.body.appendChild(document.createElement('textarea'))
+    expect(press('ArrowUp', { ctrlKey: true }, field)).toBe(false)
+    setChanged({ mac: {}, other: { 'previous message': ['F8'] } })
+    expect([press('ArrowUp', { ctrlKey: true }), press('F8')]).toEqual([false, true])
+    isAny = false
+    expect(press('F8')).toBe(false)
+    expect(go).toHaveBeenCalledTimes(3)
+    setChanged(NOTHING_CHANGED)
     detach()
   })
 })

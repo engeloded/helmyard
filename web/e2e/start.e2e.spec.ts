@@ -26,7 +26,9 @@ for (const agent of ['claude', 'codex']) {
   test(`@small a ${agent} session is resumed in its conversation after it ended`, async ({ page }) => {
     const session = await launch(agent, `${agent} to resume`)
     const read = () => daemonApi().get<{ session: { session_id: string; resumable: boolean; state: string } }>(`/sessions/${session.id}`)
-    await expect.poll(async () => (await read()).session.session_id).not.toBe('')
+    // A Codex that was started without a prompt is looked at only by the daemon's next round, every
+    // 10 s (reconcileEvery): 3.0 to 9.4 s after the launch in 20 runs, and more on a busy host.
+    await expect.poll(async () => (await read()).session.session_id, { timeout: 20_000 }).not.toBe('')
     const conversation = (await read()).session.session_id
     await authenticate(page)
     await page.goto(`${loadState().baseURL}/sessions/${session.id}`)

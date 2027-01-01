@@ -3,13 +3,31 @@ import { folderName } from './folderName'
 /** The daemon serves VS Code at this path of its own address (internal/api/editor.go). */
 export const editorPath = '/vscode/'
 
-/** editorUrl opens the editor on a folder of the daemon's host. */
-export const editorUrl = (folder?: string) => (folder ? `${editorPath}?${new URLSearchParams({ folder })}` : editorPath)
+export interface EditorFile {
+  /** Absolute, on the daemon's host. */
+  file: string
+  line?: number
+}
+
+/** editorUrl opens the editor on a folder of the daemon's host, and a file of it if one is given:
+ *  VS Code takes what to open from the payload of its address. */
+export const editorUrl = (folder?: string, open?: EditorFile) => {
+  const query = new URLSearchParams(folder ? { folder } : {})
+  if (open) {
+    const uri = `vscode-remote://${window.location.host}${encodeURI(open.file).replace(/[?#]/g, encodeURIComponent)}`
+    const payload = [['openFile', open.line ? `${uri}:${open.line}` : uri], ...(open.line ? [['gotoLineMode', 'true']] : [])]
+    query.set('payload', JSON.stringify(payload))
+  }
+  return query.size ? `${editorPath}?${query}` : editorPath
+}
 
 export interface EditorSearch {
   folder?: string
   /** The session whose folder is looked up before the editor opens; `folder` counts if that fails. */
   session?: string
+  /** A file to open, and the line to show. */
+  file?: string
+  line?: number
 }
 
 /** editorPagePath is the app's own page of the editor on a folder. */
@@ -35,4 +53,6 @@ export function editorElsewhere(cwd: string, found?: string): string | undefined
 export const parseEditorSearch = (raw: Record<string, unknown>): EditorSearch => ({
   folder: typeof raw.folder === 'string' && raw.folder.startsWith('/') ? raw.folder : undefined,
   session: typeof raw.session === 'string' && /^[\w-]+$/.test(raw.session) ? raw.session : undefined,
+  file: typeof raw.file === 'string' && raw.file.startsWith('/') ? raw.file : undefined,
+  line: Number.isInteger(Number(raw.line)) && Number(raw.line) > 0 ? Number(raw.line) : undefined,
 })
