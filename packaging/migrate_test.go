@@ -135,6 +135,8 @@ func newOldInstall(t *testing.T, web *releases, address string) *oldInstall {
 	check(t, os.Symlink(filepath.Join(o.data, "browser-host"), filepath.Join(o.data, "link")))
 	write(t, o.path(".local", "bin", "helmyard"), oldProgram, 0o700)
 	write(t, o.path(".config", "systemd", "user", "helmyard.service"), "[Service]\nKillMode=process\n", 0o600)
+	// VS Code's own unit drops these variables, which sets none.
+	write(t, o.path(".config", "systemd", "user", "helmyard-editor.service"), "[Service]\nExecStart=/bin/bash -lc 'unset $${!HELMYARD_@}'\n", 0o600)
 	write(t, o.path(".claude", "settings.json"), `{"hooks":{"Stop":[
 {"hooks":[{"type":"command","command":"'`+o.path(".local", "bin", "helmyard")+`' hook claude # helmyard-hook"}]},
 {"hooks":[{"type":"command","command":"my-own-hook"}]}]}}`+"\n", 0o600)

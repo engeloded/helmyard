@@ -101,7 +101,7 @@ variables() {
     {
         awk 'BEGIN { for (name in ENVIRON) if (name ~ /^HELMYARD_/) print name }'
         for file in "$units"/*helmyard*"$suffix" "$units"/helmyard*.service.d/*.conf "$HOME/.local/share/helmyard/elsewhere.json"; do
-            if [ -f "$file" ]; then grep -o 'HELMYARD_[A-Z0-9_]*' "$file" || true; fi
+            if [ -f "$file" ]; then grep -o 'HELMYARD_[A-Z0-9][A-Z0-9_]*' "$file" || true; fi
         done
     } | grep -vx HELMYARD_SESSION_ID | sort -u | tr '\n' ' '
 }
@@ -409,7 +409,7 @@ unit_changes() {
     for unit in $old_units; do
         new=$units/$(printf '%s' "$unit" | sed 's/helmyard/sessionbay/')$suffix
         if [ "$os" != linux ] || [ ! -f "$units/$unit$suffix" ] || [ ! -f "$new" ]; then continue; fi
-        sed -E -f "$work/paths.sed" "$units/$unit$suffix" | sed 's/helmyard/sessionbay/g; s/Helmyard/SessionBay/g' >"$work/unit"
+        sed -E -f "$work/paths.sed" "$units/$unit$suffix" | sed 's/helmyard/sessionbay/g; s/Helmyard/SessionBay/g; s/HELMYARD/SESSIONBAY/g' >"$work/unit"
         grep -Fvx -f "$new" "$work/unit" | grep -v '^#' | grep '=' |
             sed 's/^Environment="\{0,1\}\([A-Za-z0-9_]*\)=.*/Environment \1/; s/^\([A-Za-z]*\)=.*/\1/' |
             while IFS= read -r what; do say "  $unit$suffix set $what otherwise: check it with systemctl --user edit" >>"$work/notes"; done
