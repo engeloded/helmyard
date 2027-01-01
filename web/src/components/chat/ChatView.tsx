@@ -111,7 +111,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   const content = useRef<HTMLDivElement>(null)
   const position = useReadingPosition(list, content, held?.atEnd ?? false, reader)
   const pin = usePinnedMessage(list)
-  const stored = useMemo(() => toBlocks(held?.entries ?? []), [held?.entries])
+  const stored = useMemo(() => toBlocks(held?.entries ?? [], held?.started), [held?.entries, held?.started])
   const live = state === 'running' && held !== null && held.atEnd
   const blocks = useMemo(() => withDraftBlock(stored, held && !live ? { ...held, draft: undefined } : held), [live, stored, held])
   const [openCalls, setOpenCalls] = useState<ReadonlySet<string>>(new Set())

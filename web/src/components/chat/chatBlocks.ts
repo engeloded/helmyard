@@ -22,8 +22,9 @@ export type ChatBlock =
   | { type: 'calls'; id: string; calls: ChatCall[] }
   | { type: 'ask'; id: string; call: ChatCall; open: boolean }
 
-/** toBlocks joins each call with its result, and puts calls without words between them together. */
-export function toBlocks(entries: ChatEntry[]): ChatBlock[] {
+/** toBlocks joins each call with its result, and puts calls without words between them together.
+ *  `started` is when the agent was started. */
+export function toBlocks(entries: ChatEntry[], started?: string): ChatBlock[] {
   const outcomes = outcomesOf(entries)
   const lastOfUser = entries.reduce((last, e, i) => (ENDS_QUESTION.has(e.kind) ? i : last), -1)
   const blocks: ChatBlock[] = []
@@ -47,7 +48,10 @@ export function toBlocks(entries: ChatEntry[]): ChatBlock[] {
     const call = joined(entry, entry.tool, outcomes)
     const last = blocks.at(-1)
     if (entry.tool.verb === 'ask') {
-      blocks.push({ type: 'ask', id: entry.id, call, open: !call.result && i > lastOfUser })
+      // A process that is gone took its dialog with it, and left no result. One that the agent did
+      // not wait for is answered with a message, which a new process takes too.
+      const isGone = !call.tool.async && Date.parse(entry.at ?? '') < Date.parse(started ?? '')
+      blocks.push({ type: 'ask', id: entry.id, call, open: !call.result && i > lastOfUser && !isGone })
     } else if (last?.type === 'calls') {
       last.calls.push(call)
     } else {
