@@ -213,7 +213,7 @@ export function OwnTerminalBar(props: OwnTerminalBarProps) {
             </button>
           </DropdownMenuTrigger>
         </Tip>
-        <DropdownMenuContent align="end" className="min-w-52" onCloseAutoFocus={(event) => (event.preventDefault(), props.onFocusTerminal())}>
+        <DropdownMenuContent align="end" className="min-w-52 data-[state=closed]:!animate-none" onCloseAutoFocus={(event) => (event.preventDefault(), props.onFocusTerminal())}>
           <DropdownMenuItem onSelect={props.onSelectAll}>Select all</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem disabled={font.size >= MAX_TERMINAL_FONT_SIZE} onSelect={() => font.onAdjust(1, false)}>

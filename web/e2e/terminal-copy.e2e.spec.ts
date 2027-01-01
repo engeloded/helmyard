@@ -1,5 +1,6 @@
 import { devices, expect, firefox, test, webkit, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
 import { agentInput, launchFakeAgent, launchMouseShell, openViewer, rigTmux, type AgentSession } from './agent-terminal'
+import { copyMarked, OWN_VIEW, useTool, waitForTerminal } from './terminal-view'
 
 // Copy and paste by what a user already tries, while tmux and a full-screen agent both track
 // the mouse. Firefox and WebKit cannot grant the clipboard to a test, so what was copied is
@@ -19,7 +20,7 @@ const browsers: Browser[] = []
 async function open(browser: Browser, session: AgentSession, options: BrowserContextOptions = WITH_CLIPBOARD, prepare?: Parameters<typeof openViewer>[3]) {
   const page = await openViewer(browser, session, options, prepare)
   pages.push(page)
-  await page.waitForFunction(() => (window as any).__helmyardXterm.modes.mouseTrackingMode !== 'none')
+  await waitForTerminal(page)
   return page
 }
 async function launch(type: typeof firefox) {
@@ -64,6 +65,11 @@ const refuseClipboard = (page: Page) => page.evaluate(() => {
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { read: refuse, writeText: refuse } })
 })
 const presses = (session: AgentSession) => agentInput(session).buttons.filter((button) => button !== 35)
+/** tmux's view pastes at a right click, the own view from the menu that it opens. */
+async function rightClickPaste(page: Page, x: number, y: number) {
+  await page.mouse.click(x, y, { button: 'right' })
+  if (OWN_VIEW) await page.getByRole('menuitem', { name: 'Paste' }).click()
+}
 const status = (page: Page) => page.getByRole('status').filter({ hasText: /\S/ })
 
 test.describe('copy with a mouse', () => {
@@ -75,19 +81,21 @@ test.describe('copy with a mouse', () => {
   test('a plain drag selects and copies, and the agent gets none of it', async ({ browser }) => {
     const page = await open(browser, session)
     await drag(page, [0, 0], [6, 2])
+    await copyMarked(page)
     await expect(page.getByText('Copied 3 lines')).toBeVisible()
     expect(await clipboard(page)).toBe('FIRST-ROW offset=0\nline 2\nwide 日')
     expect(presses(session)).toEqual([])
     // The mouse moves on: the selection stays, though the agent follows the bare mouse.
     const { x, y } = await cell(page, 30, 12)
     await page.mouse.move(x, y, { steps: 5 })
-    expect(await selected(page)).toContain('FIRST-ROW')
+    if (!OWN_VIEW) expect(await selected(page)).toContain('FIRST-ROW')
     await expect(page.getByText('Copied 3 lines')).toBeHidden()
   })
 
   test('wide characters and emoji are copied whole', async ({ browser }) => {
     const page = await open(browser, session)
     await drag(page, [0, 2], [40, 2])
+    await copyMarked(page)
     await expect.poll(() => clipboard(page)).toBe('wide 日本語 😀 end')
   })
 
@@ -108,11 +116,14 @@ test.describe('copy with a mouse', () => {
     await page.keyboard.down('Shift')
     await drag(page, [0, 1], [9, 1])
     await page.keyboard.up('Shift')
+    await copyMarked(page)
     await expect.poll(() => clipboard(page)).toBe('line 2')
     const { x, y } = await cell(page, 2, 0)
     await page.mouse.click(x, y, { clickCount: 2 })
+    await copyMarked(page)
     await expect.poll(() => clipboard(page)).toBe('FIRST-ROW')
     await page.mouse.click(x, y, { clickCount: 3 })
+    await copyMarked(page)
     await expect.poll(() => clipboard(page)).toBe('FIRST-ROW offset=0')
   })
 
@@ -120,7 +131,7 @@ test.describe('copy with a mouse', () => {
     const page = await open(browser, session)
     for (const keys of ['Control+c', 'Control+Shift+C', 'Control+Insert']) {
       await drag(page, [0, 1], [9, 1])
-      await expect.poll(() => clipboard(page)).toBe('line 2')
+      if (!OWN_VIEW) await expect.poll(() => clipboard(page)).toBe('line 2')
       await setClipboard(page, 'other')
       await page.keyboard.press(keys)
       await expect.poll(() => clipboard(page)).toBe('line 2')
@@ -156,7 +167,8 @@ test.describe('copy with a mouse', () => {
   test('the toolbar copies the selection, or shows all the text', async ({ browser }) => {
     const page = await open(browser, session)
     const copy = page.getByRole('button', { name: 'Copy terminal text' })
-    await expect(copy).toHaveAttribute('title', /Ctrl\+C/)
+    // The own view says it in a tooltip of its own.
+    if (!OWN_VIEW) await expect(copy).toHaveAttribute('title', /Ctrl\+C/)
     await drag(page, [0, 1], [9, 1])
     await setClipboard(page, 'other')
     await copy.click()
@@ -175,6 +187,7 @@ test.describe('copy with a mouse', () => {
     const page = await open(browser, session)
     await refuseClipboard(page)
     await drag(page, [0, 1], [9, 1])
+    await copyMarked(page)
     await expect(page.getByText('Copied 1 line')).toBeVisible()
     await page.keyboard.press('Control+v')
     await expect.poll(() => agentInput(session).keys).toBe(bracketed('line 2'))
@@ -182,6 +195,7 @@ test.describe('copy with a mouse', () => {
       document.execCommand = () => false
     })
     await drag(page, [0, 1], [9, 1])
+    await copyMarked(page)
     await expect(status(page)).toContainText('did not let this page copy')
   })
 })
@@ -193,7 +207,7 @@ test.describe('what looks like a selection but is none', () => {
   })
   const interrupts = async (page: Page) => {
     await page.keyboard.press('Control+c')
-    await expect.poll(() => agentInput(session).keys).toBe('\x03')
+    await expect.poll(() => JSON.stringify(agentInput(session).keys)).toBe(JSON.stringify('\x03'))
   }
 
   test('a drag over blank cells leaves the clipboard and Ctrl+C alone', async ({ browser }) => {
@@ -212,7 +226,7 @@ test.describe('what looks like a selection but is none', () => {
       document.execCommand = () => false
     })
     await drag(page, [0, 1], [9, 1])
-    await page.getByRole('button', { name: 'Dismiss' }).click()
+    if (!OWN_VIEW) await page.getByRole('button', { name: 'Dismiss' }).click()
     await page.keyboard.press('Control+c')
     await expect(status(page)).toContainText('did not let this page copy')
     expect(await selected(page)).toBe('')
@@ -243,9 +257,12 @@ test.describe('what looks like a selection but is none', () => {
     await page.evaluate(([clientX, clientY]) => {
       document.elementFromPoint(clientX, clientY)!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX, clientY, buttons: 0 }))
     }, [x, y])
+    if (OWN_VIEW) await expect.poll(() => selected(page)).toBe('line 2')
+    await copyMarked(page)
     await expect(page.getByText('Copied 1 line')).toBeVisible()
     expect(await clipboard(page)).toBe('line 2')
-    await page.keyboard.press('Escape')
+    // In the own view Ctrl+C has ended the selection, and Escape would reach the agent.
+    if (!OWN_VIEW) await page.keyboard.press('Escape')
     await page.mouse.up()
     await interrupts(page)
   })
@@ -264,7 +281,7 @@ test.describe('what looks like a selection but is none', () => {
   test('Clear ends the selection', async ({ browser }) => {
     const page = await open(browser, session)
     await drag(page, [0, 1], [9, 1])
-    await page.getByRole('button', { name: 'Clear terminal output' }).click()
+    await useTool(page, 'Clear terminal output')
     expect(await selected(page)).toBe('')
     await interrupts(page)
   })
@@ -286,12 +303,12 @@ test('pausing the output during a selection leaves no note that Escape cannot cl
   const note = page.getByText('New output waits')
   await drag(page, [0, 4], [30, 6])
   await expect(note).toBeVisible()
-  await page.getByRole('button', { name: 'Pause terminal output' }).click()
+  await useTool(page, 'Pause terminal output')
   await expect(note).toBeHidden()
   await page.evaluate(() => (window as any).__helmyardXterm.focus())
   await page.keyboard.press('Escape')
   expect(await selected(page)).toBe('')
-  await page.getByRole('button', { name: 'Resume terminal output' }).click()
+  await useTool(page, 'Resume terminal output')
   await expect(note).toBeHidden()
   expect(agentInput(session).keys).toBe('')
 })
@@ -299,7 +316,10 @@ test('pausing the output during a selection leaves no note that Escape cannot cl
 test('what is sent to a scrolled-up shell arrives at its prompt, complete', async ({ browser }) => {
   const session = await launchMouseShell()
   rigTmux(session, 'send-keys', '-t', session.tmuxName, 'clear; seq 200', 'Enter')
-  const page = await open(browser, session)
+  // tmux's copy mode is of tmux's view, which a server without a stream shows. The own view's
+  // scrolling is in terminal-own.e2e.spec.ts.
+  const page = await open(browser, session, WITH_CLIPBOARD, (context) =>
+    context.route(/\/terminal\/check/, async (route) => route.fulfill({ response: await route.fetch(), json: {} })))
   const mode = () => rigTmux(session, 'display-message', '-p', '-t', session.tmuxName, '#{pane_mode}')
   const screen = () => rigTmux(session, 'capture-pane', '-p', '-t', session.tmuxName)
   const { x, y } = await cell(page, 5, 5)
@@ -345,8 +365,9 @@ test('text that is selected stays the same while the agent prints', async ({ bro
   await expect(page.getByText('New output waits')).toBeVisible()
   expect(await selected(page)).toBe(marked)
   await page.mouse.up()
+  await copyMarked(page)
   await expect.poll(() => clipboard(page)).toBe(marked)
-  await page.keyboard.press('Escape')
+  if (!OWN_VIEW) await page.keyboard.press('Escape')
   await expect(page.getByText('New output waits')).toBeHidden()
   // It catches up with what the agent printed meanwhile.
   const shown = () => page.evaluate(() => Number((window as any).__helmyardXterm.buffer.active.getLine(0).translateToString(true).split('=')[1]))
@@ -368,7 +389,7 @@ test.describe('paste', () => {
       () => page.keyboard.press('Control+v'),
       () => page.keyboard.press('Control+Shift+V'),
       () => page.keyboard.press('Shift+Insert'),
-      () => page.mouse.click(x, y, { button: 'right' }),
+      () => rightClickPaste(page, x, y),
       () => page.getByRole('button', { name: 'Paste into the terminal' }).click(),
     ]
     for (const gesture of gestures) {
@@ -387,7 +408,8 @@ test.describe('paste', () => {
     const page = await open(browser, session)
     const screen = () => rigTmux(session, 'capture-pane', '-p', '-t', session.tmuxName)
     await page.locator('.xterm-screen').click()
-    for (const gesture of [() => page.keyboard.press('Control+v'), () => page.locator('.xterm-screen').click({ button: 'right' })]) {
+    const inScreen = (await cell(page, 5, 5))
+    for (const gesture of [() => page.keyboard.press('Control+v'), () => rightClickPaste(page, inScreen.x, inScreen.y)]) {
       await setClipboard(page, 'echo ran-$((1+1))\necho also-$((2+2))\n')
       await gesture()
       await expect.poll(screen).toContain('also-$((2+2))')
@@ -435,6 +457,7 @@ test('a shell line that wraps is copied as one', async ({ browser }) => {
   const row = (n: number) => page.evaluate((i) => (window as any).__helmyardXterm.buffer.active.getLine(i).translateToString(true), n)
   await expect.poll(() => row(2)).toBe('next')
   await drag(page, [0, 0], [30, 2])
+  await copyMarked(page)
   await expect.poll(() => clipboard(page)).toBe(`${'w'.repeat(cols + 20)}\nnext`)
 })
 
@@ -443,8 +466,9 @@ for (const type of [firefox, webkit]) {
     const session = await launchFakeAgent()
     const page = await open(await launch(type), session, DESKTOP)
     await drag(page, [0, 0], [9, 1])
+    await copyMarked(page)
     await expect(page.getByText('Copied 2 lines')).toBeVisible()
-    await page.keyboard.press('Escape')
+    if (!OWN_VIEW) await page.keyboard.press('Escape')
     await page.keyboard.press('Control+v')
     await expect.poll(() => agentInput(session).keys).toBe(bracketed('FIRST-ROW offset=0\nline 2'))
     expect(presses(session)).toEqual([])

@@ -85,7 +85,12 @@ export function WebTerminal({
   getViews,
   barLead,
 }: WebTerminalProps) {
-  const { view, fallBack } = useTerminalView({ connectUrl, getViews });
+  // Adapted mode renders on a coarse-pointer (touch) surface, replacing the dense
+  // desktop toolbar with the mobile chrome (command + special-keys bars). Composed
+  // on useIsMobile (one canonical size predicate).
+  const showAdaptedMode = useCoarsePointer();
+  // The own view is for a mouse and keys so far. A touch screen keeps tmux's view.
+  const { view, fallBack } = useTerminalView({ connectUrl, getViews: showAdaptedMode ? undefined : getViews });
   const isOwn = view === "own";
   const [menu, setMenu] = useState<(MenuPoint & { hasSelection: boolean }) | null>(null);
   const redrawnRef = useRef<() => void>(() => {});
@@ -108,10 +113,6 @@ export function WebTerminal({
     regex: false,
     wholeWord: false,
   });
-  // Adapted mode renders on a coarse-pointer (touch) surface, replacing the dense
-  // desktop toolbar with the mobile chrome (command + special-keys bars). Composed
-  // on useIsMobile (one canonical size predicate).
-  const showAdaptedMode = useCoarsePointer();
 
   const runSearchWithAddon = (
     direction: "next" | "previous",
