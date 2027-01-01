@@ -28,7 +28,7 @@ const answer = (more: Partial<ActionPrompt> = {}): ActionPrompt => ({
 
 const epic = taskOf('PROJ-1', { title: 'Big thing', is_epic: true, actions: [{ name: 'plan', label: 'Plan' }] })
 const child = taskOf('PROJ-2', {
-  title: '<img src=x onerror=alert(1)>', parent: 'PROJ-1', status: 'Working', state: 'doing', session_ids: ['s1'], blocked_by: ['PROJ-9'],
+  title: '<img src=x onerror=alert(1)>', parent: 'PROJ-1', status: 'Working', state: 'doing', session_ids: ['s1'], blocked_by: [{ key: 'PROJ-9', title: 'The ground' }],
   actions: [{ name: 'build', label: 'Build' }, { name: 'chat', label: 'Chat' }],
 })
 const loose = taskOf('PROJ-3', { title: 'Loose end', labels: ['red'] })
@@ -57,23 +57,86 @@ describe('the list of tickets', () => {
     expect(within(doing).getByText('<img src=x onerror=alert(1)>')).toBeInTheDocument()
     expect(container.querySelector('img')).toBeNull()
     expect(within(doing).getByRole('link', { name: /worker/ })).toHaveAttribute('href', '/sessions/s1')
-    expect(within(doing).getByText('Blocked')).toHaveAttribute('title', 'Waits for PROJ-9')
+    expect(within(doing).getByText('Blocked')).toHaveAttribute('title', 'Waits for The ground')
     expect(within(doing).getByText('Big thing')).toBeInTheDocument()
     fireEvent.click(within(doing).getByRole('button', { name: /In progress/ }))
     expect(row('PROJ-2')).toBeNull()
   })
 
-  it('groups by epic, whose own row heads the group, and filters', async () => {
-    openPage('?group=epic')
-    const group = await screen.findByRole('region', { name: 'Big thing' })
-    expect(within(group).getByRole('button', { name: 'Plan' })).toBeInTheDocument()
-    expect(within(group).getByText('<img src=x onerror=alert(1)>')).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'No epic' })).getByText('Loose end')).toBeInTheDocument()
+  it('has a tree with what each ticket holds below it, and folds it by key and by button', async () => {
+    serve([{ ...epic, parts: { total: 4, closed: 3 } }, child, taskOf('PROJ-4', { title: 'Piece', parent: 'PROJ-2' }), loose])
+    openPage('?view=tree')
+    const tree = await screen.findByRole('region', { name: 'Tree' })
+    const keys = () => [...tree.querySelectorAll<HTMLElement>('[data-row]')].map((one) => one.dataset.row)
+    expect(keys()).toEqual(['PROJ-1', 'PROJ-2', 'PROJ-4'])
+    expect(row('PROJ-1')).toHaveTextContent('3 of 4 closed')
+    expect(row('PROJ-2')).toHaveTextContent('holds 1')
+    expect(within(screen.getByRole('region', { name: 'In no epic' })).getByText('Loose end')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tickets in PROJ-2' }))
+    expect(keys()).toEqual(['PROJ-1', 'PROJ-2'])
+    act(() => tree.querySelector<HTMLElement>('[data-row="PROJ-1"]')!.focus())
+    press('ArrowLeft')
+    expect(keys()).toEqual(['PROJ-1'])
+    press('ArrowLeft')
+    expect(keys()).toEqual(['PROJ-1'])
+    press('ArrowRight')
+    expect(keys()).toEqual(['PROJ-1', 'PROJ-2'])
+  })
+
+  it('selects nothing that is in the tree only for what is below it', async () => {
+    openPage('?view=tree&filter=alert')
+    await screen.findByRole('region', { name: 'Tree' })
+    expect(screen.queryByRole('checkbox', { name: 'Select PROJ-1' })).toBeNull()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select PROJ-2' }))
+    expect(screen.getByRole('toolbar')).toHaveTextContent('1 selected')
+    expect(screen.queryByRole('button', { name: /^All \d/ })).toBeNull()
+  })
+
+  it('says in which order the tickets can be worked on', async () => {
+    serve([taskOf('PROJ-5', { title: 'Ground' }), taskOf('PROJ-6', { title: 'House', blocked_by: [{ key: 'PROJ-5', title: 'Ground' }] }), taskOf('PROJ-7', { more: ['depends_on'] })])
+    openPage()
+    await screen.findByRole('region', { name: 'To do' })
+    fireEvent.click(screen.getByRole('radio', { name: 'Order' }))
+    expect(await screen.findByRole('region', { name: 'Ready to start' })).toHaveTextContent('1 ticket can go on after it')
+    expect(screen.getByRole('region', { name: 'After those' })).toHaveTextContent('after Ground')
+    expect(screen.getByText(/Not every ticket or dependency is known/)).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Group' })).toBeNull()
+  })
+
+  it('filters by what the tickets have, keeps that in the address, and takes it back', async () => {
+    openPage()
+    await screen.findByRole('region', { name: 'To do' })
+    press('f')
+    const choice = await screen.findByRole('dialog', { name: 'Filter' })
+    fireEvent.change(within(choice).getByRole('searchbox', { name: 'Find a value' }), { target: { value: 're' } })
+    expect(within(choice).queryByRole('button', { name: /Open/ })).toBeNull()
+    fireEvent.click(within(choice).getByRole('button', { name: /^red/ }))
+    await waitFor(() => expect(row('PROJ-2')).toBeNull())
+    expect(row('PROJ-3')).not.toBeNull()
+    expect(within(choice).getByRole('button', { name: /^red/ })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.keyDown(choice, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByRole('button', { name: 'Filter · 1' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Do not filter by Labels: red' }))
+    await waitFor(() => expect(row('PROJ-2')).not.toBeNull())
+  })
+
+  it('asks for closed tickets when a closed status is chosen', async () => {
+    openPage(`?where=${encodeURIComponent(JSON.stringify({ status: ['Shut'] }))}`)
+    await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith({ board: 'b', closed: true, q: undefined }, false))
+    expect(await screen.findByText(/No ticket matches the filter/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith({ board: 'b', closed: undefined, q: undefined }, false))
+  })
+
+  it('filters by words, and asks the source for what no row shows', async () => {
+    openPage('?group=labels')
+    await screen.findByRole('region', { name: 'To do' })
     const filter = screen.getByRole('searchbox', { name: 'Filter tickets' })
     fireEvent.change(filter, { target: { value: 'loose RED' } })
-    expect(screen.queryByRole('region', { name: 'Big thing' })).toBeNull()
+    expect(row('PROJ-2')).toBeNull()
     fireEvent.change(filter, { target: { value: 'nothing such' } })
-    expect(screen.getByText('No ticket matches the filter.')).toBeInTheDocument()
+    expect(screen.getByText(/No ticket matches the filter/)).toBeInTheDocument()
     fireEvent.keyDown(filter, { key: 'Enter' })
     await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith({ board: 'b', closed: undefined, q: 'nothing such' }, false))
   })
@@ -90,14 +153,6 @@ describe('the list of tickets', () => {
     await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith({ board: 'b', closed: undefined, q: 'only in a text' }, false))
     await waitFor(() => expect(row('PROJ-3')).not.toBeNull())
     expect(filter).toHaveValue('')
-  })
-
-  it('has a subtask with the epic of its story, and no ticket twice', async () => {
-    serve([epic, child, taskOf('PROJ-4', { title: 'Piece', parent: 'PROJ-2' })])
-    openPage('?group=epic')
-    const group = await screen.findByRole('region', { name: 'Big thing' })
-    expect(within(group).getByText('Piece')).toBeInTheDocument()
-    expect(document.querySelectorAll('[data-ticket="PROJ-2"]')).toHaveLength(1)
   })
 
   it('reaches nothing in a group that is folded', async () => {
@@ -136,7 +191,7 @@ describe('the list of tickets', () => {
     first.unmount()
     taskApi.list.mockResolvedValue(listOf([]))
     const second = openPage()
-    expect(await screen.findByText('No tickets here.')).toBeInTheDocument()
+    expect(await screen.findByText(/No tickets here\./)).toBeInTheDocument()
     second.unmount()
     taskApi.boards.mockResolvedValue(boardsOf(boardOf({ problem: 'The board is broken.' })))
     const third = openPage()

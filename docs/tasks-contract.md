@@ -42,6 +42,9 @@ at a time.
   given for a new ticket), `can`, and `why_not`: what turns on what is held back. A `Ticket` has the source's word for its status and a
   `state` that means the same everywhere: `doing`, `todo`, `later`, `done`, `dropped`. A `Detail` adds the text, relations, comments and
   what **this login can do with this ticket now**: `moves`, `editable`, `can_comment`.
+- What hangs together is the same everywhere: `parent` holds a ticket, at any depth, and the board's `parent` is the source's word for
+  that. `parts` counts what it holds, where a list of the source says so. `blocked_by` names what it waits for and what is not done;
+  with `depends_on` in `more` there is more of it than the source told. The tree, the order and the filters of the page come from these alone.
 - `guard.go`: `Guard` holds every use to what the board declares, so that no adapter has to.
 - `shelf.go`: remembers lists of a source that is slow to ask.
 - `errors.go`: reasons, with words made for the user. They never hold a login, a command line or a ticket's text.
@@ -86,6 +89,18 @@ A key is unique in its **space**: a project of Helmyard Tasks, or all of Jira an
 key always go together. A session belongs to the project whose folder holds its own, the deepest one, worktrees included. If that is not
 clear, it has only its key and no name. Its folder is the project's root with Helmyard Tasks, else that of `projects` in the
 configuration, by the part of the key before the number.
+
+The ticket of a session is the one it was started for, else the key in its group or name. `PATCH /api/sessions/{id}` with `ticket`
+(`board`, `key`) links another by hand, also from the page of the session and from the ticket. An empty key says that it is about none,
+and then a key in its name links it no more. A ticket of another project than the one the session works in is refused.
+
+## Views of the page
+
+- **List** and **columns**: in groups by state, or by any field that the tickets have. **Tree**: what holds others stands above it.
+- **Order**: what can start now, and what comes after it, in steps. What waits for a ticket that is not listed never counts as ready. Where
+  the source does not tell all, the page says so.
+- The filters are the values that the listed tickets have: one of the chosen values in each field, and all the fields. Labels with a
+  prefix, such as `area:web`, are a field of their own. Filters, view, groups and sorting are in the address.
 
 ## Care with logins and texts
 

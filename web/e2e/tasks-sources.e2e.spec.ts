@@ -33,6 +33,8 @@ interface Source {
   /** Left out where the tickets cannot be changed from the page. */
   write?: { status: string; label: string; typed?: Record<string, string>; byOther: () => Promise<void>; otherStatus: string }
   stop?: () => void
+  /** One that waits for the first, where the fake has such a ticket. */
+  after?: Ticket
 }
 
 type Run = Awaited<ReturnType<typeof makeRun>>
@@ -116,8 +118,11 @@ function builtin(): Source {
       for (const { title } of all) {
         helmyard('taskctl', '--project', 'shop', 'create', '--title', title, '--type', 'Task', '--priority', 'P1', '--component', 'web', '--effort', 'S')
       }
+      helmyard('taskctl', '--project', 'shop', 'create', '--title', 'Pay back twice', '--type', 'Bug', '--priority', 'P2', '--component', 'api', '--effort', 'M', '--depends-on', 'SHOP-001', '--labels', 'area:money')
+      helmyard('taskctl', '--project', 'shop', 'chunk-create', '--title', 'Right sums', '--component', 'web', '--members', 'SHOP-001,SHOP-002')
     },
     reset: async () => {},
+    after: of(4, 'Pay back twice'),
   }
 }
 
@@ -194,6 +199,35 @@ for (const source of [jira(), gitHub(), builtin()]) {
       await page.goBack()
       await expect(panel(page, source.first)).toHaveCount(0)
       await expect(row(page, source.second)).toBeVisible()
+    })
+
+    test('has a tree, an order and filters, all in the address', async ({ page, isMobile }) => {
+      await open(page)
+      const view = (name: string) => page.getByRole('radio', { name }).check({ force: true })
+      await view('Tree')
+      await expect(row(page, source.first)).toBeVisible()
+      await shot(page, `${source.board.replace('/', '-')}-tree`)
+      await view('Order')
+      await expect(page.getByRole('region', { name: 'Ready to start' }).locator(`[data-ticket="${source.first.key}"]`)).toBeVisible()
+      if (source.after) await expect(page.getByRole('region', { name: 'After those' }).locator(`[data-ticket="${source.after.key}"]`)).toContainText(`after ${source.first.title}`)
+      await shot(page, `${source.board.replace('/', '-')}-order`)
+      await page.getByRole('button', { name: 'Filter', exact: true }).click()
+      const choice = page.getByRole('dialog', { name: 'Filter' })
+      await choice.getByRole('button', { name: /^Ready to start/ }).click()
+      await shot(page, `${source.board.replace('/', '-')}-filter`)
+      await page.keyboard.press('Escape')
+      await expect(choice).toHaveCount(0)
+      await expect(page.getByRole('list', { name: 'Filtered by' })).toContainText('Ready to start')
+      await page.reload()
+      await expect(row(page, source.first)).toBeVisible()
+      if (source.after) await expect(row(page, source.after)).toHaveCount(0)
+      expect(await page.locator('#main-content').evaluate((m) => m.scrollWidth - m.clientWidth)).toBeLessThanOrEqual(0)
+      await view('Columns')
+      await expect(row(page, source.first)).toBeVisible({ visible: true })
+      await shot(page, `${source.board.replace('/', '-')}-columns`)
+      if (isMobile) return
+      await page.getByRole('combobox', { name: 'Sort' }).selectOption('number')
+      await expect(page).toHaveURL(/sort=number/)
     })
 
     test('works by keyboard alone', async ({ page, isMobile }) => {

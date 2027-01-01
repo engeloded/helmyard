@@ -9,7 +9,9 @@ const KEYS: [string[], string][] = [
   [['s'], 'Change the status'],
   [['e'], 'Edit the title'],
   [['c'], 'New ticket'],
-  [['/'], 'Filter'],
+  [['/'], 'Filter by words'],
+  [['f'], 'Choose filters'],
+  [['←', '→'], 'Fold or open in the tree'],
   [['?'], 'This list'],
 ]
 

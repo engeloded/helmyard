@@ -1,13 +1,17 @@
-import { type RefObject } from 'react'
-import { Columns3, HelpCircle, List, Plus, RefreshCw, Search, X } from 'lucide-react'
+import { useId, type RefObject } from 'react'
+import { HelpCircle, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Tip } from '@/components/ui/tip'
 import type { TaskBoard } from '@/api/tasks'
 import { cn } from '@/lib/utils'
-import { GROUPINGS, type Grouping, type TasksSearch } from '@/lib/tasks/search'
-import { fieldLook } from '@/lib/tasks/look'
+import { Segmented } from '@/components/ui/segmented'
+import { sortsOf } from '@/lib/tasks/arrange'
+import { groupings, type Facet } from '@/lib/tasks/facets'
+import type { TasksSearch, View } from '@/lib/tasks/search'
+import { fieldLook, labelLook } from '@/lib/tasks/look'
+import { ChosenFilters, TaskFilter } from './TaskFilter'
 
 interface Props {
   boards: TaskBoard[]
@@ -17,6 +21,10 @@ interface Props {
   words: string
   onWords: (words: string) => void
   filter: RefObject<HTMLInputElement | null>
+  facets: Facet[]
+  /** Whether the choice of filters is open. */
+  choosing: boolean
+  onChoosing: (open: boolean) => void
   /** When the tickets were read, in words. */
   read?: string
   busy: boolean
@@ -27,11 +35,41 @@ interface Props {
 
 const icon = 'min-tap-44 h-9 w-9 shrink-0 p-0'
 const chooser = cn(fieldLook, 'w-auto max-w-[14rem] py-1.5')
-const GROUP_WORDS: Record<Grouping, string> = { state: 'By state', epic: 'By epic', priority: 'By priority' }
+const VIEW_WORDS: { value: View; label: string }[] = [
+  { value: 'list', label: 'List' },
+  { value: 'tree', label: 'Tree' },
+  { value: 'order', label: 'Order' },
+  { value: 'columns', label: 'Columns' },
+]
+
+/** How the rows are grouped and sorted. On a phone it stands among the filters, with its names. */
+function Arrangement({ board, facets, search, onSearch, named }: { board: TaskBoard; named?: boolean } & Pick<Props, 'facets' | 'search' | 'onSearch'>) {
+  const id = useId()
+  const hasGroups = search.view === undefined || search.view === 'columns'
+  const groups = [{ value: 'state', label: 'State' }, ...groupings(facets).map((facet) => ({ value: facet.id, label: facet.name })), { value: 'none', label: 'No groups' }]
+  const group = groups.some(({ value }) => value === search.group) ? search.group : 'state'
+  const choosers = [
+    ...(hasGroups ? [{ name: 'Group', value: group, options: groups.map((one) => (named || one.value === 'none' ? one : { ...one, label: `Group: ${one.label.toLowerCase()}` })), set: (value: string) => ({ group: value }) }] : []),
+    { name: 'Sort', value: search.sort ?? 'urgent', options: sortsOf(board), set: (value: string) => ({ sort: value as TasksSearch['sort'] }) },
+  ]
+  return choosers.map(({ name, value, options, set }) => (
+    <div key={name} className={cn(named && 'space-y-1')}>
+      <label htmlFor={`${id} ${name}`} className={named ? labelLook : 'sr-only'}>
+        {name}
+      </label>
+      <select id={`${id} ${name}`} className={named ? fieldLook : chooser} value={value} onChange={(event) => onSearch({ ...search, ...set(event.target.value) })}>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  ))
+}
 
 /** The name of the page, its board, and how the tickets are shown. */
-export function TaskHead({ boards, board, search, onSearch, words, onWords, filter, read, busy, onRefresh, onNew, onKeys }: Props) {
-  const columns = search.view === 'columns'
+export function TaskHead({ boards, board, search, onSearch, words, onWords, filter, facets, choosing, onChoosing, read, busy, onRefresh, onNew, onKeys }: Props) {
   const { q: _, ...withoutQ } = search
   // The words go to the source: as a filter they would hide what it finds in the texts.
   const everywhere = () => {
@@ -44,7 +82,7 @@ export function TaskHead({ boards, board, search, onSearch, words, onWords, filt
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">Tasks</h1>
         {boards.length > 1 && (
-          <select aria-label="Board" className={chooser} value={board?.id ?? ''} onChange={(event) => onSearch({ ...withoutQ, ticket: undefined, board: event.target.value, closed: boards.find((one) => one.id === event.target.value)?.can.closed ? search.closed : undefined })}>
+          <select aria-label="Board" className={chooser} value={board?.id ?? ''} onChange={(event) => onSearch({ ...withoutQ, ticket: undefined, where: undefined, every: undefined, group: undefined, board: event.target.value, closed: boards.find((one) => one.id === event.target.value)?.can.closed ? search.closed : undefined })}>
             {boards.map((one) => (
               <option key={one.id} value={one.id}>
                 {one.name}
@@ -101,23 +139,13 @@ export function TaskHead({ boards, board, search, onSearch, words, onWords, filt
               Search all texts
             </Button>
           )}
-          <select
-            aria-label="Group"
-            className={chooser}
-            value={search.group ?? 'state'}
-            onChange={(event) => onSearch({ ...search, group: event.target.value === 'state' ? undefined : (event.target.value as TasksSearch['group']) })}
-          >
-            {GROUPINGS.map((one) => (
-              <option key={one} value={one}>
-                {GROUP_WORDS[one]}
-              </option>
-            ))}
-          </select>
-          <Tip label={columns ? 'Show as a list' : 'Show in columns'}>
-            <Button variant="outline" size="sm" className={icon} aria-label="Columns" aria-pressed={columns} onClick={() => onSearch({ ...search, view: columns ? undefined : 'columns' })}>
-              {columns ? <List aria-hidden="true" className="h-4 w-4" /> : <Columns3 aria-hidden="true" className="h-4 w-4" />}
-            </Button>
-          </Tip>
+          <TaskFilter facets={facets} search={search} onSearch={onSearch} open={choosing} onOpen={onChoosing} more={<Arrangement named board={board} facets={facets} search={search} onSearch={onSearch} />} />
+          <div className="w-full sm:w-80">
+            <Segmented aria-label="View" options={VIEW_WORDS} value={search.view ?? 'list'} onChange={(view) => onSearch({ ...search, view: view as TasksSearch['view'] })} />
+          </div>
+          <div className="hidden items-center gap-2.5 md:flex">
+            <Arrangement board={board} facets={facets} search={search} onSearch={onSearch} />
+          </div>
           {board.can.closed && (
             <label className="min-tap-44 inline-flex cursor-pointer items-center gap-2 px-1 text-sm">
               <Checkbox checked={Boolean(search.closed)} onCheckedChange={(checked) => onSearch({ ...search, closed: checked === true || undefined })} />
@@ -126,6 +154,7 @@ export function TaskHead({ boards, board, search, onSearch, words, onWords, filt
           )}
         </div>
       )}
+      {board && <ChosenFilters facets={facets} search={search} onSearch={onSearch} />}
       {search.q && board?.can.search && (
         <p className="flex flex-wrap items-center gap-2 text-sm">
           <span className="min-w-0 break-words">Tickets with “{search.q}” anywhere in them</span>

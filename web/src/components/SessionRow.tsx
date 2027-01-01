@@ -80,6 +80,7 @@ export function SessionRow({ session, needsYou, helperOf, under, ...actions }: S
         <span className="min-w-0 truncate" title={session.cwd}>
           {folderName(session.cwd)}
         </span>
+        {session.ticket_key && !name.includes(session.ticket_key) && <span className="font-mono">{session.ticket_key}</span>}
         {mail && mail.length > 0 && <span>{waitingCount(mail.length)}</span>}
         {session.state === 'dead' && <span>ended {formatRelative(session.updated_at)}</span>}
       </div>

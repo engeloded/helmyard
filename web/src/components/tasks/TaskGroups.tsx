@@ -1,44 +1,39 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { TaskGroup } from '@/lib/tasks/groups'
-import { cn } from '@/lib/utils'
+import type { TaskSection } from '@/lib/tasks/arrange'
 import { TaskRow, type RowContext } from './TaskRow'
 
-/** So many rows of a group are drawn at once. */
+/** So many rows of a section are drawn at once. */
 export const ROWS_DRAWN = 200
 
-function Group({ group, folded, onFold, ...context }: { group: TaskGroup; folded: boolean; onFold: () => void } & RowContext) {
+function Section({ section, isFolded, onFoldSection, ...context }: { section: TaskSection; isFolded: boolean; onFoldSection: () => void } & RowContext) {
   const [drawn, setDrawn] = useState(ROWS_DRAWN)
-  const rows = group.items.slice(0, drawn)
-  const Chevron = folded ? ChevronRight : ChevronDown
+  const Chevron = isFolded ? ChevronRight : ChevronDown
   return (
-    <section aria-label={group.title} className="min-w-0">
+    <section aria-label={section.title} className="min-w-0">
       <h2>
         <button
           type="button"
-          aria-expanded={!folded}
-          onClick={onFold}
+          aria-expanded={!isFolded}
+          onClick={onFoldSection}
           className="min-tap-44 flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1 text-left text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Chevron aria-hidden="true" className="h-4 w-4 shrink-0" />
-          <span className="min-w-0 break-words">{group.title}</span>
-          <span className="text-xs font-normal tabular-nums">{group.items.length}</span>
+          <span className="min-w-0 break-words">{section.title}</span>
+          <span className="text-xs font-normal tabular-nums">{section.lines.filter((line) => !line.isPassed).length}</span>
         </button>
       </h2>
-      {!folded && (
+      {!isFolded && (
         <div className="glass mt-1 overflow-hidden rounded-[1.375rem]">
-          {group.epic && <TaskRow as="div" task={group.epic} {...context} />}
-          {rows.length > 0 && (
-            <ul className={cn('divide-y divide-border', group.epic && 'border-t border-border pl-4')}>
-              {rows.map((task) => (
-                <TaskRow key={task.key} task={task} {...context} />
-              ))}
-            </ul>
-          )}
-          {group.items.length > drawn && (
+          <ul className="divide-y divide-border">
+            {section.lines.slice(0, drawn).map((line) => (
+              <TaskRow key={line.task.key} line={line} {...context} />
+            ))}
+          </ul>
+          {section.lines.length > drawn && (
             <Button variant="ghost" className="min-tap-44 w-full rounded-none" onClick={() => setDrawn(drawn + ROWS_DRAWN)}>
-              Show {Math.min(ROWS_DRAWN, group.items.length - drawn)} more of {group.items.length}
+              Show {Math.min(ROWS_DRAWN, section.lines.length - drawn)} more of {section.lines.length}
             </Button>
           )}
         </div>
@@ -47,12 +42,12 @@ function Group({ group, folded, onFold, ...context }: { group: TaskGroup; folded
   )
 }
 
-/** The tickets in their groups, one below the other or side by side. */
-export function TaskGroups({ groups, columns, folded, onFold, ...context }: { groups: TaskGroup[]; columns: boolean; folded: ReadonlySet<string>; onFold: (id: string) => void } & RowContext) {
+/** The tickets in their sections, one below the other or side by side. */
+export function TaskGroups({ sections, columns, ...context }: { sections: TaskSection[]; columns: boolean } & RowContext) {
   return (
     <div className={columns ? 'flex snap-x items-start gap-4 overflow-x-auto pb-3 [&>section]:w-[min(20rem,85vw)] [&>section]:shrink-0 [&>section]:snap-start' : 'space-y-5'}>
-      {groups.map((group) => (
-        <Group key={group.id} group={group} folded={folded.has(group.id)} onFold={() => onFold(group.id)} {...context} />
+      {sections.map((section) => (
+        <Section key={section.id} section={section} {...context} isFolded={context.folded.has(section.id)} onFoldSection={() => context.onFold(section.id)} />
       ))}
     </div>
   )

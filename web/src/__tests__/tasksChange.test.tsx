@@ -315,7 +315,7 @@ describe('the text and the comments', () => {
   it('leads to related tickets', async () => {
     taskApi.ticket.mockResolvedValue(detailOf(one, { epic: { key: 'A-9', title: 'The whole' }, blocks: [{ key: 'A-3', title: 'Third' }], replaced_by: [{ key: 'A-2' }] }))
     const panel = await openTicket()
-    expect(within(within(panel).getByRole('region', { name: 'Epic' })).getByRole('link')).toHaveAttribute('href', expect.stringContaining('ticket=A-9'))
+    expect(within(within(panel).getByRole('navigation', { name: 'Part of' })).getByRole('link')).toHaveAttribute('href', expect.stringContaining('ticket=A-9'))
     expect(within(panel).getByRole('region', { name: 'Others wait for it' })).toHaveTextContent('Third')
     expect(within(panel).getByRole('region', { name: 'Replaced by' })).toHaveTextContent('A-2')
   })

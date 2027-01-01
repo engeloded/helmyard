@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useBlocker } from '@tanstack/react-router'
-import { ChevronLeft, ExternalLink, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ExternalLink, Lock, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
@@ -9,10 +9,12 @@ import type { SaveTask } from '@/hooks/useTaskChanges'
 import { offersOf } from '@/lib/tasks/fields'
 import type { LineStore } from '@/lib/tasks/lines'
 import { isClosed } from '@/lib/tasks/groups'
+import { holdersOf, isBlocked, type Relations } from '@/lib/tasks/relations'
 import { cn } from '@/lib/utils'
 import { FieldEdit, LineEdit } from './TaskFields'
 import { LoseTextDialog } from './TaskQuestions'
-import { StateMark, TaskActions, TaskSessions, type TaskContext } from './TaskRow'
+import { nameOfRef, Progress, StateMark, TaskActions, type TaskContext } from './TaskRow'
+import { TaskSessionLinks } from './TaskSessionLinks'
 import { TaskTalk, useComment } from './TaskTalk'
 import { TaskText, type TextDraft } from './TaskText'
 
@@ -29,6 +31,7 @@ interface Props extends TaskContext {
   error: string | null
   /** The tickets of the list, for what can be chosen from. */
   tasks: Task[]
+  relations: Relations
   /** It has the whole page, so it is left by going back. */
   alone: boolean
   wish: PanelWish | null
@@ -69,11 +72,12 @@ function RefLink({ to }: { to: TaskRef }) {
   )
 }
 
-function Refs({ title, refs }: { title: string; refs: TaskRef[] }) {
+function Refs({ title, refs, children }: { title: string; refs: TaskRef[]; children?: ReactNode }) {
   if (refs.length === 0) return null
   return (
     <section aria-label={title} className="min-w-0 space-y-1">
       <h3 className="text-sm font-semibold">{title}</h3>
+      {children}
       <ul className="space-y-0.5 text-sm">
         {refs.map((ref) => (
           <li key={ref.key || ref.entry} className="flex min-w-0">
@@ -85,8 +89,27 @@ function Refs({ title, refs }: { title: string; refs: TaskRef[] }) {
   )
 }
 
+/** What holds the ticket, from the top down. */
+function Way({ task, relations }: { task: TaskDetail; relations: Relations }) {
+  const up = holdersOf(relations, { key: task.key, parent: task.parent ?? task.epic?.key }).map((key): TaskRef => (task.epic?.key === key ? task.epic : (relations.known.get(key) ?? { key })))
+  if (up.length === 0) return null
+  return (
+    <nav aria-label="Part of" className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+      {up.reverse().map((ref) => (
+        <Fragment key={ref.key}>
+          <RefLink to={ref} />
+          <ChevronRight aria-hidden="true" className="h-3 w-3 shrink-0" />
+        </Fragment>
+      ))}
+    </nav>
+  )
+}
+
+/** A source can give the time too. The day is enough here. */
+const dayOf = (at: string) => at.slice(0, 10)
+
 /** Everything about one ticket that is not in its head. */
-function Body({ board, task, tasks, wish, lines: allLines, save, onReread, ...context }: Omit<Props, 'task' | 'error' | 'alone' | 'taskKey' | 'onClose'> & { task: TaskDetail }) {
+function Body({ board, task, tasks, relations, alone, wish, lines: allLines, save, onReread, ...context }: Omit<Props, 'task' | 'error' | 'taskKey' | 'onClose'> & { task: TaskDetail }) {
   const [draft, setDraft] = useState<TextDraft | null>(null)
   const comment = useComment(board.id, task.key, onReread)
   const lines = useMemo(() => allLines.of(board.id, task.key), [allLines, board.id, task.key])
@@ -123,19 +146,21 @@ function Body({ board, task, tasks, wish, lines: allLines, save, onReread, ...co
     <BoardId.Provider value={board.id}>
       <div className="space-y-5">
         <div className="space-y-2">
+          <Way task={task} relations={relations} />
           {title ? (
             <LineEdit task={task} field={title} canEdit={task.editable.includes('title')} save={save} lines={lines} shown={heading} asked={wish?.what === 'edit' ? wish.n : 0} />
           ) : (
             heading(task.title)
           )}
-          {task.blocked_by.length > 0 && !isClosed(task.state) && <Badge variant="outline">Blocked by {task.blocked_by.join(', ')}</Badge>}
-          {(task.actions.length > 0 || task.session_ids.length > 0) && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <TaskActions task={task} onStart={context.onStart} />
-              <TaskSessions task={task} sessions={context.sessions} waiting={context.waiting} />
-            </div>
+          {isBlocked(task) && (
+            <Badge variant="outline" className="max-w-full gap-1 whitespace-normal">
+              <Lock aria-hidden="true" className="h-3 w-3 shrink-0" />
+              Blocked{task.blocked_by.length > 0 && ` by ${task.blocked_by.map(nameOfRef).join(', ')}`}
+            </Badge>
           )}
+          <TaskActions task={task} onStart={context.onStart} />
         </div>
+        <TaskSessionLinks board={board.id} task={task} sessions={context.sessions} waiting={context.waiting} onLinked={onReread} />
         <Refs title="Replaced by" refs={task.replaced_by} />
         <div ref={fields} className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
           {board.fields
@@ -153,12 +178,28 @@ function Body({ board, task, tasks, wish, lines: allLines, save, onReread, ...co
               />
             ))}
         </div>
-        {task.epic && <Refs title="Epic" refs={[task.epic]} />}
         <TaskText task={task} field={board.fields.find((field) => field.id === 'text')} save={save} draft={draft} onDraft={setDraft} />
-        <Refs title="Tickets of this epic" refs={task.members} />
+        <Refs title="Tickets in it" refs={task.members}>
+          <p className="text-xs text-muted-foreground">
+            <Progress task={{ ...task, parts: task.parts ?? { total: task.members.length, closed: task.members.filter((one) => isClosed(one.state)).length } }} relations={relations} />
+          </p>
+        </Refs>
         {!board.fields.some((field) => field.id === 'depends_on') && <Refs title="Waits for" refs={task.depends_on} />}
         <Refs title="Others wait for it" refs={task.blocks} />
+        {(task.blocked_by.length > 0 || task.blocks.some((one) => !isClosed(one.state))) && (
+          <Link
+            to="/tasks"
+            search={(last: object) => ({ ...last, board: board.id, ticket: alone ? undefined : task.key, view: 'order' as const, where: { chain: [task.key] }, filter: undefined, q: undefined })}
+            className="inline-flex min-tap-44 items-center text-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Show the whole chain
+          </Link>
+        )}
+        <Refs title="Related" refs={task.related ?? []} />
         <TaskTalk board={board} task={task} comment={comment} />
+        {(task.created || task.updated) && (
+          <p className="text-xs text-muted-foreground">{[task.created && `Created ${dayOf(task.created)}`, task.updated && `changed ${dayOf(task.updated)}`].filter(Boolean).join(', ')}</p>
+        )}
         {leaving.status === 'blocked' && <LoseTextDialog onLeave={leaving.proceed} onStay={leaving.reset} />}
       </div>
     </BoardId.Provider>
@@ -210,7 +251,7 @@ export function TaskPanel({ task, taskKey, error, alone, onClose, ...rest }: Pro
           </Button>
         </div>
       )}
-      {task ? <Body key={`${rest.board.id} ${task.key}`} task={task} {...rest} /> : !error && <p className="animate-pulse py-6 text-sm text-muted-foreground">Loading the ticket…</p>}
+      {task ? <Body key={`${rest.board.id} ${task.key}`} task={task} alone={alone} {...rest} /> : !error && <p className="animate-pulse py-6 text-sm text-muted-foreground">Loading the ticket…</p>}
     </section>
   )
 }

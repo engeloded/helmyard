@@ -219,6 +219,11 @@ export async function updateSessionLabel(id: string, label: string): Promise<Ses
   return (await change<{ session: Session }>('PATCH', sessionPath(id), { label })).session
 }
 
+/** Says which ticket the session is about, or that it is about none. */
+export async function linkSession(id: string, ticket: { board: string; key: string } | null): Promise<Session> {
+  return (await change<{ session: Session }>('PATCH', sessionPath(id), { ticket: ticket ?? { key: '' } })).session
+}
+
 // --- The conversations that the agents keep ---
 
 export function findConversations(agent: string, q: string, limit: number, signal?: AbortSignal): Promise<ConversationList> {

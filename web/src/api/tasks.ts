@@ -28,7 +28,11 @@ export interface Task {
   labels: string[]
   people: string[]
   parent?: string
-  blocked_by: string[]
+  /** What it holds, where the source says so in a list. */
+  parts?: { total: number; closed: number }
+  /** What it waits for that is not done. With `depends_on` in `more` there is more of it. */
+  blocked_by: TaskRef[]
+  created?: string
   updated?: string
   /** Further fields of the source, by the field's id. */
   extra?: Record<string, string[]>
@@ -72,6 +76,7 @@ export interface TaskDetail extends Task {
   depends_on: TaskRef[]
   blocks: TaskRef[]
   replaced_by: TaskRef[]
+  related?: TaskRef[]
   /** The statuses that it can go to now. */
   moves: TaskStatus[]
   /** The fields that this login can change on this ticket now. */
@@ -98,6 +103,8 @@ export interface TaskField {
 export interface TaskBoard {
   id: string
   name: string
+  /** The source's word for a ticket that holds others. */
+  parent: string
   statuses: TaskStatus[]
   fields: TaskField[]
   can: {

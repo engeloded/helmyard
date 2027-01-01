@@ -5,7 +5,7 @@ import type { Task, TaskBoard, TaskBoards, TaskDetail, TaskField, TaskListing } 
 // The mocks import this file, so it imports no code of the app.
 
 export const taskApi = {
-  boards: vi.fn(), list: vi.fn(), ticket: vi.fn(), history: vi.fn(), create: vi.fn(), change: vi.fn(), comment: vi.fn(), prompt: vi.fn(),
+  boards: vi.fn(), list: vi.fn(), ticket: vi.fn(), history: vi.fn(), create: vi.fn(), change: vi.fn(), comment: vi.fn(), prompt: vi.fn(), link: vi.fn(),
 }
 
 export const taskClient = {
@@ -16,6 +16,7 @@ export const taskClient = {
   createTask: (...args: unknown[]) => taskApi.create(...args),
   changeTasks: (...args: unknown[]) => taskApi.change(...args),
   commentTask: (...args: unknown[]) => taskApi.comment(...args),
+  linkSession: (...args: unknown[]) => taskApi.link(...args),
   getActionPrompt: (...args: unknown[]) => taskApi.prompt(...args),
 }
 
@@ -24,7 +25,8 @@ export const field = (id: string, kind: TaskField['kind'], more: Partial<TaskFie
 })
 
 export const boardOf = (more: Partial<TaskBoard> = {}): TaskBoard => ({
-  id: 'b', name: 'Board', statuses: [],
+  id: 'b', name: 'Board', parent: 'Epic',
+  statuses: [{ name: 'Open', state: 'todo' }, { name: 'Doing', state: 'doing' }, { name: 'Shut', state: 'done' }],
   fields: [
     field('title', 'line', { new: true, required: true }),
     field('status', 'choice', { values: ['Open', 'Doing', 'Shut'], bulk: true }),
