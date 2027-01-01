@@ -56,7 +56,7 @@ export function LiveNow({ side }: { side: 'top' | 'bottom' }) {
             <Button ref={trigger} variant="ghost" className="gap-2 px-3.5" aria-label={waiting.size > 0 ? `Live now, ${waiting.size} waiting` : 'Live now'}>
               <Activity aria-hidden="true" className="h-4 w-4" />
               <span className="tabular-nums">{snapshot.sessions.filter((s) => !s.agent_exited && !isAway(s.id)).length}</span>
-              {waiting.size > 0 && <StateDot tone="waiting" label={`${waiting.size} waiting`} />}
+              {waiting.size > 0 && <StateDot tone={LOOKS.needs_you.tone} label={`${waiting.size} waiting`} />}
             </Button>
           </Tip>
         </DropdownMenuTrigger>

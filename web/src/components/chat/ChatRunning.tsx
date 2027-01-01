@@ -9,6 +9,7 @@ import { ChatList } from './ChatList'
 import { showHidden, showOutput } from './showHidden'
 import { useNow } from './useNow'
 import { usePolled } from './usePolled'
+import { LOOKS } from '@/lib/sessionState'
 
 interface Running {
   commands: RunningCommand[]
@@ -65,7 +66,7 @@ function Since({ command }: { command: RunningCommand }) {
   const isToday = started.toDateString() === new Date(now).toDateString()
   return (
     <p className="flex flex-wrap items-center gap-x-2 text-[13px] tabular-nums text-muted-foreground">
-      <StateDot tone="live" label="" />
+      <StateDot tone={LOOKS.running.tone} label="" />
       <time dateTime={command.started_at}>
         Since {started.toLocaleString([], { ...(!isToday && { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' })}
       </time>

@@ -9,13 +9,15 @@ import { ChatList } from './ChatList'
 import type { Subagent, SubagentState as State } from './subagentList'
 import { showHidden } from './showHidden'
 import { useNow } from './useNow'
+import { LOOKS } from '@/lib/sessionState'
+import { Alert } from '@/components/ui/alert'
 
 const STATES: Record<State, { tone: DotTone; says: string }> = {
-  running: { tone: 'live', says: 'Working' },
-  done: { tone: 'idle', says: 'Done' },
-  failed: { tone: 'ended', says: 'Failed or stopped' },
-  left: { tone: 'ended', says: 'Ended with the session' },
-  ended: { tone: 'idle', says: 'Ended' },
+  running: { tone: LOOKS.running.tone, says: 'Working' },
+  done: { tone: LOOKS.idle.tone, says: 'Done' },
+  failed: { tone: LOOKS.ended.tone, says: 'Failed or stopped' },
+  left: { tone: LOOKS.ended.tone, says: 'Ended with the session' },
+  ended: { tone: LOOKS.idle.tone, says: 'Ended' },
 }
 
 /** SubagentState says in a few words how a subagent stands, and how long it worked. */
@@ -93,15 +95,15 @@ export function SubagentBar({ agent, asks, onBack }: { agent: Subagent; asks: bo
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{showHidden(agent.title || 'Agent')}</h2>
       </div>
       {asks && (
-        <div role="status" className="border-t border-warning-border bg-warning-soft">
+        <Alert variant="warning" role="status" className="rounded-none border-x-0 border-b-0 p-0 text-foreground">
           <div className="mx-auto flex w-full max-w-[808px] items-center gap-3 py-0.5 pl-4 pr-1.5 text-sm md:pl-6 md:pr-3.5">
-            <StateDot tone="waiting" label="" />
+            <StateDot tone={LOOKS.needs_you.tone} label="" />
             <span className="min-w-0 flex-1">The main agent needs you</span>
             <Button variant="ghost" size="sm" className="min-tap-44 shrink-0 font-semibold" onClick={onBack}>
               Answer
             </Button>
           </div>
-        </div>
+        </Alert>
       )}
     </div>
   )

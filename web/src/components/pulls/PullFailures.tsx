@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import type { PullChecks } from '@/api/types'
 import { webUrl } from '@/lib/serverRef'
 import { cn } from '@/lib/utils'
+import { badgeVariants } from '@/components/ui/badge'
 
 export function PullFailures({ checks }: { checks: PullChecks }) {
   if (!checks.failures?.length) return null
@@ -18,7 +19,7 @@ export function PullFailures({ checks }: { checks: PullChecks }) {
   )
 }
 
-const CHIP = 'relative z-10 inline-flex min-h-7 min-tap-44 max-w-full items-center gap-1.5 rounded-full border border-destructive-border bg-destructive-soft px-3 text-xs font-medium text-destructive-text'
+const CHIP = cn(badgeVariants({ variant: 'error' }), 'relative z-10 min-h-7 min-tap-44 max-w-full gap-1.5 px-3 py-0')
 
 function FailedCheck({ name, url }: { name: string; url?: string }) {
   const body = (

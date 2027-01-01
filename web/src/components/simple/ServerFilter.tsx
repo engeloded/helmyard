@@ -7,6 +7,8 @@ import { Segmented } from '@/components/ui/segmented'
 import type { ListServer, SessionSource } from '@/hooks/useSessionSource'
 import { hiddenWaits, onServer, waitsOn } from '@/lib/sessionOrder'
 import { cn } from '@/lib/utils'
+import { LOOKS } from '@/lib/sessionState'
+import { Alert } from '@/components/ui/alert'
 
 /** From here on the servers do not fit side by side. */
 const MENU_FROM = 4
@@ -40,7 +42,7 @@ function Name({ server, waits }: { server: ListServer; waits: boolean }) {
     <span className="inline-flex min-w-0 items-center gap-1.5" title={server.online ? server.name : `${server.name}, offline`}>
       {!server.online && <ServerOff aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
       <span className="truncate">{server.name}</span>
-      {waits && <StateDot tone="waiting" label="something waits" />}
+      {waits && <StateDot tone={LOOKS.needs_you.tone} label="something waits" />}
     </span>
   )
 }
@@ -76,7 +78,7 @@ function ServerPick({ source, filter, onChoose }: { source: SessionSource; filte
             server.online ? Server : ServerOff,
             server.name,
             <span className="flex items-center gap-2 text-muted-foreground">
-              {waitsOn(source, server.key) && <StateDot tone="waiting" label="something waits" />}
+              {waitsOn(source, server.key) && <StateDot tone={LOOKS.needs_you.tone} label="something waits" />}
               {server.online ? <span className="tabular-nums">{count(server.key)}</span> : 'offline'}
             </span>,
             filter === server.key,
@@ -105,13 +107,13 @@ export function ServerNotes({ source, filter, onFilter }: ServerFilterProps) {
   return (
     <>
       {hidden.count > 0 && (
-        <p className={cn(NOTE, 'bg-warning-soft text-warning-foreground shadow-[inset_0_0_0_1px_hsl(var(--warning-border)/0.75)]')}>
+        <Alert variant="warning" size="compact" role="note" className={NOTE}>
           <MessageCircleQuestion aria-hidden="true" className="h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">
             {hidden.count} more on {hidden.servers.length === 1 ? nameOf(hidden.servers[0]) : `${hidden.servers.length} servers`}
           </span>
           {act('Show', 'Show all servers', () => onFilter(null))}
-        </p>
+        </Alert>
       )}
       {troubled.map((server) => (
         <p key={server.key} className={cn(NOTE, 'min-h-9 bg-muted text-muted-foreground')}>

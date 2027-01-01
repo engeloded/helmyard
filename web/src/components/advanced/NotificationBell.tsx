@@ -227,6 +227,7 @@ function NotificationItem({ item, label, onDismiss, onFollow }: { item: BellItem
 
   const body = (
     <Card
+      data-waits={(!finished && !isPull) || undefined}
       className={cn('transition-all', !finished && !isPull && 'border-warning bg-warning-soft')}
     >
       <CardContent className="px-3 py-2.5 space-y-1">

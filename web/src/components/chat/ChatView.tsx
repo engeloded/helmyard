@@ -43,6 +43,7 @@ import { useNow } from './useNow'
 import { BeforeChange, READ_ON_PX, useReadingPosition } from './useReadingPosition'
 import { Tip } from '@/components/ui/tip'
 import { BayShore } from '@/components/scene/BayShore'
+import { LOOKS } from '@/lib/sessionState'
 
 const READ_ON_MS = 2000
 const NONE: string[] = []
@@ -730,7 +731,7 @@ function ChatState({ problem, state, ended, starting, known, loaded, waiting, fo
   if (working) {
     return (
       <>
-        <StateDot tone="live" label="" />
+        <StateDot tone={LOOKS.running.tone} label="" />
         <span>Working</span>
         {Number.isFinite(since) && <span className="tabular-nums text-muted-foreground" aria-hidden="true">{formatDuration(Math.max(1000, now - since))}</span>}
         {helpers && !hasList && <span className={quiet}>{helpers}</span>}
@@ -740,7 +741,7 @@ function ChatState({ problem, state, ended, starting, known, loaded, waiting, fo
   if (waiting && !forMessage) {
     return (
       <>
-        <StateDot tone="waiting" label="" />
+        <StateDot tone={LOOKS.needs_you.tone} label="" />
         <span className="truncate">Waiting for your answer</span>
       </>
     )
@@ -748,7 +749,7 @@ function ChatState({ problem, state, ended, starting, known, loaded, waiting, fo
   if (helpers) {
     return (
       <>
-        <StateDot tone="live" label="" />
+        <StateDot tone={LOOKS.running.tone} label="" />
         <span className="truncate">{hasList ? 'Agents' : helpers} still working</span>
       </>
     )

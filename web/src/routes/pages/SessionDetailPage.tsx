@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { AlertCircle, Ellipsis, GitBranch, House, PanelRight, X } from 'lucide-react'
-import { Badge, type BadgeProps } from '@/components/ui/badge'
+import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { WebTerminal } from '@/components/advanced/WebTerminal'
@@ -36,7 +36,7 @@ import type { AgentSetup, Session } from '@/api/types'
 import { ToList } from '@/components/simple/ToList'
 import { useSidebarLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
-import { LOOKS, viewOf, waitFor, type SessionView as StateView } from '@/lib/sessionState'
+import { LOOKS, viewOf, waitFor } from '@/lib/sessionState'
 import { PaneControls, PaneHandle } from '@/components/workspace/PaneControls'
 import { SplitMenu } from '@/components/workspace/SplitMenu'
 import { askCommand, showsView } from '@/lib/workspace/ask'
@@ -59,6 +59,7 @@ import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { shownAs } from '@/lib/permissionModes'
 import { Tip } from '@/components/ui/tip'
+import { Alert } from '@/components/ui/alert'
 
 // One session: its name, state, actions and details, and one of two views of it. The terminal is
 // connected only while it is shown. Chat is the conversation, read from the agent's transcript; a
@@ -69,7 +70,6 @@ const TERMINAL_SUBPROTOCOLS = [terminalSubprotocol]
 const lifeOf = (row: Pick<Session, 'state' | 'agent_exited' | 'exit_code' | 'label' | 'restart_run_id'>) =>
   `${row.state} ${row.agent_exited} ${row.exit_code} ${row.label ?? ''} ${row.restart_run_id ?? ''}`
 
-const STATE_BADGES: Partial<Record<StateView, BadgeProps['variant']>> = { needs_you: 'warning', finished: 'news', running: 'running', idle: 'muted', open: 'muted', ended: 'muted' }
 
 export function SessionDetailPage() {
   // Typed by the router registration's params.parse: { sessionId: string }.
@@ -400,7 +400,7 @@ export function SessionDetailPage() {
       <ServerLabel of={sessionId} />
       {/* The terminal of an agent that ended still runs, which is not what the user asks. */}
       {stands && !isAway && !currentSession?.agent_exited && stands !== 'paused' && (
-        <Badge variant={STATE_BADGES[stands] ?? 'secondary'} className="text-xs">
+        <Badge variant={LOOKS[stands].badge} className="text-xs">
           {LOOKS[stands].label}
         </Badge>
       )}
@@ -572,7 +572,7 @@ export function SessionDetailPage() {
           {sidePanel}
         </SheetContent>
       </Sheet>
-      {server?.state === 'online' && serverTrouble(server) && <p role="status" className="shrink-0 break-words border-b border-warning-border bg-warning-soft px-3 py-1.5 text-xs text-warning-foreground">{serverTrouble(server)}</p>}
+      {server?.state === 'online' && serverTrouble(server) && <Alert variant="warning" size="compact" role="status" className="shrink-0 rounded-none border-x-0 border-t-0 py-1.5 text-xs">{serverTrouble(server)}</Alert>}
       {(loading || navigating) && !currentSession && (
         <div className="text-sm text-muted-foreground animate-pulse">Loading session…</div>
       )}

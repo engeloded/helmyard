@@ -16,6 +16,7 @@ import { sessionLabel } from '@/lib/sessionName'
 import { LOOKS } from '@/lib/sessionState'
 import { cn } from '@/lib/utils'
 import { sessionHref } from '@/lib/workspace/address'
+import { Badge } from '@/components/ui/badge'
 
 const KINDS = {
   needs: { title: 'Needs you', view: 'needs_you', pane: 'glass-amber', time: 'text-warning-foreground', since: 'waiting for ' },
@@ -41,7 +42,7 @@ export function NeedsYouZone({ waits, instead, kind = 'needs', overview = false,
   const title = urgent ? 'Needs you now' : KINDS[kind].title
   if (waits.length === 0 && !emptyText) return null
   const count = urgent
-    ? <span className="rounded-lg border border-[hsl(var(--warning-border)/0.6)] bg-[hsl(var(--warning-soft)/0.35)] px-2 py-0.5 text-xs tabular-nums text-warning-foreground">{waits.length}</span>
+    ? <Badge variant="warning" className="rounded-lg tabular-nums">{waits.length}</Badge>
     : <span className="tabular-nums">{overview ? `${waits.length} unseen` : waits.length}</span>
   return (
     <Section collapsible={waits.length > 0} title={title} overview={overview} className={urgent ? '[&_h2]:text-[22px]' : undefined} badge={urgent && waits.length > 0 ? count : undefined} aside={urgent ? undefined : count}>

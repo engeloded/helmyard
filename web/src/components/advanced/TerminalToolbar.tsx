@@ -1,3 +1,4 @@
+import { Badge } from "@/components/ui/badge";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   CaseSensitive,
@@ -87,9 +88,9 @@ export function TerminalToolbar({
       <FontSizeControls {...font} />
       <div className="ml-auto flex flex-wrap items-center gap-1 in-data-pane:flex-nowrap in-data-pane:*:shrink-0">
         {isOutputPaused && pausedChunkCount > 0 ? (
-          <span className="rounded border border-warning bg-warning-soft px-2 py-1 text-[11px] text-warning-foreground">
+          <Badge variant="warning" className="rounded py-1 text-[11px]">
             {pausedChunkCount} buffered
-          </span>
+          </Badge>
         ) : null}
         <div className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-card p-1 shadow-sm">
           <div className="relative">
@@ -123,12 +124,13 @@ export function TerminalToolbar({
             ) : null}
           </div>
           {search.error ? (
-            <span
-              className="rounded border border-destructive-border bg-destructive-soft px-2 py-1 text-[11px] text-destructive-text"
+            <Badge
+              variant="error"
+              className="rounded py-1 text-[11px]"
               title={search.error}
             >
               Invalid regex
-            </span>
+            </Badge>
           ) : null}
           {hasActiveSearch ? (
             <>

@@ -366,7 +366,7 @@ function Waiting({ line, outbox }: { line: WaitingLine; outbox: Outbox }) {
 /** Unsure says that nobody knows whether a message arrived. Only the user can tell. */
 function Unsure({ outgoing, outbox, onTerminal }: { outgoing: Outgoing; outbox: Outbox; onTerminal: () => void }) {
   return (
-    <section aria-label={outgoing.shell ? 'A command may not have run' : 'A message may not have arrived'} className="overflow-hidden rounded-lg border border-warning-border bg-card">
+    <section aria-label={outgoing.shell ? 'A command may not have run' : 'A message may not have arrived'} data-waits className="overflow-hidden rounded-lg border border-warning-border bg-card">
       <h2 className="flex items-center gap-2.5 bg-warning-soft px-4 py-2 text-sm font-semibold text-warning-foreground">
         <TriangleAlert className="h-4 w-4 shrink-0" />
         {outgoing.shell ? 'It is not known whether this command ran' : 'This message may not have arrived'}

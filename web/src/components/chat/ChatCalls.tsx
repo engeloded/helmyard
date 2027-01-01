@@ -12,6 +12,7 @@ import { OpenSubagent } from './subagentList'
 import { CopyButton } from './ChatCopy'
 import { showHidden, showOutput } from './showHidden'
 import { useNow } from './useNow'
+import { LOOKS } from '@/lib/sessionState'
 
 
 /** How many lines of an output stand there before the user asks for all. */
@@ -135,7 +136,7 @@ function CallEnd({ call, live }: { call: ChatCall; live: boolean }) {
     const since = Date.parse(call.startedAt ?? '')
     end = (
       <>
-        <StateDot tone="live" label="Running" />
+        <StateDot tone={LOOKS.running.tone} label="Running" />
         {Number.isFinite(since) && formatDuration(Math.max(0, now - since))}
       </>
     )
