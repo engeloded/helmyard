@@ -47,6 +47,7 @@ vi.mock("@xterm/xterm", () => ({
     clear() {}
     scrollToBottom() {}
     onCursorMove() {}
+    onRender() {}
     onData = onDataMock;
     paste = pasteMock;
     attachCustomKeyEventHandler() {}
@@ -342,9 +343,10 @@ describe("G3 WebTerminal sendBytes (window.__sessionbaySendBytes)", () => {
     // The dangerous moment: ws_A's close handshake arrives LATE (after ws_B opened).
     act(() => lateClose_A?.({ code: 1006 }));
 
+    // The input, and the ping that asks whether it arrived.
     const before = ws_B.sent.length;
     sendBytes("after-late-close");
-    expect(ws_B.sent.length).toBe(before + 1);
+    expect(ws_B.sent.length).toBe(before + 2);
     expect(ws_B.sent).toContainEqual(new TextEncoder().encode("after-late-close"));
     expect(pasteMock).not.toHaveBeenCalled();
   });

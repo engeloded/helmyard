@@ -65,6 +65,10 @@ alerts:
 updates: { check: true,             # ask GitHub for new releases now and then; never installs by itself
            codex: false }           # true: keep Codex's own update check in the sessions SessionBay starts
 theme: { palette: fern, clock: true } # fern | lichen | lagoon | iris | paper | graphite; clock: on the home page
+terminal:
+  view: own                          # own | tmux: SessionBay's terminal, or what a tmux client draws
+  history_limit: 50000               # lines of history of a session, 2000 to 1000000
+  agent_screen: normal               # normal | agent: agent leaves the screen mode to the agent
 
 hook_folders: [~/code]               # sessions started outside the app; its own always count
 listen: 127.0.0.1:7171               # an IP address and a port; 0.0.0.0 is every address, over plain HTTP

@@ -7,11 +7,13 @@ interface TerminalSelectionOverlayProps {
   selection: Pick<TouchSelection, "grab" | "dragTo" | "release" | "selectAll">;
   onCopy: () => void;
   onCancel: () => void;
+  /** Where Select all is to take more than the screen. */
+  onSelectAll?: () => void;
 }
 
 /** TerminalSelectionOverlay lies over the terminal and holds what changes and copies a selection
  *  made by touch. It takes no room, since that would resize the agent. */
-export function TerminalSelectionOverlay({ shape, selection, onCopy, onCancel }: TerminalSelectionOverlayProps) {
+export function TerminalSelectionOverlay({ shape, selection, onCopy, onCancel, onSelectAll }: TerminalSelectionOverlayProps) {
   // The word is still under the finger.
   if (shape.moving === "finger") return null;
   const { start, end, bar } = layoutSelection(shape);
@@ -31,7 +33,7 @@ export function TerminalSelectionOverlay({ shape, selection, onCopy, onCancel }:
           <BarButton className="w-[60px]" onClick={onCopy}>
             Copy
           </BarButton>
-          <BarButton className="w-[84px] border-x border-border" onClick={selection.selectAll}>
+          <BarButton className="w-[84px] border-x border-border" onClick={onSelectAll ?? selection.selectAll}>
             Select all
           </BarButton>
           <BarButton className="w-[68px]" onClick={onCancel}>

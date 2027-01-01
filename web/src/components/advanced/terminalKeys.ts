@@ -35,6 +35,7 @@ export const ESC = "\x1b";
 export const TAB = "\t";
 export const ENTER = "\r";
 export const CTRL_C = "\x03";
+export const CTRL_D = "\x04";
 
 // Cursor / navigation keys — SS3 (application) AND CSI (normal) forms. xterm.js
 // switches on the same DECCKM (?1) bit a physical keyboard's arrows do

@@ -19,13 +19,24 @@ interface TerminalNoticeBarProps {
   onDone: () => void;
 }
 
-/** TerminalNoticeBar tells, over a corner of the terminal, what a copy or a paste did. */
-export function TerminalNoticeBar({ notice, isToldElsewhere, isOutputWaiting, isTouch, onDone }: TerminalNoticeBarProps) {
+/** Ends a notice after its time. */
+function useNoticeTime(notice: TerminalNotice | null, onDone: () => void) {
   useEffect(() => {
     if (!notice || notice.pending) return;
     const timer = window.setTimeout(onDone, notice.failed ? FAILURE_MS : CONFIRMATION_MS);
     return () => window.clearTimeout(timer);
   }, [notice, onDone]);
+}
+
+/** The time of a notice that is told elsewhere. */
+export function NoticeTimer({ notice, onDone }: Pick<TerminalNoticeBarProps, "notice" | "onDone">) {
+  useNoticeTime(notice, onDone);
+  return null;
+}
+
+/** TerminalNoticeBar tells, over a corner of the terminal, what a copy or a paste did. */
+export function TerminalNoticeBar({ notice, isToldElsewhere, isOutputWaiting, isTouch, onDone }: TerminalNoticeBarProps) {
+  useNoticeTime(notice, onDone);
 
   return (
     <div role="status" className="pointer-events-none flex flex-col items-end gap-1 p-2 text-xs">

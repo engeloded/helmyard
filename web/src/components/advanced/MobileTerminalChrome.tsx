@@ -17,6 +17,7 @@ import {
   resolveKeyBytes,
   type TerminalKey,
 } from "./terminalKeys";
+import { findInsertedChar } from "./own/phoneKeys";
 import { changeDraft, getDraft, lineArrived, lineLost, lineSent, newLineId, subscribeToDrafts } from "./commandDraft";
 import type { SendLine } from "./useTerminalConnection";
 import { Tip } from '@/components/ui/tip';
@@ -67,43 +68,6 @@ const FIRST_KEYS = SPECIAL_KEYS.slice(0, 2);
 const OTHER_KEYS = SPECIAL_KEYS.slice(2);
 
 type Latch = "ctrl" | "alt" | null;
-
-/**
- * Diff the previous command buffer against the incoming value to find the single
- * character a soft keyboard inserted while a modifier latch was armed. A cursor
- * can sit mid-text on Android/iOS, so the inserted char is NOT necessarily the
- * trailing char (value.slice(-1) is correct only for an append-at-end edit and
- * corrupts both the composed byte and the residual buffer for a mid-buffer edit).
- * Returns the inserted char when `next` is exactly `prev` plus one character
- * inserted at any position; returns null for any other shape (deletion,
- * same-length replacement, multi-char change, or no change) so the caller can
- * disarm without composing an ambiguous byte.
- */
-function findInsertedChar(prev: string, next: string): string | null {
-  if (next.length !== prev.length + 1) {
-    return null;
-  }
-  // Common prefix length (chars matching from the start).
-  let prefix = 0;
-  while (prefix < prev.length && prev[prefix] === next[prefix]) {
-    prefix++;
-  }
-  // Common suffix length (chars matching from the end), without overlapping the
-  // prefix region of `prev`.
-  let suffix = 0;
-  while (
-    suffix < prev.length - prefix &&
-    prev[prev.length - 1 - suffix] === next[next.length - 1 - suffix]
-  ) {
-    suffix++;
-  }
-  // `prev` is fully accounted for by prefix + suffix, so the single extra char in
-  // `next` is the inserted character at position `prefix`.
-  if (prefix + suffix === prev.length) {
-    return next[prefix];
-  }
-  return null;
-}
 
 export function MobileTerminalChrome({
   sendBytes,

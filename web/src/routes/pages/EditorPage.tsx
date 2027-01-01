@@ -17,7 +17,7 @@ const LOOK_UP_MS = 5_000
 /** EditorPage shows VS Code on the folder in the address, else on the home folder of the host. It
  *  gets the whole area beside the menu (RootLayout). */
 export function EditorPage() {
-  const { folder, session } = useSearch({ from: '/editor' })
+  const { folder, session, file, line } = useSearch({ from: '/editor' })
   const navigate = useNavigate()
   const { healthz, toast } = useShell()
   const { mode } = useTheme()
@@ -69,7 +69,7 @@ export function EditorPage() {
       </div>
     )
   }
-  const url = editorUrl(folder)
+  const url = editorUrl(folder, file ? { file, line } : undefined)
   return (
     <div data-fill-page className="flex h-full">
       <h1 className="sr-only">Editor</h1>

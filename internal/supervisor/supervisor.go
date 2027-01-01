@@ -55,6 +55,7 @@ var (
 	ErrNoTerminal = errors.New("supervisor: the session has no live terminal")
 	// ErrTooManyViewers means no more browsers can watch the session.
 	ErrTooManyViewers = errors.New("supervisor: too many viewers of this session")
+	ErrNoStream       = errors.New("supervisor: this tmux cannot stream a terminal")
 )
 
 // invalid marks an error as the request's own fault, so that a caller can tell it from a
@@ -107,6 +108,8 @@ type Config struct {
 	// DraftKey makes the secret that goes with it.
 	DraftKey chat.DraftKey
 	Resolve  Resolver
+	// NormalScreen starts the agents on the normal screen, where the user chose no other.
+	NormalScreen bool
 	// Shell is what a session without an agent runs, as it is configured; by default bash.
 	Shell func() AgentSpec
 	// Executable is the program whose ExecCommand is envelope.Exec; by default this one.
@@ -145,6 +148,7 @@ type Supervisor struct {
 	ready    sync.Map
 	viewers  viewers
 	screens  terminals
+	streams  streamer
 	input    input
 	commands commandLists
 	// builtins, models and limits are what the agents' programs told about themselves, and said what a
@@ -224,6 +228,7 @@ func New(cfg Config) (*Supervisor, error) {
 		launch:    LaunchDir(cfg.Tmux.Dir()),
 		kin:       procfs.NewKin(tmux.RunEnv, filepath.Join(cfg.DataDir, "processes.json")),
 		screens:   tmuxTerminals{cfg.Tmux},
+		streams:   tmuxStreams{cfg.Tmux},
 		input:     cfg.Tmux,
 		past:      conversations.New(),
 		names:     sessionNames{wake: make(chan struct{}, 1), sent: map[string]string{}, retries: map[string]nameRetry{}},

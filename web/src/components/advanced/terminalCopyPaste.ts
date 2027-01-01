@@ -35,6 +35,14 @@ interface CopyPasteOptions {
   onSelecting: (selecting: boolean) => void;
   /** Where a selection made by touch is, or that there is none. */
   onTouchSelection: (shape: SelectionShape | null) => void;
+  /** The terminal has the history, which a finger's selection can go into. */
+  ownsHistory?: boolean;
+  /** The own view: selecting only selects, a paste goes to the daemon, and the right click
+   *  opens a menu. Without it, the end of a drag copies and the right click pastes. */
+  own?: {
+    paste: (text: string) => void;
+    onMenu: (at: { x: number; y: number }) => void;
+  };
 }
 
 export interface TerminalCopyPaste {
@@ -42,9 +50,15 @@ export interface TerminalCopyPaste {
   copySelection: () => boolean;
   /** Ends the user's selection, as any input does. False without one. */
   endSelection: () => boolean;
+  /** Whether a button or a finger is down on a selection. */
+  isPressed: () => boolean;
   paste: (text: string) => void;
   /** Pastes what is on the clipboard, for a button or a menu click. */
   pasteClipboard: () => Promise<void>;
+  /** Selects everything, as the user's own selection. */
+  selectAll: () => void;
+  /** Around a redraw of the whole terminal, which takes the selection away for a moment. */
+  keepSelection: () => () => void;
   /** Takes files that were dropped. */
   dropFiles: (data: DataTransfer) => void;
   /** For the handles and the buttons of a selection made by touch. */
@@ -73,12 +87,13 @@ export const hasFiles = (data: DataTransfer) => data.types.includes("Files");
  * ask for that, so a shell does not run it line by line.
  */
 export function attachCopyPaste(host: HTMLElement, term: Terminal, options: CopyPasteOptions): TerminalCopyPaste {
-  const { isConnected, onNotice, onPasteRefused, onPhotos, onSelecting, onShowText, onTouchSelection } = options;
+  const { isConnected, onNotice, onPasteRefused, onPhotos, onSelecting, onShowText, onTouchSelection, ownsHistory, own } = options;
   let disposed = false;
   let pressed = false;
   // Where the user selected something. The search marks its match as a selection too, which
   // must neither turn Ctrl+C into a copy nor hold the output back.
   let marked: string | null = null;
+  let isKept = false;
 
   const place = () => (term.hasSelection() ? JSON.stringify(term.getSelectionPosition()) : null);
   const settle = () => {
@@ -112,7 +127,9 @@ export function attachCopyPaste(host: HTMLElement, term: Terminal, options: Copy
       onNotice({ text: "Nothing was pasted: the terminal is not connected.", failed: true });
       return;
     }
-    term.paste(pasteableText(text));
+    if (!own) return term.paste(pasteableText(text));
+    endSelection();
+    own.paste(pasteableText(text));
   };
 
   const accept = ({ text, photos }: PasteContent, otherwise: TerminalNotice) => {
@@ -140,14 +157,35 @@ export function attachCopyPaste(host: HTMLElement, term: Terminal, options: Copy
     if (data) accept(pasteContent(data), hasFiles(data) ? NOT_A_PHOTO : NOTHING_TO_PASTE);
   };
 
+  const selectAll = () => {
+    term.selectAll();
+    marked = place();
+    settle();
+  };
+
+  const keepSelection = () => {
+    const wasMarked = marked !== null;
+    isKept = true;
+    return () => {
+      isKept = false;
+      if (!wasMarked) return;
+      marked = place();
+      settle();
+    };
+  };
+
   const dropFiles = (data: DataTransfer) => {
     accept(pasteContent(data), NOT_A_PHOTO);
     term.focus();
   };
 
   // A right click must not reach xterm: the program behind would get it too, and tmux opens a menu.
+  // Nor must a middle click, at which tmux pastes its buffer, one for all its sessions. It is not
+  // prevented, so that a browser still pastes its own selection where it does that.
   const handleRightPress = (event: MouseEvent) => {
-    if (isRightPress(event)) {
+    if (event.button === 1) {
+      event.stopPropagation();
+    } else if (isRightPress(event)) {
       event.preventDefault();
       event.stopPropagation();
     }
@@ -157,6 +195,7 @@ export function attachCopyPaste(host: HTMLElement, term: Terminal, options: Copy
     event.stopPropagation();
     // A long press with a finger or a pen also opens a context menu.
     if (!pointer.isMouse()) return;
+    if (own) return own.onMenu({ x: event.clientX, y: event.clientY });
     term.focus();
     void pasteClipboard();
   };
@@ -204,7 +243,7 @@ export function attachCopyPaste(host: HTMLElement, term: Terminal, options: Copy
     },
     onRelease: () => {
       const text = release();
-      if (text) void copy(text);
+      if (text && !own) void copy(text);
     },
   });
   // A finger may still change the selection, so only the Copy button copies.
@@ -213,9 +252,9 @@ export function attachCopyPaste(host: HTMLElement, term: Terminal, options: Copy
     onRelease: release,
     onDismiss: endSelection,
     onShape: onTouchSelection,
-  });
+  }, { ownsHistory });
   const selectionChange = term.onSelectionChange(() => {
-    if (marked === null || place() === marked) return;
+    if (isKept || marked === null || place() === marked) return;
     marked = null;
     settle();
   });
@@ -226,8 +265,11 @@ export function attachCopyPaste(host: HTMLElement, term: Terminal, options: Copy
   return {
     copySelection,
     endSelection,
+    isPressed: () => pressed,
     paste,
     pasteClipboard,
+    selectAll,
+    keepSelection,
     dropFiles,
     touch,
     dispose: () => {

@@ -93,6 +93,9 @@ type Config struct {
 	Paused func() map[string]harness.Limit
 	// Activity says how each session stands; nil knows of none.
 	Activity func() map[string]watcher.Activity
+	// ActivityHeld are the sessions whose Activity is the one of before, as nothing tells it
+	// now; nil holds none.
+	ActivityHeld func() map[string]bool
 	// SeenEnds gives the read turns still standing in idle sessions.
 	SeenEnds func() map[string]SeenEnd
 	Bell     *notifier.InApp

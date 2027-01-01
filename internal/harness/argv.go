@@ -45,6 +45,8 @@ type Options struct {
 	// UpdateCheck leaves Codex to look for a new version of itself, as the user set it up.
 	// Without it, it does not: accepting its question about one quits it.
 	UpdateCheck bool
+	// NormalScreen keeps Codex off the alternate screen. Claude is told in its environment.
+	NormalScreen bool
 }
 
 // ChoosesOwnID reports a harness that names a new conversation itself.
@@ -246,6 +248,9 @@ func codexArgv(o Options, subcommand []string) ([]string, error) {
 		argv = append(argv, "--dangerously-bypass-approvals-and-sandbox")
 	default:
 		return nil, fmt.Errorf("harness: unknown permission mode %q", o.PermissionMode)
+	}
+	if o.NormalScreen {
+		argv = append(argv, "-c", codexNormalScreen)
 	}
 	if !o.OwnSubagents {
 		argv = append(argv, codexSubagentsOff...)

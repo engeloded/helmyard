@@ -269,7 +269,7 @@ func scriptText(from string) (text string, size int, isWhole bool) {
 			i++
 			digits := map[byte]int{'x': 2, 'u': 4}[from[i]]
 			if digits > 0 && i+digits < len(from) {
-				if code, err := strconv.ParseUint(from[i+1:i+1+digits], 16, 32); err == nil && utf8.ValidRune(rune(code)) {
+				if code, err := strconv.ParseUint(from[i+1:i+1+digits], 16, 31); err == nil && utf8.ValidRune(rune(code)) {
 					out.WriteRune(rune(code))
 					i += digits
 					continue

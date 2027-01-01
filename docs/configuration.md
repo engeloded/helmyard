@@ -45,6 +45,29 @@ from your phone. Returning to the page, or any input on it, marks it at once.
 
 The Settings page describes every key. Data is in `~/.local/share/sessionbay`.
 
+## Terminal
+
+```yaml
+terminal:
+  view: own                     # own | tmux
+  history_limit: 50000          # 2000 to 1000000
+  agent_screen: normal          # normal | agent
+```
+
+These are the defaults, also in Settings, General.
+
+- `view` is what shows a session in the browser: SessionBay's own [terminal](features.md#terminal), or `tmux` for the view of a
+  tmux client as before.
+- `history_limit` is the lines of history that each session keeps. It counts for new sessions only: one that runs already keeps
+  its old limit. A higher `history-limit` of your own `tmux.conf` stays.
+- `agent_screen: normal` starts Claude Code and Codex on the normal screen, so that the terminal can scroll, select and search
+  what they wrote. `agent` leaves the screen to them; a full-screen agent gets the wheel and keeps its history to itself. It
+  counts for agents started from then on. What you set for an agent yourself, in its own settings, the environment or its
+  `command`, wins.
+
+On the normal screen neither Claude Code nor Codex offers its side pane. So what SessionBay reads from the side pane is there only
+with `agent_screen: agent`.
+
 ## Pull requests
 
 There is nothing about them in the configuration file. Turning them on or off is a button in Settings, General, kept with

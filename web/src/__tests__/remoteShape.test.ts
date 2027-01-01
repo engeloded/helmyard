@@ -6,7 +6,7 @@ import { groupOf, make, snapshotOf, waitOf } from './homeWorld'
 const at = '2026-06-27T12:00:00Z'
 const full = (): Snapshot =>
   snapshotOf(
-    [{ ...make({ id: 'a', exit_code: 1, temporary: true }), latest: { verb: 'run', text: 'x' }, paused: { rate: true, window: 'weekly', since: at }, last_activity: at, mail: [{ id: 'm', kind: 'message', to: 'a', state: 'waiting', says: 'x', created_at: at, expires_at: at }] } as LiveSession, make({ id: 'b', permission_mode: '' as never })],
+    [{ ...make({ id: 'a', exit_code: 1, temporary: true }), latest: { verb: 'run', text: 'x' }, paused: { rate: true, window: 'weekly', since: at }, last_activity: at, activity_held: true, mail: [{ id: 'm', kind: 'message', to: 'a', state: 'waiting', says: 'x', created_at: at, expires_at: at }] } as LiveSession, make({ id: 'b', permission_mode: '' as never })],
     { groups: [groupOf('g', ['a'], { last_activity: at })], needs_you: [waitOf({ ledger_id: 'a' })], progress: [{ session: 'a', group_key: 'g', steps: ['x'], current: 1, links: [{ label: 'x', url: 'https://x.example' }], updated_at: at }] },
   )
 
