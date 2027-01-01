@@ -584,7 +584,7 @@ func TestServersThatCannotBeAdded(t *testing.T) {
 		t.Fatal(err)
 	}
 	add("me", "this SessionBay itself")
-	add("empty", "not installed there. To install it, run this on empty, then try again here:\n  curl -fsSL https://")
+	add("empty", "not installed there, or only under an earlier name. To install it, run this on empty, then try again here:\n  curl -fsSL https://")
 	box.serve()
 	if err := os.Symlink(hub.dir, filepath.Join(box.dir, ".ssh")); err != nil {
 		t.Fatal(err)

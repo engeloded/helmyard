@@ -13,7 +13,10 @@ func TestTheLoginOfTheEarlierNameIsTakenOverOnce(t *testing.T) {
 	s := &Server{cfg: Config{Port: "7171"}}
 	earlier, name := legacy.CookieName("7171"), s.cookieName()
 	var seen string
-	handler := s.adopting(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = r.Header.Get("Cookie") }))
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.adoptLogin(w, r)
+		seen = r.Header.Get("Cookie")
+	})
 	for sent, want := range map[string]struct {
 		passed string
 		set    int

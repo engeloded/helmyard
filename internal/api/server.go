@@ -247,7 +247,8 @@ func New(cfg Config) (*Server, error) {
 	routes, editor := s.routes(), s.editorHandler()
 	guard := newGuard(cfg.Token, cookie, cfg.BrowserHost, direct(remote.Origins(cfg.Config.AllowedOrigins, cfg.Remote), cfg.Remote), routes, editor, pages)
 	guard.drafts, guard.peers, guard.check, guard.shut = cfg.DraftKey, &s.peers, &s.addressCheck, s.isShut
-	s.handler = s.adopting(guard)
+	guard.adopt = s.adoptLogin
+	s.handler = guard
 	s.tunnel = s.newTunnel(cfg.Remote, cookie, routes, editor, pages)
 	return s, nil
 }

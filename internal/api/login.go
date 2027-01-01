@@ -136,13 +136,6 @@ func (s *Server) setCookie(w http.ResponseWriter, r *http.Request, value string,
 	})
 }
 
-func (s *Server) adopting(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.adoptLogin(w, r)
-		next.ServeHTTP(w, r)
-	})
-}
-
 // adoptLogin takes the login that a browser holds under the earlier name, once: the browser gets it
 // under today's name and loses the earlier one.
 func (s *Server) adoptLogin(w http.ResponseWriter, r *http.Request) {
