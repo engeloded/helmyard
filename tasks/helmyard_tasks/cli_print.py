@@ -265,6 +265,16 @@ def _history(_project: Project, data: Any) -> None:
     print("(no detail text)" if data["detail"] is None else data["detail"])
 
 
+def _log(_project: Project, data: Any) -> None:
+    for one in data["changes"]:
+        values = " -> ".join(one[key] or "-" for key in ("old", "new")) if one["old"] or one["new"] else ""
+        print(f"{one['at']}  {one['field']}  {values}".rstrip())
+    if data["truncated"]:
+        print("(older ones are left out)")
+    elif data["since"] is not None:
+        print(f"(noted since {data['since']})")
+
+
 def _board(_project: Project, data: Any) -> None:
     print(f"Total tickets: {data['total']}")
     for key in ("status", "priority", "component", "effort"):
@@ -364,7 +374,7 @@ _PRINTERS: dict[str, Callable[[Project, Any], None]] = {
     "verify": _verify,
     "next-number": _next_number,
     **dict.fromkeys(
-        ("create", "chunk-create", "chunk-attach-members", "read", "update", "archive", "reopen", "reject"),
+        ("create", "create-from", "chunk-create", "chunk-attach-members", "read", "update", "archive", "reopen", "reject"),
         _ticket,
     ),
     "restructure": _restructure,
@@ -377,6 +387,7 @@ _PRINTERS: dict[str, Callable[[Project, Any], None]] = {
     "is-blocked": _is_blocked,
     "board-snapshot": _board_snapshot,
     "history": _history,
+    "log": _log,
     "board": _board,
     "status": _board,
     "release-rollup": _release_rollup,
