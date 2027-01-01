@@ -14,6 +14,7 @@ import (
 	"github.com/engeloded/helmyard/internal/github"
 	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/watcher"
 )
@@ -138,8 +139,14 @@ func TestASessionThatBreaksALookLeavesTheOthers(t *testing.T) {
 	}
 
 	var limits pauses
-	if _, paused := limits.look(transcript, rows, runs, snap).Paused["fine"]; !paused {
+	ended := snap
+	ended.Asks = []watcher.Ask{{SessionID: "broken", Asks: marker.Message}, {SessionID: "broken", Asks: marker.Question}}
+	got := limits.look(transcript, rows, runs, ended)
+	if _, paused := got.Paused["fine"]; !paused {
 		t.Error("the limit of the other is not seen")
+	}
+	if len(got.Asks) != 1 || got.Asks[0].Asks != marker.Question {
+		t.Errorf("a limit may have stopped it, so its turn is not known to be finished: %+v", got.Asks)
 	}
 
 	a := newActivities(func(store.Session) string { return "dir" }, transcript)
