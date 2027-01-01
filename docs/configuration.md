@@ -36,7 +36,8 @@ theme: { palette: bay, clock: true } # seasons | bay | fern | lichen | lagoon | 
 Every palette but two draws the same cove, each in its season: `bay` at dusk, `fern` in spring, `lagoon` in summer, `lichen` in
 autumn and `iris` in winter. `paper` and `graphite` are plain, with no scene. One boat lies in the cove for each open session.
 `seasons` follows the year of the browser: `iris` from 1 December, `fern` from 1 March, `lagoon` from 1 June and `lichen` from
-1 September, the other way round where its time zone is south of the equator.
+1 September, the other way round where its time zone is south of the equator. Day or night is chosen in each browser, in
+Settings: day, night, as the system, or by the time (day from 7:00 to 19:00).
 The Overview and the login show the whole scene. Elsewhere a small lighthouse stands beside the sidebar's menu, and a chat has
 the bay around its message box. How strong that bay is, is `--cove-session-strength` in `web/src/regions.css`.
 

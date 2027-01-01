@@ -70,7 +70,7 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
   const navigate = useNavigate()
   const { snapshot, browser, healthz, servers = [], selfName } = useShell()
   const serverName = (ref: string) => (servers.length === 0 ? '' : (servers.find((s) => s.key === serverOf(ref))?.name ?? selfName ?? ''))
-  const { theme, mode, setTheme } = useTheme()
+  const { theme, mode, setTheme, flip } = useTheme()
   const ended = useEnded(query.trim())
   const projects = useProjects()
   const starters = startersOf(useAgents())
@@ -136,7 +136,8 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
       : []),
     ...navItems(healthz, browser?.canBrowse).map((nav): PaletteItem => ({ id: `page ${nav.to}`, section: 'Go to', label: nav.label, words: 'page', icon: nav.icon, run: () => void navigate({ to: nav.to }) })),
     ...navigation,
-    { id: 'theme', section: 'Actions', label: dark ? 'Switch to light mode' : 'Switch to dark mode', words: 'theme look', icon: dark ? Sun : Moon, run: () => setTheme(dark ? 'light' : 'dark') },
+    { id: 'theme', section: 'Actions', label: dark ? 'Switch to light mode' : 'Switch to dark mode', words: 'theme look', icon: dark ? Sun : Moon, run: flip },
+    ...(theme === 'auto' ? [] : [{ id: 'theme-auto', section: 'Actions', label: 'Day and night by the time', words: 'theme look automatic', icon: SunMoon, hidden: true, run: () => setTheme('auto') } satisfies PaletteItem]),
     ...(theme === 'system' ? [] : [{ id: 'theme-system', section: 'Actions', label: 'Follow the light and dark mode of the system', words: 'theme look automatic', icon: SunMoon, hidden: true, run: () => setTheme('system') } satisfies PaletteItem]),
     ...SECTIONS.map(({ id, title, groups, words }): PaletteItem => ({
       id: `settings ${id}`, section: 'Settings', label: title, words: `${groups.flatMap((group) => [group.title, ...group.keys]).join(' ').replaceAll('_', ' ')} ${words ?? ''}`, icon: Settings2, hidden: true, run: () => void navigate({ to: '/settings/$section', params: { section: id } }),

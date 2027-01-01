@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useId } from 'react'
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import type { ConfigField } from '@/api/types'
 import { BrowseFolder, FolderField } from '@/components/FolderPicker'
@@ -10,6 +10,7 @@ import type { Value } from '@/lib/config/configText'
 import { same } from '@/lib/config/configText'
 import { wordOf } from '@/lib/config/words'
 import { joinCommand, splitCommand } from '@/lib/commandLine'
+import { useTheme, type Theme } from '@/components/ui/theme-provider'
 import { cn } from '@/lib/utils'
 import { inputClass } from './inputClass'
 import { ListenControl } from './ListenFields'
@@ -176,6 +177,25 @@ function ChoiceControl(props: ControlProps) {
     <div>
       {select}
       <PaletteThumbs choices={options} chosen={now || byDefault} onPick={(choice) => onSet(written(choice, props))} />
+      <ModeChoice />
+    </div>
+  )
+}
+
+/** Day or night, which is kept in this browser and not in the configuration, and counts at once. */
+function ModeChoice() {
+  const { theme, setTheme } = useTheme()
+  const id = useId()
+  return (
+    <div className="mt-3">
+      <label htmlFor={id} className="mb-1 block font-medium">Day and night</label>
+      <select id={id} className={inputClass} value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
+        <option value="light">Day</option>
+        <option value="dark">Night</option>
+        <option value="auto">Auto, by the time</option>
+        <option value="system">As the system</option>
+      </select>
+      <p className="mt-1 text-xs text-muted-foreground">For this browser. Auto is day from 7:00 to 19:00.</p>
     </div>
   )
 }

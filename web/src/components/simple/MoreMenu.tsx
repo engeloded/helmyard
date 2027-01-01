@@ -17,7 +17,7 @@ const ICON = 'h-4 w-4 shrink-0 text-muted-foreground'
 /** MoreMenu is what is seldom needed. `pages` are those that a collapsed sidebar has no room for. */
 export function MoreMenu({ install, pages = [], side }: { install: InstallPromptState; pages?: NavItem[]; side: 'top' | 'right' }) {
   const { healthz, daemonStatus, usingPoll, toast } = useShell()
-  const { mode, setTheme } = useTheme()
+  const { mode, flip } = useTheme()
   const logOut = useLogout(toast)
   const other = mode === 'dark' ? 'light' : 'dark'
   const OtherMode = mode === 'dark' ? Sun : Moon
@@ -41,7 +41,7 @@ export function MoreMenu({ install, pages = [], side }: { install: InstallPrompt
                 </Link>
               </DropdownMenuItem>
             ))}
-            <DropdownMenuItem className={ITEM} onSelect={() => setTheme(other)}>
+            <DropdownMenuItem className={ITEM} onSelect={flip}>
               <OtherMode aria-hidden="true" className={ICON} />
               Switch to {other} mode
             </DropdownMenuItem>
