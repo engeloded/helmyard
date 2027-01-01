@@ -111,6 +111,9 @@ func (s *Supervisor) lastModel(ctx context.Context, row store.Session, said chat
 		return said.ModelID
 	}
 	chosen := said.Chosen
+	if chosen != nil && chosen.Asked == "" && !chosen.Usual && s.hasReportedChoice(row, chosen.Name) {
+		return row.Model // which has it by the name that the user chose
+	}
 	switch {
 	case chosen == nil:
 		return row.Model
@@ -135,12 +138,12 @@ func (s *Supervisor) lastModel(ctx context.Context, row store.Session, said chat
 // noteSettings has the ledger know what the agent of a running session was just seen to have, along
 // with what its conversation says of the rest. A change that no message follows can be lost there.
 func (s *Supervisor) noteSettings(ctx context.Context, row store.Session, change func(store.Settings) store.Settings) {
-	now := time.Now()
-	row, err := s.cfg.Store.GetSession(row.ID)
+	release, err := s.noting.acquire(ctx, row.ID)
 	if err == nil {
+		defer release()
 		var run store.Run
 		if run, err = s.cfg.Store.LatestRun(row.ID); err == nil {
-			_, err = s.cfg.Store.NoteSettings(row.ID, run.ID, change(s.withLastSettings(ctx, row).Settings()), now)
+			err = s.changeSettings(ctx, row.ID, run.ID, change)
 		}
 	}
 	if err != nil {
@@ -148,8 +151,38 @@ func (s *Supervisor) noteSettings(ctx context.Context, row store.Session, change
 	}
 }
 
+// changeSettings is noteSettings for a caller that holds the lock for it, and for that run only.
+func (s *Supervisor) changeSettings(ctx context.Context, id, runID string, change func(store.Settings) store.Settings) error {
+	now := time.Now()
+	row, err := s.cfg.Store.GetSession(id)
+	if err != nil {
+		return err
+	}
+	_, err = s.cfg.Store.NoteSettings(id, runID, change(s.withLastSettings(ctx, row).Settings()), now)
+	return err
+}
+
+// beginResume claims the next run of a session, which starts with these settings. What the agent
+// before it still has to say of its own comes too late then.
+func (s *Supervisor) beginResume(ctx context.Context, row store.Session, set store.Settings, run store.Run) (store.Session, error) {
+	release, err := s.noting.acquire(ctx, row.ID)
+	if err != nil {
+		return store.Session{}, err
+	}
+	defer release()
+	if _, err := s.cfg.Store.SetSettings(row.ID, set); err != nil {
+		return store.Session{}, err
+	}
+	return s.cfg.Store.BeginResume(row.State, run)
+}
+
 // followSettings notes what the agent had in the conversation that it has left for another one.
 func (s *Supervisor) followSettings(ctx context.Context, left store.Session, runID string) {
+	release, err := s.noting.acquire(ctx, left.ID)
+	if err != nil {
+		return // the daemon ends
+	}
+	defer release()
 	_, since, err := s.settingsSince(left.ID)
 	if err != nil {
 		log.Printf("session %s: its last settings: %v", left.ID, err)

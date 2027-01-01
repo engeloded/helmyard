@@ -843,6 +843,8 @@ export interface ChatPage {
   draft?: ChatDraft
   /** What the agent runs with, as the conversation tells: after a cursor only what changed. */
   setup?: ChatSetup
+  /** What the agent itself said that it runs with now. It can be newer than its conversation. */
+  reported?: AgentSetup
   /** When the agent was started. */
   started?: string
 }

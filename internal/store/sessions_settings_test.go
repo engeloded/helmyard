@@ -29,6 +29,11 @@ func TestSettingsOfARun(t *testing.T) {
 	if at, err := s.SettingsNoted("a", run.ID); err != nil || !at.Equal(first.Add(time.Hour)) {
 		t.Errorf("set for the next run: %v, %v", at, err)
 	}
+	_, err = s.NoteSettings("a", "older", Settings{Model: "x", PermissionMode: PermissionYolo}, first)
+	wantErr(t, err, ErrRunChanged)
+	if row, err := s.GetSession("a"); err != nil || row.Settings() != want {
+		t.Errorf("an older run counts: %+v, %v", row, err)
+	}
 	if _, err := s.NoteSettings("a", "", want, first); err == nil {
 		t.Error("noted for no run")
 	}

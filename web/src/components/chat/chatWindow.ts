@@ -1,4 +1,4 @@
-import type { ChatDraft, ChatEntry, ChatPage, ChatSetup } from '@/api/types'
+import type { AgentSetup, ChatDraft, ChatEntry, ChatPage, ChatSetup } from '@/api/types'
 import { addSetup } from './chatSetup'
 
 /** The ordinary limit of the entries the page holds. Of a longer conversation the far end is let go, and read
@@ -32,6 +32,8 @@ export interface ChatWindow {
   stopped: ReadonlyMap<string, ChatDraft>
   /** What the agent runs with, as far as the conversation tells. */
   setup?: ChatSetup
+  /** What the agent itself said of that last. */
+  reported?: AgentSetup
   /** When the agent was started. */
   started?: string
 }
@@ -65,6 +67,7 @@ export function openWindow(page: ChatPage): ChatWindow {
     drafted: new Map(),
     stopped: new Map(),
     setup: page.setup,
+    reported: page.reported,
     started: page.started,
   }
 }
@@ -120,7 +123,7 @@ export function addOlder(window: ChatWindow, page: ChatPage, reader?: Reader | n
 /** addNewer puts a page after the last entry. It lets the start go, unless the user is near
  *  it: then it no longer follows an end that is far away. */
 export function addNewer(window: ChatWindow, page: ChatPage, reader?: Reader | null, keepFollowing = false): ChatWindow {
-  const next = { ...window, newer: page.newer ?? window.newer, atEnd: keepFollowing || !page.more, turn: page.turn ?? window.turn, idleSince: page.idle_since, queued: queuedOf(page, window.queued), setup: addSetup(window, page), started: page.started }
+  const next = { ...window, newer: page.newer ?? window.newer, atEnd: keepFollowing || !page.more, turn: page.turn ?? window.turn, idleSince: page.idle_since, queued: queuedOf(page, window.queued), setup: addSetup(window, page), reported: page.reported, started: page.started }
   if (page.entries.length === 0) return next
   const entries = [...window.entries, ...page.entries]
   if (entries.length <= MAX_ENTRIES) return { ...next, entries }

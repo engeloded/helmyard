@@ -100,6 +100,9 @@ func (s *Supervisor) runsWith(ctx context.Context, to recipient, row store.Sessi
 	now.effort = cmp.Or(screen.Now.Effort, told.Effort, screen.Began.Effort, row.Effort)
 	now.mode = harness.ModesOf(row.Harness, run.Argv).Now(shown.Rows())
 	words := cmp.Or(screen.Now.Mode, told.Mode)
+	if !to.agent.byHand() {
+		words = cmp.Or(screen.Now.Mode, s.setupReported(row.ID).Mode, told.Mode)
+	}
 	if now.mode == "" && words != "" {
 		now.mode = harness.ModeSaid(row.Harness, words)
 		return now, now.mode != ""
@@ -144,7 +147,9 @@ func (s *Supervisor) restart(ctx context.Context, row store.Session, with restar
 	}
 	next := row
 	next.Model, next.Effort, next.PermissionMode = with.model, with.effort, keptMode(row, with.mode)
-	argv, err := s.argv(ctx, keepingBypass(build, old), spec, next, "", name)
+	told := next
+	told.Model = s.modelToStart(spec, next, old)
+	argv, err := s.argv(ctx, keepingBypass(build, old), spec, told, "", name)
 	if err != nil {
 		return row, err
 	}
@@ -160,11 +165,8 @@ func (s *Supervisor) restart(ctx context.Context, row store.Session, with restar
 	if err := s.canReopen(row); err != nil { // someone has it open elsewhere too
 		return s.failedRestart(row, old.ID, err)
 	}
-	if _, err := s.cfg.Store.SetSettings(row.ID, next.Settings()); err != nil {
-		return s.failedRestart(row, old.ID, err)
-	}
 	run := store.Run{ID: uuid.NewString(), SessionID: row.ID, Kind: store.RunResume, Argv: argv, ConversationID: row.ConversationID}
-	claimed, err := s.cfg.Store.BeginResume(row.State, run)
+	claimed, err := s.beginResume(ctx, row, next.Settings(), run)
 	if err != nil {
 		return s.failedRestart(row, old.ID, err)
 	}

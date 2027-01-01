@@ -116,6 +116,9 @@ func (s *Supervisor) restartTarget(ctx context.Context, row store.Session, expec
 // restartModel keeps the observed setup, since a model chosen in the terminal need not be
 // recorded in the ledger. Some screen names need the agent's own list to resolve to an ID.
 func (s *Supervisor) restartModel(ctx context.Context, row store.Session, run store.Run, talk conversation, screen harness.SetupShown) (string, bool) {
+	if _, ok := s.reportOf(row.ID); ok {
+		return s.withLastSettings(ctx, row).Model, true // the user's own choice, by the name it was made with
+	}
 	file := chat.File{ID: talk.id, Path: talk.path, Format: harness.FormatOf(row.Harness), Started: run.StartedAt}
 	if launched := harness.ModelsOf(row.Harness).Launched; launched != nil {
 		file.Launched = launched(run.Argv, talk.id)

@@ -46,6 +46,9 @@ func fakeAgent(harness string, args []string) error {
 		// A version response need not wait for the racing fixture's exit delay.
 		return syscall.Exec("/bin/sh", []string{"sh", "-c", `printf '%s\n' "$1"`, "sh", "2.1.358 (Claude Code)"}, os.Environ())
 	}
+	if harness == "claude" && len(args) > 2 && args[2] == "plugin" {
+		return syscall.Exec("/bin/sh", []string{"sh", "-c", ":"}, os.Environ()) // it takes the app's plugin
+	}
 	if harness == "codex" && slices.Equal(args, []string{"app-server"}) {
 		return fakeAppServer()
 	}

@@ -168,7 +168,6 @@ func (s *Supervisor) reopen(ctx context.Context, row store.Session, last store.S
 	if spec.Harness != row.Harness {
 		return row, "", fmt.Errorf("supervisor: agent %q now runs %s, but this conversation is of %s", row.Agent, spec.Harness, row.Harness)
 	}
-	known := row.Settings()
 	row = choice.apply(row.With(last))
 	if choice.Effort != "" {
 		if row, err = s.withLastModel(row); err != nil {
@@ -187,6 +186,7 @@ func (s *Supervisor) reopen(ctx context.Context, row store.Session, last store.S
 	if err != nil {
 		return row, "", err
 	}
+	told.Model = s.modelToStart(spec, told, old)
 	argv, err := s.argv(ctx, keepingBypass(build, old), spec, told, prompt, name)
 	if err != nil {
 		return row, "", err
@@ -197,12 +197,7 @@ func (s *Supervisor) reopen(ctx context.Context, row store.Session, last store.S
 		return row, "", err
 	}
 	run := store.Run{ID: uuid.NewString(), SessionID: row.ID, Kind: store.RunResume, Argv: argv, ConversationID: row.ConversationID}
-	if row.Settings() != known {
-		if _, err := s.cfg.Store.SetSettings(row.ID, row.Settings()); err != nil {
-			return row, "", err
-		}
-	}
-	claimed, err := s.cfg.Store.BeginResume(row.State, run)
+	claimed, err := s.beginResume(ctx, row, row.Settings(), run)
 	if err != nil {
 		return row, "", err
 	}

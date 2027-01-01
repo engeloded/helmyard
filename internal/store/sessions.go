@@ -205,7 +205,7 @@ func (s *Store) SetSettings(id string, set Settings) (Session, error) {
 }
 
 // NoteSettings is SetSettings for what the run was seen to have at that time. Only what its
-// conversation says later can be newer.
+// conversation says later can be newer. It refuses another run than the newest with ErrRunChanged.
 func (s *Store) NoteSettings(id, runID string, set Settings, at time.Time) (Session, error) {
 	if runID == "" || at.IsZero() {
 		return Session{}, errors.New("store: settings of no run or time")
@@ -216,11 +216,20 @@ func (s *Store) NoteSettings(id, runID string, set Settings, at time.Time) (Sess
 func (s *Store) setSettings(id string, set Settings, runID string, at time.Time) (Session, error) {
 	var out Session
 	err := s.write(func(tx *sql.Tx, now string) error {
-		res, err := tx.Exec(`UPDATE sessions SET model=?, effort=?, permission_mode=?, updated_at=? WHERE id=?`, set.Model, set.Effort, set.PermissionMode, now, id)
-		if err := changedOne(res, err, ErrNotFound); err != nil {
+		row, err := sessionTx(tx, id)
+		if err != nil {
 			return err
 		}
+		if row.Settings() != set {
+			if _, err := tx.Exec(`UPDATE sessions SET model=?, effort=?, permission_mode=?, updated_at=? WHERE id=?`, set.Model, set.Effort, set.PermissionMode, now, id); err != nil {
+				return err
+			}
+		}
 		if runID != "" {
+			var latest string
+			if err := tx.QueryRow(`SELECT id FROM runs WHERE session_id=? ORDER BY rowid DESC LIMIT 1`, id).Scan(&latest); err != nil || latest != runID {
+				return errors.Join(err, ErrRunChanged)
+			}
 			if _, err := tx.Exec(`INSERT INTO lifecycle_events(id,session_id,run_id,kind,created_at) VALUES(?,?,?,?,?)
 				ON CONFLICT(id) DO UPDATE SET created_at=excluded.created_at`,
 				EventID(id, EventSettings, runID), id, runID, EventSettings, formatTime(at)); err != nil {

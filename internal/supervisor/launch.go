@@ -242,8 +242,11 @@ func (s *Supervisor) argv(ctx context.Context, build func(store.Harness, harness
 	if err := argvSecrets(spec.Command, spec.Secrets); err != nil {
 		return nil, err
 	}
-	if row.Harness == store.HarnessClaude && s.claudeCanName(ctx, spec, row) {
-		options.Name, options.NameHook = name, s.cfg.Executable
+	if row.Harness == store.HarnessClaude {
+		can := s.claudeCan(ctx, spec, row)
+		if options.PluginDir = can.pluginDir; can.name {
+			options.Name, options.NameHook = name, s.cfg.Executable
+		}
 	}
 	argv, err := build(row.Harness, options)
 	if err != nil {
@@ -256,21 +259,6 @@ func (s *Supervisor) argv(ctx context.Context, build func(store.Harness, harness
 		return nil, err
 	}
 	return argv, nil
-}
-
-// claudeCanName leaves launch and prompt submission alone when the program does not support
-// naming. In particular, older Claude versions exit if started with an unknown option.
-func (s *Supervisor) claudeCanName(ctx context.Context, spec AgentSpec, row store.Session) bool {
-	command := slices.Clone(spec.Command)
-	if len(command) == 0 {
-		command = []string{"claude"}
-	}
-	program, err := FindProgram(command[0], s.pathOf(spec))
-	if err != nil {
-		return false
-	}
-	command[0] = program
-	return harness.ClaudeNaming(harness.ClaudeVersion(ctx, command, row.Cwd, s.askingEnv(spec, row)))
 }
 
 // startName sends a pending label or repeats a current title that Claude can forget on resume.
@@ -351,6 +339,7 @@ func (s *Supervisor) env(spec AgentSpec, row store.Session, runID string) (env m
 func (s *Supervisor) start(ctx context.Context, row store.Session, run store.Run, spec AgentSpec) (store.Session, error) {
 	startErr := s.withLease(ctx, func() error { return s.cfg.Store.RenewStart(row.ID, run.ID) }, func(ctx context.Context) error {
 		env, unset := s.env(spec, row, run.ID)
+		s.addReportEnv(env, row.ID, run.Argv)
 		command, err := envelope.Write(s.launch, envelope.Launch{RunID: run.ID, Argv: run.Argv, Cwd: row.Cwd, Env: env, Unset: unset})
 		if err != nil {
 			return err

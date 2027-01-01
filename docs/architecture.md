@@ -48,10 +48,11 @@ A conversation is never opened twice. The daemon checks the ledger and the runni
 
 ## Knowing what an agent does
 
-Neither agent offers one interface for all that Helmyard shows, so it combines three sources:
+Neither agent offers one interface for all that Helmyard shows, so it combines four sources:
 
 - **Hooks.** Claude Code and Codex run a small command when they finish a turn or need an answer. It writes a marker file and
   exits. The daemon reads the markers.
+- **A plugin in Claude.** It tells the daemon the model, effort and permission mode as they change: see below.
 - **Session files.** Both agents write their conversation to disk. Chat and the latest line on the home page come from
   there. Reads are bounded, however long the conversation is.
 - **The screen.** Some things appear only in the terminal, such as a permission dialog, the folder trust question or the
@@ -69,6 +70,24 @@ since Claude's later notice writes the marker again. Signals for scripts say `fi
 The session files and the screen can change with any release of an agent. What knows their formats is in `internal/harness`,
 `internal/chat` and `internal/watcher`, and the dialogs are handled in `internal/supervisor`. Look there first when an agent
 update breaks something.
+
+### Model, effort and permission mode
+
+Claude Code loads a small plugin of Helmyard's (`internal/claudemod`) with `--plugin-dir`, for that start only. It hears Claude's
+own events for these settings and reports them to the daemon. It returns nothing to Claude, so it adds nothing to the
+conversation or the screen and costs no tokens. What it could not deliver it says again once the daemon is back.
+
+- The ledger takes a **choice of the user** as it was made, such as `opus[1m]` or the default. A model that Claude takes by
+  itself, as in plan mode, is shown in Chat and is no choice.
+- For a session on Claude's **default**, the ledger also has the model that this stood for. A resume names it, since Claude
+  by itself can go on with a default that was changed meanwhile.
+- A report counts only for the newest run of the session, and never gives an agent a mode that it was not started to allow.
+
+Before each start the daemon asks Claude to list its plugins with the same option, since Claude refuses to start with it where a
+policy forbids it. Then, with a Claude before 2.1.333, and when an HTTP proxy is set that `NO_PROXY` does not exempt the daemon
+from, there are no reports. Helmyard then reads the settings from the conversation and the screen, as it always does for Codex,
+which has no such events. The conversation also tells what no event does: an effort set between two turns, and a choice that leads
+to the same model.
 
 ## Names
 
@@ -102,7 +121,7 @@ listed with the reason. After a crash of the daemon alone, the agents are still 
 One guard stands in front of every route. It checks the `Host` and `Origin` of a request and then asks for a credential: the
 login cookie of a browser, or the token that the command line reads from the private data folder. The static files of the web
 app, the login itself and a bare health check are open. Claude reports the text it is writing with a secret that is good for
-its own session and nothing else.
+its own session and nothing else, and its settings with another one, which is in its environment only.
 
 The browser uses a random name, `<random>.helmyard.localhost`. The reason is that browsers share the cookies of `localhost`
 between all ports, so any local program could receive the login otherwise.
@@ -204,6 +223,7 @@ In the repository:
 | `internal/peer` | The link between two Helmyards: the bridge, and what it may carry |
 | `internal/supervisor` | Starts, resumes, stops and types into sessions |
 | `internal/harness` | What is particular to Claude Code and to Codex |
+| `internal/claudemod` | The plugin with which Claude reports its settings, and the reader of its reports |
 | `internal/agentname` | The name that waits for Claude's hook, and the hook |
 | `internal/tmux`, `internal/envelope` | The tmux server, and the private file of a start |
 | `internal/chat`, `internal/conversations` | Reading conversations, and finding past ones |

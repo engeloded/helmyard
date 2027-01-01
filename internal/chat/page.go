@@ -128,6 +128,9 @@ type Page struct {
 	// Setup is what the agent runs with at the end of the conversation or, after a cursor, what
 	// changed of that. It is not set on an older page.
 	Setup *Setup `json:"setup,omitempty"`
+	// Reported is what the agent itself said that it runs with now, nil when it does not. It can be
+	// newer than Setup. It is not set on an older page.
+	Reported *runtime.Setup `json:"reported,omitempty"`
 	// Started is when the agent was started. Nothing from before says what it runs with.
 	Started *time.Time `json:"started,omitempty"`
 }

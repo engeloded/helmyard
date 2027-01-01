@@ -133,6 +133,8 @@ type Supervisor struct {
 	launch  string            // the folder of the launch envelopes
 	runs    sessionLocks
 	sending sessionLocks
+	// noting is held while the settings in the ledger are read and written anew.
+	noting sessionLocks
 	// answered keeps a second key from a dialog that has its answer.
 	answered answeredDialogs
 	steps    dialogSteps
