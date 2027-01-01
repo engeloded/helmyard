@@ -43,6 +43,11 @@ func TestClaudeAsked(t *testing.T) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
+	// Someone moved the cursor in Terminal: it is the same question, and yes is a key further.
+	moved := strings.Split("  Switch model?\n\n    1. Yes, switch to Opus\n  ❯ 2. No, go back\n\n  enter to confirm · esc to cancel", "\n")
+	if key, _ := claudeModelKey(moved, ModelChoice{}); claudeAsked(moved) == nil || key != "Up" {
+		t.Errorf("cursor at no: %+v, key %q", claudeAsked(moved), key)
+	}
 	for name, screen := range map[string]string{
 		"the menu":          "  Select model\n\n  ❯ 1. Opus\n\n  s to use this session only · enter to save",
 		"no way to say yes": "  Switch model?\n  It costs more\n\n  ❯ 1. Something else\n\n  enter to confirm",

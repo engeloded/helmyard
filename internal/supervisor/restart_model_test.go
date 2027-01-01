@@ -105,7 +105,7 @@ func gatewayTalk(t *testing.T, mode store.PermissionMode) (*rig, store.Session, 
 func TestRestartWithAModelOfTheGateway(t *testing.T) {
 	r, row, view := gatewayTalk(t, store.PermissionYolo)
 	// Without a yes nothing happens, and nothing is typed.
-	if got, err := r.ChooseModel(ctx, row.ID, "team/fast-1", "", true); err != nil || got.Outcome != ModeUnsure || len(view.submitted)+len(view.keys) > 0 {
+	if got, err := r.ChooseModel(ctx, row.ID, "team/fast-1", ""); err != nil || got.Outcome != ModeUnsure || len(view.submitted)+len(view.keys) > 0 {
 		t.Fatalf("%+v, %v; typed %q", got, err, view.submitted)
 	}
 	// Those of the menu need no restart.

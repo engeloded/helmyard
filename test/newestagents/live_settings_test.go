@@ -115,7 +115,7 @@ func checkNativeLiveSettings(t *testing.T, h store.Harness) {
 	if at < 0 {
 		t.Fatalf("model %s not offered: %v", want, models)
 	}
-	if got, err := sup.ChooseModel(ctx, row.ID, models[at].ID, modelEffort, false); err != nil || got.Outcome != supervisor.ModelChanged {
+	if got, err := sup.ChooseModel(ctx, row.ID, models[at].ID, modelEffort); err != nil || got.Outcome != supervisor.ModelChanged {
 		t.Errorf("model %+v %v\n%s", got, err, screen())
 	}
 	if observed, err := sup.AgentScreen(ctx, row.ID); err != nil || observed.Now.Model != want || observed.Now.Effort != modelEffort {
@@ -171,7 +171,7 @@ func TestSupervisorLeavesClaudesQuestionToTheUser(t *testing.T) {
 	if at < 0 {
 		t.Fatalf("no Haiku: %v", models)
 	}
-	got, err := sup.ChooseModel(ctx, row.ID, models[at].ID, "", false)
+	got, err := sup.ChooseModel(ctx, row.ID, models[at].ID, "")
 	if err != nil || got.Outcome != supervisor.ModelAsks || got.Question == nil {
 		t.Fatalf("%+v %v\n%s", got, err, screen())
 	}
@@ -179,9 +179,52 @@ func TestSupervisorLeavesClaudesQuestionToTheUser(t *testing.T) {
 	if text := strings.Join(got.Question.Text, " "); !strings.Contains(text, "Haiku 5.5") {
 		t.Errorf("the question is not about the choice: %q", text)
 	}
-	if got, err := sup.ChooseModel(ctx, row.ID, models[at].ID, "", true); err != nil || got.Outcome != supervisor.ModelChanged {
-		t.Errorf("confirmed: %+v %v\n%s", got, err, screen())
+	// Open, it is the list's to show and no dialog of the agent's.
+	if observed, err := sup.AgentScreen(ctx, row.ID); err != nil || observed.Hold != supervisor.HoldNone || observed.ModelQuestion == nil {
+		t.Errorf("open question: %+v %v\n%s", observed, err, screen())
 	}
+	// The agent sends what it notes in the conversation with the next message: no more than its
+	// own menu would.
+	noted := func(menus, set, kept int) {
+		t.Helper()
+		conversation, err := sup.Conversation(ctx, row.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []int{menus, set, kept}
+		// The agent writes a moment after its screen shows it.
+		var got []int
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+			text, err := os.ReadFile(conversation.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = nil
+			for _, mark := range []string{"<command-name>/model</command-name>", "Set model to", "Kept model"} {
+				got = append(got, strings.Count(string(text), mark))
+			}
+			if slices.Equal(got, want) || time.Now().After(deadline) {
+				break
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("menus, changes and keeps in the conversation: %v, not %v", got, want)
+		}
+	}
+	noted(0, 0, 0)
+	if got, err := sup.AnswerModelQuestion(ctx, row.ID, models[at].ID, "", false); err != nil || got.Outcome != supervisor.ModelKept {
+		t.Fatalf("no: %+v %v\n%s", got, err, screen())
+	}
+	noted(1, 0, 1)
+	if got, err := sup.ChooseModel(ctx, row.ID, models[at].ID, ""); err != nil || got.Outcome != supervisor.ModelAsks {
+		t.Fatalf("again: %+v %v\n%s", got, err, screen())
+	}
+	// Longer than it takes to answer at once.
+	time.Sleep(5 * time.Second)
+	if got, err := sup.AnswerModelQuestion(ctx, row.ID, models[at].ID, "", true); err != nil || got.Outcome != supervisor.ModelChanged {
+		t.Errorf("yes: %+v %v\n%s", got, err, screen())
+	}
+	noted(2, 1, 1)
 }
 
 // supervise has a supervisor of this rig, with its own tmux server and ledger.

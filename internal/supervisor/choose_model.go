@@ -28,9 +28,11 @@ const (
 	ModelOpen ModelOutcome = "open"
 	// ModelRefused means that nothing was typed, for the given reason.
 	ModelRefused ModelOutcome = "refused"
-	// ModelAsks means that the agent asked before it would take the choice, and that its menu was
-	// closed without an answer. Nothing was changed.
+	// ModelAsks means that the agent asks before it takes the choice. Its question stays open for
+	// AnswerModelQuestion, and nothing is changed until then.
 	ModelAsks ModelOutcome = "asks"
+	// ModelGone means that the question to answer is not on the screen any more: nothing was typed.
+	ModelGone ModelOutcome = "gone"
 )
 
 type ModelResult struct {
@@ -56,8 +58,8 @@ var modelProofWait = 5 * time.Second
 // agent, where alone that can be said. Every key follows a look at the screen that proves what it
 // does there. When one does not, the menu is closed again. A model that the menu is without is
 // ModeUnsure: the user has to confirm RestartWithModel. What the agent asks about the choice is
-// left to the user too: it is answered only when confirmed.
-func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string, confirmed bool) (ModelResult, error) {
+// left to the user too, see AnswerModelQuestion.
+func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string) (ModelResult, error) {
 	// Someone who hangs up must not leave the menu open.
 	ctx = context.WithoutCancel(ctx)
 	models, err := s.Models(ctx, id)
@@ -92,17 +94,27 @@ func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string
 	// Chat shows no dialog that opens and closes by itself.
 	s.choosing.Store(id, true)
 	s.said.forget(id)
+	s.asked.Delete(id)
 	defer s.choosing.Delete(id)
-	menu := modelMenu{s: s, to: to, before: before.Rows(), models: harness.ModelsOf(to.row.Harness), want: harness.ModelChoice{Model: models[at], Effort: effort, Confirmed: confirmed}}
+	menu := modelMenu{s: s, to: to, before: before.Rows(), models: harness.ModelsOf(to.row.Harness), want: harness.ModelChoice{Model: models[at], Effort: effort}}
 	if outcome := s.openSettings(ctx, to, e); outcome != "" {
 		return ModelResult{Outcome: outcome}, nil
 	}
 	outcome, taken, question := menu.walk(ctx)
-	if outcome != ModelChanged {
+	if outcome == ModelAsks {
+		s.asked.Store(id, &askedChoice{menu: menu, question: *question, taken: taken})
 		return ModelResult{Outcome: outcome, Question: question}, nil
 	}
-	s.keepChoice(to.row, models[at].ID, effort)
-	return ModelResult{Outcome: outcome, Effort: cmp.Or(effort, taken)}, nil
+	return s.choiceMade(to.row, menu.want, outcome, taken), nil
+}
+
+// choiceMade is what came of a walk through the menu, once nothing is asked any more.
+func (s *Supervisor) choiceMade(row store.Session, want harness.ModelChoice, outcome ModelOutcome, taken string) ModelResult {
+	if outcome != ModelChanged {
+		return ModelResult{Outcome: outcome}
+	}
+	s.keepChoice(row, want.Model.ID, want.Effort)
+	return ModelResult{Outcome: outcome, Effort: cmp.Or(want.Effort, taken)}
 }
 
 func settingsErrand(command string) errand {
@@ -175,9 +187,14 @@ type modelMenu struct {
 }
 
 // walk makes the choice. effort is the one that the menu had for it, "" when it did not tell.
-// question is set when the outcome is ModelAsks.
+// question is set when the outcome is ModelAsks, and is then still on the screen.
 func (m modelMenu) walk(ctx context.Context) (outcome ModelOutcome, effort string, question *harness.ModelQuestion) {
-	last, chosen := "", false
+	return m.walkFrom(ctx, "", false)
+}
+
+// walkFrom goes on in a menu that is open. last is the part of it that was there before the latest
+// key, and chosen says that the choice was made with an earlier one.
+func (m modelMenu) walkFrom(ctx context.Context, last string, chosen bool) (outcome ModelOutcome, effort string, question *harness.ModelQuestion) {
 	for range maxMenuSteps {
 		at, ok := m.settled(ctx, last)
 		if !ok || at.place != placeMenu {
@@ -185,7 +202,9 @@ func (m modelMenu) walk(ctx context.Context) (outcome ModelOutcome, effort strin
 		}
 		if m.models.Asked != nil && !m.want.Confirmed {
 			if question = m.models.Asked(at.rows); question != nil {
-				break
+				// Going back and choosing again would have the agent note that in the conversation,
+				// which it sends with the next message.
+				return ModelAsks, effort, question
 			}
 		}
 		key, chooses := m.models.NextKey(at.rows, m.want)
@@ -208,8 +227,6 @@ func (m modelMenu) walk(ctx context.Context) (outcome ModelOutcome, effort strin
 	case !closed:
 		log.Printf("choose model: session=%s: the menu can still be open", m.to.row.ID)
 		return ModelOpen, "", nil
-	case question != nil:
-		return ModelAsks, "", question
 	case left || !chosen:
 		return ModelKept, "", nil
 	case m.confirmed(ctx):

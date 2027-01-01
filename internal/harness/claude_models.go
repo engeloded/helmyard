@@ -200,11 +200,20 @@ func claudeMenuEffort(rows []string, model Model) string {
 	return effort
 }
 
+// claudeToYes is the key that brings the cursor to yes in Claude's question, "" when it is there.
+// ok is false when the rows do not have that question.
+func claudeToYes(asked []string) (key string, ok bool) {
+	isYes := func(row menuRow) bool { return strings.HasPrefix(row.label, "Yes, switch to ") }
+	menu := menuRows(asked)
+	key, there := toRow(menu, isYes)
+	// Without a cursor, or with yes twice, there is no key to it.
+	return key, slices.ContainsFunc(menu, isYes) && (there || key != "") && menuSays(asked, "enter to confirm")
+}
+
 // claudeAsked is the question that Claude has when going on with another model costs more.
 func claudeAsked(rows []string) *ModelQuestion {
 	asked := below(rows, claudeSwitchTitle)
-	isYes := func(row menuRow) bool { return strings.HasPrefix(row.label, "Yes, switch to ") }
-	if _, there := toRow(menuRows(asked), isYes); !there || !menuSays(asked, "enter to confirm") {
+	if _, ok := claudeToYes(asked); !ok {
 		return nil
 	}
 	question := &ModelQuestion{Title: claudeSwitchTitle, Text: []string{}}
@@ -226,11 +235,15 @@ func claudeAsked(rows []string) *ModelQuestion {
 }
 
 func claudeModelKey(rows []string, want ModelChoice) (key string, chooses bool) {
-	if below(rows, claudeSwitchTitle) != nil {
-		if claudeAsked(rows) != nil {
+	if asked := below(rows, claudeSwitchTitle); asked != nil {
+		switch key, ok := claudeToYes(asked); {
+		case !ok:
+			return "", false
+		case key == "":
 			return "Enter", false
+		default:
+			return key, false
 		}
-		return "", false
 	}
 	page := below(rows, claudeModelTitle)
 	menu := menuRows(page)
