@@ -1,13 +1,10 @@
 import { Link } from '@tanstack/react-router'
 import { MoreHorizontal, SquareTerminal } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
-import { SessionMenuItems, type SessionActionHandlers } from '@/components/SessionActions'
+import { useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import { StateDot } from '@/components/StateDot'
 import { TemporaryBadge } from '@/components/TemporaryBadge'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
-import { usePointMenu } from '@/components/workspace/OpenIn'
 import { useOpens } from '@/hooks/useOpens'
 import type { ListedSession, ListServer } from '@/hooks/useSessionSource'
 import { answerView } from '@/lib/answerView'
@@ -15,11 +12,12 @@ import { sessionLine } from '@/lib/sessionLine'
 import { sessionLabel } from '@/lib/sessionName'
 import { isShell } from '@/lib/sessionKind'
 import { isBlocked } from '@/lib/sessionOrder'
-import { sessionHref } from '@/lib/workspace/address'
+import { useCanSplit } from '@/lib/workspace/useCanSplit'
 import { cn } from '@/lib/utils'
 import { waitingCount } from '@/lib/waitingCount'
 import { ServerName } from './ServerName'
 import { useRowHold } from './useRowHold'
+import { hasRowMenu, type MenuAnchor, type MenuFrom } from './useRowMenu'
 
 /** The look of a row, which one without a page has too. */
 export const rowLook = (isPhone: boolean) =>
@@ -35,25 +33,36 @@ interface ListRowProps {
   isHelper?: boolean
   isPhone?: boolean
   tabIndex: number
-  actions: SessionActionHandlers
+  /** What opened the menu of this row, while it is open. */
+  menuFrom?: MenuFrom
+  onMenu: (from: MenuFrom, anchor: MenuAnchor) => void
+  onMenuClose: () => void
 }
 
 /** ListRow is one session in two lines: its name and how long, and what it asks or did last. */
-export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIndex, actions }: ListRowProps) {
+export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIndex, menuFrom, onMenu, onMenuClose }: ListRowProps) {
   const { session, ref, wait, stale } = item
   const name = sessionLabel(session)
   const { tone, state, when, what } = sessionLine(item, server)
   const blocked = isBlocked(item)
   const opens = useOpens(!isPhone)
-  const items = (returnFocus?: HTMLElement | null) => <SessionMenuItems session={session} href={sessionHref(ref, wait && answerView(wait).view)} returnFocus={returnFocus} {...actions} />
   const mailCount = !stale && 'mail' in session ? session.mail?.length ?? 0 : 0
-  const hasMenu = !stale && session.state !== 'stopping'
-  const point = usePointMenu(items)
-  const [menuOpen, setMenuOpen] = useState(false)
-  if (!hasMenu && menuOpen) setMenuOpen(false)
-  const hold = useRowHold(hasMenu, () => setMenuOpen(true))
+  const hasMenu = hasRowMenu(item)
+  const canSplit = useCanSplit()
+  const button = useRef<HTMLButtonElement>(null)
+  const showAtButton = () => {
+    const rect = button.current?.getBoundingClientRect()
+    if (rect) onMenu('button', { x: rect.x, y: rect.y, width: rect.width, height: rect.height })
+  }
+  // Where there are no tabs and panes the browser's own menu stays.
+  const onContextMenu = (event: MouseEvent) => {
+    if (!canSplit || !event.currentTarget.contains(event.target as Node)) return
+    event.preventDefault()
+    onMenu('point', { x: event.clientX, y: event.clientY, width: 0, height: 0 })
+  }
+  const hold = useRowHold(hasMenu, showAtButton)
   return (
-    <div data-row data-session={ref} onContextMenu={hasMenu ? point.onContextMenu : undefined} className={cn('group/row relative mb-px', isHelper && 'ml-5', stale && 'opacity-75')}>
+    <div data-row data-session={ref} onContextMenu={hasMenu ? onContextMenu : undefined} className={cn('group/row relative mb-px', isHelper && 'ml-5', stale && 'opacity-75')}>
       <Link
         to="/sessions/$sessionId"
         params={{ sessionId: ref }}
@@ -102,43 +111,52 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
           )}
         </span>
       </Link>
-      {hasMenu && <RowMenu name={name} isPhone={isPhone} open={menuOpen} onOpenChange={setMenuOpen}>{items()}</RowMenu>}
-      {point.menu}
+      {hasMenu && <RowMenuButton buttonRef={button} name={name} isPhone={isPhone} open={menuFrom === 'button'} onOpen={showAtButton} onClose={onMenuClose} />}
     </div>
   )
 }
 
-/** What can be done with the session. The standalone list gives touch users a direct control. */
-function RowMenu({ name, isPhone, open, onOpenChange, children }: {
+/** The button of the menu, which the list draws. The standalone list gives touch users a direct control. */
+function RowMenuButton({ buttonRef, name, isPhone, open, onOpen, onClose }: {
+  buttonRef: RefObject<HTMLButtonElement | null>
   name: string
   isPhone: boolean
   open: boolean
-  onOpenChange: (open: boolean) => void
-  children: ReactNode
+  onOpen: () => void
+  onClose: () => void
 }) {
+  const toggle = () => (open ? onClose() : onOpen())
   return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
-      <DropdownMenuTrigger asChild>
-        <Tip label={`Actions for ${name}`}>
-          <Button
-            data-row-menu
-            variant="ghost"
-            size="sm"
-            // The list is one stop of the Tab key: the right arrow leads here.
-            tabIndex={isPhone ? 0 : -1}
-            aria-label={`Actions for ${name}`}
-            className={cn(
-              'absolute p-0 text-muted-foreground',
-              isPhone ? 'right-0.5 top-2 h-11 w-11' : 'right-1.5 top-0.5 h-7 w-7 opacity-0 focus-visible:opacity-100 focus-visible:ring-offset-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:right-0.5 pointer-coarse:top-1 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:opacity-100',
-            )}
-          >
-            <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
-          </Button>
-        </Tip>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {children}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Tip label={`Actions for ${name}`}>
+      <Button
+        ref={buttonRef}
+        data-row-menu
+        data-state={open ? 'open' : 'closed'}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        variant="ghost"
+        size="sm"
+        // The list is one stop of the Tab key: the right arrow leads here.
+        tabIndex={isPhone ? 0 : -1}
+        aria-label={`Actions for ${name}`}
+        className={cn(
+          'absolute p-0 text-muted-foreground',
+          isPhone ? 'right-0.5 top-2 h-11 w-11' : 'right-1.5 top-0.5 h-7 w-7 opacity-0 focus-visible:opacity-100 focus-visible:ring-offset-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:right-0.5 pointer-coarse:top-1 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:opacity-100',
+        )}
+        onPointerDown={(event: PointerEvent) => {
+          if (event.button !== 0 || event.ctrlKey) return
+          if (!open) event.preventDefault()
+          toggle()
+        }}
+        onKeyDown={(event: KeyboardEvent) => {
+          if (!['Enter', ' ', 'ArrowDown'].includes(event.key)) return
+          event.preventDefault()
+          if (event.key === 'ArrowDown') onOpen()
+          else toggle()
+        }}
+      >
+        <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
+      </Button>
+    </Tip>
   )
 }
