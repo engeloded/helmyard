@@ -265,6 +265,7 @@ func (p *pane) stopLocked() {
 
 func (p *pane) releaseTargetsLocked() {
 	p.cancelResizeRefreshLocked()
+	p.cancelInputStillLocked()
 	if child := p.child; child != nil {
 		process := p.processes[child]
 		delete(process.panes, p)

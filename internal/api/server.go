@@ -302,8 +302,6 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/notifications/ws":               s.bellStream,
 		"POST /api/notifications/{id}/dismiss":    s.dismissBell,
 		"POST /api/notifications/clear":           s.clearBells,
-		"GET /api/notifications/kinds":            s.listAlertKinds,
-		"PATCH /api/notifications/kinds":          s.setAlertKind,
 		"GET /api/pulls":                          s.listPulls,
 		"POST /api/pulls/refresh":                 s.refreshPulls,
 		"PUT /api/pulls/connection":               s.connectPulls,
@@ -323,6 +321,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"POST /api/editor/theme":                  s.editorTheme,
 	}
 	maps.Copy(table, s.chatTable())
+	maps.Copy(table, s.preferenceTable())
 	maps.Copy(table, s.sessionGitTable())
 	maps.Copy(table, s.configTable())
 	maps.Copy(table, s.remoteTable())

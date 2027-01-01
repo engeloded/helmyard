@@ -5,6 +5,7 @@ import { Marked } from '@/components/Marked'
 import { SessionMenu, SessionMenuItems, type SessionActionHandlers } from '@/components/SessionActions'
 import { ServerLabel } from '@/components/ServerLabel'
 import { StateDot } from '@/components/StateDot'
+import { TemporaryBadge } from '@/components/TemporaryBadge'
 import { usePointMenu } from '@/components/workspace/OpenIn'
 import type { PastSession } from '@/api/types'
 import { folderName } from '@/lib/folderName'
@@ -61,6 +62,7 @@ export function PastRow({ session, view, query, ...actions }: PastRowProps) {
           {formatRelative(at)}
         </span>
         <ServerLabel of={session.id} />
+        <TemporaryBadge session={session} className="relative z-[1]" />
         {session.ticket_key && (
           <span>
             <Marked text={session.ticket_key} query={query} />

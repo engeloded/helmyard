@@ -77,6 +77,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	work.Go(func() { every(ctx, watchEvery, "watcher", d.observe) })
 	// A loop of its own: an agent's program that is slow to rename holds nothing else up.
 	work.Go(func() { everyOr(ctx, namesEvery, d.supervisor.NamesChanged(), "names", d.supervisor.SyncNames) })
+	work.Go(func() { every(ctx, temporaryEvery, "temporary sessions", d.stopTemporaries) })
 	work.Go(func() { guard.Keep(ctx, "notifier", d.notifier.Run) })
 	work.Go(func() { guard.Keep(ctx, "mail", d.mail.Run) })
 	work.Go(func() { d.servers.Run(ctx) })
@@ -152,6 +153,7 @@ func (d *Daemon) observe(ctx context.Context) error {
 	starting, unread := d.startups.look(ctx, d.supervisor.StartScreen, rows, runs, snapshot)
 	snapshot.Asks = append(withoutEnds(snapshot.Asks, starting), starting...)
 	snapshot = d.pauses.look(d.supervisor.TranscriptPath, rows, runs, snapshot)
+	d.temporaries.set(rows, snapshot) // also what the user has seen is done
 	// Scripts are told what waits, whoever has looked: a finished turn stands until the session goes on.
 	noted := d.signals.note(d.store, snapshot)
 	// Without what has been seen, a question is still told: the last that was read stands in.

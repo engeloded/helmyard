@@ -60,6 +60,7 @@ var oldRows = [][]string{
 	{`INSERT INTO editor_folders VALUES('z','/w')`},
 	{`INSERT INTO agent_names(session_id, seen) VALUES('z','agent title')`},
 	{`INSERT INTO session_pulls(session_id, url) VALUES('z','https://example.test/pull/1')`},
+	{`UPDATE seen_turns SET unread=1 WHERE session_id='z'`},
 }
 
 // oldDatabase makes the database as a program of that version left it.

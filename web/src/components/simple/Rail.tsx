@@ -19,7 +19,7 @@ import { sessionLabel } from '@/lib/sessionName'
 import { isShell } from '@/lib/sessionKind'
 import { inOrder, isBlocked, isWaiting } from '@/lib/sessionOrder'
 import { isQuestion, LOOKS } from '@/lib/sessionState'
-import { SHORTCUT } from '@/lib/shortcut'
+import { useLabel } from '@/lib/keys/store'
 import type { InstallPromptState } from '@/lib/useInstallPrompt'
 import { cn } from '@/lib/utils'
 import { sessionHref } from '@/lib/workspace/address'
@@ -52,6 +52,7 @@ function TileTip({ name, told, blocked }: { name: string; told: string; blocked:
 
 /** Rail is the sidebar collapsed to a column of tiles, one for each session. */
 export function Rail({ bell, install, onNew, onExpand, phone }: RailProps) {
+  const label = useLabel()
   const { browser, healthz, openPalette, daemonStatus, hasTabs } = useShell()
   const source = useSessionSource()
   const list = useRef<HTMLDivElement>(null)
@@ -145,7 +146,7 @@ export function Rail({ bell, install, onNew, onExpand, phone }: RailProps) {
             <Play aria-hidden="true" className="h-4 w-4" />
           </Button>
         </Tip>
-        <Tip label={`Search or start anything (${SHORTCUT})`} side="right">
+        <Tip label={label('Search or start anything', 'palette')} side="right">
           <Button variant="ghost" size="icon" className={button} aria-label="Search or start anything" onClick={openPalette}>
             <Search aria-hidden="true" className="h-5 w-5" />
           </Button>

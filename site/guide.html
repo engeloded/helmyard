@@ -114,7 +114,7 @@
 </ul>
 <h3>Change the model</h3>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-model.webp" width="780" height="1520"><img class="shot" src="img/desk-model.webp" width="1600" height="1000" alt="The menu for the model, with effort and permission mode below the list" loading="lazy"></picture><figcaption>The model, effort and permission mode are in one menu.</figcaption></figure>
-<p>In the development build, changes that require an agent restart are offered after the turn. A running Codex session shows quota usage in its header, based on the latest values Codex has written.</p>
+<p>Changes that require an agent restart are offered after the turn. A running Codex session shows quota usage in its header, based on the latest values Codex has written.</p>
 </section>
 
 <section id="changes"><h2>See what changed</h2>
@@ -140,7 +140,7 @@
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-sessions.webp" width="780" height="1520"><img class="shot" src="img/desk-sessions.webp" width="1600" height="1000" alt="Session list with waiting agents at the top" loading="lazy"></picture><figcaption>Waiting sessions rise to the top. Finished turns are marked until you look.</figcaption></figure>
 <p>F6 goes from the page to the sidebar and back. In a terminal the key goes to the program running there. Use the arrows in the list, or type the beginning of a name.</p>
 <h3>Manage a session</h3>
-<p>Open the session’s menu to rename it, copy its tmux command with <strong>Attach</strong>, or end it. In the development build, press and hold a session on a phone to open its actions. Choose <strong>Mark unread</strong> on a finished turn you’ve already seen to bring it back to your attention list. <strong>Restart</strong> starts an idle agent again in the same conversation, once the conversation exists. <strong>End session</strong> stops the agent and closes the terminal. You can resume the conversation later.</p>
+<p>Open the session’s menu to rename it, copy its tmux command with <strong>Attach</strong>, or end it. Press and hold a session on a phone to open its actions. Choose <strong>Mark unread</strong> on a finished turn you’ve already seen to bring it back to your attention list. <strong>Restart</strong> starts an idle agent again in the same conversation, once the conversation exists. <strong>End session</strong> stops the agent and closes the terminal. You can resume the conversation later.</p>
 </section>
 
 <section id="workspace"><h2>Tabs and split panes</h2>
@@ -153,11 +153,11 @@
 <section id="editor"><h2>Open a session in VS Code</h2>
 <p>In <strong>Settings → General → VS Code in the browser</strong>, install the optional editor and accept Microsoft’s license. Open <strong>Editor</strong> from navigation or open a local session in the editor. On desktop, use <strong>Split</strong> to put the editor beside the session.</p>
 <p>The editor opens the Git worktree Helmyard detects from the agent’s recent activity, or falls back to the session folder. Use the arrow beside the editor controls to pick a worktree yourself, or select <strong>Automatic</strong> to restore detection.</p>
-<p>In the <a href="https://github.com/engeloded/helmyard/tree/develop">development build</a>, <strong>Check for updates</strong> in the editor settings looks for a stable VS Code release. Confirm the version and license to install it. Updating restarts VS Code and ends its editor terminals. Your project files, editor settings, extensions and agent sessions are kept.</p>
+<p>In the editor settings, use <strong>Check for updates</strong> to look for a stable VS Code release. Confirm the version and license to install it. Updating restarts VS Code and ends its editor terminals. Your project files, editor settings, extensions and agent sessions are kept.</p>
 </section>
 
 <section id="browser"><h2>Preview an app in Browser</h2>
-<p>Browser is available on desktop in the <a href="https://github.com/engeloded/helmyard/tree/develop">development build</a>. Install the optional Chromium runtime during setup or in <strong>Settings → General → Browser</strong>. Then open <strong>Browser</strong> from navigation, Search or the workspace picker.</p>
+<p>Browser is available on desktop. Install the optional Chromium runtime during setup or in <strong>Settings → General → Browser</strong>. Then open <strong>Browser</strong> from navigation, Search or the workspace picker.</p>
 <ol>
 <li>Enter an address such as <code>localhost:3000</code> and press Enter or <strong>Go</strong>. Confirm the local development origin when asked.</li>
 <li>Use <strong>DevTools</strong> to inspect the page from the pane.</li>
@@ -181,7 +181,7 @@ helmyard progress --current 2 --status 'Running checks'</code></pre><button clas
 <p>Install the <a href="https://cli.github.com/">GitHub CLI</a> on the machine running Helmyard and sign in with <code>gh auth login</code>. Open <strong>Settings → General</strong> and turn on <strong>GitHub pull requests</strong>. You can then open <strong>Pull requests</strong> from the sidebar or search.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-pulls.webp" width="780" height="1520"><img class="shot" src="img/desk-pulls.webp" width="1600" height="1000" alt="The Pull requests page with GitHub check and review status" loading="lazy"></picture><figcaption>See what failed, what is still running and what’s ready for review or merge.</figcaption></figure>
 <p>The page groups your open pull requests by status, including <strong>Failed</strong>, <strong>Running</strong>, <strong>Ready to merge</strong>, and <strong>Waiting</strong>. <strong>For your review</strong> shows requests from other people.</p>
-<p>In the <a href="https://github.com/engeloded/helmyard/tree/develop">development build</a>, select a row or an alert to open the PR’s details and checks in Helmyard. Open <strong>Git</strong> in a session header and look under <strong>Pull request</strong> for <strong>Open in Helmyard</strong> and <strong>Open on GitHub</strong>. Helmyard can link a PR automatically when the conversation records one confirmed creation URL. Use <strong>Attach PR</strong> to link one manually, or <strong>Replace PR</strong> to change the link.</p>
+<p>Select a row or an alert to open the PR’s details and checks in Helmyard. Open <strong>Git</strong> in a session header and look under <strong>Pull request</strong> for <strong>Open in Helmyard</strong> and <strong>Open on GitHub</strong>. Helmyard can link a PR automatically when the conversation records one confirmed creation URL. Use <strong>Attach PR</strong> to link one manually, or <strong>Replace PR</strong> to change the link.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-pull-detail.webp" width="780" height="1520"><img class="shot" src="img/desk-pull-detail.webp" width="1600" height="1000" alt="Pull request details with check results and a link to GitHub" loading="lazy"></picture><figcaption>See a PR’s check results in Helmyard and follow the links to GitHub or your CI provider.</figcaption></figure>
 <p>The PR view uses the GitHub CLI on the machine you’re logged into. To see a connected server’s PR list, open Helmyard on that server. Use GitHub to approve, rerun checks or merge.</p>
 <p>Under <strong>Settings → Notifications</strong>, choose whether failed checks, pull requests ready to merge, or review requests should ring the bell. The first check is silent.</p>

@@ -70,17 +70,38 @@ One window can hold several sessions, on a computer and in any window at least 7
 - Changes in the settings that you did not save are asked about before their page closes or loads again.
 - A reload brings the tabs and panes back. Each window of the browser has its own.
 
-The shortcuts work in a terminal and in VS Code too. All are with `Alt+Shift`, on a Mac with `Control+Option`. VoiceOver and some
-window managers of a Mac use the same keys, and take them first:
+## Keyboard shortcuts
 
-| Key | What |
-|---|---|
-| `D`, `S` | Split right, split down |
-| `T`, `1` to `9` | New tab, go to a tab |
-| `W`, `Z` | Close the pane, bring back what was closed |
-| `Enter` | Enlarge the pane, and back |
-| Arrows | Go to the pane on that side. VS Code keeps these for itself |
-| `[`, `]` | Go to the pane before or after |
+These work in an ordinary browser tab, in a terminal too. Outside a Mac, and in VS Code, use the ones with `Alt+Shift`
+(on a Mac in VS Code, `Control+Option`).
+
+| What | Mac | Windows and Linux |
+|---|---|---|
+| Split right, split down | `Cmd+D`, `Cmd+Shift+D` | `Alt+Shift+D`, `Alt+Shift+S` |
+| Enlarge the pane, and back | `Cmd+Shift+Enter` | `Alt+Shift+Enter` |
+| Previous, next pane | `Cmd+[`, `Cmd+]` | `Alt+Shift+[`, `Alt+Shift+]` |
+| Pane on that side | `Control+Option+arrow` | `Alt+Shift+arrow` |
+| New tab | `Cmd+Option+T` | `Alt+Shift+T` |
+| Close the pane | `Cmd+Shift+X` | `Alt+Shift+W` |
+| Bring back what was closed | `Control+Option+Z` | `Alt+Shift+Z` |
+| Tab 1 to 9 | `Control+1` to `9` | `Alt+Shift+1` to `9` |
+| New window | `Control+Option+N` | `Alt+Shift+N` |
+| Search or start anything | `Cmd+K` | `Ctrl+K`, in a terminal `Ctrl+Shift+K` |
+| To the list of sessions, and back | `F6`, not in a terminal | `F6`, not in a terminal |
+| Open this list in Settings | `Cmd+/` | `Ctrl+/`, not in a terminal |
+| Rename the tab that has the focus | `F2` | `F2` |
+| Find in the terminal | `Cmd+F` | `Ctrl+F` |
+| Full screen of the terminal | `Cmd+Shift+Enter` with one pane, `F11` | `F11`, `Ctrl+Shift+Enter` with one pane |
+| Send now, also what is queued (Chat) | `Cmd+Enter`, `Control+Enter` | `Ctrl+Enter` |
+
+The installed app on a Mac also has `Cmd+T`, `Cmd+W`, `Cmd+Shift+T`, `Cmd+N`, `Cmd+1` to `9`, `Cmd+Option+arrow` and, for the
+previous and next tab, `Cmd+Shift+[` and `]`. In a tab the browser keeps these. The `Control+Option` keys work for the commands of
+tabs and panes, though VoiceOver and some window managers take them first.
+
+Settings, Keyboard, changes them: add keys, remove them, or give them to a command that has none, such as moving a pane to a
+new tab or window. It says when another command has the keys, or when the browser or the system keeps them. Changes count at
+once in every window of this browser, and are kept on the server for each kind of keyboard; other browsers get them at their next
+load. Copy, paste and the keys that move within a list or a text stay as they are.
 
 ## Chat
 
@@ -93,7 +114,8 @@ as diffs. You can:
 - answer its questions and permission requests, and approve a plan or send it back
 - change the model, reasoning effort and permission mode in Chat while an agent works. Models that require a restart
   are available after the turn. Claude also needs to finish the turn if its permission shortcut would pass through a
-  mode more permissive than the current and requested modes
+  mode more permissive than the current and requested modes. When the agent asks before it changes the model, such as
+  because the next answer would cost more, Chat shows its question and changes nothing without your yes
 - use the agent's own slash commands, skills and MCP server menu
 - follow its subagents and the commands it has running
 - edit an earlier message and go on from there
@@ -185,7 +207,8 @@ your machine from the phone first. [Remote access](remote-access.md) says how.
 
 ## Recovery
 
-After a reboot, Helmyard reopens the sessions that were open, each in the same conversation. By default they wait for you.
+After a reboot, Helmyard reopens the sessions that were open, each in the same conversation and with the model, effort and
+permission mode that it had last, also when you changed them in the terminal. By default they wait for you.
 You can also have them told to go on (the words are yours to edit in the Settings or as `recovery.prompt`), be asked for
 each one, or leave them closed. This can be set for everything or for one session. An agent that crashed is listed with a
 Resume button and is never restarted behind your back.

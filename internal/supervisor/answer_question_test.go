@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -44,7 +45,7 @@ func (k *talk) asking(t *testing.T, d *claudeDialog) QuestionRef {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := `{"type":"assistant","timestamp":"2026-05-01T12:00:00Z","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"t1","name":"AskUserQuestion","input":` + string(input) + `}]}}` + "\n"
+	line := `{"type":"assistant","timestamp":"` + stamp() + `","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"t1","name":"AskUserQuestion","input":` + string(input) + `}]}}` + "\n"
 	k.write(t, claudeFinished+line)
 	k.view = d.view()
 	k.onKey = func(key string) error {
@@ -68,10 +69,13 @@ func (k *talk) asking(t *testing.T, d *claudeDialog) QuestionRef {
 	return QuestionRef{page.Conversation, page.Entries[len(page.Entries)-1].ID}
 }
 
+// stamp dates a line now: a question from before the agent started is not answered any more.
+func stamp() string { return time.Now().UTC().Format(time.RFC3339Nano) }
+
 // writeDown adds what came of the question to the conversation, as Claude does. Without answers
 // it was declined.
 func writeDown(path string, questions []chat.Question, result [][]string) error {
-	line := `{"type":"user","timestamp":"2026-05-01T12:00:05Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"The user doesn't want to proceed"}]}}`
+	line := `{"type":"user","timestamp":"` + stamp() + `","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"The user doesn't want to proceed"}]}}`
 	if result != nil {
 		answers := map[string]string{}
 		for i, q := range questions {
@@ -81,7 +85,7 @@ func writeDown(path string, questions []chat.Question, result [][]string) error 
 		if err != nil {
 			return err
 		}
-		line = `{"type":"user","timestamp":"2026-05-01T12:00:05Z","toolUseResult":{"answers":` + string(raw) + `},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}`
+		line = `{"type":"user","timestamp":"` + stamp() + `","toolUseResult":{"answers":` + string(raw) + `},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}`
 	}
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
@@ -217,7 +221,7 @@ func TestAnswerQuestionConfirmed(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			_, err = f.WriteString(`{"type":"assistant","timestamp":"2026-05-01T12:00:09Z","message":{"content":[{"type":"tool_use","id":"t2","name":"AskUserQuestion","input":{"questions":[{"question":"Which colour?","options":[{"label":"Red"}]}]}}]}}` + "\n")
+			_, err = f.WriteString(`{"type":"assistant","timestamp":"` + stamp() + `","message":{"content":[{"type":"tool_use","id":"t2","name":"AskUserQuestion","input":{"questions":[{"question":"Which colour?","options":[{"label":"Red"}]}]}}]}}` + "\n")
 			return errors.Join(err, f.Close())
 		}, want: store.MessageUnconfirmed, keys: 1},
 	} {
@@ -312,6 +316,34 @@ func TestDeclineQuestion(t *testing.T) {
 		if err != nil || m.Outcome != want || strings.Join(k.keys, " ") != "Escape" || len(d.result) > 0 {
 			t.Fatalf("outcome %q, want %q, %v; pressed %q", m.Outcome, want, err, k.keys)
 		}
+	}
+}
+
+// The agent was killed while it asked, and was started again: it does not ask any more.
+func TestAnswerQuestionOfAnEarlierProcess(t *testing.T) {
+	k := newTalk(t)
+	d := openDialog(colour, sizes)
+	ref := k.asking(t, d)
+	raw, err := os.ReadFile(k.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Of the same length, so that the reference still points at the call.
+	year := `"timestamp":"` + time.Now().UTC().Format("2006")
+	old := strings.ReplaceAll(string(raw), year, `"timestamp":"2000`)
+	if err := os.WriteFile(k.path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := k.DeclineFromChat(ctx, k.row.ID, ref)
+	if err != nil || m.Outcome != store.MessageRefused || len(k.keys) > 0 {
+		t.Fatalf("outcome %q, %v; pressed %q", m.Outcome, err, k.keys)
+	}
+	file, err := k.Conversation(ctx, k.row.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked, err := chat.ReadAsked(file, ref.Conversation, ref.Entry); err != nil || asked.Open() {
+		t.Fatalf("open = %t, %v", asked.Open(), err)
 	}
 }
 
