@@ -2,7 +2,6 @@ import { AppWindow } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { openInNewWindow, useNewWindows } from '@/lib/newWindow'
 import { Tip } from '@/components/ui/tip'
-import { useCanSplit } from '@/lib/workspace/useCanSplit'
 
 interface NewWindowButtonProps {
   /** What it says, or is called where only the icon shows. */
@@ -10,15 +9,12 @@ interface NewWindowButtonProps {
   /** The page to open; else the one in view. */
   path?: string
   look?: 'icon' | 'row' | 'word'
-  /** Not where the page has a Split menu, which offers a window too. */
-  unlessSplit?: boolean
 }
 
 /** NewWindowButton opens a page of the app in another window. */
-export function NewWindowButton({ label, path, look = 'icon', unlessSplit = false }: NewWindowButtonProps) {
+export function NewWindowButton({ label, path, look = 'icon' }: NewWindowButtonProps) {
   const can = useNewWindows()
-  const canSplit = useCanSplit()
-  if (!can || (unlessSplit && canSplit)) return null
+  if (!can) return null
   const open = () => openInNewWindow(path ?? window.location.pathname + window.location.search)
   if (look === 'word') {
     return (

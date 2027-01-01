@@ -45,8 +45,14 @@ async function open(page: Page) {
 
 /** A point of an element, by parts of its width and height. */
 async function at(target: Locator, x = 0.5, y = 0.5): Promise<Point> {
-  const { x: left, y: top, width, height } = (await target.boundingBox())!
-  return { x: left + width * x, y: top + height * y }
+  // A row of the sidebar is drawn anew when its session changes, and has no place for that moment.
+  const found = { x: 0, y: 0, width: 0, height: 0 }
+  await expect(async () => {
+    const now = await target.boundingBox()
+    expect(now).not.toBeNull()
+    Object.assign(found, now)
+  }).toPass()
+  return { x: found.x + found.width * x, y: found.y + found.height * y }
 }
 
 /** Presses on the source, moves to the point and stays there. */

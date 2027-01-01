@@ -64,7 +64,6 @@ import type {
   RecoveryItem,
   ResumeResponse,
   Session,
-  SessionList,
   SessionMessage,
   SessionListQuery,
   SessionResponse,
@@ -261,12 +260,7 @@ function listParams(query: SessionListQuery): URLSearchParams {
   return params
 }
 
-export function listSessions(query: SessionListQuery = {}): Promise<SessionList> {
-  const search = listParams(query).toString()
-  return get<SessionList>(search ? `/sessions?${search}` : '/sessions')
-}
-
-/** The same list, where each session has how it ended and what its agent said last. */
+/** The sessions, each with how it ended and what its agent said last. */
 export async function getHistory(query: SessionListQuery, server = ''): Promise<History> {
   const params = listParams(query)
   params.set('history', 'true')

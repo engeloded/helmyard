@@ -5,12 +5,11 @@ import { DaemonBadge } from '../components/DaemonBadge'
 // One small icon: colour and shape say it to the eye, words to a pointer and a screen reader.
 describe('DaemonBadge', () => {
   it.each([
-    ['up', false, 'daemon up', 'text-success'],
-    ['up', true, 'daemon up, live updates lost: polling', 'text-warning-foreground'],
-    ['checking', false, 'checking the daemon', 'text-muted-foreground'],
-    ['down', true, 'daemon down', 'text-destructive-text'],
-  ] as const)('%s (polling: %s) reads "%s"', (status, polling, text, colour) => {
-    render(<DaemonBadge status={status} polling={polling} />)
+    ['up', 'daemon up', 'text-success'],
+    ['checking', 'checking the daemon', 'text-muted-foreground'],
+    ['down', 'daemon down', 'text-destructive-text'],
+  ] as const)('%s reads "%s"', (status, text, colour) => {
+    render(<DaemonBadge status={status} />)
     expect(screen.getByText(text)).toHaveClass('sr-only')
     expect(screen.getByText(text).parentElement).toHaveClass(colour)
   })

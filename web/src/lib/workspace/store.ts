@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { readWorkspace, writeWorkspace } from './read'
-import { isSplit, startWith, type Workspace } from './state'
+import { startWith, type Workspace } from './state'
 
 // The tabs and panes of this window. The storage is that of the window alone, so that two windows have
 // their own, and a reload brings them back.
@@ -43,4 +43,3 @@ const subscribe = (listener: () => void) => {
 }
 
 export const useWorkspaceState = () => useSyncExternalStore(subscribe, getWorkspace)
-export const hasSplits = () => isSplit(getWorkspace())

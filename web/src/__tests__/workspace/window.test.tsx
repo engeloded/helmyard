@@ -14,7 +14,7 @@ vi.mock('@/routes/shellContext', async () => {
 vi.mock('@/pwa/registerSW', () => ({ onAlertAsked: (ask: (url: string) => boolean) => ((alerts.ask = ask), () => {}) }))
 const alerts = vi.hoisted(() => ({ ask: (_: string): boolean => false }))
 
-import { HeaderSplitMenu } from '@/components/workspace/TabButtons'
+import { SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { TabBar } from '@/components/workspace/TabBar'
 import { Workspace } from '@/components/workspace/Workspace'
 import { useWorkspace } from '@/hooks/useWorkspace'
@@ -36,7 +36,7 @@ function Shell() {
       </nav>
       {question}
       {(isActive || canSplit) && <TabBar desk={desk} />}
-      {isActive ? <Workspace desk={desk} onNew={calls.onNew} /> : <main id="main-content" tabIndex={-1}><HeaderSplitMenu /><Outlet /></main>}
+      {isActive ? <Workspace desk={desk} onNew={calls.onNew} /> : <main id="main-content" tabIndex={-1}><SidebarSplitMenu /><Outlet /></main>}
     </>
   )
 }

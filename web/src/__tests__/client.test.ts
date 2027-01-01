@@ -20,7 +20,6 @@ import {
   launchSession,
   listMessages,
   terminalUrl,
-  listSessions,
   logIn,
   removeRemote,
   resumeSession,
@@ -86,8 +85,8 @@ describe('the API client', () => {
 
   it('builds the query of a list', async () => {
     fetchMock.mockResolvedValue(answer(200, { items: [] }))
-    await listSessions({ state: 'dead', page: 2, limit: 25, q: 'a b' })
-    expect(asked().path).toBe('/api/sessions?page=2&limit=25&state=dead&q=a+b')
+    await getHistory({ state: 'dead', page: 2, limit: 25, q: 'a b' })
+    expect(asked().path).toBe('/api/sessions?page=2&limit=25&state=dead&q=a+b&history=true')
   })
 
   it('gives null for a session that is not there, and the error otherwise', async () => {
@@ -99,10 +98,10 @@ describe('the API client', () => {
 
   it('announces a login that is over on a 401, and not on a refusal of the origin', async () => {
     fetchMock.mockResolvedValueOnce(answer(403, { error: 'origin' }))
-    await expect(listSessions()).rejects.toBeInstanceOf(APIError)
+    await expect(getHistory({})).rejects.toBeInstanceOf(APIError)
     expect(invalid).not.toHaveBeenCalled()
     fetchMock.mockResolvedValueOnce(answer(401, { error: 'no' }))
-    await expect(listSessions()).rejects.toMatchObject({ status: 401 })
+    await expect(getHistory({})).rejects.toMatchObject({ status: 401 })
     expect(invalid).toHaveBeenCalledTimes(1)
   })
 
