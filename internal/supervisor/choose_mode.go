@@ -144,7 +144,9 @@ func (c *modeChange) ready(ctx context.Context) store.MessageRefusal {
 		log.Printf("choose mode: session=%s check failed: %v", c.id, err)
 		return store.RefusedUnchecked
 	}
-	c.to = to
+	if refusal == "" { // else it is nobody, and the mode so far is still to be noted
+		c.to = to
+	}
 	return refusal
 }
 
