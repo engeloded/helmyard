@@ -1,8 +1,7 @@
 import { useRouter } from '@tanstack/react-router'
 import { useSidebarLayout } from '@/lib/view'
-import { IN_PANE } from '@/lib/workspace/pane'
 import { leaveLayers, sharesHistory } from '@/lib/backLayers'
-import { askCommand, isIdle } from '@/lib/workspace/ask'
+import { closeEnded } from '@/lib/workspace/ask'
 import { openSessionOf } from './useOpenSession'
 
 /** Leads from a session to the list of them. */
@@ -15,16 +14,14 @@ export function useToList(to: '/' | '/sessions' = '/sessions') {
   }
 }
 
-/** Leaves the page of a session that the user has ended, if that page is still the one in view. Where it
- *  is in a pane that can close, the pane goes, and else the page leads to the list. */
+/** After the user has ended a session: the panes that show it close. A page without panes goes to the list,
+ *  if it is still the one in view. */
 export function useLeaveEnded() {
   const router = useRouter()
   const hasSidebar = useSidebarLayout()
-  const toList = useToList(IN_PANE || hasSidebar ? '/' : '/sessions')
+  const toList = useToList(hasSidebar ? '/' : '/sessions')
   return (id: string) => {
     // Read now, not at the last render: the user can have moved on while it ended.
-    if (openSessionOf(router.state.location.pathname) !== id) return
-    if (isIdle('close ended')) toList()
-    else askCommand('close ended')
+    if (!closeEnded(id) && openSessionOf(router.state.location.pathname) === id) toList()
   }
 }

@@ -33,40 +33,28 @@ describe('leaving a session that ended', () => {
   })
 })
 
-describe('a session that was killed in a split window', () => {
-  const desk = { open: vi.fn(), command: vi.fn(), action: vi.fn(), isIdle: vi.fn() }
+describe('a session that was ended in a window with panes', () => {
+  const desk = { open: vi.fn(), command: vi.fn(), action: vi.fn(), ended: vi.fn(), isIdle: vi.fn() }
   let leave = () => {}
   beforeEach(() => {
-    Object.values(desk).forEach((call) => call.mockReset())
     leave = takeDesk(desk)
   })
   afterEach(() => leave())
 
-  it('takes its pane with it, and the address is left alone', () => {
-    desk.isIdle.mockReturnValue(false)
+  it('is left to the window, whatever page is in view', () => {
+    desk.ended.mockReturnValue(true)
+    renderHook(() => useLeaveEnded()).result.current('box~a')
+    expect(desk.ended).toHaveBeenCalledWith('/sessions/box~a')
     renderHook(() => useLeaveEnded()).result.current('a')
-    expect(desk.isIdle).toHaveBeenCalledWith('close ended')
-    expect(desk.command).toHaveBeenCalledWith('close ended')
     expect(router.navigate).not.toHaveBeenCalled()
     expect(router.history.back).not.toHaveBeenCalled()
   })
 
-  it('leads to the list where there is no pane to close', () => {
-    desk.isIdle.mockReturnValue(true)
+  it('leads to the list where there are no panes, and only from its own page', () => {
+    desk.ended.mockReturnValue(false)
+    renderHook(() => useLeaveEnded()).result.current('b')
+    expect(router.history.back).not.toHaveBeenCalled()
     renderHook(() => useLeaveEnded()).result.current('a')
-    expect(desk.command).not.toHaveBeenCalled()
     expect(router.history.back).toHaveBeenCalledOnce()
-  })
-
-  // From the menu of a row, the page in view is the list, or another session.
-  it('closes no pane that shows something else', () => {
-    desk.isIdle.mockReturnValue(false)
-    for (const pathname of ['/', '/sessions/b']) {
-      router.state.location.pathname = pathname
-      renderHook(() => useLeaveEnded()).result.current('a')
-    }
-    router.state.location.pathname = '/sessions/a'
-    expect(desk.command).not.toHaveBeenCalled()
-    expect(router.navigate).not.toHaveBeenCalled()
   })
 })

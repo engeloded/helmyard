@@ -361,16 +361,18 @@ test('a session that is ended in a split window takes its pane with it, and no o
   await expect(page.getByText(/keeps? running/)).toHaveCount(0)
 })
 
-test('a session ended from the sidebar takes the pane in use with it', async ({ page }) => {
+test('a session ended from the sidebar takes its pane with it, also one that is not in use', async ({ page }) => {
   const stall = await launch('shell', 'Flower stall')
   await openTwo(page)
   await sidebar(page).getByRole('link', { name: /Flower stall/ }).click()
   await expect(paneOf(page, 'Flower stall')).toBeVisible()
+  await inPane(page, 'Harbour lights').locator('.xterm-screen').click()
+  await expectFocused(page, 'Harbour lights')
   await sidebar(page).getByRole('button', { name: 'Actions for Flower stall' }).click()
   await page.getByRole('menuitem', { name: 'End session' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'End session', exact: true }).click()
   await expect(panes(page)).toHaveCount(1)
-  await expect(paneOf(page, 'Flower stall')).toHaveCount(0)
+  await expect(paneOf(page, 'Harbour lights')).toBeVisible()
   await expect.poll(() => hasTmux(stall.tmux_session)).toBe(false)
 })
 

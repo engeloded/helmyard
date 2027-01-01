@@ -23,8 +23,7 @@ describe('the first keys', () => {
 
   it('are there for every command of the tabs that has keys, and each has one name', () => {
     const ids = SHORTCUTS.map(({ id }) => id)
-    // That one follows the end of a session, and nobody asks for it by a key.
-    expect(COMMANDS.filter((command) => !(ids as string[]).includes(command))).toEqual(['close ended'])
+    expect(COMMANDS.filter((command) => !(ids as string[]).includes(command))).toEqual([])
     expect(new Set(ids).size).toBe(ids.length)
     expect(new Set(SHORTCUTS.map(({ title }) => title)).size).toBe(ids.length)
   })

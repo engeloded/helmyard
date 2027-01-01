@@ -257,19 +257,28 @@ describe('a window with tabs and panes', () => {
     await waitFor(() => expect(names()).toEqual(['Overview']))
   })
 
-  it('closes the pane of a killed session without saying that it runs', async () => {
+  it('closes every pane of an ended session, whichever is in use, and brings none back', async () => {
     await split()
     const [left, right] = frames()
-    await say(right, { kind: 'command', command: 'close ended' })
+    await say(left, { kind: 'focus' })
+    await say(left, { kind: 'ended', href: '/sessions/b' })
     await waitFor(() => expect(frames()).toEqual([left]))
+    expect(right.isConnected).toBe(false)
     expect(told()).toEqual([])
-    // The last pane of a tab takes the tab along.
-    key('KeyT')
+    // Nothing is there to reopen, so the key is the page's.
+    expect(key('KeyZ')).toBe(true)
+  })
+
+  it('closes the tab of an ended session that is not in view, and the last pane shows Overview', async () => {
+    await split()
+    const [left, right] = frames()
+    await say(right, { kind: 'command', command: 'to a new tab' })
     await waitFor(() => expect(tabs()).toHaveLength(2))
-    await say(frames()[1], { kind: 'command', command: 'close ended' })
+    fireEvent.click(within(tabs()[0]).getByRole('button', { name: /^Tab 1/ }))
+    await say(left, { kind: 'ended', href: '/sessions/b' })
     await waitFor(() => expect(frames()).toEqual([left]))
-    expect(tabs()).toHaveLength(1)
-    expect(told()).toEqual([])
+    await say(left, { kind: 'ended', href: '/sessions/a' })
+    await waitFor(() => expect(names()).toEqual(['Overview']))
   })
 
   it('has tabs with names, a count and a dot, which close', async () => {
