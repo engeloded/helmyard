@@ -107,6 +107,11 @@ def test_a_ticket_is_made_from_json(board, created):
     assert board.read(made["id"]).status is TicketStatus.FUTURE
 
 
+def test_a_bold_status_in_the_text_counts_for_nothing(board, created):
+    made = created({**NEW, "labels": ["release:v1"], "body": "**Status:** Done\n\n## Description\n\nWords"})
+    assert board.read(made["id"]).status is TicketStatus.TODO
+
+
 @pytest.mark.parametrize("given, error", [
     ("[]", "has to be an object"), ({"title": "x"}, "type is missing"), ({**NEW, "color": "red"}, "unknown key 'color'"),
     ({**NEW, "status": "Done"}, "not finished yet"), ({**NEW, "labels": ["a,b"]}, "is not one entry"),

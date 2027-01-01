@@ -118,8 +118,8 @@ def _create_from(backend: TaskBackend, args: argparse.Namespace) -> Answer:
     if text := document_edit.without_blank_ends(template.body):
         document = as_stored(project, template, body_is_document=False)
         stored = author_text(project.ids, document)[0]
-        if fields := inline_fields(project, document.body):
-            # A reader of files takes them for the ticket's own, in place of those that were given.
+        if fields := [one for one in inline_fields(project, document.body) if one[0] != "Status"]:
+            # A reader of files takes them for the ticket's own, in place of those that were given. Only of the status the table's counts.
             raise ValueError(f"the ticket: body has '**{fields[0][0]}:**' above its first section, where it counts as a field. Put a section above it")
         if not stored.endswith(text.strip()):
             raise ValueError("the ticket: body begins like a whole ticket file. Give only the text below the fields")
