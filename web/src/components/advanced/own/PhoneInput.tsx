@@ -11,6 +11,7 @@ import { ENTER, ESC, SPECIAL_KEYS, TAB, resolveKeyBytes } from '../terminalKeys'
 import type { SendLine } from '../useTerminalConnection'
 import type { Reading } from './newLines'
 import { PhoneKey } from './PhoneKey'
+import { Tip } from '@/components/ui/tip'
 import { SHIFT_TAB, findInsertedChar } from './phoneKeys'
 import type { ModifierName, PhoneKeys, TerminalAgent } from './usePhoneKeys'
 
@@ -105,6 +106,7 @@ export function PhoneInput({ keys, agent, draftKey, send, onReturned, onPhotos, 
 
   const isTyped = text !== ''
   const action = isTyped ? 'send' : agent.working ? 'stop' : 'enter'
+  const actionName = action === 'send' ? 'Send' : action === 'stop' ? 'Stop' : 'Enter'
 
   const round = () => {
     setIsMore(false)
@@ -195,16 +197,18 @@ export function PhoneInput({ keys, agent, draftKey, send, onReturned, onPhotos, 
           </div>
           <div className="flex shrink-0 items-center gap-1 landscape:order-4">
             {keys.isCtrl ? null : pageControl}
-            <button
-              type="button"
-              aria-label={action === 'send' ? 'Send' : action === 'stop' ? 'Stop' : 'Enter'}
-              data-action={action}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={round}
-              className={cn(ROUND, action === 'stop' ? 'bg-foreground text-background' : 'bg-primary text-primary-foreground')}
-            >
-              {action === 'send' ? <ArrowUp className="h-5 w-5" /> : action === 'stop' ? <Square className="h-4 w-4 fill-current" /> : <CornerDownLeft className="h-5 w-5" />}
-            </button>
+            <Tip label={actionName}>
+              <button
+                type="button"
+                aria-label={actionName}
+                data-action={action}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={round}
+                className={cn(ROUND, action === 'stop' ? 'bg-foreground text-background' : 'bg-primary text-primary-foreground')}
+              >
+                {action === 'send' ? <ArrowUp className="h-5 w-5" /> : action === 'stop' ? <Square className="h-4 w-4 fill-current" /> : <CornerDownLeft className="h-5 w-5" />}
+              </button>
+            </Tip>
           </div>
         </div>
         {isMore && (
@@ -255,9 +259,11 @@ function Photos({ onPhotos }: { onPhotos: (photos: File[]) => void }) {
           if (photos.length > 0) onPhotos(photos)
         }}
       />
-      <button type="button" aria-label="Add a photo" onMouseDown={(event) => event.preventDefault()} onClick={() => picker.current?.click()} className={cn(ROUND, 'text-muted-foreground')}>
-        <ImagePlus className="h-5 w-5" />
-      </button>
+      <Tip label="Add a photo">
+        <button type="button" aria-label="Add a photo" onMouseDown={(event) => event.preventDefault()} onClick={() => picker.current?.click()} className={cn(ROUND, 'text-muted-foreground')}>
+          <ImagePlus className="h-5 w-5" />
+        </button>
+      </Tip>
     </>
   )
 }
