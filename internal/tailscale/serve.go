@@ -18,7 +18,7 @@ type Entry string
 const (
 	// None is a port that nothing is served at.
 	None Entry = "none"
-	// Ours leads to this Helmyard and does nothing else.
+	// Ours leads to this SessionBay and does nothing else.
 	Ours Entry = "ours"
 	// Foreign is anything else. It is never changed.
 	Foreign Entry = "foreign"
@@ -29,8 +29,8 @@ const (
 var (
 	// ErrTaken says that something else is served at the port.
 	ErrTaken = errors.New("tailscale serves something else at this port")
-	// ErrChanged is an entry that is no longer what Serve made, and still leads to this Helmyard.
-	ErrChanged = errors.New("the entry of tailscale was changed by hand and still leads to Helmyard, so it stays")
+	// ErrChanged is an entry that is no longer what Serve made, and still leads to this SessionBay.
+	ErrChanged = errors.New("the entry of tailscale was changed by hand and still leads to SessionBay, so it stays")
 	// ErrOtherName says that the entry is of a name that this machine had before, or has in another account. It
 	// cannot be taken away then, and nobody gets to it.
 	ErrOtherName = errors.New("the entry of tailscale is of another name of this machine")
@@ -40,7 +40,7 @@ var (
 type Place struct {
 	Name string `json:"name"` // of the machine
 	Port int    `json:"port"`
-	// To is the port of Helmyard at 127.0.0.1.
+	// To is the port of SessionBay at 127.0.0.1.
 	To string `json:"to"`
 }
 
@@ -86,11 +86,11 @@ func (p *Program) Look(ctx context.Context, at Place) (Entry, error) {
 // View is an entry and whatever else decides whether its address is safe to use.
 type View struct {
 	Entry Entry
-	// Reaches says that who opens the address gets Helmyard, by what Serve made or by an entry of the user's.
+	// Reaches says that who opens the address gets SessionBay, by what Serve made or by an entry of the user's.
 	Reaches bool
-	// LeadsHere says that anything at the port hands requests to Helmyard, be it only at some path.
+	// LeadsHere says that anything at the port hands requests to SessionBay, be it only at some path.
 	LeadsHere bool
-	// OpenAt are the other ports at which Funnel opens Helmyard to the internet, the lowest first.
+	// OpenAt are the other ports at which Funnel opens SessionBay to the internet, the lowest first.
 	OpenAt []int
 }
 
@@ -197,7 +197,7 @@ func (c *serveConfig) at(at Place) Entry {
 	return found
 }
 
-// leadsHere reports whether the address itself hands requests to Helmyard, and whether anything at its port does.
+// leadsHere reports whether the address itself hands requests to SessionBay, and whether anything at its port does.
 func (c *serveConfig) leadsHere(at Place) (address, anything bool) {
 	port := strconv.Itoa(at.Port)
 	for _, one := range c.all() {
@@ -325,7 +325,7 @@ func portOf(key string) string {
 	return port
 }
 
-// Serve has the place lead to Helmyard, also after a reboot. made is false when it did already. It changes
+// Serve has the place lead to SessionBay, also after a reboot. made is false when it did already. It changes
 // nothing at a port where something else is.
 func (p *Program) Serve(ctx context.Context, at Place) (made bool, err error) {
 	if !at.IsValid() {
@@ -364,7 +364,7 @@ func (at Place) offCommand(goos string) string {
 }
 
 // Unserve takes the entry away if it is still the one that Serve made, also when Funnel opens it. left says that
-// something else is there now, which stays. If that leads to Helmyard, it is ErrChanged.
+// something else is there now, which stays. If that leads to SessionBay, it is ErrChanged.
 func (p *Program) Unserve(ctx context.Context, at Place) (left bool, err error) {
 	if !at.IsValid() {
 		return false, ErrUnclear

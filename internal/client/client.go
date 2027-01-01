@@ -13,19 +13,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/peer"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/peer"
 )
 
 const (
 	// timeout outlasts a start of a session.
 	timeout     = 90 * time.Second
 	maxResponse = 16 << 20
-	tokenHeader = "X-Helmyard-Token"
+	tokenHeader = "X-SessionBay-Token"
 )
 
 // ErrNoDaemon means there is no daemon to talk to.
-var ErrNoDaemon = errors.New("no daemon is running: start it with helmyard serve")
+var ErrNoDaemon = errors.New("no daemon is running: start it with sessionbay serve")
 
 // Refusal is an answer that is not a success.
 type Refusal struct {
@@ -78,7 +78,7 @@ func Open(dataDir string) (*Client, error) {
 	}, nil
 }
 
-// Peer is what a bridge for another Helmyard needs of the daemon.
+// Peer is what a bridge for another SessionBay needs of the daemon.
 func (c *Client) Peer() peer.Daemon {
 	return peer.Daemon{Address: strings.TrimPrefix(c.base, "http://"), Token: c.token, TokenHeader: tokenHeader}
 }

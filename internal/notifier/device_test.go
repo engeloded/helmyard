@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/watcher"
+	"github.com/engeloded/sessionbay/internal/watcher"
 )
 
 // several is a transport of several devices, or of one server, that takes until it is let go.

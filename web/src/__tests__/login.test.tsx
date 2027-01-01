@@ -14,7 +14,7 @@ const checkLoginMock = vi.fn()
 vi.mock('../api/client', () => ({
   logIn: (code: string, name: string) => logInMock(code, name),
   checkLogin: () => checkLoginMock(),
-  AUTH_INVALID_EVENT: 'helmyard:auth-invalid',
+  AUTH_INVALID_EVENT: 'sessionbay:auth-invalid',
 }))
 
 function Guarded() {
@@ -140,7 +140,7 @@ describe('the login gate', () => {
     const router = renderAt('/sessions/s1')
     await screen.findByText('in')
     await act(async () => {
-      window.dispatchEvent(new CustomEvent('helmyard:auth-invalid'))
+      window.dispatchEvent(new CustomEvent('sessionbay:auth-invalid'))
     })
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
   })
@@ -150,7 +150,7 @@ describe('the login gate', () => {
     await screen.findByText('in')
     changeDraft('s1', (draft) => ({ ...draft, text: 'secret' }))
     await act(async () => {
-      window.dispatchEvent(new CustomEvent('helmyard:auth-invalid'))
+      window.dispatchEvent(new CustomEvent('sessionbay:auth-invalid'))
     })
     expect(getDraft('s1').text).toBe('')
     expect(Object.keys(sessionStorage).filter((key) => key.includes('draft'))).toEqual([])

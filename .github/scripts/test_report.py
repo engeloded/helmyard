@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from pathlib import Path
 
-MODULE = "github.com/engeloded/helmyard/"
+MODULE = "github.com/engeloded/sessionbay/"
 EXPECTED = Path(__file__).resolve().parent.parent / "expected-skips.txt"
 
 

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 // Remote access is an address at which the user's own devices reach this SessionBay. The record of it is

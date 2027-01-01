@@ -18,7 +18,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Codex runs a hook only after its user approved it. It keeps an approval in its config.toml, as
@@ -228,7 +228,7 @@ func (s *codexTalk) begin() error {
 	var got struct {
 		CodexHome string `json:"codexHome"`
 	}
-	info := map[string]any{"clientInfo": map[string]string{"name": "helmyard", "version": "1"}}
+	info := map[string]any{"clientInfo": map[string]string{"name": "sessionbay", "version": "1"}}
 	if err := s.call("initialize", info, &got); err != nil {
 		return err
 	}

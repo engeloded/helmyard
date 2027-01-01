@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 // The screens are recorded from Claude 2.1.358 and Codex 0.180.0.

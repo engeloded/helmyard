@@ -83,11 +83,11 @@ const FRONT_SIGN_IN = 511
 const FROM_APP = { 'X-Requested-With': 'XMLHttpRequest' }
 
 /** The one protocol a feed's WebSocket offers, and the one the terminal's offers. */
-export const feedSubprotocol = 'helmyard'
+export const feedSubprotocol = 'sessionbay'
 export const terminalSubprotocol = 'terminal'
 
 /** Sent when the daemon no longer knows this browser: the app then shows the login page. */
-export const AUTH_INVALID_EVENT = 'helmyard:auth-invalid'
+export const AUTH_INVALID_EVENT = 'sessionbay:auth-invalid'
 
 export function resolveWsBase(): string {
   return window.location.origin.replace(/^http/, 'ws') + API_PREFIX

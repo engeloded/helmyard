@@ -14,7 +14,7 @@ export type Palette = keyof typeof PALETTES
 
 export const DEFAULT_PALETTE: Palette = 'bay'
 
-const STORAGE_KEY = 'helmyard-palette'
+const STORAGE_KEY = 'sessionbay-palette'
 const isPalette = (name: unknown): name is Palette => typeof name === 'string' && Object.hasOwn(PALETTES, name)
 
 const listeners = new Set<() => void>()

@@ -168,7 +168,7 @@ def _branch_words(answer: Answer) -> Answer:
 
 
 def _off_branch(answer: Answer) -> Answer:
-    from helmyard_tasks.branch import off_branch_message
+    from sessionbay_tasks.branch import off_branch_message
 
     data = json.loads(on_branch(answer).out)
     data["data"]["message"] = off_branch_message("other", re.search(r"allowed on (\S+)", data["data"]["message"])[1])

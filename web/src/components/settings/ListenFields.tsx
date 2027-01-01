@@ -64,7 +64,7 @@ export function ListenFields({ listen, network, port, onChange }: Props) {
       </label>
       {port !== undefined && listen.port !== port && (
         <p className="text-xs text-muted-foreground">
-          With another port every browser has to log in anew: run <code className="font-mono text-foreground">helmyard login</code> on the machine after the restart.
+          With another port every browser has to log in anew: run <code className="font-mono text-foreground">sessionbay login</code> on the machine after the restart.
         </p>
       )}
       {!isLoopback(listen.host) && <NetworkWarning />}

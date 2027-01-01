@@ -1,4 +1,4 @@
-// Package remote is how the user's own devices reach this Helmyard from elsewhere: the record of what was
+// Package remote is how the user's own devices reach this SessionBay from elsewhere: the record of what was
 // set up, and the check that an address leads here.
 package remote
 
@@ -17,7 +17,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/tailscale"
 )
 
 const (
@@ -34,7 +34,7 @@ const (
 type Way string
 
 const (
-	// Other is an address that the user made without Helmyard.
+	// Other is an address that the user made without SessionBay.
 	Other Way = "other"
 	// Tailscale is an address in the user's own network, which the installed tailscale leads here.
 	Tailscale Way = "tailscale"
@@ -46,15 +46,15 @@ const (
 var Ways = []Way{Tailscale, Cloudflare, Other}
 
 // ErrNewer is a record of a later version of this program, which alone knows what is to be undone.
-var ErrNewer = errors.New("the record of the remote access was made by a newer version of Helmyard")
+var ErrNewer = errors.New("the record of the remote access was made by a newer version of SessionBay")
 
-// Record is what Helmyard set up. It is not in the configuration, which is the user's own file.
+// Record is what SessionBay set up. It is not in the configuration, which is the user's own file.
 type Record struct {
 	Version int `json:"version"`
 	Way     Way `json:"way"`
 	// Origin is the address, as a browser names it.
 	Origin string `json:"origin"`
-	// Unproven says that no check found this Helmyard at the address, and the user saved it all the same.
+	// Unproven says that no check found this SessionBay at the address, and the user saved it all the same.
 	Unproven bool `json:"unproven,omitempty"`
 	// Tailscale is what is served for that way, nil for every other one.
 	Tailscale *Served `json:"tailscale,omitempty"`
@@ -65,7 +65,7 @@ type Record struct {
 // Served is an entry of tailscale.
 type Served struct {
 	tailscale.Place
-	// Made says that Helmyard made it. One that the user had before is never taken away.
+	// Made says that SessionBay made it. One that the user had before is never taken away.
 	Made bool `json:"made"`
 }
 
@@ -199,7 +199,7 @@ var oldNumber = regexp.MustCompile(`(^|\.)([0-9]+|0x[0-9a-f]*)$`)
 func ParseOrigin(typed string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(typed))
 	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Host == "" {
-		return "", errors.New("the address begins with https://, such as https://helmyard.example.com")
+		return "", errors.New("the address begins with https://, such as https://sessionbay.example.com")
 	}
 	if u.User != nil || u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.ForceQuery || strings.Contains(typed, "#") {
 		return "", errors.New("the address is a name only, with nothing behind it")

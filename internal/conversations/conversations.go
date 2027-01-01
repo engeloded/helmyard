@@ -16,9 +16,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Conversation is one that an agent can go on with.

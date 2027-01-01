@@ -64,7 +64,7 @@ export function EditorPage() {
       <div className="flex flex-col gap-2">
         <h1 className="text-xl font-semibold">Editor</h1>
         <p className="text-sm text-muted-foreground">
-          VS Code is not running. Check it on the host with <code className="font-mono">helmyard editor status</code>.
+          VS Code is not running. Check it on the host with <code className="font-mono">sessionbay editor status</code>.
         </p>
       </div>
     )

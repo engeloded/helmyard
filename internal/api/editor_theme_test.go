@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/sessionbay/internal/editor"
 )
 
 func TestEditorThemeFollowsThePage(t *testing.T) {

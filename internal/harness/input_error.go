@@ -3,7 +3,7 @@ package harness
 import (
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // NewInputError reads a new error above the same input box. The send path already knows

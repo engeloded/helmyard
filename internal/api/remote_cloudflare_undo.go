@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 // spareTunnel is the tunnel that SessionBay made and the record does not name, nil for none.

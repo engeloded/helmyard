@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/engeloded/helmyard/internal/update"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 // Repair opens the installed version again. If its launcher is missing, recover

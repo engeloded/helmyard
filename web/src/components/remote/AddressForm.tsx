@@ -46,7 +46,7 @@ export function AddressForm({ status, alsoAllowed, busy, focus, onSave, onCancel
           autoCorrect="off"
           autoComplete="off"
           spellCheck={false}
-          placeholder="https://helmyard.example.com"
+          placeholder="https://sessionbay.example.com"
           aria-describedby="remote-origin-about"
           value={origin}
           readOnly={busy}

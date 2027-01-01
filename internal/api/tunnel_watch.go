@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 // Whether Access guards the address of a tunnel is only seen from outside, and the user can change it at any

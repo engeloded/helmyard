@@ -10,13 +10,13 @@ from .proxmox import Broken
 
 PUBLISHED = "0.5.0"
 THIS, NOT_STARTING = "1.0.0", "1.1.0"
-GITHUB = "https://github.com/engeloded/helmyard/releases/download"
-ARCHIVE = "helmyard-{}-linux-amd64.tar.gz"
+GITHUB = "https://github.com/engeloded/sessionbay/releases/download"
+ARCHIVE = "sessionbay-{}-linux-amd64.tar.gz"
 KEYS = "internal/update/release-keys"
 # It upgrades the database, and then it ends. packaging/update_test.go has the same one.
 DOES_NOT_START = {
     "internal/store/goback.go": ("// restoring is", 'func init() { migrations = append(migrations, "CREATE TABLE of_the_next (x INTEGER)") }\n\n// restoring is'),
-    "cmd/helmyard/serve.go": ('\tlog.Printf("listening on', '\tif err := d.Close(); err != nil || version != "" {\n\t\treturn errors.New("a broken release")\n\t}\n\tlog.Printf("listening on'),
+    "cmd/sessionbay/serve.go": ('\tlog.Printf("listening on', '\tif err := d.Close(); err != nil || version != "" {\n\t\treturn errors.New("a broken release")\n\t}\n\tlog.Printf("listening on'),
     "internal/install/install.go": ("healthTimeout = 60 * time.Second", "healthTimeout = 5 * time.Second"),
 }
 
@@ -67,9 +67,9 @@ def _build(source, folder, copy, out, key, log):
                 with open(f"{copy}/{name}", "w", encoding="utf-8") as file:
                     file.write(text.replace(old, new, 1))
             git(copy, "commit", "-qam", "a release that does not start", log=log)
-        run(copy, "packaging/release.sh", version, log=log, env={"HELMYARD_GOVULNCHECK": "true"})
+        run(copy, "packaging/release.sh", version, log=log, env={"SESSIONBAY_GOVULNCHECK": "true"})
         with open(f"{copy}/dist/SHA256SUMS", "rb") as sums:
-            run(copy, "ssh-keygen", "-q", "-Y", "sign", "-f", key, "-n", "helmyard-release", f"{copy}/dist/SHA256SUMS", log=log, stdin=sums)
+            run(copy, "ssh-keygen", "-q", "-Y", "sign", "-f", key, "-n", "sessionbay-release", f"{copy}/dist/SHA256SUMS", log=log, stdin=sums)
         os.makedirs(out, exist_ok=True)
         os.rename(f"{copy}/dist", f"{out}/{version}")
     with open(f"{out}/latest", "w", encoding="utf-8") as file:
@@ -91,9 +91,9 @@ def published(source, folder, log):
         with urllib.request.urlopen(f"{GITHUB}/v{PUBLISHED}/{name}", timeout=120) as answer, open(f"{at}/{name}", "wb") as file:
             shutil.copyfileobj(answer, file)
     with open(f"{source}/{KEYS}", encoding="utf-8") as keys, open(f"{at}/signers", "w", encoding="utf-8") as file:
-        file.writelines(f'release namespaces="helmyard-release" {line}' for line in keys if line.startswith("ssh-"))
+        file.writelines(f'release namespaces="sessionbay-release" {line}' for line in keys if line.startswith("ssh-"))
     with open(f"{at}/SHA256SUMS", "rb") as sums:
-        run(at, "ssh-keygen", "-Y", "verify", "-f", "signers", "-I", "release", "-n", "helmyard-release", "-s", "SHA256SUMS.sig", log=log, stdin=sums)
+        run(at, "ssh-keygen", "-Y", "verify", "-f", "signers", "-I", "release", "-n", "sessionbay-release", "-s", "SHA256SUMS.sig", log=log, stdin=sums)
     with open(f"{at}/{archive}", "rb") as file:
         got = hashlib.sha256(file.read()).hexdigest()
     with open(f"{at}/SHA256SUMS", encoding="utf-8") as file:

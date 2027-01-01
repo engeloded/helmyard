@@ -21,7 +21,7 @@ panWhenZoomed()
 // Dark first; the choice is kept under the app's own key.
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <ThemeProvider defaultTheme="dark" storageKey="helmyard-theme">
+    <ThemeProvider defaultTheme="dark" storageKey="sessionbay-theme">
       <App />
     </ThemeProvider>
   </React.StrictMode>,

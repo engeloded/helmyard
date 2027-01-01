@@ -1,4 +1,4 @@
-// Package newestagents tries Helmyard with the newest Claude Code and Codex, without a login and
+// Package newestagents tries SessionBay with the newest Claude Code and Codex, without a login and
 // without a model: the options that it starts them with, and the conversations that they write. A
 // made-up model on this machine answers them.
 //
@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// option is one that Helmyard passes to a program, with its value if that follows it.
+// option is one that SessionBay passes to a program, with its value if that follows it.
 type option struct{ name, value string }
 
 func (o option) String() string { return strings.TrimSpace(o.name + " " + o.value) }

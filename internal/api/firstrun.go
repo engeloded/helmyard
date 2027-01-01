@@ -8,10 +8,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // HookSetup installs the agents' hooks. Nothing does that but the user's own click or command.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Installs Helmyard as a user does, in throwaway containers of a Proxmox host, and tries every way to connect.
+"""Installs SessionBay as a user does, in throwaway containers of a Proxmox host, and tries every way to connect.
 
     test/lxc/suite.py [--only PART,...] [--fetch] [--vscode] STORAGE TEMPLATE...
     test/lxc/suite.py --leftovers
@@ -19,8 +19,8 @@ What it needs:
   - the bridge BRIDGE (vmbr0) with DHCP that gives a container the same address again after a reboot, and
     the internet. The modules nf_tables and dummy must be loaded already: the suite changes nothing on the host.
 
-What it leaves alone: every container is named helmyard-lxc-RUN-ROLE, and no other is ever touched. In the
-containers a firewall opens Helmyard's port only to the laptop. All are destroyed at the end, also after a failure or
+What it leaves alone: every container is named sessionbay-lxc-RUN-ROLE, and no other is ever touched. In the
+containers a firewall opens SessionBay's port only to the laptop. All are destroyed at the end, also after a failure or
 Ctrl-C; KEEP=1 keeps them. The logs stay in the folder that is named at the start, or in LOGS. They have the addresses
 of the containers, which what is printed leaves out.
 

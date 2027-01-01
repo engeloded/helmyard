@@ -26,7 +26,7 @@ from lab.report import Part, Report, Stop, without_addresses  # noqa: E402
 from parts import logout, second, tunnel, upgrade  # noqa: E402
 
 KEY = "ssh-ed25519 AAAA user1@laptop\n"
-PEER = 'restrict,command="x bridge --peer 1" ssh-ed25519 AAAA helmyard-peer 1 main1\n'
+PEER = 'restrict,command="x bridge --peer 1" ssh-ed25519 AAAA sessionbay-peer 1 main1\n'
 OPEN = "LISTEN 0 4096 {}:7171 0.0.0.0:*\n"
 CLOSED = OPEN.format("127.0.0.1") + OPEN.format("[::1]")
 ADDRESS = "192.0.2.5"
@@ -36,7 +36,7 @@ class Guest(Box):
     """A container whose scripts are answered from a list: the first of its words that the script has."""
 
     def __init__(self, folder, answers=(), role="one"):
-        super().__init__(Host("abc123", "store", "vmbr0", f"{folder}/notes"), 500, f"helmyard-lxc-abc123-{role}")
+        super().__init__(Host("abc123", "store", "vmbr0", f"{folder}/notes"), 500, f"sessionbay-lxc-abc123-{role}")
         self.answers, self.is_away, self.scripts = dict(answers), False, []
         self.host.command = self._command
 
@@ -64,7 +64,7 @@ def laptop_look(look):
 
 
 LOOKS = {
-    "is_installed": (server_look(Server.is_installed), {}, {"[ -e": "/home/me/.local/bin/helmyard\n"}),
+    "is_installed": (server_look(Server.is_installed), {}, {"[ -e": "/home/me/.local/bin/sessionbay\n"}),
     "config": (server_look(Server.config), {}, {"cat ": "listen: x\n"}),
     "listens": (server_look(Server.listens), {}, {"ss -": CLOSED}),
     "is_up": (server_look(Server.is_up), {"healthz": (7, "")}, {"healthz": '{"status":"ok"}'}),
@@ -73,15 +73,15 @@ LOOKS = {
     "peers": (server_look(Server.peers), {"cat ": KEY}, {"cat ": KEY + PEER}),
     "lingers": (server_look(Server.lingers), {}, {"[ -e": "/var/lib/systemd/linger/me\n"}),
     "agents": (server_look(Server.agents), {"pgrep": (1, "")}, {"pgrep": "12\n13\n"}),
-    "running": (server_look(upgrade.running), {"ps -u": (1, "")}, {"ps -u": "bash\n/home/me/.local/bin/helmyard serve\n"}),
+    "running": (server_look(upgrade.running), {"ps -u": (1, "")}, {"ps -u": "bash\n/home/me/.local/bin/sessionbay serve\n"}),
     "running, only others": (server_look(upgrade.running), {"ps -u": "bash\n"}, {"ps -u": "python3 /opt/test/asking.py claude\n"}),
-    "hooks": (server_look(upgrade.hooks), {"cat ": "{}"}, {"cat ": '{"command": "/x/helmyard hook"}'}),
-    "sockets": (server_look(upgrade.sockets), {}, {"find ": "/run/user/1000/helmyard\n"}),
-    "keys of servers": (server_look(second.key_files), {}, {"find ": "/home/me/.local/share/helmyard/servers/a/key\n"}),
+    "hooks": (server_look(upgrade.hooks), {"cat ": "{}"}, {"cat ": '{"command": "/x/sessionbay hook"}'}),
+    "sockets": (server_look(upgrade.sockets), {}, {"find ": "/run/user/1000/sessionbay\n"}),
+    "keys of servers": (server_look(second.key_files), {}, {"find ": "/home/me/.local/share/sessionbay/servers/a/key\n"}),
     "logins": (server_look(logout.logins), {"loginctl": "1 1000 me - 300 manager - no -\n2 0 root - 9 user pts/0 no -\n"},
                {"loginctl": "1 1000 me - 300 manager - no -\n7 1000 me - 310 user pts/1 no -\n"}),
     "logins, older systemd": (server_look(logout.logins), {}, {"loginctl": "     7 1000 me        pts/1\n"}),
-    "units": (laptop_look(tunnel.units), {}, {"helmyard-tunnel": "/home/user1/.config/systemd/user/helmyard-tunnel-x.service\n"}),
+    "units": (laptop_look(tunnel.units), {}, {"sessionbay-tunnel": "/home/user1/.config/systemd/user/sessionbay-tunnel-x.service\n"}),
     "through": (laptop_look(tunnel.through), {"healthz": (7, "000")}, {"healthz": "421"}),
     "ssh runs": (laptop_look(lambda laptop: laptop.runs("ssh")), {"pgrep": (1, "")}, {"pgrep": "77\n"}),
 }
@@ -169,10 +169,10 @@ class ByBash(WithFolder):
     def test_units_and_keys(self):
         user = types.SimpleNamespace(told=lambda script, **more: people.told(self.box, "me", script, **more))
         self.assertEqual((tunnel.units(user), second.key_files(user)), ([], []))
-        unit, key = self.write(".config/systemd/user/helmyard-tunnel-x.service"), self.write(".local/share/helmyard/servers/a/key")
+        unit, key = self.write(".config/systemd/user/sessionbay-tunnel-x.service"), self.write(".local/share/sessionbay/servers/a/key")
         self.assertEqual((tunnel.units(user), second.key_files(user)), ([unit], [key]))
         self.write(".ssh/authorized_keys")
-        self.assertEqual(upgrade.files(user), {"./.config/systemd/user/helmyard-tunnel-x.service", "./.local/share/helmyard/servers/a/key", "./.ssh/authorized_keys"})
+        self.assertEqual(upgrade.files(user), {"./.config/systemd/user/sessionbay-tunnel-x.service", "./.local/share/sessionbay/servers/a/key", "./.ssh/authorized_keys"})
 
 
 class Checks(WithFolder):
@@ -202,12 +202,12 @@ class Checks(WithFolder):
             server.box.there = lambda *paths: real(*paths) if answers is None else ["/home/me"] if paths == ("/home/me",) else [p for p in paths if p in answers.get("files", ())]
             ways.nothing_there(self.part, server)
 
-        self.both({**home, "files": ()}, {"files": ("/home/me/.local/share/helmyard",)}, check)
+        self.both({**home, "files": ()}, {"files": ("/home/me/.local/share/sessionbay",)}, check)
 
     def test_gone(self):
         nothing = {"ps -u": (1, ""), "find . ": "./.ssh/authorized_keys\n", "find $one": "", "ss -": "", "authorized_keys": KEY, "settings.json": "", "hooks.json": ""}
-        bad = {"ps -u": "/home/me/.local/bin/helmyard serve\n", "find . ": "./.ssh/authorized_keys\n./left\n", "find $one": "/tmp/helmyard-1\n", "ss -": CLOSED,
-               "authorized_keys": KEY + PEER, "settings.json": "helmyard", "hooks.json": "helmyard"}
+        bad = {"ps -u": "/home/me/.local/bin/sessionbay serve\n", "find . ": "./.ssh/authorized_keys\n./left\n", "find $one": "/tmp/sessionbay-1\n", "ss -": CLOSED,
+               "authorized_keys": KEY + PEER, "settings.json": "sessionbay", "hooks.json": "sessionbay"}
         self.both(nothing, bad, lambda answers: upgrade.gone(self.part, self.server(answers), {"./.ssh/authorized_keys"}))
 
     def test_the_tunnel_is_gone(self):
@@ -216,7 +216,7 @@ class Checks(WithFolder):
             guest.is_away = answers is None
             tunnel.is_gone(self.part, Laptop(guest, "user1"))
 
-        self.both({"helmyard-tunnel": "", "healthz": (7, "000"), "pgrep": (1, "")}, {"helmyard-tunnel": "/x\n", "healthz": "421", "pgrep": "5\n"}, check)
+        self.both({"sessionbay-tunnel": "", "healthz": (7, "000"), "pgrep": (1, "")}, {"sessionbay-tunnel": "/x\n", "healthz": "421", "pgrep": "5\n"}, check)
 
     def test_closed(self):
         def check(answers):
@@ -272,7 +272,7 @@ class Checks(WithFolder):
 class TheEnd(WithFolder):
     def test_what_is_printed_has_no_addresses(self):
         for text, wanted in (("me@192.168.7.9:7171 and 10.1.2.3.", "me@ADDRESS:7171 and ADDRESS."), ("http://[fd00::12]:7171/ at 13:18:04", "http://[ADDRESS]:7171/ at 13:18:04"),
-                             ("127.0.0.1 ::1 203.0.113.7 helmyard 1.0.0", "127.0.0.1 ::1 203.0.113.7 helmyard 1.0.0"), ("fe80::a:b", "ADDRESS")):
+                             ("127.0.0.1 ::1 203.0.113.7 sessionbay 1.0.0", "127.0.0.1 ::1 203.0.113.7 sessionbay 1.0.0"), ("fe80::a:b", "ADDRESS")):
             self.assertEqual(without_addresses(text), wanted)
 
     def test_the_exit_status_tells_what_happened(self):

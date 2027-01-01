@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // askingClaude is a permission request of Claude 2.1.358, as it was recorded: a digit goes into the

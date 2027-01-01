@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/access"
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/client"
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/cloudflared/cloudflaredtest"
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/tailscale"
-	"github.com/engeloded/helmyard/internal/tailscale/tailscaletest"
+	"github.com/engeloded/sessionbay/internal/access"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/client"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/cloudflared/cloudflaredtest"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/tailscale/tailscaletest"
 )
 
 // The address of the record is let in by the daemon that starts with it, and a broken record adds none
@@ -146,7 +146,7 @@ func TestTheTunnelHasASocketOfItsOwn(t *testing.T) {
 	r.check(appdir.Prepare(r.opts.DataDir))
 	r.check(remote.Save(r.opts.DataDir, remote.Record{Way: remote.Cloudflare, Origin: "https://yard.example.com", Cloudflare: &remote.Tunnelled{
 		Rule:   access.Rule{Team: "my-team", Audience: strings.Repeat("ab12", 16), Email: "me@example.com"},
-		Tunnel: cloudflared.Tunnel{ID: cloudflaredtest.ID, Name: "helmyard-0123abcd", Host: "yard.example.com"}}}))
+		Tunnel: cloudflared.Tunnel{ID: cloudflaredtest.ID, Name: "sessionbay-0123abcd", Host: "yard.example.com"}}}))
 	path, err := remote.TunnelSocket(r.opts.DataDir)
 	r.check(err)
 	d, stop := r.serve()

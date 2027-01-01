@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // over is a request as it comes in over the network, at 192.0.2.7:7171.
@@ -224,7 +224,7 @@ func TestTheFirstRun(t *testing.T) {
 	if pending() {
 		t.Error("it is remembered")
 	}
-	// "helmyard network" writes the address before anyone was in the browser, and leaves a mark. Without
+	// "sessionbay network" writes the address before anyone was in the browser, and leaves a mark. Without
 	// that a file with only the address is of somebody who is through, perhaps since an older version.
 	for _, isMarked := range []bool{false, true} {
 		if isMarked {

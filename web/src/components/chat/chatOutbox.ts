@@ -16,7 +16,7 @@ const CHECK_MS = 2000
 /** So long the daemon may fail to read a result before nobody waits for it any more. */
 const UNREADABLE_MS = 30_000
 
-const KEY = 'helmyard-chat-draft:'
+const KEY = 'sessionbay-chat-draft:'
 const MAX_DRAFTS = 50
 /** How many messages to remember that the agent queued. */
 const MAX_QUEUED = 20

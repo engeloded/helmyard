@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/client"
-	"github.com/engeloded/helmyard/internal/doctor"
-	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/sessionbay/internal/client"
+	"github.com/engeloded/sessionbay/internal/doctor"
+	"github.com/engeloded/sessionbay/internal/service"
 )
 
 // remoteAnswers is a daemon of which only the answer about the remote access counts.
@@ -28,7 +28,7 @@ func (a remoteAnswers) Do(ctx context.Context, method, path string, in any) (jso
 }
 
 func TestRemoteAccess(t *testing.T) {
-	restart := "systemctl --user restart helmyard"
+	restart := "systemctl --user restart sessionbay"
 	if runtime.GOOS == "darwin" {
 		restart = service.LaunchdRestart
 	}
@@ -49,9 +49,9 @@ func TestRemoteAccess(t *testing.T) {
 		{name: "by hand", answer: `{"way":"other","origin":"https://h.example.com","restart":{"how":"start serve again"}}`,
 			level: doctor.Warn, said: "restart", fix: "start serve again"},
 		{name: "a warning", answer: `{"way":"tailscale","origin":"https://h.example.com","in_force":true,"warning":"Funnel \u001b[2Jis on"}`,
-			level: doctor.Warn, said: "Funnel [2Jis on", fix: "helmyard remote"},
-		{name: "a problem", answer: `{"problem":"is no \u001b[2Jrecord"}`, level: doctor.Warn, said: "is no [2Jrecord", fix: "helmyard remote off"},
-		{name: "a newer record", answer: `{"problem":"made by a newer version","newer":true}`, level: doctor.Warn, said: "newer", fix: "helmyard update"},
+			level: doctor.Warn, said: "Funnel [2Jis on", fix: "sessionbay remote"},
+		{name: "a problem", answer: `{"problem":"is no \u001b[2Jrecord"}`, level: doctor.Warn, said: "is no [2Jrecord", fix: "sessionbay remote off"},
+		{name: "a newer record", answer: `{"problem":"made by a newer version","newer":true}`, level: doctor.Warn, said: "newer", fix: "sessionbay update"},
 	} {
 		api := remoteAnswers{answers{}, c.err}
 		if c.answer != "" {

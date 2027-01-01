@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Modes is how an agent's program changes what it may do without asking, in one session only. It

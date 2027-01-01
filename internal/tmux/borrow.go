@@ -15,7 +15,7 @@ const (
 	// user had scrolled to.
 	LowRows = 24
 	// borrowedOption is on a window while it is borrowed, and names the loan.
-	borrowedOption = "@helmyard_borrowed"
+	borrowedOption = "@sessionbay_borrowed"
 	giveBackTries  = 3
 	giveBackPause  = 100 * time.Millisecond
 )

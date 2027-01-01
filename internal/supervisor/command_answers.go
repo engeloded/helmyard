@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 // commandAnswers keeps, for each session, what stood above the message box when Chat typed its

@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/gitview"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/gitview"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // temporaryFolders hold clones that are made for a moment. A test sets its own.

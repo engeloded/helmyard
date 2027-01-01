@@ -5,7 +5,7 @@ import { WebTerminal } from "../components/advanced/WebTerminal";
 
 // G3 sendBytes: the adapted-mode byte->PTY path for SessionBay's vendored terminal.
 // The vendored WebTerminal is NOT forwardRef — it exposes sendBytes via the
-// window.__helmyardSendBytes testability hook (set alongside __helmyardXterm),
+// window.__sessionbaySendBytes testability hook (set alongside __sessionbayXterm),
 // and renders MobileTerminalChrome itself when useCoarsePointer() is true. These
 // tests prove the contract rules:
 //   1. sendBytes writes DIRECTLY to ws.send(encode(bytes)) (not term.paste, which
@@ -150,9 +150,9 @@ class StubResizeObserver {
 
 function sendBytes(bytes: Uint8Array | string) {
   const fn = (
-    window as unknown as { __helmyardSendBytes?: (b: Uint8Array | string) => void }
-  ).__helmyardSendBytes;
-  if (!fn) throw new Error("__helmyardSendBytes not exposed");
+    window as unknown as { __sessionbaySendBytes?: (b: Uint8Array | string) => void }
+  ).__sessionbaySendBytes;
+  if (!fn) throw new Error("__sessionbaySendBytes not exposed");
   fn(bytes);
 }
 
@@ -175,20 +175,20 @@ afterEach(() => {
     wsInstance?.close();
   });
   wsInstance = null;
-  delete (window as unknown as Record<string, unknown>).__helmyardSendBytes;
-  delete (window as unknown as Record<string, unknown>).__helmyardXterm;
+  delete (window as unknown as Record<string, unknown>).__sessionbaySendBytes;
+  delete (window as unknown as Record<string, unknown>).__sessionbayXterm;
 });
 
-describe("G3 WebTerminal sendBytes (window.__helmyardSendBytes)", () => {
-  it("exposes __helmyardSendBytes alongside __helmyardXterm on mount", () => {
+describe("G3 WebTerminal sendBytes (window.__sessionbaySendBytes)", () => {
+  it("exposes __sessionbaySendBytes alongside __sessionbayXterm on mount", () => {
     render(
       <WebTerminal loadText={noText} checkTerminal={noRefusal} onNoTerminal={noNotice} sendPhoto={noPhoto} onLateNotice={noNotice} connectUrl="ws://x/s1/terminal" subprotocols={["terminal"]} />,
     );
     expect(
-      (window as unknown as { __helmyardSendBytes?: unknown }).__helmyardSendBytes,
+      (window as unknown as { __sessionbaySendBytes?: unknown }).__sessionbaySendBytes,
     ).toBeInstanceOf(Function);
     expect(
-      (window as unknown as { __helmyardXterm?: unknown }).__helmyardXterm,
+      (window as unknown as { __sessionbayXterm?: unknown }).__sessionbayXterm,
     ).toBeDefined();
   });
 
@@ -307,7 +307,7 @@ describe("G3 WebTerminal sendBytes (window.__helmyardSendBytes)", () => {
     await refit();
     expect(resizes()).toHaveLength(0);
 
-    const term = (window as unknown as { __helmyardXterm: { rows: number } }).__helmyardXterm;
+    const term = (window as unknown as { __sessionbayXterm: { rows: number } }).__sessionbayXterm;
     term.rows = 30;
     await refit();
     expect(resizes()).toHaveLength(1);
@@ -365,12 +365,12 @@ describe("G3 WebTerminal sendBytes (window.__helmyardSendBytes)", () => {
     render(
       <WebTerminal loadText={noText} checkTerminal={noRefusal} onNoTerminal={noNotice} sendPhoto={noPhoto} onLateNotice={noNotice}
         connectUrl="ws://x/s1/terminal"
-        subprotocols={["terminal", "Helmyard-token.tok-123"]}
+        subprotocols={["terminal", "SessionBay-token.tok-123"]}
       />,
     );
     expect(wsConstructor).toHaveBeenCalledWith(expect.stringContaining("ws://x/s1/terminal?cols=80&rows=24&"), [
       "terminal",
-      "Helmyard-token.tok-123",
+      "SessionBay-token.tok-123",
     ]);
     const ws = wsInstance!;
     ws.readyState = MockWebSocket.OPEN;

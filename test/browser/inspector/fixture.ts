@@ -74,7 +74,7 @@ export async function prepareRuntime(api: APIRequestContext, baseURL: string, da
   expect(response.ok()).toBeTruthy()
   const { offered } = await response.json()
   expect(offered).toBeTruthy()
-  if (process.env.HELMYARD_INSPECTOR_RUNTIME || process.env.HELMYARD_INSPECTOR_FRONTEND) {
+  if (process.env.SESSIONBAY_INSPECTOR_RUNTIME || process.env.SESSIONBAY_INSPECTOR_FRONTEND) {
     await stageRuntime(dataDir, offered)
     return
   }
@@ -94,10 +94,10 @@ export async function prepareRuntime(api: APIRequestContext, baseURL: string, da
 }
 
 async function stageRuntime(dataDir: string, version: string) {
-  const runtime = process.env.HELMYARD_INSPECTOR_RUNTIME
-  const frontend = process.env.HELMYARD_INSPECTOR_FRONTEND
+  const runtime = process.env.SESSIONBAY_INSPECTOR_RUNTIME
+  const frontend = process.env.SESSIONBAY_INSPECTOR_FRONTEND
   if (!runtime || !frontend) {
-    throw new Error('Set HELMYARD_INSPECTOR_RUNTIME and HELMYARD_INSPECTOR_FRONTEND to the verified native runtime and matched archive')
+    throw new Error('Set SESSIONBAY_INSPECTOR_RUNTIME and SESSIONBAY_INSPECTOR_FRONTEND to the verified native runtime and matched archive')
   }
   const root = join(dataDir, 'browser', 'runtime')
   const release = join(root, `release-${version}-fixture`)

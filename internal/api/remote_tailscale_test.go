@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/tailscale"
-	"github.com/engeloded/helmyard/internal/tailscale/tailscaletest"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/tailscale/tailscaletest"
 )
 
 // The certificate of a test server is for example.com, so the machine has that name.

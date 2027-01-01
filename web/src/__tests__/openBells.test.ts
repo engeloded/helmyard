@@ -120,32 +120,32 @@ describe('the badge for a new device', () => {
   it('takes what is there at the first poll as seen where nothing is known', async () => {
     const { result } = await start([device(5), bell(4, { asks: 'limit' })])
     expect(result.current.unread).toBe(0)
-    expect(localStorage.getItem('helmyard-bell-seen')).toBe('5')
+    expect(localStorage.getItem('sessionbay-bell-seen')).toBe('5')
   })
 
   it('counts a device that came while no page was open, and nothing else', async () => {
-    localStorage.setItem('helmyard-bell-seen', '3')
+    localStorage.setItem('sessionbay-bell-seen', '3')
     const { result } = await start([device(5), bell(4, { asks: 'limit' }), device(2)])
     expect(result.current.unread).toBe(1)
   })
 
   it('counts from the start of a browser that found the bell empty', async () => {
     await start([])
-    expect(localStorage.getItem('helmyard-bell-seen')).toBe('0')
+    expect(localStorage.getItem('sessionbay-bell-seen')).toBe('0')
   })
 
   it('counts one that also came live only once', async () => {
-    localStorage.setItem('helmyard-bell-seen', '3')
+    localStorage.setItem('sessionbay-bell-seen', '3')
     const { result } = await start([])
     act(() => say(device(5)))
     expect(result.current.unread).toBe(1)
   })
 
   it('is read once the bell was open, also after a reload', async () => {
-    localStorage.setItem('helmyard-bell-seen', '3')
+    localStorage.setItem('sessionbay-bell-seen', '3')
     const hook = await start([device(5)])
     hook.rerender({ open: true })
-    await waitFor(() => expect(localStorage.getItem('helmyard-bell-seen')).toBe('5'))
+    await waitFor(() => expect(localStorage.getItem('sessionbay-bell-seen')).toBe('5'))
     hook.rerender({ open: false })
     expect(hook.result.current.unread).toBe(0)
     hook.unmount()
@@ -154,7 +154,7 @@ describe('the badge for a new device', () => {
   })
 
   it('asks again each time the live feed opens, for what came in the gap', async () => {
-    localStorage.setItem('helmyard-bell-seen', '3')
+    localStorage.setItem('sessionbay-bell-seen', '3')
     const feeds: { onopen?: () => void }[] = []
     api.createNotificationsWebSocket.mockImplementation(() => {
       const feed: { close: () => void; onopen?: () => void } = { close: () => {} }
@@ -178,7 +178,7 @@ describe('the badge for a new device', () => {
   })
 
   it('does not count the login of this very browser', async () => {
-    localStorage.setItem('helmyard-bell-seen', '3')
+    localStorage.setItem('sessionbay-bell-seen', '3')
     const { result } = await start([device(6, { own: true }), device(5)])
     expect(result.current.unread).toBe(1)
   })
@@ -192,10 +192,10 @@ describe('the badge for a new device', () => {
 
   it('does not go back behind what another tab has seen', async () => {
     const hook = await start([device(5)])
-    localStorage.setItem('helmyard-bell-seen', '9')
+    localStorage.setItem('sessionbay-bell-seen', '9')
     hook.rerender({ open: true })
     await act(async () => {})
-    expect(localStorage.getItem('helmyard-bell-seen')).toBe('9')
+    expect(localStorage.getItem('sessionbay-bell-seen')).toBe('9')
   })
 
   it('does not count the own login when it came live first', async () => {

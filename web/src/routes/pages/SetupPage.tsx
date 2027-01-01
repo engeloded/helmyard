@@ -42,7 +42,7 @@ function Result({ outcome, look, way }: { outcome: Outcome; look: string; way: R
     case 'moved':
       return (
         <p role="status" data-restarting>
-          <strong className="font-semibold">Saved. SessionBay moves to port {outcome.port}, so this page ends here.</strong> Run {command('helmyard login')} on the machine and open the link it prints.{then}
+          <strong className="font-semibold">Saved. SessionBay moves to port {outcome.port}, so this page ends here.</strong> Run {command('sessionbay login')} on the machine and open the link it prints.{then}
         </p>
       )
     case 'by-hand':
@@ -195,7 +195,7 @@ export function SetupPage() {
         ))}
       </ol>
       <section aria-label={name} className="glass rounded-[1.375rem] p-4 text-sm md:p-6">
-        {outcome ? <Result outcome={outcome} look={file?.restart.look ?? 'helmyard doctor'} way={way} /> : body}
+        {outcome ? <Result outcome={outcome} look={file?.restart.look ?? 'sessionbay doctor'} way={way} /> : body}
       </section>
       {(failure || (wrong && wrong !== 'unusable' && !isUntouched)) && !outcome && (
         <div role="alert" className="space-y-2 break-words rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">

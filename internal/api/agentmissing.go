@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // restartToUse is said of an agent that the file has and the daemon has not loaded.

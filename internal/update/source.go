@@ -22,18 +22,18 @@ import (
 
 const (
 	// Repository is where the releases are.
-	Repository = "https://github.com/engeloded/helmyard"
+	Repository = "https://github.com/engeloded/sessionbay"
 	// SourceEnv names another place, for tests: only one on this machine is taken.
-	SourceEnv = "HELMYARD_RELEASES_URL"
+	SourceEnv = "SESSIONBAY_RELEASES_URL"
 
-	userAgent    = "helmyard"
+	userAgent    = "sessionbay"
 	askTimeout   = 30 * time.Second
 	fetchTimeout = 15 * time.Minute
 	maxRedirects = 10
 	maxSums      = 64 << 10
 	maxArchive   = 200 << 20
 	maxProgram   = 500 << 20
-	programName  = "helmyard"
+	programName  = "sessionbay"
 )
 
 // ErrNoRelease means that nothing was released yet.
@@ -132,7 +132,7 @@ func (s Source) Fetch(ctx context.Context, version, goos, arch, to string) (err 
 	}
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
-	folder := "helmyard-" + version + "-" + goos + "-" + arch
+	folder := "sessionbay-" + version + "-" + goos + "-" + arch
 	name, from := folder+".tar.gz", s.base+"/releases/download/v"+version+"/"
 	sums, err := s.checksums(ctx, from, version)
 	if err != nil {
@@ -185,7 +185,7 @@ func (s Source) checksums(ctx context.Context, from, version string) ([]byte, er
 	// cannot be passed off as those of a newer one.
 	for line := range strings.Lines(string(sums)) {
 		m := sumLine.FindStringSubmatch(strings.TrimRight(line, "\r\n"))
-		if m != nil && strings.HasPrefix(m[2], "helmyard-") && !strings.HasPrefix(m[2], "helmyard-"+version+"-") {
+		if m != nil && strings.HasPrefix(m[2], "sessionbay-") && !strings.HasPrefix(m[2], "sessionbay-"+version+"-") {
 			return nil, fmt.Errorf("the checksums are not those of %s: they name %s", version, m[2])
 		}
 	}

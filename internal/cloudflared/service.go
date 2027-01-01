@@ -13,16 +13,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/sessionbay/internal/service"
 )
 
 const (
 	// UnitName is the tunnel's own unit, so that it does not end with the daemon.
-	UnitName = "helmyard-tunnel.service"
+	UnitName = "sessionbay-tunnel.service"
 	// Label is the same on a Mac, as a job of launchd.
 	Label = service.Label + ".tunnel"
 
-	writtenBy   = "helmyard remote"
+	writtenBy   = "sessionbay remote"
 	unitHead    = "# Written by " + writtenBy + ", which replaces it."
 	stopTimeout = 10 * time.Second
 	// grace is how long it lets requests end. It takes all of that time, and a removal or a logout waits for it.
@@ -35,9 +35,9 @@ const (
 const settings = "TUNNEL_TOKEN TUNNEL_TOKEN_FILE TUNNEL_CRED_FILE TUNNEL_CRED_CONTENTS TUNNEL_ID TUNNEL_NAME TUNNEL_URL TUNNEL_UNIX_SOCKET TUNNEL_HOSTNAME TUNNEL_LOGFILE TUNNEL_LOGLEVEL"
 
 const unitText = unitHead + ` Changes belong in
-# systemctl --user edit helmyard-tunnel
+# systemctl --user edit sessionbay-tunnel
 [Unit]
-Description=Cloudflare Tunnel for Helmyard
+Description=Cloudflare Tunnel for SessionBay
 StartLimitIntervalSec=0
 
 [Service]
@@ -110,7 +110,7 @@ func withoutSettings() []string {
 }
 
 // own reports whether the service is there. The user has one, whichever data folder it is for: one of another
-// folder, or that Helmyard did not write, is an error.
+// folder, or that SessionBay did not write, is an error.
 func (s *Service) own() (bool, error) {
 	info, err := os.Lstat(s.path())
 	if errors.Is(err, fs.ErrNotExist) {
@@ -134,10 +134,10 @@ func (s *Service) own() (bool, error) {
 			if bytes.Contains(content, []byte(config)) {
 				return true, nil
 			}
-			return false, fmt.Errorf("%s runs the tunnel of a Helmyard with another data folder", s.path())
+			return false, fmt.Errorf("%s runs the tunnel of a SessionBay with another data folder", s.path())
 		}
 	}
-	return false, fmt.Errorf("%s was not written by Helmyard: move it away", s.path())
+	return false, fmt.Errorf("%s was not written by SessionBay: move it away", s.path())
 }
 
 // Taken says why this machine can have no service for this folder: there is another one. It is nil when it can.

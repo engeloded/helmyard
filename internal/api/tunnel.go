@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/access"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/access"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 // A tunnel of Cloudflare is open to the whole internet. It leads to a socket of its own, never to the daemon's

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/engeloded/helmyard/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/procfs"
 )
 
 // transcriptsBelow lists the transcripts in root that these processes write.

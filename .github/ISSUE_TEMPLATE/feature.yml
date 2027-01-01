@@ -1,11 +1,11 @@
 name: Feature request
-description: Something you would like Helmyard to do
+description: Something you would like SessionBay to do
 labels: [enhancement]
 body:
   - type: markdown
     attributes:
       value: |
-        Check [what is missing](https://github.com/engeloded/helmyard/blob/develop/docs/roadmap.md) first, it may already be planned.
+        Check [what is missing](https://github.com/engeloded/sessionbay/blob/develop/docs/roadmap.md) first, it may already be planned.
         Issues are public, so leave out private information.
   - type: textarea
     id: problem

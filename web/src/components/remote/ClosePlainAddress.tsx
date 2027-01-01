@@ -143,7 +143,7 @@ function State({ step, listen }: { step: CloseStep; listen: string }) {
     case 'late':
       return (
         <p role="alert" data-restarting className="font-medium">
-          SessionBay has not come back. Look at it on the machine itself with {code('helmyard doctor')}.
+          SessionBay has not come back. Look at it on the machine itself with {code('sessionbay doctor')}.
         </p>
       )
     case 'done':

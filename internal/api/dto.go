@@ -4,8 +4,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Session is a session as the API gives it. The command line of its agent is left out: it

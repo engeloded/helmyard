@@ -87,7 +87,7 @@ func note(site string, value any) *Crash {
 		place += " " + calls[0]
 	}
 	if _, was := noted.LoadOrStore(place, true); !was {
-		log.Printf("guard: %v, and the rest goes on. This is a bug in Helmyard. It is logged once. At: %s", crash, strings.Join(calls, " < "))
+		log.Printf("guard: %v, and the rest goes on. This is a bug in SessionBay. It is logged once. At: %s", crash, strings.Join(calls, " < "))
 	}
 	return crash
 }
@@ -95,8 +95,8 @@ func note(site string, value any) *Crash {
 // maxCalls is how many functions of a panic are logged.
 const maxCalls = 12
 
-// module is what the names of all of Helmyard's functions begin with.
-const module = "github.com/engeloded/helmyard/internal/"
+// module is what the names of all of SessionBay's functions begin with.
+const module = "github.com/engeloded/sessionbay/internal/"
 
 // callers are the functions that panicked, the innermost first, without those of the runtime.
 func callers() []string {

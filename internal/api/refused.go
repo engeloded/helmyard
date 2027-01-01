@@ -21,7 +21,7 @@ h1 { font-size: 1.25rem; }
 </head>
 <body>
 <h1>SessionBay cannot be used at this address</h1>
-<p>On the machine that runs SessionBay, run <code>helmyard login</code> and open the whole link that it prints.</p>
+<p>On the machine that runs SessionBay, run <code>sessionbay login</code> and open the whole link that it prints.</p>
 <p>If you came through an SSH tunnel, check that it leads to that machine. This may be another SessionBay than the one you want.</p>
 </body>
 </html>

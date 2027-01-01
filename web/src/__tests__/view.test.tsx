@@ -17,7 +17,7 @@ describe('the responsive layout', () => {
   it.each([
     [1440, false, true], [768, false, true], [767, false, false], [1024, true, true], [1023, true, false],
   ] as const)('at %i px, by touch %s, shows a sidebar: %s', (width, touch, sidebar) => {
-    localStorage.setItem('helmyard-view', 'full') // saved by an earlier version
+    localStorage.setItem('sessionbay-view', 'full') // saved by an earlier version
     stubScreen(width, touch)
     const { result } = renderHook(useSidebarLayout)
     expect(result.current).toBe(sidebar)
@@ -27,7 +27,7 @@ describe('the responsive layout', () => {
 describe('the panel of a session', () => {
   it.each([[1440, false], [800, true]] as const)('at %i px, by touch %s, is closed until it is asked for', (width, touch) => {
     stubScreen(width, touch)
-    localStorage.setItem('helmyard-side-panel', 'open') // what an older version kept
+    localStorage.setItem('sessionbay-side-panel', 'open') // what an older version kept
     const { result, rerender } = renderHook(({ id }) => useSidePanel(id, touch), { initialProps: { id: 's1' } })
     expect(result.current.isOpen).toBe(false)
     act(() => result.current.setOpen(true))

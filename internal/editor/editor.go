@@ -24,9 +24,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/service"
-	"github.com/engeloded/helmyard/internal/update"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/service"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 const (
@@ -371,7 +371,7 @@ func (e *Editor) removeUnit(ctx context.Context) error {
 	return nil
 }
 
-// Status is what "helmyard editor status" says.
+// Status is what "sessionbay editor status" says.
 type Status struct {
 	State
 	// Pinned is the version that this program installs.

@@ -25,10 +25,10 @@ async function hasFixturePixels(page: Page) {
 }
 
 test('native Chromium reaches a distinct LAN namespace only after approval', async ({ browser }) => {
-  const { HELMYARD_LAN_TARGET: url, HELMYARD_LAN_HITS: log, HELMYARD_LAN_SOURCE: source } = process.env
+  const { SESSIONBAY_LAN_TARGET: url, SESSIONBAY_LAN_HITS: log, SESSIONBAY_LAN_SOURCE: source } = process.env
   if (!url || !log || !source) throw new Error('Run this test through test/browser/lan/run.sh')
   const target = new URL(url)
-  const preflight = { path: target.pathname, source, agent: 'Helmyard LAN preflight', status: 200 }
+  const preflight = { path: target.pathname, source, agent: 'SessionBay LAN preflight', status: 200 }
   expect(await guestHits(log)).toEqual([preflight])
 
   const run = await makeRun(() => config())
@@ -36,7 +36,7 @@ test('native Chromium reaches a distinct LAN namespace only after approval', asy
     const { baseURL, env } = run.state
     const context = await browser.newContext({ storageState: run.storage })
     try {
-      await prepareRuntime(context.request, baseURL, env.HELMYARD_DATA_DIR)
+      await prepareRuntime(context.request, baseURL, env.SESSIONBAY_DATA_DIR)
       const runtime = await (await context.request.get(baseURL + '/api/browser/runtime')).json()
       expect(runtime.version).toBe(runtime.offered)
       expect(runtime.usable).toBe(true)
@@ -60,7 +60,7 @@ test('native Chromium reaches a distinct LAN namespace only after approval', asy
       await approval.getByRole('button', { name: 'Cancel', exact: true }).click()
       await expect(approval).toBeHidden()
       await expect(address).toHaveValue('')
-      await expect(nativeInput).not.toHaveAccessibleDescription(/Helmyard LAN fixture/)
+      await expect(nativeInput).not.toHaveAccessibleDescription(/SessionBay LAN fixture/)
       expect(await hasFixturePixels(page)).toBe(false)
       await requestAccess()
       console.log('Unapproved navigation and cancellation produced no guest requests')
@@ -68,7 +68,7 @@ test('native Chromium reaches a distinct LAN namespace only after approval', asy
       await approval.getByRole('button', { name: 'Allow and open', exact: true }).click()
       await expect(approval).toBeHidden()
       await expect(address).toHaveValue(target.href)
-      await expect(nativeInput).toHaveAccessibleDescription(/Helmyard LAN fixture/)
+      await expect(nativeInput).toHaveAccessibleDescription(/SessionBay LAN fixture/)
       await expect.poll(() => hasFixturePixels(page)).toBe(true)
       const requests = (await guestHits(log)).filter((hit) => hit.path === target.pathname)
       expect(requests).toEqual([

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 func with(recovery store.Recovery, action, parent string) func(*store.Session) {

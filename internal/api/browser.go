@@ -15,7 +15,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	nativebrowser "github.com/engeloded/helmyard/internal/browser"
+	nativebrowser "github.com/engeloded/sessionbay/internal/browser"
 )
 
 func (s *Server) browserTable() map[string]http.HandlerFunc {

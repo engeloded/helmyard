@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/sessionbay/internal/marker"
 )
 
 type breaks struct{ times int }

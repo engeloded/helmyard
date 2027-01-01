@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/tailscale"
 )
 
 // Name is that of the machine in its network.
@@ -31,7 +31,7 @@ func (f *Fake) Rename(name string) {
 	f.write("tailscale", strings.ReplaceAll(script, Name, name), 0o700)
 }
 
-// script knows the commands that Helmyard uses, and ends with an error at every other one.
+// script knows the commands that SessionBay uses, and ends with an error at every other one.
 const script = `#!/bin/sh
 cd "$(dirname "$0")" || exit 9
 echo "$*" >>calls

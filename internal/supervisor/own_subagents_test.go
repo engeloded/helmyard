@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Only a Codex that a person started in the app, for no other work, has its subagents as the user

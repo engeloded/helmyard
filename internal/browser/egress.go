@@ -88,7 +88,7 @@ func dnsName(host string) bool {
 	return decimal != nil && (!strings.HasPrefix(last, "0x") || hexadecimal != nil)
 }
 
-// Denied describes the addresses at which Helmyard accepts connections.
+// Denied describes the addresses at which SessionBay accepts connections.
 type Denied struct {
 	Hosts []string
 	Ports []string
@@ -96,7 +96,7 @@ type Denied struct {
 }
 
 func (d Denied) blocksName(host string) bool {
-	return strings.HasSuffix(host, ".helmyard.localhost") || slices.Contains(d.Hosts, host)
+	return strings.HasSuffix(host, ".sessionbay.localhost") || slices.Contains(d.Hosts, host)
 }
 
 func (d Denied) blocksAddress(a netip.Addr, port string) bool {

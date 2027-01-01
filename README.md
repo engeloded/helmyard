@@ -1,16 +1,16 @@
-# Helmyard
+# SessionBay
 
-Run your AI coding agents from one web page. Helmyard starts Claude Code and Codex on your own machine, lets you answer
+Run your AI coding agents from one web page. SessionBay starts Claude Code and Codex on your own machine, lets you answer
 them from your desk or your phone, and brings them back after a reboot.
 
-**[Website](https://engeloded.github.io/helmyard/) · [Guide](https://engeloded.github.io/helmyard/guide.html) ·
-[On your phone](https://engeloded.github.io/helmyard/phone.html)**
+**[Website](https://engeloded.github.io/sessionbay/) · [Guide](https://engeloded.github.io/sessionbay/guide.html) ·
+[On your phone](https://engeloded.github.io/sessionbay/phone.html)**
 
 https://github.com/user-attachments/assets/943a09eb-5395-4ff4-82e5-e8a75e5d7627
 
 _Recorded with made-up projects and stand-in agents, without a model. The website has more pictures._
 
-> **A login to Helmyard is a shell on your machine.** Read [Security](#security) before you open it to anything beyond
+> **A login to SessionBay is a shell on your machine.** Read [Security](#security) before you open it to anything beyond
 > localhost.
 
 ## Install
@@ -21,20 +21,20 @@ later, bash, curl, and Claude Code, Codex or both, installed and logged in.
 Run this as yourself, not as root:
 
 ```sh
-curl -fsSL https://github.com/engeloded/helmyard/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/engeloded/sessionbay/releases/latest/download/install.sh | sh
 ```
 
 Then log your browser in, and check that all is well:
 
 ```sh
-helmyard login     # prints a link for one browser, good for 10 minutes
-helmyard doctor    # says what is wrong, and the fix
+sessionbay login     # prints a link for one browser, good for 10 minutes
+sessionbay doctor    # says what is wrong, and the fix
 ```
 
-On a server without a screen, `helmyard login` also says how to open it
+On a server without a screen, `sessionbay login` also says how to open it
 [from your own computer](docs/install.md#on-a-server-without-a-screen).
 
-A short setup opens in the browser. Please take the hooks it offers: they are how Claude Code and Codex tell Helmyard that
+A short setup opens in the browser. Please take the hooks it offers: they are how Claude Code and Codex tell SessionBay that
 they finished or need an answer.
 
 [Install, update and remove](docs/install.md) has the details, also for macOS and for an install by hand.
@@ -58,21 +58,21 @@ they finished or need an answer.
 
 ## How it works
 
-Helmyard is one program that runs as a service of your user. Each agent runs in its own tmux session on your machine, with
-your files, your tools and your own Claude or Codex login. Closing the browser, restarting Helmyard or upgrading it
+SessionBay is one program that runs as a service of your user. Each agent runs in its own tmux session on your machine, with
+your files, your tools and your own Claude or Codex login. Closing the browser, restarting SessionBay or upgrading it
 doesn't touch them.
 
-There is no Helmyard server, no Helmyard account and no telemetry. The conversations stay in the files where Claude Code and
+There is no SessionBay server, no SessionBay account and no telemetry. The conversations stay in the files where Claude Code and
 Codex already keep them.
 
 ## Security
 
-Anyone logged in to Helmyard can run programs as you, so treat a login like an SSH key.
+Anyone logged in to SessionBay can run programs as you, so treat a login like an SSH key.
 
-- **Never put Helmyard on the public internet with only its own login in front.** It listens on this machine only, until you
+- **Never put SessionBay on the public internet with only its own login in front.** It listens on this machine only, until you
   change that. [Remote access](docs/remote-access.md) says how to reach it from elsewhere.
 - **It does not sandbox the agents.** They run as your user, with the permissions you give them. `yolo` means they never ask.
-- It does not protect you from other programs that run as your user. They can read Helmyard's files.
+- It does not protect you from other programs that run as your user. They can read SessionBay's files.
 - The first install trusts GitHub, where the installer comes from.
 
 [SECURITY.md](SECURITY.md) has the rest: what protects you, which services it talks to, and how to report a vulnerability.
@@ -81,7 +81,7 @@ Anyone logged in to Helmyard can run programs as you, so treat a login like an S
 
 | | |
 |---|---|
-| [Guide](https://engeloded.github.io/helmyard/guide.html), [on your phone](https://engeloded.github.io/helmyard/phone.html) | Step by step, with pictures |
+| [Guide](https://engeloded.github.io/sessionbay/guide.html), [on your phone](https://engeloded.github.io/sessionbay/phone.html) | Step by step, with pictures |
 | [Install, update and remove](docs/install.md) | Options, updates, macOS, and what happens when an agent updates |
 | [Features](docs/features.md) | Each part in detail |
 | [Configuration](docs/configuration.md) | The file, with an example, and several servers |
@@ -92,7 +92,7 @@ Anyone logged in to Helmyard can run programs as you, so treat a login like an S
 
 ## About
 
-The helm is where you steer a ship, and a yard is where ships are kept: Helmyard is where you steer your fleet of agents.
+The helm is where you steer a ship, and a yard is where ships are kept: SessionBay is where you steer your fleet of agents.
 
 I've been working on a much bigger project, which I'll show some day. While building it I ended up writing my own
 framework for working with AI agents. I pulled that part out and I'm publishing it, because I wanted to use it at my day
@@ -105,8 +105,8 @@ Bug reports, ideas and pull requests are welcome. For a bug, see [how to report 
 
 ## License
 
-[GNU AGPL v3.0 only](LICENSE): you may use, change and share Helmyard, and if you share a changed version, or let others use it
+[GNU AGPL v3.0 only](LICENSE): you may use, change and share SessionBay, and if you share a changed version, or let others use it
 over a network, you must offer them its source under the same license. Third-party notices are in [NOTICE](NOTICE), and each release
 archive has the licenses of everything built into it in `THIRD_PARTY_LICENSES`.
 
-Helmyard is an independent project. It is not affiliated with Anthropic, OpenAI or Microsoft.
+SessionBay is an independent project. It is not affiliated with Anthropic, OpenAI or Microsoft.

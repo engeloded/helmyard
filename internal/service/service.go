@@ -16,9 +16,9 @@ import (
 )
 
 // DaemonName is the daemon's unit.
-const DaemonName = "helmyard.service"
+const DaemonName = "sessionbay.service"
 
-// With these statuses "helmyard serve" says that starting it again does not help, and the unit names
+// With these statuses "sessionbay serve" says that starting it again does not help, and the unit names
 // them for that. Neither may be 2, with which Go ends a program that panics.
 const (
 	// ExitRefused is for a configuration or an address that is refused.
@@ -36,15 +36,15 @@ func Run(ctx context.Context, name string, args ...string) (string, error) {
 	return string(out), err
 }
 
-const daemonUnit = `# Written by helmyard install, which replaces it. Changes belong in
-# systemctl --user edit helmyard
+const daemonUnit = `# Written by sessionbay install, which replaces it. Changes belong in
+# systemctl --user edit sessionbay
 [Unit]
-Description=Helmyard
+Description=SessionBay
 
 [Service]
 Type=exec
 # The login shell gives the daemon, and so the agents, what a terminal has.
-ExecStart=/bin/bash -lc 'exec "$$0" serve' "%%h/.local/bin/helmyard"
+ExecStart=/bin/bash -lc 'exec "$$0" serve' "%%h/.local/bin/sessionbay"
 Restart=on-failure
 RestartSec=5
 RestartPreventExitStatus=78 69

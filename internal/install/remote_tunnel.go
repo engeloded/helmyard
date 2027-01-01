@@ -8,11 +8,11 @@ import (
 	"os"
 	"slices"
 
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
-// tunnelFile names the tunnel that Helmyard made or was about to make, in the data folder.
+// tunnelFile names the tunnel that SessionBay made or was about to make, in the data folder.
 const tunnelFile = remote.TunnelFolder + "/tunnel.json"
 
 // readTunnel notes the tunnels of the record and of the file of the tunnel, which can differ after a setup
@@ -57,7 +57,7 @@ func (u *removal) undoTunnel(ctx context.Context) error {
 			return ctx.Err()
 		case err != nil:
 			left = append(left, t)
-			u.h.say("warning: Helmyard could not delete the tunnel for %s at Cloudflare (%v). Do it yourself: %s",
+			u.h.say("warning: SessionBay could not delete the tunnel for %s at Cloudflare (%v). Do it yourself: %s",
 				t.Host, err, t.DeleteCommand())
 		default:
 			u.h.say("The tunnel for %s was deleted at Cloudflare.", t.Host)

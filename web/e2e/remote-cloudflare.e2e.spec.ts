@@ -12,7 +12,7 @@ test.use({ storageState: { cookies: [], origins: [] } })
 // One daemon, and each test goes on where the one before left it.
 test.describe.configure({ mode: 'serial' })
 
-const HOST = 'helmyard.example.com'
+const HOST = 'sessionbay.example.com'
 const GIVEN = { origin: `https://${HOST}`, team: 'my-team', audience: 'a1'.repeat(32), email: 'me@example.com' }
 
 let run: Awaited<ReturnType<typeof makeRun>>
@@ -54,7 +54,7 @@ async function kept(page: Page, given = GIVEN) {
 
 /** Pictures of a state in both themes, for who looks at the change. */
 async function shot(page: Page, name: string, what: Locator = panel(page)) {
-  const folder = process.env.HELMYARD_SHOTS
+  const folder = process.env.SESSIONBAY_SHOTS
   if (!folder) return
   const size = page.viewportSize()!
   // Tall, so that the whole state is in the picture and no fixed bar lies on it.
@@ -131,7 +131,7 @@ test('a wrong value and a refusal keep what was typed', async ({ page }) => {
   // Nothing was made, and no service was touched.
   expect(fake().calls()).toEqual([])
   expect(fake().systemctl().filter((call) => /restart|enable|disable|daemon-reload|stop|start /.test(call))).toEqual([])
-  expect(fs.existsSync(`${run.state.home}/.config/systemd/user/helmyard-tunnel.service`)).toBe(false)
+  expect(fs.existsSync(`${run.state.home}/.config/systemd/user/sessionbay-tunnel.service`)).toBe(false)
 })
 
 // What a browser cannot get to here, with answers as the daemon gives them, to see that it fits.

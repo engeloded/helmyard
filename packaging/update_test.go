@@ -88,7 +88,7 @@ func (s *sandbox) ask(method, path, body string) (int, []byte) {
 	check(s.t, json.Unmarshal(raw, &info))
 	req, err := http.NewRequest(method, "http://"+info.Address+path, strings.NewReader(body))
 	check(s.t, err)
-	req.Header.Set("X-Helmyard-Token", strings.TrimSpace(string(token)))
+	req.Header.Set("X-SessionBay-Token", strings.TrimSpace(string(token)))
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return 0, nil
@@ -146,7 +146,7 @@ func TestInstallFromTheWebUpdateAndGoBack(t *testing.T) {
 		}
 		check(t, os.Symlink(at, filepath.Join(s.stub, name)))
 	}
-	s.env = append(s.env, "HELMYARD_RELEASES_URL="+address)
+	s.env = append(s.env, "SESSIONBAY_RELEASES_URL="+address)
 	installUpdateAndGoBack(t, s, web, nil)
 }
 
@@ -162,7 +162,7 @@ func (s *sandbox) hasUnit(statuses string) {
 	if runtime.GOOS != "linux" {
 		return // the property list has none
 	}
-	unit, err := os.ReadFile(filepath.Join(s.home, ".config", "systemd", "user", "helmyard.service"))
+	unit, err := os.ReadFile(filepath.Join(s.home, ".config", "systemd", "user", "sessionbay.service"))
 	check(s.t, err)
 	if !strings.Contains(string(unit), statuses) {
 		s.t.Errorf("no %q in\n%s", statuses, unit)
@@ -188,7 +188,7 @@ func threeReleases(t *testing.T) (web *releases, address string) {
 	// It upgrades the database, and then it does not start.
 	commit(t, source, map[string][2]string{
 		"internal/store/goback.go":    {"// restoring is", "func init() { migrations = append(migrations, \"CREATE TABLE of_the_next (x INTEGER)\") }\n\n// restoring is"},
-		"cmd/helmyard/serve.go":       {"	log.Printf(\"listening on", "	if err := d.Close(); err != nil || version != \"\" {\n		return errors.New(\"a broken release\")\n	}\n	log.Printf(\"listening on"},
+		"cmd/sessionbay/serve.go":     {"	log.Printf(\"listening on", "	if err := d.Close(); err != nil || version != \"\" {\n		return errors.New(\"a broken release\")\n	}\n	log.Printf(\"listening on"},
 		"internal/install/install.go": {"healthTimeout = 60 * time.Second", "healthTimeout = 3 * time.Second"},
 	})
 	web.publish(t, source, "1.1.0")
@@ -207,7 +207,7 @@ func installUpdateAndGoBack(t *testing.T, s *sandbox, web *releases, updated fun
 	check(t, err)
 	script, err := os.ReadFile(filepath.Join(web.dir, "1.0.0", "install.sh"))
 	check(t, err)
-	program := filepath.Join(s.home, ".local", "bin", "helmyard")
+	program := filepath.Join(s.home, ".local", "bin", "sessionbay")
 
 	// A download that is cut off runs nothing.
 	for _, cut := range []int{len(script) / 4, len(script) / 2, len(script) - len("main \"$@\"\n")} {
@@ -219,7 +219,7 @@ func installUpdateAndGoBack(t *testing.T, s *sandbox, web *releases, updated fun
 		}
 	}
 	out := s.answer(string(script), "sh")
-	if !strings.Contains(out, "Helmyard 1.0.0 is installed") || !strings.Contains(out, "/login#code=") || strings.Count(out, "export PATH=") != 1 {
+	if !strings.Contains(out, "SessionBay 1.0.0 is installed") || !strings.Contains(out, "/login#code=") || strings.Count(out, "export PATH=") != 1 {
 		t.Fatal(out)
 	}
 	s.hasUnit(oldStatuses)
@@ -292,19 +292,19 @@ func installUpdateAndGoBack(t *testing.T, s *sandbox, web *releases, updated fun
 	}
 	close(web.agents)
 	for agent := range web.agents {
-		if agent != "helmyard" && !strings.HasPrefix(agent, "curl/") {
+		if agent != "sessionbay" && !strings.HasPrefix(agent, "curl/") {
 			t.Errorf("the server was told %q", agent)
 		}
 	}
 	s.run(program, "uninstall", "--stop-sessions")
-	if out := s.answer("delete\n", filepath.Join(unpack(t, archiveOf(t, web.dir, "1.2.0")), "helmyard"), "uninstall", "--purge"); strings.Contains(out, "left:") {
+	if out := s.answer("delete\n", filepath.Join(unpack(t, archiveOf(t, web.dir, "1.2.0")), "sessionbay"), "uninstall", "--purge"); strings.Contains(out, "left:") {
 		t.Error(out)
 	}
 }
 
 func archiveOf(t *testing.T, dir, version string) []byte {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(dir, version, "helmyard-"+version+"-"+target+".tar.gz"))
+	raw, err := os.ReadFile(filepath.Join(dir, version, "sessionbay-"+version+"-"+target+".tar.gz"))
 	check(t, err)
 	return raw
 }

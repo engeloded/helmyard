@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/watcher"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/watcher"
 )
 
 // A turn that the user saw is no longer among what waits, so it alerts no more.

@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/api"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/mail"
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/photos"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/api"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/mail"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/photos"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 // alerts is where alerts go: the bell in the open page, web push to the devices that
@@ -59,7 +59,7 @@ func (d *Daemon) webPush(c *config.Config, record *remote.Record, keys notifier.
 }
 
 // publicContact is who push services can ask about an installation that has no https address.
-const publicContact = "https://github.com/engeloded/helmyard"
+const publicContact = "https://github.com/engeloded/sessionbay"
 
 // contact is the address that the push services are told: the app's https address, else the
 // project's. They want an https or mailto address, and it plays no part in delivery.

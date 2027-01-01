@@ -6,7 +6,7 @@ import { installSteps, runsInstalled } from '@/lib/installHelp'
 import type { InstallPromptState } from '@/lib/useInstallPrompt'
 import { cn } from '@/lib/utils'
 
-const STORAGE_KEY = 'helmyard-install-nudge-dismissed'
+const STORAGE_KEY = 'sessionbay-install-nudge-dismissed'
 
 // Recommends installing to a browser tab, until "Not now". It takes its own row and keeps away
 // from terminals, Chat, the editor and setup.

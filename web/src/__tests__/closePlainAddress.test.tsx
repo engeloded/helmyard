@@ -196,11 +196,11 @@ describe('Close the plain address: the click', () => {
   })
 
   it('says how to restart where SessionBay cannot do it', async () => {
-    api.saveConfig.mockResolvedValue(saved({ restart: { needed: true, available: false, how: 'end helmyard serve and start it again' } }))
+    api.saveConfig.mockResolvedValue(saved({ restart: { needed: true, available: false, how: 'end sessionbay serve and start it again' } }))
     await show()
     await press()
     expect(card()).toHaveTextContent('Saved, but not in force yet')
-    expect(card()).toHaveTextContent('End helmyard serve and start it again.')
+    expect(card()).toHaveTextContent('End sessionbay serve and start it again.')
     expect(api.applyConfig).not.toHaveBeenCalled()
   })
 
@@ -421,7 +421,7 @@ describe('Close the plain address: no longer offered at the click', () => {
 
 describe('Close the plain address: in the Settings', () => {
   it('stands above the address, without "Not now", also after it was put aside on Home', async () => {
-    window.localStorage.setItem('helmyard-close-plain-dismissed', '1')
+    window.localStorage.setItem('sessionbay-close-plain-dismissed', '1')
     renderInRouter(() => <RemoteSettings toast={api.toast} onRestarted={api.changed} />)
     expect(await screen.findByRole('region', { name: 'Plain address' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull()

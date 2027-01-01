@@ -9,9 +9,9 @@ import { openSessionList, authenticate, kill, loadState, tmux } from './helpers'
 // (fake-talk.py's box). A session gets none in its first 15 seconds, and is looked at every 3.
 const DELIVERY = { timeout: 40_000 }
 
-const helmyard = (session: string, ...args: string[]) => {
+const sessionbay = (session: string, ...args: string[]) => {
   const { bin, env } = loadState()
-  return cp.execFileSync(bin, args, { env: { ...env, HELMYARD_SESSION_ID: session } }).toString().trim()
+  return cp.execFileSync(bin, args, { env: { ...env, SESSIONBAY_SESSION_ID: session } }).toString().trim()
 }
 
 function file(name: string, text: string) {
@@ -28,16 +28,16 @@ for (const [device, options] of DEVICES) {
     test('waits while there is a draft, and then arrives as what it is', async ({ page }) => {
       const [from, to] = [await launch('claude'), await launch('claude')]
       try {
-        helmyard(from.id, 'label', 'The planner')
+        sessionbay(from.id, 'label', 'The planner')
         for (const s of [from, to]) typeIn(s.tmux_session, 'box')
         await expect.poll(() => capturePane(to.tmux_session)).toContain('? for shortcuts')
         tmux('send-keys', '-t', to.tmux_session, '-l', 'my draft')
 
-        const id = helmyard(from.id, 'send', to.id, file('letter', 'please look\nat two lines'))
+        const id = sessionbay(from.id, 'send', to.id, file('letter', 'please look\nat two lines'))
         await authenticate(page)
         await openSessionList(page)
         await expect(page.getByRole('main').locator(`[data-session="${to.id}"]`)).toContainText('1 message waits')
-        await expect.poll(() => helmyard(from.id, 'message', 'status', id), DELIVERY).toContain('something is typed in its input box')
+        await expect.poll(() => sessionbay(from.id, 'message', 'status', id), DELIVERY).toContain('something is typed in its input box')
 
         await page.goto(sessionURL(to.id))
         await page.getByRole('button', { name: 'Chat', exact: true }).click()
@@ -50,7 +50,7 @@ for (const [device, options] of DEVICES) {
         expect(capturePane(to.tmux_session)).not.toContain('please look')
 
         tmux('send-keys', '-t', to.tmux_session, 'C-u')
-        expect(helmyard(from.id, 'message', 'wait', id)).toContain('delivered')
+        expect(sessionbay(from.id, 'message', 'wait', id)).toContain('delivered')
         const row = log(page).locator('[data-others-message]')
         await expect(row).toContainText('Message from The planner', DELIVERY)
         await expect(row).toContainText('please look')
@@ -74,13 +74,13 @@ for (const [device, options] of DEVICES) {
         typeIn(to.tmux_session, 'box')
         await expect.poll(() => capturePane(to.tmux_session)).toContain('? for shortcuts')
         tmux('send-keys', '-t', to.tmux_session, '-l', 'my draft')
-        const id = helmyard('', 'send', to.id, file('letter', 'never mind'))
+        const id = sessionbay('', 'send', to.id, file('letter', 'never mind'))
         await page.goto(`${sessionURL(to.id)}?view=terminal`)
         await expect(page.locator('.xterm')).toBeVisible()
         if (device !== 'desktop') await page.getByRole('button', { name: 'Session actions' }).click()
         await page.getByRole('button', { name: '1 message waits' }).click()
         await page.getByRole('button', { name: 'Cancel message' }).click()
-        await expect.poll(() => helmyard('', 'message', 'status', id)).toContain('cancelled')
+        await expect.poll(() => sessionbay('', 'message', 'status', id)).toContain('cancelled')
         const mail = page.getByRole('dialog', { name: 'Messages from other sessions' })
         await expect(mail.getByText('Nothing waits any more.')).toBeVisible()
         expect(capturePane(to.tmux_session)).not.toContain('never mind')
@@ -103,7 +103,7 @@ for (const [device, options] of DEVICES) {
         const answers = path.join(loadState().home, 'held-answers')
         fs.rmSync(answers, { force: true })
         try {
-          helmyard(session.id, 'label', 'Holds one')
+          sessionbay(session.id, 'label', 'Holds one')
           typeIn(session.tmux_session, 'box')
           await expect.poll(() => capturePane(session.tmux_session)).toContain('? for shortcuts')
           if (written) typeIn(session.tmux_session, 'hello')

@@ -12,8 +12,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/tailscale"
 )
 
 // The way through Tailscale: the installed program leads an https address of the user's own network to this

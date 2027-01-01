@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/engeloded/helmyard/internal/peer"
+	"github.com/engeloded/sessionbay/internal/peer"
 )
 
 // maxDeviceName bounds what a browser is called, in characters.

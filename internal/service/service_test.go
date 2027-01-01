@@ -29,14 +29,14 @@ func (f *fake) run(_ context.Context, name string, args ...string) (string, erro
 }
 
 func TestDaemonUnit(t *testing.T) {
-	unit, err := DaemonUnit(map[string]string{"HELMYARD_ADDR": "127.0.0.1:7000", "XDG_DATA_HOME": `/a b/100%/"q"\`})
+	unit, err := DaemonUnit(map[string]string{"SESSIONBAY_ADDR": "127.0.0.1:7000", "XDG_DATA_HOME": `/a b/100%/"q"\`})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, line := range []string{
-		"[Unit]", "Description=Helmyard", "Type=exec", `ExecStart=/bin/bash -lc 'exec "$$0" serve' "%h/.local/bin/helmyard"`,
+		"[Unit]", "Description=SessionBay", "Type=exec", `ExecStart=/bin/bash -lc 'exec "$$0" serve' "%h/.local/bin/sessionbay"`,
 		"Restart=on-failure", "RestartSec=5", fmt.Sprintf("RestartPreventExitStatus=%d %d", ExitRefused, ExitInUse), "KillMode=process", "TimeoutStopSec=90",
-		"OOMPolicy=continue", "WantedBy=default.target", `Environment="HELMYARD_ADDR=127.0.0.1:7000"`,
+		"OOMPolicy=continue", "WantedBy=default.target", `Environment="SESSIONBAY_ADDR=127.0.0.1:7000"`,
 		`Environment="XDG_DATA_HOME=/a b/100%%/\"q\"\\"`,
 	} {
 		if !slices.Contains(strings.Split(string(unit), "\n"), line) {
@@ -50,10 +50,10 @@ func TestDaemonUnit(t *testing.T) {
 		}
 	}
 	got := Environment(unit)
-	if got["XDG_DATA_HOME"] != `/a b/100%/"q"\` || got["HELMYARD_ADDR"] != "127.0.0.1:7000" || len(got) != 2 {
+	if got["XDG_DATA_HOME"] != `/a b/100%/"q"\` || got["SESSIONBAY_ADDR"] != "127.0.0.1:7000" || len(got) != 2 {
 		t.Errorf("read back: %q", got)
 	}
-	if _, err := DaemonUnit(map[string]string{"HELMYARD_CONFIG": "/a\nExecStart=/bin/false"}); err == nil {
+	if _, err := DaemonUnit(map[string]string{"SESSIONBAY_CONFIG": "/a\nExecStart=/bin/false"}); err == nil {
 		t.Error("a line break was taken")
 	}
 }
@@ -76,10 +76,10 @@ func TestSystemdReadsTheUnit(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, ".local/bin"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(home, ".local/bin/helmyard"), []byte("#!/bin/sh\n"), 0o700); err != nil {
+	if err := os.WriteFile(filepath.Join(home, ".local/bin/sessionbay"), []byte("#!/bin/sh\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	unit, err := DaemonUnit(map[string]string{"HELMYARD_DATA_DIR": "/a b"})
+	unit, err := DaemonUnit(map[string]string{"SESSIONBAY_DATA_DIR": "/a b"})
 	if err != nil {
 		t.Fatal(err)
 	}

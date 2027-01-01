@@ -15,12 +15,12 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/procfs"
 )
 
 // cliEnv names the built program, which a fake agent runs as a real one would.
-const cliEnv = "HELMYARD_TEST_CLI"
+const cliEnv = "SESSIONBAY_TEST_CLI"
 
 // startQuestion is a file in the home with what a fake agent asks when it starts.
 const startQuestion = "start-question"
@@ -84,7 +84,7 @@ func fakeAgent(harness string, args []string) error {
 	}
 	line, err := json.Marshal(agentStart{
 		PID: os.Getpid(), Args: args, Conversation: a.conversation,
-		Key: os.Getenv("ANTHROPIC_API_KEY"), DataDir: os.Getenv("HELMYARD_DATA_DIR"), Bin: os.Getenv("HELMYARD_BIN"),
+		Key: os.Getenv("ANTHROPIC_API_KEY"), DataDir: os.Getenv("SESSIONBAY_DATA_DIR"), Bin: os.Getenv("SESSIONBAY_BIN"),
 	})
 	if err != nil {
 		return err
@@ -142,7 +142,7 @@ func (a *agent) open() error {
 		return err
 	}
 	if a.harness == "codex" {
-		// In the folder of a day, as Codex does: Helmyard looks through the days beside it, which
+		// In the folder of a day, as Codex does: SessionBay looks through the days beside it, which
 		// in a flat folder would be the whole shared temporary folder.
 		a.transcript = filepath.Join(os.Getenv("HOME"), ".codex", "sessions", "2026", "01", "02", "rollout-x-"+a.conversation+".jsonl")
 		if _, err := os.Stat(a.transcript); err != nil {

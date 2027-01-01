@@ -1,7 +1,7 @@
 import * as fs from 'node:fs'
 
-export const STATE_ENV = 'HELMYARD_E2E_STATE'
-export const STORAGE_ENV = 'HELMYARD_E2E_STORAGE'
+export const STATE_ENV = 'SESSIONBAY_E2E_STATE'
+export const STORAGE_ENV = 'SESSIONBAY_E2E_STORAGE'
 
 /** What the setup made, for the specs and the teardown. */
 export interface E2EState {

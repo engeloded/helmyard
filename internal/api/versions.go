@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/engeloded/helmyard/internal/doctor"
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/doctor"
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 // agentVersions are the programs of Claude Code and Codex that the configured agents run, each

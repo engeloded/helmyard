@@ -11,23 +11,23 @@ import (
 	"runtime"
 	"slices"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/config"
 )
 
 const (
-	appName      = "helmyard"
+	appName      = "sessionbay"
 	defaultAddr  = config.DefaultListen
 	manifestName = "install.json"
 	logName      = appdir.LogFile
 	// sessionEnv is set in everything that runs in one of the app's sessions.
-	sessionEnv = "HELMYARD_SESSION_ID"
+	sessionEnv = "SESSIONBAY_SESSION_ID"
 )
 
 // Variables are those that the installer wants of the environment.
 var Variables = []string{
-	"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "HELMYARD_CONFIG", "HELMYARD_DATA_DIR",
-	"HELMYARD_TMUX_DIR", "HELMYARD_ADDR", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "PATH", "SHELL", "LANG",
+	"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "SESSIONBAY_CONFIG", "SESSIONBAY_DATA_DIR",
+	"SESSIONBAY_TMUX_DIR", "SESSIONBAY_ADDR", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "PATH", "SHELL", "LANG",
 	"LC_ALL", "LC_CTYPE", sessionEnv,
 }
 

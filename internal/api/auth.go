@@ -16,18 +16,18 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/editor"
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/editor"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
-	tokenHeader = "X-Helmyard-Token"
+	tokenHeader = "X-SessionBay-Token"
 	// A browser cannot set a header on a WebSocket, so the token comes as a second
 	// subprotocol there. It is never echoed: the server answers with the first one only.
-	tokenProtocol = "helmyard-token."
+	tokenProtocol = "sessionbay-token."
 )
 
 // tokenCredential is the command line's. It never reaches a browser.
@@ -247,7 +247,7 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case r.URL.Path == loginPath && r.Method == http.MethodPost:
 		if !g.cookie.here(r) {
-			writeJSON(w, http.StatusForbidden, apiError{Error: `browsers cannot log in at this address: open the link that "helmyard login" prints`})
+			writeJSON(w, http.StatusForbidden, apiError{Error: `browsers cannot log in at this address: open the link that "sessionbay login" prints`})
 			return
 		}
 		// Also with a credential: no other page may log a browser in.
@@ -323,7 +323,7 @@ func hostname(value string) string {
 // loopback knows the names of this machine that everybody knows. The command line uses them.
 func loopback(host string) bool {
 	ip := net.ParseIP(host)
-	return host == "localhost" || host == "helmyard.localhost" || ip != nil && ip.IsLoopback()
+	return host == "localhost" || host == "sessionbay.localhost" || ip != nil && ip.IsLoopback()
 }
 
 func (g *guard) host(value string) bool {

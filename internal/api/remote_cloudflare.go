@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/access"
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/access"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 // The way through Cloudflare: a tunnel of our own leads a public name to the daemon's socket, and Cloudflare
@@ -57,7 +57,7 @@ func parseCloudflare(origin, team, audience, email string) (cloudflareSetup, err
 	}
 	host := strings.TrimPrefix(origin, "https://")
 	if !cloudflared.IsHost(host) {
-		return cloudflareSetup{}, errors.New("a tunnel has the name of a host without a port, such as https://helmyard.example.com")
+		return cloudflareSetup{}, errors.New("a tunnel has the name of a host without a port, such as https://sessionbay.example.com")
 	}
 	rule, err := access.ParseRule(team, audience, email)
 	return cloudflareSetup{origin: origin, host: host, rule: rule}, err
@@ -242,7 +242,7 @@ func (s *Server) makeTunnel(ctx context.Context, host string) (cloudflared.Tunne
 	}
 	raw := make([]byte, 4)
 	_, _ = rand.Read(raw) // never fails
-	tunnel := cloudflared.Tunnel{Name: "helmyard-" + hex.EncodeToString(raw), Host: host}
+	tunnel := cloudflared.Tunnel{Name: "sessionbay-" + hex.EncodeToString(raw), Host: host}
 	if err := remote.SaveTunnel(dir, tunnel); err != nil {
 		return cloudflared.Tunnel{}, err
 	}
@@ -412,7 +412,7 @@ var accessWords = map[remote.Outcome]string{
 	remote.OutcomeOther: "something else than the sign-in of your team answers at this address: look whether the Access application has exactly this name, " +
 		"and whether the team is right",
 	remote.OutcomeUnreachable: "this address could not be reached from this machine yet. A new name can take some minutes",
-	remote.OutcomeUntrusted: "Cloudflare has no certificate for this address, or not yet. Its usual one is for names such as helmyard.example.com, " +
+	remote.OutcomeUntrusted: "Cloudflare has no certificate for this address, or not yet. Its usual one is for names such as sessionbay.example.com, " +
 		"with one part before your domain",
 }
 

@@ -118,7 +118,7 @@ describe('waiting to send', () => {
     })
 
     it('says when nobody can tell whether it was read', async () => {
-      localStorage.setItem(`helmyard-chat-draft:w${n}`, JSON.stringify({ queued: [{ text: 'next', photos: [] }] }))
+      localStorage.setItem(`sessionbay-chat-draft:w${n}`, JSON.stringify({ queued: [{ text: 'next', photos: [] }] }))
       await show('running', {})
       expect(screen.getByText('Queued messages can’t be read now.')).toBeInTheDocument()
       page({ queued: [] })

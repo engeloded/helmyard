@@ -24,7 +24,7 @@ var (
 	// ErrNotOffered means that the version is not the one that was found.
 	ErrNotOffered = errors.New("another version is offered by now: look again")
 	// ErrByHand is around the reason why the app cannot update itself.
-	ErrByHand = errors.New("Helmyard cannot update itself here")
+	ErrByHand = errors.New("SessionBay cannot update itself here")
 )
 
 // Options is what a Watcher needs.

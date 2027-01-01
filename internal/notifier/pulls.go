@@ -1,7 +1,7 @@
 package notifier
 
 import (
-	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/sessionbay/internal/marker"
 )
 
 // The kinds of alert of the user's pull requests. Their bells have no session.

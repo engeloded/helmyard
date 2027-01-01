@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Push is what the API needs of notifier.WebPush.

@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/access/accesstest"
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/cloudflared/cloudflaredtest"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/access/accesstest"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/cloudflared/cloudflaredtest"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 const cloudHost = "yard.example.com"

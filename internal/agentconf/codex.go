@@ -10,8 +10,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // codexFiles is config.toml. Codex reads and writes it itself, through its app-server: it keeps the

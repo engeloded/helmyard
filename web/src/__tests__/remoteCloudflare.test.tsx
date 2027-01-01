@@ -122,14 +122,14 @@ describe('the form', () => {
     expect(within(panel).getByRole('link', { name: 'https://one.dash.cloudflare.com' })).toHaveAttribute('href', 'https://one.dash.cloudflare.com')
     expect(within(panel).getByRole('list')).toHaveTextContent('Self-hosted and private')
     expect(screen.queryByRole('button', { name: 'Copy the name' })).toBeNull()
-    type(LABELS.address, ' https://Helmyard.Example.com/ ')
+    type(LABELS.address, ' https://SessionBay.Example.com/ ')
     press('Copy the name')
-    expect(api.copy).toHaveBeenCalledWith('helmyard.example.com')
+    expect(api.copy).toHaveBeenCalledWith('sessionbay.example.com')
   })
 
   it('shows no hostname for what is none', async () => {
     await ready()
-    for (const value of ['helmyard', 'https://', 'not a name']) {
+    for (const value of ['sessionbay', 'https://', 'not a name']) {
       type(LABELS.address, value)
       expect(screen.queryByRole('button', { name: 'Copy the name' })).toBeNull()
     }
@@ -173,7 +173,7 @@ describe('refusals', () => {
     ['other_domain', 'this name is not in the domain: take a name in your domain', 'in your domain'],
     ['no_access_rule', 'Cloudflare Access does not guard this address', 'Access application'],
     ['something_else', 'something else than the sign-in of your team answers', 'team name'],
-    ['leftover', 'the list cannot be read', 'helmyard doctor'],
+    ['leftover', 'the list cannot be read', 'sessionbay doctor'],
     ['half_done', 'SessionBay could not restart, and could not put back', 'could not put back'],
     ['no_restart', 'SessionBay could not restart, so everything stays', 'stays'],
   ])('says for %s what happened, offers no "anyway", and looks again', async (reason, says, next) => {
@@ -266,11 +266,11 @@ describe('success', () => {
   }, 10_000)
 
   it('says what to do where SessionBay cannot restart itself', async () => {
-    api.set.mockResolvedValue({ ...saved, how: 'start helmyard serve again' })
+    api.set.mockResolvedValue({ ...saved, how: 'start sessionbay serve again' })
     await ready()
     fill()
     press('Set up')
-    expect(await screen.findByText(/start helmyard serve again/)).toHaveAttribute('role', 'status')
+    expect(await screen.findByText(/start sessionbay serve again/)).toHaveAttribute('role', 'status')
   })
 })
 
@@ -326,7 +326,7 @@ describe('a tunnel that is set up', () => {
     await show()
     press('Remove')
     const dialog = screen.getByRole('dialog')
-    for (const says of ['After that', 'DNS record of helmyard.example.com', 'Access application', '~/.cloudflared/cert.pem', 'if nothing else uses it']) expect(dialog).toHaveTextContent(says)
+    for (const says of ['After that', 'DNS record of sessionbay.example.com', 'Access application', '~/.cloudflared/cert.pem', 'if nothing else uses it']) expect(dialog).toHaveTextContent(says)
     expect(dialog).not.toHaveTextContent('proxy')
     expect(api.remove).not.toHaveBeenCalled()
   })
@@ -337,7 +337,7 @@ describe('a tunnel that is set up', () => {
     press('Remove')
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Go ahead' }))
-    await waitFor(() => expect(panel).toHaveTextContent('DNS record of helmyard.example.com'))
+    await waitFor(() => expect(panel).toHaveTextContent('DNS record of sessionbay.example.com'))
   })
 })
 
@@ -377,10 +377,10 @@ describe('the names that only the user can delete', () => {
   const left = { way: 'cloudflare' as const, origin: ORIGIN, command: 'cloudflared tunnel delete -f abc' }
 
   it('are named until the user has deleted them, also with another address', async () => {
-    api.get.mockResolvedValue(statusOf({ way: 'other', origin: 'https://other.example.com', ways: [...WAYS], names: ['old.example.com', 'helmyard.example.com'] }))
+    api.get.mockResolvedValue(statusOf({ way: 'other', origin: 'https://other.example.com', ways: [...WAYS], names: ['old.example.com', 'sessionbay.example.com'] }))
     api.names.mockResolvedValue(undefined)
     await show()
-    for (const says of ['old.example.com', 'helmyard.example.com', 'DNS record', 'Access application', '~/.cloudflared/cert.pem']) expect(region()).toHaveTextContent(says)
+    for (const says of ['old.example.com', 'sessionbay.example.com', 'DNS record', 'Access application', '~/.cloudflared/cert.pem']) expect(region()).toHaveTextContent(says)
     api.get.mockResolvedValue(statusOf({ ways: [...WAYS] }))
     press('I have deleted them')
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Still to delete' })).toBeNull())

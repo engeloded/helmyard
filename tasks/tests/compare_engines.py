@@ -25,7 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from helmyard_tasks.settings import parse_project  # noqa: E402
+from sessionbay_tasks.settings import parse_project  # noqa: E402
 from tests import compare_cases  # noqa: E402
 from tests.compare_runner import MISDIRECTED, load_guard  # noqa: E402
 from tests.compare_sides import Difference, Pair, Side, git  # noqa: E402
@@ -47,7 +47,7 @@ def check_guard(pair: Pair, board: str) -> None:
     for side, env in (
         (pair.old, {"TASK_CORE_DEVELOP_CHECKOUT": str(decoy), "TASK_CORE_TASKS_DIR": str(decoy / board)}),
         (pair.old, {"TASK_CORE_TASKS_DIR": str(decoy / board)}),
-        (pair.new, {"HELMYARD_TASKS_SETTINGS": str(wrong_settings)}),
+        (pair.new, {"SESSIONBAY_TASKS_SETTINGS": str(wrong_settings)}),
     ):
         try:
             code = side.run(["next-number"], env=env).code

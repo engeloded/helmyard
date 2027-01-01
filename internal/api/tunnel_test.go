@@ -9,12 +9,12 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/access"
-	"github.com/engeloded/helmyard/internal/access/accesstest"
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/access"
+	"github.com/engeloded/sessionbay/internal/access/accesstest"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 const (
@@ -118,7 +118,7 @@ func TestWhatElseIsRefusedInTheTunnel(t *testing.T) {
 	}{
 		"this machine":        {host("127.0.0.1:" + testPort), 403},
 		"localhost":           {host("localhost"), 403},
-		"its known name":      {host("helmyard.localhost"), 403},
+		"its known name":      {host("sessionbay.localhost"), 403},
 		"the private name":    {host(testHost), 403},
 		"another address":     {host("tunnel.example"), 403}, // of allowed_origins
 		"a port":              {host("yard.example.com:8443"), 403},

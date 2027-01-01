@@ -19,7 +19,7 @@ import (
 const (
 	// SecretHeader carries what the daemon gave the bridge for this one connection. The hub never
 	// learns it.
-	SecretHeader = "X-Helmyard-Peer"
+	SecretHeader = "X-SessionBay-Peer"
 	// ConnectPath is where the bridge registers with its daemon. The answer lasts as long as the
 	// connection, and so does the secret in it.
 	ConnectPath = "/api/peer/connect"
@@ -67,7 +67,7 @@ func Serve(ctx context.Context, stream Stream, daemon Daemon, peer string) error
 	registration, ended, err := register(ctx, transport, daemon, peer)
 	if err != nil {
 		if errors.Is(err, errRevoked) {
-			return errors.Join(err, Refuse(shared, Revoked, "this Helmyard may no longer connect"))
+			return errors.Join(err, Refuse(shared, Revoked, "this SessionBay may no longer connect"))
 		}
 		if errors.Is(err, errLineChanged) {
 			return errors.Join(err, Refuse(shared, LineChanged, "its line in authorized_keys was changed"))
@@ -157,14 +157,14 @@ func carry(transport http.RoundTripper, daemon Daemon, secret string) http.Handl
 		FlushInterval: -1,
 		ErrorLog:      log.New(io.Discard, "", 0), // it would hold addresses of requests
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
-			refuse(w, http.StatusBadGateway, NotRunning, "Helmyard there does not answer")
+			refuse(w, http.StatusBadGateway, NotRunning, "SessionBay there does not answer")
 		},
 	})
 }
 
 // protocols are the WebSocket subprotocols that a request may name on its way. A browser can also
 // send a token as one.
-var protocols = map[string]bool{"helmyard": true, "terminal": true}
+var protocols = map[string]bool{"sessionbay": true, "terminal": true}
 
 // CleanRequest drops what a request must not carry from one machine to another: credentials, and
 // what tells where a browser's page is from, which only the hub can judge.

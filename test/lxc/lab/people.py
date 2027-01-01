@@ -18,11 +18,11 @@ RISK = r"Open it\? \[y/N\] $"
 LINK = re.compile(r"^\s*(http://\S+/login#code=\w+)\s*$", re.M)
 LOOPBACK = ["127.0.0.1", "::1"]
 NOBODY = (7, 28, 52, 56)  # how curl ends when nobody answers: refused, too late, nothing said, cut off
-CONTROL = 7570  # a port that the servers' firewall opens to the laptop like Helmyard's
+CONTROL = 7570  # a port that the servers' firewall opens to the laptop like SessionBay's
 
 
 class Server:
-    """A machine that Helmyard is installed on, by the user "me"."""
+    """A machine that SessionBay is installed on, by the user "me"."""
 
     def __init__(self, box, me="me"):
         self.box, self.me = box, me
@@ -54,10 +54,10 @@ class Server:
             id {me} >/dev/null && [ -s /home/{me}/.ssh/authorized_keys ]""", stdin=laptop.key())
 
     def pid(self):
-        return self.told("systemctl --user show helmyard --property=MainPID --value").strip() or "0"
+        return self.told("systemctl --user show sessionbay --property=MainPID --value").strip() or "0"
 
     def config(self):
-        return self.box.text_of(f"{self.home}/.config/helmyard/config.yaml")
+        return self.box.text_of(f"{self.home}/.config/sessionbay/config.yaml")
 
     def listens(self):
         """The addresses that something has the port open at."""
@@ -77,17 +77,17 @@ class Server:
         return '"status":"ok"' in self.told(f"curl -s -m 3 --noproxy '*' http://127.0.0.1:{PORT}/api/healthz", fine=(0, *NOBODY))
 
     def is_installed(self):
-        return bool(self.box.there(f"{self.home}/.local/bin/helmyard", f"{self.home}/.config/systemd/user/helmyard.service", f"{self.home}/.local/share/helmyard"))
+        return bool(self.box.there(f"{self.home}/.local/bin/sessionbay", f"{self.home}/.config/systemd/user/sessionbay.service", f"{self.home}/.local/share/sessionbay"))
 
-    def helmyard(self, words, **more):
-        """What a command of Helmyard says that has to end well."""
-        said = self.told(f"~/.local/bin/helmyard {words} 2>&1", **more)
+    def sessionbay(self, words, **more):
+        """What a command of SessionBay says that has to end well."""
+        said = self.told(f"~/.local/bin/sessionbay {words} 2>&1", **more)
         if not said.strip():
-            raise Broken(f"helmyard {words} says nothing")
+            raise Broken(f"sessionbay {words} says nothing")
         return said
 
     def sessions(self):
-        return {one["label"]: one for one in json.loads(self.told("~/.local/bin/helmyard list --all --json"))["items"]}
+        return {one["label"]: one for one in json.loads(self.told("~/.local/bin/sessionbay list --all --json"))["items"]}
 
     def keys(self):
         """The keys that may log in as the user. The laptop's is among them, always."""
@@ -97,7 +97,7 @@ class Server:
         return text.splitlines()
 
     def peers(self):
-        return [line for line in self.keys() if "helmyard-peer" in line]
+        return [line for line in self.keys() if "sessionbay-peer" in line]
 
     def lingers(self):
         return bool(self.box.there(f"/var/lib/systemd/linger/{self.me}"))
@@ -109,18 +109,18 @@ class Server:
     def more(self):
         """For the log of a failure."""
         return self.root(f"echo '{self.box.name}'; ss -Hltnp 'sport = :{PORT}'; journalctl --no-pager -n 40 _UID=$(id -u {self.me} 2>/dev/null || echo 0); "
-                         f"cat {self.home}/.config/helmyard/config.yaml 2>/dev/null; loginctl list-sessions --no-pager; systemctl --failed --no-pager")
+                         f"cat {self.home}/.config/sessionbay/config.yaml 2>/dev/null; loginctl list-sessions --no-pager; systemctl --failed --no-pager")
 
     def launch(self, label, *more):
         """Starts a session with a fake agent, and gives its row once the agent runs."""
-        done = self.look(f"~/.local/bin/helmyard launch --label {label} --cwd {self.home} {' '.join(more)}")
+        done = self.look(f"~/.local/bin/sessionbay launch --label {label} --cwd {self.home} {' '.join(more)}")
         if not done.ok:
             raise Broken(f"no session was started: {done.said}")
         for _ in range(40):
             if (one := self.sessions().get(label)) and one["session_id"] and self.agents():
                 return one
             time.sleep(0.5)
-        raise Broken(f"the agent of {label} did not start: {self.helmyard('list --all')}")
+        raise Broken(f"the agent of {label} did not start: {self.sessionbay('list --all')}")
 
     def agents(self):
         """The fake agents that run, by pid."""
@@ -264,7 +264,7 @@ class Laptop:
         return self.asks(f"http://{ip or server.ip}:{PORT}/api/healthz") == "200"
 
     def is_shut_out(self, server, ip=None):
-        """That the laptop does not reach Helmyard, while it reaches something else at the same address, through the
+        """That the laptop does not reach SessionBay, while it reaches something else at the same address, through the
         same network and the same firewall. Without that a broken network would look like a closed port."""
         ip = ip or server.ip
         server.root(f"systemd-run --quiet --collect --unit=e2e-control -p DynamicUser=yes -p WorkingDirectory=/opt/test python3 -m http.server {CONTROL} --bind {ip}")
@@ -275,7 +275,7 @@ class Laptop:
                 time.sleep(1)
         finally:
             server.root("systemctl stop e2e-control")
-        raise Broken(f"the laptop reaches nothing at all at {ip}, so nothing is known of Helmyard's port")
+        raise Broken(f"the laptop reaches nothing at all at {ip}, so nothing is known of SessionBay's port")
 
     def browse(self, profile, *steps):
         """One run of the browser. Gives the answer of each step; a step that failed is a dict and the last."""

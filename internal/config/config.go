@@ -16,8 +16,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // maxFile is far more than a configuration needs.
@@ -89,7 +89,7 @@ type Tasks struct {
 type Experimental struct {
 	// Jira allows tasks.mode jira. Off, nothing of Jira or of the ticket actions is there.
 	Jira bool
-	// Tasks allows the ticket board: helmyard tasks and helmyard taskctl.
+	// Tasks allows the ticket board: sessionbay tasks and sessionbay taskctl.
 	Tasks bool
 }
 

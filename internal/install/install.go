@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/editor"
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/service"
-	"github.com/engeloded/helmyard/internal/update"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/editor"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/service"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 const (
@@ -37,7 +37,7 @@ type Options struct {
 	Login func(dataDir string) error
 	// Listen is the address of this machine at which others may reach it, "" for none that was given.
 	Listen string
-	// Network opens Helmyard at the address, and asks the user how to reach it for "". It logs a browser in.
+	// Network opens SessionBay at the address, and asks the user how to reach it for "". It logs a browser in.
 	Network func(ctx context.Context, address string) error
 	// Headless says that the user's browser is on another computer, so that a new install asks that.
 	Headless bool
@@ -143,7 +143,7 @@ func (in *installation) prepare(ctx context.Context) error {
 	if in.o.Listen != "" {
 		switch {
 		case !in.service:
-			return errors.New("--listen needs the service: without it, give the address to helmyard serve --addr")
+			return errors.New("--listen needs the service: without it, give the address to sessionbay serve --addr")
 		case in.p.places.Addr != "":
 			return fmt.Errorf("--listen has no effect while %s sets the address (%s): change that", appdir.AddrEnv, in.p.places.Addr)
 		}
@@ -293,7 +293,7 @@ func (in *installation) plan() {
 		in.h.say("  install Chromium for Browser")
 	}
 	if in.o.Listen != "" {
-		in.h.say("  open Helmyard to the network at %s, over plain HTTP", in.o.Listen)
+		in.h.say("  open SessionBay to the network at %s, over plain HTTP", in.o.Listen)
 	}
 	in.h.say("  note it in %s", in.p.manifest())
 }
@@ -358,7 +358,7 @@ func (in *installation) installHooks(context.Context) error {
 			return err
 		}
 		for _, warning := range result.Warnings {
-			in.h.say("%s: warning: %s", file.Path, strings.ReplaceAll(warning, `"helmyard `, `"`+in.command()+" "))
+			in.h.say("%s: warning: %s", file.Path, strings.ReplaceAll(warning, `"sessionbay `, `"`+in.command()+" "))
 		}
 	}
 	return nil
@@ -480,15 +480,15 @@ func (in *installation) healthy(ctx context.Context) error {
 }
 
 // ErrNotOpen means that all is installed, and only the address of Options.Listen did not work out.
-var ErrNotOpen = errors.New("Helmyard is installed, but something is wrong with the address")
+var ErrNotOpen = errors.New("SessionBay is installed, but something is wrong with the address")
 
-// asks says that the user is asked how to open Helmyard: once, and not where that is settled already.
+// asks says that the user is asked how to open SessionBay: once, and not where that is settled already.
 func (in *installation) asks() bool {
 	return in.fresh && in.o.Headless && in.h.Terminal && in.o.Network != nil && in.o.Login != nil &&
 		in.p.places.Addr == "" && !namesAddress(in.p.config, in.h.Home)
 }
 
-// reach says how to open Helmyard, or has the user choose. Only an address that was given as a flag
+// reach says how to open SessionBay, or has the user choose. Only an address that was given as a flag
 // fails the install.
 func (in *installation) reach(ctx context.Context, command string) error {
 	switch {
@@ -521,12 +521,12 @@ func (in *installation) finish(ctx context.Context) error {
 		}
 	}
 	in.installBrowser(ctx)
-	in.h.say("Helmyard %s is installed.\n", in.o.Version)
+	in.h.say("SessionBay %s is installed.\n", in.o.Version)
 	failed := in.reach(ctx, command)
 	in.h.say("Check the setup with: %s doctor", command)
 	if in.noLinger != nil {
 		in.h.say("\nwarning: linger could not be turned on: %v\n"+
-			"Without it Helmyard AND its sessions stop when you log out of this machine, and nothing starts at boot. Run once:\n"+
+			"Without it SessionBay AND its sessions stop when you log out of this machine, and nothing starts at boot. Run once:\n"+
 			"  sudo loginctl enable-linger %s", in.noLinger, cmp.Or(in.h.User, `"$USER"`))
 	}
 	if in.o.Login != nil && command != appName { // an update tells nobody how to begin
@@ -541,7 +541,7 @@ func (in *installation) sayPath() {
 	if filepath.Base(in.h.Env["SHELL"]) == "zsh" {
 		profile = "~/.zshrc"
 	}
-	in.h.say("\nYour shell does not find helmyard by its name yet, since ~/.local/bin is not in your PATH. Run this once:\n"+
+	in.h.say("\nYour shell does not find sessionbay by its name yet, since ~/.local/bin is not in your PATH. Run this once:\n"+
 		"  echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> %s\n"+
 		"It counts from your next login on. Until then, type %s", profile, shownProgram)
 }

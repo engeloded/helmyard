@@ -1,6 +1,6 @@
 package doctor
 
-import "github.com/engeloded/helmyard/internal/store"
+import "github.com/engeloded/sessionbay/internal/store"
 
 // Running is what a daemon says of itself in healthz.
 type Running struct {

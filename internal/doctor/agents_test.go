@@ -11,18 +11,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/client"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/daemon"
-	"github.com/engeloded/helmyard/internal/doctor"
-	"github.com/engeloded/helmyard/internal/envelope"
-	"github.com/engeloded/helmyard/internal/jira/jiratest"
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/client"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/daemon"
+	"github.com/engeloded/sessionbay/internal/doctor"
+	"github.com/engeloded/sessionbay/internal/envelope"
+	"github.com/engeloded/sessionbay/internal/jira/jiratest"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
-	rigEnv  = "HELMYARD_TEST_RIG" // marks every process of a rig
+	rigEnv  = "SESSIONBAY_TEST_RIG" // marks every process of a rig
 	planted = "0123456789-planted"
 )
 

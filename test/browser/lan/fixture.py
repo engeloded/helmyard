@@ -6,9 +6,9 @@ import sys
 from threading import Thread
 
 PAGE = b"""<!doctype html>
-<title>Helmyard LAN fixture</title>
+<title>SessionBay LAN fixture</title>
 <style>html { background: rgb(24, 152, 89); color: white; }</style>
-<h1>Helmyard LAN fixture</h1>
+<h1>SessionBay LAN fixture</h1>
 """
 
 

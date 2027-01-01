@@ -157,7 +157,7 @@ export function HomePage() {
       {unreadable > 0 && (
         <p className="px-1.5 text-sm text-muted-foreground">
           {plural(unreadable, 'record')} of your agents could not be read, so a session may wait without a sign here. Run{' '}
-          <code className="font-mono text-foreground">helmyard doctor</code> on the machine that runs SessionBay.
+          <code className="font-mono text-foreground">sessionbay doctor</code> on the machine that runs SessionBay.
         </p>
       )}
 

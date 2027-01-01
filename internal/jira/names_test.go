@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/jira/jiratest"
+	"github.com/engeloded/sessionbay/internal/jira/jiratest"
 )
 
 func TestTypesAndStatusesAreNamedOnceAndCleaned(t *testing.T) {

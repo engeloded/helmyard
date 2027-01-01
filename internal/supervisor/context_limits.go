@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/guard"
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/guard"
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 // contextLimits keeps how long a conversation can be, also when the daemon starts again. That

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/tailscale/tailscaletest"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/tailscale/tailscaletest"
 )
 
 const (
@@ -100,7 +100,7 @@ func TestOpenListenIsOfferedAtTheAddress(t *testing.T) {
 func TestOpenListenThroughCloudflare(t *testing.T) {
 	r, team := tunnelRig(t, func(c *Config) { c.Listen = plainPlace })
 	// The record that the daemon runs with, made whole as a setup writes it.
-	r.server.cfg.Remote.Cloudflare.Tunnel = cloudflared.Tunnel{ID: "11111111-2222-3333-4444-555555555555", Name: "helmyard-0a1b2c3d", Host: "yard.example.com"}
+	r.server.cfg.Remote.Cloudflare.Tunnel = cloudflared.Tunnel{ID: "11111111-2222-3333-4444-555555555555", Name: "sessionbay-0a1b2c3d", Host: "yard.example.com"}
 	r.check(remote.Save(r.dir, *r.server.cfg.Remote))
 	cookie := r.loginThrough(team)
 	ask := func() (string, bool) {

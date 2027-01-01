@@ -50,7 +50,7 @@ test('keeps split Browser panes responsive through scrolling, iframe churn, and 
       const workspaceViewport = { width: 1720, height: 900 }
       const context = await browser.newContext({ storageState: run.storage, viewport: workspaceViewport })
       try {
-        await prepareRuntime(context.request, baseURL, env.HELMYARD_DATA_DIR)
+        await prepareRuntime(context.request, baseURL, env.SESSIONBAY_DATA_DIR)
         await checkMobileBrowser(browser, run.storage, baseURL, true)
         const page = await context.newPage()
         await page.bringToFront()
@@ -132,22 +132,22 @@ test('keeps split Browser panes responsive through scrolling, iframe churn, and 
   }
 })
 
-test('compares sustained visible scrolling through Helmyard with direct Chromium', { tag: '@browser-motion' }, async ({ playwright }, info) => {
+test('compares sustained visible scrolling through SessionBay with direct Chromium', { tag: '@browser-motion' }, async ({ playwright }, info) => {
   const fixture = await startScrollSite()
   try {
-    const coverage = process.env.HELMYARD_BROWSER_COVER_DIR
+    const coverage = process.env.SESSIONBAY_BROWSER_COVER_DIR
     const run = await makeRun(() => config(), coverage ? { GOCOVERDIR: coverage } : {})
     try {
       const { baseURL, env } = run.state
       const setup = await playwright.request.newContext({ storageState: run.storage })
       try {
-        await prepareRuntime(setup, baseURL, env.HELMYARD_DATA_DIR)
+        await prepareRuntime(setup, baseURL, env.SESSIONBAY_DATA_DIR)
       } finally {
         await setup.dispose()
       }
-      const runtime = join(env.HELMYARD_DATA_DIR, 'browser', 'runtime', 'active')
+      const runtime = join(env.SESSIONBAY_DATA_DIR, 'browser', 'runtime', 'active')
       const executablePath = join(runtime, process.platform === 'darwin' ? 'Chromium.app/Contents/MacOS/Chromium' : 'chrome')
-      const displayProbe = process.env.HELMYARD_X11_PROBE
+      const displayProbe = process.env.SESSIONBAY_X11_PROBE
       const externalDisplay = !!displayProbe
       const displayEnv = displayProbe ? { DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY } : {}
       if (displayProbe && (process.platform !== 'linux' || !/^:\d+$/.test(displayEnv.DISPLAY ?? '') ||
@@ -160,7 +160,7 @@ test('compares sustained visible scrolling through Helmyard with direct Chromium
         },
       })
       const viewer = await launch()
-      const gpuParity = process.platform === 'linux' && process.env.HELMYARD_INSPECTOR_DIRECT_VULKAN === '1'
+      const gpuParity = process.platform === 'linux' && process.env.SESSIONBAY_INSPECTOR_DIRECT_VULKAN === '1'
       const directBrowser = await launch(gpuParity ? ['--enable-gpu', '--use-angle=vulkan'] : [])
       try {
         const graphics = { direct: await browserGraphics(directBrowser), viewer: await browserGraphics(viewer) }

@@ -1,4 +1,4 @@
-# Helmyard
+# SessionBay
 
 Read [README.md](README.md) for what it does, [docs/architecture.md](docs/architecture.md) for how the parts fit together and
 [CONTRIBUTING.md](CONTRIBUTING.md) for how to build and test it. `AGENTS.md` is a link to this file.
@@ -7,7 +7,7 @@ Read [README.md](README.md) for what it does, [docs/architecture.md](docs/archit
 
 - The core knows no skill, ticket prefix, branch name or company. Such things belong in the configuration.
 - Nothing starts work by itself, nothing answers an agent for the user, and no feature makes the agents use more tokens.
-- Tests use a private folder, a private tmux socket and a free port. Never touch an installed Helmyard, its data or the
+- Tests use a private folder, a private tmux socket and a free port. Never touch an installed SessionBay, its data or the
   user's own tmux server and agent settings.
 - Stop only processes you started, by PID.
 - Never print the environment. Never commit keys, tokens, personal paths, private domains or real conversations. Test data is

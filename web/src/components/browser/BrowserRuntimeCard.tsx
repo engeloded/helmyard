@@ -55,7 +55,7 @@ export function BrowserRuntimeCard() {
             <p className="font-medium">Optional GPU setup</p>
             <p className="text-muted-foreground">{graphicsSetupMessages[runtime.graphicsSetup]} Chromium can browse using software rendering.</p>
             <p className="text-muted-foreground">Run this on the SessionBay host to review the setup changes:</p>
-            <CopyCommand command="helmyard browser setup" toast={toast} />
+            <CopyCommand command="sessionbay browser setup" toast={toast} />
           </div>
         )}
         {runtime.reason && <p className="break-words text-sm text-muted-foreground">{runtime.reason}</p>}

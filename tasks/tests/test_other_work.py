@@ -9,9 +9,9 @@ import sqlite3
 
 import pytest
 
-from helmyard_tasks import git as engine_git, projects
-from helmyard_tasks.errors import BoardError
-from helmyard_tasks.projects import PROJECT_ENV
+from sessionbay_tasks import git as engine_git, projects
+from sessionbay_tasks.errors import BoardError
+from sessionbay_tasks.projects import PROJECT_ENV
 from tests.support import make_checkout
 from tests.support_projects import NEW, commits, git, home, shop, status  # noqa: F401  (fixtures)
 

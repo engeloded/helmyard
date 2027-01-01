@@ -5,7 +5,7 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/sessionbay/internal/editor"
 )
 
 type editorReleaseView struct {

@@ -11,9 +11,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/tailscale"
 )
 
 // An address that Tailscale serves is private only as long as Funnel is off for it, which the user can turn on
@@ -371,7 +371,7 @@ func (s *Server) refuseOtherPort(ctx context.Context, w http.ResponseWriter, che
 	case errors.Is(err, tailscale.ErrMissing) || err != nil && !s.noFunnel.Load():
 		return false // nothing of SessionBay's is there
 	case err != nil:
-		return refuse("something that SessionBay made in Tailscale may still lead your devices to port %s, and Tailscale does not answer. See helmyard remote status, and take it away or have SessionBay forget it", s.cfg.Port)
+		return refuse("something that SessionBay made in Tailscale may still lead your devices to port %s, and Tailscale does not answer. See sessionbay remote status, and take it away or have SessionBay forget it", s.cfg.Port)
 	case len(at) == 0:
 		return false
 	}

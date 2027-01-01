@@ -6,9 +6,9 @@ import { RESTARTS, updateTitle } from '@/lib/updateText'
 import type { ToastFn } from '@/routes/shellContext'
 
 /** The version whose offer this browser was done with. */
-const SEEN_KEY = 'helmyard-update-seen'
-export const HELMYARD_UPDATE_OFFER = 'release-offer'
-export const HELMYARD_UPDATE_PROGRESS = 'release-progress'
+const SEEN_KEY = 'sessionbay-update-seen'
+export const SESSIONBAY_UPDATE_OFFER = 'release-offer'
+export const SESSIONBAY_UPDATE_PROGRESS = 'release-progress'
 
 /** Offers a new release once, starts the update when the user says so, and tells how it goes. It
  *  installs nothing by itself, and takes no focus: somebody can be typing. */
@@ -24,20 +24,20 @@ export function useUpdatePrompt(update: UpdateStatus | undefined, toast: ToastFn
 
   useEffect(() => {
     if (!version || isRunning || hasFailed || window.localStorage.getItem(SEEN_KEY) === version) {
-      dismiss(HELMYARD_UPDATE_OFFER)
+      dismiss(SESSIONBAY_UPDATE_OFFER)
       return
     }
     const start = async () => {
-      toast({ key: HELMYARD_UPDATE_PROGRESS, title: `Starting the update to ${version}…`, sticky: true })
+      toast({ key: SESSIONBAY_UPDATE_PROGRESS, title: `Starting the update to ${version}…`, sticky: true })
       try {
         const begun = (await startUpdate(version)).job
         if (begun) following.current = Date.parse(begun.started_at)
       } catch (error) {
-        toast({ key: HELMYARD_UPDATE_PROGRESS, title: 'SessionBay was not updated', description: errorMessage(error), variant: 'destructive' })
+        toast({ key: SESSIONBAY_UPDATE_PROGRESS, title: 'SessionBay was not updated', description: errorMessage(error), variant: 'destructive' })
       }
     }
     toast({
-      key: HELMYARD_UPDATE_OFFER,
+      key: SESSIONBAY_UPDATE_OFFER,
       title: `SessionBay ${version} is available`,
       description: byHand ? `You have ${current}. SessionBay cannot update itself here: ${byHand}` : `You have ${current}. ${RESTARTS}`,
       link: notes ? { label: 'Release notes', href: notes } : undefined,
@@ -54,13 +54,13 @@ export function useUpdatePrompt(update: UpdateStatus | undefined, toast: ToastFn
     const began = Date.parse(startedAt)
     if (isRunning) {
       following.current ??= began
-      toast({ key: HELMYARD_UPDATE_PROGRESS, title: updateTitle({ phase, from, to }), description: RESTARTS, sticky: true })
+      toast({ key: SESSIONBAY_UPDATE_PROGRESS, title: updateTitle({ phase, from, to }), description: RESTARTS, sticky: true })
       return
     }
     // One that ended before this page followed any is old news.
     if (following.current === undefined || began < following.current) return
     following.current = undefined
     const title = updateTitle({ phase, from, to })
-    toast(phase === 'done' ? { key: HELMYARD_UPDATE_PROGRESS, title } : { key: HELMYARD_UPDATE_PROGRESS, title, description: error, variant: 'destructive' })
+    toast(phase === 'done' ? { key: SESSIONBAY_UPDATE_PROGRESS, title } : { key: SESSIONBAY_UPDATE_PROGRESS, title, description: error, variant: 'destructive' })
   }, [phase, from, to, error, startedAt, isRunning, toast])
 }

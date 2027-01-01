@@ -136,7 +136,7 @@ describe('SetupPage', () => {
     const install = vi.fn()
     shell.browser = { runtime: { supported: true, usable: false, installed: false, offered: '1.0', graphicsSetup: 'access' }, install }
     await openAt(5)
-    expect(screen.getByText('helmyard browser setup')).toBeVisible()
+    expect(screen.getByText('sessionbay browser setup')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Copy the command' })).toBeVisible()
     press('Install Chromium 1.0')
     expect(install).toHaveBeenCalledWith('1.0')
@@ -263,9 +263,9 @@ describe('SetupPage', () => {
   })
 
   it('leaves an address alone that the command line set', async () => {
-    api.getSetup.mockResolvedValue(info('HELMYARD_ADDR'))
+    api.getSetup.mockResolvedValue(info('SESSIONBAY_ADDR'))
     await openAt(6)
-    expect(screen.getByText('HELMYARD_ADDR')).toBeInTheDocument()
+    expect(screen.getByText('SESSIONBAY_ADDR')).toBeInTheDocument()
     expect(screen.queryByRole('radio')).toBeNull()
   })
 
@@ -472,7 +472,7 @@ describe('Phone alerts in the setup', () => {
     expect(screen.queryByRole('button', { name: 'Send test' })).toBeNull()
     fireEvent.click(on)
     const topic = (screen.getByLabelText('Topic') as HTMLInputElement).value
-    expect(topic).toMatch(/^helmyard-/)
+    expect(topic).toMatch(/^sessionbay-/)
     expect(screen.getByRole('switch', { name: /Include what the agent said/ })).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Send test' }))
     await waitFor(() => expect(api.testNtfy).toHaveBeenCalledWith(expect.stringContaining(`topic: ${topic}`)))

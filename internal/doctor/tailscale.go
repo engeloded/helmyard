@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/tailscale"
 )
 
 // tailscaleWait bounds all that doctor asks of tailscale, which can hang when its service does.
@@ -36,7 +36,7 @@ func (h *Host) tailscaleEntry(ctx context.Context) []Check {
 		out = h.lookAt(ctx, served.Place)
 	}
 	if listErr != nil {
-		out = append(out, Check{remoteArea, Warn, listErr.Error(), "see what is served with tailscale serve status, then run helmyard remote"})
+		out = append(out, Check{remoteArea, Warn, listErr.Error(), "see what is served with tailscale serve status, then run sessionbay remote"})
 	}
 	for _, at := range places {
 		if served == nil || served.Place != at {
@@ -56,21 +56,21 @@ func (h *Host) lookAt(ctx context.Context, at tailscale.Place) []Check {
 	case err != nil:
 		return silent()
 	case machine.State == tailscale.Missing:
-		return warn("tailscale is not found, so "+at.Origin()+" does not work", "install Tailscale, or helmyard remote off")
+		return warn("tailscale is not found, so "+at.Origin()+" does not work", "install Tailscale, or sessionbay remote off")
 	case machine.State != tailscale.Ready:
 		why, fix := h.notReady(machine.State)
 		return warn(why+", so "+at.Origin()+" does not work", fix)
 	case machine.Name != at.Name:
-		return warn("this machine is "+machine.Name+" in Tailscale now, so "+at.Origin()+" leads nowhere", "helmyard remote")
+		return warn("this machine is "+machine.Name+" in Tailscale now, so "+at.Origin()+" leads nowhere", "sessionbay remote")
 	}
 	entry, err := h.Tailscale.Look(ctx, at)
 	switch {
 	case errors.Is(err, tailscale.ErrDenied), err != nil:
 		return silent()
 	case entry == tailscale.None:
-		return warn("Tailscale does not serve "+at.Origin()+" any more", "helmyard remote")
+		return warn("Tailscale does not serve "+at.Origin()+" any more", "sessionbay remote")
 	case entry == tailscale.Foreign:
-		return warn("Tailscale serves something else at "+at.Origin()+" now", "helmyard remote, and take another port")
+		return warn("Tailscale serves something else at "+at.Origin()+" now", "sessionbay remote, and take another port")
 	case entry == tailscale.Public:
 		return []Check{{remoteArea, Fail, "Tailscale Funnel opens " + at.Origin() + " to the whole internet, so SessionBay closes it",
 			fmt.Sprintf("turn Funnel off for port %d; tailscale funnel status shows it", at.Port)}}

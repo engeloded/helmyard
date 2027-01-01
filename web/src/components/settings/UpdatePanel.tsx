@@ -15,7 +15,7 @@ function Frame({ children }: { children: ReactNode }) {
       <div className="glass space-y-3 rounded-[1.375rem] p-4 text-sm">
         {children}
         <p className="text-muted-foreground">
-          <a href="https://github.com/engeloded/helmyard" target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2">
+          <a href="https://github.com/engeloded/sessionbay" target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2">
             Source
           </a>{' '}
           · AGPL-3.0

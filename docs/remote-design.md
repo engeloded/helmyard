@@ -3,7 +3,7 @@
 **Status: all three parts are built, and tried with stand-ins for Tailscale and Cloudflare only.** What users need is in
 [remote-access.md](remote-access.md). This page says why it is as it is, and what was left out.
 
-`helmyard remote`, and **Settings > Remote access**, connect a phone or another computer to Helmyard over HTTPS. Helmyard does
+`sessionbay remote`, and **Settings > Remote access**, connect a phone or another computer to SessionBay over HTTPS. SessionBay does
 the setup itself, except for what only the user can do in their own accounts. There is still no server of ours.
 
 ```
@@ -24,7 +24,7 @@ How should your devices connect?
 | Say plainly that Cloudflare can read and change everything that passes | It ends TLS on its servers. HTTPS on this computer does not change that |
 | Use the installed `tailscale` and `cloudflared`; bundle neither | They keep their own security updates |
 | The web app stays the client. No native app | It works on both kinds of phone, web push included |
-| Helmyard's own login stays, behind either way | A second lock |
+| SessionBay's own login stays, behind either way | A second lock |
 
 **Looked at and left out for now**
 
@@ -40,17 +40,17 @@ How should your devices connect?
 
 | What | Where |
 |---|---|
-| One-time codes and links | `internal/api/login.go`, `cmd/helmyard/login.go` |
+| One-time codes and links | `internal/api/login.go`, `cmd/sessionbay/login.go` |
 | The record, the check of an address, the squares of a QR code | `internal/remote` |
 | The routes of the remote access | `internal/api/remote.go` |
 | The login cookie, and the `Host` and `Origin` checks | `internal/api/auth.go` |
 | Logins, with `created_at`, `last_used_at` and a name | `logins` in `internal/store/schema.go`, `internal/store/logins.go` |
-| The list of devices, renaming and ending one | `internal/api/devices.go`, `cmd/helmyard/remote.go`, `web/src/components/settings/DevicesPanel.tsx` |
+| The list of devices, renaming and ending one | `internal/api/devices.go`, `cmd/sessionbay/remote.go`, `web/src/components/settings/DevicesPanel.tsx` |
 | "A new device logged in" | `internal/notifier/device.go` |
 | Addresses at which browsers log in | `loginOrigins` in `internal/api/network.go` |
 | The base of the links in alerts | `LinkBase` in `internal/config/ntfy.go` |
 | Writing and running user services | `internal/service` |
-| Routes closed to other Helmyards unless listed | `notForPeers` in `internal/api/peers.go` |
+| Routes closed to other SessionBays unless listed | `notForPeers` in `internal/api/peers.go` |
 
 ## Part 1: the shared part
 
@@ -58,7 +58,7 @@ Two pull requests, see [Order](#order). Useful alone: it gives a QR code and a d
 
 ### The record
 
-What Helmyard set up is kept in `remote.json` in the data folder, mode 0600: the way, the origin, what was created (so that it can be
+What SessionBay set up is kept in `remote.json` in the data folder, mode 0600: the way, the origin, what was created (so that it can be
 undone) and how far the setup came. It holds no secret.
 
 It is **not** written into `config.yaml`: that file is the user's, comments and all, and undoing would mean editing it again. The
@@ -68,13 +68,13 @@ Make them in one place and use that everywhere origins are used today:
 | Use | Where |
 |---|---|
 | The guard | `newGuard` in `internal/api/server.go` |
-| The links of `helmyard login` | `loginOrigins` in `internal/api/network.go` |
+| The links of `sessionbay login` | `loginOrigins` in `internal/api/network.go` |
 | Not locking the asking page out | `refuseShutOut` in `internal/api/configfile.go` |
 | Links in ntfy alerts, and their test | `LinkBase` in `internal/daemon/alerts.go` and `internal/api/ntfy.go`; the web's copy in `web/src/lib/ntfy.ts` |
 | The contact of web push | `contact` in `internal/daemon/alerts.go` |
 
 Built. The record has a version. One that is broken, or of a version or a way that this program does not know, adds no origin, and `doctor` says so.
-`helmyard uninstall --purge` must know the file (`internal/install/purge.go`).
+`sessionbay uninstall --purge` must know the file (`internal/install/purge.go`).
 
 The daemon owns the record; the command line goes through the API. The guard takes its origins at start, so applying means a
 restart, which leaves the agents alone. `applyConfig` restarts only when `config.yaml` changed, so take the restart out of it
@@ -97,7 +97,7 @@ Built.
   servers. `gate.open` only knows "a browser", so let it hold the login's id. Keep the second look at the ledger in `Server.hold`: it covers
   a connection that is let in just before its login ends. A change looks once more too, since the body of a request can come long after its
   head, and once an hour the daemon closes what is held open by a login whose 90 days are over. A logout, and a login that replaces an older one of the same browser, then close only their own as well.
-- `helmyard remote devices` and `helmyard remote devices remove ID`. `helmyard logout` stays: it ends all.
+- `sessionbay remote devices` and `sessionbay remote devices remove ID`. `sessionbay logout` stays: it ends all.
 
 ### Codes from a logged-in browser
 
@@ -112,11 +112,11 @@ This gives no new power, since a login is a shell already, but a stolen login co
   something that waits for the user, so it must not enter `Waits`. The bell keeps it whatever `alerts.browser` says, and has it before the
   login is answered, so that whoever logs in cannot be faster. Built with 1a: the alert is of use for codes of the command line too;
 - `DELETE /api/logins` (all) stays with the command line;
-- the new routes stay closed to other Helmyards. Test that.
+- the new routes stay closed to other SessionBays. Test that.
 
 ### The QR code
 
-It holds the same link as `helmyard login` for one HTTPS origin, with the code behind `#`. A user may have several origins, or one
+It holds the same link as `sessionbay login` for one HTTPS origin, with the code behind `#`. A user may have several origins, or one
 in `allowed_origins` and no record: `remote qr` and the page then let them choose. Without any HTTPS origin there is no QR code, only what to do.
 
 - The daemon makes the squares, and the terminal and the page draw the same ones. So one small Go library is enough, with a license that
@@ -125,11 +125,11 @@ in `allowed_origins` and no record: `remote qr` and the page then let them choos
 - A code is made when the user asks for it, not when the page opens: only five can be open, and a new one pushes out the oldest.
 - **Always show the code in letters beside it.** A sign-in page on the way (Access) may lose what is behind the `#`, and an app on
   an iPhone's Home Screen may not share the login of Safari and need a code of its own.
-- The login page says today to run `helmyard login`. It should name Settings on a device that is logged in as well.
+- The login page says today to run `sessionbay login`. It should name Settings on a device that is logged in as well.
 
 ### Other: the user's own address
 
-Take an `https://` origin, no path. Check that **this** Helmyard answers there, with the right `Host`, before saving. The guard refuses a host that it
+Take an `https://` origin, no path. Check that **this** SessionBay answers there, with the right `Host`, before saving. The guard refuses a host that it
 does not know, so `/api/healthz` cannot be the check. Instead:
 
 1. The daemon makes a random challenge and a random key, in memory, good for one check and some seconds.
@@ -138,18 +138,18 @@ does not know, so `/api/healthz` cannot be the check. Instead:
    the `Host` that arrived, made with the key. So neither a server that repeats what it gets nor a proxy that changes `Host` passes.
    At any other time the path is refused like every other.
 
-Built. Only one check runs at a time. Do not follow redirects, check certificates, bound time and size, and never show or log a body. The outcomes are: it is this Helmyard; something else
+Built. Only one check runs at a time. Do not follow redirects, check certificates, bound time and size, and never show or log a body. The outcomes are: it is this SessionBay; something else
 answers; the `Host` is changed on the way; a sign-in or a redirect stands in front; it cannot be reached from here. The last two are not failures: the address may be
 right all the same, so say so and let the user save it.
 
 ### Commands and routes
 
 ```
-helmyard remote                      choose a way and set it up, or go on with a setup that stopped
-helmyard remote status [--json]
-helmyard remote qr                   a code for one more device
-helmyard remote devices [remove ID]
-helmyard remote off                  undo what Helmyard set up
+sessionbay remote                      choose a way and set it up, or go on with a setup that stopped
+sessionbay remote status [--json]
+sessionbay remote qr                   a code for one more device
+sessionbay remote devices [remove ID]
+sessionbay remote off                  undo what SessionBay set up
 ```
 
 Only the ways that are built are offered. With "Other", `remote off` only removes the record.
@@ -157,7 +157,7 @@ Only the ways that are built are offered. With "Other", `remote off` only remove
 In the web app this is a section of its own, `remote`, "Remote access", beside "Network", which keeps `listen` and `allowed_origins`.
 
 The page and the command use the same routes and the same steps. A setup is a list of steps, each with a check of whether it is done already, so that
-"go on" is simply running it again. Each step that changes something outside Helmyard is shown first and needs a yes.
+"go on" is simply running it again. Each step that changes something outside SessionBay is shown first and needs a yes.
 
 ## Part 2: Tailscale
 
@@ -165,14 +165,14 @@ Built. What users need is in [remote-access.md](remote-access.md#tailscale).
 
 | Step | Who | How |
 |---|---|---|
-| Install | User | Helmyard shows the link. It also looks for the program where it is not on the `PATH`, such as inside the app on macOS |
-| Sign in | User | `tailscale status --json`; if needed Helmyard shows `sudo tailscale up`, or names the app on macOS, and looks again |
+| Install | User | SessionBay shows the link. It also looks for the program where it is not on the `PATH`, such as inside the app on macOS |
+| Sign in | User | `tailscale status --json`; if needed SessionBay shows `sudo tailscale up`, or names the app on macOS, and looks again |
 | Allow without `sudo` (Linux) | User, once | `sudo tailscale set --operator=USER`, shown only when serve is refused for it |
 | MagicDNS and HTTPS certificates | User, once | Link to the console. Say that machine names then appear in public certificate logs |
-| Serve | Helmyard | `tailscale serve --bg --yes --https=PORT http://127.0.0.1:<the port of the daemon>` |
-| Check, record, restart, QR code | Helmyard | Part 1 |
+| Serve | SessionBay | `tailscale serve --bg --yes --https=PORT http://127.0.0.1:<the port of the daemon>` |
+| Check, record, restart, QR code | SessionBay | Part 1 |
 
-- **Helmyard never runs `tailscale up`, `login` or `set`.** The plan was to run `up` on a machine that is not signed in. It
+- **SessionBay never runs `tailscale up`, `login` or `set`.** The plan was to run `up` on a machine that is not signed in. It
   needs root on Linux, and can reset settings that the user chose.
 - **7443 is suggested first, 443 is the other port.** Funnel can only open 443, 8443 and 10000, so 7443 stays private whatever
   is turned on later.
@@ -187,7 +187,7 @@ Built. What users need is in [remote-access.md](remote-access.md#tailscale).
   changed and still leads here stays on the list. Never `serve reset`, `down` or `logout`.
 - **What is to be undone has a list of its own,** `remote-undo.json` in the data folder. A change writes to it what it made or
   is about to make, and takes away what the record does not name. So a change that stops half way, or that Tailscale refuses,
-  leaves nothing that is forgotten. `helmyard uninstall` reads the list and the record, and asks Tailscale itself.
+  leaves nothing that is forgotten. `sessionbay uninstall` reads the list and the record, and asks Tailscale itself.
 - **The check of the address dials this machine's own address in the tailnet,** so that no name server and no proxy of the
   machine counts. It waits for the first certificate.
 - The JSON is marked as subject to change. Parse only what is needed, and stop when something is missing.
@@ -197,13 +197,13 @@ Built. What users need is in [remote-access.md](remote-access.md#tailscale).
 | Step | Who | How |
 |---|---|---|
 | A domain at Cloudflare, Zero Trust set up once | User | Links and a check list |
-| Install `cloudflared` | User | A link. A download by Helmyard is left out: it would have to keep up with its security updates |
+| Install `cloudflared` | User | A link. A download by SessionBay is left out: it would have to keep up with its security updates |
 | Sign in and pick the domain | User, on Cloudflare's page | `cloudflared tunnel login`, unless its `cert.pem` is there |
 | The Access application and rule | User, guided | See below. **Before** the address exists |
-| Tunnel | Helmyard | `cloudflared tunnel create` with a name of our own |
-| Service | Helmyard | A user service through `internal/service`, with **its own `--config`** and credentials in the data folder |
-| DNS | Helmyard, last | `cloudflared tunnel route dns`, never with `--overwrite-dns` |
-| Check, record, restart, QR code | Helmyard | Part 1 |
+| Tunnel | SessionBay | `cloudflared tunnel create` with a name of our own |
+| Service | SessionBay | A user service through `internal/service`, with **its own `--config`** and credentials in the data folder |
+| DNS | SessionBay, last | `cloudflared tunnel route dns`, never with `--overwrite-dns` |
+| Check, record, restart, QR code | SessionBay | Part 1 |
 
 ### A listener of its own
 
@@ -213,7 +213,7 @@ certain what came through the tunnel, instead of trusting a `Host` header. On th
 
 1. **Every request needs a valid Access token**, static files, the login and the health check included. This comes before anything else.
 2. Only the tunnel's own hostname is accepted as `Host`. Loopback names are refused.
-3. The command line's token, the agents' hook route and the bridge of other Helmyards do not count here.
+3. The command line's token, the agents' hook route and the bridge of other SessionBays do not count here.
 
 `ownIP` and `isLocalProcess` expect TCP addresses. They should say no for a socket; test it. A `cloudflared` that someone set up
 by hand to the port goes on working as today, without this check. Neither the daemon nor `doctor` can tell it from a program of this
@@ -235,7 +235,7 @@ The header is `Cf-Access-Jwt-Assertion`. The keys are at `https://TEAM.cloudflar
 **Guided, the default.** Link to the right page, and show each value to enter: the hostname, and an Allow rule for the user's
 address only. Then ask for the team and the audience tag.
 
-**With an API token: left out.** Helmyard could make the application itself with a token that may edit Access and nothing else. It saves
+**With an API token: left out.** SessionBay could make the application itself with a token that may edit Access and nothing else. It saves
 some clicks once, and asks the user to make and hand over a key to the very lock that protects the address.
 
 **The checks.** Before the DNS record is made, a request without a token sent straight to the socket must be turned away **by the daemon**. This is the lock
@@ -250,22 +250,22 @@ reason is not its own, and the app then loads its page anew, past the copy that 
 ### Undo
 
 Stop and remove our service, delete our tunnel, remove our files. `cloudflared` has no command that removes the DNS record, so
-name the record and link to where the user deletes it; the same for the Access application. Only a name that Helmyard itself led to a tunnel is
+name the record and link to where the user deletes it; the same for the Access application. Only a name that SessionBay itself led to a tunnel is
 named (`tunnel/names.json`), until the user says that it is deleted: a record that was there before is somebody else's. Leave
 `cert.pem` and any other tunnel alone. Say that `cert.pem` can create tunnels on that domain and that it may be deleted if nothing else uses it.
 
 ## Together with connected servers
 
-Remote access is how the user's devices reach this Helmyard. Connected servers (issue #35) are other Helmyards that this one
+Remote access is how the user's devices reach this SessionBay. Connected servers (issue #35) are other SessionBays that this one
 reaches. Agreed with that work:
 
 - WebSockets passed on to a server go through `Server.hold` with the browser's own request (`heldWriter` in
   `internal/api/servers.go`). So once `hold` keeps the login's id, ending one login closes those too. Add a case with two logins
   beside `TestAForwardedSocketEndsWithTheLogin`: one ends, the other keeps its socket.
-- Other Helmyards stay refused on `POST /api/login/code`, and the new routes stay out of `peer.Routes()`.
+- Other SessionBays stay refused on `POST /api/login/code`, and the new routes stay out of `peer.Routes()`.
 - "A new device logged in" is not forwarded from a connected server in the first version: the bell and its stream leave it out when
-  another Helmyard asks. The activity of the home page never has it: a page of an older version, which the browser kept, would fail on it.
-- The words: **Servers** are other Helmyards, **Remote access** is for the user's devices. "Pair" and "peer" are not used here.
+  another SessionBay asks. The activity of the home page never has it: a page of an older version, which the browser kept, would fail on it.
+- The words: **Servers** are other SessionBays, **Remote access** is for the user's devices. "Pair" and "peer" are not used here.
 - That work has `schemaV10`, and the devices have `schemaV11`.
 - A login here reaches every connected server. When there are any, the setup says so before it opens an address.
 
@@ -277,12 +277,12 @@ So keep "who may pass this listener" in one place and closed by default, and bui
 ## Safety rules for all parts
 
 - Never leave an address open half way: what the daemon itself refuses is made and checked before the address exists.
-- Change nothing that Helmyard did not create.
+- Change nothing that SessionBay did not create.
 - Run programs with argument lists, not through a shell. Check hostnames and team names strictly.
 - Never log codes, tokens, sign-in links or whole outputs of these programs.
 - `remote off` from a device that connects through the address being removed says that it will lose the connection, and asks.
 - Uninstall undoes the remote setup, or says what is left.
-- On a computer that belongs to an employer, the user needs its permission for any remote route. Say so once in the setup. Helmyard hides nothing
+- On a computer that belongs to an employer, the user needs its permission for any remote route. Say so once in the setup. SessionBay hides nothing
   and works around no restriction.
 
 ## Tests

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const codexTrust = " Folder access\n /work/new\n\n Trust this folder? Codex can read, edit, and run files here.\n\n › 1. Trust and continue\n   2. Back\n\n enter continue · esc back\n"

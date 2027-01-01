@@ -116,7 +116,7 @@ export function RestartNote({ file, restart, onApply }: { file: ConfigFile; rest
       <Pane role="alert">
         <p className="font-semibold">SessionBay has not come back with the new settings.</p>
         <p className="text-muted-foreground">
-          Look at it on the machine itself: <code className="break-all font-mono text-foreground">{file.restart.look ?? 'helmyard doctor'}</code>. The sessions keep running, and the old file is kept beside the new one.
+          Look at it on the machine itself: <code className="break-all font-mono text-foreground">{file.restart.look ?? 'sessionbay doctor'}</code>. The sessions keep running, and the old file is kept beside the new one.
         </p>
         <Button variant="outline" onClick={() => window.location.reload()}>
           Load the page again

@@ -137,12 +137,12 @@ describe('Address: saving', () => {
 
   it('says what the user does by hand where SessionBay cannot restart itself', async () => {
     api.get.mockResolvedValue(statusOf({ restart: { available: false, how: 'start it again' } }))
-    api.set.mockResolvedValue({ ...saved, how: 'end helmyard serve and start it again' })
+    api.set.mockResolvedValue({ ...saved, how: 'end sessionbay serve and start it again' })
     const panel = await show()
     expect(panel).toHaveTextContent('cannot restart itself here. After saving: start it again')
     api.get.mockResolvedValue(setUp({ in_force: false, origins: [], restart: { available: false, how: 'start it again' } }))
     enter(ORIGIN)
-    expect(await screen.findByText(/To put it in force: end helmyard serve/)).toBeInTheDocument()
+    expect(await screen.findByText(/To put it in force: end sessionbay serve/)).toBeInTheDocument()
     expect(await screen.findByText(/not in force yet: SessionBay has to restart. Start it again/)).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Log in a device' })).toHaveTextContent('once SessionBay has restarted')
   })
@@ -229,7 +229,7 @@ describe('Address: set up', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Go ahead' }))
     expect(await screen.findByText(/no longer served/)).toBeInTheDocument()
     expect(api.remove.mock.calls.map(([leave]) => leave as boolean)).toEqual([false, true])
-    expect(screen.getByText('helmyard login')).toBeInTheDocument()
+    expect(screen.getByText('sessionbay login')).toBeInTheDocument()
   })
 
   it('says that an address under Network stays', async () => {

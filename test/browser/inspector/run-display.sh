@@ -3,7 +3,7 @@ set -euo pipefail
 
 inspector_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_dir="$(cd -- "$inspector_dir/../../.." && pwd)"
-display_dir="$(mktemp -d "${TMPDIR:-/tmp}/helmyard-x11.XXXXXX")"
+display_dir="$(mktemp -d "${TMPDIR:-/tmp}/sessionbay-x11.XXXXXX")"
 display_pid=
 cleanup() {
   if [[ -n "$display_pid" ]]; then
@@ -14,9 +14,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-export HELMYARD_X11_PROBE="$display_dir/probe"
+export SESSIONBAY_X11_PROBE="$display_dir/probe"
 export XAUTHORITY="$display_dir/xauthority"
-cc -O2 -Wall -Wextra -Werror "$inspector_dir/display-probe.c" -lX11 -o "$HELMYARD_X11_PROBE"
+cc -O2 -Wall -Wextra -Werror "$inspector_dir/display-probe.c" -lX11 -o "$SESSIONBAY_X11_PROBE"
 # MIT-MAGIC-COOKIE-1, FamilyWild, for this private Unix display only.
 node --input-type=module - "$XAUTHORITY" <<'JS'
 import { randomBytes } from 'node:crypto'
@@ -46,8 +46,8 @@ status=0
 web/node_modules/.bin/playwright test --config test/browser/inspector/playwright.config.ts \
   --project chromium --grep @browser-motion "$@" || status=$?
 printf 'External Browser motion Playwright exit code %s\n' "$status"
-if [[ -n "${HELMYARD_INSPECTOR_RESULTS:-}" ]]; then
-  mkdir -p -- "$HELMYARD_INSPECTOR_RESULTS"
-  printf 'playwright_exit_code=%s\n' "$status" > "$HELMYARD_INSPECTOR_RESULTS/display-result.txt"
+if [[ -n "${SESSIONBAY_INSPECTOR_RESULTS:-}" ]]; then
+  mkdir -p -- "$SESSIONBAY_INSPECTOR_RESULTS"
+  printf 'playwright_exit_code=%s\n' "$status" > "$SESSIONBAY_INSPECTOR_RESULTS/display-result.txt"
 fi
 exit "$status"

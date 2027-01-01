@@ -219,7 +219,7 @@ func TestTheServerDoesNotInheritASession(t *testing.T) {
 	r := newRig(t)
 	t.Setenv(RunEnv, "outer")
 	t.Setenv("TMUX", "/elsewhere,1,0")
-	if err := r.start("a", "run-1", "/bin/sh", "-c", `echo "run=$HELMYARD_RUN_ID."; cat`); err != nil {
+	if err := r.start("a", "run-1", "/bin/sh", "-c", `echo "run=$SESSIONBAY_RUN_ID."; cat`); err != nil {
 		t.Fatal(err)
 	}
 	r.shows("a", "run=.")
@@ -269,7 +269,7 @@ func TestNewRefusesABadFolder(t *testing.T) {
 // What systemd logs about the scope must not depend on any session.
 func TestScopeArgs(t *testing.T) {
 	args := scopeArgs([]string{"/usr/bin/tmux", "start-server"})
-	if !slices.Contains(args, "--description=helmyard terminal server") || !slices.Contains(args, "--slice=helmyard-sessions.slice") ||
+	if !slices.Contains(args, "--description=sessionbay terminal server") || !slices.Contains(args, "--slice=sessionbay-sessions.slice") ||
 		!slices.Equal(args[len(args)-3:], []string{"--", "/usr/bin/tmux", "start-server"}) {
 		t.Fatalf("%q", args)
 	}

@@ -70,7 +70,7 @@ describe('DevicesPanel', () => {
     expect(rows()[1]).not.toHaveTextContent('This device')
     expect(rows()[2]).toHaveTextContent('Unknown browser')
     expect(rows()[2]).toHaveTextContent('First logged in')
-    expect(screen.getByText(/can do everything that you can do/)).toHaveTextContent('helmyard logout')
+    expect(screen.getByText(/can do everything that you can do/)).toHaveTextContent('sessionbay logout')
   })
 
   it('shows a name as text, apart from the direction around it', async () => {

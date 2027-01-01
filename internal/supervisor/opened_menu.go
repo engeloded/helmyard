@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 // menuDraws is how long a menu may take to show another title: after its command, as while it is

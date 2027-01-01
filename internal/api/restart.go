@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 func (s *Server) restartSession(w http.ResponseWriter, r *http.Request) {

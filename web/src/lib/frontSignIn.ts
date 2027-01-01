@@ -3,7 +3,7 @@
 
 import { IN_PANE } from './workspace/pane'
 
-const STORAGE_KEY = 'helmyard-front-sign-in'
+const STORAGE_KEY = 'sessionbay-front-sign-in'
 const AGAIN_MS = 60_000
 /** With it the address is none that the service worker has kept, so the request reaches what is in front. */
 const PARAM = 'sign-in'

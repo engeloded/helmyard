@@ -24,7 +24,7 @@ export function CloudflareFields({ values, named, busy, toast, onChange }: Props
         label="The https address of this SessionBay"
         type="url"
         inputMode="url"
-        placeholder="https://helmyard.example.com"
+        placeholder="https://sessionbay.example.com"
         hint={named ? 'To use another name, remove this address first.' : 'A new name in your domain at Cloudflare, with one part before the domain.'}
         {...field('origin')}
         readOnly={busy || named}

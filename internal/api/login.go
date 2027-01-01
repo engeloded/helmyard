@@ -18,9 +18,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
@@ -125,7 +125,7 @@ func hashSecret(secret string) string {
 }
 
 // cookieName has the port, since browsers share a host's cookies between its ports.
-func (s *Server) cookieName() string { return "helmyard-" + s.cfg.Port }
+func (s *Server) cookieName() string { return "sessionbay-" + s.cfg.Port }
 
 func (s *Server) setCookie(w http.ResponseWriter, r *http.Request, value string, age int) {
 	http.SetCookie(w, &http.Cookie{

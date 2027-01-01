@@ -674,7 +674,7 @@ describe('SettingsPage: what a choice decides', () => {
     for (const label of ['Server', 'Topic', 'Priority: usage limit', 'Address in links', 'Hide details in pop-ups']) expect(screen.queryByLabelText(label)).toBeNull()
     flip('Alerts through ntfy')
     for (const label of ['Server', 'Priority: usage limit', 'Address in links']) expect(screen.getByLabelText(label)).toBeInTheDocument()
-    expect(screen.getByLabelText<HTMLInputElement>('Topic').value).toMatch(/^helmyard-/)
+    expect(screen.getByLabelText<HTMLInputElement>('Topic').value).toMatch(/^sessionbay-/)
     flip('Alerts through ntfy')
     expect(at('notifications').getByText(/kept in the config file: Topic\./)).toBeInTheDocument()
     flip('Web push')
@@ -859,9 +859,9 @@ describe('SettingsPage: restart', () => {
   })
 
   it('tells how to restart where it cannot, and why a restart was refused', async () => {
-    api.get.mockResolvedValue(needed({ restart: { needed: true, available: false, how: 'end helmyard serve and start it again' } }))
+    api.get.mockResolvedValue(needed({ restart: { needed: true, available: false, how: 'end sessionbay serve and start it again' } }))
     renderSettings()
-    expect(await screen.findByText(/end helmyard serve and start it again/)).toBeInTheDocument()
+    expect(await screen.findByText(/end sessionbay serve and start it again/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
   })
 

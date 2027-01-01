@@ -10,7 +10,7 @@ export const hasChromium = () => fs.existsSync(path.join(CHROMIUM, 'chrome'))
 /** The offline Browser starts with fresh profiles and a copy of the pinned program files. */
 export function prepareChromium(state: E2EState) {
   if (process.env.DEMO_SANDBOX !== '1') throw new Error('run this with web/demo/make-media.sh')
-  const data = state.env.HELMYARD_DATA_DIR
+  const data = state.env.SESSIONBAY_DATA_DIR
   const version = cp.execFileSync(path.join(CHROMIUM, 'chrome'), ['--version'], { encoding: 'utf8' }).match(/\d+\.\d+\.\d+\.\d+/)?.[0]
   if (!version) throw new Error('Could not read the Chromium version')
   const runtime = path.join(data, 'browser/runtime')
@@ -24,9 +24,9 @@ export function prepareChromium(state: E2EState) {
 
 const escapeHTML = (text: string) => text.replace(/[&<>]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[char]!)
 
-/** A labeled stand-in for the licensed editor, served through Helmyard's actual editor proxy. */
+/** A labeled stand-in for the licensed editor, served through SessionBay's actual editor proxy. */
 export async function startDemoEditor(state: E2EState, folder: string) {
-  const editor = path.join(state.env.HELMYARD_DATA_DIR, 'editor')
+  const editor = path.join(state.env.SESSIONBAY_DATA_DIR, 'editor')
   const socket = path.join(state.root, 'editor.sock')
   fs.mkdirSync(editor, { recursive: true })
   fs.writeFileSync(path.join(editor, 'installed.json'), JSON.stringify({ version: '1.0.0', socket }), { mode: 0o600 })

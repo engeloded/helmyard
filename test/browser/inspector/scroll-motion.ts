@@ -25,7 +25,7 @@ export async function measureMotion(page: Page, box: Box, screenWidth: number, c
   await page.mouse.move(cursor.x, cursor.y)
   if (canvas) await startCanvasProbe(canvas, box)
   const cdp = await page.context().newCDPSession(page)
-  const displayProbe = process.env.HELMYARD_X11_PROBE
+  const displayProbe = process.env.SESSIONBAY_X11_PROBE
   if (displayProbe) {
     try {
       return await measureDisplayMotion(page, box, screenWidth, canvas, cdp, cursor, turnAt, displayProbe)

@@ -16,17 +16,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/appdir"
 )
 
 const (
 	// DirEnv overrides the folder that holds the server's socket.
 	DirEnv = appdir.TmuxEnv
 	// SessionEnv and RunEnv tell an agent, and all it starts, which session and run it is.
-	SessionEnv = "HELMYARD_SESSION_ID"
-	RunEnv     = "HELMYARD_RUN_ID"
+	SessionEnv = "SESSIONBAY_SESSION_ID"
+	RunEnv     = "SESSIONBAY_RUN_ID"
 
-	appName = "helmyard"
+	appName = "sessionbay"
 	// askTimeout bounds one command to tmux, which answers within milliseconds.
 	askTimeout = 10 * time.Second
 	// oomProperty is what a scope of an older systemd refuses.

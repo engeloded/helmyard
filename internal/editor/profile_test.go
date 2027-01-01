@@ -114,7 +114,7 @@ func TestDisabledLaunchdUpdateLeavesTheWorkingEditorAlone(t *testing.T) {
 	run := r.e.Run
 	r.e.Run = func(ctx context.Context, name string, args ...string) (string, error) {
 		if name == "launchctl" && len(args) > 0 && args[0] == "print-disabled" {
-			return "disabled services = {\n\t\"local.helmyard.editor\" => disabled\n}", nil
+			return "disabled services = {\n\t\"local.sessionbay.editor\" => disabled\n}", nil
 		}
 		return run(ctx, name, args...)
 	}

@@ -10,7 +10,7 @@
 // Codex 0.180.0.
 package agentconf
 
-import "github.com/engeloded/helmyard/internal/store"
+import "github.com/engeloded/sessionbay/internal/store"
 
 // Choice is one value of a setting.
 type Choice struct {

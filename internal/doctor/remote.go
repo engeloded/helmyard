@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/client"
-	"github.com/engeloded/helmyard/internal/peer"
+	"github.com/engeloded/sessionbay/internal/client"
+	"github.com/engeloded/sessionbay/internal/peer"
 )
 
 const (
@@ -39,9 +39,9 @@ func (r *run) remote(ctx context.Context) {
 	case err != nil:
 		r.add(Check{Area: remoteArea, Level: Warn, Message: "could not be read: " + peer.Plain(err.Error(), maxTold)})
 	case got.Newer:
-		r.add(Check{remoteArea, Warn, peer.Plain(got.Problem, maxTold), "helmyard update, or go back to the version that made it"})
+		r.add(Check{remoteArea, Warn, peer.Plain(got.Problem, maxTold), "sessionbay update, or go back to the version that made it"})
 	case got.Problem != "":
-		r.add(Check{remoteArea, Warn, peer.Plain(got.Problem, maxTold), "helmyard remote off"})
+		r.add(Check{remoteArea, Warn, peer.Plain(got.Problem, maxTold), "sessionbay remote off"})
 	case got.Way == "" && got.InForce:
 	case got.Way == "":
 		r.add(Check{remoteArea, Warn, "the address was removed, but stays in force until a restart",
@@ -52,7 +52,7 @@ func (r *run) remote(ctx context.Context) {
 	// The look at this machine has said what is wrong already.
 	case slices.ContainsFunc(r.checks, func(c Check) bool { return c.Area == remoteArea && strings.Contains(c.Message+" ", got.Origin+" ") }):
 	case got.Warning != "":
-		r.add(Check{Area: remoteArea, Level: Warn, Message: peer.Plain(got.Warning, maxTold), Fix: "helmyard remote"})
+		r.add(Check{Area: remoteArea, Level: Warn, Message: peer.Plain(got.Warning, maxTold), Fix: "sessionbay remote"})
 	default:
 		r.add(Check{Area: remoteArea, Level: OK, Message: "at " + origin})
 	}

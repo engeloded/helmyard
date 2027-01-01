@@ -323,7 +323,7 @@ export function WebTerminal({
     const href = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = href;
-    anchor.download = `helmyard-terminal-${new Date().toISOString().replace(/:/g, "-")}.log`;
+    anchor.download = `sessionbay-terminal-${new Date().toISOString().replace(/:/g, "-")}.log`;
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);

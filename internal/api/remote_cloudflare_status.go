@@ -5,8 +5,8 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/engeloded/helmyard/internal/access"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/access"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 type cloudflareState string

@@ -109,7 +109,7 @@ function AddServerForm({ onClose }: { onClose: () => void }) {
 function canAnswerPrompt(): boolean {
   const { protocol, hostname } = window.location
   return window.isSecureContext && (protocol === 'https:' || protocol === 'http:' &&
-    (isCommonName(hostname) || hostname.endsWith('.helmyard.localhost')))
+    (isCommonName(hostname) || hostname.endsWith('.sessionbay.localhost')))
 }
 
 function AddressForm({ server, onStart, onClose }: { server: ServerEnrollment; onStart: (server: ServerEnrollment) => void; onClose: () => void }) {

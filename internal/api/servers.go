@@ -16,9 +16,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/servers"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/servers"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Servers is what the API needs of servers.Hub.
@@ -61,7 +61,7 @@ func (s *Server) listServers(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"self": s.hello(), "items": s.cfg.Servers.Status()})
 }
 
-// addServer is the last step of "helmyard servers add", which has tried the connection.
+// addServer is the last step of "sessionbay servers add", which has tried the connection.
 func (s *Server) addServer(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Key        string `json:"key"`

@@ -29,7 +29,7 @@ export function DeviceLogin({ status, toast }: { status: RemoteStatus; toast: To
                 .
               </>
             )}{' '}
-            On this computer, <code className="font-mono text-foreground">helmyard login</code> makes a code.
+            On this computer, <code className="font-mono text-foreground">sessionbay login</code> makes a code.
           </p>
         ) : (
           <>

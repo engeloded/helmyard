@@ -16,15 +16,15 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/procfs"
 )
 
 const (
 	// DataEnv and ConfigEnv override where the data and the configuration are.
-	DataEnv   = "HELMYARD_DATA_DIR"
-	ConfigEnv = "HELMYARD_CONFIG"
+	DataEnv   = "SESSIONBAY_DATA_DIR"
+	ConfigEnv = "SESSIONBAY_CONFIG"
 
-	appName    = "helmyard"
+	appName    = "sessionbay"
 	tokenFile  = "token"
 	infoFile   = "daemon.json"
 	hooksFile  = "hooks.json"
@@ -34,10 +34,10 @@ const (
 	tokenBytes = 32
 	hostBytes  = 16
 	idBytes    = 16
-	hostSuffix = ".helmyard.localhost"
+	hostSuffix = ".sessionbay.localhost"
 )
 
-var browserHost = regexp.MustCompile(`^[0-9a-f]{32}\.helmyard\.localhost$`)
+var browserHost = regexp.MustCompile(`^[0-9a-f]{32}\.sessionbay\.localhost$`)
 
 // Prepare creates the data folder, or makes it private again.
 func Prepare(dir string) error {
@@ -137,14 +137,14 @@ func DraftKey(dir string) ([]byte, error) {
 	return key, write(path, []byte(hex.EncodeToString(key)))
 }
 
-// ServerID returns the name by which other Helmyards know this one for good, and makes it at the first
+// ServerID returns the name by which other SessionBays know this one for good, and makes it at the first
 // start. It is random and no secret. Only the one daemon may call it.
 func ServerID(dir string) (string, error) {
 	path := filepath.Join(dir, serverFile)
 	raw, err := os.ReadFile(path)
 	if err == nil {
 		if id, err := hex.DecodeString(string(raw)); err != nil || len(id) != idBytes {
-			return "", fmt.Errorf("appdir: %s holds no id: remove it to get a new one. Helmyards that are connected to this one then have to add it again", path)
+			return "", fmt.Errorf("appdir: %s holds no id: remove it to get a new one. SessionBays that are connected to this one then have to add it again", path)
 		}
 		return string(raw), nil
 	}

@@ -44,7 +44,7 @@ describe('a draft', () => {
   })
 
   it('survives a broken store', () => {
-    localStorage.setItem('helmyard-chat-draft:s1', '{"text')
+    localStorage.setItem('sessionbay-chat-draft:s1', '{"text')
     expect(new Outbox('s1').get().text).toBe('')
   })
 })
@@ -279,7 +279,7 @@ describe('a message nobody could confirm', () => {
 
 describe('two tabs', () => {
   /** What the browser tells the other tabs. */
-  const changed = (id = 's1') => window.dispatchEvent(new StorageEvent('storage', { key: `helmyard-chat-draft:${id}` }))
+  const changed = (id = 's1') => window.dispatchEvent(new StorageEvent('storage', { key: `sessionbay-chat-draft:${id}` }))
 
   it('do not keep a draft that the other one sent', async () => {
     api.sendChatMessage.mockResolvedValue(sent('delivered'))
@@ -314,7 +314,7 @@ describe('two tabs', () => {
     api.sendChatMessage.mockReturnValue(new Promise((done) => (answer = done)))
     const one = written('/model')
     void one.send()
-    localStorage.removeItem('helmyard-chat-draft:s1')
+    localStorage.removeItem('sessionbay-chat-draft:s1')
     changed()
     answer(sent('delivered', { opened_menu: true }))
     await pass(0)
@@ -358,7 +358,7 @@ describe('a message that the agent gave back', () => {
     ['nobody can ask for', lost, false],
     ['needs the token again', () => new APIError('token', 401, { error: 'token' }), false],
   ])('is waited for as long as it can come: one that %s', async (_, failure, givesUp) => {
-    localStorage.setItem('helmyard-chat-draft:s1', JSON.stringify({ text: 'new', queued: [{ text: 'mine', photos: [] }], pending: { id: 'a'.repeat(32), ask: 'back' } }))
+    localStorage.setItem('sessionbay-chat-draft:s1', JSON.stringify({ text: 'new', queued: [{ text: 'mine', photos: [] }], pending: { id: 'a'.repeat(32), ask: 'back' } }))
     api.getChatResult.mockImplementation(() => Promise.reject(failure()))
     const box = new Outbox('s1') // the page was loaded anew
     await pass(26_000)

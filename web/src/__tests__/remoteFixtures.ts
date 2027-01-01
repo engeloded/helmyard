@@ -1,6 +1,6 @@
 import type { CloudflareStatus, LoginCode, RemoteStatus, TailscaleStatus } from '../api/remote'
 
-export const ORIGIN = 'https://helmyard.example.com'
+export const ORIGIN = 'https://sessionbay.example.com'
 
 export const statusOf = (more: Partial<RemoteStatus> = {}): RemoteStatus => ({
   way: '', origin: '', in_force: true, ways: ['other'], origins: [], connected_servers: 0, leftovers: [], restart: { available: true }, started_at: 't1', ...more,

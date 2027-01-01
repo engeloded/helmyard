@@ -1,8 +1,8 @@
-// WCAG-AA contrast-floor token-lint (guardrail-ratchet) — Helmyard edition.
+// WCAG-AA contrast-floor token-lint (guardrail-ratchet) — SessionBay edition.
 //
-// Adapted from frontend/scripts/contrast-floor-lint.mjs. Helmyard keeps its OWN
+// Adapted from frontend/scripts/contrast-floor-lint.mjs. SessionBay keeps its OWN
 // copy (the two apps do not share code) re-rooted to this web tree, with the
-// frontend visual-baseline-manifest breadth machinery dropped (Helmyard has no
+// frontend visual-baseline-manifest breadth machinery dropped (SessionBay has no
 // such manifest) and the `--success`/`--positive` emerald affordance added.
 //
 // Light-mode parity depends on every foreground/background token PAIR clearing
@@ -289,7 +289,7 @@ export function evaluateGlass(css, palette = DEFAULT_PALETTE) {
 //      failure (uncovered), so a new sub-floor opacity variant can't slip past
 //      unevaluated.
 
-// The opacity-variant color utilities Helmyard ships, each pinned to the
+// The opacity-variant color utilities SessionBay ships, each pinned to the
 // background token it is DESIGNED to sit on and the WCAG-AA floor for its role
 // (4.5 body text / 3.0 large-or-accent). The alpha is read from the class (`/NN`),
 // so one row covers every alpha of a given foreground->background composition. A
@@ -560,7 +560,7 @@ function main() {
 
   // Opacity-variant lint: the `text-<token>/NN` classes used across the migrated
   // src tree must also clear the floor at their rendered alpha (the opacity-variant
-  // blind spot). Helmyard has no visual-baseline-manifest, so the scan covers the
+  // blind spot). SessionBay has no visual-baseline-manifest, so the scan covers the
   // whole src tree (the off-token burndown is complete post-G1). Test files are
   // EXCLUDED — they carry fixture strings (scanner probes, class-name assertions)
   // that are not rendered surfaces and would surface as false uncovered variants.

@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/notifier"
 )
 
 const noSuchKind = "there is no such kind of alert"

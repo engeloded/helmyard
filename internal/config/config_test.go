@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 func load(t *testing.T, content string) (*Config, error) {
@@ -62,7 +62,7 @@ func TestExample(t *testing.T) {
 	if other.APIKey == nil || other.APIKey.Env != "OTHER_API_KEY" || other.BaseURL != "https://example.com/anthropic" {
 		t.Errorf("other %+v", other)
 	}
-	if c.DefaultAgent != "claude-work" || c.Tasks.Mode != TasksJira || c.Tasks.Token.File != "/home/someone/.config/helmyard/jira-token" {
+	if c.DefaultAgent != "claude-work" || c.Tasks.Mode != TasksJira || c.Tasks.Token.File != "/home/someone/.config/sessionbay/jira-token" {
 		t.Errorf("default %q tasks %+v", c.DefaultAgent, c.Tasks)
 	}
 	if c.Projects["PROJ"].Folder != "/home/someone/code/main-app" || !slices.Equal(c.HookFolders, []string{"/home/someone/code"}) || !slices.Equal(c.ProjectOrder, []string{"PROJ"}) {

@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import projects
-from helmyard_tasks.cli import EXIT_ERROR, EXIT_NOT_FOUND, EXIT_OK, main
-from helmyard_tasks.model import Priority, TicketStatus
+from sessionbay_tasks import projects
+from sessionbay_tasks.cli import EXIT_ERROR, EXIT_NOT_FOUND, EXIT_OK, main
+from sessionbay_tasks.model import Priority, TicketStatus
 from tests.support import (
     CONTRACT,
     files_backend,
@@ -24,7 +24,7 @@ from tests.support import (
 @pytest.fixture()
 def cli_env(tasks_dir: Path, checkout: Path, monkeypatch):
     """Patch the module-level dir/checkout vars so CLI uses temp dirs."""
-    import helmyard_tasks.cli as cli_mod
+    import sessionbay_tasks.cli as cli_mod
     use_board(monkeypatch, tasks_dir, checkout)
     return tasks_dir
 
@@ -527,7 +527,7 @@ def test_chunk_members_empty_for_non_chunk(cli_env, tasks_dir: Path, capsys):
 
 def test_chunk_attach_members_round_trip(cli_env, tasks_dir: Path, capsys):
     from tests.support import file_name, render_ticket
-    from helmyard_tasks.model import Ticket, TicketType, Effort, TicketStatus as TS
+    from sessionbay_tasks.model import Ticket, TicketType, Effort, TicketStatus as TS
 
     write_ticket_file(tasks_dir, make_ticket(number=1, title="m1"))
     write_ticket_file(tasks_dir, make_ticket(number=2, title="m2"))
@@ -653,7 +653,7 @@ def test_board_empty(cli_env, capsys):
 
 
 def test_board_aggregates(cli_env, tasks_dir: Path, capsys):
-    from helmyard_tasks.model import Priority
+    from sessionbay_tasks.model import Priority
 
     write_ticket_file(tasks_dir, make_ticket(number=1, status=TicketStatus.TODO, priority=Priority.P0))
     write_ticket_file(tasks_dir, make_ticket(number=2, status=TicketStatus.IN_PROGRESS, priority=Priority.P1))
@@ -907,7 +907,7 @@ def test_cli_honours_sqlite_backend(tmp_path: Path, monkeypatch, capsys):
 @pytest.mark.parametrize("failure", ["open", "read"])
 def test_list_archived_read_failure_is_not_partial_success(cli_env, tasks_dir, capsys, monkeypatch, failure):
     import errno
-    from helmyard_tasks import ticket_file
+    from sessionbay_tasks import ticket_file
 
     active = write_ticket_file(tasks_dir, make_ticket(number=1))
     archived = write_ticket_file(tasks_dir, make_ticket(number=2, status=TicketStatus.DONE))

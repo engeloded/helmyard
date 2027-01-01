@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/browser/hostgraphics"
-	browserruntime "github.com/engeloded/helmyard/internal/browser/runtime"
+	"github.com/engeloded/sessionbay/internal/browser/hostgraphics"
+	browserruntime "github.com/engeloded/sessionbay/internal/browser/runtime"
 )
 
 // RuntimeJob is the last explicit runtime operation.
@@ -132,7 +132,7 @@ func checkCandidate(ctx context.Context, pair browserruntime.Pair) error {
 func probeRuntime(ctx context.Context, pair browserruntime.Pair) error {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
-		_, _ = w.Write([]byte("<title>Helmyard Browser readiness</title>"))
+		_, _ = w.Write([]byte("<title>SessionBay Browser readiness</title>"))
 	}))
 	defer server.Close()
 	ep, err := parseAddress(server.URL)
@@ -198,7 +198,7 @@ func probePage(ctx context.Context, child *chromium, address string) error {
 	for {
 		var result struct{ Result struct{ Value string } }
 		err := child.pipe.call(ctx, child.root.Session, "Runtime.evaluate", map[string]string{"expression": "document.title"}, &result)
-		if err == nil && result.Result.Value == "Helmyard Browser readiness" {
+		if err == nil && result.Result.Value == "SessionBay Browser readiness" {
 			return nil
 		}
 		select {

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/sessionbay/internal/marker"
 )
 
 // Undelivered is only the name of a switch, for a message between sessions that did not arrive.

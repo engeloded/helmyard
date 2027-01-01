@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 func planEntries(text string) []Entry {

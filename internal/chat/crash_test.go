@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // breaking has the reader of a format panic on lines with the word.

@@ -1,17 +1,17 @@
-# Helmyard Tasks: design
+# SessionBay Tasks: design
 
-**Experimental and off by default.** Without `experimental: { tasks: true }` in `config.yaml`, `helmyard tasks` and
-`helmyard taskctl` only say how to turn it on; only `tasks status` and `tasks uninstall` still work. That includes `taskctl mcp`, so an MCP server that an agent already has
+**Experimental and off by default.** Without `experimental: { tasks: true }` in `config.yaml`, `sessionbay tasks` and
+`sessionbay taskctl` only say how to turn it on; only `tasks status` and `tasks uninstall` still work. That includes `taskctl mcp`, so an MCP server that an agent already has
 registered does not start. One that runs goes on until its session ends. Turning it off deletes nothing.
 
-An optional part of Helmyard: a ticket board in Markdown files (or SQLite), for people on the command line and for agents
+An optional part of SessionBay: a ticket board in Markdown files (or SQLite), for people on the command line and for agents
 over MCP. It came from another repository, without its history. What belonged to that project is now a setting.
 
 ## Parts
 
 | Where | What |
 |---|---|
-| `tasks/helmyard_tasks`, `tasks/taskctl.py` | The engine, Python 3.11 or later, standard library only |
+| `tasks/sessionbay_tasks`, `tasks/taskctl.py` | The engine, Python 3.11 or later, standard library only |
 | `tasks/requirements.txt` | The MCP server's packages, all versions fixed, with checksums |
 | `tasks/embed.go`, `internal/tasks` | The engine inside the program: install, start, remove |
 | `<config>/tasks/<project>.json` | One settings file for each project |
@@ -23,13 +23,13 @@ over MCP. It came from another repository, without its history. What belonged to
 With `experimental: { tasks: true }`:
 
 ```
-helmyard tasks install [--mcp]     only --mcp downloads packages
-helmyard taskctl project add shop --root ~/shop --prefix SHOP              tickets in files, in the repository
-helmyard taskctl project add shop --root ~/shop --prefix SHOP --database   in a database, outside of it
-helmyard taskctl project import shop       move its tickets from files into a database: a rehearsal, until --apply
-helmyard taskctl create --title "First" --type Task --priority P2 --component web --effort S
-helmyard taskctl mcp               the MCP server, on standard input and output
-helmyard tasks status | uninstall
+sessionbay tasks install [--mcp]     only --mcp downloads packages
+sessionbay taskctl project add shop --root ~/shop --prefix SHOP              tickets in files, in the repository
+sessionbay taskctl project add shop --root ~/shop --prefix SHOP --database   in a database, outside of it
+sessionbay taskctl project import shop       move its tickets from files into a database: a rehearsal, until --apply
+sessionbay taskctl create --title "First" --type Task --priority P2 --component web --effort S
+sessionbay taskctl mcp               the MCP server, on standard input and output
+sessionbay tasks status | uninstall
 ```
 
 `taskctl` is not put on the `PATH` under its own name, since another copy may have that name.
@@ -41,7 +41,7 @@ helmyard tasks status | uninstall
    inside another project's folder. If that root does not exist, it is an error, and no outer project takes its place.
 2. Else the project whose `root` holds the folder, the deepest one.
 
-Otherwise an error that lists the projects, never a guess. `HELMYARD_TASKS_PROJECT` counts in a folder of no project or of the
+Otherwise an error that lists the projects, never a guess. `SESSIONBAY_TASKS_PROJECT` counts in a folder of no project or of the
 same one. In another project's folder it is refused, as it may only be inherited. A root that now leads elsewhere, as
 another branch may have a link there, is refused too. Two projects with one root are both refused,
 also when they are the same folder in two worktrees. So are two with one folder of tickets, unless both use a database.
@@ -96,14 +96,14 @@ The contract lists for each subject the tickets that carry it. `implementation` 
 accepted evidence under `## Release Evidence`. Keys of the answer follow the settings, such as `ready_for_1_0_cut`.
 Without this setting the `release-*` commands do not exist.
 
-**Test labels.** With a `command`, Helmyard Tasks starts it in `root`, without a shell: `COMMAND catalog` prints
+**Test labels.** With a `command`, SessionBay Tasks starts it in `root`, without a shell: `COMMAND catalog` prints
 `{"domains": [...], "components": {domain: [...]}}`, `COMMAND expression ATOM...` prints `{"expression": "..."}`. With an
 `axis` and no command, such labels are refused, as nothing can check them.
 
 ## Database
 
 - **Place.** The settings file alone says where it is; no variable does. Refused: the project's `root`, any worktree and the Git
-  folder of its repository, where Git could take it along, and Helmyard's own folders except `<data>/tasks/boards`.
+  folder of its repository, where Git could take it along, and SessionBay's own folders except `<data>/tasks/boards`.
 - **Made** only by `project add`, `project init` and `project import`, whole under a temporary name and then linked to its own. Refused if side
   files of a lost database are there (`-wal`, `-shm`, `-journal`). `add` and `init` make no empty one beside ticket files. A
   database that is there and belongs to the project is used, with its tickets.
@@ -124,7 +124,7 @@ Without this setting the `release-*` commands do not exist.
   `chunk-attach-members` take `--if-revision` (over MCP `if_revision`): if the ticket has another by now, nothing is written.
   Without it the last write wins. A board of files has none.
 - **Not supported:** replacing the file by hand while a command runs, or beside its old side files. A purge that deletes another
-  Helmyard data folder inside its own `editor` folder deletes the boards in there too.
+  SessionBay data folder inside its own `editor` folder deletes the boards in there too.
 
 ## The two stores
 
@@ -197,7 +197,7 @@ and the owner's `--adopt`.
 - Git's state cannot be read: refused, not taken as clean. Inherited `GIT_*` repository variables are dropped.
 - A missing board is an error that names `project init`, never an empty list. `project add` and `init` make a board of files
   only in an absent or empty folder. A folder without an index and without tickets is no board.
-- No board may lie in Helmyard's data or configuration folder, so that an uninstall cannot take one along. The exception are
+- No board may lie in SessionBay's data or configuration folder, so that an uninstall cannot take one along. The exception are
   databases in `<data>/tasks/boards`, which neither an uninstall nor `--purge` deletes.
 
 ## Install
@@ -206,7 +206,7 @@ and the owner's `--adopt`.
   and the MCP environment. A program looks only for the record of the engine that it carries. After an upgrade the first
   `taskctl` unpacks the new engine, without network. An older program that is put back finds its own.
 - It is started with `python -I`, so nothing in the current folder is imported.
-- `helmyard uninstall` removes engines and environments, never settings or tickets. `--purge` also removes the projects'
+- `sessionbay uninstall` removes engines and environments, never settings or tickets. `--purge` also removes the projects'
   settings files, after it showed them and asked; anything else there stays and is named.
 
 ## Differences from the engine it was taken from
@@ -224,7 +224,7 @@ and commits. Only these differ:
   unclear whose list it is.
 - SQLite checks labels with the contract as well.
 - The MCP server refuses all calls once the project's settings have changed.
-- Variables: `HELMYARD_TASKS_PROJECT` instead of several that gave paths.
+- Variables: `SESSIONBAY_TASKS_PROJECT` instead of several that gave paths.
 - `history` and `project import` are new.
 - A ticket is found by the whole name of its file. A file like `TASK-007-notes.txt` beside it no longer hides it, and an id with
   other digits (`TASK-0007`) is not found.
@@ -234,4 +234,4 @@ and commits. Only these differ:
 ## Not here yet
 
 A command that writes a database out as files, a log of changes in a database, backup and restore, boards in a
-repository of their own, a board page, the setup wizard's question. `tasks.mode` in `helmyard.yaml` still knows only `off` and `jira`.
+repository of their own, a board page, the setup wizard's question. `tasks.mode` in `sessionbay.yaml` still knows only `off` and `jira`.

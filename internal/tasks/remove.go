@@ -23,7 +23,7 @@ func (t *Tasks) Uninstall(ctx context.Context) error {
 		return fmt.Errorf("tasks: %w", err)
 	}
 	if !info.IsDir() {
-		t.say("kept: %s, which is not a folder of Helmyard", t.path())
+		t.say("kept: %s, which is not a folder of SessionBay", t.path())
 		return nil
 	}
 	return t.locked(ctx, func() error {
@@ -37,7 +37,7 @@ func (t *Tasks) Uninstall(ctx context.Context) error {
 			case err != nil:
 				return fmt.Errorf("tasks: %w", err)
 			case !info.IsDir():
-				t.say("kept: %s, which is not a folder of Helmyard", path)
+				t.say("kept: %s, which is not a folder of SessionBay", path)
 				continue
 			}
 			if err := os.RemoveAll(path); err != nil {

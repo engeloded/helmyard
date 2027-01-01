@@ -12,12 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/peer"
+	"github.com/engeloded/sessionbay/internal/peer"
 	"golang.org/x/sys/unix"
 )
 
 const (
-	enrollmentPromptSocket = "HELMYARD_ENROLL_ASKPASS_SOCKET"
+	enrollmentPromptSocket = "SESSIONBAY_ENROLL_ASKPASS_SOCKET"
 	maxEnrollmentPrompt    = 4096
 	maxEnrollmentPrompts   = 24
 	askpassTimeout         = 2 * time.Second
@@ -48,7 +48,7 @@ type enrollmentPrompts struct {
 }
 
 func newEnrollmentPrompts(ctx context.Context, ask PromptFunc) (*enrollmentPrompts, error) {
-	dir, err := os.MkdirTemp("/tmp", "helmyard-enroll-")
+	dir, err := os.MkdirTemp("/tmp", "sessionbay-enroll-")
 	if err != nil {
 		return nil, err
 	}

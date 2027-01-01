@@ -6,7 +6,7 @@ import { saveState, type E2EState } from './state'
 // The daemon of a run. It is found again by the record it writes of itself, so that a spec can
 // stop and start it, and only ever this one is signalled.
 
-const infoFile = (state: E2EState) => path.join(state.env.HELMYARD_DATA_DIR, 'daemon.json')
+const infoFile = (state: E2EState) => path.join(state.env.SESSIONBAY_DATA_DIR, 'daemon.json')
 
 interface Running {
   pid: number

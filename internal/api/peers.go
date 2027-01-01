@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/authkeys"
-	"github.com/engeloded/helmyard/internal/peer"
+	"github.com/engeloded/sessionbay/internal/authkeys"
+	"github.com/engeloded/sessionbay/internal/peer"
 )
 
 // peerPattern is what a bridge says of who may use it.
@@ -157,7 +157,7 @@ func (s *Server) leavePeer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if slices.ContainsFunc(left, func(e authkeys.Entry) bool { return e.ID == name }) {
-			writeJSON(w, http.StatusConflict, apiError{Error: "a line with this id was changed by hand and stays: helmyard peers there says how to remove it"})
+			writeJSON(w, http.StatusConflict, apiError{Error: "a line with this id was changed by hand and stays: sessionbay peers there says how to remove it"})
 			return
 		}
 	}

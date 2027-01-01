@@ -184,7 +184,7 @@ describe('WebTerminal scrolling', () => {
     expect(writeMock).toHaveBeenCalledTimes(1)
     expect(scrollToBottomMock).not.toHaveBeenCalled()
 
-    ;(window as unknown as { __helmyardSendBytes: (bytes: string) => void }).__helmyardSendBytes('ls\r')
+    ;(window as unknown as { __sessionbaySendBytes: (bytes: string) => void }).__sessionbaySendBytes('ls\r')
     expect(scrollToBottomMock).toHaveBeenCalledTimes(1)
   })
 

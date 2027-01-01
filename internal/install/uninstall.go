@@ -13,7 +13,7 @@ import (
 	"slices"
 	"strings"
 
-	browserruntime "github.com/engeloded/helmyard/internal/browser/runtime"
+	browserruntime "github.com/engeloded/sessionbay/internal/browser/runtime"
 )
 
 // Removal is one uninstall.
@@ -44,7 +44,7 @@ type removal struct {
 // uninstall that fails can be run again.
 func Uninstall(ctx context.Context, h *Host, r Removal) error {
 	if h.Env[sessionEnv] != "" {
-		return errors.New("this runs inside a Helmyard session, which the uninstall would end halfway: run it in another terminal")
+		return errors.New("this runs inside a SessionBay session, which the uninstall would end halfway: run it in another terminal")
 	}
 	if err := h.OutsideEditor(); err != nil {
 		return err
@@ -92,7 +92,7 @@ func (u *removal) prepare(ctx context.Context, r Removal) error {
 	}
 	if u.installed = u.m != nil; !u.installed {
 		u.m = &manifest{}
-		u.h.say("Helmyard is not installed here: there is no %s.", u.p.manifest())
+		u.h.say("SessionBay is not installed here: there is no %s.", u.p.manifest())
 	}
 	u.remote = readRemote(u.p.data)
 	u.peers = readPeerKeys(u.h.Home, u.p.program)
@@ -156,7 +156,7 @@ func (u *removal) finish() error {
 		u.h.say("Kept: the configuration in %s and the data in %s. --purge removes them.", filepath.Dir(u.p.config), u.p.data)
 	}
 	if u.installed {
-		u.h.say("Helmyard is uninstalled.")
+		u.h.say("SessionBay is uninstalled.")
 	}
 	return nil
 }

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // The lines have the shape that Claude Code 2.1.358 left after /rewind.

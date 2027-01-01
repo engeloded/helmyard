@@ -9,9 +9,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // conversation is one the agent of a session may be in now.
@@ -156,7 +156,7 @@ func (s *Supervisor) agentStarted(id string, agent agentPane, talk conversation)
 	return agent.startedAt(run.StartedAt)
 }
 
-// startedByUs is how much later than its run an agent of Helmyard says that it started, at most.
+// startedByUs is how much later than its run an agent of SessionBay says that it started, at most.
 const startedByUs = time.Minute
 
 // launchedWith is what the arguments of the agent say about the conversation, nothing when the user

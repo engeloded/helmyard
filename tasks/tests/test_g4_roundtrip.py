@@ -5,7 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-from helmyard_tasks.cli import main
+from sessionbay_tasks.cli import main
 from tests.support import use_board
 
 
@@ -82,7 +82,7 @@ def _run(argv: list[str], tasks_dir: Path, checkout: Path, monkeypatch) -> dict:
     """Run CLI with patched env vars and return the parsed JSON response."""
     if argv and argv[0] == "create" and "--labels" not in argv:
         argv = [*argv, "--labels", "release:v1"]
-    import helmyard_tasks.cli as cli_mod
+    import sessionbay_tasks.cli as cli_mod
     use_board(monkeypatch, tasks_dir, checkout)
 
     class _Capture:

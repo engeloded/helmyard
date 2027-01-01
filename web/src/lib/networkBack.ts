@@ -1,4 +1,4 @@
-const BACK = 'helmyard:back'
+const BACK = 'sessionbay:back'
 
 /** Tells what waits for a connection that there is one again, such as to the server of a session. */
 export const tellBack = () => window.dispatchEvent(new Event(BACK))

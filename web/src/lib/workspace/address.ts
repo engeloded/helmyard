@@ -10,7 +10,7 @@ export interface SessionAddress {
 }
 
 /** A base for addresses without one. It is never asked. */
-const BASE = 'http://helmyard.invalid'
+const BASE = 'http://sessionbay.invalid'
 
 /** The address of the window while the user chooses for a new pane. It is home, since a pane that shows
  *  nothing has no address, and yet another one, or a way from there to home would lead nowhere. */

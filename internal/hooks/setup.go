@@ -9,7 +9,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // State is how the app's hooks of one agent are.
@@ -55,7 +55,7 @@ type Setup struct {
 
 // Program is what the hooks of an install run: the installed program, or else this one.
 func Program(home string) (string, error) {
-	installed := filepath.Join(home, ".local", "bin", "helmyard")
+	installed := filepath.Join(home, ".local", "bin", "sessionbay")
 	if _, err := os.Stat(installed); err == nil {
 		return installed, nil
 	}

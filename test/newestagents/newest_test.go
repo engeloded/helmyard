@@ -4,7 +4,7 @@
 // nothing. The programs get a home of their own and nothing of the caller's environment. Install them
 // in a folder of their own, as .github/workflows/newest-agents.yml does, and run:
 //
-//	HELMYARD_NEWEST_AGENTS=/path/to/node_modules/.bin go test -tags newestagents -v ./test/newestagents
+//	SESSIONBAY_NEWEST_AGENTS=/path/to/node_modules/.bin go test -tags newestagents -v ./test/newestagents
 package newestagents
 
 import (
@@ -20,16 +20,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
-	agentsEnv = "HELMYARD_NEWEST_AGENTS"
+	agentsEnv = "SESSIONBAY_NEWEST_AGENTS"
 	// rigEnv marks all processes of a test, to end them.
-	rigEnv         = "HELMYARD_NEWEST_RIG"
+	rigEnv         = "SESSIONBAY_NEWEST_RIG"
 	conversationID = "11111111-1111-4111-8111-111111111111"
 	helpWait       = 30 * time.Second
 	turnWait       = 90 * time.Second
@@ -144,7 +144,7 @@ func (r *rig) connect(m *model) {
 	}
 }
 
-// converse starts the agent as Helmyard does, waits until the conversation is as expected, and ends
+// converse starts the agent as SessionBay does, waits until the conversation is as expected, and ends
 // it. It returns the file of the conversation.
 func (r *rig) converse(h store.Harness, argv []string, noted *notes, want expected) string {
 	r.t.Helper()
@@ -180,9 +180,9 @@ func (r *rig) converse(h store.Harness, argv []string, noted *notes, want expect
 			r.t.Fatal(err)
 		}
 		if len(problems) == 0 {
-			// Without this Helmyard would open a conversation twice.
+			// Without this SessionBay would open a conversation twice.
 			if pid, err := harness.OpenIn(h, r.config(h), found[0].ID); err != nil || pid == 0 {
-				r.t.Errorf("Helmyard does not see that the conversation is open: %v", err)
+				r.t.Errorf("SessionBay does not see that the conversation is open: %v", err)
 			}
 			break
 		}
@@ -220,7 +220,7 @@ func TestVersions(t *testing.T) {
 	}
 }
 
-// undocumented are options that Helmyard passes and the help does not have, with what was found out
+// undocumented are options that SessionBay passes and the help does not have, with what was found out
 // about each. That the programs take them is seen in TestEachPermissionMode.
 var undocumented = map[store.Harness][]option{
 	store.HarnessClaude: {
@@ -230,7 +230,7 @@ var undocumented = map[store.Harness][]option{
 
 var modes = []store.PermissionMode{store.PermissionAsk, store.PermissionAcceptEdits, store.PermissionPlan, store.PermissionAuto, store.PermissionYolo}
 
-// started is everything that Helmyard can tell an agent at its start.
+// started is everything that SessionBay can tell an agent at its start.
 func started(h store.Harness, mode store.PermissionMode, prompt, reportURL string) harness.Options {
 	o := harness.Options{PermissionMode: mode, Prompt: prompt, Effort: "high", MayBypass: true}
 	if h == store.HarnessClaude {
@@ -308,7 +308,7 @@ func TestTheHelpHasOurOptions(t *testing.T) {
 	}
 }
 
-// deprecated are the settings that Helmyard gives Codex with -c and of which Codex 0.180.0 says that
+// deprecated are the settings that SessionBay gives Codex with -c and of which Codex 0.180.0 says that
 // this way to give them will go. It still takes them.
 var deprecated = []string{"agents.enabled", "model", "model_reasoning_effort"}
 

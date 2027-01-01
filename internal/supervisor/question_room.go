@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 // Claude cuts off a dialog that is higher than its window, and nobody presses a key on a page of which a

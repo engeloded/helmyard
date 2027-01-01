@@ -105,7 +105,7 @@ describe('the sidebar', () => {
     const tiles = within(screen.getByRole('navigation', { name: 'Sessions' })).getAllByRole('link')
     expect(tiles.map((tile) => tile.getAttribute('aria-label')!.replace(/,.*/, ''))).toEqual(['Refund rounding', 'Photo import'])
     expect(tiles[0]).toHaveTextContent('RR')
-    expect(localStorage.getItem('helmyard-sidebar')).toBe('collapsed')
+    expect(localStorage.getItem('sessionbay-sidebar')).toBe('collapsed')
     fireEvent.click(screen.getByRole('button', { name: 'Open the sidebar' }))
     expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument()
   })
@@ -119,7 +119,7 @@ describe('the sidebar', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(window.location.pathname).toBe('/sessions/a')
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')))
-    expect(localStorage.getItem('helmyard-sidebar')).toBeNull()
+    expect(localStorage.getItem('sessionbay-sidebar')).toBeNull()
   })
 
   it('closes over the page also where the open session is chosen', async () => {

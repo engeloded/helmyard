@@ -112,9 +112,9 @@ it('lists each server with its state, and why one is away', () => {
 })
 
 it('explains changed SSH authorization without a CLI command', () => {
-  show({ ...vm, state: 'attention', reason: 'line_changed', problem: 'Use helmyard peers remove.' })
+  show({ ...vm, state: 'attention', reason: 'line_changed', problem: 'Use sessionbay peers remove.' })
   expect(screen.getByText(/Restore its restricted entry/)).toBeInTheDocument()
-  expect(screen.queryByText(/helmyard peers remove/)).toBeNull()
+  expect(screen.queryByText(/sessionbay peers remove/)).toBeNull()
 })
 
 it('says when the bell of a server is off', () => {

@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import history
-from helmyard_tasks.ids import TicketIds
+from sessionbay_tasks import history
+from sessionbay_tasks.ids import TicketIds
 from tests.support import git
 from tests.support_projects import Home, home, shop  # noqa: F401  (fixtures)
 

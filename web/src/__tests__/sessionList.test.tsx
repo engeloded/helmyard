@@ -325,7 +325,7 @@ describe('with several servers', () => {
     expect(screen.getByRole('radio', { name: /attic.*something waits/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: 'workshop' }))
     expect(names(list)).toEqual([['Open', 'alpha', 'beta']])
-    expect(localStorage.getItem('helmyard-server-filter')).toBe('')
+    expect(localStorage.getItem('sessionbay-server-filter')).toBe('')
     expect(screen.getByText('1 more on attic')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Show all servers' }))
     expect(names(list)[0]).toEqual(['Needs you', 'gamma'])

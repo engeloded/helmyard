@@ -104,7 +104,7 @@ describe('the editor page', () => {
   it('says how to check an editor that does not run', async () => {
     shell.healthz = editor(false)
     renderAt('/editor')
-    expect(await screen.findByText('helmyard editor status')).toBeInTheDocument()
+    expect(await screen.findByText('sessionbay editor status')).toBeInTheDocument()
     expect(screen.queryByTitle('VS Code')).not.toBeInTheDocument()
     expect(setEditorTheme).not.toHaveBeenCalled()
   })

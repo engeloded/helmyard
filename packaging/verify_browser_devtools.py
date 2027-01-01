@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the pinned hosted DevTools archive before using it in Helmyard."""
+"""Verify the pinned hosted DevTools archive before using it in SessionBay."""
 import hashlib
 import json
 from pathlib import Path

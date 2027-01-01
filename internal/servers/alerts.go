@@ -17,11 +17,11 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
@@ -42,7 +42,7 @@ const (
 	// such as while a finished agent has work in the background. The page hides it at once.
 	settled = 10 * time.Minute
 
-	// maxBells is how many bells a Helmyard keeps, and maxKey how long the key of one can be.
+	// maxBells is how many bells a SessionBay keeps, and maxKey how long the key of one can be.
 	maxBells = 50
 	maxKey   = 300
 	// maxID is the last whole number that a page can tell from the next.
@@ -135,7 +135,7 @@ func (a *Alerts) Forget(server string) {
 func (f *follower) listen(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	dialer := websocket.Dialer{HandshakeTimeout: askTimeout, Subprotocols: []string{"helmyard"},
+	dialer := websocket.Dialer{HandshakeTimeout: askTimeout, Subprotocols: []string{"sessionbay"},
 		NetDialContext: func(dial context.Context, _, _ string) (net.Conn, error) {
 			conn, err := f.link.Dial(dial)
 			if err == nil { // the handshake does not end with its context
@@ -338,7 +338,7 @@ func (f *follower) clean(b notifier.Bell) notifier.Bell {
 		Cwd: notifier.Plain(b.Cwd, maxBellText), TicketKey: id(b.TicketKey), Asks: b.Asks, Prompt: notifier.Plain(b.Prompt, maxBellText),
 		Message: notifier.Plain(b.Message, maxBellText), InTerminal: b.InTerminal,
 	}
-	if !slices.Contains(kindPattern, b.Asks) { // of a newer Helmyard; it is certain only that it waits
+	if !slices.Contains(kindPattern, b.Asks) { // of a newer SessionBay; it is certain only that it waits
 		out.Asks = marker.Dialog
 	}
 	return out

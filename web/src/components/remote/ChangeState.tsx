@@ -40,12 +40,12 @@ function Moved({ status, change, saved }: { status: RemoteStatus; change: Change
             ))}
           </ul>
           <p className="text-muted-foreground">
-            To log in there, run <code className="font-mono">helmyard login</code> on the machine that runs SessionBay.
+            To log in there, run <code className="font-mono">sessionbay login</code> on the machine that runs SessionBay.
           </p>
         </>
       ) : (
         <p>
-          {saved ? 'Go on' : 'If it was, go on'} on the machine that runs SessionBay: run <code className="font-mono">helmyard login</code> there and open the link it prints.
+          {saved ? 'Go on' : 'If it was, go on'} on the machine that runs SessionBay: run <code className="font-mono">sessionbay login</code> there and open the link it prints.
         </p>
       )}
       {!change && status.way === 'cloudflare' && <Cleanup origin={status.origin} />}
@@ -62,7 +62,7 @@ function NewRule() {
     <div role="status" data-restarting className="space-y-2">
       <p className="font-semibold">Saved. SessionBay restarts, and this page then has to pass the new rule.</p>
       <p>
-        Load it again in a moment. If the new rule does not let you in, run <code className="font-mono">helmyard login</code> on the machine that runs SessionBay and open the link it prints.
+        Load it again in a moment. If the new rule does not let you in, run <code className="font-mono">sessionbay login</code> on the machine that runs SessionBay and open the link it prints.
       </p>
       <Reload />
     </div>
@@ -99,7 +99,7 @@ export function ChangeState({ status, step, toast }: { status: RemoteStatus; ste
       <div role="alert" data-restarting className="space-y-2">
         <p className="font-semibold">SessionBay has not come back.</p>
         <p className="text-muted-foreground">
-          Look at it on the machine itself with <code className="font-mono text-foreground">helmyard doctor</code>. The sessions keep running.
+          Look at it on the machine itself with <code className="font-mono text-foreground">sessionbay doctor</code>. The sessions keep running.
         </p>
         <Reload />
       </div>

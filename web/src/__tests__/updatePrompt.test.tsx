@@ -83,8 +83,8 @@ describe('The offer of a new release', () => {
   })
 
   it('has no button where SessionBay cannot update itself, and tells a refusal', async () => {
-    const { unmount } = render(<Page update={status({ by_hand: 'run helmyard update' })} />)
-    expect(screen.getByText(/run helmyard update/)).toBeInTheDocument()
+    const { unmount } = render(<Page update={status({ by_hand: 'run sessionbay update' })} />)
+    expect(screen.getByText(/run sessionbay update/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Update' })).toBeNull()
     unmount()
     api.startUpdate.mockRejectedValue(new Error('another version is offered by now'))
@@ -98,7 +98,7 @@ describe('The version in the Settings', () => {
   it.each([{ version: '1.0.0' }, { version: '1.0.0', update: status() }])('links to the source and names the licence', (healthz) => {
     shell.healthz = healthz
     render(<UpdatePanel />)
-    expect(screen.getByRole('link', { name: 'Source' })).toHaveAttribute('href', 'https://github.com/engeloded/helmyard')
+    expect(screen.getByRole('link', { name: 'Source' })).toHaveAttribute('href', 'https://github.com/engeloded/sessionbay')
     expect(screen.getByText(/AGPL-3\.0/)).toBeInTheDocument()
   })
 

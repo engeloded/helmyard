@@ -85,7 +85,7 @@ const running: [string, string][] = [['lint', 'SUCCESS'], ['unit', ''], ['e2e', 
 const broken: [string, string][] = [['lint', 'SUCCESS'], ['unit', 'FAILURE'], ['e2e', '']]
 const repaired: [string, string][] = passing(['lint', 'unit', 'e2e'])
 
-const shots = process.env.HELMYARD_SHOTS
+const shots = process.env.SESSIONBAY_SHOTS
 /** A picture in the light and the dark, for who reviews the look. */
 async function shot(page: Page, name: string) {
   if (!shots) return
@@ -111,7 +111,7 @@ test('pull request details open from rows, direct links and alerts', async ({ pa
   test.setTimeout(180_000)
   await context.addCookies(run.cookies)
   // The theme of the system, so that the pictures can be taken light and dark.
-  await context.addInitScript(() => localStorage.setItem('helmyard-theme', 'system'))
+  await context.addInitScript(() => localStorage.setItem('sessionbay-theme', 'system'))
   if (isMobile) await page.setViewportSize({ width: 360, height: 740 })
   world(running)
   await authenticate(page)

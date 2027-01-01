@@ -72,7 +72,7 @@ describe('closing the session from its page', () => {
 
   it('keeps the question about another session when a kill is answered late', async () => {
     world.read = (id) => Promise.resolve(make({ id }))
-    window.localStorage.setItem('helmyard-session-views', '[["s1","terminal"],["s2","terminal"]]')
+    window.localStorage.setItem('sessionbay-session-views', '[["s1","terminal"],["s2","terminal"]]')
     let answer: (value: unknown) => void = () => {}
     kill.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
     const { router } = renderDetail()
@@ -88,7 +88,7 @@ describe('closing the session from its page', () => {
 
   it('keeps a newer question about the same session when a kill is answered late', async () => {
     world.read = (id) => Promise.resolve(make({ id }))
-    window.localStorage.setItem('helmyard-session-views', '[["s1","terminal"],["s2","terminal"]]')
+    window.localStorage.setItem('sessionbay-session-views', '[["s1","terminal"],["s2","terminal"]]')
     let answer: (value: unknown) => void = () => {}
     kill.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
     const { router } = renderDetail()
@@ -104,7 +104,7 @@ describe('closing the session from its page', () => {
 
   it('does not ask again when the page comes back to the session', async () => {
     world.read = (id) => Promise.resolve(make({ id }))
-    window.localStorage.setItem('helmyard-session-views', '[["s1","terminal"],["s2","terminal"]]')
+    window.localStorage.setItem('sessionbay-session-views', '[["s1","terminal"],["s2","terminal"]]')
     const { router } = renderDetail()
     fireEvent.click(await screen.findByRole('button', { name: 'End session' }))
     await screen.findByRole('dialog')

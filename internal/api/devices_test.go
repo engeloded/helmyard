@@ -15,9 +15,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/photos"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/photos"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // loginAs logs a browser in that calls itself so.
@@ -226,7 +226,7 @@ func TestANewDeviceIsTold(t *testing.T) {
 }
 
 // What is about the devices here is for the user here.
-func TestAnotherHelmyardHearsOfNoDevice(t *testing.T) {
+func TestAnotherSessionBayHearsOfNoDevice(t *testing.T) {
 	r := newRig(t)
 	registration, _ := r.connectPeer()
 	cookie := r.login()

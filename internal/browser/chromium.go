@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	browserruntime "github.com/engeloded/helmyard/internal/browser/runtime"
+	browserruntime "github.com/engeloded/sessionbay/internal/browser/runtime"
 )
 
 type chromium struct {
@@ -92,7 +92,7 @@ func startChromium(executable, profile, scratch string, proxy *childProxy) (*chr
 }
 
 // Chromium puts a UNIX socket under TMPDIR, with a fixed small path limit.
-func newChromiumScratch() (string, error) { return os.MkdirTemp("/tmp", "hy-chromium-") }
+func newChromiumScratch() (string, error) { return os.MkdirTemp("/tmp", "sb-chromium-") }
 
 func chromiumArgs(profile, extension, proxy string) []string {
 	args := []string{
@@ -120,7 +120,7 @@ func proxyExtension(scratch string, p *childProxy) (string, error) {
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return "", err
 	}
-	const manifest = `{"manifest_version":3,"name":"Helmyard Browser proxy","version":"1.0","permissions":["webRequest","webRequestAuthProvider"],"host_permissions":["<all_urls>"],"background":{"service_worker":"auth.js"}}`
+	const manifest = `{"manifest_version":3,"name":"SessionBay Browser proxy","version":"1.0","permissions":["webRequest","webRequestAuthProvider"],"host_permissions":["<all_urls>"],"background":{"service_worker":"auth.js"}}`
 	_, port, _ := net.SplitHostPort(p.address)
 	source := fmt.Sprintf(`chrome.webRequest.onAuthRequired.addListener((details, respond) => {
 		if (details.isProxy && details.challenger.host === '127.0.0.1' && details.challenger.port === %s) {

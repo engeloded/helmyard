@@ -44,7 +44,7 @@ async function restart() {
 
 /** Pictures of a state in both themes, for who looks at the change. */
 async function shot(page: Page, name: string, what: Locator = panel(page)) {
-  const folder = process.env.HELMYARD_SHOTS
+  const folder = process.env.SESSIONBAY_SHOTS
   if (!folder) return
   const size = page.viewportSize()!
   // Tall, so that the whole state is in the picture and no fixed bar lies on it.

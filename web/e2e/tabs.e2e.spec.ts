@@ -53,7 +53,7 @@ test.describe('a short touch workspace', () => {
 
 for (const view of ['full', 'simple']) {
   test(`the current session is already a tab in the desktop with a previous ${view} preference`, async ({ page }) => {
-    await page.addInitScript((saved) => localStorage.setItem('helmyard-view', saved), view)
+    await page.addInitScript((saved) => localStorage.setItem('sessionbay-view', saved), view)
     await inTerminal(page, lantern, orchard)
     await page.goto(`${loadState().baseURL}/sessions/${lantern.id}`)
     await expect(page.locator('.xterm')).toBeVisible()
@@ -309,7 +309,7 @@ for (const sidebarState of ['open', 'collapsed']) {
   test(`a new tab can be opened directly from the ${sidebarState} sidebar`, async ({ page }) => {
     await page.setViewportSize({ width: sidebarState === 'open' ? 1024 : 900, height: 900 })
     await page.addInitScript((state) => {
-      localStorage.setItem('helmyard-sidebar', state)
+      localStorage.setItem('sessionbay-sidebar', state)
     }, sidebarState)
     await inTerminal(page, lantern, orchard)
     await page.goto(`${loadState().baseURL}/sessions/${lantern.id}`)

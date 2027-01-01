@@ -8,7 +8,7 @@ import (
 	"os"
 	"strconv"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // joined reads the parts of files that a conversation is made of as one. What the user took back

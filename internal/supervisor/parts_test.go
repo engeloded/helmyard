@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/procfs"
 )
 
 func TestSessionLocks(t *testing.T) {
@@ -136,7 +136,7 @@ func TestLoginEnv(t *testing.T) {
 	if got, err := LoginEnv(); err == nil || got["CODEX_HOME"] != "/of/the/daemon" || got["PATH"] == "" {
 		t.Fatalf("without an answer: %q", got)
 	}
-	t.Setenv("HELMYARD_SESSION_PATH", "/pinned")
+	t.Setenv("SESSIONBAY_SESSION_PATH", "/pinned")
 	if got, err := LoginEnv(); err == nil || got["PATH"] != "/pinned" || got["CODEX_HOME"] != "/of/the/daemon" {
 		t.Fatalf("with a pinned PATH: %q", got)
 	}

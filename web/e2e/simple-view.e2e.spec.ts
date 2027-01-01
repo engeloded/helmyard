@@ -24,7 +24,7 @@ test.describe('on a desktop', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
   test('@small the desktop sidebar ignores a previously saved Full view and preserves a draft', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('helmyard-view', 'full'))
+    await page.addInitScript(() => localStorage.setItem('sessionbay-view', 'full'))
     const talk = keep(await claudeTalk())
     await named(talk.id, 'the open one')
     talk.user('hello')

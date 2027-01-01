@@ -11,9 +11,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // connectPeer registers a bridge and returns its secret and what ends it.
@@ -42,7 +42,7 @@ func asPeer(secret string) func(*http.Request) {
 }
 
 // Every route is asked as another SessionBay. What is open is the list and nothing else.
-func TestWhatIsOpenToAnotherHelmyard(t *testing.T) {
+func TestWhatIsOpenToAnotherSessionBay(t *testing.T) {
 	r := newRig(t)
 	r.add("a")
 	registration, _ := r.connectPeer()
@@ -67,7 +67,7 @@ func TestWhatIsOpenToAnotherHelmyard(t *testing.T) {
 
 // What this one heard from a third SessionBay is for its own pages. Else two that are connected to each
 // other would tell each other their own alerts.
-func TestAPeerHearsOnlyOfThisHelmyard(t *testing.T) {
+func TestAPeerHearsOnlyOfThisSessionBay(t *testing.T) {
 	r := newRig(t)
 	r.check(r.store.AddServer(store.Server{Key: "abcdef", ServerID: otherID, Name: "Box", Transport: store.TransportSSH, Credential: store.CredentialOwnKey}))
 	r.check(r.bell.Send(t.Context(), notifier.Event{Key: "own", Title: "own", LedgerID: "a"}))

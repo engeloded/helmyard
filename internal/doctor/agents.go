@@ -10,8 +10,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/client"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/client"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
@@ -81,7 +81,7 @@ func (r *run) versions(all []AgentVersion) {
 			continue
 		}
 		r.add(Check{area, Warn, v.Program + " is " + v.Version + ", newer than " + v.Tested + ", the last tested with this SessionBay: Chat may misread it",
-			"look for a newer SessionBay with helmyard update; Terminal works as before"})
+			"look for a newer SessionBay with sessionbay update; Terminal works as before"})
 	}
 }
 
@@ -115,7 +115,7 @@ func (r *run) agents(ctx context.Context, all []AgentState) {
 	for _, a := range ready {
 		switch {
 		case !allowed:
-			r.add(Check{"agent " + a.Name, Warn, "found, but not run: " + why, "helmyard doctor --yes"})
+			r.add(Check{"agent " + a.Name, Warn, "found, but not run: " + why, "sessionbay doctor --yes"})
 		case ctx.Err() != nil:
 			r.add(Check{Area: "agent " + a.Name, Level: Fail, Message: "interrupted"})
 		default:
@@ -154,7 +154,7 @@ func (r *run) try(ctx context.Context, name string) (check Check) {
 		if ctx.Err() != nil {
 			message = "interrupted"
 		}
-		return Check{"agent " + name, Fail, message, "helmyard doctor --agent " + name + " after mending it"}
+		return Check{"agent " + name, Fail, message, "sessionbay doctor --agent " + name + " after mending it"}
 	}
 	r.say("agent %s: starting it", name)
 	// Not cut off by Ctrl-C: the id of what was started is needed to remove it.
@@ -319,5 +319,5 @@ func (r *run) remove(ctx context.Context, id string) {
 			break
 		}
 	}
-	r.add(Check{"cleanup", Warn, "the session " + id + " of the check is left: " + err.Error(), "helmyard stop " + id})
+	r.add(Check{"cleanup", Warn, "the session " + id + " of the check is left: " + err.Error(), "sessionbay stop " + id})
 }

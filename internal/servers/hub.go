@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/guard"
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/guard"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // State is that of a connection.
@@ -34,13 +34,13 @@ const (
 )
 
 var (
-	// ErrUnknown is a server that this Helmyard does not have.
+	// ErrUnknown is a server that this SessionBay does not have.
 	ErrUnknown = errors.New("servers: there is no such server")
 	// ErrOffline refuses what needs a server that is not connected.
 	ErrOffline = errors.New("servers: this server is not connected")
 	// ErrVersion refuses to change things at a server that may understand them otherwise.
-	ErrVersion = errors.New("servers: the two Helmyards do not fit each other")
-	ErrSelf    = errors.New("servers: that is this Helmyard itself")
+	ErrVersion = errors.New("servers: the two SessionBays do not fit each other")
+	ErrSelf    = errors.New("servers: that is this SessionBay itself")
 )
 
 // Status is what is known of a server now.
@@ -55,7 +55,7 @@ type Status struct {
 	// SeenAt is when it was last connected, absent while it is.
 	SeenAt  *time.Time `json:"seen_at,omitempty"`
 	Version string     `json:"version,omitempty"`
-	// Update says whose Helmyard is too old for the other, "there" or "here". Until then there is
+	// Update says whose SessionBay is too old for the other, "there" or "here". Until then there is
 	// only a look at what runs.
 	Update string `json:"update,omitempty"`
 	Alerts bool   `json:"alerts"`
@@ -77,7 +77,7 @@ type Ledger interface {
 // Config is what a Hub is made of.
 type Config struct {
 	Ledger Ledger
-	// SelfID is this Helmyard's own.
+	// SelfID is this SessionBay's own.
 	SelfID string
 	// Transport reaches a server.
 	Transport func(store.Server) (Transport, error)
@@ -300,7 +300,7 @@ func (h *Hub) connected(ctx context.Context, m *member) *Problem {
 	defer link.Close()
 	if link.Hello.ServerID != m.ServerID {
 		return &Problem{Reason: ReasonOther, NeedsUser: true,
-			Text: "another Helmyard than the one you added answers there, or its data was removed. Remove the server and add it again"}
+			Text: "another SessionBay than the one you added answers there, or its data was removed. Remove the server and add it again"}
 	}
 	h.change(m, func(s *Status) {
 		m.link = link

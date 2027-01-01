@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // modelMenuShown is Claude's /model, as it draws it and by what its keys do.
@@ -189,7 +189,7 @@ func TestOldModelNoticeDoesNotConfirmLiveEffort(t *testing.T) {
 	}
 }
 
-// The menu is no question to the user while helmyard goes through it.
+// The menu is no question to the user while sessionbay goes through it.
 func TestNoDialogWhileChoosing(t *testing.T) {
 	menu := modelMenuShown{at: 2}
 	sup, tap, row := choosingFixture(t, &menu)
@@ -306,7 +306,7 @@ const modelsAnswer = `{"type":"control_response","response":{"response":{"models
 
 // The program is asked with the provider that the agent has, and only once.
 func TestModelsAreThoseOfTheAgentsProvider(t *testing.T) {
-	r, id := asked(t, "read -r question; echo \"$ANTHROPIC_BASE_URL [$HELMYARD_SESSION_ID]\" >> log; echo '"+modelsAnswer+"'; cat > /dev/null\n")
+	r, id := asked(t, "read -r question; echo \"$ANTHROPIC_BASE_URL [$SESSIONBAY_SESSION_ID]\" >> log; echo '"+modelsAnswer+"'; cat > /dev/null\n")
 	spec := r.agents["plain-claude"]
 	spec.Env = map[string]string{"ANTHROPIC_BASE_URL": "http://provider"}
 	r.agents["plain-claude"] = spec
@@ -415,7 +415,7 @@ func TestModelsOfAnotherRun(t *testing.T) {
 
 // Before there is a session its agent is asked too, once for each build, and outside of any project.
 func TestModelsOfAnAgentWithoutASession(t *testing.T) {
-	r, _ := asked(t, "read -r question; echo \"$PWD [$HELMYARD_SESSION_ID]\" >> \"${0%/*}/log\"; echo '"+modelsAnswer+"'; cat > /dev/null\n")
+	r, _ := asked(t, "read -r question; echo \"$PWD [$SESSIONBAY_SESSION_ID]\" >> \"${0%/*}/log\"; echo '"+modelsAnswer+"'; cat > /dev/null\n")
 	for range 2 {
 		if got, err := r.AgentModels(ctx, "plain-claude"); err != nil || len(got) != 1 || got[0].ID != "opus" {
 			t.Fatalf("%+v, %v", got, err)

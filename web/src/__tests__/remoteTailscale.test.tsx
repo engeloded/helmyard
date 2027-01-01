@@ -160,9 +160,9 @@ describe('setting up', () => {
     ['tailscale_not_ready', 'Turn Tailscale on', 'do what it says'],
     ['port_taken', 'Tailscale serves something else at this port', 'Choose the other port'],
     ['funnel', 'Funnel opens this port', 'turn Funnel off'],
-    ['leftover', 'the list cannot be read', 'helmyard doctor'],
+    ['leftover', 'the list cannot be read', 'sessionbay doctor'],
     ['something_else', 'something else answers', 'tailscale serve status'],
-    ['host_changed', 'changes the name of the host', 'helmyard doctor'],
+    ['host_changed', 'changes the name of the host', 'sessionbay doctor'],
     ['check_runs', 'being changed already', 'Wait some seconds'],
     ['newer_record', 'made by a newer version', 'Update SessionBay'],
     ['broken_record', 'the record is broken', 'Remove the record'],
@@ -326,7 +326,7 @@ describe('leftovers', () => {
   it.each([
     ['tailscale_denied', 'not allowed. Allow it once: sudo tailscale set --operator=sam', 'sudo tailscale set --operator=sam'],
     ['tailscale_not_ready', 'tailscale is not installed', 'do what it says'],
-    ['leftover', 'the list cannot be read', 'helmyard doctor'],
+    ['leftover', 'the list cannot be read', 'sessionbay doctor'],
     ['check_runs', 'being changed already', 'Wait some seconds'],
   ])('says for %s why it is still there', async (reason, says, next) => {
     api.leftovers.mockRejectedValue(refused(reason, says))

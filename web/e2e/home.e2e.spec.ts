@@ -159,7 +159,7 @@ test('Overview follows the approved order and shows each response type and its d
     expect(secondary.y).toBe(primary.y)
   }
   await page.screenshot({ path: info.outputPath('overview.png'), animations: 'disabled' })
-  await page.evaluate(() => localStorage.setItem('helmyard-theme', 'light'))
+  await page.evaluate(() => localStorage.setItem('sessionbay-theme', 'light'))
   await page.reload()
   await expect(page.locator('html')).toHaveClass(/\blight\b/)
   await expect(needs.getByText('Plan to review')).toBeVisible()

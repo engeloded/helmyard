@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/sessionbay/internal/editor"
 )
 
 func TestAPageAtAnAddressThatIsNotAllowed(t *testing.T) {

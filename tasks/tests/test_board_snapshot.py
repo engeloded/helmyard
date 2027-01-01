@@ -9,12 +9,12 @@ from pathlib import Path
 
 import pytest
 
-import helmyard_tasks.cli as cli
+import sessionbay_tasks.cli as cli
 
-from helmyard_tasks import chunk_sidecar, files_backend as files_backend_module, graph
-from helmyard_tasks.files_backend import FilesBackend
-from helmyard_tasks.ids import TicketIds
-from helmyard_tasks.model import Ticket, TicketStatus, TicketType
+from sessionbay_tasks import chunk_sidecar, files_backend as files_backend_module, graph
+from sessionbay_tasks.files_backend import FilesBackend
+from sessionbay_tasks.ids import TicketIds
+from sessionbay_tasks.model import Ticket, TicketStatus, TicketType
 from tests.support import (
     IDS,
     files_backend,

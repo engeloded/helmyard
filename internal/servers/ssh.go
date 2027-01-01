@@ -17,14 +17,14 @@ import (
 	"unicode/utf8"
 
 	"github.com/creack/pty"
-	"github.com/engeloded/helmyard/internal/peer"
+	"github.com/engeloded/sessionbay/internal/peer"
 )
 
 const (
 	// noShell is what is asked for with a key of our own. The restricted line in authorized_keys runs
 	// the bridge whatever is asked. SSH also tries the user's other keys when that line is gone, and
 	// one of them would open a shell: this is no command there, so a key that was revoked stays so.
-	noShell = "helmyard-connection-was-revoked"
+	noShell = "sessionbay-connection-was-revoked"
 
 	exitNotFound = 127
 	exitSSH      = 255
@@ -35,10 +35,10 @@ const (
 	undoWithin = 15 * time.Second
 )
 
-// find runs Helmyard on the other machine, also where a login by SSH does not have its folder in the
+// find runs SessionBay on the other machine, also where a login by SSH does not have its folder in the
 // PATH. It is one argument in single quotes, which every common shell reads the same.
 func find(arguments string) string {
-	return `sh -c 'for p in "$HOME/.local/bin/helmyard" "$(command -v helmyard)"; do if [ -x "$p" ]; then exec "$p" ` + arguments + `; fi; done; exit 127'`
+	return `sh -c 'for p in "$HOME/.local/bin/sessionbay" "$(command -v sessionbay)"; do if [ -x "$p" ]; then exec "$p" ` + arguments + `; fi; done; exit 127'`
 }
 
 // addressPattern is a name of the user's SSH setup, or user@host, or ssh://user@host:port. It never
@@ -242,7 +242,7 @@ func explain(status int, said string, own bool) *Problem {
 	case status == exitNotFound && own:
 		return keyRefused()
 	case status == exitNotFound:
-		return &Problem{Reason: ReasonNotInstalled, Text: "Helmyard is not installed there", NeedsUser: true}
+		return &Problem{Reason: ReasonNotInstalled, Text: "SessionBay is not installed there", NeedsUser: true}
 	case status != exitSSH:
 		return nil
 	case has("REMOTE HOST IDENTIFICATION HAS CHANGED"):
@@ -311,7 +311,7 @@ func (t *tail) String() string {
 	return string(t.raw)
 }
 
-// openAccept starts "helmyard peers accept" on the other machine in front of the user, whom ssh can
+// openAccept starts "sessionbay peers accept" on the other machine in front of the user, whom ssh can
 // ask for a password or whether a host key is right.
 func openAccept(program, address string, terminal io.Writer) (*process, error) {
 	if !ValidAddress(address) {

@@ -15,13 +15,13 @@ import (
 	"path/filepath"
 	"strings"
 
-	browserruntime "github.com/engeloded/helmyard/internal/browser/runtime"
+	browserruntime "github.com/engeloded/sessionbay/internal/browser/runtime"
 )
 
 //go:embed assets/devtools.tar.gz
 var frontendBundle []byte
 
-//go:embed assets/helmyard-compat.js
+//go:embed assets/sessionbay-compat.js
 var frontendCompat []byte
 
 const (
@@ -134,7 +134,7 @@ func (m *Manager) Frontend(name string) ([]byte, bool) {
 		}
 		m.assetsDir, m.assets = pair.Dir, files
 	}
-	const compatName = "front_end/helmyard-compat.js"
+	const compatName = "front_end/sessionbay-compat.js"
 	if name == compatName {
 		return frontendCompat, true
 	}
@@ -145,7 +145,7 @@ func (m *Manager) Frontend(name string) ([]byte, bool) {
 	switch name {
 	case "front_end/devtools_app.html":
 		data = bytes.Replace(data, []byte(`<script type="module"`),
-			[]byte(`<script src="./helmyard-compat.js"></script>
+			[]byte(`<script src="./sessionbay-compat.js"></script>
 <script type="module"`), 1)
 	case "front_end/ui/legacy/components/data_grid/data_grid.js":
 		// Firefox lays out the pinned Cookies rows at the same offset as the

@@ -290,7 +290,7 @@ test('a reload brings the panes back, and a page of its own address opens in one
   await page.goto(address(harbour))
   await expect(panes(page)).toHaveCount(2)
   await expectFocused(page, 'Harbour lights')
-  const kept = await page.evaluate(() => sessionStorage.getItem('helmyard-workspace'))
+  const kept = await page.evaluate(() => sessionStorage.getItem('sessionbay-workspace'))
   expect(kept).not.toContain('Harbour')
   // Another window has its own.
   const other = await page.context().newPage()

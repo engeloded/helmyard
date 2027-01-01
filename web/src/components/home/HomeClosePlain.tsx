@@ -4,7 +4,7 @@ import type { RemoteStatus } from '@/api/remote'
 import { ClosePlainAddress } from '@/components/remote/ClosePlainAddress'
 import { useShell } from '@/routes/shellContext'
 
-const STORAGE_KEY = 'helmyard-close-plain-dismissed'
+const STORAGE_KEY = 'sessionbay-close-plain-dismissed'
 
 /** The offer on Home, until "Not now". The daemon is asked once a visit, and not after that. */
 export function HomeClosePlain() {

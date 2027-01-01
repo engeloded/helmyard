@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 const codexName = "Codex"

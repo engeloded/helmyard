@@ -149,7 +149,7 @@ export const needsPermission = (talk: { id: string; file: string }, prompt = 'Cl
 export function waits(talk: { id: string; file: string }, asks: 'dialog' | 'message', prompt?: string) {
   const { env, home, work } = loadState()
   const conversation = path.basename(talk.file, '.jsonl')
-  const marker = path.join(env.HELMYARD_DATA_DIR, 'markers', `${conversation}.json`)
+  const marker = path.join(env.SESSIONBAY_DATA_DIR, 'markers', `${conversation}.json`)
   fs.mkdirSync(path.dirname(marker), { recursive: true })
   fs.writeFileSync(marker, JSON.stringify({
     conversation, harness: 'claude', cwd: work, config_dir: path.join(home, '.claude'), session_id: talk.id, transcript: talk.file, asks,

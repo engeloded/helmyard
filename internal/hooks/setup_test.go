@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 func TestMissingReadsTheFilesAndAsksNobody(t *testing.T) {
@@ -14,7 +14,7 @@ func TestMissingReadsTheFilesAndAsksNobody(t *testing.T) {
 	claude := File{Harness: store.HarnessClaude, Path: filepath.Join(dir, "settings.json")}
 	codex := File{Harness: store.HarnessCodex, Path: filepath.Join(dir, "hooks.json")}
 	there := map[store.Harness]bool{store.HarnessClaude: true, store.HarnessCodex: true}
-	s := &Setup{Files: []File{claude, codex}, Program: "/opt/helmyard", Found: func(h store.Harness) bool { return there[h] },
+	s := &Setup{Files: []File{claude, codex}, Program: "/opt/sessionbay", Found: func(h store.Harness) bool { return there[h] },
 		Codex: func() (Codex, error) { t.Error("asked Codex"); return Codex{}, errors.New("no") }}
 	want := func(why string, all ...store.Harness) {
 		t.Helper()

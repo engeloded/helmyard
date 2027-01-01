@@ -3,8 +3,8 @@ package watcher
 import (
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/marker"
 )
 
 // permissionSettle gives Codex a moment to resolve a PermissionRequest. Its hook runs

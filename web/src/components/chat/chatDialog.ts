@@ -369,7 +369,7 @@ export function useAgentDialog(sessionId: string, { active, canWrite, announced,
     const turn = ++reads.current
     let screen: AgentScreen | null = null
     try {
-      // Into a session of somebody else helmyard only looks, when that is known to wait.
+      // Into a session of somebody else sessionbay only looks, when that is known to wait.
       screen = canWrite ? await getAgentScreen(sessionId) : { hold: 'unknown', text: (await getTerminalScreen(sessionId)).text }
     } catch {
       // The card itself says where to look. What was read before may no longer be true.

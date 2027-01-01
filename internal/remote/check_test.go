@@ -74,15 +74,15 @@ func TestWhatStandsAtAnAddress(t *testing.T) {
 			w.WriteHeader(http.StatusFound)
 			_, _ = io.WriteString(w, c.Answer(r))
 		}, OutcomeSignIn},
-		"another Helmyard":                {status(403, `{"error":"this host or origin is not allowed"}`), OutcomeOther},
-		"another Helmyard, known by name": {status(401, `{"error":"not logged in"}`), OutcomeOther},
-		"a page":                          {status(200, "<html>"), OutcomeOther},
-		"nothing there":                   {status(404, ""), OutcomeOther},
-		"a proxy with nothing behind":     {status(502, ""), OutcomeOther},
-		"no client certificate":           {status(400, "<html>No required SSL certificate was sent</html>"), OutcomeSignIn},
-		"a sign-in elsewhere":             {status(302, ""), OutcomeSignIn},
-		"a password":                      {status(401, "<html>"), OutcomeSignIn},
-		"a ban":                           {status(403, "<html>"), OutcomeSignIn},
+		"another SessionBay":                {status(403, `{"error":"this host or origin is not allowed"}`), OutcomeOther},
+		"another SessionBay, known by name": {status(401, `{"error":"not logged in"}`), OutcomeOther},
+		"a page":                            {status(200, "<html>"), OutcomeOther},
+		"nothing there":                     {status(404, ""), OutcomeOther},
+		"a proxy with nothing behind":       {status(502, ""), OutcomeOther},
+		"no client certificate":             {status(400, "<html>No required SSL certificate was sent</html>"), OutcomeSignIn},
+		"a sign-in elsewhere":               {status(302, ""), OutcomeSignIn},
+		"a password":                        {status(401, "<html>"), OutcomeSignIn},
+		"a ban":                             {status(403, "<html>"), OutcomeSignIn},
 		"an endless answer": {func(_ *Check, w http.ResponseWriter, r *http.Request) {
 			for r.Context().Err() == nil {
 				if _, err := io.WriteString(w, strings.Repeat("a", 4096)); err != nil {

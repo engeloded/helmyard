@@ -6,8 +6,8 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/engeloded/helmyard/internal/editor"
-	"github.com/engeloded/helmyard/internal/update"
+	"github.com/engeloded/sessionbay/internal/editor"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 // Updates looks for newer releases and starts the update that the user approved.

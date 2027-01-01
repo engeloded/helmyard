@@ -1,4 +1,4 @@
-// Package cloudflared has the installed cloudflared lead an address of the internet to this Helmyard. It runs the
+// Package cloudflared has the installed cloudflared lead an address of the internet to this SessionBay. It runs the
 // program with a configuration of its own. It never signs in, never touches another tunnel, and never writes over
 // a record of the DNS.
 package cloudflared
@@ -32,7 +32,7 @@ var (
 	// ErrNameTaken says that the DNS has a record for this name already.
 	ErrNameTaken = errors.New("the DNS has a record for this name already")
 	// ErrUnclear is an answer that this package does not understand.
-	ErrUnclear = errors.New("cloudflared answered in a way that this version of Helmyard does not know")
+	ErrUnclear = errors.New("cloudflared answered in a way that this version of SessionBay does not know")
 )
 
 // OtherZoneError says that the name is not in the domain that cloudflared is signed in to. Cloudflare then
@@ -144,11 +144,11 @@ func (b *bounded) Write(p []byte) (int, error) {
 
 var (
 	idShape   = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
-	nameShape = regexp.MustCompile(`^helmyard-[0-9a-f]{8}$`)
+	nameShape = regexp.MustCompile(`^sessionbay-[0-9a-f]{8}$`)
 	hostShape = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
 
-// Tunnel is one that Helmyard made, or was about to make: then it has no ID yet.
+// Tunnel is one that SessionBay made, or was about to make: then it has no ID yet.
 type Tunnel struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -171,7 +171,7 @@ func (t Tunnel) handle() string {
 	return t.Name
 }
 
-// DeleteCommand is what the user runs when Helmyard cannot.
+// DeleteCommand is what the user runs when SessionBay cannot.
 func (t Tunnel) DeleteCommand() string { return "cloudflared tunnel delete -f " + t.handle() }
 
 // Create makes the tunnel at Cloudflare and leaves its credentials in the folder. It gives its ID.
