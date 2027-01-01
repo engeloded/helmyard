@@ -26,12 +26,13 @@ keys in the names of sessions, and is `owner/repo#12` by default with `github`.
 | | Helmyard Tasks | Jira Cloud | GitHub Issues |
 |---|---|---|---|
 | Boards | its projects | my tickets, each project of `boards` | my issues, each repository of `boards` |
-| Change | nothing yet | title, status, priority, labels | title, status, labels, assignees, text |
-| New ticket | not yet | in a project, for types that ask for no more than the form has | in a repository |
+| Change | everything a ticket has: title, type, status, priority, component, effort, labels, models, what it waits for, text | title, status, priority, labels | title, status, labels, assignees, text |
+| New ticket | yes | in a project, for types that ask for no more than the form has | in a repository |
 | Comments | none | read and write | read and write |
-| History | not yet | changelog | timeline |
+| History | its log, kept since the board had one; boards in files have theirs in Git | changelog | timeline |
 | Closed tickets, search in all texts | yes | in a project | in a repository, my issues too |
-| Many at once | not yet | one after the other | one after the other |
+| Many at once | all or none | one after the other | one after the other |
+| Merge, split, order in an epic | yes | no | no |
 
 A login that may not do something on one ticket does not get it offered there. In a repository of others you can change your own issues, one
 at a time.
@@ -45,6 +46,7 @@ at a time.
 - What hangs together is the same everywhere: `parent` holds a ticket, at any depth, and the board's `parent` is the source's word for
   that. `parts` counts what it holds, where a list of the source says so. `blocked_by` names what it waits for and what is not done;
   with `depends_on` in `more` there is more of it than the source told. The tree, the order and the filters of the page come from these alone.
+- `plan.go`: `Plan` and `Look`, for a source that can merge, split or order (`Restructurer`).
 - `guard.go`: `Guard` holds every use to what the board declares, so that no adapter has to.
 - `shelf.go`: remembers lists of a source that is slow to ask.
 - `errors.go`: reasons, with words made for the user. They never hold a login, a command line or a ticket's text.
@@ -52,7 +54,7 @@ at a time.
 
 The API is `GET /api/tasks`, `/api/tasks/tickets`, `/ticket` and `/history` with `board` and `key` as parameters (`fresh=true` has the
 tickets read anew), and `POST
-/api/tasks/create`, `/change` and `/comment`. With `tasks.mode: off` there is none of it.
+/api/tasks/create`, `/change`, `/look`, `/apply` and `/comment`. With `tasks.mode: off` there is none of it.
 
 ## Changes and conflicts
 
@@ -82,6 +84,25 @@ the source is asked with the change, and the page says so.
 
 At most 100 tickets are changed at once. After a refused login, a request to wait or an end of the time, the others are not tried, and
 each says so.
+
+Helmyard Tasks differs in two ways. The engine compares and writes in one step, so nobody's change is ever overwritten. And what is being
+worked on is changed only after the user said so: the outcome says `confirm`, and the key comes back in `confirmed`.
+
+## Merge, split and order
+
+`POST /api/tasks/look` takes a board and one of these, and changes nothing:
+
+- `merge`: `keys` close `into` another one, which takes in what they say. Who waits for them waits for that one.
+- `split`: `key` becomes `parts`, and is closed and leads to them (`close`), goes on beside them (`keep`) or holds them (`hold`).
+- `move`: `keys` go `to` an epic in this order, `before` another ticket there or at the end. That also orders what is in it. An empty `to`
+  takes them out.
+
+The answer tells all that would happen: what is made, what closes and where it leads, which fields of which tickets change, who is being worked on, and what is
+in the way. `POST /api/tasks/apply` takes the same and the `code` of the look, and does exactly that. If a ticket that it touches has changed since, nothing
+happens, and the answer is a new look with `done: false`. All of it happens or nothing. The page shows the look before every merge, split and move, and keeps
+an order in the page until it is saved.
+
+There is no undo. With a database a copy of the board is made before (`copy`); [tasks-design.md](tasks-design.md) says how to go back to it.
 
 ## Keys and folders
 

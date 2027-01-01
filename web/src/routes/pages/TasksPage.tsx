@@ -5,17 +5,19 @@ import { LaunchDialog } from '@/components/LaunchDialog'
 import { BulkBar } from '@/components/tasks/BulkBar'
 import { KeysDialog } from '@/components/tasks/KeysDialog'
 import { NewTaskDialog, type NewTask } from '@/components/tasks/NewTaskDialog'
+import { PlanDialogs, type PlanWish } from '@/components/tasks/PlanDialogs'
 import { TaskGroups } from '@/components/tasks/TaskGroups'
 import { TaskHead } from '@/components/tasks/TaskHead'
 import { TaskNotes } from '@/components/tasks/TaskNotes'
 import { TaskPanel, type PanelWish } from '@/components/tasks/TaskPanel'
 import { TaskQuestions } from '@/components/tasks/TaskQuestions'
-import type { TaskMade } from '@/api/tasks'
+import type { Task, TaskMade } from '@/api/tasks'
 import type { TicketStart } from '@/hooks/useActionPrompt'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useTask, useTaskBoards, useTaskList } from '@/hooks/useTasks'
 import { useTaskChanges } from '@/hooks/useTaskChanges'
 import { useTaskKeys } from '@/hooks/useTaskKeys'
+import { plural } from '@/lib/plural'
 import { formatRelative } from '@/lib/relativeTime'
 import { arrange, foldOf, isOrderPartial } from '@/lib/tasks/arrange'
 import { asksForClosed, facetsOf } from '@/lib/tasks/facets'
@@ -76,11 +78,16 @@ export function TasksPage() {
   const [choosing, setChoosing] = useState(false)
   const [dialog, setDialog] = useState<'new' | 'keys' | null>(null)
   const [draft, setDraft] = useState<NewTask>({})
+  const [plan, setPlan] = useState<PlanWish | null>(null)
+  /** What a new epic is made for, and what is filled in for it. */
+  const [gather, setGather] = useState<{ tasks: Task[]; draft: NewTask } | null>(null)
   useEffect(() => {
     setSelected(NONE)
     setCurrent(undefined)
     setFolded(NONE)
     setDraft({})
+    setPlan(null)
+    setGather(null)
   }, [board?.id])
 
   const items = useMemo(() => list?.items ?? [], [list])
@@ -214,6 +221,17 @@ export function TasksPage() {
     openTicket(ticket.key)
   }
 
+  const rereadAll = () => Promise.all([reread(), rereadTask()])
+  const canGather = Boolean(board?.can.create) && board?.fields.some((field) => field.id === 'type' && field.new && field.values.includes(board.parent))
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href)
+      toast({ title: 'The link is copied' })
+    } catch {
+      toast({ title: 'The link could not be copied', description: 'Copy it from the address bar.', variant: 'destructive' })
+    }
+  }
+
   const context = {
     sessions: new Map(snapshot?.sessions.map((s) => [s.id, s])),
     waiting: waitingIn(snapshot),
@@ -340,7 +358,9 @@ export function TasksPage() {
               lines={typed}
               wish={wish?.key === open ? wish : null}
               save={saveOne}
-              onReread={() => Promise.all([reread(), rereadTask()])}
+              onReread={rereadAll}
+              onPlan={setPlan}
+              onCopyLink={() => void copyLink()}
               onClose={close}
               {...context}
             />
@@ -357,10 +377,41 @@ export function TasksPage() {
           onAll={() => setSelected(new Set(shown.map((one) => one.key)))}
           onNone={() => setSelected(NONE)}
           onDone={(failed) => setSelected(new Set(failed))}
+          onPlan={setPlan}
+          onGather={canGather ? () => setGather({ tasks: chosen, draft: { type: [board.parent] } }) : undefined}
         />
       )}
       <TaskQuestions asking={question} board={board} />
       {board && dialog === 'new' && <NewTaskDialog board={board} tasks={items} draft={draft} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
+      {board && gather && (
+        <NewTaskDialog
+          board={board}
+          tasks={items}
+          title={`New ${board.parent.toLowerCase()} of ${plural(gather.tasks.length, 'ticket')}`}
+          draft={gather.draft}
+          onDraft={(next) => setGather({ ...gather, draft: next })}
+          onMade={({ ticket }) => {
+            setGather(null)
+            void reread()
+            setPlan({ kind: 'move', tasks: gather.tasks, to: ticket })
+          }}
+          onClose={() => setGather(null)}
+        />
+      )}
+      {board && plan && (
+        <PlanDialogs
+          wish={plan}
+          board={board}
+          all={items}
+          onChanged={rereadAll}
+          onDone={(words) => {
+            toast({ title: words })
+            setPlan(null)
+            setSelected(NONE)
+          }}
+          onClose={() => setPlan(null)}
+        />
+      )}
       {dialog === 'keys' && <KeysDialog onClose={() => setDialog(null)} />}
       {start && <LaunchDialog start={start} onClose={() => setStart(null)} />}
     </div>

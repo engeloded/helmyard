@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import type { Task, TaskBoard, TaskMade } from '@/api/tasks'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { useTaskList } from '@/hooks/useTasks'
-import { matches } from '@/lib/tasks/groups'
+import { fitting } from '@/lib/tasks/groups'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { NewTaskDialog, type NewTask } from './NewTaskDialog'
 import { TaskNotes } from './TaskNotes'
@@ -25,12 +25,6 @@ function likely(tasks: Task[], name: string): Task[] {
   const wanted = wordsOf(name)
   const shared = new Map(tasks.map((task) => [task.key, [...wordsOf(task.title)].filter((word) => wanted.has(word)).length]))
   return [...tasks].sort((a, b) => shared.get(b.key)! - shared.get(a.key)!)
-}
-
-/** The ticket that has the typed key comes before those that only mention it. */
-function fitting(tasks: Task[], words: string): Task[] {
-  const isIt = ({ key }: Task) => Number(key.toLowerCase() === words.toLowerCase())
-  return tasks.filter((task) => matches(task, words)).sort((a, b) => isIt(b) - isIt(a))
 }
 
 interface Props {
