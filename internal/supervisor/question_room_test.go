@@ -190,13 +190,13 @@ func TestDeclineQuestionInALowTerminal(t *testing.T) {
 // Whoever has just typed in the terminal is waited for a moment.
 func TestAnswerQuestionAfterTyping(t *testing.T) {
 	k := newTalk(t)
-	// The first two attempts are refused by the fake, even on a slow runner.
-	shorten(t, map[*time.Duration]time.Duration{&quietWait: time.Second})
 	d := openDialog(colour, sizes)
 	ref := k.asking(t, d)
 	k.terminalRows, k.terminalCols, k.inUse = 10, 80, true
 	k.onLend = func() { k.inUse = k.lendAsked < 3 }
-	m, err := k.AnswerFromChat(ctx, k.row.ID, uuid.NewString(), ref, []QuestionAnswer{{Choices: []int{0}}, {Choices: []int{1}}})
+	m, err := onFakeClock(t, func() (store.SessionMessage, error) {
+		return k.AnswerFromChat(ctx, k.row.ID, uuid.NewString(), ref, []QuestionAnswer{{Choices: []int{0}}, {Choices: []int{1}}})
+	})
 	if err != nil || m.Outcome != store.MessageDelivered || k.lendAsked != 3 || k.lent != 1 || k.lentRows != 0 {
 		t.Fatalf("outcome %q %q, %v; borrow attempts %d, borrowed %d", m.Outcome, m.Reason, err, k.lendAsked, k.lent)
 	}
