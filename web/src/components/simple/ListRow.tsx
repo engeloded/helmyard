@@ -70,8 +70,8 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
           !isOpen && 'hover:bg-foreground/5',
           blocked && AMBER,
           blocked && !isOpen && 'hover:bg-[hsl(var(--signal)/0.15)]',
-          isOpen && 'bg-accent shadow-[inset_0_0_0_1px_hsl(var(--telemetry-border))]',
-          isOpen && blocked && 'shadow-[inset_0_0_0_1px_hsl(var(--warning-border))]',
+          isOpen && 'bg-accent shadow-[inset_3px_0_0_hsl(var(--primary)),inset_0_0_0_1px_hsl(var(--telemetry-border))]',
+          isOpen && blocked && 'shadow-[inset_3px_0_0_hsl(var(--primary)),inset_0_0_0_1px_hsl(var(--warning-border))]',
         )}
       >
         <StateDot tone={tone} label={state} className={isPhone ? 'h-[1.375rem]' : 'h-5'} />

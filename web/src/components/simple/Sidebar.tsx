@@ -1,13 +1,14 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { PanelLeftClose, Play, RotateCcw, Search } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { CoveFoot } from '@/components/Cove'
+import { NavArt, useOverviewInSight } from '@/components/scene/NavArt'
 import { Button } from '@/components/ui/button'
 import { ModeToggle } from '@/components/ui/mode-toggle'
 import { Tip } from '@/components/ui/tip'
 import { useSidebarKey } from '@/hooks/useSidebarKey'
 import { SHORTCUT } from '@/lib/shortcut'
 import { passFocus } from '@/lib/passFocus'
+import { isAsked } from '@/lib/isAsked'
 import { sidebarChoice, useSidebar } from '@/lib/sidebar'
 import type { InstallPromptState } from '@/lib/useInstallPrompt'
 import { cn } from '@/lib/utils'
@@ -45,6 +46,7 @@ export function Sidebar({ bell, install, onNew, phone }: SidebarProps) {
   return (
     <aside
       data-sidebar
+      data-open={isOpen || undefined}
       aria-label="Sidebar"
       // Nothing moves on the way: a terminal beside it gets its new size once.
       className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? cn('w-[16.5rem] xl:w-72', SHORT_SCROLL) : 'no-scrollbar w-16 overflow-y-auto overscroll-contain py-2')}
@@ -74,8 +76,9 @@ const ROW = 'min-tap-44 flex h-9 items-center gap-3 rounded-xl px-2.5 text-sm fo
 /** The whole sidebar. Over the page it has the Close button of a sheet in place of Collapse, and the bell
  *  stays where it was. */
 function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'bell'> & { bell?: ReactNode; onCollapse?: () => void }) {
-  const { browser, healthz, openPalette, openResume, hasTabs } = useShell()
+  const { browser, healthz, openPalette, openResume, hasTabs, snapshot, servers } = useShell()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const overview = useOverviewInSight(pathname)
   const pages = navItems(healthz, browser?.canBrowse)
   const link = (item: NavItem, className?: string) => {
     const active = isActive(pathname, item)
@@ -131,13 +134,17 @@ function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'b
         </Tip>
         {!hasTabs && <SidebarSplitMenu />}
       </div>
-      <nav aria-label="Primary" className="shrink-0 px-3 pb-2">
-        {pages.filter((item) => item.to !== '/settings').map((item) => link(item))}
-      </nav>
-      <div className="flex min-h-0 flex-1 flex-col border-t border-border [@media(max-height:32rem)]:flex-none [@media(max-height:32rem)]:[&_[data-session-list]]:overflow-visible">
-        <SessionList onNew={onNew} isPhone={phone} inDrawer={phone} foot={onCollapse && !phone ? <CoveFoot /> : undefined} />
+      {/* The art has the room beside the menu, and no link lies under it. */}
+      <div className="flex shrink-0 px-3 pb-2">
+        <nav aria-label="Primary" className={cn('min-w-0', overview ? 'flex-1' : 'w-[9.75rem] shrink-0')}>
+          {pages.filter((item) => item.to !== '/settings').map((item) => link(item))}
+        </nav>
+        {!overview && <NavArt lit={isAsked(snapshot, servers)} />}
       </div>
-      <div className="flex shrink-0 items-center border-t border-border py-1.5 pl-3 pr-1.5">
+      <div className="flex min-h-0 flex-1 flex-col border-t border-border [@media(max-height:32rem)]:flex-none [@media(max-height:32rem)]:[&_[data-session-list]]:overflow-visible">
+        <SessionList onNew={onNew} isPhone={phone} inDrawer={phone} />
+      </div>
+      <div data-sidebar-foot className="flex shrink-0 items-center border-t border-border py-1.5 pl-3 pr-1.5">
         {pages.filter((item) => item.to === '/settings').map((item) => link(item, 'min-w-0 flex-1'))}
         <ModeToggle />
         <MoreMenu install={install} side="top" />

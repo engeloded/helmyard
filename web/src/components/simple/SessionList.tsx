@@ -25,8 +25,6 @@ const HELPERS_SHOWN = 3
 const foldOf = ({ item }: Block) => `helpers of ${item.ref}`
 
 interface SessionListProps {
-  /** What stands in the room that the rows leave at the end of the list. */
-  foot?: ReactNode
   /** The rows of a phone are made for a thumb, and the page scrolls and not the list. */
   isPhone?: boolean
   /** A phone sheet has touch-sized rows and its own scrolling list. */
@@ -45,7 +43,7 @@ export function SessionList(props: SessionListProps) {
 }
 
 /** The rows take their actions from the shell or page that owns the dialogs. */
-export function SessionListContent({ isPhone = false, inDrawer = false, pageFilter, heading, onNew, actionsOf, foot }: SessionListProps & { actionsOf: ActionsOf }) {
+export function SessionListContent({ isPhone = false, inDrawer = false, pageFilter, heading, onNew, actionsOf }: SessionListProps & { actionsOf: ActionsOf }) {
   const { snapshot, daemonStatus } = useShell()
   const source = useSessionSource()
   const { servers } = source
@@ -139,7 +137,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
         role="navigation"
         aria-label="Sessions"
         // While SessionBay is away this is the last that is known.
-        className={cn(scrolls ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2' : '-mx-1', foot && 'flex flex-col pb-0', daemonStatus === 'down' && 'opacity-60')}
+        className={cn(scrolls ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2' : '-mx-1', daemonStatus === 'down' && 'opacity-60')}
         {...keys}
         {...holds}
       >
@@ -161,7 +159,6 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
           </div>
         )}
         {!snapshot && <p className="animate-pulse px-2.5 py-4 text-sm text-muted-foreground">Loading…</p>}
-        {foot}
       </div>
     </div>
   )

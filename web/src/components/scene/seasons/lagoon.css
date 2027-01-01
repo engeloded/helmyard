@@ -1,0 +1,30 @@
+/* The colours of summer's art (lagoon.tsx). */
+:root[data-palette='lagoon'] {
+    --art-sun: #fffbe8;
+    --art-sunlight: #ffe3bd;
+    --art-crater: transparent;
+    --art-cloud: #ffffffbf;
+    --art-sunpath: #fffdf0;
+    --art-sand: #f7e2b8;
+    --art-surf: #ffffffd9;
+    --art-palm-trunk: #8a6344;
+    --art-frond: #16795c;
+    --art-frond-light: #2ea36f;
+    --art-shade-a: #e4585c;
+    --art-shade-b: #fff6ea;
+}
+
+:root.dark[data-palette='lagoon'] {
+    --art-sun: #d3e6e0;
+    --art-sunlight: #a8e8da;
+    --art-crater: #b9d8d44d;
+    --art-cloud: transparent;
+    --art-sunpath: #a9d8cd;
+    --art-sand: #47595e;
+    --art-surf: #ffffff33;
+    --art-palm-trunk: #48635e;
+    --art-frond: #1d6a5c;
+    --art-frond-light: #2f8f78;
+    --art-shade-a: #3f6b78;
+    --art-shade-b: #87a8aa;
+}

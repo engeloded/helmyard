@@ -117,7 +117,7 @@ export const ChatChangeRow = memo(function ChatChangeRow({ conversation, entry, 
         {head}
       </button>
       {view.open && (
-        <div className="border-t border-border bg-background/60">
+        <div data-code className="border-t border-border bg-background/60">
           <Diff diff={view.whole ?? change.diff ?? ''} limit={view.whole === undefined ? limit : DIFF_LINES_SHOWN} total={total} path={name} />
           {view.whole === undefined && total > Math.min(limit, here) && (
             <button type="button" aria-expanded={false} aria-busy={loading} disabled={loading} onClick={() => void loadAll()} className={cn('mx-1 min-h-9 rounded-sm px-2 text-[13px] font-medium text-primary min-tap-44', focusRing)}>

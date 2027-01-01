@@ -13,6 +13,7 @@ import { joinCommand, splitCommand } from '@/lib/commandLine'
 import { cn } from '@/lib/utils'
 import { inputClass } from './inputClass'
 import { ListenControl } from './ListenFields'
+import { PaletteThumbs } from './PaletteThumbs'
 import { Tip } from '@/components/ui/tip'
 
 /** One control of the form. undefined takes the key out of the file, so that the default holds. */
@@ -155,7 +156,7 @@ function ChoiceControl(props: ControlProps) {
   }
   // The names that the user gave stay as they are.
   const say = choices ? (name: string) => name : (name: string) => wordOf(name, field.path)
-  return (
+  const select = (
     <select id={id} aria-describedby={describedBy} className={inputClass} value={now} onChange={(e) => onSet(e.target.value || undefined)}>
       {!required && <option value="">{byDefault ? `${say(byDefault)} (default)` : field.path === 'default_agent' ? 'The first one' : 'Default'}</option>}
       {!options.includes(now) && now !== '' && <option value={now}>{now}</option>}
@@ -167,6 +168,13 @@ function ChoiceControl(props: ControlProps) {
           </option>
         ))}
     </select>
+  )
+  if (field.path !== 'theme.palette') return select
+  return (
+    <div>
+      {select}
+      <PaletteThumbs choices={options} chosen={now || byDefault} onPick={(choice) => onSet(written(choice, props))} />
+    </div>
   )
 }
 

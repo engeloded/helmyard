@@ -35,6 +35,8 @@ theme: { palette: bay, clock: true } # bay | fern | lichen | lagoon | iris | pap
 
 Every palette but two draws the same cove, each in its season: `bay` at dusk, `fern` in spring, `lagoon` in summer, `lichen` in
 autumn and `iris` in winter. `paper` and `graphite` are plain, with no scene. One boat lies in the cove for each open session.
+The Overview and the login show the whole scene. Elsewhere a small lighthouse stands beside the sidebar's menu, and a chat has
+the bay around its message box. How strong that bay is, is `--cove-session-strength` in `web/src/regions.css`.
 
 An agent can have its own `command`, which is how you put a wrapper in front of it. Keys and tokens are never written in the
 file. You name a variable, a file or a command that has them, and a file must be readable by you alone (`chmod 600`).

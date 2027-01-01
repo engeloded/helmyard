@@ -42,6 +42,7 @@ import { useKeyboardCloses } from './useKeyboardCloses'
 import { useNow } from './useNow'
 import { BeforeChange, READ_ON_PX, useReadingPosition } from './useReadingPosition'
 import { Tip } from '@/components/ui/tip'
+import { BayShore } from '@/components/scene/BayShore'
 
 const READ_ON_MS = 2000
 const NONE: string[] = []
@@ -397,7 +398,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
       <div className="relative flex min-h-0 flex-1">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       {reading && <SubagentBar agent={reading.agent} asks={reading.asks} onBack={() => reading.onOpen(null)} />}
-      <div data-chat inert={opened !== null} style={{ '--chat-pin': pin.text ? '44px' : '0px' } as CSSProperties} className="relative flex min-h-0 flex-1 flex-col [container-type:size]">
+      <div data-chat inert={opened !== null} style={{ '--chat-pin': pin.text ? '44px' : '0px' } as CSSProperties} className="relative isolate flex min-h-0 flex-1 flex-col [container-type:size]">
         {pin.text && (
           <div className="absolute inset-x-0 top-0 z-10 border-b border-border bg-background [@container_(max-height:320px)]:hidden">
             <div className={COLUMN}>
@@ -420,6 +421,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
           aria-label="Conversation"
           aria-live="off"
           aria-busy={held === null && !chat.none}
+          data-chat-log
           className="min-h-0 flex-1 select-text overflow-y-auto overscroll-contain [overflow-anchor:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <div ref={content} className={cn(COLUMN, SIZED, 'space-y-3.5 pb-7 pt-3.5 md:pt-5')}>
@@ -478,6 +480,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
           </div>
         </div>
         <div className="relative flex max-h-[100cqh] shrink-0 flex-col pb-[max(0.5rem,env(safe-area-inset-bottom))] md:pointer-fine:pb-3 [@media_(max-height:240px)_and_(pointer:fine)]:pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+          <BayShore />
           <div className={cn(COLUMN, SIZED, 'relative flex min-h-0 flex-col')}>
             {(position.far || held?.atEnd === false) && (
               <Tip label="Go to the latest message">

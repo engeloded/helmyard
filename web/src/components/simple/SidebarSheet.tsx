@@ -19,6 +19,7 @@ export function SidebarSheet({ children, open, onOpenChange, trigger, phone = fa
     <Sheet open={open} onOpenChange={onOpenChange}>
       {trigger}
       <SheetContent
+        data-sidebar-sheet
         ref={content}
         side="left"
         className={cn(

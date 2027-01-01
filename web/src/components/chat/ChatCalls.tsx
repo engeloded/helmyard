@@ -68,7 +68,8 @@ export function ChatCalls({ calls, open, onToggle, live, conversation, loadEntry
         data-entry={calls[0].id}
         aria-expanded={open}
         onClick={onToggle}
-        className={cn('flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm text-muted-foreground hover:bg-accent/70 hover:text-foreground min-tap-44 md:px-2.5', focusRing)}
+        data-tool-chip
+        className={cn('flex w-fit max-w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm text-muted-foreground hover:bg-accent/70 hover:text-foreground min-tap-44 md:px-2.5', focusRing)}
       >
         <ChevronRight className={cn('h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
         <span className="min-w-0 flex-1 truncate">{summarize(calls)}</span>
@@ -115,7 +116,7 @@ function CallRow({ call, live, conversation, loadEntry }: Omit<ChatCallsProps, '
         <div className={rowClass}>{row}</div>
       )}
       {open && more && (
-        <div className="border-t border-border bg-background/60">
+        <div data-code className="border-t border-border bg-background/60">
           <CallBody call={call} conversation={conversation} loadEntry={loadEntry} />
         </div>
       )}
