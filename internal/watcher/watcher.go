@@ -125,8 +125,7 @@ func (w *Watcher) Refresh(sessions []Session) Snapshot {
 		if own && (session.Ended || m.WrittenAt.Before(session.RunStarted)) || !own && m.SessionID != "" {
 			continue
 		}
-		if guard.Do("judging what a session waits for", func() error { w.readMarker(&snap, m, session, own); return nil }) != nil {
-			snap.hold(m.Conversation)
+		if !w.readMarker(&snap, m, session, own) {
 			snap.Unparseable++
 		}
 	}
@@ -150,18 +149,27 @@ func (s *Snapshot) hold(conversation string) {
 	s.PendingDialogs[conversation] = true
 }
 
-// readMarker adds what a single marker and its transcript say to the snapshot under construction.
-func (w *Watcher) readMarker(snap *Snapshot, m marker.Marker, session Session, own bool) {
+// readMarker adds what a single marker and its transcript say to the snapshot under construction. It is
+// false after a panic. One over the background work hides no question, so each part has its own guard.
+func (w *Watcher) readMarker(snap *Snapshot, m marker.Marker, session Session, own bool) bool {
+	understood := true
 	// Claude's Stop hook writes a marker that asks nothing: its notice that it waits comes a minute later.
 	if own && m.Harness == store.HarnessClaude {
-		if path, f := w.transcript(m); w.works(path, f, session.RunStarted, snap.At) {
-			snap.Background[session.ID] = true
-		}
+		understood = guard.Do("looking for background work", func() error {
+			if path, f := w.transcript(m); w.works(path, f, session.RunStarted, snap.At) {
+				snap.Background[session.ID] = true
+			}
+			return nil
+		}) == nil
 	}
 	if _, explicit := m.Explicit(); m.Asks == "" && !explicit {
-		return
+		return understood
 	}
-	w.recordWait(snap, m, session, own)
+	if guard.Do("judging what a session waits for", func() error { w.recordWait(snap, m, session, own); return nil }) != nil {
+		snap.hold(m.Conversation)
+		return false
+	}
+	return understood
 }
 
 // recordWait adds what a marker that may ask something waits for.
