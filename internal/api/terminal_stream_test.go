@@ -291,8 +291,25 @@ func TestTheViewsOfAConnectedServer(t *testing.T) {
 	hears(t, older.dial(there+ownQuery, terminalProtocol), websocket.BinaryMessage, "drawn")
 }
 
+type lockedBuffer struct {
+	mu   sync.Mutex
+	text bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.text.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.text.String()
+}
+
 func TestOwnTerminalPasteIsNotLogged(t *testing.T) {
-	var logged bytes.Buffer // the log package writes one line at a time
+	var logged lockedBuffer // the server still writes while the test reads
 	old := log.Writer()
 	log.SetOutput(&logged)
 	defer log.SetOutput(old)
