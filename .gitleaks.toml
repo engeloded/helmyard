@@ -6,3 +6,9 @@ useDefault = true
 description = "Made-up keys in tests. The rules for the keys of real services still apply there."
 targetRules = ["generic-api-key", "private-key"]
 paths = ['''_test\.go$''', '''^test/lxc/guest\.py$''']
+
+[[allowlists]]
+description = "The names of shortcuts, such as Ctrl+Shift+K in the words of the code. Nothing else has this form."
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = ['''^(?:(?:app|page|terminal):)?(?:(?:Mod|Ctrl|Alt|Shift)\+)+(?:Key[A-Z]|Digit[0-9]|[A-Z][A-Za-z]{2,12})$''']

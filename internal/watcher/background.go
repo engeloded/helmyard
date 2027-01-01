@@ -3,6 +3,8 @@ package watcher
 import (
 	"encoding/json"
 	"maps"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -18,6 +20,36 @@ import (
 // never drops it. A monitor that runs for good counts as ended. An end notice older than the
 // task's latest start is a replay of an earlier run and ends nothing.
 
+// works says whether work that Claude started runs on, or work of its subagents: one that has ended
+// is called again by its own, and then calls the session. What an earlier run started ended with it.
+func (w *Watcher) works(path string, f *facts, since, now time.Time) bool {
+	if f.work.busy(since, now) {
+		return true
+	}
+	folder := filepath.Join(strings.TrimSuffix(path, ".jsonl"), "subagents")
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return false // it has none
+	}
+	// A file that was not written since has no start that still counts.
+	if oldest := now.Add(-backgroundCeiling); since.Before(oldest) {
+		since = oldest
+	}
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), "agent-") || filepath.Ext(entry.Name()) != ".jsonl" {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.Mode().IsRegular() || info.ModTime().Before(since) {
+			continue
+		}
+		if helper, err := w.facts(filepath.Join(folder, entry.Name()), true); err == nil && helper.work.busy(since, now) {
+			return true
+		}
+	}
+	return false
+}
+
 // backgroundCeiling is how long a task with no recorded end still counts.
 const backgroundCeiling = time.Hour
 
@@ -26,9 +58,10 @@ type backgroundWork struct{ open map[string]openTask }
 
 type openTask struct{ started, until time.Time }
 
-func (w backgroundWork) busy(now time.Time) bool {
+// busy says whether work runs that was started since then, when the agent did.
+func (w backgroundWork) busy(since, now time.Time) bool {
 	for _, t := range w.open {
-		if t.until.After(now) {
+		if t.until.After(now) && !t.started.Before(since) {
 			return true
 		}
 	}

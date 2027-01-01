@@ -11,7 +11,7 @@ import (
 
 const sessionColumns = `id, agent, harness, model, permission_mode, cwd, config_dir, tmux_session, conversation_id, state, label,
 	COALESCE(ticket_key,''), COALESCE(group_name,''), COALESCE(parent_session_id,''), COALESCE(action,''), COALESCE(recovery,''),
-	own_subagents, effort, created_at, updated_at`
+	own_subagents, effort, temporary, created_at, updated_at`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -20,7 +20,7 @@ func scanSession(row scanner) (Session, error) {
 	var created, updated string
 	err := row.Scan(&out.ID, &out.Agent, &out.Harness, &out.Model, &out.PermissionMode, &out.Cwd, &out.ConfigDir, &out.TmuxSession,
 		&out.ConversationID, &out.State, &out.Label, &out.TicketKey, &out.GroupName, &out.ParentSessionID, &out.Action,
-		&out.Recovery, &out.OwnSubagents, &out.Effort, &created, &updated)
+		&out.Recovery, &out.OwnSubagents, &out.Effort, &out.Temporary, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrNotFound
 	}
@@ -38,11 +38,11 @@ func scanSession(row scanner) (Session, error) {
 
 func insertSession(tx *sql.Tx, in Session, now string) error {
 	_, err := tx.Exec(`INSERT INTO sessions(id, agent, harness, model, permission_mode, cwd, config_dir, tmux_session, conversation_id,
-			state, label, ticket_key, group_name, parent_session_id, action, recovery, own_subagents, effort, created_at, updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			state, label, ticket_key, group_name, parent_session_id, action, recovery, own_subagents, effort, temporary, created_at, updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		in.ID, in.Agent, in.Harness, in.Model, in.PermissionMode, in.Cwd, in.ConfigDir, in.TmuxSession, in.ConversationID, in.State, in.Label,
 		nullable(in.TicketKey), nullable(in.GroupName), nullable(in.ParentSessionID), nullable(in.Action), nullable(string(in.Recovery)),
-		in.OwnSubagents, in.Effort, now, now)
+		in.OwnSubagents, in.Effort, in.Temporary, now, now)
 	if err != nil {
 		return fmt.Errorf("store: insert session: %w", err)
 	}
@@ -199,21 +199,96 @@ func (s *Store) setField(id, column string, value any) (Session, error) {
 	return out, nil
 }
 
-// SetModel sets the model and the effort that the next run starts with, "" for the agent's own.
-func (s *Store) SetModel(id, model, effort string) (Session, error) {
+// SetSettings sets what the next run starts with.
+func (s *Store) SetSettings(id string, set Settings) (Session, error) {
+	return s.setSettings(id, "", Noted{Settings: set})
+}
+
+// Noted is what a run was seen to have.
+type Noted struct {
+	Settings
+	// At is when it was seen.
+	At time.Time
+	// ModelAt is when the user chose the model, zero when that is not known.
+	ModelAt time.Time
+}
+
+// NoteSettings is SetSettings for what the run was seen to have. Only what its conversation says
+// later can be newer. It refuses another run than the newest with ErrRunChanged.
+func (s *Store) NoteSettings(id, runID string, seen Noted) (Session, error) {
+	if runID == "" || seen.At.IsZero() {
+		return Session{}, errors.New("store: settings of no run or time")
+	}
+	return s.setSettings(id, runID, seen)
+}
+
+func (s *Store) setSettings(id, runID string, seen Noted) (Session, error) {
+	set := seen.Settings
 	var out Session
 	err := s.write(func(tx *sql.Tx, now string) error {
-		res, err := tx.Exec(`UPDATE sessions SET model=?, effort=?, updated_at=? WHERE id=?`, model, effort, now, id)
-		if err := changedOne(res, err, ErrNotFound); err != nil {
+		row, err := sessionTx(tx, id)
+		if err != nil {
 			return err
+		}
+		if row.Settings() != set {
+			if _, err := tx.Exec(`UPDATE sessions SET model=?, effort=?, permission_mode=?, updated_at=? WHERE id=?`, set.Model, set.Effort, set.PermissionMode, now, id); err != nil {
+				return err
+			}
+		}
+		if runID != "" {
+			var latest string
+			if err := tx.QueryRow(`SELECT id FROM runs WHERE session_id=? ORDER BY rowid DESC LIMIT 1`, id).Scan(&latest); err != nil || latest != runID {
+				return errors.Join(err, ErrRunChanged)
+			}
+			if err := noteTime(tx, id, EventSettings, runID, seen.At); err != nil {
+				return err
+			}
+			if !seen.ModelAt.IsZero() {
+				if err := noteTime(tx, id, EventModel, runID, seen.ModelAt); err != nil {
+					return err
+				}
+			}
 		}
 		out, err = sessionTx(tx, id)
 		return err
 	})
 	if err != nil {
-		return Session{}, fmt.Errorf("store: set the model: %w", err)
+		return Session{}, fmt.Errorf("store: set the settings: %w", err)
 	}
 	return out, nil
+}
+
+// noteTime keeps when something happened last to a run.
+func noteTime(tx *sql.Tx, id string, kind EventKind, runID string, at time.Time) error {
+	_, err := tx.Exec(`INSERT INTO lifecycle_events(id,session_id,run_id,kind,created_at) VALUES(?,?,?,?,?)
+		ON CONFLICT(id) DO UPDATE SET created_at=excluded.created_at`, EventID(id, kind, runID), id, runID, kind, formatTime(at))
+	return err
+}
+
+// SettingsNoted is when NoteSettings was last told of the run, zero for never.
+func (s *Store) SettingsNoted(id, runID string) (time.Time, error) {
+	return s.timeNoted(id, EventSettings, runID)
+}
+
+// ModelChosen is the last ModelAt that NoteSettings was told of the run, zero for none.
+func (s *Store) ModelChosen(id, runID string) (time.Time, error) {
+	return s.timeNoted(id, EventModel, runID)
+}
+
+func (s *Store) timeNoted(id string, kind EventKind, runID string) (time.Time, error) {
+	var raw string
+	err := s.db.QueryRow(`SELECT created_at FROM lifecycle_events WHERE id=?`, EventID(id, kind, runID)).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, fmt.Errorf("store: settings of a run: %w", err)
+	}
+	at, err := time.Parse(timeFormat, raw)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("store: settings of a run: %w", err)
+	}
+	return at, nil
 }
 
 // SetGroup puts the session in a group; an empty name takes it out.
@@ -227,6 +302,11 @@ func (s *Store) SetRecovery(id string, r Recovery) (Session, error) {
 		return Session{}, fmt.Errorf("store: unknown recovery setting %q", r)
 	}
 	return s.setField(id, "recovery", nullable(string(r)))
+}
+
+// SetTemporary sets whether the session is stopped by itself once its work is finished.
+func (s *Store) SetTemporary(id string, on bool) (Session, error) {
+	return s.setField(id, "temporary", on)
 }
 
 // SetSessionOwner records which session launched this one. The first record stands.

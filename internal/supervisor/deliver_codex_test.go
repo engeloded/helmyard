@@ -97,7 +97,7 @@ func TestAgentMailAfterCodexTurn(t *testing.T) {
 				t.Fatalf("receipt count=%d, submitted=%d, paste attempts=%d, want %d, error=%v",
 					len(got), len(input.submitted), pasted, wantInputs, err)
 			}
-			if wantInputs == 1 && (input.submitKey != "Enter" || got[0] != input.submitted[0] || !strings.Contains(got[0], body)) {
+			if wantInputs == 1 && (input.submitKey != "Enter" || got[0].Text != input.submitted[0] || !strings.Contains(got[0].Text, body)) {
 				t.Fatal("the recipient did not take the message on Enter")
 			}
 		})

@@ -3,7 +3,7 @@
 
 import type { Harness } from '@/api/types'
 
-export type SectionId = 'general' | 'agents' | 'projects' | 'notifications' | 'servers' | 'network' | 'remote' | 'file'
+export type SectionId = 'general' | 'keyboard' | 'agents' | 'projects' | 'notifications' | 'servers' | 'network' | 'remote' | 'file'
 
 interface Section {
   id: SectionId
@@ -23,6 +23,7 @@ export const SECTIONS: Section[] = [
     id: 'general', title: 'General', about: 'Look, grouping, reboots and updates', words: 'palette theme sidebar editor vs code vscode update version release github pull requests gh prs',
     groups: [{ title: 'Look', keys: ['theme'] }, { title: 'Sessions', keys: ['group_by', 'ticket_pattern', 'recovery'] }, { title: 'Updates', keys: ['updates'] }],
   },
+  { id: 'keyboard', title: 'Keyboard', about: 'The keys of every command', groups: [], words: 'shortcuts keys bindings hotkeys keybindings' },
   {
     id: 'agents', title: 'Agents', about: 'What SessionBay starts, and each agent’s own settings', words: 'hooks install approve folders codex update check',
     groups: [

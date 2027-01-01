@@ -384,8 +384,10 @@ test.describe('terminal connection', () => {
       const page = await openOverHop(browser, DESKTOP)
       for (let round = 0; round < 2; round += 1) {
         hop.freeze()
+        // It is there for half a second, and expect looks no more often than that. This looks at each frame.
+        const isSeen = page.waitForFunction(() => document.body.innerText.includes('Reconnecting…'))
         await page.evaluate(() => window.dispatchEvent(new Event('online')))
-        await expect(reconnecting(page)).toBeVisible()
+        await isSeen
         await expect(reconnecting(page)).toBeHidden()
         await expectWholeScreen(page)
         await expect(page.getByText(/Too many viewers/)).toBeHidden()

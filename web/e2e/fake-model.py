@@ -12,6 +12,7 @@ import signal
 import subprocess
 import sys
 import termios
+import textwrap
 import time
 import tty
 
@@ -35,7 +36,7 @@ SERVERS = [["✘", "bookings", "", "npx bookings-mcp --token SECRET"], ["⚠", "
 TOOLS = [["search_docs", "read-only"], ["read_page", "read-only"], ["delete_page", "destructive"]]
 ENDS = "http://localhost:4978/callback"
 SIGN_IN = f"https://calendar.example/authorize?response_type=code&client_id=c1&redirect_uri={ENDS.replace(':', '%3A').replace('/', '%2F')}&state=S1"
-KEYS = re.compile(r"\x1b\[200~(.*?)\x1b\[201~|\x1b[\[O]([ABCDZ])|(\x1b|.)", re.S)
+KEYS = re.compile(r"\x1b\[200~(.*?)\x1b\[201~|\x1b[\[O]([ABCDZ])|(\x1bp|\x1b|.)", re.S)
 
 
 def ask(agent):
@@ -65,7 +66,7 @@ def write(line):
 class Agent:
     model, effort, mode = 0, 1, 0
     text, said, page, cursor, unfolded, picked, pick_effort = "", "", "box", 0, False, 0, 0
-    shell, runs, line = False, None, ""
+    shell, runs, line, by_key = False, None, "", False
     until, asked = 0, ""
 
     def paste(self, text):
@@ -293,21 +294,33 @@ class Claude(Agent):
         return rows, (2, 4 + self.cursor)
 
     def switch(self, width):
-        return ["● ok", "▔" * width, "  Switch model?", "", f"  ❯ 1. Yes, switch to {CLAUDE[self.picked][0]}", "    2. No, go back", "", "  enter to confirm · esc to cancel"], (2, 4)
+        name = CLAUDE[self.picked][0]
+        rows = ["● ok", "▔" * width, "  Switch model?", "  Your next response will be slower and use more tokens", "",
+                *textwrap.wrap(f"This conversation is cached for the current model. Switching to {name} means the full history gets re-read.",
+                               max(width - 4, 20), initial_indent="  ", subsequent_indent="  "), ""]
+        return rows + [f"  ❯ 1. Yes, switch to {name}", "    2. No, go back", "", "  enter to confirm · esc to cancel"], (2, len(rows))
+
+    def take(self):
+        """The choice holds, for this session only."""
+        self.model, self.effort, self.page = self.picked, self.pick_effort, "box"
+        model, effort = CLAUDE[self.model][0], EFFORTS[self.effort]
+        if self.by_key:  # it has other words for it then, and notes nothing in the conversation
+            notice = f"Model set to {model.split()[0].lower()} ({CLAUDE[self.model][2]}) for this session only"
+            self.live_model_notice, self.said = (notice, self.said) if self.until else ("", f"∷ {notice}")
+            return
+        notice = f"Set model to {model} for this session only with {effort} effort"
+        if self.until:
+            self.live_model_notice = notice
+        else:
+            self.said = f"❯ /model\n  ⎿  {notice}"
+            write({"type": "system", "subtype": "local_command", "content": f"<local-command-stdout>Set model to `{model}` for this session only with `{effort}` effort</local-command-stdout>"})
 
     def press(self, key):
         lines = len(self.lines())
         on = self.lines()[self.cursor % lines]
         if self.page == "switch":
             if key == "\r":
-                self.model, self.effort, self.page = self.picked, self.pick_effort, "box"
-                model, effort = CLAUDE[self.model][0], EFFORTS[self.effort]
-                notice = f"Set model to {model} for this session only with {effort} effort"
-                if self.until:
-                    self.live_model_notice = notice
-                else:
-                    self.said = f"❯ /model\n  ⎿  {notice}"
-                    write({"type": "system", "subtype": "local_command", "content": f"<local-command-stdout>Set model to `{model}` for this session only with `{effort}` effort</local-command-stdout>"})
+                self.take()
             elif key == "\x1b":
                 self.page = "menu"
         elif key == "\x1b":
@@ -319,7 +332,12 @@ class Claude(Agent):
         elif key == "\r" and on is None:
             self.unfolded = not self.unfolded
         elif key == "s" and on is not None:
-            self.picked, self.page = on, "switch"
+            self.picked = on
+            # Only another model costs more: Claude asks nothing about an effort.
+            if on == self.model or self.by_key:
+                self.take()
+            else:
+                self.page = "switch"
         elif key == "\r" or key.isdigit():
             open(transcript + ".default", "w").close()
 
@@ -427,6 +445,8 @@ while True:
         elif key == "\x1b":
             if agent.runs or agent.until:
                 agent.stop()
+        elif key == "\x1bp" and agent.name == "claude":  # the menu opens over the text, which stays
+            agent.page, agent.cursor, agent.pick_effort, agent.unfolded, agent.by_key = "menu", min(agent.model, 2), agent.effort, False, True
         elif key == "\x7f":
             agent.shell, agent.text = agent.shell and agent.text != "", agent.text[:-1]
         elif key == "\r" and agent.shell:
@@ -441,6 +461,7 @@ while True:
             pass  # the cursor is at the end, so there is nothing after it
         elif key == "\r":
             if agent.text.strip() == "/model":
+                agent.by_key = False
                 agent.page, agent.cursor, agent.pick_effort, agent.unfolded = "menu", agent.model if sys.argv[1] == "codex" else min(agent.model, 2), agent.effort, False
             typed = agent.text.strip()
             if typed and not typed.startswith("/"):

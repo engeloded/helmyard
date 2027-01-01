@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/engeloded/sessionbay/internal/agentname"
+	"github.com/engeloded/sessionbay/internal/guard"
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/store"
 )
@@ -159,7 +160,8 @@ func (s *Supervisor) setName(ctx context.Context, one naming) error {
 		return err
 	}
 	one.session = row
-	err = s.askToName(ctx, one)
+	// A panic is a failed try as well, or the name would stay marked as sent.
+	err = guard.Do("renaming a conversation", func() error { return s.askToName(ctx, one) })
 
 	s.names.mu.Lock()
 	defer s.names.mu.Unlock()

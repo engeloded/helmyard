@@ -11,7 +11,7 @@ Each agent runs in tmux as your own user, with your own Claude or Codex login. T
 
 Progress reports appear in Overview when an agent or script calls `helmyard progress`. Agents need explicit instructions to report, and their reporting uses additional model tokens. A script can post updates without calling a model.
 
-The stable installer serves v0.5.4. Chromium Browser, native pull request details and session links, and VS Code update offers are covered as development-build features.
+The stable installer serves v0.5.5, which includes Chromium Browser, native pull request details and session links, and VS Code update offers.
 
 ## Reference
 

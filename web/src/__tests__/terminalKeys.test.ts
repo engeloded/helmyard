@@ -7,11 +7,6 @@ import {
   ESC,
   TAB,
   CTRL_C,
-  CTRL_D,
-  CTRL_Z,
-  CTRL_L,
-  CTRL_A,
-  CTRL_E,
 } from "@/components/advanced/terminalKeys";
 
 // The shared special-key -> byte table for the terminal adapted-mode bars. ONE
@@ -30,12 +25,6 @@ describe("terminalKeys special-key bytes", () => {
     expect(ESC).toBe("\x1b");
     expect(TAB).toBe("\t");
     expect(CTRL_C).toBe("\x03");
-    // The other Ctrl constants the Ctrl-latch can compose.
-    expect(CTRL_D).toBe("\x04");
-    expect(CTRL_Z).toBe("\x1a");
-    expect(CTRL_L).toBe("\x0c");
-    expect(CTRL_A).toBe("\x01");
-    expect(CTRL_E).toBe("\x05");
   });
 
   it("uses APPLICATION CURSOR MODE (SS3) sequences for arrows + Home/End, ~-form for Page keys", () => {
@@ -118,12 +107,12 @@ describe("terminalKeys Ctrl-latch composition", () => {
     // Ctrl-B = tmux prefix: the byte the special-keys Ctrl-latch must produce.
     expect(composeWithLatch("ctrl", "b")).toBe("\x02");
     expect(composeWithLatch("ctrl", "B")).toBe("\x02");
-    expect(composeWithLatch("ctrl", "a")).toBe(CTRL_A);
+    expect(composeWithLatch("ctrl", "a")).toBe("\x01");
     expect(composeWithLatch("ctrl", "c")).toBe(CTRL_C);
-    expect(composeWithLatch("ctrl", "d")).toBe(CTRL_D);
-    expect(composeWithLatch("ctrl", "e")).toBe(CTRL_E);
-    expect(composeWithLatch("ctrl", "l")).toBe(CTRL_L);
-    expect(composeWithLatch("ctrl", "z")).toBe(CTRL_Z);
+    expect(composeWithLatch("ctrl", "d")).toBe("\x04");
+    expect(composeWithLatch("ctrl", "e")).toBe("\x05");
+    expect(composeWithLatch("ctrl", "l")).toBe("\x0c");
+    expect(composeWithLatch("ctrl", "z")).toBe("\x1a");
   });
 
   it("composes Ctrl+Enter as a newline (Ctrl-J)", () => {

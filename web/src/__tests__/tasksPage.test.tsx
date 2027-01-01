@@ -10,7 +10,6 @@ const api = vi.hoisted(() => ({ tickets: vi.fn(), refresh: vi.fn(), prompt: vi.f
 vi.mock('../api/client', async () => {
   const { world, calls } = await import('./homeWorld')
   return {
-    listSessions: () => Promise.resolve({ items: [], page: 1, limit: 100, total: 0 }),
     getAgents: () => Promise.resolve(world.agents),
     getAgentConfig: () => Promise.resolve(world.agentConfig),
     getAgentModels: (agent: string) => world.modelsOf(agent),

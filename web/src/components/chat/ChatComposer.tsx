@@ -3,6 +3,7 @@ import { ImagePlus, SquareTerminal, TriangleAlert, X } from 'lucide-react'
 import { getUploadedChatPhoto } from '@/api/client'
 import type { ChatCommand, ChatRefusal, WaitingLine } from '@/api/types'
 import { Button } from '@/components/ui/button'
+import { useShortcut } from '@/lib/keys/hear'
 import { cn } from '@/lib/utils'
 import { useBackLayer } from '@/lib/backLayers'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
@@ -137,11 +138,11 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
       return
     }
     if (e.key !== 'Enter') return
-    const asked = e.metaKey || e.ctrlKey
-    if (!asked && (touch || e.shiftKey || e.altKey)) return
+    if (touch || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return
     e.preventDefault()
-    send(asked)
+    send()
   }
+  useShortcut({ command: 'send now', act: () => send(true), at: (target) => target !== null && target === input.current })
 
   const onPaste = (e: ClipboardEvent) => {
     const photos = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'))

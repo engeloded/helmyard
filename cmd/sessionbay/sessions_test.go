@@ -151,6 +151,9 @@ func TestSessionCommands(t *testing.T) {
 		{"me", []string{"label", "new name", "--session", "abc"}, `PATCH /api/sessions/abc {"label":"new name"}`, "name: mine"},
 		{"", []string{"recovery", "default", "--session", "abc"}, `PATCH /api/sessions/abc {"recovery":""}`, "recovery: default"},
 		{"me", []string{"recovery", "off"}, `PATCH /api/sessions/me {"recovery":"off"}`, "recovery:"},
+		{"", []string{"launch", "--temporary"}, strings.Replace(launch(nil), `"ticket_key":""`, `"temporary":true,"ticket_key":""`, 1), "abc"},
+		{"me", []string{"keep"}, `PATCH /api/sessions/me {"temporary":false}`, "kept"},
+		{"me", []string{"keep", "--session", "abc"}, `PATCH /api/sessions/abc {"temporary":false}`, "kept"},
 		{"me", []string{"progress"}, "GET /api/progress?session=me", "> 2. code"},
 		{"me", []string{"progress", "--clear"}, "DELETE /api/progress?session=me", "removed"},
 		{"me", []string{"progress", "--title", "Build", "--step", "plan", "--step", "code", "--current", "1", "--link", "PR=https://h.example/?a=b", "--link", "https://i.example/?a=b"},
@@ -176,6 +179,7 @@ func TestSessionCommandRefusals(t *testing.T) {
 		{"wait"}, {"wait", "a", "b"}, {"wait", "a", "--group", "g"}, {"events", "a"}, {"events", "--after", "x"},
 		{"progress"}, {"progress", "x"}, {"progress", "--session", "a", "--group", "g"}, {"progress", "--session", "a", "--clear", "--title", "x"},
 		{"launch", "--shell", "--", "ls"}, {"launch", "--shell", "--agent", "a"}, {"launch", "--shell", "--effort", "low"}, {"launch", "--shell", "--permissions", "ask"},
+		{"launch", "--shell", "--temporary"}, {"keep"}, {"keep", "abc"},
 	} {
 		if code, out := command(args...); code != exitUsage || out == "" {
 			t.Errorf("%v: %d %q", args, code, out)

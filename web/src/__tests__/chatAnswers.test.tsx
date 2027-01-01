@@ -66,6 +66,20 @@ describe('answering a question', () => {
     expect(screen.getByRole('region', { name: 'Waiting for your answer' })).toBeInTheDocument()
   })
 
+  // The agent was killed while it asked, and was started again.
+  it('drops a question from before the agent was started, and takes a message', async () => {
+    api.getChat.mockResolvedValueOnce({ conversation: 'c~1', entries: [asks([shape])], newer: 'c~1~20', turn: 'running', started: '2026-01-01T12:05:00Z', idle_since: '2026-01-01T12:05:01Z' })
+    api.getChat.mockImplementation(async () => ({ conversation: 'c~1', entries: [], newer: 'c~1~20', started: '2026-01-01T12:05:00Z', idle_since: '2026-01-01T12:05:01Z' }))
+    api.sendChatMessage.mockResolvedValue({ id: 'm', outcome: 'delivered' })
+    render(<ChatView sessionId={`s${session}`} state="running" canWrite onTerminal={onTerminal} />)
+    await act(async () => {})
+    expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull()
+    expect(screen.queryByText('Waiting for your answer')).toBeNull()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'retry' } })
+    await click('Send')
+    expect(api.sendChatMessage).toHaveBeenCalledOnce()
+  })
+
   it('sends one choice', async () => {
     await show([asks([shape])])
     expect(screen.getByRole('button', { name: 'Send answer' })).toBeDisabled()

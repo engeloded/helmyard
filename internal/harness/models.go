@@ -52,6 +52,8 @@ type Setup struct {
 	Effort string `json:"effort,omitempty"`
 	// Mode is in plain words what the agent may do without asking.
 	Mode string `json:"mode,omitempty"`
+	// Permissions is Mode without the plan that Codex can make within any, "" for another agent.
+	Permissions string `json:"-"`
 }
 
 // SetupShown is what an agent's screen tells of its setup.
@@ -77,6 +79,15 @@ type ModelChoice struct {
 	Model Model
 	// Effort is "" for the one that the agent's menu proposes.
 	Effort string
+	// Confirmed says that the person answered yes to what the agent asks before the choice.
+	Confirmed bool
+}
+
+// ModelQuestion is what an agent asks before it takes a choice, in its own words.
+type ModelQuestion struct {
+	Title string `json:"title"`
+	// Text are the paragraphs below the title.
+	Text []string `json:"text"`
 }
 
 // Models is how an agent's program tells its models and changes the one of a session. It is zero
@@ -98,6 +109,10 @@ type Models struct {
 	// It looks at the rows of the screen, and is "" when they do not prove what a key would do.
 	// chooses says that this key makes the choice.
 	NextKey func(rows []string, want ModelChoice) (key string, chooses bool)
+	// Asked is what the agent asks about a choice before it takes it, nil when the screen does not
+	// have that question. It is nil itself for an agent that never asks. NextKey answers it with yes,
+	// which only a person may decide.
+	Asked func(rows []string) *ModelQuestion
 	// MenuShown reports that the menu, or what it asks after a choice, is on the screen.
 	MenuShown func(rows []string) bool
 	// MenuEffort is the effort that a choice of the model at the cursor takes along, "" when the menu
@@ -106,6 +121,13 @@ type Models struct {
 	// Chosen reports that the agent confirms the session-only choice. The
 	// screen from before the menu opened distinguishes earlier confirmations.
 	Chosen func(before, rows []string, want ModelChoice) bool
+	// Key opens the menu without typing anything: a text in the message box stays as it is, and the
+	// conversation gets no note of a menu that is only looked at. It is "" when the user gave the key
+	// another use, and nil for an agent without one.
+	Key func(configDir string) string
+	// MenuHas reports that the menu marks the choice as the one that counts. It is nil for an agent
+	// without Key.
+	MenuHas func(rows []string, want ModelChoice) bool
 	// Shown is what the screen tells while the message box is there.
 	Shown func(rows []string) SetupShown
 }
@@ -162,6 +184,8 @@ func isNumber(s string) bool { return strings.Trim(s, "0123456789") == "" }
 type menuRow struct {
 	label, note string
 	cursor      bool
+	// checked says that the menu marks it as the one that counts.
+	checked bool
 }
 
 var (
@@ -181,7 +205,7 @@ func menuRows(rows []string) []menuRow {
 		if m := menuLine.FindStringSubmatch(row); m != nil {
 			column = len([]rune(m[1]))
 			label, note := splitMenuRow(m[2])
-			out = append(out, menuRow{label: label, note: note, cursor: strings.ContainsAny(m[1], "❯›")})
+			out = append(out, menuRow{label: label, note: note, cursor: strings.ContainsAny(m[1], "❯›"), checked: isChecked(m[2])})
 			continue
 		}
 		text := strings.TrimLeft(row, " ")
@@ -198,9 +222,16 @@ func menuRows(rows []string) []menuRow {
 		last.note = strings.TrimSpace(last.note + " " + text)
 	}
 	for i := range out {
+		out[i].checked = out[i].checked || menuMark.MatchString(out[i].label)
 		out[i].label = menuMark.ReplaceAllString(out[i].label, "")
 	}
 	return out
+}
+
+// isChecked reports the mark where the label beside it goes on in the next row.
+func isChecked(text string) bool {
+	gap := menuGap.FindStringIndex(text)
+	return gap != nil && menuChecked.MatchString(text[gap[1]:])
 }
 
 func splitMenuRow(text string) (label, note string) {

@@ -6,8 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-
-	"github.com/google/uuid"
+	"time"
 
 	"github.com/engeloded/sessionbay/internal/chat"
 	"github.com/engeloded/sessionbay/internal/harness"
@@ -20,7 +19,7 @@ var ErrNotRestarted = errors.New("supervisor: the agent did not start again")
 // RestartWithModel has the session go on with a model that the menu of its agent is without: the
 // agent is ended and started again in the same conversation. It is for an idle agent only, which
 // keeps its permission mode and, without another one, its effort. The user has confirmed it, since
-// commands that the agent left running end too. The session keeps the model when it is resumed later,
+// commands that the agent left running end too. The session keeps all that when it is resumed later,
 // and no other session gets it.
 func (s *Supervisor) RestartWithModel(ctx context.Context, id, modelID, effort string) (ModelResult, error) {
 	// Someone who hangs up must not leave the session without an agent.
@@ -49,6 +48,7 @@ func (s *Supervisor) RestartWithModel(ctx context.Context, id, modelID, effort s
 	if row.State != store.StateRunning {
 		return ModelResult{Outcome: ModelRefused, Reason: store.RefusedDead}, nil
 	}
+	askedAt, known := time.Now(), s.withLastSettings(ctx, row).Settings()
 	now, ok := s.runsWith(ctx, to, row)
 	if !ok {
 		return ModelResult{Outcome: ModelRefused, Reason: store.RefusedUnchecked}, nil
@@ -56,7 +56,7 @@ func (s *Supervisor) RestartWithModel(ctx context.Context, id, modelID, effort s
 	if effort == "" && (len(models[at].Efforts) == 0 || slices.Contains(models[at].Efforts, now.effort)) {
 		effort = now.effort
 	}
-	if _, err := s.restart(ctx, row, restartWith{model: modelID, effort: effort, mode: now.mode}); err != nil {
+	if _, err := s.restart(ctx, row, restartWith{model: modelID, effort: effort, mode: now.mode, known: known, chosenAt: askedAt}); err != nil {
 		return ModelResult{}, err
 	}
 	return ModelResult{Outcome: ModelChanged, Effort: effort}, nil
@@ -100,6 +100,9 @@ func (s *Supervisor) runsWith(ctx context.Context, to recipient, row store.Sessi
 	now.effort = cmp.Or(screen.Now.Effort, told.Effort, screen.Began.Effort, row.Effort)
 	now.mode = harness.ModesOf(row.Harness, run.Argv).Now(shown.Rows())
 	words := cmp.Or(screen.Now.Mode, told.Mode)
+	if !to.agent.byHand() {
+		words = cmp.Or(screen.Now.Mode, s.setupReported(row.ID).Mode, told.Mode)
+	}
 	if now.mode == "" && words != "" {
 		now.mode = harness.ModeSaid(row.Harness, words)
 		return now, now.mode != ""
@@ -111,7 +114,10 @@ func (s *Supervisor) runsWith(ctx context.Context, to recipient, row store.Sessi
 type restartWith struct {
 	model, effort string
 	mode          store.PermissionMode
-	beforeEnd     func() error
+	// known and chosenAt are those of nextStart.
+	known     store.Settings
+	chosenAt  time.Time
+	beforeEnd func() error
 }
 
 // restart ends the run of a session and begins another in its conversation. The caller holds the
@@ -142,13 +148,18 @@ func (s *Supervisor) restart(ctx context.Context, row store.Session, with restar
 	if err != nil {
 		return row, err
 	}
-	next := row
-	next.Model, next.PermissionMode = with.model, with.mode
-	argv, err := s.argv(ctx, func(h store.Harness, o harness.Options) ([]string, error) {
-		o.Effort = with.effort
-		o.MayBypass = slices.Contains(harness.ModesOf(h, old.Argv).Offered, store.PermissionYolo)
-		return build(h, o)
-	}, spec, next, "", name)
+	next := nextStart{
+		set:   store.Settings{Model: with.model, Effort: with.effort, PermissionMode: keptMode(row, with.mode)},
+		known: with.known, chosenAt: with.chosenAt,
+	}
+	hasOwnModels := s.hasOwnModels(spec, row)
+	cmd, err := newCommand(next.set, func(set store.Settings) store.Settings {
+		told := row.With(set)
+		told.Model = s.modelToStart(spec, told, old, hasOwnModels)
+		return told.Settings()
+	}, func(told store.Settings) ([]string, error) {
+		return s.argv(ctx, keepingBypass(build, old), spec, row.With(told), "", name)
+	})
 	if err != nil {
 		return row, err
 	}
@@ -164,11 +175,7 @@ func (s *Supervisor) restart(ctx context.Context, row store.Session, with restar
 	if err := s.canReopen(row); err != nil { // someone has it open elsewhere too
 		return s.failedRestart(row, old.ID, err)
 	}
-	if _, err := s.cfg.Store.SetModel(row.ID, with.model, with.effort); err != nil {
-		return s.failedRestart(row, old.ID, err)
-	}
-	run := store.Run{ID: uuid.NewString(), SessionID: row.ID, Kind: store.RunResume, Argv: argv, ConversationID: row.ConversationID}
-	claimed, err := s.cfg.Store.BeginResume(row.State, run)
+	claimed, run, err := s.beginResume(ctx, row, old.ID, next, cmd)
 	if err != nil {
 		return s.failedRestart(row, old.ID, err)
 	}

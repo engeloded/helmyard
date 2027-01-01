@@ -36,6 +36,22 @@ export function addSetup(before: { setup?: ChatSetup; started?: string }, page: 
   return { model: model.model, model_id: model.model_id, window, effort: model.effort, mode: setup.mode ?? known?.mode, context: context ?? known?.context }
 }
 
+/** withReported puts what the agent itself said before what its conversation tells, which has a model
+ *  only with an answer of it, and a mode only with a message. */
+export function withReported(told: ChatSetup | undefined, reported: AgentSetup | undefined): ChatSetup | undefined {
+  if (!reported?.model) return told
+  const same = told?.model === reported.model ? told : undefined
+  return {
+    context: told?.context,
+    model: reported.model,
+    model_id: reported.model_id,
+    window: reported.window ?? same?.window,
+    // Each answer has its effort, and the agent says it only at the end of a turn.
+    effort: same?.effort ?? reported.effort,
+    mode: reported.mode ?? told?.mode,
+  }
+}
+
 /** What the screen of an agent told last. */
 type OnScreen = Pick<AgentScreen, 'now' | 'began' | 'fresh'>
 
@@ -93,6 +109,9 @@ interface AgentSetupUse {
   state: SessionState
   canWrite: boolean
   told: ChatSetup | undefined
+  reported?: AgentSetup
+  /** The page is at the end of the conversation. Further up it hears nothing new of the agent. */
+  follows: boolean
   /** The last message from the user that the page has. */
   turn: string | undefined
 }
@@ -103,11 +122,17 @@ interface ChosenModel {
   turn?: string
   previous: AgentSetup
   transcript: AgentSetup
+  /** What the agent had said of its model by then. */
+  reported?: string
+  /** It has said another one since, so that counts from now on. */
+  heard?: boolean
 }
 
 /** A live selection can be newer than the model on the in-flight request and its transcript. */
-function withChosenModel(setup: AgentSetup, chosen: ChosenModel | null, turn: string | undefined): AgentSetup {
+function withChosenModel(setup: AgentSetup, chosen: ChosenModel | null, turn: string | undefined, reported?: string): AgentSetup {
   if (!chosen || chosen.turn !== turn) return setup
+  // Its effort comes with the next answer.
+  if (chosen.heard || reported !== chosen.reported) return setup.model === chosen.model && !setup.effort ? { ...setup, effort: chosen.effort } : setup
   const alreadyShown = setup.model === chosen.model && setup.effort === chosen.effort
   const stillPrevious = [chosen.previous, chosen.transcript].some((before) => setup.model === before.model && setup.effort === before.effort)
   const missingEffort = setup.model === chosen.model && !setup.effort
@@ -122,8 +147,9 @@ function withChosenModel(setup: AgentSetup, chosen: ChosenModel | null, turn: st
 }
 
 /** useAgentSetup is what the agent of a session runs with now, and how full its conversation is. */
-export function useAgentSetup(sessionId: string, { state, canWrite, told, turn }: AgentSetupUse) {
-  const [screen, setScreen] = useState<OnScreen>(NOTHING)
+export function useAgentSetup(sessionId: string, { state, canWrite, told: written, reported, follows, turn }: AgentSetupUse) {
+  const told = useMemo(() => withReported(written, reported), [written, reported])
+  const [shown, setScreen] = useState<OnScreen>(NOTHING)
   const onScreen = useCallback(({ now, began, fresh }: AgentScreen) => {
     // Behind a dialog the message box is out of sight, and tells nothing.
     if (Object.keys({ ...now, ...began }).length === 0) return
@@ -137,16 +163,24 @@ export function useAgentSetup(sessionId: string, { state, canWrite, told, turn }
     setChosen(null)
     setChosenModel(null)
   }, [sessionId, state])
+  // The screen is looked at from time to time, and an agent that reports does so at once.
+  const screen = useMemo(() => (reported?.model && follows ? { ...shown, now: { effort: shown.now?.effort } } : shown), [shown, reported, follows])
   const observed = useMemo(() => wordsOnly(currentSetup(told, screen, chosen, turn)), [told, screen, chosen, turn])
-  const setup = useMemo(() => withChosenModel(observed, chosenModel, turn), [observed, chosenModel, turn])
+  const setup = useMemo(() => withChosenModel(observed, chosenModel, turn, reported?.model), [observed, chosenModel, turn, reported?.model])
   // The chooser retains this callback from the moment the request begins.
   // A transient confirmation can arrive before the API responds.
   const onModel = useCallback((model: string, effort?: string) => {
     setChosenModel({
       model, effort, turn, previous: observed,
-      transcript: wordsOnly(currentSetup(told, { began: screen.began })),
+      transcript: wordsOnly(currentSetup(told, { began: screen.began })), reported: reported?.model,
     })
-  }, [observed, screen.began, told, turn])
+  }, [observed, screen.began, told, turn, reported?.model])
+  useEffect(() => {
+    setChosenModel((last) => (last && !last.heard && last.reported !== reported?.model ? { ...last, heard: true } : last))
+  }, [reported?.model])
+  useEffect(() => {
+    if (reported?.mode) setChosen((last) => (last && last.told !== reported.mode ? null : last))
+  }, [reported?.mode])
   const latest = useRef({ told: told?.mode, turn })
   latest.current = { told: told?.mode, turn }
   const onMode = useCallback((mode: string) => setChosen({ mode, ...latest.current }), [])

@@ -107,9 +107,30 @@ type Session struct {
 	ParentSessionID string
 	Action          string
 	Recovery        Recovery
+	// Temporary says that the daemon stops the session once its work is finished and it was idle for a
+	// while. Its row stays, and it can be resumed.
+	Temporary bool
 
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// Settings is what of a session can change while it runs, and what its next run begins with. Model and
+// Effort are "" for the agent's own.
+type Settings struct {
+	Model, Effort  string
+	PermissionMode PermissionMode
+}
+
+// Settings are those that the ledger has.
+func (s Session) Settings() Settings {
+	return Settings{Model: s.Model, Effort: s.Effort, PermissionMode: s.PermissionMode}
+}
+
+// With is the session with other settings.
+func (s Session) With(set Settings) Session {
+	s.Model, s.Effort, s.PermissionMode = set.Model, set.Effort, set.PermissionMode
+	return s
 }
 
 // RunKind tells a first launch from a resume.
@@ -143,6 +164,10 @@ const (
 	// EventAgainEnded that the last such one ended. How it ended nobody knows.
 	EventAgentAgain EventKind = "agent_again"
 	EventAgainEnded EventKind = "again_ended"
+	// EventSettings is that the ledger was last told what the run has now. See NoteSettings.
+	EventSettings EventKind = "settings"
+	// EventModel is that the user last chose a model for the run. See NoteSettings.
+	EventModel EventKind = "model"
 )
 
 // Event is a lifecycle event. ExitCode is nil when none was observed.

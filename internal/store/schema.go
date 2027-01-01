@@ -9,7 +9,10 @@ import (
 
 // migrations are applied in order, each once. The index plus one is the version. Never
 // edit one that was released; add the next.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12, schemaV13, schemaV14, schemaV15, schemaV16, schemaV17}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12, schemaV13, schemaV14, schemaV15, schemaV16, schemaV17, schemaV18, schemaV19}
+
+// schemaV18 keeps whether a session is stopped by itself once its work is finished.
+const schemaV18 = `ALTER TABLE sessions ADD COLUMN temporary INTEGER NOT NULL DEFAULT 0 CHECK(temporary IN (0,1));`
 
 const schemaV1 = `
 CREATE TABLE sessions (
@@ -192,7 +195,7 @@ const schemaV8 = `ALTER TABLE sessions ADD COLUMN effort TEXT NOT NULL DEFAULT '
 // it, so it is anybody's text.
 const schemaV11 = `ALTER TABLE logins ADD COLUMN name TEXT NOT NULL DEFAULT '';`
 
-// schemaV9 are the other Helmyards that this one reaches. The key is what the pages call one, and never
+// schemaV9 are the other SessionBays that this one reaches. The key is what the pages call one, and never
 // changes; server_id is what it calls itself. No secret is here: a private key is a file.
 const schemaV9 = `
 CREATE TABLE servers (

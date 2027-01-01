@@ -141,6 +141,7 @@ export function BrowserScreen({ control, target, image, imageHost, send, focusAd
       {control && (
         <textarea
           ref={keys}
+          data-browser-input
           aria-label="Chromium page input"
           aria-describedby={description}
           autoComplete="off"

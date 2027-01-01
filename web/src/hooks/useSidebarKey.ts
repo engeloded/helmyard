@@ -1,21 +1,19 @@
-import { useEffect } from 'react'
 import { focusSession } from '@/lib/focusSession'
+import { useShortcut } from '@/lib/keys/hear'
 
-/** F6 goes from the page to the list of sessions and back, as between the parts of a window. In a
- *  terminal the key belongs to the program that runs there. */
+/** F6 in the page of the built-in Browser leads to its address bar: that is the screen's own. */
+export const leftToBrowser = (target: Element | null, chord: string) => chord !== 'F6' || !target?.closest('[data-browser-input]')
+
+/** Goes from the page to the list of sessions and back by its key, as between the parts of a window. */
 export function useSidebarKey() {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'F6' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
-      const at = event.target instanceof Element ? event.target : null
-      if (at?.closest('[data-terminal]') || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
-      event.preventDefault()
+  useShortcut({
+    command: 'sidebar',
+    at: leftToBrowser,
+    act: () => {
       const sidebar = document.querySelector('[data-sidebar]')
-      if (at && sidebar?.contains(at)) return focusSession()
+      if (sidebar?.contains(document.activeElement)) return focusSession()
       const to = sidebar?.querySelector<HTMLElement>('[data-session-list] [data-item][tabindex="0"]') ?? sidebar?.querySelector<HTMLElement>('button')
       to?.focus()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [])
+    },
+  })
 }

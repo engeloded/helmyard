@@ -159,7 +159,18 @@ func TestSettingsCompletionIsAdjacentToTheComposer(t *testing.T) {
 		{"Codex unselected adjacent row", "/permissions", "› /permissions  prior text\n\n› /permissions\n\n  GPT-6.2 Sol default · ~/work", 2, false},
 		{"Codex bordered popup", "/permissions", "\x1b[7m› /permissions  choose what Codex is allowed to do\x1b[0m\n────\n› /permissions\n────", 2, true},
 		{"Claude popup with other suggestions", "/model", "❯ A previous message\n  ❯ /model  Switch model (currently Sonnet 5.6)\n    /effort  Set the model's effort level\n────\n❯ /model\n────", 4, true},
+		{"Claude on the normal screen", "/model", "✻ Worked for 0s\n\n────\n❯ /model\n────\n  ❯ /model            Switch model\n                      (currently Sonnet 5.…\n    /auto-mode-setup  Teach auto mode abou…\n    /effort           Set the model's effo…\n", 3, true},
+		{"Claude on the normal screen, another one highlighted", "/model", "────\n❯ /model\n────\n    /model          Switch model\n  ❯ /model-cost     What a model costs", 1, false},
+		{"Claude on the normal screen, no list", "/model", "────\n❯ /model\n────\n  ⏵⏵ auto mode on (shift+tab to cycle)\n  ❯ /model  not of a list", 1, false},
 		{"Claude earlier output", "/model", "  ❯ /model  earlier text\nClaude is working…\n────\n❯ /model\n────", 3, false},
+		{"Claude long name cut short", "/model", "  ❯ /model            Switch model (currently Opus 5.6)\n    …-orchestration   Choose the model for each agent, compare\n                      the model prices and the limits of every …\n    /effort           Set the model's effort level\n────\n❯ /model\n────", 5, true},
+		{"Claude many wrapped suggestions", "/model", "  ❯ /model          Switch model\n    /model-0        Choose the model\n                    of each agent\n    /model-1        Choose the model\n                    of each agent\n    /model-2        Choose the model\n                    of each agent\n    /model-3        Choose the model\n                    of each agent\n    /model-4        Choose the model\n                    of each agent\n────\n❯ /model\n────", 12, true},
+		{"Claude another one highlighted", "/model", "    /model          Switch model\n  ❯ /model-cost     What a model costs\n────\n❯ /model\n────", 3, false},
+		{"Claude output above a blank row", "/model", "  ❯ /model  earlier text\n\n    indented output\n────\n❯ /model\n────", 4, false},
+		{"Claude output that is indented less", "/model", "  ❯ /model  earlier text\n  more of it\n────\n❯ /model\n────", 3, false},
+		{"Codex wrapped entry", "/model", "\x1b[1;7m› /model  \x1b[0;7mGPT-6.3 Astra · choose model and\x1b[1m\n          \x1b[0;7mreasoning effort\x1b[1m\n\x1b[0m────\n› /model\n────", 3, true},
+		{"Codex with other suggestions", "/model", "\x1b[7m› /model  choose a model\x1b[0m\n  /model-cost  what a model costs\n────\n› /model\n────", 3, true},
+		{"Codex output above a popup without the command", "/model", "\x1b[7m› /model  earlier text\x1b[0m\n\n  /mention  mention a file\n────\n› /model\n────", 4, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			view := Screen{Styled: tc.screen, CursorX: 2 + len(tc.command), CursorY: tc.cursor}

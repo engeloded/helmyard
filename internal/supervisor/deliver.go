@@ -72,12 +72,16 @@ type errand struct {
 	// settingsMenu requires the CLI's completion before Enter, which could otherwise
 	// send an ordinary message.
 	settingsMenu bool
+	// overDraft takes a message box that holds a text, for a key that leaves the text alone.
+	overDraft bool
 	// start is the plan that the text is about, "" for none: only that one, while it waits.
 	start string
 	// shell runs the text as a shell line. No other errand may.
 	shell bool
 	// begin, unless nil, has to succeed before the first key.
 	begin func(recipient) error
+	// messageID is that of the user's message, "" for anything else.
+	messageID string
 	// wanted, unless nil, is asked right before the Enter of a shell line.
 	wanted func() bool
 }
@@ -100,6 +104,10 @@ type delivery struct {
 	menu bool
 	// queued says that the agent keeps the message until it reads it.
 	queued bool
+	// to is the recipient of one that may have been typed, and saw what its message box held when
+	// no receipt came.
+	to  recipient
+	saw string
 	// err says why a check failed or why the outcome is not known. It never holds the text.
 	err error
 }
@@ -123,7 +131,13 @@ func (s *Supervisor) deliver(ctx context.Context, id string, e errand) delivery 
 }
 
 // deliverHeld is deliver for one who holds the keys. typed is called once nothing more is typed.
-func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed func()) delivery {
+func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed func()) (d delivery) {
+	// Before the session is free again, so that whatever is typed next knows of this one.
+	defer func() {
+		if d.outcome == store.MessageUnconfirmed && e.messageID != "" {
+			s.doubt(id, e, d)
+		}
+	}()
 	room := &boxRoom{s: s}
 	defer room.close()
 	to, refusal, detail, err := s.typeAndRelease(ctx, id, room, e, typed)
@@ -133,22 +147,25 @@ func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed
 	if refusal != "" {
 		return delivery{outcome: store.MessageRefused, why: refusal, detail: detail, err: err}
 	}
-	// If another user may have submitted, require a real receipt. An empty composer alone
-	// cannot establish that they ran a command.
-	checkReceiptOnly := e.byUser && !e.shell && errors.Is(err, tmux.ErrNotSubmitted)
-	if err != nil && !checkReceiptOnly {
+	// After a failure a person's message may still be sent: the key can have gone through, or
+	// they press it in the terminal. Then only a real receipt counts, since an empty composer
+	// alone cannot establish that a command ran.
+	receiptOnly := err != nil && e.byUser && !e.shell
+	if err != nil && !receiptOnly {
 		return delivery{outcome: store.MessageUnconfirmed, err: err}
 	}
-	var d delivery
 	if err := guard.Do("the look for what became of a message", func() error {
 		if e.shell {
 			d = s.awaitShellLine(ctx, to)
 		} else {
-			d = s.awaitReceipt(ctx, to, e, !checkReceiptOnly)
+			d = s.awaitReceipt(ctx, to, e, !receiptOnly)
 		}
 		return nil
 	}); err != nil {
-		return delivery{outcome: store.MessageUnconfirmed, err: err}
+		return delivery{outcome: store.MessageUnconfirmed, to: to, err: err}
+	}
+	if d.outcome == store.MessageUnconfirmed {
+		d.to, d.err = to, err
 	}
 	return d
 }
@@ -215,6 +232,7 @@ func (s *Supervisor) typeMessage(ctx context.Context, id string, room *boxRoom, 
 			return recipient{}, store.RefusedWithdrawn, err
 		}
 	}
+	to.twin = s.endDoubt(ctx, to, e)
 	room.to = to
 	if e.shell {
 		err := guard.Do("typing a shell line", func() (err error) {
@@ -235,39 +253,6 @@ func (s *Supervisor) typeMessage(ctx context.Context, id string, room *boxRoom, 
 		})
 	}
 	return to, "", err
-}
-
-// submit types the text and sends it, or queues it with an agent that works.
-func (s *Supervisor) submit(ctx context.Context, to recipient, e errand) error {
-	room := s.roomForBox(to)
-	defer room.close()
-	return s.submitIn(ctx, room, to, e)
-}
-
-func (s *Supervisor) submitIn(ctx context.Context, room *boxRoom, to recipient, e errand) error {
-	return s.input.Submit(ctx, to.pane, e.photos, e.text, room.whole(ctx, func() string {
-		if !s.unchanged(to, e) {
-			return ""
-		}
-		if ok, err := s.planWaits(to, e); err != nil || !ok {
-			return ""
-		}
-		key := "Enter"
-		if !e.atOnce && to.queue.AddKey != "" {
-			if over, err := turnsOver(to.talks); err == nil && !over {
-				key = to.queue.AddKey
-			}
-		}
-		// The look at the screen comes last: the key follows it at once.
-		shown, err := s.input.View(ctx, to.pane)
-		if err != nil || harness.BoxLabel(shown) != to.boxLabel || !harness.ComposerHolds(shown, e.text, len(e.photos)) {
-			return ""
-		}
-		if e.settingsMenu && !harness.ComposerListsCommand(shown, e.text) {
-			return ""
-		}
-		return key
-	}))
 }
 
 // unchanged reports that the agent is where it was found, asks nothing and, unless it is the
@@ -311,9 +296,14 @@ type recipient struct {
 	talks []conversation
 	queue harness.Queue
 	// boxLabel is what the rule above its input box said when that was found empty.
-	boxLabel    string
+	boxLabel string
+	// hasDraft says that the box held a text, which only an errand with overDraft takes.
+	hasDraft    bool
 	beforeInput harness.Screen
 	inputSince  time.Time
+	// twin says that an equal message was still on its way when this one was typed, so a line with
+	// these words can be either one.
+	twin bool
 	// above is what a menu that Chat opened has above it, see openedMenus.
 	above string
 	// screenChoice uses the complete, structurally recognized dialog, including its opening rule.
@@ -422,7 +412,11 @@ func (s *Supervisor) checkIdle(ctx context.Context, to *recipient, e errand) (st
 		if harness.InShellMode(shown) {
 			return store.RefusedShellMode, nil
 		}
-		return store.RefusedDraft, nil
+		if !e.overDraft {
+			return store.RefusedDraft, nil
+		}
+		to.boxLabel, to.beforeInput, to.inputSince, to.hasDraft = harness.BoxLabel(shown), shown, time.Now(), true
+		return "", nil
 	default:
 		return e.busy(store.RefusedScreen), nil
 	}
