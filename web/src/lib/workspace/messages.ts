@@ -37,6 +37,8 @@ export type FromPane =
   /** Somebody types into its terminal or its chat, which an on-screen keyboard may not cover. */
   | { kind: 'typing'; typing: boolean }
   | { kind: 'command'; command: Command }
+  /** The user ended the session of that page. */
+  | { kind: 'ended'; href: string }
   | { kind: 'drag'; what: DraggedInPane }
   | { kind: 'action'; action: WindowAction }
   | ({ kind: 'open' } & OpenRequest)
@@ -74,6 +76,8 @@ export function readFromPane(raw: unknown): FromPane | null {
   switch (message?.kind) {
     case 'ready':
       return isPage(message.href) ? { kind: 'ready', href: message.href } : null
+    case 'ended':
+      return isPage(message.href) ? { kind: 'ended', href: message.href } : null
     case 'at':
       return isPage(message.href) ? { kind: 'at', href: message.href, stepped: message.stepped === true } : null
     case 'title':

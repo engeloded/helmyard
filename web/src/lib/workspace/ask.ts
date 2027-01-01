@@ -14,6 +14,8 @@ export interface Desk {
   open: (request: OpenRequest) => void
   command: (command: Command) => void
   action: (action: WindowAction) => void
+  /** Closes the panes of a session that the user ended. False where there are no panes. */
+  ended: (href: string) => boolean
   /** Whether it would change nothing now. */
   isIdle: (command: Command) => boolean
 }
@@ -34,6 +36,14 @@ export function openPageAt(request: OpenRequest) {
 }
 export const askCommand = (command: Command) => (IN_PANE ? tell({ kind: 'command', command }) : desk?.command(command))
 export const askWindow = (action: WindowAction) => (IN_PANE ? tell({ kind: 'action', action }) : desk?.action(action))
+
+/** Closes the panes that show a session which the user has ended. False where the page has to leave by itself. */
+export function closeEnded(ref: string): boolean {
+  const href = `/sessions/${encodeURIComponent(ref)}`
+  if (!IN_PANE) return desk?.ended(href) ?? false
+  tell({ kind: 'ended', href })
+  return true
+}
 
 const isIdle = (command: Command) => (IN_PANE ? panePlace().idle.includes(command) : (desk?.isIdle(command) ?? true))
 
