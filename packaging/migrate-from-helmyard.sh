@@ -263,7 +263,8 @@ explain() {
     say ""
     # shellcheck disable=SC2016
     say "Open sessions: $(count '$2 != "exited"' "$work/sessions"). In step 5 every agent RESTARTS and every program that runs"
-    say "inside a session, such as a dev server or a build, STOPS. What the terminals show is lost."
+    say "inside a session, such as a dev server or a build, STOPS (one that detached itself may run on)."
+    say "What the terminals show is lost."
     inside=$(programs)
     if [ -n "$inside" ]; then
         say "  These sessions have programs running now:"
