@@ -147,6 +147,9 @@ is no draft: run it again when the machine was at fault, else fix it and take th
 who wants to try it downloads its archive. Helmyard takes it for a build of your own and does not update it, so go on to the
 final release by running the one-line installer.
 
+Publishing the latest release moves the branch `release` to it, never with force. GitHub may refuse that to the workflow
+when the release changes files in `.github/workflows`: the job then fails and says which `git push` to run yourself.
+
 `.github/rulesets/apply.sh OWNER/REPO` sets up the protection of `develop` and of the tags. It is needed once for a repository.
 
 ## License

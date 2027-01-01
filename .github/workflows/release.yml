@@ -9,6 +9,9 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # Publishing the draft moves the branch release to it. Only the job "move" runs then.
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -24,6 +27,7 @@ defaults:
 jobs:
   version:
     name: Version
+    if: github.event_name == 'push' # and so the jobs that need it
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -180,3 +184,22 @@ jobs:
             echo "::error::a release has to be signed"
             exit 1
           fi
+
+  move:
+    name: Move the branch release
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # to fast-forward release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Fast-forward release to the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: .github/scripts/move_release.sh "$TAG"
