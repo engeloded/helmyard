@@ -98,11 +98,11 @@ const maxSettings = 4 << 20
 // there: only a regular file is read, without waiting for it, and no more than maxSettings. A
 // folder that is not known gives a relative path, which would be read from where the daemon runs.
 func readSettings(path string) ([]byte, bool) {
-	clean := filepath.Clean(path)
-	if !strings.HasPrefix(clean, string(filepath.Separator)) {
+	// Not cleaned: behind a link, ".." leads elsewhere than the names say.
+	if !strings.HasPrefix(path, string(filepath.Separator)) {
 		return nil, false
 	}
-	f, err := os.OpenFile(clean, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, false
 	}
@@ -252,8 +252,9 @@ func tomlKey(s string) string {
 }
 
 func inFolder(dir, path string) string {
-	if filepath.IsAbs(path) {
+	if filepath.IsAbs(path) || dir == "" {
 		return path
 	}
-	return filepath.Join(dir, path)
+	// Not filepath.Join, which cleans: see readSettings.
+	return dir + string(filepath.Separator) + path
 }

@@ -97,18 +97,31 @@ function keepPlace(term: Terminal): () => void {
  *  itself keeps the view at the end, and leaves one that the reader moved where it is. */
 function trackScroll(term: Terminal) {
   let last = term.buffer.active.viewportY;
-  let moved: { rows: number; toTop: boolean } | null = null;
+  let moved: { rows: number; toTop: boolean } | "end" | null = null;
   const subscription = term.onScroll(() => {
     const { viewportY, baseY } = term.buffer.active;
     if (viewportY === last) return;
     last = viewportY;
-    moved = viewportY < baseY ? { rows: baseY - viewportY, toTop: viewportY === 0 } : null;
+    // Back at the end after a move is the end, not the place from before.
+    if (viewportY < baseY) moved = { rows: baseY - viewportY, toTop: viewportY === 0 };
+    else if (moved) moved = "end";
   });
+  // The half-written text is at its end already, so that going there moves nothing and no scroll
+  // tells of it: the calls for it are heard themselves, and the keys, which go there too.
+  const scrollToBottom = term.scrollToBottom;
+  term.scrollToBottom = () => {
+    moved = "end";
+    scrollToBottom.call(term);
+  };
+  const keys = term.onKey(() => (moved = "end"));
   /** Ends the noting, and then goes that far again from where the reader is. */
   return () => {
     subscription.dispose();
+    keys.dispose();
+    term.scrollToBottom = scrollToBottom;
     return () => {
-      if (moved?.toTop) term.scrollToTop();
+      if (moved === "end") term.scrollToBottom();
+      else if (moved?.toTop) term.scrollToTop();
       else if (moved) term.scrollLines(-moved.rows);
     };
   };

@@ -122,3 +122,30 @@ func TestScreenChosenReadsNothingRelativeToTheDaemon(t *testing.T) {
 		t.Error("a settings file in the daemon's own folder chose the screen")
 	}
 }
+
+// Behind a link, ".." leads to the parent of where the link points, not back along the name.
+func TestScreenChosenFollowsLinksBeforeDotDot(t *testing.T) {
+	dir := t.TempDir()
+	work := filepath.Join(dir, "work")
+	for _, d := range []string{work, filepath.Join(dir, "projects", "app")} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(dir, "projects", "app"), filepath.Join(work, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "projects", "mine.json"), []byte(`{"tui":"default"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"link/../mine.json", work + "/link/../mine.json"} {
+		s := ScreenSetup{
+			ConfigDir: filepath.Join(dir, "config"), Cwd: work,
+			Command: []string{"claude", "--settings", path},
+			HasEnv:  func(string) bool { return false },
+		}
+		if !ScreenChosen(store.HarnessClaude, s) {
+			t.Errorf("%s: the file was not read", path)
+		}
+	}
+}

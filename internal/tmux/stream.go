@@ -166,6 +166,11 @@ func startControl(cmd *exec.Cmd) (stdin, stdout *os.File, err error) {
 		_, _ = stdin.Close(), stdout.Close()
 		return nil, nil, fmt.Errorf("start the control client: %w", err)
 	}
+	if stdin, err = unblocked(stdin); err != nil {
+		_, _ = cmd.Process.Kill(), stdout.Close()
+		_ = cmd.Wait()
+		return nil, nil, fmt.Errorf("keep the control client's input: %w", err)
+	}
 	return stdin, stdout, nil
 }
 

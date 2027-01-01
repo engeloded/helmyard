@@ -267,10 +267,19 @@ describe('a snapshot that ends in the middle of a sequence', () => {
 describe('a reader who moves while the terminal is drawn anew', () => {
   const lines = (count: number) => `\x1bc${Array.from({ length: count }, (_, n) => `line ${n + 1}`).join('\r\n')}`
 
+  /** The listeners for typed keys, which a terminal that is not on a page never calls itself. */
+  const typing: (() => void)[] = []
+
   /** A terminal that has 100 lines, is scrolled to `from`, and is drawn anew with the same text.
    *  `move` runs at one moment of that: before the reset, or once all of the text is written. */
   async function redrawn(from: number | null, when: 'before' | 'after', move: (term: Terminal, connection: OwnConnection) => void) {
     const term = new Terminal({ cols: 40, rows: 10, allowProposedApi: true })
+    Object.defineProperty(term, 'onKey', {
+      value: (listener: () => void) => {
+        typing.push(listener)
+        return { dispose: () => typing.splice(typing.indexOf(listener), 1) }
+      },
+    })
     const connection = createOwnConnection({
       term,
       connectUrl: 'ws://test/terminal',
@@ -311,6 +320,23 @@ describe('a reader who moves while the terminal is drawn anew', () => {
 
   it('goes on from the line that they had', async () => {
     expect(await redrawn(50, 'after', (term) => term.scrollLines(-5))).toBe('line 46')
+  })
+
+  it.each(['before', 'after'] as const)('stays at the end that they went to, %s the reset', async (when) => {
+    expect(await redrawn(50, when, (term) => term.scrollToBottom())).toBe('line 91')
+  })
+
+  it('stays at the end that they scrolled back to', async () => {
+    const top = await redrawn(50, 'after', (term) => {
+      term.scrollLines(-5)
+      term.scrollLines(5)
+    })
+    expect(top).toBe('line 91')
+  })
+
+  it('stays at the end where they typed', async () => {
+    const top = await redrawn(50, 'after', () => typing.forEach((typed) => typed()))
+    expect(top).toBe('line 91')
   })
 
   it('has what waits for the drawing done once it is there', async () => {

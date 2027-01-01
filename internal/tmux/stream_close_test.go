@@ -115,6 +115,40 @@ func TestStreamClosesWhileTheServerStalls(t *testing.T) {
 	}
 }
 
+// A write that waits for a stalled server holds the lock of all writes, also the reader's: Close
+// has to end it, or it can wait for ever.
+func TestStreamCloseEndsAWriteToAStalledServer(t *testing.T) {
+	r := newStreamRig(t, 80, 24)
+	s, err := r.Stream(context.Background(), "a", StreamOptions{Cols: 80, Rows: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(r.run("display-message", "-p", "#{pid}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = syscall.Kill(pid, syscall.SIGCONT) }()
+	wrote := make(chan error, 1)
+	go func() { wrote <- s.send(strings.Repeat("has-session\n", 1<<20)) }() // more than a pipe holds
+	select {
+	case err := <-wrote:
+		t.Fatalf("the write did not wait: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	_ = s.Close()
+	select {
+	case err := <-wrote:
+		if err == nil {
+			t.Fatal("the write says that all of it was taken")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the write still waits after Close")
+	}
+}
+
 // A client detaches before its input ends: the other way round can end tmux, see above.
 func TestStreamDetachesBeforeItsInputEnds(t *testing.T) {
 	in := &recorded{closed: make(chan struct{})}
