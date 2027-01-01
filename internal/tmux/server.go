@@ -36,6 +36,9 @@ const (
 // ErrUnreachable means tmux could not be asked. It never means that a session is gone.
 var ErrUnreachable = errors.New("tmux: server cannot be reached")
 
+// errSilent is ErrUnreachable for a server that runs but did not answer on its socket.
+var errSilent = fmt.Errorf("%w: it runs, but its socket file is gone or silent", ErrUnreachable)
+
 // Server is the app's tmux server. It need not be running.
 type Server struct {
 	bin        string
@@ -183,7 +186,7 @@ func (s *Server) gone(err error) (bool, error) {
 		return false, ownErr
 	}
 	if owned {
-		return false, fmt.Errorf("%w: it runs, but its socket file is gone or silent: %w", ErrUnreachable, err)
+		return false, fmt.Errorf("%w: %w", errSilent, err)
 	}
 	return true, nil
 }
