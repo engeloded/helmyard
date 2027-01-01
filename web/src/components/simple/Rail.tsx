@@ -26,7 +26,7 @@ import { sessionHref } from '@/lib/workspace/address'
 import { navItems } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
 import { OpenInItems, usePointMenu } from '@/components/workspace/OpenIn'
-import { NewTabButton, SidebarSplitMenu } from '@/components/workspace/TabButtons'
+import { SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
 
 interface RailProps {
@@ -176,7 +176,6 @@ export function Rail({ bell, install, onNew, onExpand, phone }: RailProps) {
       </div>
       {point.menu}
       <div className="no-scrollbar grid min-h-14 auto-rows-max justify-items-center gap-1 overflow-y-auto border-t border-border pt-1.5">
-        {!hasTabs && <NewTabButton sidebar side="right" />}
         {!hasTabs && <SidebarSplitMenu side="right" />}
         <MoreMenu install={install} side="right" pages={navItems(healthz, browser?.canBrowse)} />
       </div>

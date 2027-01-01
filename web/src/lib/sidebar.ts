@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useSyncExternalStore } from 'react'
 import { browserChoice } from './browserChoice'
 import { useMediaQuery } from './useMediaQuery'
 
@@ -13,7 +13,32 @@ export function useSidebar() {
   return { fits, isOpen }
 }
 
-/** What an open and a collapsed sidebar take of the window's width at most. */
+/** The width that the user dragged the open sidebar to, '' for the default. */
+export const widthChoice = browserChoice<string>('sessionbay-sidebar-width', '', (word) => /^\d+$/.test(word))
+
+export const SIDEBAR_RANGE = { min: 220, max: 480 } as const
+/** What a wider sidebar leaves to the page at least. */
+const PAGE_MIN = 640
+
+const widest = () => Math.max(SIDEBAR_RANGE.min, Math.min(SIDEBAR_RANGE.max, window.innerWidth - PAGE_MIN))
+const onResize = (changed: () => void) => {
+  window.addEventListener('resize', changed)
+  return () => window.removeEventListener('resize', changed)
+}
+
+export const clampWidth = (width: number, max: number) => Math.round(Math.max(SIDEBAR_RANGE.min, Math.min(max, width)))
+
+/** The width of the open sidebar: `custom` is the dragged one as far as the window allows it, null
+ *  for the default, which the classes of the sidebar give. */
+export function useSidebarWidth() {
+  const kept = widthChoice.use()
+  const max = useSyncExternalStore(onResize, widest)
+  const isXl = useMediaQuery('(min-width: 1280px)')
+  const custom = kept ? clampWidth(Number(kept), max) : null
+  return { custom, width: custom ?? (isXl ? 288 : 264), max }
+}
+
+/** What an open and a collapsed sidebar take of the window's width at most, by default. */
 export const SIDEBAR_PX = { open: 288, collapsed: 64 } as const
 
 /** What the sidebar takes of the window's width, null without one. */

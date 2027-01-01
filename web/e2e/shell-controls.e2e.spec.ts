@@ -38,7 +38,6 @@ const SEARCH: Control = ['button', 'Search or start anything']
 const BELL: Control = ['button', /^Notifications/]
 const THEME: Control = ['button', /^Switch to (light|dark) mode$/]
 const NEW: Control = ['button', 'New session']
-const NEW_TAB: Control = ['button', 'New tab']
 const TAB_BAR: Control = ['button', 'New tab', 'in the tab bar']
 const SPLIT: Control = ['button', 'Split this view']
 const RESUME: Control = ['button', 'Resume a conversation']
@@ -65,8 +64,8 @@ function expected({ isRich, isAway, isTouch }: Setup, width: number, path: strin
   const hasSidebar = width >= (isTouch ? 1024 : PHONE_BELOW)
   const tabBar = only((hasSidebar || !isTouch) && width >= PHONE_BELOW, TAB_BAR)
   if (hasSidebar && width >= SIDEBAR_OPEN_FROM)
-    return [SEARCH, BELL, ['button', 'Collapse the sidebar'], NEW, RESUME, NEW_TAB, SPLIT, ...tabBar, ...pagesOf(isRich, 'Overview'), THEME, ['button', 'More']]
-  if (hasSidebar) return [['button', 'Open the sidebar'], NEW, SEARCH, BELL, NEW_TAB, SPLIT, ...tabBar, ['button', 'More']]
+    return [SEARCH, BELL, ['button', 'Collapse the sidebar'], NEW, RESUME, SPLIT, ...tabBar, ...pagesOf(isRich, 'Overview'), THEME, ['button', 'More']]
+  if (hasSidebar) return [['button', 'Open the sidebar'], NEW, SEARCH, BELL, SPLIT, ...tabBar, ['button', 'More']]
 
   // An open session has the whole screen, but for the way out. One of a server that is away does not open.
   if (isSession(path) && !(isAway && path.includes('~'))) return [['button', 'Back', 'in the page'], ['button', /^All sessions/, 'in the page']]
@@ -91,7 +90,7 @@ function openings({ isRich, mode, isTouch }: Setup, width: number): Opening[] {
       'Log out',
     ]
     const menu: Opening = { opener: ['button', 'More'], inside: items.map((name) => ['menuitem', name]) }
-    const over: Opening = { opener: ['button', 'Open the sidebar'], inside: [SEARCH, NEW, RESUME, NEW_TAB, SPLIT, ...pagesOf(isRich, 'Overview'), THEME, ['button', 'More'], ['button', 'Close']] }
+    const over: Opening = { opener: ['button', 'Open the sidebar'], inside: [SEARCH, NEW, RESUME, SPLIT, ...pagesOf(isRich, 'Overview'), THEME, ['button', 'More'], ['button', 'Close']] }
     return width < SIDEBAR_OPEN_FROM ? [menu, over] : [menu]
   }
   if (!isPhone) return []
