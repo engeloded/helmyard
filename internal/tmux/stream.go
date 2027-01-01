@@ -27,6 +27,9 @@ const (
 	// streamPauseAfter is how far in seconds tmux lets a stream fall behind before it holds the
 	// pane's output back, after which the stream starts over with a snapshot.
 	streamPauseAfter = 1
+	// heldNotice is how long after the last output tmux is asked something of no consequence,
+	// as it can hold a line back until it has another to write: see read.
+	heldNotice = streamPauseAfter * time.Second
 	// streamQueue bounds the output that waits for a viewer, in bytes. Beyond it the viewer
 	// starts over with a snapshot.
 	streamQueue = 1 << 20
@@ -234,6 +237,13 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 	}()
 	var tail []byte // the last bytes of the shown pane's output
 	var ready, drawn sync.Once
+	// Where tmux drops output that is too old, and other lines wait behind it, it can stop
+	// writing with those and its %pause still unsent (seen with 3.8a). The pane then stays
+	// paused and the viewer stands still. Any further line makes it write them all, so once the
+	// output has rested tmux gets a command that answers with no text.
+	quiet := time.AfterFunc(time.Hour, func() { _ = c.send("has-session\n") })
+	quiet.Stop()
+	defer quiet.Stop()
 	lines := bufio.NewReaderSize(stdout, 64<<10)
 	for {
 		line, err := lines.ReadBytes('\n')
@@ -249,6 +259,7 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 			tail = append(tail, e.data[max(0, len(e.data)-3):]...)
 			tail = tail[max(0, len(tail)-3):]
 			c.queue.output(e.data)
+			quiet.Reset(heldNotice)
 			// The normal screen behind the alternate one has the size it was left at, which
 			// only tmux knows how to bring back. So the way out of it takes a snapshot, and
 			// tmux says of it only when it is asked.
@@ -265,6 +276,7 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 				tail = nil
 			}
 			c.take(state, e.parts, tail)
+			quiet.Reset(heldNotice)
 			drawn.Do(func() { close(c.drawn) })
 		case eventSnapshotFailed:
 			c.mu.Lock()
@@ -301,6 +313,7 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 		case eventEnd:
 			// Where its session ended, tmux may have moved the client on to another, whose
 			// window it would size. So it leaves at once, and is read to its end.
+			quiet.Stop()
 			_ = c.stdin.Close()
 			overdue := time.AfterFunc(streamEnd, func() { _ = c.cmd.Process.Kill() })
 			defer overdue.Stop()

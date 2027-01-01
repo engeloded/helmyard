@@ -277,19 +277,31 @@ func TestStreamStuckViewerIsBoundedAndStartsOver(t *testing.T) {
 }
 
 // A stream that the daemon itself does not get to read for a while is paused by tmux, then
-// continued, and starts over with a snapshot.
+// continued, and starts over with a snapshot. tmux can keep the notice of that to itself where
+// another line, here of the window's new name, waits behind the output that it drops.
 func TestStreamGoesOnAfterAPause(t *testing.T) {
-	r := newStreamRig(t, 80, 24)
-	r.run("respawn-pane", "-k", "-t", exactPane("a"), "read -r go; yes 0123456789012345678901234567890123456789 | head -c 4000000; echo DONE; exec sleep 3600")
-	p := r.view(80, 24)
-	before, _ := p.seen()
-	p.stream.queue.mu.Lock() // holds the reader
-	r.run("send-keys", "-t", exactPane("a"), "Enter")
-	time.Sleep((streamPauseAfter + 1) * time.Second)
-	p.stream.queue.mu.Unlock()
-	p.same("the pause")
-	if after, _ := p.seen(); after == before {
-		t.Fatal("no snapshot after the pause")
+	for name, meanwhile := range map[string][]string{
+		"alone":         nil,
+		"behind a line": {"rename-window", "-t", exactPane("a"), "another"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newStreamRig(t, 80, 24)
+			r.run("respawn-pane", "-k", "-t", exactPane("a"), "read -r go; yes 0123456789012345678901234567890123456789 | head -c 4000000; echo DONE; exec sleep 3600")
+			p := r.view(80, 24)
+			before, _ := p.seen()
+			p.stream.queue.mu.Lock() // holds the reader
+			r.run("send-keys", "-t", exactPane("a"), "Enter")
+			if meanwhile != nil {
+				time.Sleep(300 * time.Millisecond) // until output waits in tmux
+				r.run(meanwhile...)
+			}
+			time.Sleep((streamPauseAfter + 1) * time.Second)
+			p.stream.queue.mu.Unlock()
+			p.same("the pause")
+			if after, _ := p.seen(); after == before {
+				t.Fatal("no snapshot after the pause")
+			}
+		})
 	}
 }
 
