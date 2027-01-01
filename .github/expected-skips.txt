@@ -22,6 +22,9 @@ macos    internal/service TestSystemdReadsTheUnit
 macos    internal/editor TestUnit
 macos    internal/supervisor TestTheAgentIsThePreferredVictim
 macos    packaging TestReleaseInstallUpgradeAndUninstall
+# The move from the earlier name is tested against stand-ins for systemd. On macOS the script uses launchd,
+# and that part of it has no test.
+macos    packaging TestMigration
 # Its SSH server does not run as a user's program. The tests with a stand-in for ssh do run there.
 macos    internal/servers TestWithARealSSHServer
 macos    internal/servers TestASilentNetworkIsNoticedAndComesBack
