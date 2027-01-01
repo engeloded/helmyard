@@ -23,6 +23,7 @@ import { Sidebar } from '@/components/simple/Sidebar'
 import { PhoneSessions } from '@/components/simple/PhoneSessions'
 import { WaitNews } from '@/components/simple/WaitNews'
 import { ToastProvider } from '@/components/ui/toast'
+import { DropLayer } from '@/components/workspace/DropLayer'
 import { HeaderSplitMenu } from '@/components/workspace/TabButtons'
 import { PaneBar } from '@/components/workspace/PaneBar'
 import { TabBar } from '@/components/workspace/TabBar'
@@ -337,6 +338,7 @@ function Shell() {
             )}
 
             {workspace.question}
+            {workspace.canSplit && <DropLayer desk={workspace.desk} />}
             {(workspace.isActive || (workspace.canSplit && !showMobileShell)) && <TabBar desk={workspace.desk} />}
             {workspace.isActive && <Workspace desk={workspace.desk} onNew={() => launch()} />}
             {!workspace.isActive && <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
