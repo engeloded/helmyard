@@ -117,7 +117,9 @@ as diffs. You can:
 - change the model, reasoning effort and permission mode in Chat while an agent works. Models that require a restart
   are available after the turn. Claude also needs to finish the turn if its permission shortcut would pass through a
   mode more permissive than the current and requested modes. When the agent asks before it changes the model, such as
-  because the next answer would cost more, Chat shows its question and changes nothing without your yes
+  because the next answer would cost more, Chat shows its question and changes nothing without your yes.
+  A text that was typed in Terminal and not sent stays there with Claude, which then changes the model without that
+  question. With Codex, send or delete the text first
 - see the model and permission mode that the agent has now, also when you changed them in the terminal during a turn
 - use the agent's own slash commands, skills and MCP server menu
 - follow its subagents and the commands it has running

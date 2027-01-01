@@ -548,7 +548,9 @@ describe('the model button', () => {
     ['refused', 'draft', /holds text that was not sent/],
     ['refused', 'subagent', /shows a subagent/],
     ['refused', 'side-pane', /pane beside the conversation/],
-    ['kept', undefined, /nothing was changed/],
+    ['kept', undefined, /the choice was not found in it, so nothing was changed/],
+    ['unopened', undefined, /did not open, so nothing was changed\. Try again/],
+    ['typed', undefined, /may still be in the message box/],
     ['unconfirmed', undefined, /not known whether/],
     ['open', undefined, /may still be open in Terminal/],
   ])('says why nothing came of it: %s %s', async (outcome, reason, says) => {
