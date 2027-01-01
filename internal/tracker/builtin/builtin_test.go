@@ -281,3 +281,27 @@ func TestATicketThatWasMergedLeadsToItsPlace(t *testing.T) {
 		t.Errorf("%+v, %v", d.ReplacedBy, err)
 	}
 }
+
+// Another project's board is not there, not even by its name.
+func TestOnlyTheBoardsOfTheProject(t *testing.T) {
+	t.Parallel()
+	b := newBoards(t)
+	b.add("shop", true)
+	b.add("office", true)
+	all, err := b.source().known(context.Background())
+	if err != nil || len(all) != 2 {
+		t.Fatal(all, err)
+	}
+	s := b.source()
+	s.Owns = func(root string) bool { return root == all[0].Root }
+	boards, err := s.Boards(context.Background())
+	if err != nil || len(boards) != 1 || boards[0].ID != all[0].Name {
+		t.Errorf("%+v, %v", boards, err)
+	}
+	if _, err := s.List(context.Background(), all[1].Name, tracker.Query{}); tracker.As(err).Reason != tracker.NotFound {
+		t.Error(err)
+	}
+	if home, ok := s.Home(all[1].Name, "TASK-001", ""); ok || home.Board != "" {
+		t.Errorf("%+v", home)
+	}
+}

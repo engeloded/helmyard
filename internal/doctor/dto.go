@@ -28,9 +28,9 @@ type AgentState struct {
 	Pending bool `json:"pending,omitempty"`
 }
 
-// JiraState is what the daemon learned from Jira.
+// JiraState is what the daemon learned from the Jira of one project.
 type JiraState struct {
-	Mode     string   `json:"mode"`
+	Project  string   `json:"project"`
 	Problem  string   `json:"problem,omitempty"`
 	Types    []string `json:"types,omitempty"`
 	Statuses []string `json:"statuses,omitempty"`

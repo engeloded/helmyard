@@ -103,7 +103,7 @@ func (h happening) event() (tracker.Event, bool) {
 
 // History is the issue's timeline, without its comments, and when its text was edited.
 func (s *Source) History(ctx context.Context, board, key string) (tracker.History, error) {
-	k, err := on(board, key)
+	k, err := s.on(board, key)
 	if err != nil {
 		return tracker.History{}, err
 	}

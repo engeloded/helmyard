@@ -275,7 +275,7 @@ func TestReferencesToAnotherRepository(t *testing.T) {
 	if d, err := s.Read(context.Background(), repo, key("2")); err != nil || !d.DependsOn[0].Away || d.DependsOn[0].URL == "" || d.DependsOn[1].Away || d.Epic.Away {
 		t.Errorf("%+v, %v", d.DependsOn, err)
 	}
-	if d, err := s.Read(context.Background(), mine, key("2")); err != nil || d.DependsOn[0].Away {
+	if d, err := s.Read(context.Background(), mine, key("2")); err != nil || !d.DependsOn[0].Away || d.DependsOn[1].Away {
 		t.Errorf("%+v, %v", d.DependsOn, err)
 	}
 }
@@ -308,7 +308,7 @@ func TestOthersRepository(t *testing.T) {
 	w.update(func(g *ghtest.World) {
 		g.Issues = append(g.Issues, &ghtest.Issue{Repo: "demo/other", Number: 1, Title: "Theirs", People: []string{"ann"}})
 	})
-	s := tracker.Guard{Source: w.source(true, repo)}
+	s := tracker.Guard{Source: w.source(true, repo, "demo/other")}
 	d, err := s.Read(context.Background(), mine, "demo/other#1")
 	if err != nil || len(d.Editable) > 0 || len(d.Moves) > 0 {
 		t.Fatalf("what I may not change is offered: %q, %+v, %v", d.Editable, d.Moves, err)
@@ -327,6 +327,38 @@ func TestOthersRepository(t *testing.T) {
 	if err != nil || out[0].Done || out[0].Error == "" {
 		t.Errorf("%+v, %v", out, err)
 	}
+}
+
+// The repositories are those of the project: what is in others is none of its issues, also if it is mine.
+func TestOnlyTheRepositoriesOfTheProject(t *testing.T) {
+	w := newWorld(t)
+	w.update(func(g *ghtest.World) {
+		g.Issues = append(g.Issues, &ghtest.Issue{Repo: "demo/other", Number: 1, Title: "Theirs", People: []string{"ann"}})
+	})
+	ctx, s := context.Background(), w.source(true, repo)
+	if l, err := s.List(ctx, mine, tracker.Query{}); err != nil || len(l.Items) != 1 || l.Items[0].Key != key("2") {
+		t.Errorf("%+v, %v", l.Items, err)
+	}
+	before := 0
+	w.update(func(g *ghtest.World) { before = g.Requests })
+	if home, ok := s.Home("", "demo/other#1", ""); ok || home.Board != "" {
+		t.Errorf("%+v", home)
+	}
+	s.askNames()
+	if _, err := s.Read(ctx, mine, "demo/other#1"); tracker.As(err).Reason != tracker.NotFound {
+		t.Error(err)
+	}
+	if out, err := s.Change(ctx, mine, []tracker.Change{{Key: "demo/other#1", Field: tracker.FieldTitle, From: "Theirs", To: "Mine"}}, nil); err != nil || out[0].Done {
+		t.Errorf("%+v, %v", out, err)
+	}
+	if err := s.Comment(ctx, mine, "demo/other#1", "x"); err == nil {
+		t.Error("commented")
+	}
+	w.update(func(g *ghtest.World) {
+		if g.Requests != before {
+			t.Errorf("GitHub was asked %d times about an issue of others", g.Requests-before)
+		}
+	})
 }
 
 func TestLostFieldsOfANewIssue(t *testing.T) {

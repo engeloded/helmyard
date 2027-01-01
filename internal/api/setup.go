@@ -26,7 +26,10 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 		alerts["ntfy"] = true
 	}
 	body["alerts"] = alerts
-	body["tasks"] = s.cfg.Config.Tasks.Mode
+	body["tasks"] = "off"
+	if s.cfg.Config.HasTasks() {
+		body["tasks"] = "on"
+	}
 	if s.cfg.Config.Experimental.Jira {
 		body["jira"] = true
 	}

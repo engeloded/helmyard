@@ -1,0 +1,122 @@
+package tracker
+
+import (
+	"regexp"
+	"time"
+)
+
+// Project is a folder of the configuration with the source of its tickets.
+type Project struct {
+	Name, Folder string
+	// Source is nil for a project without tickets.
+	Source Source
+	// Pattern finds the keys of its tickets in the names of its sessions.
+	Pattern *regexp.Regexp
+
+	real string
+}
+
+// Tickets is the project's source, held to what its boards declare. Source has it as it is, for what only some sources can.
+func (p Project) Tickets() Source { return Guard{p.Source} }
+
+// IsKey reports that the whole text is the key of a ticket, as the project's tickets have them.
+func (p Project) IsKey(text string) bool {
+	return p.Pattern != nil && text != "" && p.Pattern.FindString(text) == text
+}
+
+// Home is Source.Home for this project. Its space is the project's own, so that the same key in
+// two projects is never taken for one ticket, and its folder is never outside the project.
+func (p Project) Home(board, key, folder string) (Home, bool) {
+	home, ok := p.Source.Home(board, key, folder)
+	home.Project = p.Name
+	if home.Space = p.Name + "/" + home.Space; home.Space == p.Name+"/" {
+		home.Space = p.Name
+	}
+	if home.Folder == "" && home.Board != "" {
+		home.Folder = p.Folder
+	}
+	return home, ok
+}
+
+// Projects are all projects of the configuration, also those without tickets: one of them can be
+// inside another, whose tickets are not its own. A nil one has no project.
+type Projects struct{ all []Project }
+
+// NewProjects takes them in the order of the file.
+func NewProjects(all []Project) *Projects {
+	p := &Projects{all: make([]Project, len(all))}
+	for i, one := range all {
+		one.real = RealFolder(one.Folder)
+		p.all[i] = one
+	}
+	return p
+}
+
+// WithTickets are the projects that have a source.
+func (p *Projects) WithTickets() []Project {
+	out := []Project{}
+	if p == nil {
+		return out
+	}
+	for _, one := range p.all {
+		if one.Source != nil {
+			out = append(out, one)
+		}
+	}
+	return out
+}
+
+// Named is the project of that name, if it has tickets.
+func (p *Projects) Named(name string) (Project, error) {
+	for _, one := range p.WithTickets() {
+		if one.Name == name {
+			return one, nil
+		}
+	}
+	if name == "" {
+		return Project{}, Fail(Invalid, "Say which project is meant.")
+	}
+	return Project{}, Fail(NotFound, "There is no such project with tickets.")
+}
+
+// Of is the project that a session in the folder belongs to, if it has tickets: the deepest whose
+// folder holds it. A linked worktree belongs where its main one does.
+func (p *Projects) Of(folder string) (Project, bool) {
+	if p == nil || folder == "" {
+		return Project{}, false
+	}
+	folder = RealFolder(folder)
+	var of Project
+	for _, one := range p.all {
+		if !Within(folder, one.real) {
+			continue
+		}
+		if deeper := len(one.real) - len(of.real); deeper > 0 || deeper == 0 && of.Source == nil {
+			of = one
+		}
+	}
+	return of, of.Source != nil
+}
+
+// Finder is Of for one look at many sessions: each folder is looked at once.
+func (p *Projects) Finder() func(folder string) (Project, bool) {
+	known := map[string]Project{}
+	return func(folder string) (Project, bool) {
+		of, ok := known[folder]
+		if !ok {
+			of, _ = p.Of(folder)
+			known[folder] = of
+		}
+		return of, of.Source != nil
+	}
+}
+
+// Changed moves whenever a list of some project may have changed.
+func (p *Projects) Changed() (at time.Time) {
+	for _, one := range p.WithTickets() {
+		if changed := one.Source.Changed(); changed.After(at) {
+			at = changed
+		}
+	}
+	return at
+}
