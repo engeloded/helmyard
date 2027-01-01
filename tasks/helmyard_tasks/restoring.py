@@ -242,6 +242,7 @@ def _ticket(ids: TicketIds, texts: dict[str, str], fields: dict[str, Any]) -> St
             classification=Classification(fields["classification"]),
             labels=tuple(fields["labels"]),
             allowed_models=tuple(fields["allowed_models"]),
+            replaced_by=tuple(fields.get("replaced_by", ())),
         ),
         fields["revision"],
         tuple(fields["members"]),

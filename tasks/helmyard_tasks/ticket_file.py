@@ -37,6 +37,10 @@ REQUIRED_ROWS: tuple[str, ...] = (
     "Ticket", "Title", "Type", "Priority", "Status", "Component",
     "Created", "Updated", "Depends On", "Effort", "Related",
 )
+#: Written only where a restructuring closed the ticket.
+REPLACED_BY = "Replaced By"
+#: All rows that the engine knows.
+ALL_ROWS: tuple[str, ...] = (*REQUIRED_ROWS, "Classification", "Labels", "Allowed Models", REPLACED_BY)
 _KEY_WIDTH = 12
 _VALUE_WIDTH = 30
 
@@ -364,6 +368,7 @@ def _ticket(
         ),
         labels=split_list(meta.get("Labels", "")),
         allowed_models=split_list(meta.get("Allowed Models", "")),
+        replaced_by=split_list(meta.get(REPLACED_BY, "")),
     )
 
 
@@ -382,16 +387,23 @@ def parse_file(
         if require_complete:
             raise
         return None
+    return parse_text(
+        project, text, ticket_id=project.ids.format(int(name.group(1))), title=path.stem, dir_name=dir_name,
+        priority=Priority(f"P{name.group(2)}"),
+    )
+
+
+def parse_text(
+    project: Project, text: str, *, ticket_id: str, title: str, dir_name: str, priority: Priority
+) -> tuple[Ticket, dict[str, str]]:
+    """The same for a file's text. *title* and *priority* are those of its name."""
     meta = parse_meta(text)
     effective = _effective_meta(project, meta, text)
     status = status_of_cell(effective.get("Status", ""))
     ticket = _ticket(
-        project, effective,
-        ticket_id=project.ids.format(int(name.group(1))),
-        title=path.stem,
+        project, effective, ticket_id=ticket_id, title=title,
         status=status if status is not None else _DIR_TO_STATUS.get(dir_name, TicketStatus.TODO),
-        priority=Priority(f"P{name.group(2)}"),
-        body=text,
+        priority=priority, body=text,
     )
     return ticket, meta
 
@@ -469,6 +481,7 @@ def meta_fields(ticket: Ticket) -> dict[str, str]:
         "Classification": ticket.classification.value,
         "Labels": _joined(ticket.labels),
         "Allowed Models": _joined(ticket.allowed_models),
+        **({REPLACED_BY: _joined(ticket.replaced_by)} if ticket.replaced_by else {}),
     }
 
 
@@ -482,13 +495,16 @@ def _head(ticket: Ticket) -> str:
     )
 
 
-def update_meta(body: str, ticket: Ticket, *, source_ticket_id: str | None = None) -> str:
+def update_meta(
+    body: str, ticket: Ticket, *, source_ticket_id: str | None = None, only: Collection[str] | None = None
+) -> str:
     """Write the ticket's fields into the table of *body* and leave the rest as it is. A row
-    that the table lacks is added, or the field would be lost."""
+    that the table lacks is added, or the field would be lost. With *only* these rows are
+    written and no other."""
     table = fields_table(body, source_ticket_id or ticket.id)
     if not table:
         return body
-    fields = meta_fields(ticket)
+    fields = {key: value for key, value in meta_fields(ticket).items() if only is None or key in only}
     seen: set[str] = set()
 
     def replace(match: re.Match[str]) -> str:
@@ -549,7 +565,8 @@ def as_stored(project: Project, ticket: Ticket, *, body_is_document: bool = True
         key: unescape_cell(value)
         for key, value in table_fields(fields_table(document, ticket.id)).items()
     }
-    return fields_of(project, ticket, cells, body=document)
+    # A row of this name that the author wrote is no redirect.
+    return dataclasses.replace(fields_of(project, ticket, cells, body=document), replaced_by=ticket.replaced_by)
 
 
 def fields_of(project: Project, ticket: Ticket, cells: dict[str, str], *, body: str) -> Ticket:

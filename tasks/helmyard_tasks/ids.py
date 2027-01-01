@@ -54,6 +54,11 @@ class TicketIds:
         match = self.whole.fullmatch(value)
         return int(match.group(1)) if match else None
 
+    def is_plain(self, value: str) -> bool:
+        """True for an id exactly as the engine writes it."""
+        number = self.parse(value)
+        return number is not None and self.format(number) == value
+
     # ------------------------------------------------------------------ patterns
 
     @cached_property

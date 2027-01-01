@@ -29,6 +29,7 @@ _LISTS = {
     "depends_on": "SELECT ticket_id, depends_on FROM ticket_dependencies ORDER BY ticket_id, position",
     "labels": "SELECT ticket_id, label FROM ticket_labels ORDER BY ticket_id, position",
     "allowed_models": "SELECT ticket_id, model FROM ticket_allowed_models ORDER BY ticket_id, position",
+    "replaced_by": "SELECT ticket_id, replaced_by FROM ticket_replacements ORDER BY ticket_id, position",
     "members": "SELECT epic_id, member_id FROM chunk_members ORDER BY epic_id, position",
 }
 _HEAD = ["Ticket", "Type", "Pri", "Component", "Title", "Effort", "Depends On"]
@@ -60,6 +61,8 @@ class _Wanted:
             ticket_id: text.encode("utf-8") for ticket_id, text in tx.execute("SELECT ticket_id, text FROM ticket_details")
         }
         for ticket_id, fields in self.fields.items():
+            if not fields["replaced_by"]:
+                del fields["replaced_by"]  # only a ticket that was replaced has the key
             detail = self.details.get(ticket_id)
             fields["document_sha256"] = hashlib.sha256(self.documents[ticket_id]).hexdigest()
             fields["detail_sha256"] = hashlib.sha256(detail).hexdigest() if detail is not None else None

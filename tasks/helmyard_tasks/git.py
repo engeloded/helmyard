@@ -124,6 +124,24 @@ def git_dir(path: Path) -> Path:
     return found
 
 
+#: The folders in a Git folder that tell of a write of several files that is not finished. See
+#: :mod:`helmyard_tasks.staged_write`.
+READY, BACK = "taskctl-ready", "taskctl-back"
+
+
+def unfinished_write(path: Path) -> bool:
+    """Whether such a folder is in the Git folder of the checkout. Every read asks, so Git is
+    not started: the folder is ``.git`` of the checkout, or where a file ``.git`` points to."""
+    here = path.resolve()
+    for at in (here, *here.parents):
+        marked = at / ".git"
+        if marked.is_file():
+            marked = at / marked.read_text(encoding="utf-8").partition("gitdir:")[2].strip()
+        if marked.is_dir():
+            return any((marked / name).is_dir() for name in (READY, BACK))
+    return False
+
+
 def worktree_root(path: Path) -> Path:
     return Path(_ask(path, "rev-parse", "--show-toplevel").rstrip("\n"))
 

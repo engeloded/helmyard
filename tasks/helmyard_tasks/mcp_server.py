@@ -74,6 +74,7 @@ def ticket_to_dict(t: Ticket, *, detail: str = "summary", snippet: str | None = 
             "body": t.body,
             "labels": list(t.labels),
             "allowed_models": list(t.allowed_models),
+            **({"replaced_by": list(t.replaced_by)} if t.replaced_by else {}),
             **({"revision": t.revision} if t.revision is not None else {}),
         })
     if snippet is not None:
@@ -125,6 +126,10 @@ class TaskTools:
                 backend.read(args["ticket_id"]), detail="full"
             ),
             "task_update": self._update,
+            "task_restructure": lambda backend, args: backend.restructure(
+                {key: value for key, value in args.items() if key not in ("apply", "expect")},
+                apply=args.get("apply", False), expect=args.get("expect"),
+            ),
             "task_archive": self._archive,
             "task_reject": self._reject,
             "task_list": self._list,

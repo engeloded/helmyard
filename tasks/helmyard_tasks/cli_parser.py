@@ -210,6 +210,17 @@ def _add_writes(sub, project: Project) -> None:
     _no_commit(update)
     _if_revision(update)
 
+    restructure = sub.add_parser(
+        "restructure", help="merge, split, move and change tickets in one step: look first, then do it",
+        description="The plan is JSON: {\"operations\": [...], \"active\": [ids]}. The operations are "
+        "merge {tickets, into}, split {ticket, original: close|keep|epic, parts}, move {tickets, to, from, before} and "
+        "change {tickets, set, add, remove}. Without --apply nothing is changed: it tells what would happen and "
+        "gives the code for --expect. Tickets in progress have to be named in active. There is no undo.",
+    )
+    restructure.add_argument("plan", metavar="FILE", help="the file with the plan, or - for standard input")
+    restructure.add_argument("--apply", action="store_true", help="do it, all or nothing (default: only look)")
+    restructure.add_argument("--expect", metavar="CODE", help="the code that the look gave; needed with --apply")
+
     for name, text in (
         ("archive", "archive a ticket (Done)"),
         ("reopen", "reopen a Done ticket as In Progress"),

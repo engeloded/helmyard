@@ -30,6 +30,11 @@ def with_epic(text: str, epic_id: str) -> str:
     return json.dumps({**json.loads(text), "epic_id": epic_id}, indent=2, ensure_ascii=False) + "\n"
 
 
+def with_members(text: str, member_ids: Sequence[str]) -> str:
+    """The same file with other members."""
+    return json.dumps({**json.loads(text), "members": list(member_ids)}, indent=2, ensure_ascii=False) + "\n"
+
+
 def read(tasks_dir: Path, epic_id: str) -> list[str] | None:
     """The members, None without a file: an Epic that somebody wrote by hand has none. A file
     that cannot be read is an error, as it must not look like an Epic without members."""

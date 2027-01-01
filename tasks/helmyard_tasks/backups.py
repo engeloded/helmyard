@@ -69,11 +69,21 @@ def make(project: Project, folder: Path, kind: str = MANUAL) -> Path:
         os.fsync(number)
         path = folder / f"{kind}-{now()}-{board[:_BOARD_LENGTH]}-{_sum(Path(name))}.db"
         os.replace(name, path)
+        for place in (folder, folder.parent):  # a power cut must not take the copy and leave the change
+            _write_through(place)
     finally:
         os.close(number)
         for suffix in ("", *database.SIDE_SUFFIXES):
             Path(name + suffix).unlink(missing_ok=True)
     return path
+
+
+def _write_through(folder: Path) -> None:
+    number = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(number)
+    finally:
+        os.close(number)
 
 
 def daily(project: Project, board: str) -> str | None:

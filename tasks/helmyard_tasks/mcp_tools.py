@@ -151,6 +151,21 @@ def _writes(project: Project) -> list[types.Tool]:
             ("epic_id", "members"),
         ),
         _tool(
+            "task_restructure",
+            "Merge, split, move or bulk-change tickets in one step, all or nothing. Call it without apply first: it "
+            "changes nothing, and gives the result, the problems and the code for expect. There is no undo. "
+            "Operations, in order: {op:merge, tickets, into}; {op:split, ticket, original:close|keep|epic, "
+            "parts:[{title, name?, body?, depends_on?, members?, and fields}]}; {op:move, tickets, to:epic|null, "
+            "from?, before?}; {op:change, tickets, set?, add?, remove?}. @name is a part made earlier.",
+            {
+                "operations": {"type": "array", "items": {"type": "object"}},
+                "active": _texts("tickets in progress that may be touched"),
+                "apply": {"type": "boolean", "default": False},
+                "expect": _text("needed with apply"),
+            },
+            ("operations",),
+        ),
+        _tool(
             "task_update",
             f"Change the given fields of a ticket. The others stay. {_ACK}",
             {

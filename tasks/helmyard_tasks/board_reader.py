@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import re
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path, PurePosixPath
@@ -18,29 +17,15 @@ from typing import TYPE_CHECKING
 from helmyard_tasks import chunk_sidecar, git, index_file
 from helmyard_tasks.corpus import CorpusReader, Scanned
 from helmyard_tasks.errors import BoardError
-from helmyard_tasks.history import DIR_NAME as HISTORY_DIR, HistoryContractError, check_detail, links_in
+from helmyard_tasks.history import DIR_NAME as HISTORY_DIR, HistoryContractError, check_detail
 from helmyard_tasks.model import TicketType
-from helmyard_tasks.ticket_check import differing_cells
-from helmyard_tasks.ticket_file import (
-    FIELD_RE,
-    REQUIRED_ROWS,
-    STATUS_DIRS,
-    fields_table,
-    first_table,
-    inline_fields,
-    meta_fields,
-    parse_file,
-    parse_inline_meta,
-    split_list,
-    unescape_cell,
-)
+from helmyard_tasks.ticket_check import DOUBT, TABLE, copies, findings, trimmed
+from helmyard_tasks.ticket_file import FIELD_RE, STATUS_DIRS, parse_file
 
 if TYPE_CHECKING:
     from helmyard_tasks.sqlite_backend import SqliteBackend
 
-_LIST_CELLS = ("Depends On", "Labels", "Allowed Models")
-_MEMBERS_KEYS = {"epic_id", "members", "created_at"}
-_TABLE = re.compile(r"(?:^[ \t]*\|.*\|[ \t]*(?:\n|\Z))+", re.MULTILINE)
+MEMBERS_KEYS = {"epic_id", "members", "created_at"}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -145,7 +130,7 @@ class BoardReader(CorpusReader):
             if not isinstance(members, list):
                 problems.append(f"{name}: has no list of members")
                 continue
-            further_keys += [f"{name}: the key {key!r}" for key in content if key not in _MEMBERS_KEYS]
+            further_keys += [f"{name}: the key {key!r}" for key in content if key not in MEMBERS_KEYS]
             if content.get("epic_id") != epic_id:
                 problems.append(f"{name}: is the list of members of {content.get('epic_id')!r}")
             if not members:
@@ -184,7 +169,8 @@ class BoardReader(CorpusReader):
               if not error.endswith(": duplicate ticket id")),
             *self._unlike_one_by_one(whole, twice),
             *self._several_files(whole, twice),
-            *(error for entry in whole.tickets for error in self._doubts(entry)),
+            *(f"{entry.ticket.id}: {error}" for entry in whole.tickets
+              for error in findings(self.project, self.as_file(entry), (DOUBT,))[DOUBT]),
             *self._without_ticket(whole),
         ]
         return list(dict.fromkeys(found))
@@ -197,6 +183,10 @@ class BoardReader(CorpusReader):
             *self._unlike_one_by_one(whole, twice), *self._several_files(whole, twice),
         ]
         return list(dict.fromkeys(found))
+
+    def unread_files(self, scanned: Sequence[Scanned]) -> list[str]:
+        """Markdown files in the folders for tickets that are none by their names."""
+        return self._physical_corpus_errors(scanned)
 
     def tickets_out_of_sight(self) -> list[str]:
         """Tickets by their heading or their file's name where no command looks for one. Their
@@ -255,36 +245,6 @@ class BoardReader(CorpusReader):
                 "id itself, and would leave Depends On, Related and the lists of members of others as they are"
             )
 
-    def _doubts(self, entry: Scanned) -> Iterator[str]:
-        """Where a reader chooses, or takes a default, without a word."""
-        ticket, meta, ids = entry.ticket, entry.meta, self.project.ids
-        inline = parse_inline_meta(self.project, ticket.body)
-        for cell, said in differing_cells(self.project, ticket).items():
-            if cell not in ("Status", "Priority", *inline):  # these are errors of validate
-                yield f"{ticket.id}: {cell} says {said!r}, which is read as something else"
-        if "Classification" in meta and not meta["Classification"].strip():
-            yield f"{ticket.id}: Classification is empty"
-        for name in ticket.depends_on:
-            meant = ids.canonical(name)
-            if meant != name and ids.looks_like_id(name) and ids.parse(meant.partition("(")[0].strip()) is not None:
-                yield f"{ticket.id}: depends on {name!r}, which only some commands take for {meant}. Write the id itself"
-            elif ids.looks_like_id(name) and ids.parse(name) is None and not name.startswith(f"{ids.prefix}-"):
-                yield f"{ticket.id}: depends on {name!r}, which is no id: they look like {ids.example}"
-        table = fields_table(ticket.body) or first_table(ticket.body)
-        rows = [(row["key"].strip(), row["val"].strip()) for row in FIELD_RE.finditer(table)]
-        yield from (f"{ticket.id}: the row {name} is there twice, with {values}" for name, values in _unequal(rows))
-        for cell in _LIST_CELLS:
-            entries = [part.strip() for part in meta.get(cell, "").split(",") if part.strip()]
-            if "None" in entries and split_list(meta[cell]):
-                yield f"{ticket.id}: {cell} names both None and entries: {meta[cell]!r}"
-        bold = [(name, value) for name, value in inline_fields(self.project, ticket.body) if name != "Status"]
-        yield from (
-            f"{ticket.id}: the bold field {name} is there twice, with {values}" for name, values in _unequal(bold)
-        )
-        if len(links := set(links_in(ticket.body))) > 1:
-            named = ", ".join(sorted(f"{link.number}.md with the digest {link.digest[:12]}..." for link in links))
-            yield f"{ticket.id}: links to more than one detail text: {named}. Only the first link is ever checked"
-
     def _without_ticket(self, whole: WholeBoard) -> Iterator[str]:
         types = {entry.ticket.id: entry.ticket.type for entry in whole.tickets}
         for epic_id, members in whole.members.items():
@@ -305,19 +265,7 @@ class BoardReader(CorpusReader):
     def copies_in(self, whole: WholeBoard) -> list[tuple[str, str, str, str]]:
         """Where a ticket's text says something else than the field that counts: its id, the
         field, the value that counts and the other one. What ties tickets together is first."""
-        found: list[tuple[str, str, str, str]] = []
-        for ticket, _path, _dir_name, meta in whole.tickets:
-            for rows in _further_tables(ticket.body):
-                if ("Ticket", ticket.id) in rows:
-                    found += [
-                        (ticket.id, cell, meta.get(cell, ""), other)
-                        for cell in meta_fields(ticket)
-                        for name, other in dict.fromkeys(rows)
-                        if name == cell and other != meta.get(cell, "")
-                    ]
-            heading = unescape_cell(ticket.body.partition("\n")[0].partition(":")[2].strip())
-            if heading != ticket.title.strip():
-                found.append((ticket.id, "heading", ticket.title, heading))
+        found = [copy for entry in whole.tickets for copy in copies(entry.ticket, entry.meta)]
         return sorted(found, key=lambda copy: copy[1] not in ("Depends On", "Related"))
 
     def left_out(self, whole: WholeBoard) -> list[str]:
@@ -384,37 +332,10 @@ def _noting_twice(pairs: list[tuple[str, object]], twice: list[str]) -> dict[str
     return found
 
 
-def _further_tables(text: str) -> Iterator[list[tuple[str, str]]]:
-    """The rows of every table of fields but the one that counts, also of those that no other
-    reader takes for one, as a later row hides an earlier one."""
-    counts = _trimmed(fields_table(text) or first_table(text))
-    for match in _TABLE.finditer(text):
-        table = _trimmed(match[0])
-        if table == counts:
-            counts = None  # another one like it is a further one
-            continue
-        rows = [(row["key"].strip(), unescape_cell(row["val"].strip())) for row in FIELD_RE.finditer(table)]
-        names = {name for name, _value in rows}
-        if set(REQUIRED_ROWS) <= names or any(name == "Field" and value.casefold() == "value" for name, value in rows):
-            yield rows
-
-
-def _trimmed(table: str) -> str:
-    return "\n".join(line.strip() for line in table.strip().split("\n"))
-
-
 def _named_in_first_table(text: str) -> list[str]:
     """The tickets that a detail text says it is of. Later tables are the author's."""
-    for table in _TABLE.finditer(text):
-        named = [row["val"].strip() for row in FIELD_RE.finditer(_trimmed(table[0])) if row["key"].strip() == "Ticket"]
+    for table in TABLE.finditer(text):
+        named = [row["val"].strip() for row in FIELD_RE.finditer(trimmed(table[0])) if row["key"].strip() == "Ticket"]
         if named:
             return list(dict.fromkeys(named))
     return []
-
-
-def _unequal(pairs: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
-    """The names that are there with several values, and these."""
-    found: dict[str, dict[str, None]] = defaultdict(dict)
-    for name, value in pairs:
-        found[name][value] = None
-    return [(name, " and ".join(map(repr, values))) for name, values in found.items() if len(values) > 1]

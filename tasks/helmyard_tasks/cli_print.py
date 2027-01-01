@@ -169,6 +169,8 @@ def _ticket(_project: Project, data: Any) -> None:
     print(f"  {'  '.join(extras)}")
     if data["depends_on"]:
         print(f"  Depends On: {', '.join(data['depends_on'])}")
+    if data.get("replaced_by"):
+        print(f"  Replaced By: {', '.join(data['replaced_by'])}")
     if data["related"] and data["related"] != "None":
         print(f"  Related: {data['related']}")
     revision = f"  Revision: {data['revision']}" if "revision" in data else ""
@@ -199,6 +201,29 @@ def _test_labels(_project: Project, data: Any) -> None:
         print(f"Declared: {', '.join(data['atoms'])}")
         # Quoted, as it is to be pasted into a shell, which would split "a or b".
         print(f"-m {shlex.quote(data['marker_expr'])}")
+
+
+def _restructure(_project: Project, data: Any) -> None:
+    lines = _part("Problems", data["problems"])
+    lines += _part("New", [
+        f"{one['id']}  {one['title']}" + (f"  (@{one['name']})" if "name" in one else "") for one in data["created"]
+    ])
+    lines += _part("Closed", [
+        f"{one['id']}  {one['title']}, replaced by {', '.join(one['replaced_by'])}" for one in data["closed"]
+    ])
+    lines += _part("Changed", [f"{one['id']}  {one['title']}: {', '.join(one['fields'])}" for one in data["changed"]])
+    lines += _part("Members", [
+        f"{epic}  {', '.join(members) or 'none any more'}" for epic, members in data["members"].items()
+    ])
+    lines += _part("Mind", data["notes"])
+    if data["applied"]:
+        lines += ["", "Done"]
+        lines += [f"The copy made before: {data['copy_before']}", data["copy_note"]] if "copy_before" in data else []
+        lines += [f"The commit before: {data['commit_before']}"] if data.get("commit_before") else []
+    else:
+        lines += ["", "Nothing was changed"]
+        lines += [f"To do it: --apply --expect {data['expect']}"] if data["expect"] else []
+    print("\n".join(lines[1:]))
 
 
 def _errors(errors: list[str]) -> None:
@@ -342,6 +367,7 @@ _PRINTERS: dict[str, Callable[[Project, Any], None]] = {
         ("create", "chunk-create", "chunk-attach-members", "read", "update", "archive", "reopen", "reject"),
         _ticket,
     ),
+    "restructure": _restructure,
     "list": _tickets,
     "search": _tickets,
     "deps": _deps,

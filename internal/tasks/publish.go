@@ -23,7 +23,7 @@ import (
 
 const (
 	// boardVersion is the form of a board that is understood here, as the engine's schema.py counts.
-	boardVersion = 3
+	boardVersion = 4
 	sqliteStore  = "sqlite"
 	// prepareTimeout ends a start that waits for an install. The next look tries again.
 	prepareTimeout = time.Minute

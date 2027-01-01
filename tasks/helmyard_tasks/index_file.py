@@ -51,6 +51,17 @@ def build_row(ticket: Ticket, link: str | None = None) -> str:
     return " | ".join([f"| [{ticket.id}]({link})", *(escape_cell(cell) for cell in cells)]) + " |"
 
 
+def with_row(ids: TicketIds, text: str, ticket: Ticket) -> str:
+    """The index with the ticket's row as it is now. Only rows change: another line that links
+    to the ticket stays, and a row that fits stays at its place."""
+    row = build_row(ticket)
+    lines = text.splitlines(keepends=True)
+    mine = [line for line in lines if (found := ids.index_row.match(line)) and found.group(1) == ticket.id]
+    if [line.rstrip("\r\n") for line in mine] == [row]:
+        return text
+    return insert_row(ids, "".join(line for line in lines if line not in mine), row, ticket.status)
+
+
 def remove_row(ids: TicketIds, text: str, ticket_id: str) -> str:
     return "".join(
         line for line in text.splitlines(keepends=True) if ticket_id not in ids.index_link.findall(line)
