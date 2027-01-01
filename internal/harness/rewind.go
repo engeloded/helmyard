@@ -82,6 +82,7 @@ var claudeRule = regexp.MustCompile(`^(?:▔{3}|─{20})`)
 
 // belowClaudeRule are the rows of what Claude shows in place of its message box.
 func belowClaudeRule(rows []string) []string {
+	rows = AboveClosingRule(rows)
 	for i := len(rows) - 1; i >= 0; i-- {
 		if claudeRule.MatchString(rows[i]) {
 			below := make([]string, 0, len(rows)-i)
