@@ -495,14 +495,58 @@ def test_an_example_and_another_table_in_the_index_stay(files):
     assert after.endswith(own) and "| [DEMO-001](todo/DEMO-001-P0-ticket-1.md) | Task | P0 |" in after
 
 
-def test_a_file_in_the_way_is_not_written_over(files):
+def test_an_index_with_several_rows_and_none_as_written_is_refused(files):
+    """Somebody added words to the ticket's row, and another table has a row for it too."""
+    index, link = files.project.tasks_dir / "INDEX.md", "[DEMO-001](todo/DEMO-001-P2-ticket-1.md)"
+    text = index.read_text().replace("| Ticket 1 |", "| Ticket 1 (ours) |")
+    assert "(ours)" in text
+    index.write_text(text)
+    git(files.project.root, "commit", "-qam", "words")
+    assert look(files, change(1, set={"priority": "P0"}))  # the only row is its own
+    index.write_text(text + f"\n## Notes\n\n| Ticket | Note |\n|---|---|\n| {link} | ask first |\n")
+    git(files.project.root, "commit", "-qam", "more words")
+    assert "INDEX.md has 2 rows with a link to DEMO-001" in refused(files, change(1, set={"priority": "P0"}))
+
+
+@pytest.mark.parametrize("hook, code", [("post-commit", 0), ("pre-commit", 1)])
+def test_a_hook_that_says_no_text(files, hook, code):
+    path = files.project.root / ".git/hooks" / hook
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(f"#!/bin/sh\nprintf '\\377\\n' >&2\nexit {code}\n")
+    path.chmod(0o755)
+    before = tree(files)
+    if code:
+        with pytest.raises(CommitError):
+            do(files, change(1, set={"priority": "P0"}))
+        assert tree(files) == before
+    else:
+        do(files, change(1, set={"priority": "P0"}))
+        assert again(files).read("1").priority.value == "P0"
+    assert status(files) == "" and left_over(files) == []
+
+
+def test_an_error_after_the_commit_does_not_take_the_files_back(files, monkeypatch):
+    commit = engine_git.commit
+
+    def then_fail(*args):
+        commit(*args)
+        raise BoardError("broken")
+
+    monkeypatch.setattr(engine_git, "commit", then_fail)
+    with pytest.raises(BoardError, match="there is a new commit, and then this went wrong: broken"):
+        do(files, change(1, set={"priority": "P0"}))
+    assert status(files) == "" and again(files).read("1").priority.value == "P0"
+
+
+@pytest.mark.parametrize("link", [False, True])
+def test_a_file_in_the_way_is_not_written_over(files, link):
     (files.project.root / ".git/info/exclude").write_text("*.taskctl-tmp\n")
     own = files.project.tasks_dir / "todo/.DEMO-001-P2-ticket-1.md.taskctl-tmp"
-    own.write_text("mine")
+    own.symlink_to(own.with_name("nowhere")) if link else own.write_text("mine")
     before = tree(files)
     with pytest.raises(TaskCoreError, match="in the way"):
         do(files, change(1, set={"priority": "P0"}))
-    assert own.read_text() == "mine" and tree(files) == before and left_over(files) == []
+    assert (own.is_symlink() if link else own.read_text() == "mine") and tree(files) == before and left_over(files) == []
 
 
 def test_git_is_asked_for_the_checkout_before_the_files_move(files, monkeypatch):
@@ -520,12 +564,14 @@ def test_git_is_asked_for_the_checkout_before_the_files_move(files, monkeypatch)
     do(files, change(1, set={"priority": "P0"}))
 
 
-def test_a_hidden_file_with_another_name_is_found(files):
+@pytest.mark.parametrize("name", ["second-task.md", "sub/DEMO-090-P2-second.md"])
+def test_a_hidden_file_with_another_name_is_found(files, name):
     """A ticket of old that waits for one that would go, and that a sparse checkout hides."""
-    other = files.project.tasks_dir / "todo/second-task.md"
+    other = files.project.tasks_dir / f"todo/{name}"
+    other.parent.mkdir(exist_ok=True)
     other.write_text("# DEMO-090: Second\n\n**Depends On:** DEMO-001\n")
     git(files.project.root, "add", "-A")
     git(files.project.root, "commit", "-qm", "another")
-    git(files.project.root, "update-index", "--skip-worktree", "docs/tasks/todo/second-task.md")
+    git(files.project.root, "update-index", "--skip-worktree", f"docs/tasks/todo/{name}")
     other.unlink()
-    assert "todo/second-task.md: is in the commit and not in the folder" in refused(files, change(1, set={"priority": "P0"}))
+    assert f"todo/{name}: is in the commit and not in the folder" in refused(files, change(1, set={"priority": "P0"}))

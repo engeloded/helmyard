@@ -74,12 +74,12 @@ def alone() -> Iterator[None]:
         _ALONE.reset(before)
 
 
-def _run(path: Path, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+def _run(path: Path, *args: str, stdin: str | None = None, errors: str = "strict") -> subprocess.CompletedProcess[str]:
     quiet = _ALONE.get()
     try:
         return subprocess.run(
             ["git", "-C", str(path), *args],
-            capture_output=True, text=True, env=quiet_environment() if quiet else environment(),
+            capture_output=True, text=True, errors=errors, env=quiet_environment() if quiet else environment(),
             timeout=_LOOKUP_SECONDS if quiet else None, preexec_fn=_alarm(_LOOKUP_SECONDS) if quiet else None,
             **({"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}),
         )
@@ -340,8 +340,9 @@ def commit(path: Path, folder: Path, message: str, expected: Iterable[Path]) -> 
     if found != wanted:
         others = ", ".join(sorted(found ^ wanted))
         raise UnexpectedChangesError(f"the commit would not hold exactly this write: {others}")
-    # The hooks of the repository run, as for any commit.
-    done = _run(path, "commit", "-m", message, *from_input, stdin=names)
+    # The hooks of the repository run, as for any commit. They can say anything, and only the
+    # exit code tells whether the commit is made.
+    done = _run(path, "commit", "-m", message, *from_input, stdin=names, errors="replace")
     if done.returncode != 0:
         raise CommitError(_detail(done, "git commit"))
 

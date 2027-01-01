@@ -52,10 +52,14 @@ def build_row(ticket: Ticket, link: str | None = None) -> str:
     return " | ".join([f"| [{ticket.id}]({link})", *(escape_cell(cell) for cell in cells)]) + " |"
 
 
+class UnclearRow(ValueError):
+    """Nobody can tell which row of the index is the ticket's own."""
+
+
 def with_row(ids: TicketIds, text: str, ticket: Ticket, before: Ticket | None) -> str:
     """The index with the ticket's row as it is now. Only its row changes, and one that fits
     stays at its place. Another line that links to the ticket stays too: an example in a code
-    block, and, if the row is there as it was written for the ticket *before*, every other row."""
+    block, and every other row beside the one that was written for the ticket *before*."""
     row = build_row(ticket)
     lines = text.splitlines(keepends=True)
     mine = [
@@ -64,7 +68,13 @@ def with_row(ids: TicketIds, text: str, ticket: Ticket, before: Ticket | None) -
     ]
     if before is not None:
         written = build_row(before)
-        mine = [at for at in mine if lines[at].rstrip("\r\n") == written] or mine
+        exact = [at for at in mine if lines[at].rstrip("\r\n") == written]
+        if len(mine) > 1 and not exact:
+            raise UnclearRow(
+                f"{FILE_NAME} has {len(mine)} rows with a link to {ticket.id}, and none is the one that belongs there. "
+                f"Write its own row like this first: {written}"
+            )
+        mine = exact or mine
     if [lines[at].rstrip("\r\n") for at in mine] == [row]:
         return text
     return insert_row(ids, "".join(line for at, line in enumerate(lines) if at not in mine), row, ticket.status)

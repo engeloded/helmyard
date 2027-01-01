@@ -62,14 +62,14 @@ def read_board(files: FilesBackend, folder: Path) -> FilesBoard:
 
 def _hidden_by_another_name(files: FilesBackend, folder: Path) -> list[str]:
     """Markdown files in the status folders that only the commit has, and that no reader takes
-    for a ticket by their name. On the disk ``unread_files`` finds them."""
+    for a ticket by their name or place. On the disk ``unread_files`` finds them."""
     if not files.in_checkout:
         return []
     return [
         f"{name}: is in the commit and not in the folder, and may hold a ticket. Get it back with: git sparse-checkout disable"
         for name in git.committed(files.project.root, folder)
-        if name.endswith(".md") and name.partition("/")[0] in STATUS_DIRS
-        and not files.project.ids.file_name_any_width.match(Path(name).name) and not (folder / name).exists()
+        if name.endswith(".md") and name.partition("/")[0] in STATUS_DIRS and not (folder / name).exists()
+        and not (name.count("/") == 1 and files.project.ids.file_name_any_width.match(Path(name).name))
     ]
 
 
@@ -88,9 +88,11 @@ def cannot_hold(files: FilesBackend, result: Result) -> list[str]:
         before = {key: path.parent.name for key, path in board.paths.items()}
         after = before | {key: ticket.status.to_dir() for key, ticket in result.tickets.items()}
         known = files.index_errors(board.index, before)
-        found += [
-            error for error in files.index_errors(_index(files, result), after) if error not in known
-        ]
+        try:
+            index = _index(files, result)
+        except index_file.UnclearRow as exc:
+            return [*found, str(exc)]
+        found += [error for error in files.index_errors(index, after) if error not in known]
     return found
 
 

@@ -524,13 +524,17 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
             self._git_commit(message, set(changes))
         except Exception as exc:
             try:
-                self._restore_update_index(set(changes))
-                undo(place, changes)
+                committed = git.head(self._checkout) != place.commit
+                if not committed:
+                    self._restore_update_index(set(changes))
+                    undo(place, changes)
             except Exception as second:
                 raise BoardError(
                     f"{exc}. Going back failed too: {second}. The restructured tickets may be there, not committed; "
                     f"if {place.git} holds {git.BACK}, the next command for tickets puts the old ones back"
                 ) from exc
+            if committed:
+                raise BoardError(f"the tickets are restructured and there is a new commit, and then this went wrong: {exc}") from exc
             raise
 
     def _relabelled(self, tickets: Sequence[Ticket]) -> Plan:
