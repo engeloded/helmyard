@@ -5,17 +5,19 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"os"
+	"slices"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // HookSetup installs the agents' hooks. Nothing does that but the user's own click or command.
 type HookSetup interface {
 	Status(ctx context.Context) []hooks.Status
+	Missing() []store.Harness
 	Install(ctx context.Context, plan []string) error
 	Approve(ctx context.Context, plan []string) error
 }
@@ -36,20 +38,33 @@ func (s *Server) hookTable() map[string]http.HandlerFunc {
 	}
 }
 
-// setupPending reports a new install: no configuration, no session yet, and nobody was through
+// setupPending reports a new install: nothing is configured, no session yet, and nobody was through
 // the first-run page or left it.
 func (s *Server) setupPending() bool {
 	if s.settled.Load() {
 		return false
 	}
-	_, err := os.Stat(s.cfg.ConfigPath)
-	if errors.Is(err, os.ErrNotExist) && !appdir.SetupDone(s.cfg.DataDir) {
+	if s.unconfigured() && !appdir.SetupDone(s.cfg.DataDir) {
 		if n, err := s.cfg.Store.CountSessions(store.Filter{}); err == nil && n == 0 {
 			return true
 		}
 	}
 	s.settled.Store(true)
 	return false
+}
+
+// unconfigured says that the user has no configuration. The address to listen at is none when a command
+// wrote it in a new install, which left a mark then. Without that mark any file is the user's own.
+func (s *Server) unconfigured() bool {
+	file, err := config.ReadFile(s.cfg.ConfigPath)
+	if err != nil || !file.Exists {
+		return err == nil
+	}
+	if !appdir.SetupOpen(s.cfg.DataDir) {
+		return false
+	}
+	c, err := config.Parse(file.Text, s.cfg.ConfigPath, s.cfg.Home)
+	return err == nil && !slices.ContainsFunc(c.Given, func(key string) bool { return key != "listen" })
 }
 
 func (s *Server) setup(w http.ResponseWriter, _ *http.Request) {
@@ -75,7 +90,8 @@ func (s *Server) setup(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"pending": s.setupPending(), "agents": agents,
 		// by names what sets the address over the configuration, "" when nothing does.
-		"listen": map[string]any{"address": s.cfg.Listen, "by": s.cfg.ListenBy, "network": networkIPs("0.0.0.0:1")},
+		// waits_for is the address while this machine does not have it, "" when it is served.
+		"listen": map[string]any{"address": s.cfg.Listen, "by": s.cfg.ListenBy, "waits_for": s.waitsFor(), "network": networkIPs("0.0.0.0:1")},
 	})
 }
 
@@ -91,6 +107,19 @@ func (s *Server) setupDone(w http.ResponseWriter, r *http.Request) {
 	}
 	s.settled.Store(true)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// missingHooks are the agents here without the app's hooks, as another SessionBay is told. nil is
+// that nobody knows.
+func (s *Server) missingHooks() []string {
+	if s.cfg.HookSetup == nil {
+		return nil
+	}
+	out := []string{}
+	for _, h := range s.cfg.HookSetup.Missing() {
+		out = append(out, string(h))
+	}
+	return out
 }
 
 func (s *Server) answerHooks(ctx context.Context, w http.ResponseWriter) {

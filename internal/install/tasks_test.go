@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/tasks"
+	"github.com/engeloded/sessionbay/internal/tasks"
 )
 
 func (r *rig) withTasks() {

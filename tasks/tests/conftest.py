@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import git
-from helmyard_tasks.labels import LabelRules
+from sessionbay_tasks import git
+from sessionbay_tasks.labels import LabelRules
 from tests import write_guard
 from tests.stores import STORES, Store
 from tests.support import AXES, files_backend, make_checkout, make_index

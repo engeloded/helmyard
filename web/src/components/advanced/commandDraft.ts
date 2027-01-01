@@ -51,7 +51,7 @@ const isSentLine = (value: unknown): value is SentLine => {
 const drafts = new Map<string, CommandDraft>();
 const listeners = new Set<() => void>();
 
-const STORAGE_PREFIX = "helmyard-command-draft:";
+const STORAGE_PREFIX = "sessionbay-command-draft:";
 const storageKey = (terminal: string) => STORAGE_PREFIX + terminal;
 
 function parse(stored: string): CommandDraft {

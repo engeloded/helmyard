@@ -11,8 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/store"
+	contain "github.com/engeloded/sessionbay/internal/guard" // guard is who may ask, here
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
@@ -207,7 +208,7 @@ func (s *Server) eventStream(w http.ResponseWriter, r *http.Request) {
 		events := make(chan Event)
 		go func() {
 			defer close(events)
-			s.followEvents(ctx, query, events)
+			_ = contain.Do("following events", func() error { s.followEvents(ctx, query, events); return nil })
 		}()
 		return events, cancel
 	}

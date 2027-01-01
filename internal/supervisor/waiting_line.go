@@ -8,9 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/guard"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // lineLook is how often to look whether the agent is free, while a shell line waits for that.
@@ -165,22 +166,34 @@ func (s *Supervisor) sendShellLine(ctx context.Context, m store.SessionMessage, 
 		return s.settleMessage(m, refused(store.RefusedShellWaiting)), nil
 	}
 	// Only then, since this look takes a moment in which Stop has to find the line.
-	if to, refusal, err := s.recipientOf(ctx, m.SessionID); err == nil && refusal == "" {
-		s.lines.isFor(held, to)
-	}
+	// The delivery finds out what is wrong when it fails.
+	_ = guard.Do("the first look for a shell line", func() error {
+		to, refusal, err := s.recipientOf(ctx, m.SessionID)
+		if err == nil && refusal == "" {
+			s.lines.isFor(held, to)
+		}
+		return err
+	})
 	e.begin = func(to recipient) error { return s.lines.begin(s.cfg.Store, held, to) }
 	e.wanted = func() bool { return s.lines.wanted(held) }
 	d := deliver(e)
 	if d.why != store.RefusedShellBusy || !s.waitOn(m, held) {
 		return s.endLine(m, held, d), nil
 	}
-	go s.runWhenFree(ctx, m, held, e, lineLook)
+	go s.keepLine(ctx, m, held, e, lineLook)
 	m.Outcome = store.MessageWaiting
 	return m, nil
 }
 
 // canWait are the refusals that go by themselves, or when the user has done something.
 var canWait = []store.MessageRefusal{store.RefusedShellBusy, store.RefusedBusy, store.RefusedQuestion, store.RefusedDraft, store.RefusedShellMode, store.RefusedSubagent, store.RefusedSidePane, store.RefusedUnchecked}
+
+// keepLine is runWhenFree that ends the line after a panic: nobody knows then whether it ran.
+func (s *Supervisor) keepLine(ctx context.Context, m store.SessionMessage, held *heldLine, e errand, look time.Duration) {
+	if guard.Do("a shell line that waits", func() error { s.runWhenFree(ctx, m, held, e, look); return nil }) != nil {
+		s.endLine(m, held, delivery{outcome: store.MessageUnconfirmed})
+	}
+}
 
 // runWhenFree enters the line once, when the agent is free, or drops it with its session.
 func (s *Supervisor) runWhenFree(ctx context.Context, m store.SessionMessage, held *heldLine, e errand, look time.Duration) {
@@ -191,7 +204,11 @@ func (s *Supervisor) runWhenFree(ctx context.Context, m store.SessionMessage, he
 		case <-time.After(look):
 		}
 		// Most looks end here: they take no key from anybody.
-		why, over := s.lookForLine(ctx, held, m.SessionID)
+		var why store.MessageRefusal
+		var over bool
+		if guard.Do("the look for a shell line", func() error { why, over = s.lookForLine(ctx, held, m.SessionID); return nil }) != nil {
+			why = store.RefusedUnchecked
+		}
 		if over {
 			s.endLine(m, held, refused(store.RefusedShellDropped))
 			return

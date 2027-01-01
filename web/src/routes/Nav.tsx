@@ -1,55 +1,11 @@
-import type { LinkProps } from '@tanstack/react-router'
-import { Code, History, ListChecks, MonitorDot, SlidersHorizontal } from 'lucide-react'
-import type { Healthz } from '@/api/types'
-
-// The app's destinations, which the dock shows. `satisfies` keeps the literal types, so that a wrong path does not compile.
-export interface NavItem {
-  label: string
-  to: LinkProps['to']
-  // Match prefix so a nested route (e.g. /sessions/:id) still highlights its
-  // parent. The Dashboard uses exact match (it is the root).
-  match: 'exact' | 'prefix'
-  // Pages outside `to` that are reached from here, so they highlight it too.
-  owns?: string
-  icon: typeof MonitorDot
-  /** There only when the daemon has tasks. */
-  needsTasks?: true
-  /** There only when VS Code is installed. */
-  needsEditor?: true
-  /** Not in the dock of a touch screen, where there is room for a few only. */
-  notInReach?: true
-  /** Only its icon shows where the dock is not under a thumb. */
-  quiet?: true
-}
-
-export const NAV_ITEMS = [
-  { label: 'Sessions', to: '/', match: 'exact', owns: '/sessions/', icon: MonitorDot },
-  { label: 'History', to: '/history', match: 'exact', icon: History, notInReach: true },
-  { label: 'Tasks', to: '/tasks', match: 'prefix', icon: ListChecks, needsTasks: true },
-  { label: 'Editor', to: '/editor', match: 'exact', icon: Code, needsEditor: true },
-  { label: 'Settings', to: '/settings', match: 'prefix', icon: SlidersHorizontal, quiet: true },
-] as const satisfies readonly NavItem[]
-
-/** Whether the daemon has a source of tickets. */
-export const hasTasks = (healthz: Healthz | null) => !!healthz?.tasks && healthz.tasks !== 'off'
-
-/** The destinations to show, which the daemon's configuration and what is installed decide. */
-export const navItems = (healthz: Healthz | null) =>
-  NAV_ITEMS.filter((item: NavItem) => (!item.needsTasks || hasTasks(healthz)) && (!item.needsEditor || !!healthz?.editor?.installed))
-
-// Exact for '/', a prefix that ends with a segment otherwise.
-export function isActive(pathname: string, item: NavItem): boolean {
-  if (item.owns && pathname.startsWith(item.owns)) return true
-  if (item.match === 'exact') {
-    return pathname === item.to
-  }
-  // Prefix match, but the parent must own the segment boundary so "/" does not
-  // accidentally prefix-match "/sessions".
-  if (item.to === '/') return pathname === '/'
-  return pathname === item.to || pathname.startsWith(item.to + '/')
-}
+export { FEW_PAGES, NAV_ITEMS, hasTasks, isActive, navItems, type NavItem } from '@/lib/navigation'
 
 /** The name of the app, in the header. */
 export function Brand() {
-  return <span className="whitespace-nowrap text-lg font-semibold tracking-tight">Helmyard</span>
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-display text-[15px] tracking-[-0.015em]">
+      <img src="/icons/icon-192.png" alt="" width="20" height="20" className="hidden size-4 shrink-0 min-[390px]:block min-[420px]:size-5" />
+      SessionBay
+    </span>
+  )
 }

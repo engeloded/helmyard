@@ -39,7 +39,7 @@ export const OPACITY_VARIANT_PAIRS: readonly { utility: string; fg: string; bg: 
 export const SEMANTIC_TEXT_TOKENS: readonly string[];
 export const FILL_TOKENS_WITH_FOREGROUND: readonly string[];
 export const DEFAULT_PALETTE: string;
-export const GLASS_TEXT: Readonly<Record<'glass' | 'amber glass' | 'canopy', readonly string[]>>;
+export const GLASS_TEXT: Readonly<Record<'glass' | 'amber glass' | 'scene', readonly string[]>>;
 export function paletteNames(css: string): string[];
 export function parseScopedTokens(css: string, palette?: string): ScopedTokens;
 export function parseScopedNumbers(css: string): Record<'root' | 'dark', Record<string, number>>;

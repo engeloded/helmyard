@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks.cli import EXIT_ERROR, EXIT_OK, main
-from helmyard_tasks.labels import EnforcementMode
-from helmyard_tasks.model import TicketStatus
+from sessionbay_tasks.cli import EXIT_ERROR, EXIT_OK, main
+from sessionbay_tasks.labels import EnforcementMode
+from sessionbay_tasks.model import TicketStatus
 from tests.support import (
     MAX_TICKET_BYTES,
     file_name,

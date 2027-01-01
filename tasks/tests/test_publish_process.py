@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import cli, publish_process, publishing
-from helmyard_tasks.errors import BoardError
+from sessionbay_tasks import cli, publish_process, publishing
+from sessionbay_tasks.errors import BoardError
 from tests.support_fake_git import fake_git, guarded_git
 from tests.support_projects import START
 from tests.support_publish import home, make_remote, published, run_git, shop  # noqa: F401  (fixtures)
@@ -39,7 +39,7 @@ def alive(pid: int) -> bool:
 _WORK = """
 import os, pathlib, signal, subprocess, sys, time
 sys.path.insert(0, {source!r})
-from helmyard_tasks import publish_process
+from sessionbay_tasks import publish_process
 folder = pathlib.Path({folder!r})
 def work():
     helper = subprocess.Popen(["sleep", "600"])
@@ -180,9 +180,9 @@ def alone(published, tmp_path, monkeypatch):  # noqa: F811
     published.on()
     monkeypatch.undo()
     for name, value in (
-        ("HELMYARD_TASKS_SETTINGS", published.home.places.settings),
-        ("HELMYARD_TASKS_OWN_FOLDERS", os.pathsep.join(map(str, published.home.places.own))),
-        ("HELMYARD_TASKS_BOARDS", published.home.places.boards),
+        ("SESSIONBAY_TASKS_SETTINGS", published.home.places.settings),
+        ("SESSIONBAY_TASKS_OWN_FOLDERS", os.pathsep.join(map(str, published.home.places.own))),
+        ("SESSIONBAY_TASKS_BOARDS", published.home.places.boards),
     ):
         monkeypatch.setenv(name, str(value))
     refused = guarded_git(tmp_path / "guard", tmp_path, monkeypatch)
@@ -425,7 +425,7 @@ def test_a_git_that_hangs_with_a_helper(published, tmp_path, monkeypatch):  # no
     published.ticket("Two")
     pids = tmp_path / "pids"
     fake_git(tmp_path / "bin", monkeypatch, ls_remote=f"sleep 600 & echo $$ $! >> {pids}; wait")
-    monkeypatch.setattr("helmyard_tasks.publication_git.TRANSFER_SECONDS", 0.4)
+    monkeypatch.setattr("sessionbay_tasks.publication_git.TRANSFER_SECONDS", 0.4)
     assert published.run_pass() == "failing"
     assert "took too long" in published.status()["reason"]
     git, helper = map(int, pids.read_text().split())

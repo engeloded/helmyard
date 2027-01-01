@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/procfs"
 )
 
 const lsof = "/usr/sbin/lsof"

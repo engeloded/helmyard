@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/sessionbay/internal/service"
 )
 
 func newMac(t *testing.T) *rig {
@@ -22,7 +22,7 @@ func newMac(t *testing.T) *rig {
 }
 
 func (r *rig) agentFile() string {
-	return filepath.Join(r.home, "Library", "LaunchAgents", "local.helmyard.plist")
+	return filepath.Join(r.home, "Library", "LaunchAgents", "local.sessionbay.plist")
 }
 
 func (r *rig) none(prefixes ...string) {
@@ -44,7 +44,7 @@ func TestMacInstallAndUninstall(t *testing.T) {
 	if len(path) < len(want) || !slices.Equal(path[:len(want)], want) {
 		t.Errorf("PATH %q", path)
 	}
-	if env["LANG"] == "" || env["HELMYARD_ADDR"] == "" {
+	if env["LANG"] == "" || env["SESSIONBAY_ADDR"] == "" {
 		t.Errorf("environment %v", env)
 	}
 	if !strings.Contains(plist, "<string>/bin/zsh</string>") {
@@ -59,7 +59,7 @@ func TestMacInstallAndUninstall(t *testing.T) {
 	r.write(r.source, "program two")
 	r.options.Version = "1.1.0"
 	r.check(r.install())
-	out, in := slices.Index(r.calls, "launchctl bootout gui/1000/local.helmyard"), -1
+	out, in := slices.Index(r.calls, "launchctl bootout gui/1000/local.sessionbay"), -1
 	for i, call := range r.calls {
 		if strings.HasPrefix(call, "launchctl bootstrap") {
 			in = i
@@ -74,7 +74,7 @@ func TestMacInstallAndUninstall(t *testing.T) {
 	r.check(os.MkdirAll(filepath.Join(p.data, "run"), 0o700))
 	r.host.In = strings.NewReader("delete\n")
 	r.check(r.uninstall(Removal{Purge: true}))
-	if r.called("launchctl bootout gui/1000/local.helmyard") != 1 {
+	if r.called("launchctl bootout gui/1000/local.sessionbay") != 1 {
 		t.Errorf("calls %q", r.calls)
 	}
 	r.none("systemctl", "loginctl")
@@ -118,6 +118,11 @@ func TestMacLooksForAgentsWhereSessionsDo(t *testing.T) {
 		}
 		return nil
 	}
+	r.check(r.install())
+	if out := r.out.String(); strings.Contains(out, "PATH of the login shell") {
+		t.Errorf("one of the two is enough: %s", out)
+	}
+	r.write(filepath.Join(r.home, ".config", "sessionbay", "config.yaml"), "agents: {claude: {harness: claude}, codex: {harness: codex}}\n")
 	r.check(r.install())
 	if out := r.out.String(); !strings.Contains(out, "warning: codex is not in the PATH of the login shell") || strings.Contains(out, "warning: claude") {
 		t.Error(out)

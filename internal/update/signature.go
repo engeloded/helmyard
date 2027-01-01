@@ -20,7 +20,7 @@ var releaseKeys string
 
 const (
 	// signatureNamespace keeps a signature that such a key made for something else from counting.
-	signatureNamespace = "helmyard-release"
+	signatureNamespace = "sessionbay-release"
 	signatureMagic     = "SSHSIG"
 	signatureVersion   = 1
 )
@@ -42,7 +42,7 @@ func parseKeys(text string) ([]ssh.PublicKey, error) {
 	return keys, nil
 }
 
-// verify checks what "ssh-keygen -Y sign -n helmyard-release" wrote for the message. The format is
+// verify checks what "ssh-keygen -Y sign -n sessionbay-release" wrote for the message. The format is
 // in PROTOCOL.sshsig of OpenSSH.
 func verify(keys []ssh.PublicKey, message, armored []byte) error {
 	block, _ := pem.Decode(armored)
@@ -65,7 +65,7 @@ func verify(keys []ssh.PublicKey, message, armored []byte) error {
 		return fmt.Errorf("it cannot be read: %w", err)
 	}
 	if outer.Version != signatureVersion || outer.Namespace != signatureNamespace {
-		return errors.New("it was not made for a release of Helmyard")
+		return errors.New("it was not made for a release of SessionBay")
 	}
 	var hash []byte
 	switch outer.HashAlgorithm {
@@ -94,5 +94,5 @@ func verify(keys []ssh.PublicKey, message, armored []byte) error {
 			return nil
 		}
 	}
-	return errors.New("its key is not one that this Helmyard trusts")
+	return errors.New("its key is not one that this SessionBay trusts")
 }

@@ -6,9 +6,9 @@ import json
 
 import pytest
 
-from helmyard_tasks import cli, publishing
-from helmyard_tasks.mcp_server import TaskTools
-from helmyard_tasks.projects import Registry
+from sessionbay_tasks import cli, publishing
+from sessionbay_tasks.mcp_server import TaskTools
+from sessionbay_tasks.projects import Registry
 from tests.support_publish import home, make_remote, published, run_git, shop  # noqa: F401  (fixtures)
 
 
@@ -93,7 +93,7 @@ def test_publish_now_and_its_exit_code(board):
     board.foreign()
     code, answer = board.home.run("--project", "shop", "publish")
     assert (code, answer["data"]["state"]) == (1, "stopped")
-    assert "helmyard taskctl project publish shop" in answer["data"]["reason"]
+    assert "sessionbay taskctl project publish shop" in answer["data"]["reason"]
 
 
 def test_after_an_acceptance_without_a_pass(board, monkeypatch):
@@ -131,12 +131,12 @@ def test_two_projects_on_one_branch(board, tmp_path):
                           "--onto", "none", "--apply")[0] == 0
 
 
-def test_a_place_that_is_helmyards_own(published):  # noqa: F811
+def test_a_place_that_is_sessionbays_own(published):  # noqa: F811
     published.ticket()
     inside = published.home.data / "x.git"
     make_remote(inside)
     code, answer = published.publish("--remote", inside, "--private", onto="none")
-    assert code == 1 and "Helmyard's own folder" in answer["error"]
+    assert code == 1 and "SessionBay's own folder" in answer["error"]
 
 
 def test_a_write_over_mcp_tells_that_the_backup_failed(published):

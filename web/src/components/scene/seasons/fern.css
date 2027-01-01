@@ -1,0 +1,42 @@
+/* The colours of spring's art (fern.tsx). */
+:root[data-palette='fern'] {
+    --art-rose-0: #e593ac;
+    --art-rose-1: #f7bccb;
+    --art-rose-2: #ffe6ec;
+    --art-white-0: #dcb4c2;
+    --art-white-1: #f6dde4;
+    --art-white-2: #ffffff;
+    --art-green-0: #3e8f45;
+    --art-green-1: #5db255;
+    --art-green-2: #94d272;
+    --art-trunk: #6b4a3a;
+    --art-pine: #3b8a48;
+    --art-shoulder: #6fba5f;
+    --art-petal-0: #f394b0;
+    --art-petal-1: #ffffff;
+    --art-petal-2: #ffd2de;
+    --art-reed: #3f8a46;
+    --art-reed-head: #8a5a36;
+    --art-fly: #f2ffb8;
+}
+
+:root.dark[data-palette='fern'] {
+    --art-rose-0: #6d5068;
+    --art-rose-1: #a67e96;
+    --art-rose-2: #d9b9c9;
+    --art-white-0: #766a78;
+    --art-white-1: #b3a3b0;
+    --art-white-2: #e2d8e0;
+    --art-green-0: #0f3220;
+    --art-green-1: #17472c;
+    --art-green-2: #245c39;
+    --art-trunk: #2a1d1c;
+    --art-pine: #0b2919;
+    --art-shoulder: #23573a;
+    --art-petal-0: #b98aa0;
+    --art-petal-1: #d9bccb;
+    --art-petal-2: #c9a2b4;
+    --art-reed: #1c4a2e;
+    --art-reed-head: #4a3226;
+    --art-fly: #e4ff9a;
+}

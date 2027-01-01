@@ -5,7 +5,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/sessionbay/internal/editor"
 )
 
 func TestTheEditorIsOfferedOnlyWhereItCanBeInstalled(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // What another program or the user wrote stays byte for byte, whatever its order and spaces.

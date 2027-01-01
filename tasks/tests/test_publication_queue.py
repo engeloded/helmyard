@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import export
-from helmyard_tasks import publication_state as state
-from helmyard_tasks.errors import RevisionConflictError
-from helmyard_tasks.model import TicketStatus
+from sessionbay_tasks import export
+from sessionbay_tasks import publication_state as state
+from sessionbay_tasks.errors import RevisionConflictError
+from sessionbay_tasks.model import TicketStatus
 from tests.support import make_ticket
 from tests.support_import import board, full  # noqa: F401  (fixtures)
 from tests.support_publish import home, published, shop  # noqa: F401  (fixtures)
@@ -221,7 +221,7 @@ def test_an_import_is_one_gap_and_starts_nothing(full):  # noqa: F811
 
 class Opened:
     def __init__(self, board) -> None:  # noqa: F811
-        from helmyard_tasks import projects
+        from sessionbay_tasks import projects
 
         places = board.home.places
         self.backend = projects.open_backend(projects.Registry.read(places).projects["shop"], places)

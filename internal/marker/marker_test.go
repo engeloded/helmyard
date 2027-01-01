@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 type hookRig struct {
@@ -291,8 +291,8 @@ func TestPruneKeepsAMarkerWrittenMeanwhile(t *testing.T) {
 
 func TestHookFromTheEnvironment(t *testing.T) {
 	r := newHookRig(t)
-	t.Setenv("HELMYARD_DATA_DIR", r.opts.DataDir)
-	t.Setenv("HELMYARD_SESSION_ID", "row-9")
+	t.Setenv("SESSIONBAY_DATA_DIR", r.opts.DataDir)
+	t.Setenv("SESSIONBAY_SESSION_ID", "row-9")
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("HOME", r.dir)

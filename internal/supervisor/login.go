@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,13 +13,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
 	// sessionPathEnv pins the PATH of agents instead of asking the login shell.
-	sessionPathEnv = "HELMYARD_SESSION_PATH"
+	sessionPathEnv = "SESSIONBAY_SESSION_PATH"
 	pathName       = "PATH"
 	// profileTimeout keeps a profile that hangs from holding up the daemon.
 	profileTimeout = 10 * time.Second
@@ -31,7 +30,7 @@ const (
 var loginNames = []string{pathName, harness.ConfigDirEnv(store.HarnessClaude), harness.ConfigDirEnv(store.HarnessCodex)}
 
 // loginMark comes before the answer of the login shell, and skips what a profile prints.
-const loginMark = "helmyard-login:"
+const loginMark = "sessionbay-login:"
 
 // loginCommand is what prints these variables as the login shell has them. On Linux that is bash,
 // as for the panes. On macOS most have zsh, and set their PATH in a file that only an
@@ -39,7 +38,7 @@ const loginMark = "helmyard-login:"
 func loginCommand(goos, shell string, names []string) []string {
 	if goos != "darwin" {
 		return append([]string{"bash", "-lc",
-			`printf '\n` + loginMark + `'; for name; do printf '%s\0' "${!name-}"; done`, "helmyard-login"}, names...)
+			`printf '\n` + loginMark + `'; for name; do printf '%s\0' "${!name-}"; done`, "sessionbay-login"}, names...)
 	}
 	script := `printf '\n` + loginMark + `'; printf '%s\0'`
 	for _, name := range names {
@@ -54,21 +53,23 @@ func loginCommand(goos, shell string, names []string) []string {
 	return []string{"/bin/zsh", "-ilc", script}
 }
 
-// loginEnv is what the user has in a terminal for loginNames. A daemon started by systemd or
+// LoginEnv is what the user has in a terminal for loginNames, and so what sessions get. With an error
+// it is what this process has, since the shell gave no answer. The PATH can be pinned.
+//
+// A daemon started by systemd or
 // launchd has a short PATH that lacks the folders agents are installed in, and does not see
 // what a profile exports. The shell starts with the daemon's own variables, as those of the
 // panes do.
-func loginEnv() map[string]string {
+func LoginEnv() (map[string]string, error) {
 	found, err := askLogin(runtime.GOOS, os.Getenv("SHELL"), nil, loginNames)
-	if err == nil {
-		return found
+	if err != nil {
+		found = map[string]string{}
+		for _, name := range loginNames {
+			found[name] = os.Getenv(name)
+		}
 	}
-	log.Printf("supervisor: the login shell did not answer, using the daemon's environment: %v", err)
-	found = map[string]string{}
-	for _, name := range loginNames {
-		found[name] = os.Getenv(name)
-	}
-	return found
+	found[pathName] = cmp.Or(strings.TrimSpace(os.Getenv(sessionPathEnv)), found[pathName])
+	return found, err
 }
 
 // LoginPath is the PATH that sessions get from a daemon with this one, for the installer.

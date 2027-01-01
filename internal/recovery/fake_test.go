@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 var ctx = context.Background()
@@ -95,7 +95,7 @@ func (h *host) add(id string, change func(*store.Session)) {
 	if change != nil {
 		change(&row)
 	}
-	_, err := h.store.CreateLaunch(row, store.Run{ID: id + "-0", SessionID: id, Kind: store.RunLaunch, ConversationID: row.ConversationID})
+	_, err := h.store.CreateLaunch(row, store.Run{ID: id + "-0", SessionID: id, Kind: store.RunLaunch, ConversationID: row.ConversationID}, nil)
 	h.check(err)
 	_, err = h.store.FinishStart(id, id+"-0")
 	h.check(err)

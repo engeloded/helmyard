@@ -1,14 +1,19 @@
 // The one owner of every address the app calls. The page and the API have one origin, and the
 // login cookie goes along by itself: no script ever holds a credential.
 
+import { openFrontSignIn } from '@/lib/frontSignIn'
 import { PAGE_ID } from '@/lib/pageUse'
+import { isAgents, isFolders, isModels, isPlaces, isTexts, isUpdate } from '@/lib/remoteShape'
+import { adoptAbout, adoptBell, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
+import type { CloudflareStatus, LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus, TailscaleStatus } from './remote'
 import type { HookStatus, SetupInfo } from './setup'
-import type { TaskBoards, TaskChange, TaskDetail, TaskHistory, TaskListing, TaskMade, TaskOutcome, TaskQuery } from './tasks'
+import type { ServerList } from './servers'
 import type { UpdateStatus } from './update'
 import { APIError } from './types'
 import type {
+  AgentVersion,
   ChatModesOffered,
   About,
   ActionPrompt,
@@ -17,7 +22,10 @@ import type {
   AgentSetup,
   Agents,
   APIErrorBody,
+  AlertKind,
+  AlertSwitch,
   Bell,
+  PullList,
   ChatAnswer,
   ChatBeside,
   ChatEntry,
@@ -47,6 +55,7 @@ import type {
   Home,
   KillResponse,
   LaunchRequest,
+  Login,
   ModeChosen,
   ModelChosen,
   PermissionMode,
@@ -65,20 +74,26 @@ import type {
 } from './types'
 
 const API_PREFIX = '/api'
+const UNAUTHORIZED = 401
+/** "Network authentication required": a proxy wants a sign-in, not the daemon. */
+const FRONT_SIGN_IN = 511
+/** With it Cloudflare Access answers 401 when its sign-in has ended, and not with a redirect to another site,
+ *  which looks to a page like a lost connection. */
+const FROM_APP = { 'X-Requested-With': 'XMLHttpRequest' }
 
 /** The one protocol a feed's WebSocket offers, and the one the terminal's offers. */
-export const feedSubprotocol = 'helmyard'
+export const feedSubprotocol = 'sessionbay'
 export const terminalSubprotocol = 'terminal'
 
 /** Sent when the daemon no longer knows this browser: the app then shows the login page. */
-export const AUTH_INVALID_EVENT = 'helmyard:auth-invalid'
+export const AUTH_INVALID_EVENT = 'sessionbay:auth-invalid'
 
 export function resolveWsBase(): string {
   return window.location.origin.replace(/^http/, 'ws') + API_PREFIX
 }
 
 async function send(path: string, options?: RequestInit): Promise<Response> {
-  const res = await fetch(`${window.location.origin}${API_PREFIX}${path}`, options)
+  const res = await fetch(`${window.location.origin}${API_PREFIX}${path}`, { ...options, headers: { ...options?.headers, ...FROM_APP } })
   if (res.ok) return res
   let body: APIErrorBody = {}
   try {
@@ -86,24 +101,30 @@ async function send(path: string, options?: RequestInit): Promise<Response> {
   } catch {
     // A proxy or a lost connection may give no JSON; the status still says what happened.
   }
+  // The daemon always says why. Without that it is what stands in front that wants a sign-in, and the login
+  // here is as good as before.
+  if (res.status === UNAUTHORIZED && !body.error) {
+    openFrontSignIn()
+    throw new APIError('the sign-in in front of SessionBay has ended: load the page again', FRONT_SIGN_IN)
+  }
   throw new APIError(body.error ?? `HTTP ${res.status} ${res.statusText} for ${path}`, res.status, body)
 }
 
 /** A call that needs the login: 401 means that it is over. */
-async function call(path: string, options?: RequestInit): Promise<Response> {
+export async function call(path: string, options?: RequestInit): Promise<Response> {
   try {
     return await send(path, options)
   } catch (error) {
-    if (error instanceof APIError && error.status === 401) window.dispatchEvent(new CustomEvent(AUTH_INVALID_EVENT))
+    if (error instanceof APIError && error.status === UNAUTHORIZED) window.dispatchEvent(new CustomEvent(AUTH_INVALID_EVENT))
     throw error
   }
 }
 
-async function get<T>(path: string, options?: RequestInit): Promise<T> {
+export async function get<T>(path: string, options?: RequestInit): Promise<T> {
   return (await call(path, options)).json() as Promise<T>
 }
 
-async function change<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function change<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const init: RequestInit = { method, signal }
   if (body !== undefined) {
     init.headers = { 'Content-Type': 'application/json' }
@@ -112,7 +133,33 @@ async function change<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: stri
   return (await call(path, init)).json() as Promise<T>
 }
 
-const sessionPath = (id: string) => `/sessions/${encodeURIComponent(id)}`
+/** The address of a session at the server that has it. */
+export function sessionPath(ref: string): string {
+  const { server, id } = splitRef(ref)
+  return serverPath(server, `/sessions/${encodeURIComponent(id)}`)
+}
+
+/** What was said of the session `ref`, with the ids that the pages know. */
+async function ofServer<T extends { session: Session }>(ref: string, answer: Promise<T>): Promise<T> {
+  const said = await answer
+  return { ...said, session: adoptSession(splitRef(ref).server, said.session) }
+}
+
+// --- Other servers that this one is connected to ---
+
+export function getServers(): Promise<ServerList> {
+  return get('/servers')
+}
+
+/** reconnectServer tries now to reach a server that is away. */
+export async function reconnectServer(server: string): Promise<void> {
+  await change('POST', `/servers/${server}/reconnect`)
+}
+
+/** Ends a connection for good. `left` says that the other server was told, or had nothing to forget. */
+export function removeServer(server: string): Promise<{ left: boolean }> {
+  return change('DELETE', `/servers/${server}`)
+}
 
 // --- Login ---
 
@@ -121,12 +168,81 @@ export async function checkLogin(): Promise<void> {
   await send('/login')
 }
 
-export async function logIn(code: string): Promise<void> {
-  await send('/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })
+/** `name` is what the list of devices calls this browser. */
+export async function logIn(code: string, name?: string): Promise<void> {
+  const post = (body: object) => send('/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  try {
+    await post({ code, name })
+  } catch (error) {
+    // A page that the service worker kept can be newer than a daemon that went back to an older
+    // version, which refuses a field that it does not know. Such a refusal uses up no code.
+    if (!name || !(error instanceof APIError) || error.status !== 400) throw error
+    await post({ code })
+  }
 }
 
 export async function logOut(): Promise<void> {
   await send('/login', { method: 'DELETE' })
+}
+
+// --- Devices: the browsers that are logged in ---
+
+const loginPath = (id: string) => `/logins/${encodeURIComponent(id)}`
+
+export async function getLogins(): Promise<Login[]> {
+  return (await get<{ items: Login[] }>('/logins')).items
+}
+
+export async function renameLogin(id: string, name: string): Promise<void> {
+  await call(loginPath(id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+}
+
+export async function endLogin(id: string): Promise<void> {
+  await call(loginPath(id), { method: 'DELETE' })
+}
+
+// --- Remote access: the address at which the user's devices reach this SessionBay ---
+
+export function getRemote(signal?: AbortSignal): Promise<RemoteStatus> {
+  return get('/remote', { signal })
+}
+
+export function setRemote(request: RemoteRequest, signal?: AbortSignal): Promise<RemoteAnswer> {
+  return change('PUT', '/remote', request, signal)
+}
+
+export function removeRemote(leave: boolean, signal?: AbortSignal): Promise<RemoteAnswer> {
+  return change('DELETE', leave ? '/remote?leave=true' : '/remote', undefined, signal)
+}
+
+/** How far this machine is with Tailscale. The daemon asks the program, so only on the user's wish. */
+export function getTailscale(): Promise<TailscaleStatus> {
+  return get('/remote/tailscale')
+}
+
+/** How far this machine is with cloudflared. */
+export function getCloudflare(): Promise<CloudflareStatus> {
+  return get('/remote/cloudflare')
+}
+
+/** Has the daemon look now whether the address is as it should be. The status says what it found. */
+export async function lookAtRemote(): Promise<void> {
+  await call('/remote/look', { method: 'POST' })
+}
+
+/** Tries again to take away what an earlier change left, or drops the list of it. */
+export async function clearLeftovers(forget: boolean): Promise<void> {
+  await call(forget ? '/remote/leftovers?forget=true' : '/remote/leftovers', { method: 'DELETE' })
+}
+
+/** The user has deleted at Cloudflare what SessionBay cannot. */
+export async function forgetTunnelNames(): Promise<void> {
+  await call('/remote/names', { method: 'DELETE' })
+}
+
+/** A code for one more device, with the link and the QR code for `origin`. */
+export function makeLoginCode(origin: string): Promise<LoginCode> {
+  return change('POST', '/login/code', { origin })
 }
 
 // --- Sessions ---
@@ -150,19 +266,31 @@ export function listSessions(query: SessionListQuery = {}): Promise<SessionList>
 }
 
 /** The same list, where each session has how it ended and what its agent said last. */
-export function getHistory(query: SessionListQuery): Promise<History> {
+export async function getHistory(query: SessionListQuery, server = ''): Promise<History> {
   const params = listParams(query)
   params.set('history', 'true')
-  return get<History>(`/sessions?${params}`)
+  return adoptHistory(server, await get<History>(serverPath(server, `/sessions?${params}`)))
 }
 
-export function getFolders(path: string, hidden: boolean): Promise<Folders> {
-  return get<Folders>(`/folders?${new URLSearchParams({ path, ...(hidden && { hidden: '1' }) })}`)
+/** Asks a server, '' for this one, whose own answer needs no look. */
+async function ask<T>(server: string, path: string, fits: (value: unknown) => boolean, init?: RequestInit): Promise<T> {
+  const answer = await get<T>(serverPath(server, path), init)
+  return server ? checked(answer, fits) : answer
+}
+
+export function getFolders(path: string, hidden: boolean, server = ''): Promise<Folders> {
+  return ask(server, `/folders?${new URLSearchParams({ path, ...(hidden && { hidden: '1' }) })}`, isFolders)
 }
 
 /** The folders to offer where one is asked for, the one to take first at the front. */
-export async function getFolderChoices(): Promise<string[]> {
-  return (await get<{ folders: string[] }>('/folders/choices')).folders
+export async function getFolderChoices(server = ''): Promise<string[]> {
+  const { folders } = await get<{ folders: string[] }>(serverPath(server, '/folders/choices'))
+  return server ? checked(folders, isTexts) : folders
+}
+
+/** Where the projects of a server are. */
+export async function getPlaces(server = ''): Promise<string[]> {
+  return (await ask<Pick<Home, 'projects'>>(server, '/home', isPlaces)).projects.map((project) => project.folder)
 }
 
 export function getHome(): Promise<Home> {
@@ -170,9 +298,23 @@ export function getHome(): Promise<Home> {
 }
 
 /** What happened to a session, and the sessions that belong with it. */
-export function getAbout(id: string): Promise<About> {
-  return get<About>(`${sessionPath(id)}/about`)
+export async function getAbout(id: string): Promise<About> {
+  return adoptAbout(splitRef(id).server, await get<About>(`${sessionPath(id)}/about`))
 }
+
+/** What the editor opens for a session, and the worktrees of its repository that it can open. */
+export interface EditorFolder {
+  folder: string
+  /** The user chose it. */
+  chosen: boolean
+  worktrees: { folder: string; branch: string; main?: boolean }[]
+}
+
+/** getEditorFolder is the folder that the editor opens for a session of this machine. */
+export const getEditorFolder = (id: string): Promise<EditorFolder> => get(`${sessionPath(id)}/editor-folder`)
+
+/** chooseEditorFolder keeps the worktree that the editor opens for a session; "" leaves it to the daemon. */
+export const chooseEditorFolder = (id: string, folder: string): Promise<EditorFolder> => change('PUT', `${sessionPath(id)}/editor-folder`, { folder })
 
 const gitQuery = (since: Since, folder: string) => ({ ...(since && { since }), ...(folder && { folder }) })
 
@@ -191,23 +333,33 @@ export function getFileDiff(id: string, path: string, since: Since = '', folder 
 /** The session, or null when there is none of that id. */
 export async function getSession(id: string): Promise<Session | null> {
   try {
-    return (await get<{ session: Session }>(sessionPath(id))).session
+    return (await ofServer(id, get<{ session: Session }>(sessionPath(id)))).session
   } catch (error) {
     if (error instanceof APIError && error.status === 404) return null
     throw error
   }
 }
 
-export function launchSession(request: LaunchRequest): Promise<SessionResponse> {
-  return change<SessionResponse>('POST', '/sessions', request)
+/** Starts a session on a server, '' for this one. */
+export async function launchSession(request: LaunchRequest, server = ''): Promise<SessionResponse> {
+  try {
+    return await ofServer(refOf(server, 'new'), change<SessionResponse>('POST', serverPath(server, '/sessions'), request))
+  } catch (error) {
+    if (!server || !(error instanceof APIError) || !error.body.session_id) throw error
+    throw new APIError(error.message, error.status, { ...error.body, session_id: refOf(server, error.body.session_id) })
+  }
 }
 
 export function resumeSession(id: string, prompt?: string): Promise<ResumeResponse> {
-  return change<ResumeResponse>('POST', `${sessionPath(id)}/resume`, prompt ? { prompt } : undefined)
+  return ofServer(id, change<ResumeResponse>('POST', `${sessionPath(id)}/resume`, prompt ? { prompt } : undefined))
+}
+
+export function restartSession(id: string, runID: string): Promise<SessionResponse> {
+  return ofServer(id, change<SessionResponse>('POST', `${sessionPath(id)}/restart`, { run_id: runID }))
 }
 
 export function killSession(id: string): Promise<KillResponse> {
-  return change<KillResponse>('POST', `${sessionPath(id)}/kill`)
+  return ofServer(id, change<KillResponse>('POST', `${sessionPath(id)}/kill`))
 }
 
 export function deleteSession(id: string): Promise<DeleteResponse> {
@@ -216,7 +368,7 @@ export function deleteSession(id: string): Promise<DeleteResponse> {
 
 /** An empty label clears it. */
 export async function updateSessionLabel(id: string, label: string): Promise<Session> {
-  return (await change<{ session: Session }>('PATCH', sessionPath(id), { label })).session
+  return (await ofServer(id, change<{ session: Session }>('PATCH', sessionPath(id), { label }))).session
 }
 
 /** Says which ticket the session is about, or that it is about none. */
@@ -226,29 +378,36 @@ export async function linkSession(id: string, ticket: { board: string; key: stri
 
 // --- The conversations that the agents keep ---
 
-export function findConversations(agent: string, q: string, limit: number, signal?: AbortSignal): Promise<ConversationList> {
-  return get(`/conversations?${new URLSearchParams({ agent, q, limit: String(limit) })}`, { signal })
+export async function findConversations(agent: string, q: string, limit: number, signal?: AbortSignal, server = ''): Promise<ConversationList> {
+  return adoptConversations(server, await get(serverPath(server, `/conversations?${new URLSearchParams({ agent, q, limit: String(limit) })}`), { signal }))
 }
 
 /** Goes on with a conversation in its own folder, as a session of the app. */
-export function resumeConversation(id: string, request: { agent: string; by_user?: boolean; model?: string; effort?: string; permission_mode?: PermissionMode }): Promise<ResumeResponse> {
-  return change('POST', `/conversations/${encodeURIComponent(id)}/resume`, request)
+export function resumeConversation(id: string, request: { agent: string; by_user?: boolean; model?: string; effort?: string; permission_mode?: PermissionMode }, server = ''): Promise<ResumeResponse> {
+  return ofServer(refOf(server, 'new'), change<ResumeResponse>('POST', serverPath(server, `/conversations/${encodeURIComponent(id)}/resume`), request))
 }
 
 // --- Messages between sessions ---
 
+function messagePath(ref: string): string {
+  const { server, id } = splitRef(ref)
+  return serverPath(server, `/messages/${encodeURIComponent(id)}`)
+}
+
 /** Those to and from the session, without their texts. */
 export async function listMessages(session: string): Promise<SessionMessage[]> {
-  return (await get<{ items: SessionMessage[] }>(`/messages?session=${encodeURIComponent(session)}`)).items
+  const { server, id } = splitRef(session)
+  const { items } = await get<{ items: SessionMessage[] }>(serverPath(server, `/messages?session=${encodeURIComponent(id)}`))
+  return items.map((message) => adoptMessage(server, message))
 }
 
 export async function getMessage(id: string): Promise<SessionMessage> {
-  return (await get<{ message: SessionMessage }>(`/messages/${encodeURIComponent(id)}`)).message
+  return adoptMessage(splitRef(id).server, (await get<{ message: SessionMessage }>(messagePath(id))).message)
 }
 
 /** Takes back one of which nothing was typed yet. */
 export async function cancelMessage(id: string): Promise<SessionMessage> {
-  return (await change<{ message: SessionMessage }>('DELETE', `/messages/${encodeURIComponent(id)}`)).message
+  return adoptMessage(splitRef(id).server, (await change<{ message: SessionMessage }>('DELETE', messagePath(id))).message)
 }
 
 export function getSnapshot(): Promise<Snapshot> {
@@ -263,14 +422,20 @@ export async function listRecovery(): Promise<RecoveryItem[]> {
   return (await get<{ items: RecoveryItem[] }>('/recovery')).items
 }
 
-export function getAgents(): Promise<Agents> {
-  return get<Agents>('/agents')
+export function getAgents(server = ''): Promise<Agents> {
+  return ask(server, '/agents', isAgents)
+}
+
+/** getAgentVersions names the version of each agent's program. */
+export function getAgentVersions(): Promise<AgentVersion[]> {
+  return get<{ items: AgentVersion[] }>('/agents/versions').then((answer) => answer.items)
 }
 
 /** getAgentModels is what a configured agent offers to a new session, as getChatModels is for one
  *  that is there. A model's `id` is what launchSession takes. */
-export async function getAgentModels(agent: string): Promise<AgentModel[]> {
-  return (await get<{ models: AgentModel[] }>(`/agents/${encodeURIComponent(agent)}/models`, chatRead())).models
+export async function getAgentModels(agent: string, server = ''): Promise<AgentModel[]> {
+  const { models } = await get<{ models: AgentModel[] }>(serverPath(server, `/agents/${encodeURIComponent(agent)}/models`), chatRead())
+  return server ? checked(models, isModels) : models
 }
 
 // --- The configuration ---
@@ -339,16 +504,17 @@ export async function approveHooks(plan: string[]): Promise<HookStatus[]> {
   return (await change<{ items: HookStatus[] }>('POST', '/hooks/approve', { plan })).items
 }
 
-// --- Updates of Helmyard ---
+// --- Updates of SessionBay ---
 
-/** Asks for the newest release now. */
-export function lookForUpdate(): Promise<UpdateStatus> {
-  return change('POST', '/update/check')
-}
+/** Asks for the newest release now, for the SessionBay of a server, '' for this one. */
+export const lookForUpdate = (server = ''): Promise<UpdateStatus> => updateOf(server, '/update/check')
 
 /** Only for a user who approved this version. The daemon restarts meanwhile. */
-export function startUpdate(version: string): Promise<UpdateStatus> {
-  return change('POST', '/update', { version })
+export const startUpdate = (version: string, server = ''): Promise<UpdateStatus> => updateOf(server, '/update', { version })
+
+async function updateOf(server: string, path: string, body?: object): Promise<UpdateStatus> {
+  const status = await change<UpdateStatus>('POST', serverPath(server, path), body)
+  return server ? checked(status, isUpdate) : status
 }
 
 // --- VS Code ---
@@ -371,45 +537,25 @@ let lastEditorTheme: Promise<unknown> = Promise.resolve()
 
 /** Makes the editor look like this app in the given mode. Each call waits for the one before, so
  *  that the last mode asked for is the one that stays. */
-export function setEditorTheme(mode: 'light' | 'dark'): Promise<unknown> {
-  const done = lastEditorTheme.then(() => change('POST', '/editor/theme', { mode }))
+export function setEditorTheme(mode: 'light' | 'dark', palette: string): Promise<unknown> {
+  const done = lastEditorTheme.then(() => change('POST', '/editor/theme', { mode, palette }))
   lastEditorTheme = done.catch(() => {})
   return done
 }
 
-// --- Tickets; these routes exist only with tasks on ---
+// --- Pull requests of GitHub ---
 
-const board = (id: string, more: Record<string, string> = {}) => new URLSearchParams({ board: id, ...more }).toString()
-
-/** The source of the tickets and what each of its boards can do. */
-export function getTaskBoards(): Promise<TaskBoards> {
-  return get('/tasks')
+export function getPulls(): Promise<PullList> {
+  return get<PullList>('/pulls')
 }
 
-/** The tickets of a board. `fresh` asks the source again, and waits for it. */
-export function getTasks({ board: id, closed, q }: TaskQuery, fresh = false): Promise<TaskListing> {
-  return get(`/tasks/tickets?${board(id, { ...(closed && { closed: 'true' }), ...(q && { q }), ...(fresh && { fresh: 'true' }) })}`)
+/** Asks the daemon to read GitHub again. The answer is what is known now. */
+export function refreshPulls(): Promise<PullList> {
+  return change<PullList>('POST', '/pulls/refresh')
 }
 
-export function getTask(id: string, key: string): Promise<TaskDetail> {
-  return get(`/tasks/ticket?${board(id, { key })}`)
-}
-
-export function getTaskHistory(id: string, key: string): Promise<TaskHistory> {
-  return get(`/tasks/history?${board(id, { key })}`)
-}
-
-export function createTask(id: string, fields: Record<string, string[]>): Promise<TaskMade> {
-  return change('POST', '/tasks/create', { board: id, fields })
-}
-
-/** `confirmed` are the keys that may be changed although somebody works on them. */
-export async function changeTasks(id: string, changes: TaskChange[], confirmed: string[] = []): Promise<TaskOutcome[]> {
-  return (await change<{ outcomes: TaskOutcome[] }>('POST', '/tasks/change', { board: id, changes, confirmed })).outcomes
-}
-
-export async function commentTask(id: string, key: string, text: string): Promise<void> {
-  await change('POST', '/tasks/comment', { board: id, key, text })
+export function connectGitHub(on: boolean): Promise<PullList> {
+  return change<PullList>('PUT', '/pulls/connection', { on })
 }
 
 export function getActionPrompt(action: string, ticket: { key: string; board: string }, agent?: string): Promise<ActionPrompt> {
@@ -417,6 +563,9 @@ export function getActionPrompt(action: string, ticket: { key: string; board: st
 }
 
 // --- Terminal ---
+
+/** The address of the WebSocket of a live terminal. */
+export const terminalUrl = (id: string) => `${resolveWsBase()}${sessionPath(id)}/terminal`
 
 /** What a live terminal shows, with the lines scrolled off above it. */
 export function getTerminalText(id: string): Promise<TerminalText> {
@@ -502,8 +651,10 @@ export const answerChatQuestion = (session: string, id: string, ref: ChatQuestio
 export const declineChatQuestion = (session: string, id: string, ref: ChatQuestionRef) => postAnswer(session, { id, ...ref, decline: true })
 
 /** getAgentScreen reads what holds the agent in place of its message box. */
-export function getAgentScreen(session: string): Promise<AgentScreen> {
-  return get(chatPath(session, '/screen'), chatRead())
+export async function getAgentScreen(session: string): Promise<AgentScreen> {
+  const screen = await get<AgentScreen>(chatPath(session, '/screen'), chatRead())
+  // The link is what an MCP server gave, through whatever machine the agent runs on.
+  return screen.servers?.link ? { ...screen, servers: { ...screen.servers, link: webUrl(screen.servers.link) } } : screen
 }
 
 /** getAgentReady says whether the agent has started. */
@@ -623,8 +774,21 @@ export function createWebSocket(onData: (snapshot: Snapshot) => void, onError?: 
   return feed('/ws', 'derived', onData, onError)
 }
 
+/** The live list of another server, null for one that cannot be used. */
+export function createServerWebSocket(server: string, onData: (snapshot: Snapshot | null) => void): WebSocket {
+  return feed<Snapshot>(serverPath(server, '/ws'), 'derived', (sent) => {
+    let snapshot: Snapshot | null = null
+    try {
+      snapshot = adoptSnapshot(server, sent)
+    } catch (error) {
+      console.warn('The live list of a server was dropped:', error)
+    }
+    onData(snapshot)
+  })
+}
+
 export function createNotificationsWebSocket(onData: (bell: Bell) => void, onError?: () => void): WebSocket {
-  return feed('/notifications/ws', 'notification', onData, onError)
+  return feed<Bell>('/notifications/ws', 'notification', (bell) => onData(adoptBell(bell)), onError)
 }
 
 /** Takes a report away until its session or tool reports again. */
@@ -634,8 +798,9 @@ export async function dropProgress({ session, group_key }: Pick<Progress, 'sessi
 
 // --- The bell and web push ---
 
-export function getNotifications(limit?: number): Promise<{ items: Bell[] }> {
-  return get(limit && limit > 0 ? `/notifications?limit=${limit}` : '/notifications')
+export async function getNotifications(limit?: number): Promise<{ items: Bell[] }> {
+  const { items } = await get<{ items: Bell[] }>(limit && limit > 0 ? `/notifications?limit=${limit}` : '/notifications')
+  return { items: items.map(adoptBell) }
 }
 
 export async function dismissNotification(id: number): Promise<void> {
@@ -644,6 +809,15 @@ export async function dismissNotification(id: number): Promise<void> {
 
 export async function clearNotifications(): Promise<void> {
   await change('POST', '/notifications/clear')
+}
+
+export async function getAlertSwitches(): Promise<AlertSwitch[]> {
+  return (await get<{ items: AlertSwitch[] }>('/notifications/kinds')).items
+}
+
+/** Turns one kind of alert on or off, and returns all of them. */
+export async function setAlertSwitch(kind: AlertKind, on: boolean): Promise<AlertSwitch[]> {
+  return (await change<{ items: AlertSwitch[] }>('PATCH', '/notifications/kinds', { kind, on })).items
 }
 
 export function getPushKey(): Promise<{ public_key: string }> {

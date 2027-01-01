@@ -4,7 +4,7 @@ package main
 import (
 	"os"
 
-	"github.com/engeloded/helmyard/internal/tracker/github/ghtest"
+	"github.com/engeloded/sessionbay/internal/tracker/github/ghtest"
 )
 
 func main() { os.Exit(ghtest.Main(os.Args[1:], os.Stdin, os.Stdout)) }

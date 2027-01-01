@@ -9,7 +9,7 @@ import (
 
 // migrations are applied in order, each once. The index plus one is the version. Never
 // edit one that was released; add the next.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12, schemaV13, schemaV14, schemaV15, schemaV16, schemaV17}
 
 const schemaV1 = `
 CREATE TABLE sessions (
@@ -187,6 +187,47 @@ const schemaV6 = `ALTER TABLE sessions ADD COLUMN own_subagents INTEGER NOT NULL
 
 // schemaV8 keeps the reasoning effort that a session was given, "" for the agent's own.
 const schemaV8 = `ALTER TABLE sessions ADD COLUMN effort TEXT NOT NULL DEFAULT '';`
+
+// schemaV11 keeps what a logged-in browser is called, "" for those from before. The browser proposes
+// it, so it is anybody's text.
+const schemaV11 = `ALTER TABLE logins ADD COLUMN name TEXT NOT NULL DEFAULT '';`
+
+// schemaV9 are the other SessionBays that this one reaches. The key is what the pages call one, and never
+// changes; server_id is what it calls itself. No secret is here: a private key is a file.
+const schemaV9 = `
+CREATE TABLE servers (
+	key        TEXT PRIMARY KEY,
+	server_id  TEXT NOT NULL UNIQUE,
+	name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+	transport  TEXT NOT NULL CHECK (transport IN ('ssh','https')),
+	address    TEXT NOT NULL,
+	credential TEXT NOT NULL CHECK (credential IN ('own_key','user_ssh','token')),
+	created_at TEXT NOT NULL,
+	seen_at    TEXT NOT NULL DEFAULT ''
+);
+`
+
+// schemaV10 keeps how far the bell of a server was taken over, -1 before it was first read.
+const schemaV10 = `ALTER TABLE servers ADD COLUMN bell_mark INTEGER NOT NULL DEFAULT -1;`
+
+// schemaV12 keeps what the user chose on a page and what counts at once. The configuration has
+// the rest. No secret is here.
+const schemaV12 = `CREATE TABLE preferences (name TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);`
+
+// schemaV13 keeps the last turn of a session whose end the user has seen.
+const schemaV13 = `
+CREATE TABLE seen_turns (
+	session_id      TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+	conversation_id TEXT NOT NULL,
+	turn_ended_at   TEXT NOT NULL
+);
+`
+
+// schemaV14 keeps the worktree that the user chose for the editor of a session.
+const schemaV14 = `CREATE TABLE editor_folders (
+  session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  folder     TEXT NOT NULL
+);`
 
 // schemaV4 is the queue of messages between sessions. seq is the order in which they came. The
 // sessions are no references: what became of a message can be asked after either is deleted. The

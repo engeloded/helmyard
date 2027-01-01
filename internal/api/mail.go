@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/mail"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/mail"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Mail is what the API needs of mail.Room.
@@ -19,7 +19,7 @@ type Mail interface {
 // Message is a message between sessions as the API gives it.
 type Message struct {
 	ID string `json:"id"`
-	// Kind is "message", or "notice" for what Helmyard tells a sender.
+	// Kind is "message", or "notice" for what SessionBay tells a sender.
 	Kind store.MailKind `json:"kind"`
 	To   string         `json:"to"`
 	// From is the sending session, absent for a program outside any.

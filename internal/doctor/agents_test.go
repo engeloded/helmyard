@@ -11,18 +11,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/client"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/daemon"
-	"github.com/engeloded/helmyard/internal/doctor"
-	"github.com/engeloded/helmyard/internal/envelope"
-	"github.com/engeloded/helmyard/internal/jira/jiratest"
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/client"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/daemon"
+	"github.com/engeloded/sessionbay/internal/doctor"
+	"github.com/engeloded/sessionbay/internal/envelope"
+	"github.com/engeloded/sessionbay/internal/jira/jiratest"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
-	rigEnv  = "HELMYARD_TEST_RIG" // marks every process of a rig
+	rigEnv  = "SESSIONBAY_TEST_RIG" // marks every process of a rig
 	planted = "0123456789-planted"
 )
 
@@ -310,5 +310,36 @@ func TestWithoutADaemonItSaysWhatItLeftOut(t *testing.T) {
 	checks := doctor.Run(context.Background(), doctor.Options{Config: cfg, Emit: func(c doctor.Check) { said.WriteString(c.String() + "\n") }})
 	if c := find(t, checks, "daemon"); c.Level != doctor.Fail || c.Fix == "" || !strings.Contains(c.Message, "agents and keys") || strings.Contains(said.String(), "Jira") {
 		t.Errorf("%+v", c)
+	}
+}
+
+func TestOneOfTheBuiltInAgentsIsEnough(t *testing.T) {
+	for name, c := range map[string]struct {
+		config string
+		gone   []string
+		ask    string
+		want   doctor.Level
+	}{
+		"the other one is there":    {"", []string{"codex"}, "", doctor.OK},
+		"another setting":           {"theme: {clock: false}\n", []string{"codex"}, "", doctor.OK},
+		"none is there":             {"", []string{"codex", "claude"}, "", doctor.Fail},
+		"it was asked for":          {"", []string{"codex"}, "codex", doctor.Fail},
+		"it is configured":          {"agents: {claude: {harness: claude}, codex: {harness: codex}}\n", []string{"codex"}, "", doctor.Fail},
+		"it is the default by name": {"default_agent: codex\n", []string{"codex"}, "", doctor.Fail},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, c.config)
+			for _, program := range c.gone {
+				r.check(os.Remove(filepath.Join(r.dir, "bin", program)))
+			}
+			checks, said := r.run(context.Background(), func(o *doctor.Options) { o.NoAgents, o.Agent = c.ask == "", c.ask })
+			if got := find(t, checks, "agent codex"); got.Level != c.want {
+				t.Errorf("%+v\n%s", got, said)
+			}
+			fails := slices.ContainsFunc(checks, func(one doctor.Check) bool { return one.Level == doctor.Fail })
+			if fails != (c.want == doctor.Fail) {
+				t.Errorf("%s", said)
+			}
+		})
 	}
 }

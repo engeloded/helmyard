@@ -16,26 +16,28 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/procfs"
 )
 
 const (
 	// DataEnv and ConfigEnv override where the data and the configuration are.
-	DataEnv   = "HELMYARD_DATA_DIR"
-	ConfigEnv = "HELMYARD_CONFIG"
+	DataEnv   = "SESSIONBAY_DATA_DIR"
+	ConfigEnv = "SESSIONBAY_CONFIG"
 
-	appName    = "helmyard"
+	appName    = "sessionbay"
 	tokenFile  = "token"
 	infoFile   = "daemon.json"
 	hooksFile  = "hooks.json"
 	hostFile   = "browser-host"
 	draftFile  = "draft-key"
+	serverFile = "server-id"
 	tokenBytes = 32
 	hostBytes  = 16
-	hostSuffix = ".helmyard.localhost"
+	idBytes    = 16
+	hostSuffix = ".sessionbay.localhost"
 )
 
-var browserHost = regexp.MustCompile(`^[0-9a-f]{32}\.helmyard\.localhost$`)
+var browserHost = regexp.MustCompile(`^[0-9a-f]{32}\.sessionbay\.localhost$`)
 
 // Prepare creates the data folder, or makes it private again.
 func Prepare(dir string) error {
@@ -133,6 +135,28 @@ func DraftKey(dir string) ([]byte, error) {
 		return nil, fmt.Errorf("appdir: key for drafts: %w", err)
 	}
 	return key, write(path, []byte(hex.EncodeToString(key)))
+}
+
+// ServerID returns the name by which other SessionBays know this one for good, and makes it at the first
+// start. It is random and no secret. Only the one daemon may call it.
+func ServerID(dir string) (string, error) {
+	path := filepath.Join(dir, serverFile)
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		if id, err := hex.DecodeString(string(raw)); err != nil || len(id) != idBytes {
+			return "", fmt.Errorf("appdir: %s holds no id: remove it to get a new one. SessionBays that are connected to this one then have to add it again", path)
+		}
+		return string(raw), nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("appdir: %w", err)
+	}
+	random := make([]byte, idBytes)
+	if _, err := rand.Read(random); err != nil {
+		return "", fmt.Errorf("appdir: server id: %w", err)
+	}
+	id := hex.EncodeToString(random)
+	return id, write(path, []byte(id))
 }
 
 // Info says where the running daemon listens, and names its process for good: the start
@@ -250,6 +274,20 @@ func ReadHookFolders(dir string) ([]string, error) {
 
 // setupFile is there once the user was through the first-run page, or left it.
 const setupFile = "setup.json"
+
+// setupOpenFile is there when a command wrote the first configuration, before the user was in the browser.
+const setupOpenFile = "setup-open.json"
+
+// SetupOpen reports whether WriteSetupOpen was called for this folder.
+func SetupOpen(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, setupOpenFile))
+	return err == nil
+}
+
+// WriteSetupOpen records that the first-run page is still to come, although there is a configuration.
+func WriteSetupOpen(dir string, at time.Time) error {
+	return writeJSON(filepath.Join(dir, setupOpenFile), map[string]time.Time{"since": at.UTC()})
+}
 
 // SetupDone reports whether WriteSetupDone was called for this folder.
 func SetupDone(dir string) bool {

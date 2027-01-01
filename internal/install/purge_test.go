@@ -8,9 +8,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
-const tagged = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"'/old/helmyard' hook claude # helmyard-hook"}]}]}}`
+const tagged = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"'/old/sessionbay' hook claude # sessionbay-hook"}]}]}}`
 
 func (r *rig) purge(words string) error {
 	r.host.In, r.host.lines = strings.NewReader(words), nil
@@ -23,7 +25,7 @@ func (r *rig) exists(path string) bool {
 	return err == nil
 }
 
-func TestPurgeLeavesWhatIsNotHelmyards(t *testing.T) {
+func TestPurgeLeavesWhatIsNotSessionBays(t *testing.T) {
 	r := newRig(t)
 	r.check(r.install())
 	p := r.paths()
@@ -80,8 +82,8 @@ func TestPurgeFollowsLinkedFolders(t *testing.T) {
 func TestPurgeWithAConfigurationElsewhere(t *testing.T) {
 	r := newRig(t)
 	config := filepath.Join(r.home, "etc", "work.yaml")
-	r.host.Env["HELMYARD_CONFIG"] = config
-	token, mine := filepath.Join(r.home, ".config", "helmyard", "jira-token"), filepath.Join(r.home, "etc", "other")
+	r.host.Env["SESSIONBAY_CONFIG"] = config
+	token, mine := filepath.Join(r.home, ".config", "sessionbay", "jira-token"), filepath.Join(r.home, "etc", "other")
 	backup := config + ".backup-20260102T030405.000000001Z"
 	for _, path := range []string{config, token, mine, backup} {
 		r.write(path, "x")
@@ -121,14 +123,14 @@ func TestHooksThatNoManifestListsGoToo(t *testing.T) {
 	r.write(chosen, tagged)
 	r.check(r.uninstall(Removal{}))
 	for _, path := range []string{usual, chosen} {
-		if strings.Contains(r.read(path), "helmyard-hook") {
+		if strings.Contains(r.read(path), "sessionbay-hook") {
 			t.Errorf("%s has our hook", path)
 		}
 	}
 	// Also when nothing is installed any more.
 	r.write(usual, tagged)
 	r.check(r.uninstall(Removal{}))
-	if strings.Contains(r.read(usual), "helmyard-hook") {
+	if strings.Contains(r.read(usual), "sessionbay-hook") {
 		t.Error("the hook stays without a manifest")
 	}
 }
@@ -157,7 +159,7 @@ func TestLingerIsAskedFirstAndNeverStopsTheUninstall(t *testing.T) {
 			if !strings.Contains(r.out.String(), "warning") || !r.linger {
 				t.Errorf("%s", r.out)
 			}
-			if got := names(r.tree()); !slices.Equal(got, []string{".", ".local", ".local/share", ".local/share/helmyard"}) {
+			if got := names(r.tree()); !slices.Equal(got, []string{".", ".local", ".local/share", ".local/share/sessionbay"}) {
 				t.Errorf("left %q", got)
 			}
 		})
@@ -186,9 +188,9 @@ func TestUninstallInsideASessionIsRefused(t *testing.T) {
 	r := newRig(t)
 	r.check(r.install())
 	before := r.tree()
-	r.host.Env["HELMYARD_SESSION_ID"] = "abc"
+	r.host.Env["SESSIONBAY_SESSION_ID"] = "abc"
 	err := r.uninstall(Removal{StopSessions: true})
-	if err == nil || !strings.Contains(err.Error(), "inside a Helmyard session") || len(r.calls) != 0 || !maps.Equal(before, r.tree()) {
+	if err == nil || !strings.Contains(err.Error(), "inside a SessionBay session") || len(r.calls) != 0 || !maps.Equal(before, r.tree()) {
 		t.Errorf("%v %q", err, r.calls)
 	}
 }
@@ -200,10 +202,10 @@ func TestACustomDataFolderIsStillFoundAfterTheUninstall(t *testing.T) {
 			r := newRig(t)
 			r.options.Service = &service
 			custom := filepath.Join(r.home, "my data")
-			r.host.Env["HELMYARD_DATA_DIR"] = custom
+			r.host.Env["SESSIONBAY_DATA_DIR"] = custom
 			r.check(r.install())
 			r.write(filepath.Join(custom, "token"), "x")
-			delete(r.host.Env, "HELMYARD_DATA_DIR")
+			delete(r.host.Env, "SESSIONBAY_DATA_DIR")
 			if dir, err := DataDir(r.home, r.host.Env); err != nil || dir != custom {
 				t.Fatalf("installed: %q %v", dir, err)
 			}
@@ -212,7 +214,7 @@ func TestACustomDataFolderIsStillFoundAfterTheUninstall(t *testing.T) {
 				t.Fatalf("uninstalled: %q %v", dir, err)
 			}
 			r.check(r.purge("delete\n"))
-			if r.exists(custom) || r.exists(filepath.Join(r.home, ".local", "share", "helmyard")) {
+			if r.exists(custom) || r.exists(filepath.Join(r.home, ".local", "share", "sessionbay")) {
 				t.Errorf("left %q", names(r.tree()))
 			}
 			if dir, _ := DataDir(r.home, r.host.Env); dir == custom {
@@ -289,5 +291,55 @@ func TestPurgeDeletesChatResults(t *testing.T) {
 	r.check(r.purge("delete\n"))
 	if r.exists(filepath.Join(p.data, "chat-results")) {
 		t.Error("message text is left")
+	}
+}
+
+func TestPurgeDeletesTheServerID(t *testing.T) {
+	r := newRig(t)
+	p := r.paths()
+	r.check(r.install())
+	r.write(filepath.Join(p.data, "server-id"), "made up")
+	r.check(r.purge("delete\n"))
+	if r.exists(p.data) {
+		t.Error("the data folder is left")
+	}
+}
+
+func TestPurgeDeletesTheKeysToOtherServers(t *testing.T) {
+	r := newRig(t)
+	p := r.paths()
+	r.check(r.install())
+	r.write(filepath.Join(p.data, "servers", "abcdef", "key"), "made up")
+	r.check(r.purge("delete\n"))
+	if r.exists(p.data) {
+		t.Error("the data folder is left")
+	}
+}
+
+func TestPurgeDeletesTheRecordOfTheRemoteAccess(t *testing.T) {
+	r := newRig(t)
+	p := r.paths()
+	r.check(r.install())
+	r.write(filepath.Join(p.data, remote.RecordFile), "made up")
+	r.write(filepath.Join(p.data, remote.TemporaryPrefix+"123"), "cut off")
+	r.check(r.purge("delete\n"))
+	if r.exists(p.data) {
+		t.Error("the data folder is left")
+	}
+}
+
+// What the user set up outside still leads here, and only they can remove it.
+func TestUninstallSaysThatTheProxyStays(t *testing.T) {
+	const said = "proxy or tunnel is not changed"
+	for _, has := range []bool{false, true} {
+		r := newRig(t)
+		r.check(r.install())
+		if has {
+			r.write(filepath.Join(r.paths().data, remote.RecordFile), "made up")
+		}
+		r.check(r.uninstall(Removal{}))
+		if got := r.out.String(); strings.Contains(got, said) != has {
+			t.Errorf("record %v: %s", has, got)
+		}
 	}
 }

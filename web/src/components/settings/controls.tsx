@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useId } from 'react'
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import type { ConfigField } from '@/api/types'
 import { BrowseFolder, FolderField } from '@/components/FolderPicker'
@@ -10,10 +10,11 @@ import type { Value } from '@/lib/config/configText'
 import { same } from '@/lib/config/configText'
 import { wordOf } from '@/lib/config/words'
 import { joinCommand, splitCommand } from '@/lib/commandLine'
-import { areServers, ServersControl } from './ServersControl'
+import { useTheme, type Theme } from '@/components/ui/theme-provider'
 import { cn } from '@/lib/utils'
 import { inputClass } from './inputClass'
 import { ListenControl } from './ListenFields'
+import { PaletteThumbs } from './PaletteThumbs'
 import { Tip } from '@/components/ui/tip'
 
 /** One control of the form. undefined takes the key out of the file, so that the default holds. */
@@ -54,14 +55,32 @@ export function canShow(field: ConfigField, value: Value | undefined): boolean {
       return (Array.isArray(value) ? value : [value]).every(isLine)
     case 'command':
       return (Array.isArray(value) ? value : [value]).every(isWord)
-    case 'servers':
-      return areServers(value)
+    case 'number':
+      return typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value))
     case 'prompt':
     case 'secret':
       return typeof value === 'string' ? field.type === 'prompt' : value instanceof Map && (field.type === 'prompt' || canShow({ ...field, type: 'command' }, value.get('command')))
     default:
       return typeof value === 'string' || typeof value === 'boolean'
   }
+}
+
+function NumberControl({ id, describedBy, field, value, onSet }: ControlProps) {
+  return (
+    <input
+      id={id}
+      aria-describedby={describedBy}
+      type="number"
+      inputMode="numeric"
+      min={0}
+      step={1}
+      className={cn(inputClass, 'max-w-32')}
+      value={value === undefined || value === null ? '' : String(value)}
+      placeholder={typeof field.default === 'number' ? String(field.default) : 'not set'}
+      // What is no whole number stays as typed, so that the daemon can say why it is refused.
+      onChange={(e) => onSet(e.target.value === '' ? undefined : /^\d+$/.test(e.target.value) ? Number(e.target.value) : e.target.value)}
+    />
+  )
 }
 
 function TextControl(props: ControlProps) {
@@ -138,18 +157,46 @@ function ChoiceControl(props: ControlProps) {
   }
   // The names that the user gave stay as they are.
   const say = choices ? (name: string) => name : (name: string) => wordOf(name, field.path)
-  return (
+  const select = (
     <select id={id} aria-describedby={describedBy} className={inputClass} value={now} onChange={(e) => onSet(e.target.value || undefined)}>
+      {/* The choice that follows the seasons stands first, before the default. */}
+      {field.path === 'theme.palette' && options.includes('seasons') && <option value="seasons">{say('seasons')}</option>}
       {!required && <option value="">{byDefault ? `${say(byDefault)} (default)` : field.path === 'default_agent' ? 'The first one' : 'Default'}</option>}
       {!options.includes(now) && now !== '' && <option value={now}>{now}</option>}
       {options
-        .filter((choice) => choice !== byDefault || choice === now)
+        .filter((choice) => (choice !== byDefault || choice === now) && !(field.path === 'theme.palette' && choice === 'seasons'))
         .map((choice) => (
           <option key={choice} value={choice}>
             {say(choice)}
           </option>
         ))}
     </select>
+  )
+  if (field.path !== 'theme.palette') return select
+  return (
+    <div>
+      {select}
+      <PaletteThumbs choices={options} chosen={now || byDefault} onPick={(choice) => onSet(written(choice, props))} />
+      <ModeChoice />
+    </div>
+  )
+}
+
+/** Day or night, which is kept in this browser and not in the configuration, and counts at once. */
+function ModeChoice() {
+  const { theme, setTheme } = useTheme()
+  const id = useId()
+  return (
+    <div className="mt-3">
+      <label htmlFor={id} className="mb-1 block font-medium">Day and night</label>
+      <select id={id} className={inputClass} value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
+        <option value="light">Day</option>
+        <option value="dark">Night</option>
+        <option value="auto">Auto, by the time</option>
+        <option value="system">As the system</option>
+      </select>
+      <p className="mt-1 text-xs text-muted-foreground">For this browser. Auto is day from 7:00 to 19:00.</p>
+    </div>
   )
 }
 
@@ -181,10 +228,11 @@ function LinesControl({ id, describedBy, value, placeholder, onSet }: Omit<Contr
 
 /** A command as one line. The file has its words apart; one that it has as a line is read the same. */
 function CommandControl({ id, describedBy, value, placeholder, onSet }: Omit<ControlProps, 'field'> & { placeholder: string }) {
-  const words = typeof value === 'string' ? splitCommand(value).words : listOf(value)
+  const line = typeof value === 'string' ? splitCommand(value) : null
+  const words = line ? line.words : listOf(value)
   const [draft, setDraft] = useState<string | null>(null)
   const typed = draft === null ? null : splitCommand(draft)
-  const text = typed && same(typed.words, words) ? draft! : joinCommand(words)
+  const text = typed && same(typed.words, words) ? draft! : line?.open ? String(value) : joinCommand(words)
   // One word with blanks in it is most likely a whole command line that was taken as a name.
   const [first] = words
   const isUnsplit = words.length === 1 && /\s/.test(first) && (!/^~?\//.test(first) || first.includes(' -'))
@@ -199,12 +247,14 @@ function CommandControl({ id, describedBy, value, placeholder, onSet }: Omit<Con
         placeholder={placeholder}
         onChange={(e) => {
           setDraft(e.target.value)
-          const next = splitCommand(e.target.value).words
-          if (!same(next, words)) set(next)
+          const next = splitCommand(e.target.value)
+          // With a quote that is not closed it stays one line, which the daemon refuses.
+          if (next.open) onSet(e.target.value)
+          else if (typeof value === 'string' || !same(next.words, words)) set(next.words)
         }}
         {...plainInput}
       />
-      {typed?.open && <p className="text-xs text-warning-foreground">A quote is not closed.</p>}
+      {(typed ?? line)?.open && <p className="text-xs text-warning-foreground">A quote is not closed.</p>}
       {isUnsplit && (
         <div className="space-y-1 text-xs text-warning-foreground">
           <p>This is read as the name of one program, with its blanks.</p>
@@ -313,7 +363,7 @@ function SecretControl({ id, describedBy, field, value, onSet }: ControlProps) {
               id={common.id}
               className={cn(inputClass, 'font-mono md:text-[13px]')}
               value={textOf(here)}
-              placeholder={kind === 'env' ? 'MY_API_KEY' : '~/.config/helmyard/key'}
+              placeholder={kind === 'env' ? 'MY_API_KEY' : '~/.config/sessionbay/key'}
               onChange={(e) => put(e.target.value || undefined)}
               {...plainInput}
             />
@@ -391,10 +441,10 @@ export function Control(props: ControlProps) {
   if (field.path === 'recovery.prompt') return <GoOnControl {...props} />
   if (field.path === 'listen') return <ListenControl value={textOf(props.value) || String(field.default ?? '')} isWrong={props.isWrong ?? false} onSet={(next) => props.onSet(next === undefined ? next : written(next, props))} />
   if (field.type === 'flag') return <FlagControl {...props} />
+  if (field.type === 'number') return <NumberControl {...props} />
   if (field.type === 'choice' || choices) return <ChoiceControl {...props} />
   if (field.type === 'list' && field.choices) return <OrderControl {...props} />
   if (field.type === 'command') return <CommandControl {...props} placeholder={field.default ? joinCommand(field.default as string[]) : 'program --argument'} />
-  if (field.type === 'servers') return <ServersControl {...props} />
   if (field.type === 'folders') return <FoldersControl {...props} />
   if (field.type === 'list') return <LinesControl {...props} placeholder="One on each line" />
   return <TextControl {...props} />

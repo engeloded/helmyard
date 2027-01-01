@@ -4,7 +4,7 @@ import { ModeToggle } from '@/components/ui/mode-toggle'
 import { ThemeProvider } from '@/components/ui/theme-provider'
 import { PALETTES } from '@/lib/palette'
 
-const { dark: DARK_BG, light: LIGHT_BG } = PALETTES.fern
+const { dark: DARK_BG, light: LIGHT_BG } = PALETTES.bay
 
 // the static <meta name="theme-color"> in index.html never updated on
 // toggle, so a light-mode user kept the dark Android-splash/browser-chrome

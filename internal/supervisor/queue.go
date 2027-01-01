@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/letter"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/letter"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 // QueueOutcome is what came of sending what an agent has queued, or of taking it back.
@@ -365,10 +365,17 @@ func (s *Supervisor) takeQueue(ctx context.Context, id string) (recipient, func(
 	if err != nil || refusal != "" {
 		return recipient{}, nil, refusal, err
 	}
+	taken := false
+	defer func() { // also after a panic
+		if !taken {
+			release()
+		}
+	}()
 	shown, err := s.viewPrompt(ctx, to, true)
 	if err == nil {
 		switch harness.ReadComposer(shown) {
 		case harness.ComposerEmpty:
+			taken = true
 			return to, release, "", nil
 		case harness.ComposerDraft:
 			refusal = store.RefusedDraft
@@ -378,7 +385,6 @@ func (s *Supervisor) takeQueue(ctx context.Context, id string) (recipient, func(
 			refusal = store.RefusedBusy
 		}
 	}
-	release()
 	return recipient{}, nil, refusal, err
 }
 

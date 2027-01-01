@@ -80,7 +80,7 @@ export function TaskHead({ boards, board, search, onSearch, words, onWords, filt
   return (
     <header className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">Tasks</h1>
+        <h1 className="text-[1.75rem] font-display font-normal leading-[1.08] tracking-[-0.02em] md:pt-2 md:text-[2.625rem]">Tasks</h1>
         {boards.length > 1 && (
           <select aria-label="Board" className={chooser} value={board?.id ?? ''} onChange={(event) => onSearch({ ...withoutQ, ticket: undefined, where: undefined, every: undefined, group: undefined, board: event.target.value, closed: boards.find((one) => one.id === event.target.value)?.can.closed ? search.closed : undefined })}>
             {boards.map((one) => (

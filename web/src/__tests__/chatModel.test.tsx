@@ -27,7 +27,7 @@ describe('what a session runs with', () => {
 
   it('is one short line, without what is not known', () => {
     expect(setupLine({ model: 'Opus 5.6', effort: 'xhigh', mode: 'bypass permissions' }, 'claude')).toBe('Claude · Opus 5.6 · extra high · Bypass permissions')
-    expect(setupLine({ model: 'GLM 5.3' }, 'claude')).toBe('Claude · GLM 5.3')
+    expect(setupLine({ model: 'Glm 5.3' }, 'claude')).toBe('Claude · Glm 5.3')
     expect(setupLine(null, 'codex')).toBe('Codex')
   })
 
@@ -94,9 +94,9 @@ describe('what a session runs with', () => {
   })
 
   it('marks one model of the list', () => {
-    const models = [{ id: 'default', name: 'Default', runs: 'Opus 5.6' }, { id: 'opus', name: 'Opus 5.6', runs: 'Opus 5.6' }, { id: 'a', name: 'glm-5.3', runs: 'GLM 5.3' }, { id: 'b', name: 'glm-5.3', runs: 'GLM 5.3' }]
+    const models = [{ id: 'default', name: 'Default', runs: 'Opus 5.6' }, { id: 'opus', name: 'Opus 5.6', runs: 'Opus 5.6' }, { id: 'a', name: 'glm-5.3', runs: 'Glm 5.3' }, { id: 'b', name: 'glm-5.3', runs: 'Glm 5.3' }]
     expect(currentOf(models, 'Opus 5.6')?.id).toBe('opus')
-    expect(currentOf(models, 'GLM 5.3')?.id).toBe('a')
+    expect(currentOf(models, 'Glm 5.3')?.id).toBe('a')
     expect(currentOf(models, undefined)).toBeUndefined()
   })
 
@@ -217,9 +217,9 @@ describe('the model button', () => {
     expect(await load('wrong', 900_000)).toBe('900K')
     expect(await load('wrong', 60_000)).toBe('60K')
     expect(await load('other', 60_000)).toBe('60K / 367K')
-    localStorage.setItem('helmyard-chat-wrong-limits', '{')
+    localStorage.setItem('sessionbay-chat-wrong-limits', '{')
     expect(await load('wrong', 60_000)).toBe('60K / 367K')
-    localStorage.removeItem('helmyard-chat-wrong-limits')
+    localStorage.removeItem('sessionbay-chat-wrong-limits')
   })
 
   it('tells no size of a conversation that /clear ended', async () => {
@@ -371,6 +371,23 @@ describe('the model button', () => {
     expect(models).not.toContainElement(screen.getByRole('group', { name: 'Effort of Opus 5.6' }))
   })
 
+  it('keeps the confirmed model after the live notice disappears', async () => {
+    let confirm!: (result: { outcome: 'changed'; effort: string }) => void
+    api.chooseChatModel.mockImplementationOnce(() => new Promise((resolve) => { confirm = resolve }))
+    await show('running')
+    await openList()
+    await click(screen.getByRole('radio', { name: /Haiku/ }))
+    api.getAgentScreen.mockResolvedValue({ hold: '', text: '', now: { model: 'Haiku 5.5', effort: 'low' }, began: {} })
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    expect(onSetup).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'Haiku 5.5', effort: 'low' }))
+    await act(async () => confirm({ outcome: 'changed', effort: 'low' }))
+    api.getAgentScreen.mockResolvedValue({ hold: '', text: '', now: { mode: 'auto mode' }, began: {} })
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    await click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.getByRole('button', { name: 'Model: Haiku 5.5' })).toBeInTheDocument()
+    expect(onSetup).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'Haiku 5.5', effort: 'low' }))
+  })
+
   it('opens with /model while a message is edited, and gives the draft back', async () => {
     await show()
     fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'my draft' } })
@@ -429,11 +446,19 @@ describe('the model button', () => {
     expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent(says)
   })
 
-  it('says why not now while the agent works', async () => {
+  it('changes model, effort and permissions during a turn and holds restart-only choices', async () => {
+    api.getChatModels.mockResolvedValue([...MODELS, { id: 'restart', name: 'Fast One', runs: 'Fast One', restart: true }])
+    api.getChatModes.mockResolvedValue({ modes: ['ask', 'auto'], began: 'auto', now: 'auto', harness: 'claude' })
+    api.chooseChatMode.mockResolvedValue({ outcome: 'changed', mode: 'ask' })
     await show('running')
     await openList()
-    expect(screen.getByText(/The agent works/)).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: /Haiku/ })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /Fast One/ })).toBeDisabled()
+    await click(screen.getByRole('radio', { name: /Haiku/ }))
+    await click(screen.getByRole('radio', { name: 'low' }))
+    await click(screen.getByRole('radio', { name: 'Manual' }))
+    expect(api.chooseChatModel.mock.calls).toEqual([[`m${n}`, 'haiku', undefined], [`m${n}`, 'haiku', 'low']])
+    expect(api.chooseChatMode).toHaveBeenCalledExactlyOnceWith(`m${n}`, 'ask', false)
+    expect(onSetup).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'Haiku 5.5', effort: 'low' }))
   })
 
   it('opens with /model and /effort too, which are not sent', async () => {
@@ -468,5 +493,16 @@ describe('the model button', () => {
     await click(screen.getByRole('menuitemradio', { name: /Haiku/ }))
     expect(api.chooseChatModel).toHaveBeenCalledOnce()
     expect(screen.getByRole('menuitemradio', { name: /Haiku/ })).toBeChecked()
+  })
+})
+
+describe('the name of an agent', () => {
+  it('is its own for one that the user configured, and that of the program for the built-in ones', () => {
+    expect(setupLine({ model: 'Opus 5.6' }, 'claude', 'work')).toBe('work · Opus 5.6')
+    expect(setupLine(null, 'codex', 'codex')).toBe('Codex')
+    // A narrow line keeps its room for the model, and names the agent only while no model is known.
+    expect(setupParts({ model: 'Opus 5.6' }, 'claude', 'work')).toEqual(['Opus 5.6'])
+    expect(setupParts(null, 'claude', 'work')).toEqual(['work'])
+    expect(setupParts(null, 'claude', 'claude')).toEqual(['Claude'])
   })
 })

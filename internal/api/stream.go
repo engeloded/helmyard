@@ -8,13 +8,13 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/notifier"
 )
 
 const (
 	// feedProtocol is what a browser offers before its token: it fails a WebSocket whose
 	// server picks none of what it offered.
-	feedProtocol = "helmyard"
+	feedProtocol = "sessionbay"
 	// maxMessage bounds what a viewer sends at once, a paste included.
 	maxMessage = 1 << 20
 	// writeStall is how long a reader that takes nothing is waited for.
@@ -45,12 +45,15 @@ func (s *Server) derivedStream(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) bellStream(w http.ResponseWriter, r *http.Request) {
 	stream(s, w, r, s.cfg.Bell.Subscribe, func(bell notifier.Bell) ([]byte, error) {
+		if !rangFor(r, bell) {
+			return nil, nil
+		}
 		return json.Marshal(map[string]any{"type": "notification", "data": bell})
 	})
 }
 
-// stream sends everything a subscription gives until either side ends. What the reader
-// sends is dropped.
+// stream sends everything a subscription gives until either side ends, without what encode makes
+// nothing of. What the reader sends is dropped.
 func stream[T any](s *Server, w http.ResponseWriter, r *http.Request, subscribe func() (<-chan T, func()), encode func(T) ([]byte, error)) {
 	done, ok := s.gate.begin()
 	if !ok {
@@ -96,6 +99,9 @@ func stream[T any](s *Server, w http.ResponseWriter, r *http.Request, subscribe 
 			message, err := encode(one)
 			if err != nil {
 				log.Printf("api: %s: %v", r.Pattern, err)
+				continue
+			}
+			if message == nil {
 				continue
 			}
 			_ = conn.SetWriteDeadline(time.Now().Add(s.limits.stall))

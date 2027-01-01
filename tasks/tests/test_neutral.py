@@ -7,9 +7,9 @@ import re
 import sys
 from pathlib import Path
 
-import helmyard_tasks
+import sessionbay_tasks
 
-PACKAGE = Path(helmyard_tasks.__file__).parent
+PACKAGE = Path(sessionbay_tasks.__file__).parent
 SOURCES = sorted([*PACKAGE.rglob("*.py"), PACKAGE.parent / "taskctl.py"])
 
 #: Paths and addresses of a person, and the values that only a project's settings may hold.
@@ -43,7 +43,7 @@ def test_only_plain_text_and_the_standard_library():
                 else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
             )
         }
-        others = imported - set(sys.stdlib_module_names) - {"helmyard_tasks"}
+        others = imported - set(sys.stdlib_module_names) - {"sessionbay_tasks"}
         assert others <= ({"mcp"} if path.name.startswith("mcp_") else set()), path.name
 
 

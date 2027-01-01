@@ -15,7 +15,7 @@ const (
 	MessageDelivered MessageOutcome = "delivered"
 	// MessageUnconfirmed means it may have been typed, but no turn was seen to start.
 	MessageUnconfirmed MessageOutcome = "unconfirmed"
-	// MessageRefused means nothing was typed.
+	// MessageRefused means the message was not submitted, or the agent explicitly refused it.
 	MessageRefused MessageOutcome = "refused"
 	// MessageWaiting means that the daemon keeps a shell line until the agent is free. It is never on
 	// record: the record says RefusedShellDropped meanwhile.
@@ -39,6 +39,8 @@ const (
 	RefusedUnchecked MessageRefusal = "unchecked"
 	// RefusedCommand means the agent does not know the command, and gave the text back.
 	RefusedCommand MessageRefusal = "command"
+	// RefusedNotSubmitted means the send stopped before asking the agent to submit.
+	RefusedNotSubmitted MessageRefusal = "not-submitted"
 	// RefusedTerminal means that the command is one for the terminal alone, and RefusedUnsure that the
 	// user has to confirm it first.
 	RefusedTerminal MessageRefusal = "terminal"
@@ -49,6 +51,10 @@ const (
 	RefusedModel   MessageRefusal = "model"
 	// RefusedStays means that the page on the screen did not close.
 	RefusedStays MessageRefusal = "stays"
+	// RefusedUnanswered means that the question was still on the screen after its answer.
+	RefusedUnanswered MessageRefusal = "unanswered"
+	// RefusedUnseen means that the agent has not shown what the last key did.
+	RefusedUnseen MessageRefusal = "unseen"
 	// RefusedChanged means that the plan is not the one the user read, or that the agent has begun
 	// with it.
 	RefusedChanged MessageRefusal = "changed"

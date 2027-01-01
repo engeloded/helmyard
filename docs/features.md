@@ -1,16 +1,86 @@
 # Features
 
-What Helmyard does, part by part. The [guide](https://engeloded.github.io/helmyard/guide.html) shows how to use it, with pictures.
+What SessionBay does, part by part. The [guide](https://engeloded.github.io/sessionbay/guide.html) shows how to use it, with pictures.
 
 ## Home
 
-The home page starts with what's waiting for you. Below that are the live sessions, each with the latest line its agent wrote,
-grouped by parent session or folder. A session that an agent started stands under the one that started it.
+The home page starts with what's waiting for you, then what has finished. Below that is the progress that sessions report, if any,
+and then the other live sessions, each with the latest line its agent wrote, grouped by parent session or folder. A session that an agent started stands under the one that started it.
 Your projects are there too, with one click to start an agent or a shell in each.
 
 `Ctrl+K` (`Cmd+K` on a Mac) finds sessions, projects, pages, settings and actions. History keeps every session and can be
 searched. Resume lists the past conversations that Claude Code and Codex have on this machine, including ones you never
-started from Helmyard, and continues the one you pick.
+started from SessionBay, and continues the one you pick.
+
+## Progress
+
+Overview shows the steps, current status, blockers and links that sessions or scripts report. Ask an agent to run
+[`sessionbay progress`](command-line.md#reporting-progress) at the milestones you want to see. Agent reporting is optional and
+uses extra model tokens for the instructions and tool calls. Reading reports in Overview or posting from a script does not
+call a model.
+
+## The states of a session
+
+| State | When | Its mark |
+|---|---|---|
+| needs you | The agent asks a question, a permission or for a plan to be approved | amber diamond |
+| finished | Its turn ended and you have not looked since | orchid square |
+| running | It works, or will be called again by its own work in the background | lit disc |
+| idle | None of these | empty ring |
+
+A plain shell, or an agent of which nobody can tell, is shown as open. A question stays "needs you" until it is answered, also
+after you looked at it. A finished turn is seen once the page of its session is open, visible and
+recently used (you typed, clicked, touched or scrolled there within
+[`alerts.seen_within_minutes`](configuration.md), 5 by default; 0 asks for a visible page only): it then counts as idle on every
+device, it sends no alert if none has gone yet, and its pop-up on the device where you look closes. What was sent through ntfy
+stays. A background command that goes on after a turn counts as running for up to an hour.
+
+## Overview and Sessions
+
+Overview puts sessions that need you first, then finished turns and any reported progress. Each section can be folded.
+A wide window keeps the full session list in the sidebar beside the page:
+
+- What needs you is on top: first the agents that ask something, then those that finished their turn. A session that waits
+  moves up, and returns to its place once you answered or, after a finished turn, looked. The others keep their order.
+- `F6` goes from the page to the list and back. There, the arrows and the first letters of a name find a session, and
+  `Escape` returns to the open one. In a terminal, `F6` belongs to the program that runs there.
+- The sidebar collapses to a narrow column of initials. In a narrow window it opens over the page.
+- On a phone, open **Live sessions** from Overview. The way back from a session leads to that list and says how many others wait.
+- With [connected servers](configuration.md#connected-servers), each row names its server, and a filter shows those of one.
+
+Use **Rename** in a session's menu to change its name. **Restart** is available from the menu and from **Session actions**
+once an agent has a conversation. It starts the idle agent again in the same conversation without sending a message.
+**End session** stops the agent and closes its terminal. A conversation that has started can be resumed later.
+
+## Tabs and split panes
+
+One window can hold several sessions, on a computer and in any window at least 768 pixels wide:
+
+- A tab is a fresh view of SessionBay. The + opens one, a double-click or `F2` renames it, and a dot says that a session in it needs you.
+- A tab splits into panes, beside or below each other, as often as there is room. Drag the line between two of them, or use the
+  arrow keys on it. A double-click gives both the same size.
+- Drag a session or a page onto a side of a pane to split it, or onto its middle to open it there. A pane is dragged by its header,
+  to a side, onto another pane to swap them, or to the tabs. Tabs are dragged to reorder them, or into a pane to join them;
+  their menu moves them too. The button Move to a new tab in a pane's header does that at once.
+- Split in the header of a session puts another session next to it, its editor, or its Chat beside its terminal. From there it
+  also moves to a tab or a window of its own.
+- The menu of a session, also with the right mouse button, says where it opens. Ctrl or Cmd with a click opens a tab, and Shift
+  with a click a window.
+- A session is in a window once, so opening it again goes to it. Closing a pane or a tab never stops a session.
+- Changes in the settings that you did not save are asked about before their page closes or loads again.
+- A reload brings the tabs and panes back. Each window of the browser has its own.
+
+The shortcuts work in a terminal and in VS Code too. All are with `Alt+Shift`, on a Mac with `Control+Option`. VoiceOver and some
+window managers of a Mac use the same keys, and take them first:
+
+| Key | What |
+|---|---|
+| `D`, `S` | Split right, split down |
+| `T`, `1` to `9` | New tab, go to a tab |
+| `W`, `Z` | Close the pane, bring back what was closed |
+| `Enter` | Enlarge the pane, and back |
+| Arrows | Go to the pane on that side. VS Code keeps these for itself |
+| `[`, `]` | Go to the pane before or after |
 
 ## Chat
 
@@ -21,11 +91,15 @@ as diffs. You can:
   pasted text are taken out)
 - start a line with `!` to run a shell command, as in the agent's own terminal (Claude then answers it, which costs a turn)
 - answer its questions and permission requests, and approve a plan or send it back
-- change the model, the reasoning effort and the permission mode of a running session, with the model list taken from the
-  agent itself or from your own gateway
+- change the model, reasoning effort and permission mode in Chat while an agent works. Models that require a restart
+  are available after the turn. Claude also needs to finish the turn if its permission shortcut would pass through a
+  mode more permissive than the current and requested modes
 - use the agent's own slash commands, skills and MCP server menu
 - follow its subagents and the commands it has running
 - edit an earlier message and go on from there
+
+Chat shows forwarded Codex tool images inline when the conversation contains their bytes. Tap or click a photo to open it.
+These photos are available after reload. A local path in a message stays text.
 
 Underneath it is still the real Claude Code or Codex in a terminal. You can switch between Chat and Terminal at any moment.
 
@@ -35,42 +109,126 @@ A full terminal in the browser with search, copy and paste, photo upload and ful
 and a row of the keys that phones lack, such as Esc, Tab, Ctrl and the arrows. You can also attach from your own terminal:
 the session's menu gives you the tmux command. A session can be a plain shell, without an agent.
 
-## Changes
+## Names
 
-The side panel of a session shows the branch, the changed files with their diffs and the last commits. It opens at the
-repository where the agent last edited. It can also compare with the point where the branch left the main one. Helmyard only
+A session and its agent's conversation have one name. Rename either, in SessionBay or with `/rename` in the agent, and the other
+follows, also when the conversation was renamed while the session was closed. Shell sessions have only the label. Some limits:
+
+- A running Claude Code shows a name given in SessionBay from your next message on. That way it costs no tokens. One that was
+  already running when you updated SessionBay gets it at its next start.
+- An unlabeled session can take the title Codex generates. A name given in SessionBay takes precedence while the rename is
+  pending. An open Codex keeps the old name at the bottom of its screen until it is resumed.
+- A closed Claude conversation renamed in SessionBay gets the name when you resume it here. A rename made outside SessionBay that
+  is buried deep in a long transcript can take until the conversation runs again to show in SessionBay.
+- Neither agent can remove a name, so an empty label stays in SessionBay only.
+- With Claude Code, this needs version 2.1.94 or later.
+
+## Git
+
+The side panel of a session opens when you ask for it. It shows the branch, the changed files with their diffs and the last commits. It opens at the
+repository where the agent last edited. It can also compare with the point where the branch left the main one. SessionBay only
 reads git here.
+
+A session links to a pull request when its conversation records one confirmed creation URL. SessionBay checks the recent
+conversation the first time and remembers what it found as the conversation grows. A rewind or replacement of the transcript
+can change what can be confirmed. If several pull requests were created or the URL is outside the part that was checked, use
+Attach PR. You can replace or remove an attachment. Open in SessionBay opens its details, and Open on GitHub opens a browser tab.
+
+## Pull requests
+
+SessionBay can show your open pull requests on GitHub and those that wait for your review: which failed, which can be merged,
+which still run their checks and which wait for something else, with the names of the failed checks. It is off until you turn
+it on in Settings, General, or on its page. It reads them with [gh](https://cli.github.com), so gh has to be installed and
+logged in on the machine that runs SessionBay. Without gh there is nothing of it to see. It only reads: it merges, approves and
+re-runs nothing.
+
+It tells you when checks fail, when a pull request can be merged and when somebody asks for your review. Each of these is a
+kind of its own under "Notify me about". The first read is silent, and one that is ready has to stay so for a moment before it
+rings. Select a row or follow a notification to open the pull request details in SessionBay. Close the details to return to
+the list with its filter. Use **Open on GitHub** to open the pull request in a new browser tab.
+
+GitHub is asked every five minutes, every minute while checks run, and when you press the button on the page, which counts
+once in ten seconds. The list has the 50 pull requests that changed last. Connected servers do not pass their pull requests on.
 
 ## Alerts
 
-Helmyard tells you when an agent asks something, when it has finished and waits, and when a usage limit has paused it. The
-alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is off
-by default and needs a page that the browser trusts: HTTPS, or localhost on the machine that runs Helmyard. ntfy needs
+SessionBay tells you when an agent asks something, when it has finished and waits, when a usage limit has paused it, and when a
+new browser logs in. A request that was refused by a rate limit alone, which names no time, shows on the session at once and alerts only when the agent
+still stands there after five minutes. The alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is off
+by default and needs a page that the browser trusts: HTTPS, or localhost on the machine that runs SessionBay. ntfy needs
 neither, so it is the quickest way to reach a phone. The Settings and the setup show whether push works on the device you hold,
 and send a test. The bell speaks of push only when it needs you. By default a web push pop-up says only that a session needs
-you; turn off "Hide details in pop-ups" to read the title, the question and the folder there.
+you, has finished or is paused, what happened to a pull request, or that a new device logged in. Turn off
+"Hide details in pop-ups" to read the names, titles, questions and folders there.
+
+With [connected servers](configuration.md#connected-servers), the main one also tells you what waits on the others.
+
+You choose what you hear about, in the bell under "Notify me about" or in Settings, Notifications: questions, permission
+requests, plans, finished turns, usage and rate limits and messages between sessions that did not arrive, and with [pull requests](#pull-requests) on, their three kinds. All
+are on at first. A switch
+counts at once and on every channel, for who uses this SessionBay on any device. It is read when an alert is due, so a finished
+turn that you turn off within its two minutes does not ring. Turning a kind on again rings for nothing old, and bells that rang
+before stay until they are answered or dismissed. A new device that logged in, and a change of the
+address for your devices, are always told: no switch silences them. The home page still shows what waits. Its recent activity is made from the
+bell, so questions and finished turns of a kind that is off are missing there.
 
 On a Mac, notifications show only after you allow the browser in macOS too: System Settings → Notifications → Google Chrome, or
 the browser you use. An app installed from Chrome counts as Chrome.
 
+A running Codex session shows its quota usage in the session header. SessionBay
+reads that from what Codex wrote in the session's own file, so it is as old as the session's last answer.
+
 ## On a phone
 
-The pages are made for a phone as much as for a desktop. Over HTTPS you can install Helmyard as an app from the browser's menu. You need a way to reach
+The pages are made for a phone as much as for a desktop. Over HTTPS you can install SessionBay as an app from the browser's menu. You need a way to reach
 your machine from the phone first. [Remote access](remote-access.md) says how.
 
 ## Recovery
 
-After a reboot, Helmyard reopens the sessions that were open, each in the same conversation. By default they wait for you.
+After a reboot, SessionBay reopens the sessions that were open, each in the same conversation. By default they wait for you.
 You can also have them told to go on (the words are yours to edit in the Settings or as `recovery.prompt`), be asked for
 each one, or leave them closed. This can be set for everything or for one session. An agent that crashed is listed with a
 Resume button and is never restarted behind your back.
 
 ## VS Code in the browser
 
-You can install VS Code next to Helmyard and open a session's folder in it, under the same login. In the installed app it
-can have its own window, next to the chat. This is Microsoft's
+You can install VS Code next to SessionBay and open a session's folder in it, under the same login. In the installed app it
+can have its own window, or a [pane](#tabs-and-split-panes) next to the session.
+
+This is Microsoft's
 program under Microsoft's license, and you have to accept that license first. Its web views load from a Microsoft
-address, and that request seems to include the address of your Helmyard page. Leave it out if that bothers you.
+address, and that request seems to include the address of your SessionBay page. Leave it out if that bothers you.
+
+In **Settings → General → VS Code in the browser**, use **Check for updates** to ask Microsoft for a stable release.
+The background check follows the **Look for new releases** setting. Finding a release shows an offer, with no download
+until you confirm the exact version and accept its license. You can dismiss the popup and check again in Settings.
+Updating restarts VS Code and ends its terminals. The settings, extensions and project files stay, and SessionBay and
+its agent sessions keep running. Settings shows the result and lets you retry a failed update.
+
+A session often starts in a project and then works in a git worktree of it. The buttons of a session then open that
+worktree and name it. The arrow beside them lists the worktrees of the repository, as git does, the one git last wrote in first, and what you pick there is
+kept for the session, until you pick **Automatic** again.
+
+By itself SessionBay takes the worktree that the agent's latest tool ran in, or else the one where it or one of its subagents
+last changed a file with its editing tools, or else the session's own folder. It reads no text of a command, so an agent
+that stays in one folder and works in another only through the shell is not seen: pick that worktree from the list. A
+worktree in a temporary folder is taken only when you pick it. Of subagents, the 20 that wrote last are looked at, up to
+64 MB, and of a very long conversation only the end.
+
+## Browser
+
+Install Chromium in **Settings → General → Browser** or during setup. Open **Browser** on a desktop from navigation, Search,
+or the workspace picker. Each Browser pane has its own page and history. Reconnecting to that pane keeps its page while it
+is still open on the daemon. Panes with the same network scope can share Chromium and its profile.
+
+Enter an address such as `example.com` or `localhost:3000`, then press Enter or **Go**. Bare public names use HTTPS and
+bare local development names use HTTP. **Back** and **Refresh** act on the page. **DevTools** opens the matching Chromium
+inspector inside the pane.
+
+The page runs in Chromium on the SessionBay host. `localhost:3000` reaches port 3000 on that host, including when you open
+a pane beside a connected server's session. The address bar asks before opening a local development origin. Public browsing
+and development origins have separate Chromium profiles and network scopes. Switching scopes starts a new history in that pane. If a
+site opens a sign-in window, Browser may show it inside the same pane. **Return** brings the original page back.
 
 ## Settings and looks
 

@@ -1,4 +1,5 @@
 // The terminal stays dark in both themes: its palette is that of a console.
+import { mayTakeFocus } from "@/lib/workspace/pane";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { isMac } from "@/lib/platform";
@@ -51,7 +52,10 @@ export interface WebTerminalProps {
    *  owns the layout flip; this component just reports the intent. */
   onMaximizeToggle?: () => void;
   /** The page's own controls among the keys of a touch screen. */
+  touchBack?: ReactNode;
   touchControl?: ReactNode;
+  /** What the page says over the terminal, without a change of its size. */
+  overlay?: ReactNode;
 }
 
 export function WebTerminal({
@@ -67,7 +71,9 @@ export function WebTerminal({
   sendPhoto,
   onLateNotice,
   onMaximizeToggle,
+  touchBack,
   touchControl,
+  overlay,
 }: WebTerminalProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResultIndex, setSearchResultIndex] = useState(0);
@@ -265,7 +271,7 @@ export function WebTerminal({
   // The click that toggled left the focus on its button; typing belongs to the terminal.
   // On a touch screen that would open the keyboard over the terminal.
   useEffect(() => {
-    if (!showAdaptedMode) focusTerminalRef.current();
+    if (!showAdaptedMode && mayTakeFocus()) focusTerminalRef.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFullscreen]);
 
@@ -317,7 +323,7 @@ export function WebTerminal({
     const href = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = href;
-    anchor.download = `helmyard-terminal-${new Date().toISOString().replace(/:/g, "-")}.log`;
+    anchor.download = `sessionbay-terminal-${new Date().toISOString().replace(/:/g, "-")}.log`;
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);
@@ -330,7 +336,7 @@ export function WebTerminal({
       ref={outerRef}
       data-terminal
       className={cn(
-        "flex w-full flex-col overflow-hidden rounded-md border border-border bg-white dark:border-white/10 dark:bg-[var(--terminal-night)]",
+        "flex w-full flex-col overflow-hidden rounded-md border border-border bg-white dark:bg-[var(--terminal-night)]",
         className,
         // Fullscreen overlay: over the page and its tabs, under the dialogs (z-50).
         isFullscreen && "fixed inset-0 z-[45] rounded-none border-0",
@@ -373,6 +379,7 @@ export function WebTerminal({
       <div className="relative z-10">
         <div className="pointer-events-none absolute inset-x-0 top-0">
           <ConnectionBanner state={connectionState} isInputRefused={isInputRefused} onReconnect={reconnect} />
+          {overlay}
           <TerminalNoticeBar
             notice={notice}
             isToldElsewhere={isInputRefused}
@@ -406,6 +413,7 @@ export function WebTerminal({
           onPaste={paste}
           onPhotos={addPhotos}
           onZoom={changeFontSize}
+          pageBack={touchBack}
           pageControl={touchControl}
           cursorKeyMode={() => xtermRef.current?.modes?.applicationCursorKeysMode ?? true}
         />

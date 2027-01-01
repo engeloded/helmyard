@@ -3,7 +3,7 @@ import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import { authenticate, kill, launch, loadState } from './helpers'
+import { openSessionList, authenticate, kill, launch, loadState } from './helpers'
 
 // The page as a whole: it never scrolls past the app, a command to copy is all in sight, the
 // browser's own offer to install becomes a button, and a new version is told of once.
@@ -44,7 +44,7 @@ test('nor does it in WebKit, on a phone', async ({ isMobile }) => {
   test.skip(!isMobile, 'the phone project runs it')
   const { baseURL } = loadState()
   const browser = await webkit.launch()
-  const context = await browser.newContext({ ...devices['iPhone 13'], storageState: process.env.HELMYARD_E2E_STORAGE })
+  const context = await browser.newContext({ ...devices['iPhone 13'], storageState: process.env.SESSIONBAY_E2E_STORAGE })
   const page = await context.newPage()
   for (const at of PAGES) {
     await page.goto(baseURL + at)
@@ -54,17 +54,22 @@ test('nor does it in WebKit, on a phone', async ({ isMobile }) => {
   await browser.close()
 })
 
-test('the command to attach is all in sight, and Copy gives it as one line', async ({ page, context }) => {
+test('the Attach dialog survives resizing, fits at 320 px, and copies the command as one line', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const session = await launch('shell', 'attach me')
   await authenticate(page)
+  await openSessionList(page)
   await page.getByRole('main').locator(`[data-session="${session.id}"]`).getByRole('button', { name: /^Actions for / }).click()
   await page.getByRole('menuitem', { name: 'Attach' }).click()
   const dialog = page.getByRole('dialog')
   const command = (await dialog.locator('pre').textContent())!
   expect(command).toContain(session.tmux_session)
-  for (const width of [page.viewportSize()!.width, 320]) {
-    await page.setViewportSize({ width, height: page.viewportSize()!.height })
+  const viewport = page.viewportSize()!
+  for (const width of [viewport.width, 320, viewport.width]) {
+    await page.setViewportSize({ ...viewport, width })
+    await expect(page.locator('main [data-plain]')).toHaveCount(width < 768 ? 1 : 0)
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('pre')).toHaveText(command)
     for (const box of [dialog, dialog.locator('pre')]) {
       expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
     }
@@ -76,19 +81,19 @@ test('the command to attach is all in sight, and Copy gives it as one line', asy
 
 test('Chromium offers to install, and the app has its own button for it', async ({ isMobile }) => {
   const { baseURL } = loadState()
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'helmyard-install-'))
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'sessionbay-install-'))
   const context = await chromium.launchPersistentContext(profile, {
     channel: 'chromium',
     ...(isMobile ? devices['Pixel 7'] : {}),
   })
   try {
-    await context.addCookies((JSON.parse(fs.readFileSync(process.env.HELMYARD_E2E_STORAGE!, 'utf8')) as { cookies: [] }).cookies)
+    await context.addCookies((JSON.parse(fs.readFileSync(process.env.SESSIONBAY_E2E_STORAGE!, 'utf8')) as { cookies: [] }).cookies)
     const page = await context.newPage()
     const cdp = await context.newCDPSession(page)
     await page.goto(baseURL + '/')
-    await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
     await expect.poll(async () => (await cdp.send('Page.getInstallabilityErrors')).installabilityErrors).toEqual([])
-    const nudge = page.getByRole('complementary', { name: 'Install Helmyard' })
+    const nudge = page.getByRole('complementary', { name: 'Install SessionBay' })
     await expect(nudge.getByRole('button', { name: 'Install' })).toBeVisible({ timeout: 20_000 })
   } finally {
     await context.close()
@@ -96,12 +101,21 @@ test('Chromium offers to install, and the app has its own button for it', async 
   }
 })
 
-test('a new version is told of once, also when a later one follows', async ({ context }) => {
+test('a new version is told of once, also when a later one follows', async ({ context, isMobile }) => {
   const { baseURL, apiURL } = loadState()
   // The daemon behind a hop that makes a new service worker of each deploy.
   let deploy = 0
+  // Synthetic Chromium catalog versions.
+  const installed = '158.0.9.200'
+  const offered = '158.0.10.1'
+  let chromiumOffer = installed
   const origin = new URL(baseURL)
   const hop = http.createServer((request, response) => {
+    if (request.url === '/api/browser/runtime' && request.method === 'GET') {
+      response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+      response.end(JSON.stringify({ supported: true, installed: true, usable: true, version: installed, offered: chromiumOffer }))
+      return
+    }
     const headers: http.OutgoingHttpHeaders = { ...request.headers, host: origin.host, 'accept-encoding': 'identity' }
     if (headers.origin) headers.origin = origin.origin
     const onward = http.request(apiURL + request.url, { method: request.method, headers }, (answer) => {
@@ -122,14 +136,28 @@ test('a new version is told of once, also when a later one follows', async ({ co
   await new Promise<void>((done) => hop.listen(0, '127.0.0.1', done))
   try {
     const url = `http://localhost:${(hop.address() as { port: number }).port}/`
-    const cookies = (JSON.parse(fs.readFileSync(process.env.HELMYARD_E2E_STORAGE!, 'utf8')) as { cookies: { name: string; value: string }[] }).cookies
+    const cookies = (JSON.parse(fs.readFileSync(process.env.SESSIONBAY_E2E_STORAGE!, 'utf8')) as { cookies: { name: string; value: string }[] }).cookies
     await context.addCookies(cookies.map(({ name, value }) => ({ name, value, url })))
     const pages = [await context.newPage(), await context.newPage()]
+    // The first tab starts without a controller, then stays open across upgrades.
+    const [page, other] = pages
+    const sessionbayOffer = page.getByText('SessionBay 9.1.0 is available', { exact: true })
+    const editorOffer = page.getByText('VS Code 9.1.0 is available', { exact: true })
+    if (!isMobile) {
+      await page.route('**/api/healthz', async (route) => {
+        const answer = await route.fetch()
+        await route.fulfill({ json: {
+          ...await answer.json(),
+          update: { current: '9.0.0', offer: { version: '9.1.0' } },
+          editor_update: { current: '9.0.0', offer: { version: '9.1.0', id: 'fixture-editor-offer' } },
+        } })
+      })
+    }
     for (const page of pages) {
       await page.goto(url)
       await page.waitForFunction(() => navigator.serviceWorker.controller !== null)
     }
-    const told = (page: Page) => page.getByText('A new version of Helmyard is ready.', { exact: true })
+    const told = (page: Page) => page.getByText('A new version of SessionBay is ready.', { exact: true })
     for (deploy of [1, 2]) {
       await pages[0].evaluate(async () => {
         const registration = (await navigator.serviceWorker.getRegistration())!
@@ -144,6 +172,78 @@ test('a new version is told of once, also when a later one follows', async ({ co
         await expect(told(page)).toHaveCount(1)
       }
     }
+    const prompt = page.getByRole('alertdialog', { name: `Chromium ${offered} is available` })
+    if (!isMobile) {
+      const runtime = page.waitForResponse(async (answer) =>
+        new URL(answer.url()).pathname === '/api/browser/runtime' && (await answer.json()).offered === offered,
+      )
+      chromiumOffer = offered
+      await runtime
+      await expect(sessionbayOffer).toBeVisible()
+      await expect(editorOffer).toBeVisible()
+      await expect(told(page)).toBeVisible()
+      await expect(prompt).toHaveCount(0)
+    }
+
+    await page.evaluate(async () => {
+      const waiting = (await navigator.serviceWorker.getRegistration())?.waiting
+      if (!waiting) throw new Error('Expected a waiting service worker before Reload')
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (navigator.serviceWorker.controller === waiting) sessionStorage.setItem('updated-before-reload', 'yes')
+      })
+    })
+    const otherLoadedAt = await other.evaluate(() => performance.timeOrigin)
+    const reloaded = page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame())
+    await page.getByRole('button', { name: 'Reload', exact: true }).click()
+    await reloaded
+    expect(await page.evaluate(() => sessionStorage.getItem('updated-before-reload'))).toBe('yes')
+    await expect(told(page)).toHaveCount(0)
+    await expect(told(other)).toBeVisible()
+    expect(await other.evaluate(() => performance.timeOrigin)).toBe(otherLoadedAt)
+
+    // A second tab may still offer the update after the worker has activated.
+    const otherReloaded = other.waitForEvent('framenavigated', (frame) => frame === other.mainFrame())
+    await other.getByRole('button', { name: 'Reload', exact: true }).click()
+    await otherReloaded
+    await expect(told(other)).toHaveCount(0)
+
+    if (!isMobile) {
+      await expect(page.getByRole('heading', { level: 1, name: 'Overview', includeHidden: true })).toBeVisible()
+      await expect(sessionbayOffer).toBeVisible()
+      await expect(editorOffer).toBeVisible()
+      await expect(prompt).toBeVisible()
+      await expect(prompt.getByRole('button', { name: 'Update Chromium', exact: true })).toHaveCount(1)
+    }
+
+    // A hard refresh bypasses the worker for this document, even after activation.
+    chromiumOffer = installed
+    await other.waitForLoadState('load')
+    const cdp = await context.newCDPSession(other)
+    await Promise.all([other.waitForEvent('load'), cdp.send('Page.reload', { ignoreCache: true })])
+    await cdp.detach()
+    expect(await other.evaluate(() => navigator.serviceWorker.controller)).toBeNull()
+    deploy = 3
+    await page.evaluate(async () => {
+      await (await navigator.serviceWorker.getRegistration())!.update()
+    })
+    await expect(told(other)).toBeVisible()
+    await other.evaluate(async () => {
+      const waiting = (await navigator.serviceWorker.getRegistration())?.waiting
+      if (!waiting) throw new Error('Expected a waiting service worker after the hard refresh')
+      const recordUpdate = () => {
+        if (waiting.state === 'activated' || navigator.serviceWorker.controller === waiting) {
+          sessionStorage.setItem('updated-after-hard-refresh', 'yes')
+        }
+      }
+      waiting.addEventListener('statechange', recordUpdate)
+      navigator.serviceWorker.addEventListener('controllerchange', recordUpdate)
+    })
+    const hardRefreshTabReloaded = other.waitForEvent('framenavigated', (frame) => frame === other.mainFrame())
+    await other.getByRole('button', { name: 'Reload', exact: true }).click()
+    await hardRefreshTabReloaded
+    expect(await other.evaluate(() => sessionStorage.getItem('updated-after-hard-refresh'))).toBe('yes')
+    await other.waitForFunction(() => navigator.serviceWorker.controller !== null)
+    await expect(told(other)).toHaveCount(0)
   } finally {
     hop.closeAllConnections()
     hop.close()

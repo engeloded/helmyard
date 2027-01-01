@@ -1,4 +1,4 @@
-// Package builtin is the adapter for Helmyard Tasks. It asks the ticket engine, one command at a
+// Package builtin is the adapter for SessionBay Tasks. It asks the ticket engine, one command at a
 // time, and never opens a board's database or files itself.
 package builtin
 
@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/tasks"
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tasks"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 const (
@@ -54,7 +54,7 @@ func (e *Engine) ask(ctx context.Context, project string, input []byte, into any
 	}
 	start, err := e.Start(ctx, append(command, args...), e.Env())
 	if err != nil {
-		return tracker.Fail(tracker.NotSetUp, "Helmyard Tasks cannot start. Run \"helmyard tasks status\" on the machine that runs Helmyard.")
+		return tracker.Fail(tracker.NotSetUp, "SessionBay Tasks cannot start. Run \"sessionbay tasks status\" on the machine that runs SessionBay.")
 	}
 	ctx, cancel := context.WithTimeout(ctx, engineTimeout)
 	defer cancel()
@@ -74,13 +74,13 @@ func (e *Engine) ask(ctx context.Context, project string, input []byte, into any
 	var exit *exec.ExitError
 	switch {
 	case ctx.Err() != nil:
-		return tracker.Fail(tracker.Timeout, "Helmyard Tasks did not answer in time.")
+		return tracker.Fail(tracker.Timeout, "SessionBay Tasks did not answer in time.")
 	case out.over || json.Unmarshal(out.kept.Bytes(), &answer) != nil:
-		return tracker.Fail(tracker.Broken, "The answer of Helmyard Tasks cannot be read.")
+		return tracker.Fail(tracker.Broken, "The answer of SessionBay Tasks cannot be read.")
 	case answer.OK && json.Unmarshal(answer.Data, into) == nil:
 		return nil
 	case answer.OK:
-		return tracker.Fail(tracker.Broken, "The answer of Helmyard Tasks cannot be read.")
+		return tracker.Fail(tracker.Broken, "The answer of SessionBay Tasks cannot be read.")
 	case errors.As(ran, &exit) && exit.ExitCode() == exitNotFound:
 		return tracker.Fail(tracker.NotFound, "This board has no such ticket.")
 	}

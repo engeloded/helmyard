@@ -54,15 +54,22 @@ export async function claudeTalk() {
   const held = path.join(loadState().home, '.claude', 'sessions')
   const pid = tmux('display-message', '-p', '-t', `=${session.tmux_session}:`, '#{pane_pid}').trim()
   let conversation = ''
+  let described = ''
   // The agent is the pane's process or a child of it.
   await expect.poll(() => {
     const children = fs.readFileSync(`/proc/${pid}/task/${pid}/children`, 'utf8').trim().split(' ')
     const file = [pid, ...children].map((p) => path.join(held, `${p}.json`)).find((f) => fs.existsSync(f))
+    described = file ?? ''
     conversation = file ? (JSON.parse(fs.readFileSync(file, 'utf8')) as { sessionId: string }).sessionId : ''
     return conversation
   }).not.toBe('')
   const file = claudeFile(conversation)
-  return { id: session.id, tmux: session.tmux_session, file, ...claudeWriter(file) }
+  /** Says what Claude says it does, in the file of its process. */
+  const status = (status: 'busy' | 'idle' | 'shell') => {
+    const known = JSON.parse(fs.readFileSync(described, 'utf8')) as object
+    fs.writeFileSync(described, JSON.stringify({ ...known, status, statusUpdatedAt: Date.now() }))
+  }
+  return { id: session.id, tmux: session.tmux_session, file, status, ...claudeWriter(file) }
 }
 
 export async function codexTalk(): Promise<Talk> {
@@ -136,13 +143,16 @@ python -m pytest refunds/tests --maxfail=1
 Refunds that were already paid twice. They will be listed for you.`
 
 /** Writes what Claude's hook writes when it asks for permission. */
-export function needsPermission(talk: { id: string; file: string }, prompt = 'Claude needs your permission to use Bash') {
+export const needsPermission = (talk: { id: string; file: string }, prompt = 'Claude needs your permission to use Bash') => waits(talk, 'dialog', prompt)
+
+/** Writes what Claude's hook writes when it waits: for an answer, or with "message" after its turn. */
+export function waits(talk: { id: string; file: string }, asks: 'dialog' | 'message', prompt?: string) {
   const { env, home, work } = loadState()
   const conversation = path.basename(talk.file, '.jsonl')
-  const marker = path.join(env.HELMYARD_DATA_DIR, 'markers', `${conversation}.json`)
+  const marker = path.join(env.SESSIONBAY_DATA_DIR, 'markers', `${conversation}.json`)
   fs.mkdirSync(path.dirname(marker), { recursive: true })
   fs.writeFileSync(marker, JSON.stringify({
-    conversation, harness: 'claude', cwd: work, config_dir: path.join(home, '.claude'), session_id: talk.id, transcript: talk.file, asks: 'dialog',
+    conversation, harness: 'claude', cwd: work, config_dir: path.join(home, '.claude'), session_id: talk.id, transcript: talk.file, asks,
     prompt, written_at: new Date(Date.now() + 1000).toISOString(),
   }), { mode: 0o600 })
 }

@@ -95,6 +95,22 @@ it('goes on showing one that hangs, and stops it', async () => {
   expect(screen.getByText('Your command was stopped.')).toBeInTheDocument()
 })
 
+it('says that it was stopped also when the conversation tells of the end first', async () => {
+  await show()
+  api.getAgentScreen.mockResolvedValue({ hold: '', text: '', works: true })
+  write('!sleep 600')
+  await press('Run')
+  let answer = (_: unknown) => {}
+  api.askChatAgent.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+  await press('Stop')
+  api.getAgentScreen.mockResolvedValue({ hold: '', text: '' })
+  api.getChat.mockResolvedValueOnce({ conversation: 'c~1', newer: 'c~1~30', turn: 'ended', entries: [{ id: '20.0', kind: 'user', at: LATER, text: '! sleep 600' }, { id: '21.0', kind: 'shell', at: LATER, result: { status: 'failed', output: 'aborted', lines: 1 } }] })
+  await pass(1100)
+  expect(screen.getByRole('region', { name: 'Output of your command' })).toHaveTextContent('aborted')
+  await act(async () => answer({ outcome: 'stopped', returned: [] }))
+  expect(screen.getByText('Your command was stopped.')).toBeInTheDocument()
+})
+
 it('has Stop for one that it knows only from the agent', async () => {
   api.getAgentScreen.mockResolvedValue({ hold: '', text: '', works: true })
   await show()
@@ -126,7 +142,7 @@ it('never offers to run one again when nobody knows whether it ran', async () =>
   write('!ls')
   await press('Run')
   const card = screen.getByRole('region', { name: 'A command may not have run' })
-  expect(card).toHaveTextContent('Helmyard does not run it again')
+  expect(card).toHaveTextContent('SessionBay does not run it again')
   expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
   await pass(120_000)
   expect(api.sendChatMessage).toHaveBeenCalledOnce()
@@ -217,11 +233,11 @@ it('has another id for a message than for a lost command with the same text', as
 const waits = () => screen.queryByRole('status', { name: 'Your command waits' })
 const box = () => screen.getByRole('textbox', { name: 'Message' })
 /** Sends "!ls" while the agent works, so that it waits. */
-const showWaiting = async () => {
+const showWaiting = async (text = '!ls') => {
   api.sendChatMessage.mockResolvedValueOnce({ id: 'x', outcome: 'waiting' })
   api.getChatMessage.mockResolvedValue({ id: 'x', outcome: 'waiting' })
   await show('running')
-  write('!ls')
+  write(text)
   expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled()
   await press('Run')
 }
@@ -248,14 +264,14 @@ it('takes a command while the agent works, and shows it waiting, then running', 
 })
 
 it('gives a command back that is cancelled', async () => {
-  await showWaiting()
+  await showWaiting('!ls  ')
   const { id } = api.sendChatMessage.mock.lastCall![1]
   api.cancelChatLine.mockResolvedValue({ cancelled: true })
   api.getChatMessage.mockResolvedValue({ id, outcome: 'refused', reason: 'shell-cancelled' })
   await press('Cancel this command')
   expect(api.cancelChatLine).toHaveBeenCalledWith(`x${n}`, id)
   expect(waits()).toBeNull()
-  expect(box()).toHaveValue('!ls')
+  expect(box()).toHaveValue('!ls  ')
   expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled()
 })
 
@@ -461,8 +477,8 @@ it('says nothing of a command that another tab of this browser has back in the s
   api.getAgentScreen.mockResolvedValue({ hold: '', text: '', line: { ...OTHER, id } })
   await pass(4000)
   expect(waits()).toHaveTextContent('!ls')
-  localStorage.setItem(`helmyard-chat-draft:x${n}`, JSON.stringify({ text: '!ls', photos: [] }))
-  act(() => void window.dispatchEvent(new StorageEvent('storage', { key: `helmyard-chat-draft:x${n}` })))
+  localStorage.setItem(`sessionbay-chat-draft:x${n}`, JSON.stringify({ text: '!ls', photos: [] }))
+  act(() => void window.dispatchEvent(new StorageEvent('storage', { key: `sessionbay-chat-draft:x${n}` })))
   expect(waits()).toBeNull()
   api.getChatMessage.mockResolvedValue({ id, outcome: 'refused', reason: 'shell-cancelled' })
   await otherIsGone()

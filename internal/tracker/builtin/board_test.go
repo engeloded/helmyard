@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 func TestPartsAndRelated(t *testing.T) {

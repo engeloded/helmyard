@@ -6,6 +6,7 @@ import { resetWorld, world } from './homeWorld'
 import { boardOf, detailOf, field, onScreen, serve, taskApi, taskOf } from './tasksWorld'
 import { openPage } from './tasksHarness'
 
+vi.mock('../api/tasks', async () => (await import('./tasksWorld')).taskClient)
 vi.mock('../api/client', async () => {
   const { world, calls } = await import('./homeWorld')
   const { taskClient } = await import('./tasksWorld')

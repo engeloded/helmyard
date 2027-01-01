@@ -1,33 +1,42 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import type { ReactElement } from 'react'
 import type { HookStatus, SetupInfo, SetupSettings } from '../api/setup'
+import type { BrowserRuntime } from '../api/browser'
 import { APIError, type ConfigField, type ConfigFile } from '../api/types'
 import { HooksPanel } from '../components/setup/HooksPanel'
+import { ListenStep } from '../components/setup/ListenStep'
 import { useAgentHooks } from '../hooks/useAgentHooks'
 import { SetupPage } from '../routes/pages/SetupPage'
+import { readListen } from '../lib/listen'
+import { ORIGIN, setUp, statusOf } from './remoteFixtures'
 import { renderInRouter } from './renderInRouter'
 
 const api = vi.hoisted(() => ({
   getSetup: vi.fn(), finishSetup: vi.fn(), getHooks: vi.fn(), installHooks: vi.fn(), approveHooks: vi.fn(),
   getConfig: vi.fn(), validateConfig: vi.fn(), saveConfig: vi.fn(), applyConfig: vi.fn(), testNtfy: vi.fn(),
-  getFolders: vi.fn(), getEditorSetup: vi.fn(), installEditor: vi.fn(), uninstallEditor: vi.fn(),
+  getFolders: vi.fn(), getRemote: vi.fn(), getAgentVersions: vi.fn(), getEditorSetup: vi.fn(), installEditor: vi.fn(), uninstallEditor: vi.fn(),
 }))
-const shell = vi.hoisted(() => ({ healthz: null as { alerts: { push: boolean } } | null }))
+const shell = vi.hoisted(() => ({
+  healthz: null as { alerts: { push: boolean } } | null,
+  browser: undefined as { runtime: BrowserRuntime; install: (version: string) => void } | undefined,
+}))
 vi.mock('../api/client', () => api)
 vi.mock('../components/PushPanel', () => ({ PushPanel: () => <p>push block</p> }))
-vi.mock('../routes/shellContext', () => ({ useShell: () => ({ healthz: shell.healthz }) }))
+vi.mock('../routes/shellContext', () => ({ useShell: () => ({ healthz: shell.healthz, browser: shell.browser }) }))
 
 const hook = (harness: 'claude' | 'codex', state: HookStatus['state'], plan: string[] = [], why?: string): HookStatus => ({ harness, state, plan, why, path: `/h/.${harness}/file` })
 const MISSING = [hook('claude', 'missing', ["set the Stop hook: 'x' hook claude"]), hook('codex', 'missing', ["set the Stop hook: 'x' hook codex"])]
 const UNAPPROVED = [hook('claude', 'ok'), hook('codex', 'unapproved', ["approve the Stop hook: 'x' hook codex"])]
 const info = (by = ''): SetupInfo => ({
   pending: true, agents: [{ harness: 'claude', program: '/bin/claude' }, { harness: 'codex', program: '' }],
-  listen: { address: '127.0.0.1:7171', by, network: ['192.0.2.7'] },
+  listen: { address: '127.0.0.1:7171', by, waits_for: '', network: ['192.0.2.7'] },
 })
 const agent = (name: 'claude' | 'codex') => ({ name, harness: name, command: [name], base_url: '', api_key: null })
 const settings: SetupSettings = { agents: [agent('claude'), agent('codex')], default_agent: 'claude', shell: ['zsh'], tasks: { token: null }, permissions: 'ask', allowed_origins: [], listen: '127.0.0.1:7171', projects: [],
   public_url: '', updates: { check: true, codex: false }, recovery: { default: 'resume', prompt: 'Go on.' }, theme: { palette: 'fern' },
-  alerts: { browser: true, phone: false, hide_titles: true, ntfy: { enabled: false, server: 'https://ntfy.sh', topic: '', token_env: '', include_text: true } },
+  alerts: { browser: true, phone: false, hide_titles: true, seen_within_minutes: 5, ntfy: { enabled: false, server: 'https://ntfy.sh', topic: '', token_env: '', include_text: true } },
 }
 const field = (path: string, type: ConfigField['type'], value?: ConfigField['default'], choices?: string[]): ConfigField => ({ path, type, default: value, choices, description: '' })
 const FIELDS = [
@@ -50,7 +59,10 @@ beforeEach(() => {
   api.finishSetup.mockResolvedValue(undefined)
   api.getFolders.mockResolvedValue({ path: '/', folders: [], truncated: false })
   shell.healthz = null
+  shell.browser = undefined
+  api.getAgentVersions.mockResolvedValue([])
   api.getEditorSetup.mockResolvedValue({ supported: false })
+  api.getRemote.mockResolvedValue(statusOf({ ways: ['tailscale', 'cloudflare', 'other'] }))
 })
 
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
@@ -58,6 +70,21 @@ async function openAt(step: number) {
   renderInRouter(SetupPage, '/setup')
   await screen.findByText('/bin/claude')
   for (let i = 0; i < step; i++) press('Next')
+}
+
+/** As openAt, in a router that has the pages that the setup leads to. */
+async function openAtRouter(step: number) {
+  const root = createRootRoute({ component: () => <Outlet /> })
+  const at = (path: string, component: () => ReactElement) => createRoute({ getParentRoute: () => root, path, component })
+  const router = createRouter({
+    routeTree: root.addChildren([at('/setup', SetupPage), at('/', () => <p>home</p>), at('/settings/$section', () => <p>settings</p>)]),
+    history: createMemoryHistory({ initialEntries: ['/setup'] }),
+    defaultPreload: false,
+  })
+  render(<RouterProvider router={router} />)
+  await screen.findByText('/bin/claude')
+  for (let i = 0; i < step; i++) press('Next')
+  return { router }
 }
 
 const Hooks = () => <HooksPanel hooks={useAgentHooks()} />
@@ -105,12 +132,44 @@ describe('The hooks on the Settings page', () => {
 })
 
 describe('SetupPage', () => {
+  it('installs Chromium from the wizard while showing separate host setup', async () => {
+    const install = vi.fn()
+    shell.browser = { runtime: { supported: true, usable: false, installed: false, offered: '1.0', graphicsSetup: 'access' }, install }
+    await openAt(5)
+    expect(screen.getByText('sessionbay browser setup')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Copy the command' })).toBeVisible()
+    press('Install Chromium 1.0')
+    expect(install).toHaveBeenCalledWith('1.0')
+  })
+
+  it('offers the Chromium runtime alongside the hooks and lets setup continue without installing it', async () => {
+    const install = vi.fn()
+    shell.browser = { runtime: { supported: true, usable: false, installed: false, offered: '1.0' }, install }
+    await openAt(5)
+    expect(screen.getByRole('region', { name: 'Chromium for Browser' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Install Chromium 1.0' })).toBeEnabled()
+    press('Next')
+    expect(install).not.toHaveBeenCalled()
+    expect(screen.queryByRole('region', { name: 'Chromium for Browser' })).not.toBeInTheDocument()
+  })
+
   it('can be skipped, and says which agents are there', async () => {
     await openAt(0)
     expect(screen.getByText(/is not found/)).toBeInTheDocument()
     press('Skip the setup')
     await waitFor(() => expect(api.finishSetup).toHaveBeenCalled())
     expect(api.saveConfig).not.toHaveBeenCalled()
+  })
+
+  it('says that an address is waited for, also one that the command line sets', async () => {
+    const address = '10.8.0.20:7171'
+    for (const by of ['', '--addr']) {
+      const shown = render(<ListenStep info={{ ...info(by), listen: { address, by, waits_for: address, network: [] } }} listen={readListen(address)} onChange={() => {}} />)
+      expect(screen.getByText(/SessionBay waits for/)).toBeInTheDocument()
+      shown.unmount()
+    }
+    render(<ListenStep info={info()} listen={readListen(address)} onChange={() => {}} />)
+    expect(screen.queryByText(/SessionBay waits for/)).toBeNull()
   })
 
   it('writes only what changed, warns of plain HTTP, and says where a new port leads', async () => {
@@ -131,11 +190,13 @@ describe('SetupPage', () => {
     fireEvent.change(screen.getByLabelText('Port'), { target: { value: '8181' } })
     fireEvent.change(screen.getByRole('textbox', { name: /^Shell/ }), { target: { value: 'bash --norc' } })
     press('Next')
+    press('Next')
     expect(screen.getByText('0.0.0.0:8181')).toBeInTheDocument()
     press('Finish')
     expect(await screen.findByText(/moves to port 8181/)).toBeInTheDocument()
     expect(api.saveConfig).toHaveBeenCalledWith(want, 'r1')
-    expect(api.finishSetup).toHaveBeenCalled()
+    // Known to the daemon before the restart, since this page never hears of it again.
+    expect(api.finishSetup.mock.invocationCallOrder[0]).toBeLessThan(api.applyConfig.mock.invocationCallOrder[0])
   })
 
   it('warns of a project folder that is not there, and keeps it only when the user goes on', async () => {
@@ -174,7 +235,7 @@ describe('SetupPage', () => {
     const hide = screen.getByRole('switch', { name: 'Hide details in pop-ups' })
     expect(hide).toBeChecked()
     fireEvent.click(hide)
-    for (let i = 0; i < 4; i++) press('Next')
+    for (let i = 0; i < 5; i++) press('Next')
     press('Finish')
     await waitFor(() => expect(api.saveConfig).toHaveBeenCalledWith(expect.stringContaining('hide_titles: false'), 'r1'))
   })
@@ -196,23 +257,24 @@ describe('SetupPage', () => {
     expect(screen.getByRole('radio', { name: /Skip the check/ })).toBeChecked()
     expect(screen.getByText(/nothing is written into Codex’s config/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: /Keep it/ }))
-    for (let i = 0; i < 7; i++) press('Next')
+    for (let i = 0; i < 8; i++) press('Next')
     press('Finish')
     await waitFor(() => expect(api.saveConfig).toHaveBeenCalledWith(expect.stringContaining('codex: true'), 'r1'))
   })
 
   it('leaves an address alone that the command line set', async () => {
-    api.getSetup.mockResolvedValue(info('HELMYARD_ADDR'))
+    api.getSetup.mockResolvedValue(info('SESSIONBAY_ADDR'))
     await openAt(6)
-    expect(screen.getByText('HELMYARD_ADDR')).toBeInTheDocument()
+    expect(screen.getByText('SESSIONBAY_ADDR')).toBeInTheDocument()
     expect(screen.queryByRole('radio')).toBeNull()
   })
 
   it('shows why the daemon refuses, and keeps what was entered', async () => {
-    api.saveConfig.mockRejectedValue(new APIError('Helmyard could not start at 192.0.2.7:7171: taken', 409, { reason: 'listen_not_free' }))
+    api.saveConfig.mockRejectedValue(new APIError('SessionBay could not start at 192.0.2.7:7171: taken', 409, { reason: 'listen_not_free' }))
     await openAt(6)
     fireEvent.click(screen.getByRole('radio', { name: /One address/ }))
     expect(screen.getByLabelText('Address to listen at')).toHaveValue('192.0.2.7')
+    press('Next')
     press('Next')
     press('Finish')
     expect(await screen.findByRole('alert')).toHaveTextContent('could not start')
@@ -233,6 +295,7 @@ describe('SetupPage', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Look for new releases' }))
     fireEvent.change(screen.getByLabelText('Palette'), { target: { value: 'iris' } })
     press('Next')
+    press('Next')
     press('Finish')
     await waitFor(() => expect(api.saveConfig).toHaveBeenCalled())
     expect(api.saveConfig.mock.calls[0][0]).toBe('default_agent: codex\npermissions: plan\nalerts:\n  phone: true\nupdates:\n  check: false\ntheme:\n  palette: iris\n')
@@ -252,7 +315,7 @@ describe('SetupPage', () => {
     fireEvent.change(screen.getByLabelText('Default agent'), { target: { value: 'work' } })
     press('Next')
     await screen.findByRole('region', { name: 'Permissions' })
-    for (let i = 0; i < 6; i++) press('Next')
+    for (let i = 0; i < 7; i++) press('Next')
     press('Finish')
     await waitFor(() => expect(api.saveConfig).toHaveBeenCalled())
     const text = api.saveConfig.mock.calls[0][0] as string
@@ -261,6 +324,25 @@ describe('SetupPage', () => {
     expect(text).toContain('work:\n    harness: claude')
     expect(text).toContain('my work')
     expect(text).toContain('default_agent: work')
+  })
+
+  it('names the version of an agent, and warns of one that is newer than tested', async () => {
+    api.getAgentVersions.mockResolvedValue([{ harness: 'claude', program: '/bin/claude', version: '9.0.0', tested: '2.1.0', newer: true, agents: ['claude'] }])
+    await openAt(0)
+    expect(await screen.findByText('Claude Code 9.0.0 is newer than 2.1.0, the last tested with this SessionBay: Chat may misread it.')).toBeInTheDocument()
+  })
+
+  it('does not go on with a command of which a quote is not closed', async () => {
+    await openAt(0)
+    press('Add a wrapper')
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'work' } })
+    fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'router --profile "my' } })
+    expect(screen.getByLabelText('Command')).toHaveValue('router --profile "my')
+    expect(screen.getByRole('alert')).toHaveTextContent('has a quote that is not closed')
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'router --profile "my"' } })
+    expect(screen.getByLabelText('Command')).toHaveValue('router --profile "my"')
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled()
   })
 
   it('keeps the wrapper as the default while it is renamed, and only then', async () => {
@@ -281,7 +363,7 @@ describe('SetupPage', () => {
     fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'router' } })
     press('Next')
     await screen.findByRole('region', { name: 'Permissions' })
-    for (let i = 0; i < 6; i++) press('Next')
+    for (let i = 0; i < 7; i++) press('Next')
     press('Finish')
     await waitFor(() => expect(api.saveConfig).toHaveBeenCalled())
     expect(api.saveConfig.mock.calls[0][0]).toContain('default_agent: team')
@@ -319,7 +401,7 @@ describe('After a reboot in the setup', () => {
   const keeps = (value: 'continue' | 'off', prompt: string, text: string) =>
     api.getConfig.mockResolvedValue(file({ text, settings: { ...settings, recovery: { default: value, prompt } } as SetupSettings }))
   async function finish() {
-    for (let i = 0; i < 3; i++) press('Next')
+    for (let i = 0; i < 4; i++) press('Next')
     press('Finish')
     await waitFor(() => expect(api.finishSetup).toHaveBeenCalled())
   }
@@ -390,11 +472,11 @@ describe('Phone alerts in the setup', () => {
     expect(screen.queryByRole('button', { name: 'Send test' })).toBeNull()
     fireEvent.click(on)
     const topic = (screen.getByLabelText('Topic') as HTMLInputElement).value
-    expect(topic).toMatch(/^helmyard-/)
+    expect(topic).toMatch(/^sessionbay-/)
     expect(screen.getByRole('switch', { name: /Include what the agent said/ })).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Send test' }))
     await waitFor(() => expect(api.testNtfy).toHaveBeenCalledWith(expect.stringContaining(`topic: ${topic}`)))
-    for (let i = 0; i < 4; i++) press('Next')
+    for (let i = 0; i < 5; i++) press('Next')
     press('Finish')
     await waitFor(() => expect(api.saveConfig).toHaveBeenCalled())
     expect(api.saveConfig.mock.calls[0][0]).toMatch(/ntfy:\n\s+enabled: true/)
@@ -415,11 +497,113 @@ describe('VS Code in the setup', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Downloading')
     press('Next')
     press('Next')
+    press('Next')
     expect(screen.getByRole('button', { name: 'Finish' })).toBeDisabled()
   })
 
   it('is not named elsewhere', async () => {
     await openAt(5)
     expect(screen.getByRole('region', { name: 'Hooks' })).toBeInTheDocument()
+  })
+})
+
+describe('Other devices in the setup', () => {
+  const notNow = () => screen.getByRole('radio', { name: /^Not now/ })
+  const way = (name: string) => screen.getByRole('radio', { name: new RegExp(`^${name}`) })
+  const changed = () => fireEvent.change(screen.getByRole('textbox', { name: /^Shell/ }), { target: { value: 'bash' } })
+  async function openStep() {
+    await openAt(7)
+    return screen.findByRole('region', { name: 'Other devices' })
+  }
+
+  it('asks with "Not now" chosen, and runs nothing', async () => {
+    await openStep()
+    expect(await screen.findByRole('radio', { name: /^Tailscale/ })).not.toBeChecked()
+    expect(notNow()).toBeChecked()
+    expect(way('Cloudflare')).not.toBeChecked()
+    expect(way('Other')).not.toBeChecked()
+    expect(api.getRemote).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes Home with "Not now", and Finish names nothing to come', async () => {
+    const { router } = await openAtRouter(7)
+    await screen.findByRole('radio', { name: /^Not now/ })
+    press('Next')
+    expect(screen.queryByText(/^Then:/)).toBeNull()
+    press('Finish')
+    await waitFor(() => expect(router.state.location.href).toBe('/'))
+  })
+
+  it.each([
+    ['Tailscale', 'tailscale', 'Then: set up Tailscale'],
+    ['Cloudflare', 'cloudflare', 'Then: set up Cloudflare'],
+    ['Other', 'other', 'Then: set up your own https address'],
+  ])('leads to the guided steps of %s after Finish', async (name, word, then) => {
+    const { router } = await openAtRouter(7)
+    fireEvent.click(await screen.findByRole('radio', { name: new RegExp(`^${name}`) }))
+    press('Next')
+    expect(screen.getByText(then)).toBeInTheDocument()
+    press('Finish')
+    await waitFor(() => expect(router.state.location.href).toBe('/settings/remote'))
+    expect(router.state.location.state.remoteWay).toBe(word)
+    expect(api.saveConfig).not.toHaveBeenCalled()
+  })
+
+  it('goes on there only after the restart', async () => {
+    api.saveConfig.mockResolvedValue(file({ restart: { needed: true, available: true } }))
+    api.applyConfig.mockResolvedValue({ restarting: true, started_at: 't1' })
+    const { router } = await openAtRouter(6)
+    changed()
+    press('Next')
+    fireEvent.click(await screen.findByRole('radio', { name: /^Tailscale/ }))
+    press('Next')
+    api.getConfig.mockResolvedValue(file({ started_at: 't2' }))
+    press('Finish')
+    expect(await screen.findByText(/This page goes on by itself/)).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/setup')
+    await waitFor(() => expect(router.state.location.href).toBe('/settings/remote'), { timeout: 3000 })
+    expect(router.state.location.state.remoteWay).toBe('tailscale')
+  })
+
+  it('says where to go on when the page cannot do it itself', async () => {
+    api.saveConfig.mockResolvedValue(file({ restart: { needed: true, available: false, how: 'start it again' } }))
+    await openAt(6)
+    changed()
+    press('Next')
+    fireEvent.click(await screen.findByRole('radio', { name: /^Tailscale/ }))
+    press('Next')
+    press('Finish')
+    expect(await screen.findByRole('status')).toHaveTextContent('Then set up Tailscale under Settings > Remote access')
+  })
+
+  it('only says which address is set up already', async () => {
+    api.getRemote.mockResolvedValue(setUp())
+    await openStep()
+    expect(await screen.findByText(ORIGIN)).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).toBeNull()
+  })
+
+  it('says that the address could not be read, and goes on', async () => {
+    api.getRemote.mockRejectedValue(new Error('no daemon'))
+    await openStep()
+    expect(await screen.findByText(/no daemon/)).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).toBeNull()
+    press('Next')
+    expect(screen.getByRole('button', { name: 'Finish' })).toBeEnabled()
+  })
+
+  it('is skipped to Home with the whole setup', async () => {
+    const { router } = await openAtRouter(7)
+    fireEvent.click(await screen.findByRole('radio', { name: /^Tailscale/ }))
+    press('Skip the setup')
+    await waitFor(() => expect(router.state.location.href).toBe('/'))
+  })
+})
+
+describe('the last step', () => {
+  it('finishes setup without a workspace layout choice', async () => {
+    await openAt(8)
+    expect(await screen.findByRole('button', { name: 'Finish' })).toBeEnabled()
+    expect(screen.queryByRole('radio', { name: /^(Full|Simple)/ })).toBeNull()
   })
 })

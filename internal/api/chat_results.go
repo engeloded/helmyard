@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 // keepResults is how long a result waits for a page that never came back.
@@ -187,4 +189,33 @@ func (s *Server) chatResultSeen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func sentBody(sent supervisor.Sent) map[string]any {
+	body := map[string]any{"id": sent.ID, "outcome": sent.Outcome}
+	if sent.Reason != "" {
+		body["reason"] = sent.Reason
+	}
+	if sent.Detail != "" {
+		body["detail"] = sent.Detail
+	}
+	if sent.OpenedMenu {
+		body["opened_menu"] = true
+	}
+	if sent.Queued {
+		body["queued"] = true
+	}
+	return body
+}
+
+// chatSent answers GET /sessions/{id}/chat/messages/{message}, for a page that lost the
+// answer to a send.
+func (s *Server) chatSent(w http.ResponseWriter, r *http.Request) {
+	m, err := s.cfg.Supervisor.SentFromChat(r.PathValue("id"), r.PathValue("message"))
+	if err != nil {
+		writeWriterError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, sentBody(supervisor.Sent{SessionMessage: m}))
 }

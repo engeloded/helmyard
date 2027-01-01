@@ -8,18 +8,18 @@ import sys
 import textwrap
 from pathlib import Path
 
-from helmyard_tasks import cli, contract, database, graph, history, index_file, projects, ticket_file
-from helmyard_tasks.catalog import TestLabelRule
-from helmyard_tasks.components import ComponentRules
-from helmyard_tasks.contract import IMPLEMENTATION, PROOF, Anchor, ReleaseReport
-from helmyard_tasks.files_backend import FilesBackend
-from helmyard_tasks.ids import TicketIds
-from helmyard_tasks.index_file import build_row, row_key  # noqa: F401  (for the tests)
-from helmyard_tasks.labels import LabelAxis, LabelRules, Vocabulary
-from helmyard_tasks.model import Effort, Priority, Ticket, TicketStatus, TicketType
-from helmyard_tasks.settings import CLEAN_REPOSITORY, FilesSettings, Project
-from helmyard_tasks.sqlite_backend import SqliteBackend
-from helmyard_tasks.ticket_file import (  # noqa: F401  (for the tests)
+from sessionbay_tasks import cli, contract, database, graph, history, index_file, projects, ticket_file
+from sessionbay_tasks.catalog import TestLabelRule
+from sessionbay_tasks.components import ComponentRules
+from sessionbay_tasks.contract import IMPLEMENTATION, PROOF, Anchor, ReleaseReport
+from sessionbay_tasks.files_backend import FilesBackend
+from sessionbay_tasks.ids import TicketIds
+from sessionbay_tasks.index_file import build_row, row_key  # noqa: F401  (for the tests)
+from sessionbay_tasks.labels import LabelAxis, LabelRules, Vocabulary
+from sessionbay_tasks.model import Effort, Priority, Ticket, TicketStatus, TicketType
+from sessionbay_tasks.settings import CLEAN_REPOSITORY, FilesSettings, Project
+from sessionbay_tasks.sqlite_backend import SqliteBackend
+from sessionbay_tasks.ticket_file import (  # noqa: F401  (for the tests)
     STATUS_DIRS,
     demote_h1s,
     escape_cell,

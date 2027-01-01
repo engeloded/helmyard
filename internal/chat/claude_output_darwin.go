@@ -5,8 +5,8 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/procfs"
 )
 
 // claudeTasksBelow tells the task that a process below the pane writes the output of, "" for none.

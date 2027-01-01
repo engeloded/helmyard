@@ -1,8 +1,8 @@
-// WCAG-AA contrast-floor token-lint (guardrail-ratchet) — Helmyard edition.
+// WCAG-AA contrast-floor token-lint (guardrail-ratchet) — SessionBay edition.
 //
-// Adapted from frontend/scripts/contrast-floor-lint.mjs. Helmyard keeps its OWN
+// Adapted from frontend/scripts/contrast-floor-lint.mjs. SessionBay keeps its OWN
 // copy (the two apps do not share code) re-rooted to this web tree, with the
-// frontend visual-baseline-manifest breadth machinery dropped (Helmyard has no
+// frontend visual-baseline-manifest breadth machinery dropped (SessionBay has no
 // such manifest) and the `--success`/`--positive` emerald affordance added.
 //
 // Light-mode parity depends on every foreground/background token PAIR clearing
@@ -25,6 +25,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { STATUS_PAIRS, unsoundStatus } from "./status-tokens.mjs";
 
 const WEB_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -62,10 +63,15 @@ export const TOKEN_PAIRS = Object.freeze([
   { name: "success on background (emerald text)", fg: "--success", bg: "--background", floor: 4.5 },
   { name: "success on success-soft (success body text)", fg: "--success", bg: "--success-soft", floor: 4.5 },
   { name: "warning-foreground on warning-soft (warn text)", fg: "--warning-foreground", bg: "--warning-soft", floor: 4.5 },
+  ...STATUS_PAIRS,
+  { name: "news on background (finished mark)", fg: "--news", bg: "--background", floor: 3.0 },
+  { name: "news on accent (finished mark on the selected row)", fg: "--news", bg: "--accent", floor: 3.0 },
+  { name: "news-text on background", fg: "--news-text", bg: "--background", floor: 4.5 },
+  { name: "news-text on news-soft (finished badge)", fg: "--news-text", bg: "--news-soft", floor: 4.5 },
 ]);
 
-/** The palette without a rule of its own: what :root and .dark say by themselves. */
-export const DEFAULT_PALETTE = "fern";
+/** The palette shown on first visit. */
+export const DEFAULT_PALETTE = "bay";
 
 /** Every `--name: value` of the css, by the rule it stands in. Comments are no declarations. */
 function declarations(css) {
@@ -85,7 +91,7 @@ function declarations(css) {
 
 /** The palettes that the css has, the default one first. */
 export function paletteNames(css) {
-  return [DEFAULT_PALETTE, ...Object.keys(declarations(css).palettes)];
+  return [...new Set([DEFAULT_PALETTE, ...Object.keys(declarations(css).palettes)])];
 }
 
 /** Puts the values in the place of var(--x), and does the one sum that the tokens use. */
@@ -214,17 +220,17 @@ export function evaluatePairs(scopes) {
   return { results, failures };
 }
 
-// --- Text on the glass and on the light behind it -------------------------------
+// --- Text on the glass and on the scene behind it -------------------------------
 //
 // A pane lets through what lies behind it, so no single token is its background. What counts is
-// the worst place it can hang: over the plain page, over either leaf, or in the amber shaft, each
-// at its full strength, seen through the pane's thinnest and its best lit part.
+// the worst place it can hang: over the plain page, over the lightest or darkest part of the scene, or in the lamp's
+// amber beam, seen through the pane's thinnest and its best lit part.
 
-/** The text that stands on a pane, on an amber pane, and right on the page's light. */
+/** The text that stands on a pane, on an amber pane, and right on the scene. */
 export const GLASS_TEXT = Object.freeze({
   glass: ["--foreground", "--muted-foreground", "--primary", "--warning-foreground", "--destructive-text", "--success"],
   "amber glass": ["--foreground", "--muted-foreground", "--warning-foreground"],
-  canopy: ["--foreground", "--muted-foreground", "--primary", "--warning-foreground", "--destructive-text"],
+  scene: ["--foreground", "--muted-foreground", "--primary", "--warning-foreground", "--destructive-text"],
 });
 
 const over = (top, alpha, below) => top.map((c, i) => c * alpha + below[i] * (1 - alpha));
@@ -244,17 +250,17 @@ export function evaluateGlass(css, palette = DEFAULT_PALETTE) {
   const results = [];
   for (const scope of ["root", "dark"]) {
     const missing = [
-      ...["--background", "--leaf-1", "--leaf-2", "--signal", "--glass"].filter((t) => !scopes[scope][t]),
-      ...["--shaft", "--amber-shaft", "--glass-lit", "--glass-thin", "--amber-pane"].filter((t) => numbers[scope][t] === undefined),
+      ...["--background", "--cove-glow", "--cove-near", "--signal", "--glass"].filter((t) => !scopes[scope][t]),
+      ...["--amber-beam", "--glass-lit", "--glass-thin", "--amber-pane"].filter((t) => numbers[scope][t] === undefined),
     ];
     const color = (token) => hslToRgb(scopes[scope][token]);
-    const surfaces = { glass: [], "amber glass": [], canopy: [] };
+    const surfaces = { glass: [], "amber glass": [], scene: [] };
     if (missing.length === 0) {
       const n = numbers[scope];
       const page = color("--background");
-      const lights = [page, over(color("--leaf-1"), n["--shaft"], page), over(color("--leaf-2"), n["--shaft"], page)];
-      surfaces.canopy = [...lights, ...lights.map((light) => over(color("--signal"), n["--amber-shaft"], light))];
-      const through = (alpha) => surfaces.canopy.map((light) => over(color("--glass"), alpha, light));
+      const lights = [page, color("--cove-glow"), color("--cove-near")];
+      surfaces.scene = [...lights, ...lights.map((light) => over(color("--signal"), n["--amber-beam"], light))];
+      const through = (alpha) => surfaces.scene.map((light) => over(color("--glass"), alpha, light));
       surfaces.glass = [...through(n["--glass-thin"]), ...through(n["--glass-lit"])];
       surfaces["amber glass"] = through(n["--glass-thin"]).flatMap((pane) => [pane, over(color("--signal"), n["--amber-pane"], pane)]);
     }
@@ -285,7 +291,7 @@ export function evaluateGlass(css, palette = DEFAULT_PALETTE) {
 //      failure (uncovered), so a new sub-floor opacity variant can't slip past
 //      unevaluated.
 
-// The opacity-variant color utilities Helmyard ships, each pinned to the
+// The opacity-variant color utilities SessionBay ships, each pinned to the
 // background token it is DESIGNED to sit on and the WCAG-AA floor for its role
 // (4.5 body text / 3.0 large-or-accent). The alpha is read from the class (`/NN`),
 // so one row covers every alpha of a given foreground->background composition. A
@@ -540,6 +546,10 @@ export function lintOpacityVariants(cssText, sourceFiles) {
 
 function main() {
   const css = readFileSync(INDEX_CSS, "utf8");
+  for (const what of unsoundStatus(css, paletteNames(css), parseScopedTokens, hslToRgb)) {
+    console.error(`[contrast-floor] FAIL ${what} (docs/design.md)`);
+    process.exitCode = 1;
+  }
   const { results, failures } = lintContrastFloor(css);
   for (const r of results) {
     const tag = r.pass ? "ok  " : "FAIL";
@@ -556,7 +566,7 @@ function main() {
 
   // Opacity-variant lint: the `text-<token>/NN` classes used across the migrated
   // src tree must also clear the floor at their rendered alpha (the opacity-variant
-  // blind spot). Helmyard has no visual-baseline-manifest, so the scan covers the
+  // blind spot). SessionBay has no visual-baseline-manifest, so the scan covers the
   // whole src tree (the off-token burndown is complete post-G1). Test files are
   // EXCLUDED — they carry fixture strings (scanner probes, class-name assertions)
   // that are not rendered surfaces and would surface as false uncovered variants.

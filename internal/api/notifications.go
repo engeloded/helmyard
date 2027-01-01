@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/notifier"
 )
 
 // maxBells is how many one answer holds.
@@ -20,11 +20,25 @@ func (s *Server) listBells(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = min(n, maxBells)
 	}
-	items := s.cfg.Bell.Recent(limit)
-	if items == nil {
-		items = []notifier.Bell{}
+	items := []notifier.Bell{}
+	for _, bell := range s.cfg.Bell.Recent(0) {
+		if len(items) < limit && rangFor(r, bell) {
+			items = append(items, bell)
+		}
+	}
+	if login := loginOf(r); login != "" {
+		for i := range items { // a copy of the bell's
+			items[i].Own = items[i].Key == notifier.DeviceKey(login)
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// rangFor reports whether a bell is for who asks. Another SessionBay gets those of this one alone, and not what
+// this one heard from a third. What is about this one's own devices is not for it either: its user has a list of
+// their own, and the link would lead to that one. Nor is a pull request, which it asks GitHub of itself.
+func rangFor(r *http.Request, bell notifier.Bell) bool {
+	return bell.Server == "" && bell.Asks != notifier.NewDevice && !notifier.IsPull(bell.Asks) || !isPeer(r)
 }
 
 func (s *Server) dismissBell(w http.ResponseWriter, r *http.Request) {

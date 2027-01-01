@@ -7,10 +7,10 @@ import json
 
 import pytest
 
-from helmyard_tasks.cli_parser import build_parser
-from helmyard_tasks.errors import SettingsError
-from helmyard_tasks.mcp_tools import tools_for
-from helmyard_tasks.settings import RESERVED_AXES, load_project, parse_project
+from sessionbay_tasks.cli_parser import build_parser
+from sessionbay_tasks.errors import SettingsError
+from sessionbay_tasks.mcp_tools import tools_for
+from sessionbay_tasks.settings import RESERVED_AXES, load_project, parse_project
 from tests.support import PROJECT, demo_project
 
 AXES = [

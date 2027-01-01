@@ -15,8 +15,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/engeloded/helmyard/internal/jira"
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/jira"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 const (

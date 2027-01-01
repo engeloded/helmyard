@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // The screens are of Claude 2.1.358 and Codex 0.180.0.

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/doctor"
+	"github.com/engeloded/sessionbay/internal/doctor"
 )
 
 // answers is a daemon that gives each request its fixed answer.

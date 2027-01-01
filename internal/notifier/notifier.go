@@ -10,9 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/watcher"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/watcher"
 )
 
 const (
@@ -40,12 +41,18 @@ type Wait struct {
 	GroupKey  string      `json:"group_key,omitempty"`
 	Asks      marker.Kind `json:"asks"`
 	Prompt    string      `json:"prompt,omitempty"`
-	Message   string      `json:"message"`
-	Since     time.Time   `json:"since"`
+	// PlanPreview is for the live roster, and is never copied to an Event.
+	PlanPreview string    `json:"plan_preview,omitempty"`
+	Message     string    `json:"message"`
+	Since       time.Time `json:"since"`
 	// Outside marks a session the app did not start.
 	Outside bool `json:"outside"`
 	// InTerminal marks a question that only the session's terminal can answer.
 	InTerminal bool `json:"in_terminal,omitempty"`
+	// TurnEnd is when the turn ended that a Message tells of.
+	TurnEnd time.Time `json:"-"`
+	// TurnKey stays the same when the agent rewrites its finished marker.
+	TurnKey string `json:"turn_key,omitempty"`
 }
 
 // Event is one alert.
@@ -54,13 +61,36 @@ type Event struct {
 	LedgerID, SessionID, TicketKey         string
 	Asks                                   marker.Kind
 	InTerminal                             bool
+	// Server is the key of the SessionBay where it waits, "" for this one, and ServerName what the user
+	// calls it.
+	Server, ServerName string
+	// Page is the path that the alert leads to, "" for its session's. About names what it tells of,
+	// where that is no session. Neither says anything that was written.
+	Page, About string
 }
 
 // Public is the event without anything the session or the user wrote, for channels that
 // pass through others' servers.
 func (e Event) Public() Event {
-	return Event{Key: e.Key, Title: "A session needs you", Message: what(e.Asks), Asks: e.Asks,
-		LedgerID: e.LedgerID, SessionID: e.SessionID, InTerminal: e.InTerminal}
+	if IsPull(e.Asks) {
+		return Event{Key: e.Key, Title: publicPull(e.Asks), Message: what(e.Asks), Asks: e.Asks, Page: e.Page, About: e.About}
+	}
+	if e.Asks == NewDevice {
+		message := what(e.Asks)
+		if e.Key == addressKey {
+			message = "See the remote access in the settings"
+		}
+		return Event{Key: e.Key, Title: e.Title, Message: message, Asks: e.Asks}
+	}
+	title := "A session needs you"
+	switch e.Asks {
+	case marker.Message:
+		title = "A session has finished"
+	case Limited:
+		title = "A session is paused"
+	}
+	return Event{Key: e.Key, Title: title, Message: what(e.Asks), Asks: e.Asks,
+		LedgerID: e.LedgerID, SessionID: e.SessionID, InTerminal: e.InTerminal, Server: e.Server}
 }
 
 // Transport delivers alerts. It must not block for long.
@@ -88,6 +118,8 @@ type Config struct {
 	// memory only.
 	StatePath string
 	Now       func() time.Time
+	// Switches are the kinds of alert that the user wants; nil wants all.
+	Switches *Switches
 }
 
 func what(kind marker.Kind) string {
@@ -99,9 +131,17 @@ func what(kind marker.Kind) string {
 	case marker.Plan:
 		return "Plan to approve"
 	case Limited:
-		return "Paused by a usage limit"
+		return "Stopped by a usage or rate limit"
+	case PullFailed:
+		return "Checks failed"
+	case PullReady:
+		return "Ready to merge"
+	case PullReview:
+		return "Review asked"
+	case NewDevice:
+		return "See which devices are logged in"
 	}
-	return "Finished its turn and waits for you"
+	return "Finished its turn"
 }
 
 // Key tells one wait from every other.
@@ -109,18 +149,25 @@ func Key(ask watcher.Ask) string {
 	return ask.Conversation + "|" + string(ask.Asks) + "|" + ask.ID
 }
 
+// TurnKey identifies a completed turn independently of its marker.
+func TurnKey(ask watcher.Ask) string {
+	return ask.Conversation + "|" + ask.TurnEnd.UTC().Format(time.RFC3339Nano)
+}
+
 // describe makes the wait and the alert of one ask.
 func describe(ask watcher.Ask, rows map[string]store.Session) (Wait, Event) {
 	row, known := rows[ask.SessionID]
 	w := Wait{
 		Key: Key(ask), SessionID: ask.Conversation, Cwd: ask.Cwd,
-		Asks: ask.Asks, Prompt: ask.Prompt, Message: what(ask.Asks), Since: ask.Since, Outside: ask.SessionID == "", InTerminal: ask.InTerminal,
+		Asks: ask.Asks, Prompt: ask.Prompt, PlanPreview: ask.PlanPreview, Message: what(ask.Asks), Since: ask.Since, Outside: ask.SessionID == "", InTerminal: ask.InTerminal, TurnEnd: ask.TurnEnd,
 		Name: "session in " + filepath.Base(ask.Cwd),
 	}
 	if known {
-		w.LedgerID, w.Name, w.TicketKey = row.ID, cmp.Or(row.Label, w.Name), row.TicketKey
+		row.Cwd = cmp.Or(row.Cwd, ask.Cwd) // a copy, for the name
+		w.LedgerID, w.Name, w.TicketKey = row.ID, overview.Name(row), row.TicketKey
 	}
 	if ask.Asks == marker.Message {
+		w.TurnKey = TurnKey(ask)
 		if w.Prompt = ending(ask.Prompt); w.Prompt != "" {
 			w.Message = "Finished"
 		}
@@ -130,8 +177,12 @@ func describe(ask watcher.Ask, rows map[string]store.Session) (Wait, Event) {
 	} else if len(text) > 0 {
 		w.Message += ": " + string(text)
 	}
+	title := w.Name + " needs you"
+	if ask.Asks == marker.Message {
+		title = w.Name + " has finished"
+	}
 	return w, Event{
-		Key: w.Key, Title: w.Name + " needs you", Name: w.Name, Message: w.Message, Prompt: w.Prompt, Cwd: w.Cwd,
+		Key: w.Key, Title: title, Name: w.Name, Message: w.Message, Prompt: w.Prompt, Cwd: w.Cwd,
 		LedgerID: w.LedgerID, SessionID: w.SessionID, TicketKey: w.TicketKey, Asks: w.Asks, InTerminal: w.InTerminal,
 	}
 }
@@ -174,7 +225,7 @@ func (n *Notifier) Observe(snap watcher.Snapshot, sessions []store.Session) []Wa
 		waits = append(waits, w)
 		one := item{event: ev, alerts: true}
 		if ask.Asks == marker.Message {
-			one.settle, one.alerts = settle, !helper(ask.SessionID, rows, snap.Ended)
+			one.settle, one.alerts = settle, !ask.ReadAgain && !helper(ask.SessionID, rows, snap.Ended)
 		}
 		open = append(open, one)
 	}

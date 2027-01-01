@@ -9,10 +9,10 @@ import subprocess
 
 import pytest
 
-from helmyard_tasks import cli, export, publishing
-from helmyard_tasks import publication_state as state
-from helmyard_tasks.errors import BoardError, ProjectChoiceError, TaskCoreError
-from helmyard_tasks.model import TicketStatus
+from sessionbay_tasks import cli, export, publishing
+from sessionbay_tasks import publication_state as state
+from sessionbay_tasks.errors import BoardError, ProjectChoiceError, TaskCoreError
+from sessionbay_tasks.model import TicketStatus
 from tests.support_publish import Cut, home, make_remote, published, run_git, shop  # noqa: F401  (fixtures)
 
 
@@ -324,7 +324,7 @@ def _merge(board):
 
 def commit_tree(board, tree_id: str, *parents: str, message: str = "x") -> str:
     given = [word for parent in parents for word in ("-p", parent)]
-    who = ["-c", "user.name=Helmyard Tasks", "-c", "user.email=helmyard-tasks"]
+    who = ["-c", "user.name=SessionBay Tasks", "-c", "user.email=sessionbay-tasks"]
     return subprocess.run(
         ["git", *who, f"--git-dir={board.remote}", "commit-tree", tree_id, *given, "-m", message],
         check=True, capture_output=True, text=True,

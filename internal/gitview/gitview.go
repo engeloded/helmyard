@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/engeloded/sessionbay/internal/guard"
 )
 
 const (
@@ -203,7 +205,10 @@ func (v *Viewer) Forget(folder string, since Since) {
 func (v *Viewer) read(one *kept, asked question) {
 	v.turn <- struct{}{}
 	defer func() { <-v.turn }()
-	one.repo, one.err = v.look(context.Background(), asked.folder, asked.since)
+	one.err = guard.Do("reading a repository", func() (err error) {
+		one.repo, err = v.look(context.Background(), asked.folder, asked.since)
+		return err
+	})
 	stands := fresh
 	if one.repo.slow || errors.Is(one.err, context.DeadlineExceeded) {
 		stands = slowFresh

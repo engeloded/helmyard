@@ -89,7 +89,7 @@ test.describe('terminal connection', () => {
     await expect.poll(() => agentInput(session).keys).toContain('hello')
     expect(agentSizes(session)).toEqual(sizes)
     const text = await page.evaluate(() => {
-      const buffer = (window as any).__helmyardXterm.buffer
+      const buffer = (window as any).__sessionbayXterm.buffer
       return [buffer.normal, buffer.alternate].flatMap((b: any) => Array.from({ length: b.length }, (_, n) => b.getLine(n).translateToString())).join('\n')
     })
     expect(text).not.toMatch(/\[(dis)?connect/)
@@ -264,7 +264,7 @@ test.describe('terminal connection', () => {
     await page.locator('.xterm-screen').click()
     await page.keyboard.type('echo back-$((40+2))\n')
     await expect.poll(() => page.evaluate(() => {
-      const { buffer, rows } = (window as any).__helmyardXterm
+      const { buffer, rows } = (window as any).__sessionbayXterm
       return Array.from({ length: rows }, (_, n) => buffer.active.getLine(buffer.active.viewportY + n)?.translateToString(true))
     })).toContain('back-42')
   })
@@ -331,7 +331,7 @@ test.describe('terminal connection', () => {
 
     test('a command is back in its box if the user leaves the terminal before the answer', async ({ browser }) => {
       const page = await lostOnTheWay(browser, async (page) => {
-        await page.getByRole('button', { name: 'Back', exact: true }).tap()
+        await page.getByRole('button', { name: /^All sessions/ }).tap()
         await page.locator(`a[href="/sessions/${session.id}"]`).first().tap()
       })
       await expectWholeScreen(page)
@@ -345,7 +345,7 @@ test.describe('terminal connection', () => {
       hop.freeze()
       await commandBox(page).fill('FIRST')
       await send(page)
-      await page.getByRole('button', { name: 'Back', exact: true }).tap()
+      await page.getByRole('button', { name: /^All sessions/ }).tap()
       await page.locator(`a[href="/sessions/${session.id}"]`).first().tap()
       await expectWholeScreen(page)
       await commandBox(page).fill('SECOND')
@@ -367,7 +367,7 @@ test.describe('terminal connection', () => {
       await commandBox(page).fill('ship it')
       hop.freeze()
       await send(page)
-      await page.getByRole('button', { name: 'Back', exact: true }).tap()
+      await page.getByRole('button', { name: /^All sessions/ }).tap()
       await expect(page.locator('.xterm-screen')).toBeHidden()
       hop.thaw()
       await expect.poll(() => timesArrived('ship it')).toBe(1)

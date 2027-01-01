@@ -15,11 +15,11 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import cli, database, projects, publication_state, schema, sqlite_backend as sqlite_store
-from helmyard_tasks.errors import BoardError, RevisionConflictError, RevisionUnsupportedError
-from helmyard_tasks.ids import TicketIds
-from helmyard_tasks.projects import Registry
-from helmyard_tasks.sqlite_backend import SqliteBackend
+from sessionbay_tasks import cli, database, projects, publication_state, schema, sqlite_backend as sqlite_store
+from sessionbay_tasks.errors import BoardError, RevisionConflictError, RevisionUnsupportedError
+from sessionbay_tasks.ids import TicketIds
+from sessionbay_tasks.projects import Registry
+from sessionbay_tasks.sqlite_backend import SqliteBackend
 from tests.support import files_backend, make_checkout, make_ticket, sqlite_backend, write_ticket_file
 from tests.support_projects import NEW, commits, git, home, shop  # noqa: F401  (fixtures)
 
@@ -393,10 +393,10 @@ def test_not_in_a_git_folder_that_lies_elsewhere(home, shop, tmp_path):
     assert "a worktree" in refused_place(home, apart / "sub", apart / "a.db")
 
 
-def test_helmyards_own_folders_but_for_the_boards(home, shop):
+def test_sessionbays_own_folders_but_for_the_boards(home, shop):
     boards = home.places.boards
     for folder in (home.data, home.config, boards.parent, boards.parent / "engine", boards / "deeper"):
-        assert "Helmyard's own folder" in refused_place(home, shop, folder / "a.db")
+        assert "SessionBay's own folder" in refused_place(home, shop, folder / "a.db")
     add(home, shop, str(boards / "any.db"))
 
 
@@ -586,7 +586,7 @@ def test_two_processes_upgrade_a_board_of_version_two(tmp_path, monkeypatch):
     assert sql(path, "SELECT changes, gap_at <> '', target FROM publication") == [(0, 1, "")]
     with monkeypatch.context() as patch:
         patch.setattr(schema, "STEPS", NOW[:1])
-        with pytest.raises(BoardError, match="newer Helmyard"):
+        with pytest.raises(BoardError, match="newer SessionBay"):
             sqlite_backend(path).list()
 
 
@@ -600,14 +600,14 @@ def test_an_upgrade_between_opening_and_beginning_is_noticed(tmp_path, monkeypat
         return begin(connection, statement)
 
     monkeypatch.setattr(database, "_undone_on_error", upgraded_first)
-    with pytest.raises(BoardError, match="newer Helmyard"):
+    with pytest.raises(BoardError, match="newer SessionBay"):
         backend.create_next(make_ticket())
     monkeypatch.setattr(database, "_undone_on_error", begin)
     assert sql(path, "SELECT * FROM tickets") == []
 
 
 @pytest.mark.parametrize("statement, reason", [
-    (f"PRAGMA user_version = {TODAY + 1}", "newer Helmyard"),
+    (f"PRAGMA user_version = {TODAY + 1}", "newer SessionBay"),
     ("PRAGMA user_version = 0", "something else"),
     ("PRAGMA application_id = 7", "something else"),
     ("DELETE FROM board", "something else"),
@@ -757,7 +757,7 @@ def test_a_program_of_version_one_refuses_version_two(tmp_path, monkeypatch):
     backend = sqlite_backend(path)
     backend.create_next(make_ticket())
     monkeypatch.setattr(schema, "STEPS", ())
-    with pytest.raises(BoardError, match="newer Helmyard"):
+    with pytest.raises(BoardError, match="newer SessionBay"):
         backend.list()
 
 
@@ -933,7 +933,7 @@ def test_a_board_of_files_counts_none(tasks_dir, checkout, home, shop):
 def server(home, shop):
     """The tools as a server has them, with a project that is there."""
     pytest.importorskip("mcp")
-    from helmyard_tasks import mcp_server
+    from sessionbay_tasks import mcp_server
 
     add(home, shop)
     create(home, shop)
@@ -996,7 +996,7 @@ def test_the_server_meets_what_happened_to_the_board(home, server, tmp_path, mon
 
     sql(path, f"PRAGMA user_version = {TODAY + 1}")
     for name, args in (("task_board", {}), ("task_archive", {"ticket_id": "1"})):
-        assert "newer Helmyard" in call(tools, name, **args)["error"]
+        assert "newer SessionBay" in call(tools, name, **args)["error"]
 
 
 @pytest.mark.parametrize("used", [False, True])

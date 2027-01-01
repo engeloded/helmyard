@@ -2,6 +2,7 @@ import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useSta
 import { Link, useBlocker } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, ExternalLink, Lock, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
 import type { Task, TaskBoard, TaskDetail, TaskRef } from '@/api/tasks'
@@ -168,7 +169,7 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
           )}
           <TaskActions task={task} onStart={context.onStart} />
         </div>
-        <TaskSessionLinks board={board.id} task={task} sessions={context.sessions} waiting={context.waiting} onLinked={onReread} />
+        <TaskSessionLinks board={board.id} task={task} sessions={context.sessions} snapshot={context.snapshot} onLinked={onReread} />
         <Refs title="Replaced by" refs={task.replaced_by} />
         <div ref={fields} className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
           {board.fields
@@ -252,14 +253,14 @@ export function TaskPanel({ task, taskKey, error, alone, onClose, ...rest }: Pro
         )}
       </div>
       {error && (
-        <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 text-sm text-destructive-text">
+        <Alert size="compact" className="mb-3 flex flex-wrap items-center gap-3">
           <span className="min-w-0 flex-1 break-words">{error}</span>
           <Button size="sm" variant="outline" className="min-tap-44" onClick={() => void rest.onReread()}>
             Try again
           </Button>
-        </div>
+        </Alert>
       )}
-      {task ? <Body key={`${rest.board.id} ${task.key}`} task={task} alone={alone} {...rest} /> : !error && <p className="animate-pulse py-6 text-sm text-muted-foreground">Loading the ticket…</p>}
+      {task ? <Body key={`${rest.board.id} ${task.key}`} task={task} alone={alone} {...rest} /> : !error && <p className="py-6 text-sm text-muted-foreground">Loading the ticket…</p>}
     </section>
   )
 }

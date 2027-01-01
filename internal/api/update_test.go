@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/update"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 type fakeUpdates struct {

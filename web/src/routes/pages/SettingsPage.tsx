@@ -1,17 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { ChevronLeft } from 'lucide-react'
 import { AgentPlanDialog } from '@/components/agents/AgentPlanDialog'
 import { OwnSettings } from '@/components/agents/OwnSettings'
+import { RemoteSettings } from '@/components/remote/RemoteSettings'
+import { DevicesPanel } from '@/components/settings/DevicesPanel'
 import { SaveBar } from '@/components/settings/SaveBar'
 import { SettingsForm } from '@/components/settings/SettingsForm'
 import { PushPanel } from '@/components/PushPanel'
+import { AlertKindsCard } from '@/components/settings/AlertKindsCard'
 import { CommandWarning, ConflictNote, LeaveDialog, PowerDialog, ProblemList, RestartNote, WithheldNote } from '@/components/settings/SettingsNotes'
 import { SettingsNav, type Mark } from '@/components/settings/SettingsNav'
 import { YamlEditor } from '@/components/settings/YamlEditor'
 import { EditorPanel } from '@/components/editor/EditorPanel'
+import { BrowserRuntimeCard } from '@/components/browser/BrowserRuntimeCard'
+import { GitHubPanel } from '@/components/pulls/GitHubPanel'
 import { UpdatePanel } from '@/components/settings/UpdatePanel'
 import { HooksPanel } from '@/components/setup/HooksPanel'
+import { ServersPanel } from '@/components/servers/ServersPanel'
 import { NtfySettings } from '@/components/setup/Ntfy'
 import { Button } from '@/components/ui/button'
 import { useAgentConfig } from '@/hooks/useAgentConfig'
@@ -24,11 +30,13 @@ import { readConfig, setValue, valueAt } from '@/lib/config/configText'
 import { planOf } from '@/lib/config/formPlan'
 import { changedSections, placeOf } from '@/lib/config/places'
 import { rootOf } from '@/lib/config/roots'
-import { isSettingsPath, OWN_SETTINGS, agentOf, sectionAt, SECTIONS, titleOf, type SectionId } from '@/lib/config/sections'
+import { HOOK_FOLDERS_CARD, isSettingsPath, OWN_SETTINGS, agentOf, sectionAt, SECTIONS, titleOf, type SectionId } from '@/lib/config/sections'
 import { errorMessage } from '@/lib/errorMessage'
 import { setPalette } from '@/lib/palette'
 import { cn } from '@/lib/utils'
+import { useUnsaved } from '@/lib/workspace/edits'
 import { useShell } from '../shellContext'
+import { Alert } from '@/components/ui/alert'
 
 /** These can say what runs on this machine. */
 const WITH_COMMANDS: SectionId[] = ['agents', 'projects', 'file']
@@ -56,6 +64,14 @@ export function SettingsPage() {
   const router = useRouter()
   const { pathname, hash, state, search } = useLocation()
   const chosen = agentOf(search)
+  // The way that the setup chose. It is taken out of the history at once, so that no reload and no way back asks
+  // Tailscale or Cloudflare again.
+  const [way, setWay] = useState(state.remoteWay)
+  const useUpWay = useCallback(() => setWay(undefined), [])
+  useEffect(() => {
+    const at = router.history.location
+    if (at.state.remoteWay) router.history.replace(at.href, { ...at.state, remoteWay: undefined })
+  }, [router])
   // Without a section, a phone shows the list of them and a wide screen the first one.
   const named = sectionAt(pathname)
   const section = named ?? 'general'
@@ -95,6 +111,8 @@ export function SettingsPage() {
     enableBeforeUnload: () => isDirty,
     withResolver: true,
   })
+
+  useUnsaved(isDirty, '/settings')
 
   // A new section starts at its top. What had the focus on a phone is gone with the list.
   const heading = useRef<HTMLHeadingElement>(null)
@@ -147,11 +165,11 @@ export function SettingsPage() {
   if (agents.failure) wrong.add('agents')
   const hasHooks = hooks.items?.some((item) => item.state !== 'missing' && item.state !== 'broken') ?? false
   const hasHooksToDo = hooks.items?.some((item) => item.state !== 'ok') ?? false
-  const markOf = (id: SectionId): Mark | undefined => (wrong.has(id) ? 'error' : changed.includes(id) ? 'edited' : id === 'hooks' && hasHooksToDo ? 'todo' : undefined)
+  const markOf = (id: SectionId): Mark | undefined => (wrong.has(id) ? 'error' : changed.includes(id) ? 'edited' : id === 'agents' && hasHooksToDo ? 'todo' : undefined)
   const marks = Object.fromEntries(SECTIONS.map(({ id }) => [id, markOf(id)])) as Partial<Record<SectionId, Mark>>
 
-  const formOf = (id: SectionId) => {
-    if (!file || file.withheld || cards[id].length === 0) return null
+  const formOf = (sectionCards: (typeof cards)[SectionId]) => {
+    if (!file || file.withheld || sectionCards.length === 0) return null
     if (!root) {
       return (
         <p className="py-10 text-center text-sm text-muted-foreground">
@@ -165,35 +183,39 @@ export function SettingsPage() {
     }
     return (
       <fieldset key={discards} disabled={busy} className="min-w-0">
-        <SettingsForm fields={file.fields} cards={cards[id]} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} unavailable={unavailable} edit={edit} openText={openText} extras={{ ntfy: <NtfySettings text={text} root={root} edit={edit} /> }} />
+        <SettingsForm fields={file.fields} cards={sectionCards} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} unavailable={unavailable} edit={edit} openText={openText} extras={{ ntfy: <NtfySettings text={text} root={root} remote={file.remote_origin} edit={edit} /> }} />
       </fieldset>
     )
   }
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 md:space-y-5">
-      <h1 className={cn('text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]', named && 'max-md:sr-only')}>Settings</h1>
+      <h1 className={cn('text-[1.75rem] font-display font-normal leading-[1.08] tracking-[-0.02em] md:pt-2 md:text-[2.625rem]', named && 'max-md:sr-only')}>Settings</h1>
       <div className="grid grid-cols-[minmax(0,1fr)] md:grid-cols-[14.5rem_minmax(0,1fr)] md:gap-6">
         <SettingsNav section={section} marks={marks} className={named && 'max-md:hidden'} />
         <div className={cn('min-w-0 space-y-4', !named && 'max-md:order-first')}>
-          {isDirty && (hasConfig || agents.dirty) && (
-            <SaveBar
-              changed={changed}
-              hasConfig={hasConfig}
-              // Where the daemon cannot restart itself, the file can only be saved.
-              canApply={!file?.restart.how}
-              disabled={busy || agents.busy || (hasConfig && (theirs !== null || problems.length > 0))}
-              busy={busy}
-              saving={settings.saving}
-              onDiscard={discard}
-              onSave={(apply) => void saveAll.start(apply)}
-            />
-          )}
-          {!file && !failure && <p className="animate-pulse py-10 text-center text-sm text-muted-foreground">Loading the settings…</p>}
+          {/* The problems go with the bar that refuses to save them, so that it never covers them. */}
+          <div className={cn('z-20 space-y-2 empty:hidden', isDirty && 'sticky top-0')}>
+            {isDirty && (hasConfig || agents.dirty) && (
+              <SaveBar
+                changed={changed}
+                hasConfig={hasConfig}
+                // Where the daemon cannot restart itself, the file can only be saved.
+                canApply={!file?.restart.how}
+                disabled={busy || agents.busy || (hasConfig && (theirs !== null || problems.length > 0))}
+                busy={busy}
+                saving={settings.saving}
+                onDiscard={discard}
+                onSave={(apply) => void saveAll.start(apply)}
+              />
+            )}
+            {file && !file.withheld && problems.length > 0 && <ProblemList problems={problems} fields={file.fields} onLine={openText} />}
+          </div>
+          {!file && !failure && <p className="py-10 text-center text-sm text-muted-foreground">Loading the settings…</p>}
           {file && !isDirty && <RestartNote file={file} restart={restart} onApply={() => void settings.apply()} />}
           {theirs && <ConflictNote theirs={theirs} onTheirs={settings.useTheirs} onMine={settings.keepMine} />}
           {(failure || editError) && !failure?.problems && (
-            <div role="alert" className="space-y-2 break-words rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">
+            <Alert className="space-y-2">
               <p>{failure ? failure.message : editError}</p>
               {failure?.reason === 'origin_not_allowed' && (
                 <Button variant="outline" size="sm" className="text-foreground" onClick={allowThisPage}>
@@ -205,10 +227,9 @@ export function SettingsPage() {
                   Try again
                 </Button>
               )}
-            </div>
+            </Alert>
           )}
           {file?.withheld && <WithheldNote file={file} mine={text} onReload={settings.reload} />}
-          {file && !file.withheld && problems.length > 0 && <ProblemList problems={problems} fields={file.fields} onLine={openText} />}
           {!file?.withheld &&
             check?.warnings.map((warning) => (
               <p key={warning} className="break-words px-1.5 text-sm text-muted-foreground">
@@ -230,11 +251,20 @@ export function SettingsPage() {
                   <p className="text-sm text-muted-foreground">{about}</p>
                 </div>
                 {WITH_COMMANDS.includes(id) && (id !== 'projects' || hasJira) && <CommandWarning />}
-                {id === 'hooks' && <HooksPanel hooks={hooks} />}
-                {formOf(id)}
+                {id === 'servers' && <ServersPanel />}
+                {id === 'notifications' && <AlertKindsCard active={id === section} channels={healthz?.alerts} github={healthz?.github} />}
+                {formOf(id === 'agents' ? cards.agents.filter(({ title }) => title !== HOOK_FOLDERS_CARD) : cards[id])}
                 {id === 'notifications' && id === section && <PushPanel look={`${file?.revision}|${file?.started_at}|${healthz?.alerts?.push}`} className="rounded-2xl border border-border px-4 py-3" />}
+                {id === 'remote' && id === section && (
+                  <>
+                    <RemoteSettings way={way} onWayUsed={useUpWay} unsaved={isDirty} startedAt={file?.started_at} allowed={file?.settings?.allowed_origins} toast={toast} onRestarted={settings.refresh} />
+                    <DevicesPanel toast={toast} />
+                  </>
+                )}
                 {id === 'general' && <UpdatePanel />}
                 {id === 'general' && <EditorPanel />}
+                {id === 'general' && <BrowserRuntimeCard />}
+                {id === 'general' && id === section && <GitHubPanel />}
                 {id === 'agents' && (
                   <OwnSettings
                     key={`own ${discards}`}
@@ -243,6 +273,12 @@ export function SettingsPage() {
                     chosen={chosen}
                     onChoose={(agent) => void navigate({ to: '/settings/$section', params: { section: 'agents' }, search: agent ? { agent } : {}, replace: true })}
                   />
+                )}
+                {id === 'agents' && (
+                  <>
+                    <HooksPanel hooks={hooks} />
+                    {root && formOf(cards.agents.filter(({ title }) => title === HOOK_FOLDERS_CARD))}
+                  </>
                 )}
                 {id === 'file' && id === section && file && !file.withheld && (
                   <fieldset disabled={busy} className="min-w-0 space-y-2">

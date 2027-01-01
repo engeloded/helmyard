@@ -10,31 +10,32 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tasks"
-	"github.com/engeloded/helmyard/internal/update"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tasks"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 var (
-	// dataEntries are all that Helmyard makes in its data folder.
+	// dataEntries are all that SessionBay makes in its data folder.
 	dataEntries = []string{
 		"ledger.db", "ledger.db-wal", "ledger.db-shm", "ledger.db-journal", "ledger.db.lock",
-		"token", "browser-host", "draft-key", "daemon.json", "hooks.json", "attention.json", "webpush.json", "jira-cache.json", "setup.json", "processes.json",
-		"markers", "exits", "photos", "chat-results", "editor", update.FolderName, manifestName, appdir.PointerFile,
+		"token", "browser-host", "draft-key", "server-id", remote.RecordFile, remote.UndoFile, remote.TunnelFolder, "daemon.json", "hooks.json", "attention.json", "webpush.json", "jira-cache.json", "setup.json", "setup-open.json", "processes.json",
+		"markers", "exits", "photos", "chat-results", "editor", "servers", update.FolderName, manifestName, appdir.PointerFile,
 	}
 	// temporaryEntries begin the names of files that a write which was cut off leaves.
 	temporaryEntries = []string{
 		"ledger.db" + store.BackupMark, // the copies made before an upgrade, whole ones too
-		".token-", ".browser-host-", ".draft-key-", ".daemon.json-", ".hooks.json-", ".attention.json-", ".webpush-", ".jira-cache-", ".setup.json-", "processes.json.tmp",
-		"." + manifestName + "-", "." + appdir.PointerFile + "-",
+		".token-", ".browser-host-", ".draft-key-", ".server-id-", ".daemon.json-", ".hooks.json-", ".attention.json-", ".webpush-", ".jira-cache-", ".setup.json-", ".setup-open.json-", "processes.json.tmp",
+		remote.TemporaryPrefix, "." + manifestName + "-", "." + appdir.PointerFile + "-",
 	}
 	// configEntries are the configuration and the token that the documentation puts beside it.
 	configEntries = []string{"config.yaml", "jira-token"}
 )
 
-// purgeFolder is a folder of which --purge deletes what is Helmyard's.
+// purgeFolder is a folder of which --purge deletes what is SessionBay's.
 type purgeFolder struct {
 	// path is what the settings say, and real where it is once links are followed.
 	path, real string
@@ -52,7 +53,7 @@ func newPurgeFolder(path string, names, temporary []string) (purgeFolder, error)
 	return purgeFolder{path: path, real: real, names: names, temporary: temporary}, err
 }
 
-// entries are the names in the folder, those of Helmyard and the others.
+// entries are the names in the folder, those of SessionBay and the others.
 func (f purgeFolder) entries() (own, others []string, err error) {
 	entries, err := os.ReadDir(f.real)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -79,7 +80,7 @@ type purge struct {
 }
 
 // tasksFolder is the ticket engine's part of the data or the configuration, nil without one.
-// The engine and the settings of its projects are Helmyard's. A link is not followed.
+// The engine and the settings of its projects are SessionBay's. A link is not followed.
 func tasksFolder(parent string, own func(folder string) ([]string, error)) (*purgeFolder, error) {
 	path := tasks.Dir(parent) // it has the same name in both
 	if info, err := os.Lstat(path); err != nil || !info.IsDir() {
@@ -90,7 +91,7 @@ func tasksFolder(parent string, own func(folder string) ([]string, error)) (*pur
 }
 
 // confirmPurge shows what --purge deletes and has the user type the word.
-func (h *Host) confirmPurge(p paths) (*purge, error) {
+func (h *Host) confirmPurge(p paths, peers peerKeys) (*purge, error) {
 	out := &purge{}
 	add := func(path string, names, temporary []string, inTasks func(string) ([]string, error)) error {
 		folder, err := newPurgeFolder(path, names, temporary)
@@ -140,6 +141,7 @@ func (h *Host) confirmPurge(p paths) (*purge, error) {
 		h.say("  %s, with its backups", out.file)
 		out.link(out.file)
 	}
+	peers.show(h)
 	fmt.Fprint(h.Out, `Type "delete" to go on: `)
 	if word, err := h.line(); err != nil || word != "delete" {
 		return nil, errors.New("cancelled, nothing was changed")
@@ -166,7 +168,7 @@ func (h *Host) showFolder(all *purge, folder purgeFolder) error {
 	}
 	h.say("  in %s: %s", at, cmp.Or(strings.Join(own, ", "), "nothing"))
 	if len(others) > 0 {
-		h.say("    not Helmyard's, so it stays: %s", strings.Join(others, ", "))
+		h.say("    not SessionBay's, so it stays: %s", strings.Join(others, ", "))
 	}
 	for _, name := range own {
 		all.link(filepath.Join(folder.real, name))
@@ -196,7 +198,7 @@ func (d *purge) link(path string) {
 	}
 }
 
-// delete removes what is Helmyard's, except the manifest: with it an uninstall that is cut off
+// delete removes what is SessionBay's, except the manifest: with it an uninstall that is cut off
 // can be run again.
 func (d *purge) delete() error {
 	for _, folder := range d.folders {

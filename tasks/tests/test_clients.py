@@ -10,7 +10,7 @@ from contextlib import redirect_stdout
 
 import pytest
 
-from helmyard_tasks import cli, projects
+from sessionbay_tasks import cli, projects
 from tests.support_projects import NEW, home, shop  # noqa: F401  (fixtures)
 
 SPAWN = multiprocessing.get_context("spawn")
@@ -77,7 +77,7 @@ class Commands:
 
 class Server:
     def __init__(self) -> None:
-        from helmyard_tasks import mcp_server
+        from sessionbay_tasks import mcp_server
 
         found = []
         mcp_server.serve = lambda *parts: found.append(mcp_server.TaskTools(*parts))

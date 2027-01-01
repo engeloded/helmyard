@@ -1,5 +1,5 @@
 // Package github is the adapter for GitHub Issues. It asks through the program gh, which has the
-// user's login, so that Helmyard holds none.
+// user's login, so that SessionBay holds none.
 package github
 
 import (
@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 const (
@@ -283,7 +283,7 @@ func splitAnswer(raw []byte) (code int, header http.Header, body []byte, ok bool
 // The app's own texts: nothing of what gh or GitHub say is passed on.
 const (
 	messageNoProgram = "The program gh is not on this machine. Install it from cli.github.com, and log in with \"gh auth login\"."
-	messageLogin     = "gh is not logged in, or GitHub refused the login. Run \"gh auth login\" on the machine that runs Helmyard."
+	messageLogin     = "gh is not logged in, or GitHub refused the login. Run \"gh auth login\" on the machine that runs SessionBay."
 	messageForbidden = "GitHub does not allow your login to do this."
 	messageLimited   = "GitHub asks to wait: too many requests."
 	messageNotFound  = "GitHub has no such issue, or your login may not see it."

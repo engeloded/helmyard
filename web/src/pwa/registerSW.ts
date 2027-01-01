@@ -1,12 +1,7 @@
 import { registerSW } from 'virtual:pwa-register'
 
-// updateSW(reloadPage?) is vite-plugin-pwa's returned activation trigger: it
-// posts SKIP_WAITING to the waiting worker (the handler already in src/sw.ts)
-// and, when called with `true`, reloads the page once the new worker takes
-// control. It must NEVER be invoked automatically — only from the user's
-// Reload click — or the shell would swap mid-session and a live terminal
-// would lose its state.
-export type UpdateSW = (reloadPage?: boolean) => Promise<void>
+// Only the tab where the user accepts the update should reload.
+export type UpdateSW = () => void
 type NeedRefreshListener = (updateSW: UpdateSW) => void
 
 // registerServiceWorker() runs once at app startup in src/main.tsx, BEFORE the
@@ -45,6 +40,15 @@ export function onAlertOpened(open: (url: string) => void): void {
   })
 }
 
+/** Answers the service worker, which asks its windows whether one shows a page in a pane. */
+export function onAlertAsked(isShown: (url: string) => boolean): () => void {
+  const onMessage = (event: MessageEvent<{ type?: string; url?: string } | null>) => {
+    if (event.data?.type === 'SHOWS' && event.data.url) event.ports[0]?.postMessage(isShown(event.data.url))
+  }
+  navigator.serviceWorker?.addEventListener('message', onMessage)
+  return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
+}
+
 // Wrap the SW registration in a named, testable function rather than calling
 // it inline in main.tsx. `immediate: true` registers on import (the
 // vite-plugin-pwa contract). `onNeedRefresh` fires once a new worker has
@@ -54,8 +58,11 @@ export function onAlertOpened(open: (url: string) => void): void {
 // rather than acting on it here, so the actual UI (a Toast) stays a React
 // concern.
 export function registerServiceWorker(): void {
-  const updateSW = registerSW({
+  const activate = registerSW({
     immediate: true,
+    // Workbox decides whether a controller change is an update from the
+    // controller at startup. The first tab can gain a controller later.
+    onNeedReload() {},
     onRegisteredSW(_url, registered) {
       registration = registered
     },
@@ -64,4 +71,32 @@ export function registerServiceWorker(): void {
       listeners.forEach((listener) => listener(updateSW))
     },
   })
+
+  function updateSW(): void {
+    if (!pendingUpdateSW) return
+    pendingUpdateSW = null
+    const workers = navigator.serviceWorker
+    const waiting = registration?.waiting
+    const active = registration?.active
+    const target = waiting ?? (active?.state === 'activating' && active !== workers.controller ? active : null)
+    if (!target) {
+      // Another tab may have activated the update while this prompt was open.
+      window.location.reload()
+      return
+    }
+
+    const reload = () => {
+      workers.removeEventListener('controllerchange', reload)
+      target.removeEventListener('statechange', onStateChange)
+      window.location.reload()
+    }
+    const onStateChange = () => {
+      // A hard-refreshed document can stay uncontrolled even after activation.
+      if (target.state === 'activated' && !workers.controller) reload()
+    }
+    workers.addEventListener('controllerchange', reload)
+    target.addEventListener('statechange', onStateChange)
+    onStateChange()
+    if (waiting) void activate()
+  }
 }

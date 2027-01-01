@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // ConfigDirEnv is the variable that moves the folder in which the agent keeps its files.

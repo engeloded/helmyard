@@ -10,18 +10,21 @@ import (
 )
 
 const (
-	firstCheck = 20 * time.Second
-	checkEvery = 6 * time.Hour
-	retryAfter = time.Hour
-	// stepEvery is short, since a timer stands still while a laptop sleeps.
-	stepEvery = time.Minute
+	// FirstCheck is the delay before background release discovery.
+	FirstCheck = 20 * time.Second
+	// CheckEvery is the interval between successful checks.
+	CheckEvery = 6 * time.Hour
+	// RetryAfter is the interval after a failed check.
+	RetryAfter = time.Hour
+	// StepEvery is short, since a timer stands still while a laptop sleeps.
+	StepEvery = time.Minute
 )
 
 var (
 	// ErrNotOffered means that the version is not the one that was found.
 	ErrNotOffered = errors.New("another version is offered by now: look again")
 	// ErrByHand is around the reason why the app cannot update itself.
-	ErrByHand = errors.New("Helmyard cannot update itself here")
+	ErrByHand = errors.New("SessionBay cannot update itself here")
 )
 
 // Options is what a Watcher needs.
@@ -73,7 +76,7 @@ type Status struct {
 
 // NewWatcher returns a Watcher. It asks nothing by itself before Run.
 func NewWatcher(o Options) *Watcher {
-	return &Watcher{o: o, now: time.Now, status: Status{Current: o.Current, Check: o.Check}, due: time.Now().Add(firstCheck)}
+	return &Watcher{o: o, now: time.Now, status: Status{Current: o.Current, Check: o.Check}, due: time.Now().Add(FirstCheck)}
 }
 
 // Run looks for releases now and then until ctx ends.
@@ -82,7 +85,7 @@ func (w *Watcher) Run(ctx context.Context) {
 		return
 	}
 	last := ""
-	for wait := firstCheck; ; wait = stepEvery {
+	for wait := FirstCheck; ; wait = StepEvery {
 		select {
 		case <-ctx.Done():
 			return
@@ -127,10 +130,10 @@ func (w *Watcher) Look(ctx context.Context) error {
 	defer w.mu.Unlock()
 	now := w.now().UTC()
 	if err != nil {
-		w.status.Error, w.due = "the newest release could not be read: "+err.Error(), now.Add(retryAfter)
+		w.status.Error, w.due = "the newest release could not be read: "+err.Error(), now.Add(RetryAfter)
 		return errors.New(w.status.Error)
 	}
-	w.status.Error, w.status.CheckedAt, w.due = "", &now, now.Add(checkEvery)
+	w.status.Error, w.status.CheckedAt, w.due = "", &now, now.Add(CheckEvery)
 	w.status.Offer, w.status.ByHand = nil, byHand
 	if Newer(version, w.o.Current) {
 		w.status.Offer = &Offer{Version: version, Notes: w.o.Source.Notes(version)}

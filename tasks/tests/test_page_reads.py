@@ -6,10 +6,10 @@ import json
 
 import pytest
 
-import helmyard_tasks.cli as cli
+import sessionbay_tasks.cli as cli
 
-from helmyard_tasks import ticket_file
-from helmyard_tasks.model import Priority
+from sessionbay_tasks import ticket_file
+from sessionbay_tasks.model import Priority
 from tests.support import IDS, PROJECT, make_ticket, sqlite_backend, use_opened
 
 

@@ -19,7 +19,7 @@ const browsers: Browser[] = []
 async function open(browser: Browser, session: AgentSession, options: BrowserContextOptions = WITH_CLIPBOARD, prepare?: Parameters<typeof openViewer>[3]) {
   const page = await openViewer(browser, session, options, prepare)
   pages.push(page)
-  await page.waitForFunction(() => (window as any).__helmyardXterm.modes.mouseTrackingMode !== 'none')
+  await page.waitForFunction(() => (window as any).__sessionbayXterm.modes.mouseTrackingMode !== 'none')
   return page
 }
 async function launch(type: typeof firefox) {
@@ -36,7 +36,7 @@ test.afterEach(async () => {
 async function cell(page: Page, col: number, row: number) {
   const box = (await page.locator('.xterm-screen').boundingBox())!
   const { cols, rows } = await page.evaluate(() => {
-    const { cols, rows } = (window as any).__helmyardXterm
+    const { cols, rows } = (window as any).__sessionbayXterm
     return { cols, rows }
   })
   return { x: box.x + ((col + 0.5) * box.width) / cols, y: box.y + ((row + 0.5) * box.height) / rows }
@@ -56,7 +56,7 @@ async function drag(page: Page, from: [number, number], to: [number, number]) {
   await page.mouse.up()
 }
 
-const selected = (page: Page): Promise<string> => page.evaluate(() => (window as any).__helmyardXterm.getSelection())
+const selected = (page: Page): Promise<string> => page.evaluate(() => (window as any).__sessionbayXterm.getSelection())
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText())
 const setClipboard = (page: Page, text: string) => page.evaluate((value) => navigator.clipboard.writeText(value), text)
 const refuseClipboard = (page: Page) => page.evaluate(() => {
@@ -143,7 +143,7 @@ test.describe('copy with a mouse', () => {
     rigTmux(shell, 'send-keys', '-t', shell.tmuxName, 'seq 1001 1200', 'Enter')
     const page = await open(browser, shell, WITH_CLIPBOARD, (context) =>
       context.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' })))
-    await page.evaluate(() => (window as any).__helmyardXterm.focus())
+    await page.evaluate(() => (window as any).__sessionbayXterm.focus())
     await page.keyboard.press('Meta+c')
     const sheet = page.getByRole('dialog', { name: 'Terminal text' })
     await expect(sheet.locator('pre')).toContainText('1001')
@@ -256,7 +256,7 @@ test.describe('what looks like a selection but is none', () => {
     await page.getByPlaceholder('Search terminal').fill('line 4')
     await page.keyboard.press('Enter')
     await expect.poll(() => selected(page)).toBe('line 4')
-    await page.evaluate(() => (window as any).__helmyardXterm.focus())
+    await page.evaluate(() => (window as any).__sessionbayXterm.focus())
     await interrupts(page)
     expect(await clipboard(page)).toBe('mine')
   })
@@ -288,7 +288,7 @@ test('pausing the output during a selection leaves no note that Escape cannot cl
   await expect(note).toBeVisible()
   await page.getByRole('button', { name: 'Pause terminal output' }).click()
   await expect(note).toBeHidden()
-  await page.evaluate(() => (window as any).__helmyardXterm.focus())
+  await page.evaluate(() => (window as any).__sessionbayXterm.focus())
   await page.keyboard.press('Escape')
   expect(await selected(page)).toBe('')
   await page.getByRole('button', { name: 'Resume terminal output' }).click()
@@ -349,7 +349,7 @@ test('text that is selected stays the same while the agent prints', async ({ bro
   await page.keyboard.press('Escape')
   await expect(page.getByText('New output waits')).toBeHidden()
   // It catches up with what the agent printed meanwhile.
-  const shown = () => page.evaluate(() => Number((window as any).__helmyardXterm.buffer.active.getLine(0).translateToString(true).split('=')[1]))
+  const shown = () => page.evaluate(() => Number((window as any).__sessionbayXterm.buffer.active.getLine(0).translateToString(true).split('=')[1]))
   await expect.poll(shown).toBeGreaterThan(Number(before.split('=')[1]) + 5)
   expect(agentInput(session).keys).toBe('')
 })
@@ -412,10 +412,10 @@ test.describe('paste', () => {
 test('a shell line that wraps is copied as one', async ({ browser }) => {
   const session = await launchMouseShell()
   const page = await open(browser, session)
-  const cols = await page.evaluate(() => (window as any).__helmyardXterm.cols)
+  const cols = await page.evaluate(() => (window as any).__sessionbayXterm.cols)
   await page.locator('.xterm-screen').click()
   await page.keyboard.type(`clear; printf 'w%.0s' $(seq ${cols + 20}); echo; echo next\n`)
-  const row = (n: number) => page.evaluate((i) => (window as any).__helmyardXterm.buffer.active.getLine(i).translateToString(true), n)
+  const row = (n: number) => page.evaluate((i) => (window as any).__sessionbayXterm.buffer.active.getLine(i).translateToString(true), n)
   await expect.poll(() => row(2)).toBe('next')
   await drag(page, [0, 0], [30, 2])
   await expect.poll(() => clipboard(page)).toBe(`${'w'.repeat(cols + 20)}\nnext`)

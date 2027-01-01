@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { waitingIn } from '@/components/GroupList'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { BulkBar } from '@/components/tasks/BulkBar'
 import { KeysDialog } from '@/components/tasks/KeysDialog'
@@ -25,6 +24,7 @@ import { parseTasksSearch, type TasksSearch } from '@/lib/tasks/search'
 import { useMediaQuery } from '@/lib/useMediaQuery'
 import { cn } from '@/lib/utils'
 import { useShell } from '../shellContext'
+import { Alert } from '@/components/ui/alert'
 
 const note = 'py-10 text-center text-sm text-muted-foreground'
 const NONE: ReadonlySet<string> = new Set()
@@ -216,7 +216,7 @@ export function TasksPage() {
 
   const context = {
     sessions: new Map(snapshot?.sessions.map((s) => [s.id, s])),
-    waiting: waitingIn(snapshot),
+    snapshot,
     onStart: (ticket: TicketStart['ticket'], action: TicketStart['action']) => board && setStart({ board: board.id, ticket, action }),
   }
   const isFirstLoad = list ? list.loading && !list.fetched_at && !list.problem && items.length === 0 : !error
@@ -241,14 +241,14 @@ export function TasksPage() {
           onKeys={() => setDialog('keys')}
         />
         {boardsError && (
-          <p role="alert" className="text-sm text-destructive-text">
+          <Alert>
             The boards could not be read: {boardsError}{' '}
             <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => void again()}>
               Try again
             </button>
-          </p>
+          </Alert>
         )}
-        {!told && !boardsError && <p className={`animate-pulse ${note}`}>Loading…</p>}
+        {!told && !boardsError && <p className={note}>Loading…</p>}
         {told && boards.length === 0 && <p className={note}>There is no board yet. {told.source.none}</p>}
         {told && boards.length > 0 && !board && (
           <p className={note}>
@@ -259,12 +259,12 @@ export function TasksPage() {
           </p>
         )}
         {board?.problem && (
-          <p role="alert" className="text-sm text-destructive-text">
+          <Alert>
             {board.problem}{' '}
             <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => void again()}>
               Try again
             </button>
-          </p>
+          </Alert>
         )}
         {board && !board.problem && board.why_not && <p className="text-sm text-muted-foreground">{board.why_not}</p>}
       </div>
@@ -275,11 +275,11 @@ export function TasksPage() {
               keepFilter()
             }}>
             {error && (
-              <p role="alert" className="text-sm text-destructive-text">
+              <Alert>
                 The tickets could not be read: {error}
-              </p>
+              </Alert>
             )}
-            {isFirstLoad && <p className={`animate-pulse ${note}`}>Loading tickets…</p>}
+            {isFirstLoad && <p className={note}>Loading tickets…</p>}
             {list && <TaskNotes list={list} asking={asking} onTryAgain={() => void refresh()} />}
             {list && !isFirstLoad && !list.problem && items.length === 0 && (
               <p className={note}>

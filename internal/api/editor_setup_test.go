@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/sessionbay/internal/editor"
 )
 
 // editorHost has a fake systemd and a server with a tiny fake program in place of Microsoft's.
@@ -70,7 +70,8 @@ func (r *rig) editorHost() *editorHost {
 		case "is-system-running":
 			return "running\n", nil
 		case "restart":
-			dir := filepath.Join(run, "helmyard-editor")
+			stop()
+			dir := filepath.Join(run, "sessionbay-editor")
 			if err := os.MkdirAll(dir, 0o700); err != nil {
 				return "", err
 			}
@@ -80,7 +81,7 @@ func (r *rig) editorHost() *editorHost {
 			}
 			server = &http.Server{Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})}
 			go func(s *http.Server) { _ = s.Serve(l) }(server)
-		case "disable":
+		case "disable", "stop":
 			stop()
 		}
 		return "", nil
@@ -213,5 +214,60 @@ func TestWhereTheEditorCannotBeInstalledItIsNotOffered(t *testing.T) {
 		if status, _ := r.call("POST", "/api/editor/"+path, acceptEditor); status != 404 {
 			t.Errorf("%s: %d", path, status)
 		}
+	}
+}
+
+func TestEditorUpdateRequiresAnOfferAndLicense(t *testing.T) {
+	r := newRig(t)
+	h := r.editorHost()
+	r.server.cfg.EditorReleases = editor.NewReleases(r.server.cfg.Editor(io.Discard), false)
+	r.editorAnswer("POST", "/api/editor/update", `{"version":"1.2.4","offer_id":"other"}`, 400)
+	r.editorAnswer("POST", "/api/editor/update", `{"version":"1.2.4","offer_id":"other","accept_license":true}`, 409)
+	if h.downloads.Load() != 0 || r.server.editorJob.view() != nil {
+		t.Fatal("an unapproved VS Code update began")
+	}
+}
+
+func TestInterruptedEditorUpdateReappearsAfterDaemonRestart(t *testing.T) {
+	r := newRig(t)
+	r.editorHost()
+	r.editorAnswer("POST", "/api/editor/install", acceptEditor, 202)
+	r.jobDone()
+	attempt := editor.UpdateAttempt{From: "1.2.3", To: "1.2.4", Started: time.Now().UTC()}
+	r.check(attempt.Save(r.dir))
+
+	// Rebuild the in-memory job from the installed record and interrupted attempt.
+	r.server.restoreEditorAttempt()
+	answer := r.editorAnswer("GET", "/api/editor", "", 200)
+	if answer.Job == nil || answer.Job.Running || answer.Job.Action != "update" ||
+		answer.Job.Version != attempt.To || !answer.Job.Started.Equal(attempt.Started) ||
+		!strings.Contains(answer.Job.Error, "VS Code 1.2.3 remains installed") {
+		t.Fatalf("the interrupted job was lost: %+v", answer.Job)
+	}
+	saved, err := editor.ReadUpdateAttempt(r.dir)
+	r.check(err)
+	if saved == nil || !saved.Finished || saved.Error != answer.Job.Error {
+		t.Fatalf("the recovered outcome was not persisted: %+v", saved)
+	}
+}
+
+func TestBundledReplacementPersistsItsExactAttempt(t *testing.T) {
+	r := newRig(t)
+	h := r.editorHost()
+	r.editorAnswer("POST", "/api/editor/install", acceptEditor, 202)
+	r.jobDone()
+	h.pin.Version, h.pin.Commit = "1.2.4", strings.Repeat("a", 40)
+	h.wait = make(chan struct{})
+	body := `{"accept_license":true,"version":"1.2.4"}`
+	r.editorAnswer("POST", "/api/editor/install", body, 202)
+	attempt, err := editor.ReadUpdateAttempt(r.dir)
+	close(h.wait)
+	r.check(err)
+	if attempt == nil || attempt.From != "1.2.3" || attempt.To != h.pin.Version || attempt.Commit != h.pin.Commit || attempt.Finished {
+		t.Errorf("the bundled replacement did not persist what was approved: %+v", attempt)
+	}
+	answer := r.jobDone()
+	if answer.Job == nil || answer.Job.Action != "update" || answer.Job.Error != "" || answer.Version != h.pin.Version {
+		t.Fatalf("bundled update: %+v %+v", answer, answer.Job)
 	}
 }

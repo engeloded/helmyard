@@ -14,10 +14,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // A wrapper stays the parent of the agent, so nothing may take the pane's process, or its
@@ -59,6 +59,7 @@ func TestEveryAgentIsLaunchedStoppedAndResumed(t *testing.T) {
 			}
 			want, err := harness.ResumeArgv(row.Harness, harness.Options{
 				Command: r.agents[name].Command, Model: "big", PermissionMode: store.PermissionAsk, ConversationID: first.Conversation,
+				NameHook: r.cfg.Executable, Name: "My session",
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -274,7 +275,7 @@ func TestAgentReportsWhatItWritesToThisDaemon(t *testing.T) {
 		return ""
 	}
 	quiet := r.launched(r.request("plain-claude"))
-	if got := draft(r.started(1).Args); got != "" {
+	if got := draft(r.started(1).Args); strings.Contains(got, "MessageDisplay") {
 		t.Errorf("without an address: %s", got)
 	}
 	r.cfg.Addr, r.cfg.DraftKey = "127.0.0.1:9191", chat.DraftKey("k")

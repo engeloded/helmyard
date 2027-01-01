@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import git as engine_git, staged_write
-from helmyard_tasks.errors import BoardError, CommitError, DirtyTreeError, MergeInProgressError, TaskCoreError, WrongBranchError
-from helmyard_tasks.files_backend import FilesBackend
-from helmyard_tasks.settings import FilesSettings
+from sessionbay_tasks import git as engine_git, staged_write
+from sessionbay_tasks.errors import BoardError, CommitError, DirtyTreeError, MergeInProgressError, TaskCoreError, WrongBranchError
+from sessionbay_tasks.files_backend import FilesBackend
+from sessionbay_tasks.settings import FilesSettings
 from tests.stores import STORES, TODAY
 from tests.support import demo_project, git, make_checkout
 from tests.support_publish import Cut
@@ -108,7 +108,7 @@ def test_a_list_of_members_keeps_its_further_keys_and_is_not_lost_with_them(file
 
 
 def test_an_index_that_would_be_wrong_refuses(files, monkeypatch):
-    monkeypatch.setattr("helmyard_tasks.index_file.with_row", lambda _ids, text, _ticket, _before: text)
+    monkeypatch.setattr("sessionbay_tasks.index_file.with_row", lambda _ids, text, _ticket, _before: text)
     assert "INDEX.md lists archived ticket DEMO-007" in refused(files, merge(7, into=5))
 
 
@@ -563,7 +563,7 @@ def test_a_file_in_the_way_is_not_written_over(files, link):
 
 
 def test_git_is_asked_for_the_checkout_before_the_files_move(files, monkeypatch):
-    from helmyard_tasks import staged_write
+    from sessionbay_tasks import staged_write
 
     write = staged_write.write
 

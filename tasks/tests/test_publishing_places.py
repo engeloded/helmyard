@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from helmyard_tasks import projects
+from sessionbay_tasks import projects
 from tests.support import git, make_checkout
 from tests.support_projects import commits
 from tests.support_publish import home, make_remote, published, run_git, shop  # noqa: F401  (fixtures)

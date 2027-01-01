@@ -20,15 +20,15 @@ Replace them with something like `REDACTED`.
 
 - What you did, step by step
 - What you expected, and what happened instead
-- The version and commit: `helmyard version`
+- The version and commit: `sessionbay version`
 - Your system: `uname -srm` on Linux, `sw_vers` and `uname -m` on a Mac
 - tmux: `tmux -V`
 - The agent and its version: `claude --version` or `codex --version`
 - The browser and device, if the problem is on a page
-- The output of `helmyard doctor --no-agents`
+- The output of `sessionbay doctor --no-agents`
 
 `--no-agents` keeps doctor from running your agents. If the problem is that an agent won't start or resume, run
-`helmyard doctor` and say yes when it asks. It costs a few tokens.
+`sessionbay doctor` and say yes when it asks. It costs a few tokens.
 
 ## The log
 
@@ -37,26 +37,26 @@ Take the lines from around the time it went wrong, not the whole log.
 On Linux it is in the journal:
 
 ```sh
-journalctl --user -u helmyard -n 100 --no-pager
+journalctl --user -u sessionbay -n 100 --no-pager
 ```
 
 On a Mac it is a file:
 
 ```sh
-tail -n 100 ~/.local/share/helmyard/daemon.log
+tail -n 100 ~/.local/share/sessionbay/daemon.log
 ```
 
-If you moved the data folder with `HELMYARD_DATA_DIR` or `XDG_DATA_HOME`, the file is there instead.
+If you moved the data folder with `SESSIONBAY_DATA_DIR` or `XDG_DATA_HOME`, the file is there instead.
 
 ## About one session
 
 Add whatever fits the problem:
 
 ```sh
-helmyard list --all        # the sessions
-helmyard show ID           # one session: state, agent, model, permissions
-helmyard events --session ID
-helmyard message list      # messages between sessions, and what became of them
+sessionbay list --all        # the sessions
+sessionbay show ID           # one session: state, agent, model, permissions
+sessionbay events --session ID
+sessionbay message list      # messages between sessions, and what became of them
 ```
 
 These print session names and folders, so read them first.
@@ -66,7 +66,7 @@ These print session names and folders, so read them first.
 Chat is built from the agent's transcript, so I often need to know what was in it. Please don't attach the transcript
 itself. It has your whole conversation. The list of entry types is usually enough.
 
-`helmyard show ID` prints the conversation id. Claude Code keeps the file here:
+`sessionbay show ID` prints the conversation id. Claude Code keeps the file here:
 
 ```sh
 ls ~/.claude/projects/*/CONVERSATION_ID.jsonl

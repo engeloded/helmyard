@@ -12,11 +12,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 func writeFile(t *testing.T, path, content string) {
@@ -30,7 +31,7 @@ func writeFile(t *testing.T, path, content string) {
 func (r *rig) every() []string {
 	out := []string{"GET /api/unknown", "GET /api", "PUT /api/sessions", "POST /api/healthz", "POST /", "GET /api//login", "POST /api//login"}
 	for route := range r.server.table() {
-		route = strings.NewReplacer("notifications/{id}", "notifications/1", "{id}", "a", "{name}", "build", "{message}", "x", "{photo}", "x", "{request}", "x").Replace(route)
+		route = strings.NewReplacer("notifications/{id}", "notifications/1", "{id}", "a", "{name}", "build", "{message}", "x", "{asset...}", "front_end/inspector.html", "{photo}", "x", "{request}", "x", "{server}", "abcdef").Replace(route)
 		if strings.Contains(route, "{") {
 			r.t.Fatalf("no request for %s", route)
 		}
@@ -67,7 +68,7 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 			"no token":            {none, 401},
 			"wrong token":         {wrong, 401},
 			"token in the URL":    {inQuery, 401},
-			"wrong subprotocol":   {socket("terminal, helmyard-token.nope"), 401},
+			"wrong subprotocol":   {socket("terminal, sessionbay-token.nope"), 401},
 			"foreign origin":      {origin("https://evil.example"), 403},
 			"opaque origin":       {origin("null"), 403},
 			"look-alike origin":   {origin("http://127.0.0.1.evil.example"), 403},
@@ -96,7 +97,7 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 	}
 	for name, change := range map[string]func(*http.Request){
 		"localhost": origin("http://localhost:5173"), "v6": origin("http://[::1]:1"), "allowed": origin("https://tunnel.example"),
-		"allowed host": host("tunnel.example"), "v6 host": host("[::1]:7171"), "own name": host("helmyard.localhost:7171"),
+		"allowed host": host("tunnel.example"), "v6 host": host("[::1]:7171"), "own name": host("sessionbay.localhost:7171"),
 	} {
 		if status, body := r.call("GET", "/api/agents", "", change); status != 200 {
 			t.Errorf("%s: %d %s", name, status, body)
@@ -124,8 +125,8 @@ func (r *rig) golden(method, path, body string, status int, want string) {
 }
 
 const sessionJSON = `{"id":"a","name":"AB-1 fix","label":"AB-1 fix","agent":"main","harness":"claude","model":"",
-	"permission_mode":"ask","cwd":"DIR","tmux_session":"helmyard-a","attach_command":"tmux attach a",
-	"session_id":"conversation-a","state":"running","agent_exited":false,"resumable":false,"ticket_key":"AB-1",
+	"permission_mode":"ask","cwd":"DIR","tmux_session":"sessionbay-a","attach_command":"tmux attach a",
+	"session_id":"conversation-a","state":"running","agent_exited":false,"resumable":false,"restart_run_id":"run-a","ticket_key":"AB-1",
 	"group_key":"ticket:AB-1","created_at":"2030-01-02T03:04:05Z","updated_at":"2030-01-02T03:04:05Z"}`
 
 func TestShapes(t *testing.T) {
@@ -170,7 +171,7 @@ func TestShapes(t *testing.T) {
 	delete(health, "time")
 	got, err := json.Marshal(health)
 	r.check(err)
-	if want := `{"alerts":{"browser":true,"push":false},"clock":true,"commit":"","default_cwd":"/home/user","derived_updated_at":` + updated + `,"editor":{"installed":false,"running":false},"hooks":{"claude":true,"codex":false},"jira":true,"palette":"fern","status":"ok","tasks":"jira","unparseable_count":2,"version":"","ws_clients":0}`; string(got) != want {
+	if want := `{"alerts":{"browser":true,"push":false,"seen_within_minutes":5},"clock":true,"commit":"","default_cwd":"/home/user","derived_updated_at":` + updated + `,"editor":{"installed":false,"running":false},"hooks":{"claude":true,"codex":false},"jira":true,"palette":"bay","status":"ok","tasks":"jira","unparseable_count":2,"version":"","ws_clients":0}`; string(got) != want {
 		t.Errorf("healthz: %s", got)
 	}
 
@@ -298,8 +299,8 @@ func TestErrorCodesAndNoSecrets(t *testing.T) {
 	r.sup.setErr(nil)
 	for _, route := range r.every() {
 		method, path, _ := strings.Cut(route, " ")
-		if strings.HasSuffix(path, "ws") || strings.HasSuffix(path, "terminal") {
-			continue
+		if strings.HasSuffix(path, "ws") || strings.HasSuffix(path, "terminal") || path == peer.ConnectPath {
+			continue // they do not end by themselves
 		}
 		_, raw := r.call(method, path, "")
 		if path == "/api/config" {

@@ -5,6 +5,7 @@ import type { ChatEntry } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
 import { cn } from '@/lib/utils'
 import { formatDuration, type ChatCall } from './chatBlocks'
+import { CannotShow } from './ChatBoundary'
 import { CopyMessage } from './ChatCopy'
 import { ChatPhotos, ChatSession } from './ChatPhotos'
 import { ChatAgent } from './subagentList'
@@ -19,6 +20,8 @@ export const ChatRow = memo(function ChatRow({ entry, conversation }: { entry: C
       return entry.from ? <OthersMessage entry={entry} conversation={conversation} /> : <UserMessage entry={entry} conversation={conversation} />
     case 'text':
       return <LongText entry={entry} conversation={conversation}>{(text) => <ChatText text={text} />}</LongText>
+    case 'photos':
+      return entry.photos ? <ChatPhotos conversation={conversation} entry={entry.id} count={entry.photos} /> : null
     case 'plan':
       return (
         <section aria-label="Plan" className="rounded-2xl glass px-4 pb-4 pt-3 md:px-5">
@@ -40,7 +43,9 @@ export const ChatRow = memo(function ChatRow({ entry, conversation }: { entry: C
         </p>
       )
     case 'skipped':
-      return <p className="text-[13px] text-muted-foreground">Something here is too long to show. Terminal may have it.</p>
+      return <CannotShow>Something here is too long to show. Terminal may have it.</CannotShow>
+    case 'unknown':
+      return <CannotShow>Something here cannot be shown. See Terminal.</CannotShow>
     case 'shell':
       return <ChatShellOutput entry={entry} conversation={conversation} />
     case 'tool':
@@ -51,7 +56,7 @@ export const ChatRow = memo(function ChatRow({ entry, conversation }: { entry: C
 /** ChatEdit takes an earlier message of the user to write it anew, null while none can be. */
 export const ChatEdit = createContext<((entry: ChatEntry) => void) | null>(null)
 
-/** The agent cannot give photos back to the page, and a command is no message. */
+/** Editing replaces text only. A command is no message. */
 const isEditable = ({ text, photos }: ChatEntry) => Boolean(text) && !photos && !/^[/!]/.test(text!)
 
 /** The time stands beside a text that leaves room for it, and else below: it never makes the text
@@ -93,7 +98,7 @@ function UserMessage({ entry, conversation }: { entry: ChatEntry; conversation: 
   )
 }
 
-/** OthersMessage is what another session or Helmyard wrote to the agent. It must not look like the
+/** OthersMessage is what another session or SessionBay wrote to the agent. It must not look like the
  *  user's own words, so it says who wrote it and stands on the other side. */
 function OthersMessage({ entry, conversation }: { entry: ChatEntry; conversation: string }) {
   return (
@@ -109,7 +114,7 @@ function OthersMessage({ entry, conversation }: { entry: ChatEntry; conversation
   )
 }
 
-function Clock({ at }: { at: string }) {
+export function Clock({ at }: { at: string }) {
   const time = new Date(at)
   const today = new Date().toDateString() === time.toDateString()
   const text = time.toLocaleString(undefined, today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })

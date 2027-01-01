@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // rig is a room whose supervisor and clock are the test's.
@@ -38,7 +38,7 @@ func newRig(t *testing.T, sessions ...string) *rig {
 	t.Cleanup(func() { r.check(r.store.Close()) })
 	for _, id := range sessions {
 		in := store.Session{ID: id, Agent: "a", Harness: store.HarnessClaude, PermissionMode: store.PermissionAsk, Cwd: "/w", TmuxSession: id, ConversationID: "c-" + id, Label: "name of " + id}
-		_, err := r.store.CreateLaunch(in, store.Run{ID: "run-" + id, SessionID: id, Kind: store.RunLaunch})
+		_, err := r.store.CreateLaunch(in, store.Run{ID: "run-" + id, SessionID: id, Kind: store.RunLaunch}, nil)
 		r.check(err)
 		_, err = r.store.FinishStart(id, "run-"+id)
 		r.check(err)
@@ -122,7 +122,7 @@ func TestAMessageWaitsUntilTheSessionIsFree(t *testing.T) {
 	}
 	// The sender is told, and that ends it.
 	r.pass()
-	if len(r.typed) != 2 || !strings.HasPrefix(r.typed[1], "[Notice from Helmyard") || !strings.Contains(r.typed[1], m.ID) || !strings.Contains(r.typed[1], "delivered") {
+	if len(r.typed) != 2 || !strings.HasPrefix(r.typed[1], "[Notice from SessionBay") || !strings.Contains(r.typed[1], m.ID) || !strings.Contains(r.typed[1], "delivered") {
 		t.Fatalf("typed %q", r.typed)
 	}
 	r.pass()
@@ -293,7 +293,7 @@ func TestASessionThatJustStarted(t *testing.T) {
 
 func TestSendRefuses(t *testing.T) {
 	r := newRig(t, "a", "b")
-	_, err := r.store.CreateLaunch(store.Session{ID: "sh", Agent: "shell", Harness: store.HarnessShell, Cwd: "/w", TmuxSession: "sh"}, store.Run{ID: "run-sh", SessionID: "sh", Kind: store.RunLaunch})
+	_, err := r.store.CreateLaunch(store.Session{ID: "sh", Agent: "shell", Harness: store.HarnessShell, Cwd: "/w", TmuxSession: "sh"}, store.Run{ID: "run-sh", SessionID: "sh", Kind: store.RunLaunch}, nil)
 	r.check(err)
 	for name, tc := range map[string]struct {
 		q    Request

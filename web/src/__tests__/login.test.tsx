@@ -7,12 +7,14 @@ import { rememberPage, takeRememberedPage } from '../lib/afterLogin'
 import { APIError } from '../api/types'
 import { changeDraft, getDraft } from '../components/advanced/commandDraft'
 
+const commonNameMock = vi.fn()
+vi.mock('../lib/loginAddress', () => ({ isCommonName: (name: string) => commonNameMock(name) }))
 const logInMock = vi.fn()
 const checkLoginMock = vi.fn()
 vi.mock('../api/client', () => ({
-  logIn: (code: string) => logInMock(code),
+  logIn: (code: string, name: string) => logInMock(code, name),
   checkLogin: () => checkLoginMock(),
-  AUTH_INVALID_EVENT: 'helmyard:auth-invalid',
+  AUTH_INVALID_EVENT: 'sessionbay:auth-invalid',
 }))
 
 function Guarded() {
@@ -23,7 +25,7 @@ function renderAt(path: string) {
   const root = createRootRoute({ component: () => <Outlet /> })
   const page = (p: string, component: () => React.ReactNode) => createRoute({ getParentRoute: () => root, path: p, component })
   const router = createRouter({
-    routeTree: root.addChildren([page('/', () => <p>home</p>), page('/login', LoginPage), page('/sessions/$sessionId', Guarded)]),
+    routeTree: root.addChildren([page('/', () => <p>home</p>), page('/login', LoginPage), page('/sessions/$sessionId', Guarded), page('/pulls', Guarded)]),
     history: createMemoryHistory({ initialEntries: [path] }),
   })
   render(<RouterProvider router={router} />)
@@ -33,6 +35,7 @@ function renderAt(path: string) {
 const field = () => screen.findByLabelText('Login code')
 
 beforeEach(() => {
+  commonNameMock.mockReset().mockReturnValue(false)
   logInMock.mockReset().mockResolvedValue(undefined)
   checkLoginMock.mockReset().mockResolvedValue(undefined)
   sessionStorage.clear()
@@ -40,6 +43,23 @@ beforeEach(() => {
 afterEach(() => window.history.replaceState(null, '', '/'))
 
 describe('LoginPage', () => {
+  it('says before a code is typed that this address takes none, and leaves the field to who allowed it', async () => {
+    commonNameMock.mockReturnValue(true)
+    renderAt('/login')
+    expect(await screen.findByRole('note')).toHaveTextContent('open the whole link it prints')
+    expect(screen.queryByText(/type the code here/)).toBeNull()
+    expect(commonNameMock).toHaveBeenCalledWith(window.location.hostname)
+    fireEvent.change(await field(), { target: { value: 'abcd' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+    await waitFor(() => expect(logInMock).toHaveBeenCalledWith('abcd', expect.any(String)))
+  })
+
+  it('offers the code at any other address', async () => {
+    renderAt('/login')
+    expect(await screen.findByText(/type the code here/)).toBeInTheDocument()
+    expect(screen.queryByRole('note')).toBeNull()
+  })
+
   it('takes the code of the link, removes it from the address and waits for the button', async () => {
     window.history.replaceState(null, '', '/login#code=ABCD1234EFGH')
     renderAt('/login')
@@ -70,7 +90,8 @@ describe('LoginPage', () => {
     fireEvent.change(await field(), { target: { value: ' abcd ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s9'))
-    expect(logInMock).toHaveBeenCalledWith('abcd')
+    // With a name for the device, as the browser tells what it is.
+    expect(logInMock).toHaveBeenCalledWith('abcd', expect.stringContaining('Browser'))
   })
 
   it.each([
@@ -99,6 +120,16 @@ describe('the login gate', () => {
     expect(takeRememberedPage()).toBe('/sessions/s1')
   })
 
+  it.each(['PR_cart', 'https://github.com/acme/shop/pull/33'])('returns to the selected pull request after login (%s)', async (pr) => {
+    checkLoginMock.mockRejectedValueOnce(new APIError('no', 401))
+    const router = renderAt('/pulls?pr=' + encodeURIComponent(pr))
+    fireEvent.change(await field(), { target: { value: 'abcd' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+    await screen.findByText('in')
+    expect(router.state.location.pathname).toBe('/pulls')
+    expect(router.state.location.search).toMatchObject({ pr })
+  })
+
   it('opens the app when the daemon does not answer, which says nothing about the login', async () => {
     checkLoginMock.mockRejectedValue(new TypeError('Failed to fetch'))
     renderAt('/sessions/s1')
@@ -109,7 +140,7 @@ describe('the login gate', () => {
     const router = renderAt('/sessions/s1')
     await screen.findByText('in')
     await act(async () => {
-      window.dispatchEvent(new CustomEvent('helmyard:auth-invalid'))
+      window.dispatchEvent(new CustomEvent('sessionbay:auth-invalid'))
     })
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
   })
@@ -119,7 +150,7 @@ describe('the login gate', () => {
     await screen.findByText('in')
     changeDraft('s1', (draft) => ({ ...draft, text: 'secret' }))
     await act(async () => {
-      window.dispatchEvent(new CustomEvent('helmyard:auth-invalid'))
+      window.dispatchEvent(new CustomEvent('sessionbay:auth-invalid'))
     })
     expect(getDraft('s1').text).toBe('')
     expect(Object.keys(sessionStorage).filter((key) => key.includes('draft'))).toEqual([])

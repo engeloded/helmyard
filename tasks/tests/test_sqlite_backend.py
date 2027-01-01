@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks.errors import BoardError
-from helmyard_tasks.labels import LabelRules
-from helmyard_tasks.model import Priority, TicketStatus, TicketType
-from helmyard_tasks.sqlite_backend import SqliteBackend
+from sessionbay_tasks.errors import BoardError
+from sessionbay_tasks.labels import LabelRules
+from sessionbay_tasks.model import Priority, TicketStatus, TicketType
+from sessionbay_tasks.sqlite_backend import SqliteBackend
 from tests.stores import TODAY, filled_from, new, put
 from tests.support import (
     AXES,
@@ -33,7 +33,7 @@ class TestSqliteNoCouplingToDocs:
     def test_no_docs_tasks_import(self):
         import ast
         import inspect
-        import helmyard_tasks.sqlite_backend as mod
+        import sessionbay_tasks.sqlite_backend as mod
 
         src = inspect.getsource(mod)
         tree = ast.parse(src)

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { changeTasks } from '@/api/client'
+import { changeTasks } from '@/api/tasks'
 import type { TaskChange, TaskConflict, TaskOutcome } from '@/api/tasks'
 import { APIError } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'

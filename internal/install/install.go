@@ -1,6 +1,7 @@
 package install
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,9 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/editor"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/service"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 const (
@@ -27,11 +30,17 @@ const (
 type Options struct {
 	// Source is the program to install.
 	Source, Version, Commit string
-	// Hooks, VSCode and Service are the answers given as flags; nil is none.
-	Hooks, VSCode, Service *bool
-	AcceptLicense, DryRun  bool
+	// Hooks, VSCode, Browser and Service are the answers given as flags; nil is none.
+	Hooks, VSCode, Browser, Service *bool
+	AcceptLicense, DryRun           bool
 	// Login prints how to log a browser in.
 	Login func(dataDir string) error
+	// Listen is the address of this machine at which others may reach it, "" for none that was given.
+	Listen string
+	// Network opens SessionBay at the address, and asks the user how to reach it for "". It logs a browser in.
+	Network func(ctx context.Context, address string) error
+	// Headless says that the user's browser is on another computer, so that a new install asks that.
+	Headless bool
 	// Timeout is how long the daemon may take to answer.
 	Timeout time.Duration
 	// After is for tests: an error cuts the install off after the named step.
@@ -48,9 +57,12 @@ type installation struct {
 	unit      []byte
 	hooks     bool
 	vscode    bool
+	browser   bool
 	service   bool
 	stale     string // the manifest of an earlier data folder
 	hookFiles []hooks.File
+	noLinger  error // why linger could not be turned on
+	fresh     bool  // nothing was installed before
 }
 
 // Install puts the program, its hooks and its service into the user's home, or upgrades
@@ -69,6 +81,27 @@ func Install(ctx context.Context, h *Host, o Options) error {
 		in.plan()
 		return nil
 	}
+	if err := in.apply(ctx); err != nil {
+		return err
+	}
+	return in.finish(ctx)
+}
+
+func (in *installation) apply(ctx context.Context) error {
+	in.m.note(missing(filepath.Dir(in.p.data)))
+	in.m.note(missing(filepath.Join(in.h.Home, ".local", "share")))
+	lock, err := lockAppInstall(in.p.data)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if in.stale != "" {
+		old, err := lockAppInstall(filepath.Dir(in.stale))
+		if err != nil {
+			return err
+		}
+		defer old.Close()
+	}
 	for _, s := range []struct {
 		name string
 		do   func(context.Context) error
@@ -79,12 +112,22 @@ func Install(ctx context.Context, h *Host, o Options) error {
 		if err := s.do(ctx); err != nil {
 			return err
 		}
-		if err := step(o.After, s.name); err != nil {
+		if err := step(in.o.After, s.name); err != nil {
 			return err
 		}
 	}
-	in.finish(ctx)
 	return nil
+}
+
+func lockAppInstall(dataDir string) (*os.File, error) {
+	lock, err := update.LockApp(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	if editor.Switching(dataDir) {
+		return nil, errors.Join(errors.New("VS Code has an interrupted update: retry it or repair VS Code first"), lock.Close())
+	}
+	return lock, nil
 }
 
 // prepare reads, checks and asks. It writes nothing.
@@ -97,6 +140,14 @@ func (in *installation) prepare(ctx context.Context) error {
 		return err
 	}
 	in.service = choose(in.o.Service, in.m.Answers.Service, true)
+	if in.o.Listen != "" {
+		switch {
+		case !in.service:
+			return errors.New("--listen needs the service: without it, give the address to sessionbay serve --addr")
+		case in.p.places.Addr != "":
+			return fmt.Errorf("--listen has no effect while %s sets the address (%s): change that", appdir.AddrEnv, in.p.places.Addr)
+		}
+	}
 	if err := in.h.check(ctx, in.p, in.service); err != nil {
 		return err
 	}
@@ -146,7 +197,7 @@ func (in *installation) earlier() (*manifest, error) {
 			in.stale = before.manifest()
 		}
 	}
-	if m == nil {
+	if in.fresh = m == nil; in.fresh {
 		m = &manifest{}
 	}
 	if m.Files == nil {
@@ -184,6 +235,9 @@ func (in *installation) questions() error {
 			}
 		}
 	}
+	if err := in.askBrowser(); err != nil {
+		return err
+	}
 	if in.h.Editor == nil {
 		if in.o.VSCode != nil && *in.o.VSCode {
 			in.h.say("warning: VS Code in the browser is not available for this machine")
@@ -205,7 +259,7 @@ func (in *installation) askEditor() error {
 	}
 	if !in.vscode {
 		if in.h.Editor.Installed() {
-			in.h.say("VS Code stays as it is. To remove it: helmyard editor uninstall")
+			in.h.say("VS Code stays as it is. To remove it: %s editor uninstall", in.command())
 		}
 		return nil
 	}
@@ -235,14 +289,18 @@ func (in *installation) plan() {
 	if in.vscode {
 		in.h.say("  install VS Code")
 	}
+	if in.browser {
+		in.h.say("  install Chromium for Browser")
+	}
+	if in.o.Listen != "" {
+		in.h.say("  open SessionBay to the network at %s, over plain HTTP", in.o.Listen)
+	}
 	in.h.say("  note it in %s", in.p.manifest())
 }
 
 func (in *installation) save() error { return in.m.save(in.p.manifest()) }
 
 func (in *installation) begin(context.Context) error {
-	in.m.note(missing(filepath.Dir(in.p.data)))
-	in.m.note(missing(filepath.Join(in.h.Home, ".local", "share")))
 	if err := appdir.Prepare(in.p.data); err != nil {
 		return err
 	}
@@ -278,9 +336,6 @@ func (in *installation) copyProgram(context.Context) error {
 	if err := in.m.put(in.p.manifest(), in.p.program, in.program, 0o755); err != nil {
 		return err
 	}
-	if bin := filepath.Dir(in.p.program); !slices.Contains(filepath.SplitList(in.h.Env["PATH"]), bin) {
-		in.h.say("warning: %s is not in your PATH", bin)
-	}
 	return nil
 }
 
@@ -303,7 +358,7 @@ func (in *installation) installHooks(context.Context) error {
 			return err
 		}
 		for _, warning := range result.Warnings {
-			in.h.say("%s: warning: %s", file.Path, warning)
+			in.h.say("%s: warning: %s", file.Path, strings.ReplaceAll(warning, `"sessionbay `, `"`+in.command()+" "))
 		}
 	}
 	return nil
@@ -396,7 +451,7 @@ func (in *installation) linger(ctx context.Context) error {
 		return err
 	}
 	if err := systemd.SetLinger(ctx, true); err != nil {
-		in.h.say("warning: %v\nwithout linger nothing starts at boot: run  sudo loginctl enable-linger %s", err, in.h.User)
+		in.noLinger = err // said at the end, where it is seen
 		in.m.Linger = false
 		return in.save()
 	}
@@ -424,17 +479,87 @@ func (in *installation) healthy(ctx context.Context) error {
 	}
 }
 
-func (in *installation) finish(ctx context.Context) {
+// ErrNotOpen means that all is installed, and only the address of Options.Listen did not work out.
+var ErrNotOpen = errors.New("SessionBay is installed, but something is wrong with the address")
+
+// asks says that the user is asked how to open SessionBay: once, and not where that is settled already.
+func (in *installation) asks() bool {
+	return in.fresh && in.o.Headless && in.h.Terminal && in.o.Network != nil && in.o.Login != nil &&
+		in.p.places.Addr == "" && !namesAddress(in.p.config, in.h.Home)
+}
+
+// reach says how to open SessionBay, or has the user choose. Only an address that was given as a flag
+// fails the install.
+func (in *installation) reach(ctx context.Context, command string) error {
+	switch {
+	case !in.service:
+		return nil
+	case in.o.Listen != "":
+		if err := in.o.Network(ctx, in.o.Listen); err != nil {
+			return fmt.Errorf("%w %s: %w", ErrNotOpen, in.o.Listen, err)
+		}
+	case in.asks():
+		if err := in.o.Network(ctx, ""); err != nil {
+			in.h.say("warning: %v\nTo choose again: %s network", err, command)
+		}
+	case in.o.Login != nil:
+		if err := in.o.Login(in.p.data); err != nil {
+			in.h.say("warning: %v: run %s login", err, command)
+		}
+	default:
+		return nil
+	}
+	in.h.say("")
+	return nil
+}
+
+func (in *installation) finish(ctx context.Context) error {
+	command := in.command()
 	if in.vscode {
 		if err := in.h.Editor.Install(ctx, in.o.AcceptLicense); err != nil {
-			in.h.say("warning: VS Code: %v\nTo try again: helmyard editor install", err)
+			in.h.say("warning: VS Code: %v\nTo try again: %s editor install", err, command)
 		}
 	}
-	in.h.say("Helmyard %s is installed.", in.o.Version)
-	if in.service && in.o.Login != nil {
-		if err := in.o.Login(in.p.data); err != nil {
-			in.h.say("warning: %v: run helmyard login", err)
-		}
+	in.installBrowser(ctx)
+	in.h.say("SessionBay %s is installed.\n", in.o.Version)
+	failed := in.reach(ctx, command)
+	in.h.say("Check the setup with: %s doctor", command)
+	if in.noLinger != nil {
+		in.h.say("\nwarning: linger could not be turned on: %v\n"+
+			"Without it SessionBay AND its sessions stop when you log out of this machine, and nothing starts at boot. Run once:\n"+
+			"  sudo loginctl enable-linger %s", in.noLinger, cmp.Or(in.h.User, `"$USER"`))
 	}
-	in.h.say("Check the setup with: helmyard doctor")
+	if in.o.Login != nil && command != appName { // an update tells nobody how to begin
+		in.sayPath()
+	}
+	return failed
+}
+
+// sayPath says how the shell finds the program by its name.
+func (in *installation) sayPath() {
+	profile := "~/.profile"
+	if filepath.Base(in.h.Env["SHELL"]) == "zsh" {
+		profile = "~/.zshrc"
+	}
+	in.h.say("\nYour shell does not find sessionbay by its name yet, since ~/.local/bin is not in your PATH. Run this once:\n"+
+		"  echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> %s\n"+
+		"It counts from your next login on. Until then, type %s", profile, shownProgram)
+}
+
+func (in *installation) command() string { return Command(in.h.Home, in.h.Env["PATH"]) }
+
+// shownProgram is the installed program as the user can type it whatever the PATH is.
+const shownProgram = "~/.local/bin/" + appName
+
+// Command is what to type for the program in a shell with this PATH: its name, or where the
+// installer put it.
+func Command(home, path string) string {
+	bin := filepath.Join(home, ".local", "bin")
+	if slices.ContainsFunc(filepath.SplitList(path), func(dir string) bool { return filepath.Clean(dir) == bin }) {
+		return appName
+	}
+	if _, err := os.Stat(filepath.Join(bin, appName)); err != nil {
+		return appName // it is somewhere else
+	}
+	return shownProgram
 }

@@ -8,7 +8,7 @@ import { SetupField } from './SetupField'
 type Props = ComponentProps<typeof NtfyStep> & { fields: ConfigField[] }
 
 /** The Settings say where an address is added, which is no part of the setup. */
-const PUSH_ABOUT = 'To each device that turns it on, also while the page is closed. Other devices than this machine have to open Helmyard over https.'
+const PUSH_ABOUT = 'To each device that turns it on, also while the page is closed. Other devices than this machine have to open SessionBay over https.'
 
 /** How the user hears that an agent needs them: in the browser, and through ntfy. */
 export function AlertsStep({ fields, ...ntfy }: Props) {

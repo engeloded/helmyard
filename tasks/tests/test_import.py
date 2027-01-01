@@ -13,12 +13,12 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import database, git as engine_git, importing, projects
-from helmyard_tasks.errors import ProjectChoiceError
-from helmyard_tasks.files_backend import FilesBackend
-from helmyard_tasks.model import TicketStatus
-from helmyard_tasks.projects import Registry
-from helmyard_tasks.sqlite_backend import SqliteBackend
+from sessionbay_tasks import database, git as engine_git, importing, projects
+from sessionbay_tasks.errors import ProjectChoiceError
+from sessionbay_tasks.files_backend import FilesBackend
+from sessionbay_tasks.model import TicketStatus
+from sessionbay_tasks.projects import Registry
+from sessionbay_tasks.sqlite_backend import SqliteBackend
 from tests.support import AXES, git, make_checkout, make_ticket
 from tests.support_import import Shop, board, full  # noqa: F401  (fixtures)
 from tests.support_projects import NEW, home, shop  # noqa: F401  (fixtures)
@@ -66,7 +66,7 @@ def test_an_empty_board(board):
 
 
 def test_the_answer_as_text(full, capsys):
-    from helmyard_tasks import cli
+    from sessionbay_tasks import cli
 
     os.chdir(full.root)
     capsys.readouterr()
@@ -180,7 +180,7 @@ def test_places_that_are_refused_before_anything_is_made(full, tmp_path):
     before = full.state()
 
     for path, reason in (
-        (full.root / "x.db", "own folder"), (full.home.config / "x.db", "Helmyard's own folder"),
+        (full.root / "x.db", "own folder"), (full.home.config / "x.db", "SessionBay's own folder"),
         (taken, "have the same database"), (tmp_path / "x.sqlite", 'must end in ".db"'),
     ):
         for apply in ([], ["--apply"]):
@@ -189,7 +189,7 @@ def test_places_that_are_refused_before_anything_is_made(full, tmp_path):
 
 
 @pytest.mark.parametrize("clean,ignored,works", [("repository", "", False), ("folder", "", True), ("repository", "/data/\n", True)])
-def test_helmyards_boards_inside_the_projects_repository(home, tmp_path, monkeypatch, clean, ignored, works):
+def test_sessionbays_boards_inside_the_projects_repository(home, tmp_path, monkeypatch, clean, ignored, works):
     """Allowed for a database, but an uncommitted file there can block a write to files."""
     from tests.support_projects import Home
 
@@ -335,7 +335,7 @@ def test_side_files_of_a_lost_one(full):
 
 def test_a_rehearsal_does_not_open_one(full, monkeypatch):
     """Opening one can change it: an empty one of version 1 would be upgraded."""
-    from helmyard_tasks import schema
+    from sessionbay_tasks import schema
 
     with monkeypatch.context() as patch:
         patch.setattr(schema, "STEPS", ())
@@ -370,7 +370,7 @@ def _writes(ticket, other, mapping, contract) -> dict:
 
 @pytest.fixture()
 def three(store, tmp_path, monkeypatch):
-    from helmyard_tasks.labels import LabelRules
+    from sessionbay_tasks.labels import LabelRules
 
     board = store.make(tmp_path / "board", labels=LabelRules(AXES, None))
     board.create_next(make_ticket())
@@ -429,7 +429,7 @@ def test_a_command_that_waited_during_the_move(full, way):
 
 def test_an_mcp_server_that_waited_during_the_move(full):
     pytest.importorskip("mcp")
-    from helmyard_tasks.mcp_server import TaskTools
+    from sessionbay_tasks.mcp_server import TaskTools
 
     places, project = full.home.places, Registry.read(full.home.places).projects["shop"]
     moved = []

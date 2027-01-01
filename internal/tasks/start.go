@@ -11,10 +11,10 @@ import (
 
 // What the engine is told by variables. It has the same names in its projects.py.
 const (
-	settingsEnv   = "HELMYARD_TASKS_SETTINGS"
-	ownFoldersEnv = "HELMYARD_TASKS_OWN_FOLDERS"
-	boardsEnv     = "HELMYARD_TASKS_BOARDS"
-	serverEnv     = "HELMYARD_TASKS_SERVER"
+	settingsEnv   = "SESSIONBAY_TASKS_SETTINGS"
+	ownFoldersEnv = "SESSIONBAY_TASKS_OWN_FOLDERS"
+	boardsEnv     = "SESSIONBAY_TASKS_BOARDS"
+	serverEnv     = "SESSIONBAY_TASKS_SERVER"
 )
 
 // Start is the command that runs the engine.
@@ -69,7 +69,7 @@ func (t *Tasks) adopt(ctx context.Context, engine string) (r *record, err error)
 	if last, err := t.latest(); err != nil {
 		return nil, err
 	} else if last == nil {
-		return nil, errors.New("Helmyard Tasks is not installed: " + installAdvice)
+		return nil, errors.New("SessionBay Tasks is not installed: " + installAdvice)
 	}
 	err = t.locked(ctx, func() error {
 		if r, err = t.read(engine); err != nil || r != nil {
@@ -80,7 +80,7 @@ func (t *Tasks) adopt(ctx context.Context, engine string) (r *record, err error)
 			return err
 		}
 		if last == nil {
-			return errors.New("Helmyard Tasks was just removed")
+			return errors.New("SessionBay Tasks was just removed")
 		}
 		found, err := t.probe(ctx, last.Python)
 		if err != nil {

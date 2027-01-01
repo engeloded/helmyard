@@ -10,9 +10,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/conversations"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/conversations"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // ErrKeepsMode refuses to resume a session with another permission mode than its own.
@@ -120,7 +120,7 @@ func (s *Supervisor) ResumeConversation(ctx context.Context, id string, req Laun
 		req.ByUser = row.OwnSubagents // as the conversation had it
 	}
 	req.PermissionMode = cmp.Or(req.PermissionMode, usual)
-	if req.Label == "" {
+	if req.titled = req.Label == ""; req.titled {
 		req.Label = string([]rune(found.Title)[:min(len([]rune(found.Title)), maxLabel)])
 	}
 	if had && row.State != store.StateDead {
@@ -156,7 +156,7 @@ func (s *Supervisor) makeWay(ctx context.Context, id string, req LaunchRequest) 
 	if ended, err := s.AgentEnded(id); err != nil || !ended {
 		return ResumeResult{Session: row, AlreadyRunning: err == nil}, err
 	}
-	if _, _, err := s.prepare(req); err != nil {
+	if _, _, err := s.prepare(ctx, req); err != nil {
 		return ResumeResult{Session: row}, err
 	}
 	run, err := s.cfg.Store.LatestRun(id)

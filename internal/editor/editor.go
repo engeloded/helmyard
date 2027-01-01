@@ -24,8 +24,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/service"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 const (
@@ -63,7 +64,8 @@ type Editor struct {
 	// Grace is how long an editor that runs has to listen before it is started anew; zero is the default.
 	Grace time.Duration
 
-	accepted time.Time
+	accepted  time.Time
+	trialData string
 }
 
 func (e *Editor) say(format string, args ...any) { fmt.Fprintf(e.Out, format+"\n", args...) }
@@ -126,17 +128,36 @@ func (e *Editor) Install(ctx context.Context, acceptLicense bool) error {
 	if err := e.ready(ctx); err != nil {
 		return err
 	}
-	wanted, err := e.wanted()
+	lock, err := update.Lock(e.DataDir)
 	if err != nil {
 		return err
 	}
+	defer lock.Close()
+	if _, err := e.recoverUpdate(ctx); err != nil {
+		return err
+	}
+	old, err := readRecord(Dir(e.DataDir))
+	if err != nil {
+		return err
+	}
+	if update.Newer(old.Version, e.Pin.Version) {
+		return errors.New("the installed VS Code is newer than the bundled version: repair the installed release")
+	}
+	if old.Version != "" && old.Version != e.Pin.Version {
+		candidate := *e
+		return candidate.replace(ctx, old)
+	}
 	if _, _, err := e.readUnit(); err != nil {
+		return err
+	}
+	wanted, err := e.wanted()
+	if err != nil {
 		return err
 	}
 	if err := appdir.Prepare(e.DataDir); err != nil {
 		return err
 	}
-	if err := e.download(ctx); err != nil {
+	if err := e.download(ctx, false); err != nil {
 		return err
 	}
 	if err := e.start(ctx, wanted); err != nil {
@@ -157,6 +178,10 @@ func (e *Editor) Install(ctx context.Context, acceptLicense bool) error {
 // start writes the unit and starts it. The record names the unit that was started only after
 // that, so that the next install completes one that was cut off.
 func (e *Editor) start(ctx context.Context, wanted []byte) error {
+	return e.startUsing(ctx, wanted, e.startService)
+}
+
+func (e *Editor) startUsing(ctx context.Context, wanted []byte, activate func(context.Context, bool) error) error {
 	dir := Dir(e.DataDir)
 	r, err := readRecord(dir)
 	if err != nil {
@@ -182,7 +207,7 @@ func (e *Editor) start(ctx context.Context, wanted []byte) error {
 	}
 	sum := sha256.Sum256(wanted)
 	started := hex.EncodeToString(sum[:])
-	if err := e.startService(ctx, r.Started != started); err != nil {
+	if err := activate(ctx, r.Started != started); err != nil {
 		return err
 	}
 	next := record{License: r.License, Version: e.Pin.Version, Commit: e.Pin.Commit, Started: started,
@@ -200,6 +225,10 @@ func (e *Editor) open(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	return e.openAt(ctx, state.Socket, false)
+}
+
+func (e *Editor) openAt(ctx context.Context, socket string, strict bool) error {
 	timeout, poll := e.Timeout, e.Poll
 	if timeout == 0 {
 		timeout = openTimeout
@@ -209,7 +238,7 @@ func (e *Editor) open(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	transport := &http.Transport{DialContext: Dialer(state.Socket)}
+	transport := &http.Transport{DialContext: Dialer(socket)}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -224,7 +253,7 @@ func (e *Editor) open(ctx context.Context) error {
 			}
 		case status == http.StatusAccepted:
 			last, failed = errors.New("the download of its server did not end"), 0
-		case status < http.StatusBadRequest:
+		case status == http.StatusOK || !strict && status < http.StatusBadRequest:
 			return nil
 		default:
 			last = fmt.Errorf("it answers %d %s", status, http.StatusText(status))
@@ -262,11 +291,38 @@ func Dialer(socket string) func(ctx context.Context, network, address string) (n
 // Uninstall stops the editor and removes its unit and what was downloaded. The user's settings
 // and extensions stay unless purged. Where nothing is installed it does and says nothing.
 func (e *Editor) Uninstall(ctx context.Context, purge bool) error {
+	remove, release, err := e.BeginUninstall(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return remove(ctx, purge)
+}
+
+// BeginUninstall reserves the Editor before the app uninstaller makes other changes.
+// The caller must hold the reservation until it finishes removing the app.
+func (e *Editor) BeginUninstall(ctx context.Context) (remove func(context.Context, bool) error, release func(), err error) {
+	if _, err := os.Stat(e.DataDir); errors.Is(err, fs.ErrNotExist) {
+		return func(ctx context.Context, _ bool) error { return e.removeUnit(ctx) }, func() {}, nil
+	}
+	lock, err := update.Lock(e.DataDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	release = func() { _ = lock.Close() }
+	if restored, err := e.recoverUpdate(ctx); err != nil && !restored {
+		release()
+		return nil, nil, err
+	}
+	return e.removeInstalled, release, nil
+}
+
+func (e *Editor) removeInstalled(ctx context.Context, purge bool) error {
 	if err := e.removeUnit(ctx); err != nil {
 		return err
 	}
 	dir := Dir(e.DataDir)
-	paths := []string{e.cliDir(), filepath.Join(dir, "server"), filepath.Join(dir, recordName)}
+	paths := []string{e.cliDir(), filepath.Join(dir, "server"), filepath.Join(dir, recordName), filepath.Join(dir, attemptName)}
 	if purge {
 		paths = []string{dir}
 	}
@@ -315,7 +371,7 @@ func (e *Editor) removeUnit(ctx context.Context) error {
 	return nil
 }
 
-// Status is what "helmyard editor status" says.
+// Status is what "sessionbay editor status" says.
 type Status struct {
 	State
 	// Pinned is the version that this program installs.

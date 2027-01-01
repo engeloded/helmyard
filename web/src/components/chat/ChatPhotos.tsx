@@ -44,7 +44,7 @@ function Photo({ conversation, entry, n }: { conversation: string; entry: string
   if (!url) return <span role="status" aria-label="Loading a photo" className="h-[168px] w-40 rounded-md border border-border bg-muted" />
   return (
     <PhotoLink url={url}>
-      <img src={url} alt="" className="h-[168px] w-auto max-w-full rounded-md border border-border object-contain" />
+      <img src={url} alt="" onError={() => setFailed(true)} className="h-[168px] w-auto max-w-full rounded-md border border-border object-contain" />
     </PhotoLink>
   )
 }

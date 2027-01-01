@@ -1,19 +1,19 @@
-# Helmyard Tasks: design
+# SessionBay Tasks: design
 
-**Experimental and off by default.** Without `experimental: { tasks: true }` in `config.yaml`, `helmyard tasks` and
-`helmyard taskctl` only say how to turn it on; only `tasks status` and `tasks uninstall` still work. That includes `taskctl mcp`, so an MCP server that an agent already has
+**Experimental and off by default.** Without `experimental: { tasks: true }` in `config.yaml`, `sessionbay tasks` and
+`sessionbay taskctl` only say how to turn it on; only `tasks status` and `tasks uninstall` still work. That includes `taskctl mcp`, so an MCP server that an agent already has
 registered does not start. One that runs goes on until its session ends, and a change it makes is still sent. A daemon that
 started while it is off begins no attempt to publish; one that an earlier daemon or a write began still ends its work. Turning it off
-deletes nothing: changes that wait to be published stay, and are sent once it is on again and Helmyard has restarted.
+deletes nothing: changes that wait to be published stay, and are sent once it is on again and SessionBay has restarted.
 
-An optional part of Helmyard: a ticket board in Markdown files (or SQLite), for people on the command line and for agents
+An optional part of SessionBay: a ticket board in Markdown files (or SQLite), for people on the command line and for agents
 over MCP. It came from another repository, without its history. What belonged to that project is now a setting.
 
 ## Parts
 
 | Where | What |
 |---|---|
-| `tasks/helmyard_tasks`, `tasks/taskctl.py` | The engine, Python 3.11 or later, standard library only |
+| `tasks/sessionbay_tasks`, `tasks/taskctl.py` | The engine, Python 3.11 or later, standard library only |
 | `tasks/requirements.txt` | The MCP server's packages, all versions fixed, with checksums |
 | `tasks/embed.go`, `internal/tasks` | The engine inside the program: install, start, remove |
 | `<config>/tasks/<project>.json` | One settings file for each project |
@@ -27,15 +27,15 @@ over MCP. It came from another repository, without its history. What belonged to
 With `experimental: { tasks: true }`:
 
 ```
-helmyard tasks install [--mcp]     only --mcp downloads packages
-helmyard taskctl project add shop --root ~/shop --prefix SHOP              tickets in files, in the repository
-helmyard taskctl project add shop --root ~/shop --prefix SHOP --database   in a database, outside of it
-helmyard taskctl project import shop       move its tickets from files into a database: a rehearsal, until --apply
-helmyard taskctl project publish shop --remote ADDRESS    send every change to a private Git repository: a look, until --apply
-helmyard taskctl create --title "First" --type Task --priority P2 --component web --effort S
-helmyard taskctl restructure plan.json     merge, split, move and change tickets in one step: a look, until --apply
-helmyard taskctl mcp               the MCP server, on standard input and output
-helmyard tasks status | uninstall
+sessionbay tasks install [--mcp]     only --mcp downloads packages
+sessionbay taskctl project add shop --root ~/shop --prefix SHOP              tickets in files, in the repository
+sessionbay taskctl project add shop --root ~/shop --prefix SHOP --database   in a database, outside of it
+sessionbay taskctl project import shop       move its tickets from files into a database: a rehearsal, until --apply
+sessionbay taskctl project publish shop --remote ADDRESS    send every change to a private Git repository: a look, until --apply
+sessionbay taskctl create --title "First" --type Task --priority P2 --component web --effort S
+sessionbay taskctl restructure plan.json     merge, split, move and change tickets in one step: a look, until --apply
+sessionbay taskctl mcp               the MCP server, on standard input and output
+sessionbay tasks status | uninstall
 ```
 
 `taskctl` is not put on the `PATH` under its own name, since another copy may have that name.
@@ -47,7 +47,7 @@ helmyard tasks status | uninstall
    inside another project's folder. If that root does not exist, it is an error, and no outer project takes its place.
 2. Else the project whose `root` holds the folder, the deepest one.
 
-Otherwise an error that lists the projects, never a guess. `HELMYARD_TASKS_PROJECT` counts in a folder of no project or of the
+Otherwise an error that lists the projects, never a guess. `SESSIONBAY_TASKS_PROJECT` counts in a folder of no project or of the
 same one. In another project's folder it is refused, as it may only be inherited. A root that now leads elsewhere, as
 another branch may have a link there, is refused too. Two projects with one root are both refused,
 also when they are the same folder in two worktrees. So are two with one folder of tickets, unless both use a database.
@@ -104,14 +104,14 @@ The contract lists for each subject the tickets that carry it. `implementation` 
 accepted evidence under `## Release Evidence`. Keys of the answer follow the settings, such as `ready_for_1_0_cut`.
 Without this setting the `release-*` commands do not exist.
 
-**Test labels.** With a `command`, Helmyard Tasks starts it in `root`, without a shell: `COMMAND catalog` prints
+**Test labels.** With a `command`, SessionBay Tasks starts it in `root`, without a shell: `COMMAND catalog` prints
 `{"domains": [...], "components": {domain: [...]}}`, `COMMAND expression ATOM...` prints `{"expression": "..."}`. With an
 `axis` and no command, such labels are refused, as nothing can check them.
 
 ## Database
 
 - **Place.** The settings file alone says where it is; no variable does. Refused: the project's `root`, any worktree and the Git
-  folder of its repository, where Git could take it along, and Helmyard's own folders except `<data>/tasks/boards`.
+  folder of its repository, where Git could take it along, and SessionBay's own folders except `<data>/tasks/boards`.
 - **Made** only by `project add`, `project init`, `project import` and `project restore`, whole under a temporary name and then linked to its own. Refused if side
   files of a lost database are there (`-wal`, `-shm`, `-journal`). `add` and `init` make no empty one beside ticket files. A
   database that is there and belongs to the project is used, with its tickets.
@@ -123,7 +123,7 @@ Without this setting the `release-*` commands do not exist.
   steps or none. An older program refuses a newer database. Never change a released step.
   Version 2 added the detail texts. A board of version 1 is upgraded only while it has no tickets: some of its texts are
   the author's and some whole documents, and nothing says which. With tickets it is refused and left as it is.
-  Version 3 added what publishing needs. Helmyard's daemon reads three of its facts and knows the version too
+  Version 3 added what publishing needs. SessionBay's daemon reads three of its facts and knows the version too
   (`internal/tasks/publish.go`, compared by a test). Version 4 added where a replaced ticket's work is now.
 - **Text.** A ticket's `body` is its whole document, heading, table and text, as its file would be. The columns hold the
   fields, and every write makes the document's table from them.
@@ -134,7 +134,7 @@ Without this setting the `release-*` commands do not exist.
   `chunk-attach-members` take `--if-revision` (over MCP `if_revision`): if the ticket has another by now, nothing is written.
   Without it the last write wins. A board of files has none.
 - **Not supported:** replacing the file by hand while a command runs, or beside its old side files. A purge that deletes another
-  Helmyard data folder inside its own `editor` folder deletes the boards in there too.
+  SessionBay data folder inside its own `editor` folder deletes the boards in there too.
 
 ## The two stores
 
@@ -253,7 +253,7 @@ what the database holds; with `--apply` they then replace the board's files in o
 name the files. A file whose ticket is as it was keeps its name and stays untouched. It needs what every write to files needs (branch, no
 merge, nothing uncommitted), and is refused while changes wait to be published.
 
-- A hook of the repository that itself calls `helmyard taskctl` waits for the lock that the way back holds, and fails.
+- A hook of the repository that itself calls `sessionbay taskctl` waits for the lock that the way back holds, and fails.
 - A Git filter that changes texts is not noticed here.
 - A bold `**Priority:**` above the first section wins over the table in files. If the two differ, the ticket is named and nothing is
   written; correct its text with `update --body`.
@@ -264,13 +264,13 @@ Optional, only for a database, and off until the owner turns it on. Every change
 of its own, and is tried again until it arrives. GitHub is not needed: any Git repository will do, also one in a folder.
 
 ```
-helmyard taskctl project publish shop --remote ADDRESS [--branch main] [--private]     what is there, and the command to run
-helmyard taskctl project publish shop --remote ADDRESS --onto COMMIT|none --apply      turn it on, or accept what is there
-helmyard taskctl project publish shop --drop N --onto COMMIT --apply                   never send the waiting changes up to N
-helmyard taskctl project publish shop --off --apply                                    stop; what is there stays
-helmyard taskctl publication                                                           how far it is, also as task_publication over MCP
-helmyard taskctl publish [--verify [FOLDER]]                                           send now, and compare with the database
-helmyard taskctl export FOLDER                                                         the same files, without a repository
+sessionbay taskctl project publish shop --remote ADDRESS [--branch main] [--private]     what is there, and the command to run
+sessionbay taskctl project publish shop --remote ADDRESS --onto COMMIT|none --apply      turn it on, or accept what is there
+sessionbay taskctl project publish shop --drop N --onto COMMIT --apply                   never send the waiting changes up to N
+sessionbay taskctl project publish shop --off --apply                                    stop; what is there stays
+sessionbay taskctl publication                                                           how far it is, also as task_publication over MCP
+sessionbay taskctl publish [--verify [FOLDER]]                                           send now, and compare with the database
+sessionbay taskctl export FOLDER                                                         the same files, without a repository
 ```
 
 **What is there.** Every word of every ticket, so the repository has to be private. Nothing of this computer: no path, address or command.
@@ -287,7 +287,7 @@ Other files there stay. One change is one commit, in order, with the time of the
 commit of a push has `Complete: yes` below them. Between
 the commits of one push the overview can be older than the tickets, and with the last one it fits.
 
-**The branch belongs to Helmyard.** It has to be a real one, not one that points to another. Before each push the program looks which
+**The branch belongs to SessionBay.** It has to be a real one, not one that points to another. Before each push the program looks which
 commit is there:
 
 1. The one that it expects: it goes on.
@@ -310,7 +310,7 @@ has cannot be called back, and the answer names those without an answer. If a se
 
 **When.** A write queues its change in its own transaction, starts a process and does not wait for it. Two such processes exist at most, one
 that sends and one that waits; the second sends all that was written meanwhile. Each has an end after 30 minutes at most, and leaves
-nothing running. If a push fails, Helmyard's daemon tries again: it looks at its start and every 5 minutes whether something waits,
+nothing running. If a push fails, SessionBay's daemon tries again: it looks at its start and every 5 minutes whether something waits,
 and starts nothing otherwise. Without a daemon the next write or `taskctl publish` tries again. The daemon may lack what a terminal
 has, such as an SSH agent.
 
@@ -345,13 +345,13 @@ look. See "Backup and restore".
 ## Backup and restore
 
 ```
-helmyard taskctl backup [FOLDER]                                              copy the database now
-helmyard taskctl project restore shop                                         list the backups
-helmyard taskctl project restore shop --backup FILE                           what would differ
-helmyard taskctl project restore shop --published [COMMIT]                    the same from the private repository
-helmyard taskctl project restore shop ... --apply                             do it
-helmyard taskctl project restore shop --root FOLDER --backup FILE             the settings are lost too
-helmyard taskctl project restore shop --root FOLDER --published --remote ADDRESS
+sessionbay taskctl backup [FOLDER]                                              copy the database now
+sessionbay taskctl project restore shop                                         list the backups
+sessionbay taskctl project restore shop --backup FILE                           what would differ
+sessionbay taskctl project restore shop --published [COMMIT]                    the same from the private repository
+sessionbay taskctl project restore shop ... --apply                             do it
+sessionbay taskctl project restore shop --root FOLDER --backup FILE             the settings are lost too
+sessionbay taskctl project restore shop --root FOLDER --published --remote ADDRESS
 ```
 
 **Backups.** Before the first write of a day (UTC) the database is copied as it is then, into `<project>.backups` beside it, also while others
@@ -390,7 +390,7 @@ cut left is used by nobody and can be deleted.
 - Git's state cannot be read: refused, not taken as clean. Inherited `GIT_*` repository variables are dropped.
 - A missing board is an error that names `project init`, never an empty list. `project add` and `init` make a board of files
   only in an absent or empty folder. A folder without an index and without tickets is no board.
-- No board may lie in Helmyard's data or configuration folder, so that an uninstall cannot take one along. The exception are
+- No board may lie in SessionBay's data or configuration folder, so that an uninstall cannot take one along. The exception are
   databases in `<data>/tasks/boards`, which neither an uninstall nor `--purge` deletes, nor the `.publish` and `.backups` folders beside them. So a
   process that outlives an uninstall and one of a new install use the same locks.
 
@@ -400,7 +400,7 @@ cut left is used by nobody and can be deleted.
   and the MCP environment. A program looks only for the record of the engine that it carries. After an upgrade the first
   `taskctl` unpacks the new engine, without network. An older program that is put back finds its own.
 - It is started with `python -I`, so nothing in the current folder is imported.
-- `helmyard uninstall` removes engines and environments, never settings or tickets. `--purge` also removes the projects'
+- `sessionbay uninstall` removes engines and environments, never settings or tickets. `--purge` also removes the projects'
   settings files, after it showed them and asked; anything else there stays and is named.
 
 ## Tried and measured
@@ -409,7 +409,7 @@ cut left is used by nobody and can be deleted.
 move into a database and back, publishing while the repository is away, across a restart of the daemon, a reboot and a hard
 stop during writes, each way of `project restore`, and an uninstall. With a real server, an empty private repository and an empty home:
 
-    env -i HOME=EMPTY-FOLDER PATH=FOLDER-OF-HELMYARD:/usr/bin:/bin LANG=C.UTF-8 python3 test/lxc/tasks.py github \
+    env -i HOME=EMPTY-FOLDER PATH=FOLDER-OF-SESSIONBAY:/usr/bin:/bin LANG=C.UTF-8 python3 test/lxc/tasks.py github \
         SSH-ADDRESS HTTPS-ADDRESS ADDRESS-OF-A-PUBLIC-REPOSITORY
 
 `tasks/tests/measure.py` compares this engine with the one it was taken from. On copies of a board with about 1,900
@@ -445,7 +445,7 @@ and commits. Only these differ:
   unclear whose list it is.
 - SQLite checks labels with the contract as well.
 - The MCP server refuses all calls once the project's settings have changed.
-- Variables: `HELMYARD_TASKS_PROJECT` instead of several that gave paths.
+- Variables: `SESSIONBAY_TASKS_PROJECT` instead of several that gave paths.
 - `history`, `project import`, `project publish`, `publish`, `publication`, `export`, `backup`, `project restore` and `restructure` are new, and so are `task_publication`
   and `task_restructure` over MCP.
 - A row `Replaced By` in a ticket's table is a field, and a new dependency on a ticket that has one is refused.

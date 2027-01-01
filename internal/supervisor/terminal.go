@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 // MaxViewers bounds the browsers at one session: enough for several pages, and too few for
@@ -60,6 +60,12 @@ func (s *Supervisor) TerminalText(ctx context.Context, id string, screenOnly boo
 
 // PasteText pastes text into the session's terminal and does not press Enter.
 func (s *Supervisor) PasteText(ctx context.Context, id, text string) error {
+	// Keep API-driven terminal pastes out of another send's pane observations.
+	release, err := s.sending.acquire(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer release()
 	row, _, err := s.terminalOf(ctx, id)
 	if err != nil {
 		return err
@@ -85,5 +91,20 @@ func (s *Supervisor) StartScreen(ctx context.Context, id string) (screen harness
 	if err != nil || shown.Scrolled {
 		return harness.StartScreen{}, false, err
 	}
-	return harness.ReadStart(shown), true, nil
+	screen = harness.ReadStart(shown)
+	if screen.Wait.Kind == harness.StartupChoiceKind {
+		_, options, framed, _ := harness.ReadScreenChoice(shown)
+		if pid, ready := s.boxSeen.Load(id); !framed && ready && pid == pane.PID {
+			return harness.StartScreen{Box: true}, true, nil
+		}
+		if options.StartupOnly {
+			to, refusal, err := s.recipientOf(ctx, id)
+			if err == nil && refusal == "" && len(to.talks) > 0 {
+				if _, ok := s.withResumeStartup(to).readScreenChoice(shown); !ok {
+					screen.Wait = harness.TerminalStartupWait()
+				}
+			}
+		}
+	}
+	return screen, true, nil
 }

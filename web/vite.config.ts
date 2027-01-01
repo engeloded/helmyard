@@ -12,7 +12,7 @@ const pwaPlugins = VitePWA(pwaConfig)
  *  from the build's folder to it goes into the names of the chunks, which would then depend on where
  *  the build runs. A release must be the same everywhere, so the module gets a name without a path. */
 const pwaRegisterWithoutPath: Plugin = {
-  name: 'helmyard:pwa-register',
+  name: 'sessionbay:pwa-register',
   enforce: 'pre',
   resolveId: (id) => (id === REGISTER ? `\0${REGISTER}` : undefined),
   load(id) {

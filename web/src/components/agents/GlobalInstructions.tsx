@@ -30,7 +30,7 @@ export function GlobalInstructions({ agent, config, draft, onDraft }: Props) {
         </label>
         {sharing.length > 1 && <p className="text-xs text-muted-foreground">{sharing.map((one) => agentName(one.harness)).join(' and ')} share this file.</p>}
         {instructions.withheld ? (
-          <p className="text-sm text-muted-foreground">It is not shown: {instructions.withheld}. Change it on the machine that runs Helmyard.</p>
+          <p className="text-sm text-muted-foreground">It is not shown: {instructions.withheld}. Change it on the machine that runs SessionBay.</p>
         ) : (
           <textarea
             id={id}

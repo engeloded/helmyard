@@ -15,35 +15,43 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/agentconf"
-	"github.com/engeloded/helmyard/internal/api"
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/editor"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/jira"
-	"github.com/engeloded/helmyard/internal/mail"
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/photos"
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/service"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
-	"github.com/engeloded/helmyard/internal/tasks"
-	"github.com/engeloded/helmyard/internal/tmux"
-	"github.com/engeloded/helmyard/internal/update"
-	"github.com/engeloded/helmyard/internal/watcher"
-	"github.com/engeloded/helmyard/internal/webui"
+	"github.com/engeloded/sessionbay/internal/agentconf"
+	"github.com/engeloded/sessionbay/internal/api"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/editor"
+	"github.com/engeloded/sessionbay/internal/github"
+	"github.com/engeloded/sessionbay/internal/guard"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/jira"
+	"github.com/engeloded/sessionbay/internal/mail"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/photos"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/servers"
+	"github.com/engeloded/sessionbay/internal/service"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/tasks"
+	"github.com/engeloded/sessionbay/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/update"
+	"github.com/engeloded/sessionbay/internal/watcher"
+	"github.com/engeloded/sessionbay/internal/webui"
 )
 
 // DefaultAddr is where the daemon listens unless told otherwise.
@@ -68,6 +76,12 @@ type Options struct {
 	// Service runs systemctl or launchctl, with which the daemon restarts itself to apply a configuration. Without
 	// it the user is told to.
 	Service service.Runner
+	// Tailscale is the program of this machine. Without it that way of the remote access is not offered.
+	Tailscale *tailscale.Program
+	// Cloudflared is the program of this machine, and Tunnel makes the service that runs it for the files in a
+	// folder. Without them that way is not offered.
+	Cloudflared *cloudflared.Program
+	Tunnel      func(folder string) *cloudflared.Service
 	// Updates looks for newer releases; nil for a build from the source.
 	Updates *update.Watcher
 	// Tasks is the ticket engine, whose boards are published on a cycle if the configuration turns them on; nil for
@@ -82,6 +96,7 @@ type Options struct {
 	NoSystemd     bool
 	JiraTransport http.RoundTripper
 	Listen        func(network, address string) (net.Listener, error)
+	HasAddress    func(net.IP) bool
 }
 
 // Daemon is a started daemon that does not serve yet.
@@ -93,20 +108,30 @@ type Daemon struct {
 	watcher    *watcher.Watcher
 	notifier   *notifier.Notifier
 	bell       *notifier.InApp
+	switches   *notifier.Switches
 	mail       *mail.Room
 	rules      overview.Rules
 	jira       *jira.Cache // nil unless the tickets are in Jira
+	pulls      *github.Cache
 	api        *api.Server
+	servers    *servers.Hub
 	updates    *update.Watcher  // nil for a build from the source
 	publisher  *tasks.Publisher // nil without the ticket engine, or when it is off
 	pruned     time.Time
-	asked      asked
-	startups   startups
-	pauses     pauses
-	signals    signals
-	open       opener
-	missing    string         // the address asked for, when this machine did not have it at the start
-	listeners  []net.Listener // the address asked for, then the other loopback
+
+	editorReleases *editor.Releases
+	// seen is what was last read of the turns that the user has seen.
+	seen      map[string]store.SeenTurn
+	asked     asked
+	startups  startups
+	pauses    pauses
+	signals   signals
+	activity  *activities
+	open      opener
+	has       func(net.IP) bool // whether this machine has the address now
+	missing   string            // the address asked for, when this machine did not have it at the start
+	came      atomic.Bool       // the missing address is served since
+	listeners []net.Listener    // the address asked for, then the other loopback
 }
 
 // Waits is what waits for the user now.
@@ -121,12 +146,26 @@ func (d *Daemon) Store() *store.Store { return d.store }
 // Supervisor acts on the daemon's sessions.
 func (d *Daemon) Supervisor() *supervisor.Supervisor { return d.supervisor }
 
-// Addr is the address the daemon was asked to listen on, with its real port.
+// Addr is the address the daemon was asked to listen on, with its real port. WaitsFor says whether it
+// is served.
 func (d *Daemon) Addr() string {
 	if d.missing != "" {
 		return d.missing
 	}
 	return d.listeners[0].Addr().String()
+}
+
+// WaitsFor is Addr while this machine does not have that address and the daemon answers at the
+// loopbacks alone, else "". An address that went away under its listener is served again once it is back.
+func (d *Daemon) WaitsFor() string {
+	if d.missing != "" && !d.came.Load() {
+		return d.missing
+	}
+	host, _, _ := net.SplitHostPort(d.Addr())
+	if ip := net.ParseIP(host); ip == nil || ip.IsLoopback() || ip.IsUnspecified() || d.has(ip) {
+		return ""
+	}
+	return d.Addr()
 }
 
 // Start opens the ledger, takes the address and catches up with what happened while no
@@ -167,6 +206,10 @@ func (d *Daemon) start(ctx context.Context, opts Options) error {
 	if opts.Listen != nil {
 		d.open = opts.Listen
 	}
+	d.has = hasAddress
+	if opts.HasAddress != nil {
+		d.has = opts.HasAddress
+	}
 	if d.listeners, d.missing, err = listenOrWait(opts.Addr, d.open); err != nil {
 		return err
 	}
@@ -190,7 +233,7 @@ func (d *Daemon) start(ctx context.Context, opts Options) error {
 		return err
 	}
 	// What waits is known before the first request is served.
-	if err := d.observe(ctx); err != nil {
+	if err := guard.Do("watcher", func() error { return d.observe(ctx) }); err != nil {
 		log.Printf("watcher: %v", err)
 	}
 	return nil
@@ -217,7 +260,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		// Agents report on this computer, whatever address of the network the daemon serves too.
 		Addr: localAddr(d.listeners), DraftKey: draftKey,
 		// What an agent's own calls of this program need to find the daemon. No token.
-		Env:       map[string]string{appdir.DataEnv: d.dataDir, "HELMYARD_BIN": executable},
+		Env:       map[string]string{appdir.DataEnv: d.dataDir, "SESSIONBAY_BIN": executable},
 		Questions: d.asked.waits,
 	})
 	if err != nil {
@@ -237,17 +280,28 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if d.bell, err = notifier.NewInApp(0, d.store); err != nil {
 		return err
 	}
+	if d.switches, err = notifier.NewSwitches(d.store); err != nil {
+		return err
+	}
 	d.mail = mail.New(mail.Config{
 		Store: d.store, Deliver: d.supervisor.Deliver, Ended: d.supervisor.AgentEnded, Alert: d.undelivered(opts.Config.Alerts.Browser),
 	})
 	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind})
-	transports, push, err := d.alerts(opts.Config)
+	d.activity = newActivities(d.supervisor.ConfigDir, d.supervisor.TranscriptPath)
+	record, err := remote.Load(d.dataDir)
+	if err != nil {
+		log.Printf("daemon: %v: its address is not used", err)
+	}
+	transports, push, err := d.alerts(opts.Config, record)
 	if err != nil {
 		return err
 	}
 	d.notifier = notifier.New(notifier.Config{
-		Transports: transports, StatePath: filepath.Join(d.dataDir, "attention.json"),
+		Transports: transports, StatePath: filepath.Join(d.dataDir, "attention.json"), Switches: d.switches,
 	})
+	if d.pulls, err = d.pullRequests(); err != nil {
+		return err
+	}
 	d.rules = overview.Rules{GroupBy: opts.Config.GroupBy, Pattern: opts.Config.TicketPattern}
 	tickets, err := d.tasks(opts)
 	if err != nil {
@@ -265,33 +319,82 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if err != nil {
 		return err
 	}
+	serverID, err := appdir.ServerID(d.dataDir)
+	if err != nil {
+		return err
+	}
+	alerts := &servers.Alerts{Notify: d.notifier.ObserveServer, Mark: d.store.MarkBell, Wants: d.switches.Wants}
+	if opts.Config.Alerts.Browser {
+		alerts.Bell = d.bell
+	}
+	d.servers, err = servers.New(servers.Config{Ledger: d.store, SelfID: serverID, DataDir: d.dataDir, Transport: d.toServer, Alerts: alerts})
+	if err != nil {
+		return err
+	}
 	self, look := ownService(runtime.GOOS, opts.Service, d.dataDir)
 	setup, err := d.hookSetup(home, opts.Config, opts.Config.Withheld())
 	if err != nil {
 		return err
 	}
 	agents := d.agentConfig(home, opts.Config, setup, opts.Config.Withheld())
+	var tunnel *cloudflared.Service
+	if opts.Cloudflared != nil {
+		tunnel = opts.Tunnel(remote.TunnelDir(d.dataDir))
+	}
 	var updates api.Updates
 	if d.updates != nil {
 		updates = d.updates
 	}
+	editorFactory := editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir)
+	if editorFactory != nil {
+		if recovered, err := editorFactory(io.Discard).Recover(context.Background()); err != nil {
+			log.Printf("editor update recovery: %v", err)
+		} else if recovered {
+			log.Print("editor update was interrupted: restored the previous version")
+		}
+		d.editorReleases = editor.NewReleases(editorFactory(io.Discard), opts.Config.Updates.Check)
+	}
 	d.api, err = api.New(api.Config{
 		Token: token, DraftKey: draftKey, Config: opts.Config, Store: d.store, Supervisor: api.FromSupervisor(d.supervisor), Recovery: d.recovery,
-		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Bell: d.bell, Home: home, Hooks: hookStatus(hooks.DefaultFiles(home, os.Getenv)),
-		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
-		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, DataDir: d.dataDir, Pages: webui.Handler(),
-		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets,
+		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Activity: d.activity.now, SeenEnds: d.activity.readEnds, Bell: d.bell, AlertSwitches: d.switches, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
+		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), WaitsFor: d.WaitsFor, ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
+		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
+		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets, Pulls: d.pulls,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
-		Editor: editorSetup(runtime.GOOS, runtime.GOARCH, os.Getuid(), opts.Service, home, d.dataDir),
-		Mail:   d.mail, Programs: d.supervisor.Program, JiraTransport: opts.JiraTransport, Updates: updates,
+		Editor: editorFactory, EditorReleases: d.editorReleases,
+		ServerID: serverID, ServerName: hostName(), Servers: d.servers,
+		Mail: d.mail, Programs: d.supervisor.Program, AgentVersion: d.supervisor.ProgramVersion, JiraTransport: opts.JiraTransport, Updates: updates,
 	})
 	return err
+}
+
+// toServer is the way to another SessionBay.
+func (d *Daemon) toServer(row store.Server) (servers.Transport, error) {
+	program, err := exec.LookPath("ssh")
+	if err != nil {
+		return nil, errors.New("the program ssh is not found")
+	}
+	out := servers.SSH{Program: program, Address: row.Address}
+	if row.Credential == store.CredentialOwnKey {
+		out.KeyFile = servers.KeyFile(d.dataDir, row.Key)
+	}
+	return out, nil
+}
+
+// hostName is this machine's, without its domain.
+func hostName() string {
+	name, err := os.Hostname()
+	if err != nil {
+		return ""
+	}
+	name, _, _ = strings.Cut(name, ".")
+	return name
 }
 
 // ownService is what restarts the daemon, nil without a way to run commands, and the command with which
 // the user looks at one that does not come back.
 func ownService(goos string, run service.Runner, dataDir string) (api.Service, string) {
-	self, look := service.Self{Manager: service.Manager{Run: run}, PID: os.Getpid()}, "systemctl --user status helmyard"
+	self, look := service.Self{Manager: service.Manager{Run: run}, PID: os.Getpid()}, "systemctl --user status sessionbay"
 	if goos == "darwin" {
 		self.Launchd = &service.Launchd{Run: run, UID: os.Getuid()}
 		look = "tail -n 50 '" + filepath.Join(dataDir, appdir.LogFile) + "'"
@@ -302,6 +405,9 @@ func ownService(goos string, run service.Runner, dataDir string) (api.Service, s
 	return self, look
 }
 
+// The publisher is fixed for production builds. Browser fixtures build against a local TLS origin.
+var editorPublisher = editor.Downloads
+
 // editorSetup is VS Code of this user, nil where it cannot be installed.
 func editorSetup(goos, arch string, uid int, run service.Runner, home, dataDir string) func(io.Writer) *editor.Editor {
 	if !editor.Supported(goos, arch) || run == nil || uid == 0 {
@@ -311,7 +417,7 @@ func editorSetup(goos, arch string, uid int, run service.Runner, home, dataDir s
 		return &editor.Editor{
 			Home: home, DataDir: dataDir, RuntimeDir: os.Getenv("XDG_RUNTIME_DIR"), OS: goos, Arch: arch, UID: uid,
 			Env: service.UserEnv(home, os.Getenv), Run: run, Out: out,
-			Pin: editor.Pinned, Downloads: editor.Downloads, Client: http.DefaultClient,
+			Pin: editor.Pinned, Downloads: editorPublisher, Client: http.DefaultClient,
 		}
 	}
 }
@@ -339,7 +445,7 @@ func (d *Daemon) hookSetup(home string, c *config.Config, without []string) (*ho
 	}
 	env := environWithout(without)
 	return &hooks.Setup{
-		Files: hooks.DefaultFiles(home, os.Getenv), Program: program,
+		Files: hooks.DefaultFiles(home, d.supervisor.Getenv), Program: program,
 		Found: func(h store.Harness) bool {
 			return slices.ContainsFunc(c.Programs(h), func(name string) bool { _, err := d.supervisor.Program(name); return err == nil })
 		},
@@ -359,7 +465,7 @@ func environWithout(names []string) []string {
 // agentConfig looks after the agents' own configuration, of the agents that the hooks are for.
 func (d *Daemon) agentConfig(home string, c *config.Config, setup *hooks.Setup, without []string) *agentconf.Service {
 	return &agentconf.Service{
-		Files: setup.Files, ClaudeState: agentconf.ClaudeStatePath(home, os.Getenv), Found: setup.Found, Codex: setup.Codex,
+		Files: setup.Files, ClaudeState: agentconf.ClaudeStatePath(home, d.supervisor.Getenv), Found: setup.Found, Codex: setup.Codex,
 		Claude: func() (agentconf.Claude, error) {
 			program, err := hooks.ProgramAmong("claude", c.Programs(store.HarnessClaude), d.supervisor.Program)
 			return agentconf.Claude{Program: program, Env: environWithout(without)}, err
@@ -402,7 +508,7 @@ func catchUp(ctx context.Context, note noter, sessions reconciler) error {
 	if err := note.Note(ctx); err != nil {
 		return fmt.Errorf("daemon: the list of what the reboot closed would be lost: %w", err)
 	}
-	if err := sessions.Reconcile(ctx); err != nil {
+	if err := guard.Do("reconcile", func() error { return sessions.Reconcile(ctx) }); err != nil {
 		log.Printf("reconcile: %v", err)
 	}
 	return nil

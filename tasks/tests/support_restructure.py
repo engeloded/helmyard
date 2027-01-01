@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import dataclasses
 
-from helmyard_tasks.backend import TaskBackend
-from helmyard_tasks.graph import canonical_root
-from helmyard_tasks.model import TERMINAL_STATUSES, Ticket, TicketStatus, TicketType
+from sessionbay_tasks.backend import TaskBackend
+from sessionbay_tasks.graph import canonical_root
+from sessionbay_tasks.model import TERMINAL_STATUSES, Ticket, TicketStatus, TicketType
 from tests.support import IDS, make_ticket
 
 TODO, ACTIVE, FUTURE = TicketStatus.TODO, TicketStatus.IN_PROGRESS, TicketStatus.FUTURE

@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/tracker"
-	"github.com/engeloded/helmyard/internal/tracker/github/ghtest"
-	"github.com/engeloded/helmyard/internal/tracker/trackertest"
+	"github.com/engeloded/sessionbay/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker/github/ghtest"
+	"github.com/engeloded/sessionbay/internal/tracker/trackertest"
 )
 
 // fakeGH is built once, without the race detector, which takes long to start.

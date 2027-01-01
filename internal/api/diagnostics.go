@@ -10,19 +10,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/doctor"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/jira"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/doctor"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/jira"
 )
 
 // diagnoseTimeout bounds the reads of keys or of Jira for one request.
 const diagnoseTimeout = 45 * time.Second
 
-// tokenOnly refuses a logged-in browser: what follows is for the command line.
+// tokenOnly refuses a logged-in browser and another SessionBay: what follows is for the command line.
 func tokenOnly(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if loginOf(r) != "" {
+		if loginOf(r) != "" || isPeer(r) {
 			writeJSON(w, http.StatusForbidden, apiError{Error: "this is for the command line only"})
 			return
 		}
@@ -36,7 +36,7 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), diagnoseTimeout)
 	defer cancel()
 	c := s.cfg.Config
-	out := doctor.Diagnostics{Env: doctor.Names(os.Environ(), c), Agents: []doctor.AgentState{}}
+	out := doctor.Diagnostics{Env: doctor.Names(os.Environ(), c), Agents: []doctor.AgentState{}, WaitsFor: s.waitsFor()}
 	for _, agent := range c.Agents {
 		state := doctor.AgentState{Name: agent.Name, Harness: agent.Harness}
 		if !s.onMachine(agent) {
@@ -62,6 +62,7 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 			out.Agents[i].ProgramError = a.Reason
 		}
 	}
+	out.Versions = s.agentVersions(ctx)
 	writeJSON(w, http.StatusOK, out)
 }
 

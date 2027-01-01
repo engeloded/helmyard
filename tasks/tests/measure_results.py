@@ -89,9 +89,9 @@ def started(lines: Iterable[str]) -> Started:
 
 def _is_engine(rest: str) -> bool:
     """The old engine is a script "taskctl", the new one Python with a script "taskctl.py".
-    ``helmyard taskctl`` is not the engine yet."""
+    ``sessionbay taskctl`` is not the engine yet."""
     words = [PurePath(word).name for word in re.findall(r'"((?:[^"\\]|\\.)*)"', rest)]
-    if not words or words[0] in ("env", "helmyard", "strace"):
+    if not words or words[0] in ("env", "sessionbay", "strace"):
         return False
     return words[0] == "taskctl" or "taskctl.py" in words[1:]
 

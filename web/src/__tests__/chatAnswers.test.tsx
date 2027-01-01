@@ -107,6 +107,7 @@ describe('answering a question', () => {
 
   it.each([
     ['refused', async () => ({ id: 'm', outcome: 'refused', reason: 'question' }), /not on the agent’s screen now/],
+    ['refused while somebody types', async () => ({ id: 'm', outcome: 'refused', reason: 'busy' }), /Somebody types in Terminal.*nothing was sent/],
     ['off', async () => { throw new APIError('The answers do not fit the question.', 400, { error: '' }) }, /do not fit/],
   ])('keeps the choices when it was %s', async (_, answer, says) => {
     api.answerChatQuestion.mockImplementation(answer)
@@ -127,6 +128,7 @@ describe('answering a question', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Square' }))
     await click('Send answer')
     expect(within(card('Your answer may not have arrived')).queryByRole('radio')).toBeNull()
+    expect(card('Your answer may not have arrived')).toHaveTextContent('finish it there')
     await click('Open Terminal')
     expect(onTerminal).toHaveBeenCalledOnce()
     await click('Back to the question')
@@ -194,7 +196,7 @@ describe('answering a question', () => {
     expect(screen.getByPlaceholderText('Or write something else')).toBeInTheDocument()
   })
 
-  it('leads to the terminal where Helmyard cannot type', async () => {
+  it('leads to the terminal where SessionBay cannot type', async () => {
     await show([asks([shape])], { canWrite: false })
     expect(screen.getByRole('radio', { name: /Round/ })).toBeDisabled()
     expect(screen.queryByText('Something else')).toBeNull()
@@ -663,7 +665,7 @@ describe('a dialog on the agent’s screen', () => {
     expect(onTerminal).toHaveBeenCalledOnce()
   })
 
-  it('has none where Helmyard cannot type', async () => {
+  it('has none where SessionBay cannot type', async () => {
     api.getTerminalScreen.mockResolvedValue({ text: CLAUDE })
     await show([go], { wait, canWrite: false })
     expect(screen.getByRole('button', { name: /^3\. No/ })).toBeDisabled()
@@ -717,6 +719,14 @@ describe('a dialog on the agent’s screen', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('shows no dialog of a session whose server went away', async () => {
+    onScreen(CLAUDE)
+    const { rerender } = await show([])
+    await waitFor(() => expect(document.querySelector('[data-asks]')).not.toBeNull(), { timeout: 3000 })
+    rerender(<ChatView sessionId={`s${session}`} state="running" canWrite isAway onTerminal={onTerminal} />)
+    expect(document.querySelector('[data-asks]')).toBeNull()
   })
 
   it('does not read the screen for a question that Chat has itself', async () => {
@@ -792,6 +802,15 @@ describe('a dialog on the agent’s screen', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it.each([['unanswered', /still there after your answer.*Terminal/], ['unseen', /not shown what the last key did.*Terminal/]])('says that an answer is %s', async (reason, words) => {
+    onScreen(CLAUDE)
+    api.pressChatKey.mockResolvedValue({ pressed: false, reason })
+    await show([go], { wait })
+    await settled('1. Yes')
+    await click('1. Yes')
+    expect(await screen.findByText(words)).toBeInTheDocument()
   })
 
   it('says when another device was first', async () => {

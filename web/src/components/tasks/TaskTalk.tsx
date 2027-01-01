@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ChatText } from '@/components/chat/ChatText'
-import { commentTask } from '@/api/client'
+import { commentTask } from '@/api/tasks'
 import type { TaskBoard, TaskDetail, TaskEvent } from '@/api/tasks'
 import { useTaskHistory } from '@/hooks/useTasks'
 import { failureText, isRefusal } from '@/hooks/useTaskChanges'
@@ -99,15 +100,15 @@ function History({ board, taskKey, stamp }: { board: string; taskKey: string; st
   const { history, error, again } = useTaskHistory(board, taskKey, stamp)
   if (error && !history) {
     return (
-      <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive-text">
+      <Alert size="compact" className="flex flex-wrap items-center gap-3">
         <span className="min-w-0 flex-1 break-words">{error}</span>
         <Button size="sm" variant="outline" className="min-tap-44" onClick={() => void again()}>
           Try again
         </Button>
-      </div>
+      </Alert>
     )
   }
-  if (!history) return <p className={`animate-pulse ${quiet}`}>Loading…</p>
+  if (!history) return <p className={quiet}>Loading…</p>
   return (
     <div className="space-y-3">
       {history.events.length === 0 && <p className={quiet}>Nothing is known of earlier changes.</p>}

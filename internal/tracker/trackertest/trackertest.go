@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // The tickets that a World has on its board. Titles and texts are the same in all.

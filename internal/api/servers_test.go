@@ -6,23 +6,16 @@ import (
 	"testing"
 )
 
-func TestServersAreForWhoIsLoggedIn(t *testing.T) {
-	const list = `"servers":[{"name":"Desk","url":"https://desk.example"}]`
+func TestObsoleteServerShortcutsAreAbsentFromHealth(t *testing.T) {
 	r := newRigWith(t, func(c string) string { return c + "servers: [{name: Desk, url: https://desk.example}]\n" })
-	if _, raw := r.call("GET", "/api/healthz", ""); !strings.Contains(raw, list) {
-		t.Errorf("logged in: %s", raw)
-	}
-	if _, raw := r.call("GET", "/api/healthz", "", noToken); strings.Contains(raw, "desk") {
-		t.Errorf("not logged in: %s", raw)
-	}
-	if _, raw := newRig(t).call("GET", "/api/healthz", ""); strings.Contains(raw, `"servers"`) {
-		t.Errorf("without any: %s", raw)
+	if status, raw := r.call("GET", "/api/healthz", ""); status != http.StatusOK || strings.Contains(raw, `"servers"`) || strings.Contains(raw, "desk.example") {
+		t.Errorf("health: %d %s", status, raw)
 	}
 }
 
-// A link on another Helmyard opens the app. The browser leaves the strict cookie out of that one
+// An external link opens the app. The browser leaves the strict cookie out of that one
 // request and says that another site asks; the page then asks for itself, with the cookie.
-func TestArrivingByALinkOfAnotherServer(t *testing.T) {
+func TestArrivingByAnExternalLink(t *testing.T) {
 	r := newRig(t)
 	cookie := r.login()
 	for _, site := range []string{"cross-site", "same-site"} { // the latter: another port or name of this host

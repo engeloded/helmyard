@@ -1,11 +1,12 @@
 package harness
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 func TestArgv(t *testing.T) {
@@ -141,6 +142,69 @@ func TestCodexUpdateCheck(t *testing.T) {
 			got, err := build(store.HarnessCodex, Options{ConversationID: "c", PermissionMode: store.PermissionAsk, UpdateCheck: on})
 			if err != nil || slices.Contains(got, "check_for_update_on_startup=false") == on {
 				t.Errorf("check %v: %q, %v", on, got, err)
+			}
+		}
+	}
+}
+
+// A name is one argument, so that nothing takes it for an option, and Codex has none for it.
+func TestAStartWithAName(t *testing.T) {
+	const name = "--dangerously-skip-permissions"
+	o := Options{ConversationID: "c", PermissionMode: store.PermissionAsk, Name: name, Prompt: "hi"}
+	for _, build := range []func(store.Harness, Options) ([]string, error){LaunchArgv, ResumeArgv} {
+		argv, err := build(store.HarnessClaude, o)
+		at := slices.Index(argv, "--name="+name)
+		if err != nil || at < 0 || at > slices.Index(argv, "--") || claudeCanBypass(argv) {
+			t.Errorf("%q, %v", argv, err)
+		}
+		if argv, err := build(store.HarnessCodex, o); err != nil || strings.Contains(strings.Join(argv, " "), name) {
+			t.Errorf("%q, %v", argv, err)
+		}
+	}
+}
+
+// Claude takes its next name with a message, from a hook that stands beside the one for its text.
+// Neither needs the other.
+func TestClaudeAsksForItsName(t *testing.T) {
+	const command = `'/opt/it'\''s/sessionbay' name-hook 2>/dev/null || true`
+	for _, c := range []struct {
+		options       Options
+		message, name bool
+	}{
+		{Options{DraftURL: "http://127.0.0.1:1/x", NameHook: "/opt/it's/sessionbay"}, true, true},
+		{Options{NameHook: "/opt/it's/sessionbay"}, false, true},
+		{Options{DraftURL: "http://127.0.0.1:1/x"}, true, false},
+		{Options{}, false, false},
+		{Options{Command: []string{"claude", "--settings", "own.json"}, NameHook: "/opt/it's/sessionbay", DraftURL: "http://127.0.0.1:1/x"}, false, false},
+	} {
+		c.options.ConversationID, c.options.PermissionMode = "c", store.PermissionAsk
+		argv, err := LaunchArgv(store.HarnessClaude, c.options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var settings struct {
+			Hooks map[string][]struct {
+				Hooks []struct {
+					Type, Command string
+					Timeout       float64
+				}
+			}
+		}
+		if at := slices.Index(argv, "--settings"); at >= 0 && argv[at+1] != "own.json" {
+			if err := json.Unmarshal([]byte(argv[at+1]), &settings); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, there := settings.Hooks["MessageDisplay"]; there != c.message {
+			t.Errorf("%+v: %q", c, argv)
+		}
+		hooks, there := settings.Hooks["UserPromptSubmit"]
+		if there != c.name {
+			t.Errorf("%+v: %q", c, argv)
+		}
+		if there {
+			if got := hooks[0].Hooks[0]; got.Type != "command" || got.Command != command || got.Timeout != 2 {
+				t.Errorf("%+v", got)
 			}
 		}
 	}

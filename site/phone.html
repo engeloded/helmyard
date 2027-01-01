@@ -15,7 +15,7 @@
 <meta property="og:image" content="https://engeloded.github.io/helmyard/img/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Helmyard on a computer and a phone, with a session that waits for an answer">
+<meta property="og:image:alt" content="Helmyard showing Chat and a local browser preview on desktop, with Progress on a phone">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#dcf3e4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#07130b" media="(prefers-color-scheme: dark)">
@@ -53,8 +53,9 @@
 <main id="main">
 <section class="opening light"><svg class="leaves" viewBox="0 0 1200 800" preserveAspectRatio="xMaxYMin slice" aria-hidden="true"><g transform="translate(1230 -30) rotate(-118) scale(1.25)" opacity="0.8"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1250 60) rotate(-88) scale(1.35)" opacity="0.6"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1150 -60) rotate(-150) scale(1.1)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-40 860) rotate(38) scale(1.3)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-60 800) rotate(70) scale(1.1)" opacity="0.55"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g></svg><div class="wrap"><h1>Use Claude Code and Codex from your phone</h1>
 <p class="lead">The agents stay on your computer or server. Your phone opens their page through a private connection. Do this after <a href="guide.html">installing Helmyard</a>.</p></div></section>
-<div class="wrap guide"><nav class="toc" aria-label="On this page"><ol><li><a href="#choose">Choose a way in</a></li><li><a href="#tailscale">Tailscale</a></li><li><a href="#cloudflare">Cloudflare Tunnel</a></li><li><a href="#app">Install it as an app</a></li><li><a href="#alerts">Alerts</a></li><li><a href="#use">What you can do</a></li><li><a href="#ssh">A laptop over SSH</a></li></ol></nav><article>
+<div class="wrap guide"><nav class="toc" aria-label="On this page"><ol><li><a href="#choose">Choose a way in</a></li><li><a href="#tailscale">Tailscale</a></li><li><a href="#cloudflare">Cloudflare Tunnel</a></li><li><a href="#app">Install it as an app</a></li><li><a href="#alerts">Alerts</a></li><li><a href="#use">What you can do</a></li><li><a href="#more">More than one machine</a></li><li><a href="#ssh">A laptop over SSH</a></li></ol></nav><article>
 <section id="choose"><h2>Choose a way in</h2>
+<p>Start on the Helmyard machine in <strong>Settings → Remote access</strong>. The guided setup checks what Tailscale or Cloudflare needs. When it finishes, scan the QR code from your phone to log in. The steps below are for setting up the connection by hand.</p>
 <p>By default only the machine that runs Helmyard can reach it, at <code>127.0.0.1:7171</code>. A phone needs a way in that keeps everyone else out.</p>
 <div class="note"><p><strong>A login to Helmyard is a shell on your machine.</strong> Never put it on the public internet with only its own login in front.</p></div>
 <p>Before you rely on one of these, open the address from a device that should be kept out and make sure it is.</p>
@@ -105,10 +106,10 @@
 
 <section id="alerts"><h2>Alerts</h2>
 <div class="pair">
-<figure><div class="phone"><img src="img/phone-settings-notifications.webp" width="780" height="1520" alt="The notification settings on a phone" loading="lazy"></div><figcaption>Settings, Notifications: web push and ntfy.</figcaption></figure>
-<figure><div class="phone"><img src="img/phone-home.webp" width="780" height="1520" alt="The home page on a phone, with sessions that wait for an answer at the top" loading="lazy"></div><figcaption>What waits for you is at the top.</figcaption></figure>
+<figure><div class="phone"><img src="img/phone-settings-notifications.webp" width="780" height="1520" alt="The notification settings on a phone" loading="lazy"></div><figcaption>Choose which events you hear about and how they reach your phone.</figcaption></figure>
+<figure><div class="phone"><img src="img/phone-home.webp" width="780" height="1520" alt="Overview on a phone, with requests awaiting an answer" loading="lazy"></div><figcaption>Overview puts requests that need you first.</figcaption></figure>
 </div>
-<p><strong>Web push</strong> comes also while the page is closed. It needs HTTPS, and it is off at first: turn it on under Settings, Notifications, then press Enable on each device that should get alerts. On an iPhone or iPad, add Helmyard to the Home Screen first. Web push alerts go through your browser vendor’s push service, and by default they say only that a session needs you.</p>
+<p><strong>Web push</strong> comes also while the page is closed. It needs HTTPS, and it is off at first: turn it on under Settings, Notifications, then press Enable on each device that should get alerts. On an iPhone or iPad, add Helmyard to the Home Screen first. Web push alerts go through your browser vendor’s push service, and by default they say only that a session needs you, has finished or has stopped.</p>
 <p><strong>ntfy</strong> needs no HTTPS, so it is the quickest way to reach a phone. Install the ntfy app and set a topic:</p>
 <div class="command"><pre tabindex="0" aria-label="Command"><code>alerts:
   ntfy: { enabled: true, topic: a-long-random-name }</code></pre><button class="copy" type="button">Copy</button></div>
@@ -117,12 +118,18 @@
 </section>
 
 <section id="use"><h2>What you can do</h2>
+<p>From Overview, tap <strong>Sessions</strong> to open the drawer and pick a session. Waiting agents are at the top. In Chat or Terminal, tap <strong>All sessions</strong> to open the full session list. To start an agent, tap <strong>New session</strong> at the bottom of the drawer. In the <a href="https://github.com/engeloded/helmyard/tree/develop">development build</a>, press and hold a session to open its actions, including <strong>Mark unread</strong> for a finished turn you’ve already seen.</p>
+<p>Follow <a href="guide.html#progress">reported steps and blockers</a> in Overview and use <a href="guide.html#pulls">Pull requests</a> to check CI or find reviews waiting for you.</p>
 <div class="pair">
+<figure><div class="phone"><img src="img/phone-sessions.webp" width="780" height="1520" alt="The phone’s Sessions drawer with waiting sessions at the top" loading="lazy"></div><figcaption>Pick a session or start a new one from the drawer.</figcaption></figure>
 <figure><div class="phone"><img src="img/phone-chat.webp" width="780" height="1520" alt="A conversation on a phone, with a diff" loading="lazy"></div><figcaption>Read what the agent did, with its diffs, and write back.</figcaption></figure>
 <figure><div class="phone"><img src="img/phone-new.webp" width="780" height="1520" alt="The form for a new session on a phone" loading="lazy"></div><figcaption>Start an agent in any folder of the machine.</figcaption></figure>
-<figure><div class="phone"><img src="img/phone-model.webp" width="780" height="1520" alt="The menu for model, effort and permission mode on a phone" loading="lazy"></div><figcaption>Change the model, the effort or the permission mode.</figcaption></figure>
 <figure><div class="phone"><img src="img/phone-terminal.webp" width="780" height="1520" alt="The terminal on a phone, with a row of keys below it" loading="lazy"></div><figcaption>Use the terminal, with keys that phones lack, such as Esc, Tab and Ctrl.</figcaption></figure>
 </div>
+</section>
+
+<section id="more"><h2>More than one machine</h2>
+<p>Your phone needs access to only one Helmyard. <a href="guide.html#servers">Link your other Helmyards</a> over SSH from the hub’s Servers settings. You can then switch between their sessions and see their questions in the same bell.</p>
 </section>
 
 <section id="ssh"><h2>A laptop over SSH</h2>

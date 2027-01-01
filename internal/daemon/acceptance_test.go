@@ -15,10 +15,10 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/api"
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/api"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // user is what a person has: the command line, the API with its token and a browser's
@@ -33,10 +33,10 @@ func (u *user) cli(args ...string) string {
 	u.t.Helper()
 	cmd := exec.Command(u.program, args...)
 	cmd.Dir = filepath.Join(u.dir, "work")
-	cmd.Env = []string{"HOME=" + u.dir, "HELMYARD_DATA_DIR=" + u.opts.DataDir}
+	cmd.Env = []string{"HOME=" + u.dir, "SESSIONBAY_DATA_DIR=" + u.opts.DataDir}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		u.t.Fatalf("helmyard %v: %v: %s", args, err, out)
+		u.t.Fatalf("sessionbay %v: %v: %s", args, err, out)
 	}
 	return string(out)
 }
@@ -52,7 +52,7 @@ func (u *user) get(path string, into any) {
 	u.t.Helper()
 	req, err := http.NewRequest("GET", "http://"+u.daemon.Addr()+path, nil)
 	u.check(err)
-	req.Header.Set("X-Helmyard-Token", u.token())
+	req.Header.Set("X-SessionBay-Token", u.token())
 	res, err := http.DefaultClient.Do(req)
 	u.check(err)
 	defer res.Body.Close()
@@ -85,7 +85,7 @@ func (u *user) session(id string) (out api.Session) {
 
 func (u *user) socket(path, protocol string) *websocket.Conn {
 	u.t.Helper()
-	dialer := websocket.Dialer{Subprotocols: []string{protocol, "helmyard-token." + u.token()}}
+	dialer := websocket.Dialer{Subprotocols: []string{protocol, "sessionbay-token." + u.token()}}
 	conn, _, err := dialer.Dial("ws://"+u.daemon.Addr()+path, nil)
 	u.check(err)
 	u.t.Cleanup(func() { _ = conn.Close() })
@@ -114,7 +114,7 @@ func (u *user) typeIn(id, line string) {
 // feed is what /api/ws said last.
 func (u *user) feed() func() api.Snapshot {
 	u.t.Helper()
-	conn := u.socket("/api/ws", "helmyard")
+	conn := u.socket("/api/ws", "sessionbay")
 	var last atomic.Pointer[api.Snapshot]
 	go func() {
 		for {

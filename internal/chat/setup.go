@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"cmp"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // Setup is what a conversation tells of how its agent runs.

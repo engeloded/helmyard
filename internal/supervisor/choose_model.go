@@ -3,13 +3,15 @@ package supervisor
 import (
 	"cmp"
 	"context"
+	"errors"
 	"log"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 // ModelOutcome is what came of choosing a model.
@@ -68,7 +70,7 @@ func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string
 		return ModelResult{Outcome: ModelRefused, Reason: store.RefusedBusy}, nil
 	}
 	defer release()
-	e := errand{text: UserMessage{Text: harness.ModelMenuCommand}.typed(), over: turnOver, byUser: true}
+	e := settingsErrand(harness.ModelMenuCommand)
 	to, refusal, err := s.idleRecipient(ctx, id, e)
 	if err != nil {
 		log.Printf("choose model: session=%s check failed: %v", id, err)
@@ -77,16 +79,17 @@ func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string
 	if refusal != "" {
 		return ModelResult{Outcome: ModelRefused, Reason: refusal}, nil
 	}
+	before, err := s.input.View(ctx, to.pane)
+	if err != nil {
+		return ModelResult{Outcome: ModelRefused, Reason: store.RefusedUnchecked}, nil
+	}
 	// Chat shows no dialog that opens and closes by itself.
 	s.choosing.Store(id, true)
 	s.said.forget(id)
 	defer s.choosing.Delete(id)
-	menu := modelMenu{s: s, to: to, models: harness.ModelsOf(to.row.Harness), want: harness.ModelChoice{Model: models[at], Effort: effort}}
-	if err := s.submit(ctx, to, e); err != nil {
-		log.Printf("choose model: session=%s: menu not opened: %v", id, err)
-		if shown, err := s.input.View(ctx, to.pane); err == nil && harness.ComposerHolds(shown, e.text, 0) {
-			s.clearBox(ctx, to)
-		}
+	menu := modelMenu{s: s, to: to, before: before.Rows(), models: harness.ModelsOf(to.row.Harness), want: harness.ModelChoice{Model: models[at], Effort: effort}}
+	if outcome := s.openSettings(ctx, to, e); outcome != "" {
+		return ModelResult{Outcome: outcome}, nil
 	}
 	outcome, taken := menu.walk(ctx)
 	if outcome != ModelChanged {
@@ -94,6 +97,46 @@ func (s *Supervisor) ChooseModel(ctx context.Context, id, modelID, effort string
 	}
 	s.keepChoice(to.row, models[at].ID, effort)
 	return ModelResult{Outcome: outcome, Effort: cmp.Or(effort, taken)}, nil
+}
+
+func settingsErrand(command string) errand {
+	return errand{text: command, over: atAnyTime, byUser: true, atOnce: true, settingsMenu: command != ""}
+}
+
+func (s *Supervisor) openSettings(ctx context.Context, to recipient, e errand) ModelOutcome {
+	if err := s.submit(ctx, to, e); err != nil {
+		log.Printf("choose settings: session=%s: menu not opened: %v", to.row.ID, err)
+		if errors.Is(err, tmux.ErrNotSubmitted) && s.discardSettingsCommand(ctx, to, e.text) {
+			return ModelKept
+		}
+		return ModelUnconfirmed
+	}
+	return ""
+}
+
+// discardSettingsCommand erases only the command at the cursor. If another
+// screen appears after that key, it receives no cleanup input.
+func (s *Supervisor) discardSettingsCommand(ctx context.Context, to recipient, command string) bool {
+	shown, err := s.input.View(ctx, to.pane)
+	if err != nil || harness.BoxLabel(shown) != to.boxLabel || !harness.ComposerHasCommand(shown, command) {
+		return false
+	}
+	if err := s.input.Press(ctx, to.pane, "C-u"); err != nil {
+		return false
+	}
+	for deadline := time.Now().Add(dialogWait); time.Now().Before(deadline); time.Sleep(dialogPoll) {
+		shown, err = s.input.View(ctx, to.pane)
+		if err != nil || harness.BoxLabel(shown) != to.boxLabel {
+			return false
+		}
+		if harness.ReadComposer(shown) == harness.ComposerEmpty {
+			return true
+		}
+		if !harness.ComposerHasCommand(shown, command) {
+			return false
+		}
+	}
+	return false
 }
 
 // defaultModel is what Claude calls no choice of a model.
@@ -119,6 +162,7 @@ type modelMenu struct {
 	to     recipient
 	models harness.Models
 	want   harness.ModelChoice
+	before []string
 	// part is what the screen has of a menu that can stand over the message box, nil for a menu that
 	// takes its place.
 	part func(rows []string) []string
@@ -148,12 +192,10 @@ func (m modelMenu) walk(ctx context.Context) (outcome ModelOutcome, effort strin
 			effort = m.models.MenuEffort(at.rows, m.want.Model)
 		}
 	}
-	switch left, blindly, closed := m.close(ctx); {
+	switch left, closed := m.close(ctx); {
 	case !closed:
 		log.Printf("choose model: session=%s: the menu can still be open", m.to.row.ID)
 		return ModelOpen, ""
-	case chosen && blindly: // it can have been taken before that
-		return ModelUnconfirmed, ""
 	case left || !chosen:
 		return ModelKept, ""
 	case m.confirmed(ctx):
@@ -245,36 +287,37 @@ func (m modelMenu) settled(ctx context.Context, before string) (at menuScreen, o
 	return menuScreen{}, false
 }
 
-// close leaves the menu when it can still be there. Only the message box in sight says that it is
-// gone. left says that a menu was there, and blindly that Escape was pressed on a screen that did
-// not tell.
-func (m modelMenu) close(ctx context.Context) (left, blindly, closed bool) {
+// close sends Escape only while the settings menu visibly owns the keys. On
+// any other screen it can interrupt a turn or answer an unrelated dialog.
+func (m modelMenu) close(ctx context.Context) (left, closed bool) {
 	last := "any"
 	for range maxMenuEscapes {
 		at, ok := m.settled(ctx, last)
 		if !ok {
 			var err error
-			if at, err = m.look(ctx); err != nil || at.place == placeOther {
-				return left, blindly, false
+			if at, err = m.look(ctx); err != nil {
+				return left, false
 			}
 		}
 		if at.place == placeBox {
-			return left, blindly, true
+			return left, true
+		}
+		if at.place != placeMenu {
+			return left, false
 		}
 		if err := m.s.input.Press(ctx, m.to.pane, "Escape"); err != nil {
-			return left, blindly, false
+			return left, false
 		}
-		left, blindly = left || at.place == placeMenu, blindly || at.place == placeUnclear
-		last = cmp.Or(at.part, last)
+		left, last = true, at.part
 	}
 	at, ok := m.settled(ctx, last)
-	return left, blindly, ok && at.place == placeBox
+	return left, ok && at.place == placeBox
 }
 
 // confirmed waits until the agent says that it runs with the choice.
 func (m modelMenu) confirmed(ctx context.Context) bool {
 	for deadline := time.Now().Add(modelProofWait); time.Now().Before(deadline); time.Sleep(dialogPoll) {
-		if at, err := m.look(ctx); err == nil && at.place == placeBox && m.models.Chosen(at.rows, m.want) {
+		if at, err := m.look(ctx); err == nil && at.place == placeBox && m.models.Chosen(m.before, at.rows, m.want) {
 			return true
 		}
 	}

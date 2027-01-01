@@ -8,13 +8,19 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/store"
+
+	"github.com/engeloded/sessionbay/internal/editor"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 func names(tree map[string]string) []string { return slices.Sorted(maps.Keys(tree)) }
 
 func TestUninstallTakesOutWhatWasInstalled(t *testing.T) {
 	r := newRig(t)
-	r.write(filepath.Join(r.home, ".config", "helmyard", "config.yaml"), "tasks: {mode: off}\n")
+	r.write(filepath.Join(r.home, ".config", "sessionbay", "config.yaml"), "tasks: {mode: off}\n")
 	r.write(filepath.Join(r.home, ".codex", "hooks.json"), `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"other"}]}]}}`)
 	before := names(r.tree())
 	r.check(r.install())
@@ -22,7 +28,7 @@ func TestUninstallTakesOutWhatWasInstalled(t *testing.T) {
 	r.check(r.uninstall(Removal{}))
 	p := r.paths()
 	var left []string
-	for _, name := range names(r.tree(".local/share/helmyard")) {
+	for _, name := range names(r.tree(".local/share/sessionbay")) {
 		if !strings.Contains(name, ".bak.") {
 			left = append(left, name)
 		}
@@ -32,10 +38,10 @@ func TestUninstallTakesOutWhatWasInstalled(t *testing.T) {
 	if !slices.Equal(left, want) {
 		t.Errorf("left %q, want %q", left, want)
 	}
-	if r.linger || r.called("systemctl --user disable --now helmyard.service") != 1 {
+	if r.linger || r.called("systemctl --user disable --now sessionbay.service") != 1 {
 		t.Errorf("linger %v, %q", r.linger, r.calls)
 	}
-	if got := r.read(filepath.Join(r.home, ".codex", "hooks.json")); !strings.Contains(got, "other") || strings.Contains(got, "helmyard") {
+	if got := r.read(filepath.Join(r.home, ".codex", "hooks.json")); !strings.Contains(got, "other") || strings.Contains(got, "sessionbay") {
 		t.Error(got)
 	}
 	if !strings.Contains(r.out.String(), p.data) {
@@ -45,10 +51,48 @@ func TestUninstallTakesOutWhatWasInstalled(t *testing.T) {
 	r.check(r.uninstall(Removal{}))
 }
 
+// The app puts the hooks where the login shell says, which this terminal need not know.
+func TestUninstallFindsTheHooksOfTheProfilesFolders(t *testing.T) {
+	const others = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"other"}]}]}}`
+	for name, fails := range map[string]error{"asked": nil, "no answer": errors.New("bash gave no answer")} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			no := false
+			r.options.Hooks = &no
+			r.check(r.install())
+			named, usual := filepath.Join(r.home, "named"), filepath.Join(r.home, ".claude", "settings.json")
+			claude, codex := filepath.Join(named, "settings.json"), filepath.Join(named, "hooks.json")
+			for path, harness := range map[string]store.Harness{claude: store.HarnessClaude, codex: store.HarnessCodex, usual: store.HarnessClaude} {
+				r.write(path, others)
+				_, err := hooks.Install(hooks.File{Harness: harness, Path: path}, r.paths().program, false)
+				r.check(err)
+			}
+			r.host.LoginEnv = func() (map[string]string, error) {
+				if fails != nil {
+					return map[string]string{"CLAUDE_CONFIG_DIR": ""}, fails
+				}
+				return map[string]string{"CLAUDE_CONFIG_DIR": named, "CODEX_HOME": named}, nil
+			}
+			r.check(r.uninstall(Removal{}))
+			for path, stays := range map[string]bool{claude: fails != nil, codex: fails != nil, usual: false} {
+				if got := r.read(path); !strings.Contains(got, `"other"`) || hooks.Mentioned(path) != stays {
+					t.Errorf("%s: %s", path, got)
+				}
+			}
+			if _, err := os.Stat(r.paths().program); !os.IsNotExist(err) {
+				t.Errorf("the program stays: %v", err)
+			}
+			if said := r.out.String(); strings.Contains(said, "could not be asked") != (fails != nil) || strings.Contains(said, "CODEX_HOME") != (fails != nil) {
+				t.Error(said)
+			}
+		})
+	}
+}
+
 func TestPurge(t *testing.T) {
 	r := newRig(t)
 	r.check(r.install())
-	r.write(filepath.Join(r.home, ".config", "helmyard", "config.yaml"), "")
+	r.write(filepath.Join(r.home, ".config", "sessionbay", "config.yaml"), "")
 	before := r.tree()
 	r.host.In = strings.NewReader("yes\n")
 	if err := r.uninstall(Removal{Purge: true}); err == nil || !maps.Equal(before, r.tree()) {
@@ -59,7 +103,7 @@ func TestPurge(t *testing.T) {
 	if got := names(r.tree()); !slices.Equal(got, []string{"."}) {
 		t.Errorf("left %q", got)
 	}
-	r.host.Env["HELMYARD_DATA_DIR"] = filepath.Dir(r.home)
+	r.host.Env["SESSIONBAY_DATA_DIR"] = filepath.Dir(r.home)
 	r.host.In, r.host.lines = strings.NewReader("delete\n"), nil
 	if err := r.uninstall(Removal{Purge: true}); err == nil || !strings.Contains(err.Error(), "refusing") {
 		t.Errorf("%v", err)
@@ -122,7 +166,7 @@ func TestUninstallCutOffAndRunAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 			r.check(r.uninstall(Removal{}))
-			if got := names(r.tree(".local/share/helmyard")); !slices.Equal(got, []string{".", ".local", ".local/share"}) {
+			if got := names(r.tree(".local/share/sessionbay")); !slices.Equal(got, []string{".", ".local", ".local/share"}) {
 				t.Errorf("left %q", got)
 			}
 		})
@@ -144,7 +188,7 @@ func TestUninstallBesideARunningDaemon(t *testing.T) {
 	r := newRig(t)
 	r.check(r.install())
 	r.daemonRuns()
-	r.fails["systemctl --user disable --now helmyard.service"] = true
+	r.fails["systemctl --user disable --now sessionbay.service"] = true
 	if err := r.uninstall(Removal{}); err == nil {
 		t.Fatal("went on")
 	}
@@ -158,5 +202,23 @@ func TestUninstallBesideARunningDaemon(t *testing.T) {
 	}
 	if _, err := os.Stat(r.paths().data); err != nil {
 		t.Error("the data of a running daemon is gone")
+	}
+}
+
+func TestAppUninstallChecksTheEditorLockBeforeStoppingAnything(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	p := r.paths()
+	r.host.Editor = &editor.Editor{Home: r.home, DataDir: p.data}
+	lock, err := update.Lock(p.data)
+	r.check(err)
+	defer lock.Close()
+	before := r.tree()
+	r.calls = nil
+	if err := r.uninstall(Removal{StopSessions: true}); !errors.Is(err, update.ErrBusy) {
+		t.Fatalf("app removal was admitted while Editor update was active: %v", err)
+	}
+	if !maps.Equal(before, r.tree()) || r.called("systemctl --user disable") != 0 || r.called("tmux kill-server") != 0 {
+		t.Fatalf("the uninstall changed the app before getting its Editor lock: %v", r.calls)
 	}
 }

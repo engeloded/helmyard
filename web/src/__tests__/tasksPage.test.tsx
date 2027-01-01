@@ -9,6 +9,7 @@ import { TasksPage } from '../routes/pages/TasksPage'
 import { renderInRouter } from './renderInRouter'
 import { openPage } from './tasksHarness'
 
+vi.mock('../api/tasks', async () => (await import('./tasksWorld')).taskClient)
 vi.mock('../api/client', async () => {
   const { world, calls } = await import('./homeWorld')
   const { taskClient } = await import('./tasksWorld')
@@ -426,6 +427,17 @@ async function openStart() {
   await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Launch' })).toBeEnabled())
   return { dialog, field }
 }
+
+describe('the sessions of a ticket', () => {
+  it('does not call one ended that the live list does not have yet', async () => {
+    world.snapshot = snapshotOf([])
+    openPage()
+    const link = await screen.findByRole('link', { name: /session/ })
+    expect(link).toHaveAttribute('data-session', 's1')
+    expect(link).toHaveTextContent('not known')
+    expect(link).not.toHaveTextContent('ended')
+  })
+})
 
 describe('starting a ticket action', () => {
   it('fills the dialog from the action and sends the edited text as it is', async () => {

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // Draft is the message an agent writes now, as far as it has come. The transcript gets it only
@@ -95,7 +95,7 @@ func (w writing) over(now time.Time) bool {
 func DraftPath(session string) string { return "/api/sessions/" + session + "/chat/draft" }
 
 // DraftHeader carries the secret of a session with each report.
-const DraftHeader = "X-Helmyard-Draft"
+const DraftHeader = "X-SessionBay-Draft"
 
 // DraftKey makes the secret with which the agent of a session proves that a report is its own. That
 // a request comes from this computer proves nothing: a tunnel's do too.

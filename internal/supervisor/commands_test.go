@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 const compactAnswer = `{"type":"control_response","response":{"response":{"commands":[{"name":"compact","description":"Free up\n context"}]}}}`
@@ -31,7 +31,7 @@ func asked(t *testing.T, script string) (*rig, string) {
 }
 
 func TestCommandsAreAskedOnceForAFolder(t *testing.T) {
-	r, id := asked(t, `echo "$1 $2 [$HELMYARD_SESSION_ID]" >> log; read -r question; echo '{"type":"system"}'; echo '`+strings.ReplaceAll(compactAnswer, `\n`, `\\n`)+`'; cat > /dev/null; echo ended >> log`+"\n")
+	r, id := asked(t, `echo "$1 $2 [$SESSIONBAY_SESSION_ID]" >> log; read -r question; echo '{"type":"system"}'; echo '`+strings.ReplaceAll(compactAnswer, `\n`, `\\n`)+`'; cat > /dev/null; echo ended >> log`+"\n")
 	want := Offer{Commands: []harness.Command{{Name: "/compact", Description: "Free up context", Skill: true, Rule: harness.RuleFirst, Loses: true}}}
 	for range 2 {
 		if got, err := r.Commands(ctx, id); err != nil || !reflect.DeepEqual(got, want) {

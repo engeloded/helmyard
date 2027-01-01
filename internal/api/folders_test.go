@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 func TestFolders(t *testing.T) {

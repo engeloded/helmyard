@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/sessionbay/internal/config"
 )
 
 func TestLatestOutputOfALiveSession(t *testing.T) {
@@ -58,7 +58,7 @@ func TestLatestOutputOfALiveSession(t *testing.T) {
 	if strings.Contains(logged.String(), "planted") {
 		t.Errorf("logged: %s", logged.String())
 	}
-	if status, _ := r.call("GET", "/api/sessions/derived", "", with("X-Helmyard-Token", "wrong")); status != 401 {
+	if status, _ := r.call("GET", "/api/sessions/derived", "", with("X-SessionBay-Token", "wrong")); status != 401 {
 		t.Errorf("without a login: %d", status)
 	}
 }

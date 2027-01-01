@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/transcript"
+	"github.com/engeloded/sessionbay/internal/transcript"
 )
 
 type commandPart int

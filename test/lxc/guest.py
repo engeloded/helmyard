@@ -16,9 +16,9 @@ import time
 
 USER, OTHER = "tester", "other"
 HOME = f"/home/{USER}"
-DATA = f"{HOME}/.local/share/helmyard"
-CONFIG = f"{HOME}/.config/helmyard"
-PROGRAM = f"{HOME}/.local/bin/helmyard"
+DATA = f"{HOME}/.local/share/sessionbay"
+CONFIG = f"{HOME}/.config/sessionbay"
+PROGRAM = f"{HOME}/.local/bin/sessionbay"
 STATE = "/opt/test/state.json"
 AGENT = "python3, /opt/test/agent.py"
 BOARDS = f"{DATA}/tasks/boards"
@@ -61,7 +61,7 @@ def as_user(command, ok=True, user=USER, **more):
     return done
 
 
-def helmyard(*args, **more):
+def sessionbay(*args, **more):
     return as_user(" ".join([PROGRAM, *args]), **more)
 
 
@@ -96,6 +96,11 @@ def remember(**more):
     old = recall()
     with open(STATE, "w") as file:
         json.dump({**old, **more}, file)
+    # A power cut takes what is not on the disk yet. These are the notes of the test: what SessionBay writes is its own matter.
+    for path in (STATE, f"{HOME}/starts.jsonl"):
+        if os.path.exists(path):
+            with open(path) as file:
+                os.fsync(file.fileno())
 
 
 def recall():
@@ -119,7 +124,8 @@ def healthy():
     if not info:
         return False
     try:
-        with socket.create_connection(tuple(info["address"].rsplit(":", 1)), 2):
+        host, port = info["address"].rsplit(":", 1)
+        with socket.create_connection((host.strip("[]"), port), 2):  # an address of IPv6 stands in brackets
             return bool(sessions()) or as_user(f"{PROGRAM} list", ok=None).returncode == 0
     except OSError:
         return False
@@ -159,7 +165,7 @@ def install(which):
         check(not os.path.exists(PROGRAM) and not os.path.exists(DATA), "a dry run writes nothing")
     # The first install needs a login: without linger the user has no systemd before that.
     done = subprocess.run(["runuser", "-l", USER, "-c", f"~/{which}/install.sh {answers}"], text=True, capture_output=True)
-    print(re.sub(r"(code=|Code: )\S+|\S+\.helmyard\.localhost", r"\1...", done.stdout + done.stderr))
+    print(re.sub(r"(code=|Code: |The code )\S+|\S+\.sessionbay\.localhost", r"\1...", done.stdout + done.stderr))
     check(done.returncode == 0, f"install the {which} release")
     linger = os.path.exists(f"/var/lib/systemd/linger/{USER}")
     if not linger:
@@ -168,8 +174,8 @@ def install(which):
         subprocess.run(["loginctl", "enable-linger", USER], check=True)
         time.sleep(3)
     wait_for("the daemon answers", healthy)
-    version = as_user(f"~/{which}/helmyard version").stdout
-    check(helmyard("version").stdout == version, f"installed: {version.strip()}")
+    version = as_user(f"~/{which}/sessionbay version").stdout
+    check(sessionbay("version").stdout == version, f"installed: {version.strip()}")
     if before:
         check(agents() == before, "the upgrade kept every agent's process", f"{before}\n{agents()}")
 
@@ -189,9 +195,9 @@ def launch():
     for setting in ("resume", "continue", "ask", "off"):
         ids = start(setting, "--recovery", setting)
         if setting == "continue":
-            start("helper", env=f"HELMYARD_SESSION_ID={ids}")
+            start("helper", env=f"SESSIONBAY_SESSION_ID={ids}")
     start("codex", "--agent", "fake-codex")
-    helmyard("stop", start("stopped"))
+    sessionbay("stop", start("stopped"))
     start("crashed")
     wait_for("each session has its conversation", lambda: all(s["session_id"] for s in sessions().values()))
     wait_for("their agents have started", lambda: len(agents()) == 7)
@@ -212,7 +218,7 @@ def same_agents(change, what):
 
 
 def restart():
-    same_agents(lambda _: as_user("systemctl --user restart helmyard"), "a restart")
+    same_agents(lambda _: as_user("systemctl --user restart sessionbay"), "a restart")
 
 
 def crash():
@@ -237,7 +243,7 @@ def recovered():
         notice = next(" ".join(s["args"]) for s in new if names[s["conversation"]] == "continue")
         check('"helper"' in notice, "it was told which helper ended", notice)
     with open(f"{DATA}/token") as file:
-        header = f'header = "X-Helmyard-Token: {file.read().strip()}"\n'
+        header = f'header = "X-SessionBay-Token: {file.read().strip()}"\n'
     got = as_user(f"curl -sS --config - http://{daemon()['address']}/api/recovery", input=header).stdout
     listed = set(re.findall(r'"label":\s*"([^"]+)"', got))
     # A crash before the reboot stays one: it goes by the time this container started.
@@ -252,7 +258,7 @@ class Browser:
         self.jar = f"{HOME}/tmp/{jar}"
         links = json.loads(as_user(f"{PROGRAM} login --json").stdout)
         self.code = links["code"]
-        self.origin = next(l for l in links["links"] if ".helmyard.localhost" in l).split("/login")[0]
+        self.origin = next(link for link in links["links"] if ".sessionbay.localhost" in link).split("/login")[0]
         self.host = self.origin.split("//")[1]
 
     def curl(self, path, *more):
@@ -322,7 +328,7 @@ def editor():
     sockets = user_sockets()
     print("sockets:", *sockets, sep="\n  ")
     inner = [p for p in sockets if os.path.basename(p).startswith("code-")]
-    private = f"/run/user/{uid()}/helmyard-editor"
+    private = f"/run/user/{uid()}/sessionbay-editor"
     check(inner and all(p.startswith(private + "/") for p in inner), "its inner socket is in the private folder", str(sockets))
     check(not glob.glob("/tmp/code-*") and not glob.glob(f"{HOME}/tmp/code-*"), "none is in /tmp or the profile's TMPDIR")
     check(stat.S_IMODE(os.stat(private).st_mode) == 0o700, "that folder is the user's alone")
@@ -336,11 +342,11 @@ def editor():
         check(not opens(path, OTHER), f"another user cannot open {path}")
 
     check(not ended(conn), "an idle WebSocket stays open")
-    helmyard("logout")
+    sessionbay("logout")
     check(ended(conn), "logout closes the open WebSocket")
     status, _ = browser.curl("/vscode/")
     check(status == "401", "and the page", status)
-    done = helmyard("doctor", "--no-agents", ok=None)
+    done = sessionbay("doctor", "--no-agents", ok=None)
     print(done.stdout)
     check(done.returncode == 0, "doctor finds no failure with VS Code")
     hosts = set()
@@ -361,11 +367,11 @@ def tasks(step):
     if step == "before_stop":  # the repository stays away this time
         subprocess.run(["systemctl", "disable", "--quiet", os.path.basename(BACK)], check=True)
         os.remove(BACK)
-    done = as_user(f"HELMYARD_TEST_CONTAINER=1 python3 /opt/test/tasks.py {step}", ok=None)
+    done = as_user(f"SESSIONBAY_TEST_CONTAINER=1 python3 /opt/test/tasks.py {step}", ok=None)
     print(done.stdout + done.stderr, end="")
     check(done.returncode == 0, f"tasks: {step}")
     if step == "fresh":  # the daemon reads the switch for the ticket board when it starts
-        same_agents(lambda _: as_user("systemctl --user restart helmyard"), "a restart for the ticket board")
+        same_agents(lambda _: as_user("systemctl --user restart sessionbay"), "a restart for the ticket board")
     if step == "before_reboot":
         with open(BACK, "w") as file:
             file.write(f"[Unit]\nBefore=user@{uid()}.service\n[Service]\nType=oneshot\n"
@@ -374,24 +380,24 @@ def tasks(step):
 
 
 def leftovers():
-    found = [p for p in (PROGRAM, f"{PROGRAM}.previous", f"{HOME}/.config/systemd/user/helmyard.service",
-                         f"{HOME}/.config/systemd/user/helmyard-editor.service", f"{DATA}/editor/cli") if os.path.exists(p)]
+    found = [p for p in (PROGRAM, f"{PROGRAM}.previous", f"{HOME}/.config/systemd/user/sessionbay.service",
+                         f"{HOME}/.config/systemd/user/sessionbay-editor.service", f"{DATA}/editor/cli") if os.path.exists(p)]
     for path in (f"{HOME}/.claude/settings.json", f"{HOME}/.codex/hooks.json"):
         if os.path.exists(path):
             with open(path) as file:
-                found += [path] if "helmyard" in file.read() else []
-    running = subprocess.run(["pgrep", "-u", USER, "-af", "helmyard|agent.py|serve-web"], text=True, capture_output=True).stdout
+                found += [path] if "sessionbay" in file.read() else []
+    running = subprocess.run(["pgrep", "-u", USER, "-af", "sessionbay|agent.py|serve-web"], text=True, capture_output=True).stdout
     return found + running.splitlines()
 
 
 def uninstall():
-    done = helmyard("uninstall", ok=None, input="")
+    done = sessionbay("uninstall", ok=None, input="")
     check(done.returncode != 0 and len(agents()) == 3, "with open sessions and no answer nothing is removed", done.stdout + done.stderr)
-    print(helmyard("uninstall", "--stop-sessions").stdout)
+    print(sessionbay("uninstall", "--stop-sessions").stdout)
     check(not leftovers(), "no program, unit, hook or process is left", str(leftovers()))
     check(os.path.exists(f"{CONFIG}/config.yaml") and os.path.exists(DATA), "configuration and data are kept")
-    as_user("~/new/helmyard uninstall")
-    print(as_user("~/new/helmyard uninstall --purge", input="no\n", ok=None).stdout)
+    as_user("~/new/sessionbay uninstall")
+    print(as_user("~/new/sessionbay uninstall --purge", input="no\n", ok=None).stdout)
     check(os.path.exists(f"{CONFIG}/config.yaml"), "a purge that is not confirmed deletes nothing")
 
 
@@ -401,7 +407,7 @@ def purge(boards=""):
     check(sessions().keys() >= {"resume", "ask"}, "the next install finds the kept sessions", str(sessions()))
     if boards:
         tasks("kept")
-    print(helmyard("uninstall", "--stop-sessions", "--purge", input="delete\n").stdout)
+    print(sessionbay("uninstall", "--stop-sessions", "--purge", input="delete\n").stdout)
     check(not leftovers(), "no program, unit, hook or process is left", str(leftovers()))
     left = as_user(f"find {CONFIG} {DATA} -not -type d", ok=None).stdout.splitlines()
     check(not os.path.exists(CONFIG) and os.path.exists(DATA) == bool(boards) and all(p.startswith(f"{BOARDS}/") for p in left),

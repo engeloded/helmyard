@@ -1,3 +1,5 @@
+import { change, get } from './client'
+
 // The contract for tickets as the page sees it: the types of internal/tracker, which
 // docs/tasks-contract.md describes. The pages know no source by name. What a board can do is in it.
 
@@ -205,4 +207,39 @@ export interface TaskMade {
   lost: string[]
   /** It is made and could not be read back: nobody knows what was lost. */
   unread?: boolean
+}
+
+// --- Tickets; these routes exist only with tasks on ---
+
+const board = (id: string, more: Record<string, string> = {}) => new URLSearchParams({ board: id, ...more }).toString()
+
+/** The source of the tickets and what each of its boards can do. */
+export function getTaskBoards(): Promise<TaskBoards> {
+  return get('/tasks')
+}
+
+/** The tickets of a board. `fresh` asks the source again, and waits for it. */
+export function getTasks({ board: id, closed, q }: TaskQuery, fresh = false): Promise<TaskListing> {
+  return get(`/tasks/tickets?${board(id, { ...(closed && { closed: 'true' }), ...(q && { q }), ...(fresh && { fresh: 'true' }) })}`)
+}
+
+export function getTask(id: string, key: string): Promise<TaskDetail> {
+  return get(`/tasks/ticket?${board(id, { key })}`)
+}
+
+export function getTaskHistory(id: string, key: string): Promise<TaskHistory> {
+  return get(`/tasks/history?${board(id, { key })}`)
+}
+
+export function createTask(id: string, fields: Record<string, string[]>): Promise<TaskMade> {
+  return change('POST', '/tasks/create', { board: id, fields })
+}
+
+/** `confirmed` are the keys that may be changed although somebody works on them. */
+export async function changeTasks(id: string, changes: TaskChange[], confirmed: string[] = []): Promise<TaskOutcome[]> {
+  return (await change<{ outcomes: TaskOutcome[] }>('POST', '/tasks/change', { board: id, changes, confirmed })).outcomes
+}
+
+export async function commentTask(id: string, key: string, text: string): Promise<void> {
+  await change('POST', '/tasks/comment', { board: id, key, text })
 }

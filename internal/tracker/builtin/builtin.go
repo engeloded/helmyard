@@ -12,13 +12,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // lookEvery is how often the names of sessions look for changes.
 const lookEvery = time.Minute
 
-// Source is the boards of Helmyard Tasks on this machine.
+// Source is the boards of SessionBay Tasks on this machine.
 type Source struct {
 	Engine *Engine
 	// Settings is the folder with a settings file for each project.
@@ -44,8 +44,8 @@ type kept struct {
 
 // About names the source.
 func (s *Source) About() tracker.About {
-	return tracker.About{ID: "builtin", Name: "Helmyard Tasks", Note: "Boards on this machine, one for each project.",
-		None: "Make one with: helmyard taskctl project add NAME --root FOLDER --prefix KEY"}
+	return tracker.About{ID: "builtin", Name: "SessionBay Tasks", Note: "Boards on this machine, one for each project.",
+		None: "Make one with: sessionbay taskctl project add NAME --root FOLDER --prefix KEY"}
 }
 
 // Changed moves whenever a list may have changed.
@@ -92,14 +92,14 @@ func (s *Source) kept(name string) *kept {
 	return s.boards[name]
 }
 
-const readOnly = "Boards of Helmyard Tasks can only be read here so far. Change them with \"helmyard taskctl\"."
+const readOnly = "Boards of SessionBay Tasks can only be read here so far. Change them with \"sessionbay taskctl\"."
 
 // whyNot says how a board could be changed here.
 func (p project) whyNot() string {
 	if p.Backend == "sqlite" {
 		return readOnly
 	}
-	return fmt.Sprintf("This board is in files, and can only be read here. \"helmyard taskctl project import %s\" moves it into a database.", p.Name)
+	return fmt.Sprintf("This board is in files, and can only be read here. \"sessionbay taskctl project import %s\" moves it into a database.", p.Name)
 }
 
 // Boards are the projects.
@@ -281,7 +281,7 @@ func (s *Source) Change(context.Context, string, []tracker.Change, []string) ([]
 
 // Comment is nothing that these boards have.
 func (s *Source) Comment(context.Context, string, string, string) error {
-	return tracker.Fail(tracker.Unsupported, "Tickets of Helmyard Tasks have no comments.")
+	return tracker.Fail(tracker.Unsupported, "Tickets of SessionBay Tasks have no comments.")
 }
 
 // Home finds the project by its board, or as the one whose folder holds the session's, the

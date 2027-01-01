@@ -44,7 +44,7 @@ func TestInstallAndUninstallOnAMac(t *testing.T) {
 	if s := r.state(); !s.Running() || s.Socket != filepath.Join(r.e.DataDir, "run", "vs", "editor.sock") {
 		t.Errorf("%+v", s)
 	}
-	plist := filepath.Join(r.home, "Library", "LaunchAgents", "local.helmyard.editor.plist")
+	plist := filepath.Join(r.home, "Library", "LaunchAgents", "local.sessionbay.editor.plist")
 	if _, err := os.Stat(plist); err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestTheJobOnAMac(t *testing.T) {
 
 	// The command line as launchd hands it on, with a program that prints what it gets.
 	r.check(os.MkdirAll(filepath.Dir(args[4]), 0o700))
-	r.check(os.WriteFile(args[4], []byte("#!/bin/sh\necho \"$HELMYARD_X|$OTHER|$TMPDIR|$1|$2|$3\"\n"), 0o700))
+	r.check(os.WriteFile(args[4], []byte("#!/bin/sh\necho \"$SESSIONBAY_X|$OTHER|$TMPDIR|$1|$2|$3\"\n"), 0o700))
 	r.check(os.MkdirAll(r.e.socketDir(), 0o755))
 	r.check(os.WriteFile(filepath.Join(r.e.socketDir(), socketName), nil, 0o600)) // of an editor that was killed
 	shells := []string{"/bin/bash"}
@@ -183,7 +183,7 @@ func TestTheJobOnAMac(t *testing.T) {
 	}
 	for _, shell := range shells {
 		cmd := exec.Command(shell, args[1:]...)
-		cmd.Env = []string{"HOME=" + r.home, "PATH=/usr/bin:/bin", "HELMYARD_X=secret", "OTHER=kept"}
+		cmd.Env = []string{"HOME=" + r.home, "PATH=/usr/bin:/bin", "SESSIONBAY_X=secret", "OTHER=kept"}
 		want := "|kept|" + r.e.socketDir() + "|serve-web|--socket-path|" + filepath.Join(r.e.socketDir(), socketName) + "\n"
 		if out, err := cmd.CombinedOutput(); err != nil || string(out) != want {
 			t.Errorf("%s: %v %q", shell, err, out)

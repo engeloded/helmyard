@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/sessionbay/internal/service"
 )
 
 // On a Mac the editor is a job of launchd in the user's desktop session, as the daemon is.
@@ -19,7 +19,7 @@ const (
 	// LaunchdRestart is the command that restarts it, for hints.
 	LaunchdRestart = service.LaunchdRestart + ".editor"
 
-	plistBy     = "helmyard editor install"
+	plistBy     = "sessionbay editor install"
 	logName     = "editor.log"
 	stopTimeout = 20 * time.Second
 	listenGrace = 5 * time.Second
@@ -33,7 +33,7 @@ const (
 // macScript begins as the unit on Linux does, but in a shell that the login shell started: that one is
 // often zsh, which does not know the first command. Nobody else removes the sockets of an editor that
 // was killed, and VS Code does not start over them.
-const macScript = `unset ${!HELMYARD_@}; export TMPDIR="$1"; rm -rf -- "$1"; mkdir -p -m 700 -- "$1" || exit 1; shift; exec "$0" "$@"`
+const macScript = `unset ${!SESSIONBAY_@}; export TMPDIR="$1"; rm -rf -- "$1"; mkdir -p -m 700 -- "$1" || exit 1; shift; exec "$0" "$@"`
 
 // MacSocketDir is the private folder of the editor's sockets on a Mac, which has no runtime folder and
 // cleans the temporary ones away. Its name is short, for the paths in it.
@@ -77,7 +77,7 @@ func (e *Editor) plist(env map[string]string) ([]byte, error) {
 			filepath.Join(e.cliDir(), e.Pin.Version, programName), e.socketDir(),
 			"serve-web", "--socket-path", filepath.Join(e.socketDir(), socketName), "--without-connection-token",
 			"--accept-server-license-terms", "--server-base-path", BasePath, "--default-folder", e.Home,
-			"--commit-id", e.Pin.Commit, "--cli-data-dir", filepath.Join(dir, "server"), "--server-data-dir", serverData(dir),
+			"--commit-id", e.Pin.Commit, "--cli-data-dir", filepath.Join(dir, "server"), "--server-data-dir", e.serverData(),
 			"--disable-telemetry",
 		},
 	}.Plist()
@@ -120,6 +120,17 @@ func (e *Editor) startService(ctx context.Context, changed bool) error {
 		return nil
 	}
 	return systemd.Restart(ctx, UnitName)
+}
+
+// Restart a replacement without making a disabled job start on the next login.
+func (e *Editor) restartReplacement(ctx context.Context) error {
+	if e.mac() {
+		return e.launchd().Reload(ctx, e.unitPath())
+	}
+	if err := e.manager().DaemonReload(ctx); err != nil {
+		return err
+	}
+	return e.manager().Restart(ctx, UnitName)
 }
 
 // listens waits a little for the socket, as the editor may have just started.

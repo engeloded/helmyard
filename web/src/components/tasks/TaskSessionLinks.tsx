@@ -4,11 +4,12 @@ import { Tip } from '@/components/ui/tip'
 import { linkSession } from '@/api/client'
 import type { Task } from '@/api/tasks'
 import { errorMessage } from '@/lib/errorMessage'
+import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { fieldLook } from '@/lib/tasks/look'
 import { TaskSessions, type TaskContext } from './TaskRow'
 
-interface Props extends Pick<TaskContext, 'sessions' | 'waiting'> {
+interface Props extends Pick<TaskContext, 'sessions' | 'snapshot'> {
   board: string
   task: Task
   /** Reads the ticket again. Of two quick changes the snapshot can show only the second. */
@@ -16,10 +17,11 @@ interface Props extends Pick<TaskContext, 'sessions' | 'waiting'> {
 }
 
 /** The sessions that work on the open ticket. One that began without it can be linked by hand. */
-export function TaskSessionLinks({ board, task, sessions, waiting, onLinked }: Props) {
+export function TaskSessionLinks({ board, task, sessions, snapshot, onLinked }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const free = [...sessions.values()].filter((session) => !session.ticket_key && !session.helper_of)
+  // The tickets are of this server, and so are the sessions that can have one.
+  const free = [...sessions.values()].filter((session) => !serverOf(session.id) && !session.ticket_key && !session.helper_of)
   const link = async (session: string, ticket: { board: string; key: string } | null) => {
     setBusy(true)
     setError('')
@@ -43,7 +45,7 @@ export function TaskSessionLinks({ board, task, sessions, waiting, onLinked }: P
             const name = session ? sessionLabel(session) : 'the session'
             return (
               <li key={id} className="flex min-w-0 items-center gap-1">
-                <TaskSessions task={{ ...task, session_ids: [id] }} sessions={sessions} waiting={waiting} />
+                <TaskSessions task={{ ...task, session_ids: [id] }} sessions={sessions} snapshot={snapshot} />
                 <Tip label="Unlink">
                   <button
                     type="button"

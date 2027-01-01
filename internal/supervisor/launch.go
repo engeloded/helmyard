@@ -17,15 +17,16 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/envelope"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/envelope"
+	"github.com/engeloded/sessionbay/internal/guard"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 const (
-	namePrefix = "helmyard-"
+	namePrefix = "sessionbay-"
 	maxLabel   = 200
 	maxModel   = 200
 	// minSecret is the shortest secret looked for in a command line. A shorter one would
@@ -59,15 +60,17 @@ type LaunchRequest struct {
 	// KeptModel is what a session that ResumeConversation goes on with changes to, "" to keep its own.
 	KeptModel string
 
-	// conversation is one to go on with, "" for a new one. Only ResumeConversation sets it.
+	// conversation is one to go on with, "" for a new one, and titled says that the label is the
+	// name it has already. Only ResumeConversation sets them.
 	conversation string
+	titled       bool
 }
 
 // Launch starts a new session. When it returns an error along with a session, the session is
 // in the ledger, and its state tells what became of it; the caller must not launch again
 // before looking there.
 func (s *Supervisor) Launch(ctx context.Context, req LaunchRequest) (store.Session, error) {
-	row, argv, err := s.prepare(req)
+	row, argv, err := s.prepare(ctx, req)
 	if err != nil {
 		return store.Session{}, err
 	}
@@ -77,7 +80,7 @@ func (s *Supervisor) Launch(ctx context.Context, req LaunchRequest) (store.Sessi
 		return store.Session{}, err
 	}
 	defer release()
-	if row, err = s.cfg.Store.CreateLaunch(row, run); err != nil {
+	if row, err = s.cfg.Store.CreateLaunch(row, run, nameToGet(req, row)); err != nil {
 		return store.Session{}, err
 	}
 	if row, err = s.start(ctx, row, run, req.Agent); err != nil {
@@ -90,7 +93,7 @@ func (s *Supervisor) Launch(ctx context.Context, req LaunchRequest) (store.Sessi
 }
 
 // prepare is the session as it would be, with its command line. It changes nothing.
-func (s *Supervisor) prepare(req LaunchRequest) (row store.Session, argv []string, err error) {
+func (s *Supervisor) prepare(ctx context.Context, req LaunchRequest) (row store.Session, argv []string, err error) {
 	row, err = newRow(req)
 	if err != nil {
 		return store.Session{}, nil, err
@@ -108,7 +111,11 @@ func (s *Supervisor) prepare(req LaunchRequest) (row store.Session, argv []strin
 			return store.Session{}, nil, err
 		}
 	}
-	argv, err = s.argv(build, req.Agent, row, req.Prompt)
+	name := ""
+	if nameToGet(req, row) != nil {
+		name = row.Label
+	}
+	argv, err = s.argv(ctx, build, req.Agent, row, req.Prompt, name)
 	if err != nil && row.Harness.IsShell() {
 		return store.Session{}, nil, invalid{err} // it names the configured command, which is no secret
 	}
@@ -220,24 +227,69 @@ func ownSubagents(req LaunchRequest) bool {
 }
 
 // argv builds the full command line, with the program's absolute path.
-func (s *Supervisor) argv(build func(store.Harness, harness.Options) ([]string, error), spec AgentSpec, row store.Session, prompt string) ([]string, error) {
-	argv, err := build(row.Harness, harness.Options{
+func (s *Supervisor) argv(ctx context.Context, build func(store.Harness, harness.Options) ([]string, error), spec AgentSpec, row store.Session, prompt, name string) ([]string, error) {
+	options := harness.Options{
 		Command: spec.Command, Model: row.Model, Effort: row.Effort, PermissionMode: row.PermissionMode, Prompt: prompt, ConversationID: row.ConversationID,
 		OwnSubagents: row.OwnSubagents, UpdateCheck: spec.UpdateCheck,
 		DraftURL: s.draftURL(row.ID), DraftHeaders: map[string]string{chat.DraftHeader: s.cfg.DraftKey.Secret(row.ID)},
-	})
+	}
+	if err := argvSecrets(spec.Command, spec.Secrets); err != nil {
+		return nil, err
+	}
+	if row.Harness == store.HarnessClaude && s.claudeCanName(ctx, spec, row) {
+		options.Name, options.NameHook = name, s.cfg.Executable
+	}
+	argv, err := build(row.Harness, options)
 	if err != nil {
 		return nil, err
 	}
 	if argv[0], err = FindProgram(argv[0], s.pathOf(spec)); err != nil {
 		return nil, err
 	}
-	for key, secret := range spec.Secrets {
-		if len(secret) >= minSecret && slices.ContainsFunc(argv, func(arg string) bool { return strings.Contains(arg, secret) }) {
-			return nil, fmt.Errorf("supervisor: the command line holds the secret %s: pass it in the environment only", key)
-		}
+	if err := argvSecrets(argv, spec.Secrets); err != nil {
+		return nil, err
 	}
 	return argv, nil
+}
+
+// claudeCanName leaves launch and prompt submission alone when the program does not support
+// naming. In particular, older Claude versions exit if started with an unknown option.
+func (s *Supervisor) claudeCanName(ctx context.Context, spec AgentSpec, row store.Session) bool {
+	command := slices.Clone(spec.Command)
+	if len(command) == 0 {
+		command = []string{"claude"}
+	}
+	program, err := FindProgram(command[0], s.pathOf(spec))
+	if err != nil {
+		return false
+	}
+	command[0] = program
+	return harness.ClaudeNaming(harness.ClaudeVersion(ctx, command, row.Cwd, s.askingEnv(spec, row)))
+}
+
+// startName sends a pending label or repeats a current title that Claude can forget on resume.
+// A title of unknown age never replaces what the agent has.
+func (s *Supervisor) startName(row store.Session, found agentReading) (string, error) {
+	if row.Harness != store.HarnessClaude || row.Label == "" {
+		return "", nil
+	}
+	known, _, err := s.cfg.Store.AgentName(row.ID)
+	if err != nil {
+		return "", err
+	}
+	if known.Wanted != "" || found.conversation == row.ConversationID && harness.SameName(found.name.Text, row.Label) {
+		return row.Label, nil
+	}
+	return "", nil
+}
+
+func argvSecrets(argv []string, secrets map[string]string) error {
+	for key, secret := range secrets {
+		if len(secret) >= minSecret && slices.ContainsFunc(argv, func(arg string) bool { return strings.Contains(arg, secret) }) {
+			return fmt.Errorf("supervisor: the command line holds the secret %s: pass it in the environment only", key)
+		}
+	}
+	return nil
 }
 
 func (s *Supervisor) pathOf(spec AgentSpec) string {
@@ -401,7 +453,9 @@ func (s *Supervisor) learnConversation(ctx context.Context, row store.Session, r
 	if err != nil || !there {
 		return row, err
 	}
-	id, err := s.conversationBelow(row, pane.PID)
+	var id string
+	// Whether the session runs, and can be stopped, does not depend on what the agent writes.
+	err = guard.Do("finding a session's conversation", func() (err error) { id, err = s.conversationBelow(row, pane.PID); return err })
 	if err != nil || id == "" || id == row.ConversationID {
 		return row, err
 	}
@@ -410,6 +464,7 @@ func (s *Supervisor) learnConversation(ctx context.Context, row store.Session, r
 		if err != nil {
 			return row, err
 		}
+		s.wakeNames() // it may have a name to get
 		return learned, nil
 	}
 	if _, err := s.cfg.Store.FollowConversation(row.ID, runID, row.ConversationID, id); err != nil {
@@ -431,23 +486,4 @@ func (s *Supervisor) conversationBelow(row store.Session, panePID int) (string, 
 		return "", fmt.Errorf("supervisor: Claude names an invalid conversation %q", id)
 	}
 	return id, nil
-}
-
-// SetLabel renames a session. The ledger holds the name; the tmux window only shows it, so
-// a failure there is logged.
-func (s *Supervisor) SetLabel(ctx context.Context, id, label string) (store.Session, error) {
-	label, err := cleanLabel(label)
-	if err != nil {
-		return store.Session{}, invalid{err}
-	}
-	row, err := s.cfg.Store.SetLabel(id, label)
-	if err != nil {
-		return store.Session{}, err
-	}
-	if row.State != store.StateDead && label != "" {
-		if err := s.cfg.Tmux.SetTitle(ctx, row.TmuxSession, label); err != nil {
-			log.Printf("session %s: its window keeps the old title: %v", id, err)
-		}
-	}
-	return row, nil
 }

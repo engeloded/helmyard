@@ -31,13 +31,13 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from helmyard_tasks import cli, git as engine_git, projects  # noqa: E402
-from helmyard_tasks.backend import TaskBackend  # noqa: E402
-from helmyard_tasks.files_backend import FilesBackend  # noqa: E402
-from helmyard_tasks.model import TERMINAL_STATUSES  # noqa: E402
-from helmyard_tasks.settings import Project, parse_project  # noqa: E402
-from helmyard_tasks.sqlite_backend import SqliteBackend  # noqa: E402
-from helmyard_tasks.ticket_file import parse_inline_meta  # noqa: E402
+from sessionbay_tasks import cli, git as engine_git, projects  # noqa: E402
+from sessionbay_tasks.backend import TaskBackend  # noqa: E402
+from sessionbay_tasks.files_backend import FilesBackend  # noqa: E402
+from sessionbay_tasks.model import TERMINAL_STATUSES  # noqa: E402
+from sessionbay_tasks.settings import Project, parse_project  # noqa: E402
+from sessionbay_tasks.sqlite_backend import SqliteBackend  # noqa: E402
+from sessionbay_tasks.ticket_file import parse_inline_meta  # noqa: E402
 from tests import write_guard  # noqa: E402
 from tests.compare_cases import Board, Case  # noqa: E402
 from tests.compare_reads import reads  # noqa: E402

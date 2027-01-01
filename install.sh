@@ -1,9 +1,9 @@
 #!/bin/sh
-# Installs the newest release of Helmyard for the user who runs it, or upgrades to it:
+# Installs the newest release of SessionBay for the user who runs it, or upgrades to it:
 #
-#   curl -fsSL https://github.com/engeloded/helmyard/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/engeloded/sessionbay/releases/latest/download/install.sh | sh
 #
-# With answers for the installer (helmyard install):  ... | sh -s -- --no-service
+# With answers for the installer (sessionbay install):  ... | sh -s -- --no-service
 # It needs no root. It downloads one archive, verifies the signature of the release and the archive's
 # checksum, and runs the installer in it.
 set -eu
@@ -35,23 +35,23 @@ verify() {
     command -v ssh-keygen >/dev/null 2>&1 ||
         die "ssh-keygen is needed to verify the release: install OpenSSH (openssh-client), then run this again"
     echo "$release_keys" | while read -r key; do
-        echo "release namespaces=\"helmyard-release\" $key"
+        echo "release namespaces=\"sessionbay-release\" $key"
     done >"$work/signers"
     get "$releases/latest/download/SHA256SUMS.sig" "$work/SHA256SUMS.sig"
-    ssh-keygen -Y verify -f "$work/signers" -I release -n helmyard-release -s "$work/SHA256SUMS.sig" \
+    ssh-keygen -Y verify -f "$work/signers" -I release -n sessionbay-release -s "$work/SHA256SUMS.sig" \
         <"$work/SHA256SUMS" >"$work/said" 2>&1 || {
         cat "$work/said" >&2
         die "the signature of the release is not valid, or ssh-keygen is older than 8.1: nothing was installed"
     }
 }
 
-# not_older ends the script when a newer Helmyard than $1 is installed: an old release has a valid
+# not_older ends the script when a newer SessionBay than $1 is installed: an old release has a valid
 # signature too, and must not be passed off as the newest. A prerelease counts as the release that it leads to.
 not_older() {
-    installed=$("$HOME/.local/bin/helmyard" version 2>/dev/null </dev/null | sed -n 's/^helmyard \([0-9]*\.[0-9]*\.[0-9]*\)\(-[a-z]*\.[0-9]*\)\{0,1\} .*/\1/p') || return 0
+    installed=$("$HOME/.local/bin/sessionbay" version 2>/dev/null </dev/null | sed -n 's/^sessionbay \([0-9]*\.[0-9]*\.[0-9]*\)\(-[a-z]*\.[0-9]*\)\{0,1\} .*/\1/p') || return 0
     [ -n "$installed" ] || return 0
     newest=$(printf '%s\n%s\n' "$1" "$installed" | sort -t . -k 1,1n -k 2,2n -k 3,3n | tail -n 1)
-    [ "$newest" = "$1" ] || die "Helmyard $installed is installed, and the release $1 is older: nothing was installed"
+    [ "$newest" = "$1" ] || die "SessionBay $installed is installed, and the release $1 is older: nothing was installed"
 }
 
 # target prints the system as the archives name it.
@@ -61,7 +61,7 @@ target() {
     Linux)
         case $machine in
         x86_64 | amd64) echo linux-amd64 ;;
-        *) die "there is no Helmyard for Linux on $machine, only on x86_64" ;;
+        *) die "there is no SessionBay for Linux on $machine, only on x86_64" ;;
         esac
         ;;
     Darwin)
@@ -72,24 +72,24 @@ target() {
             echo darwin-amd64
         fi
         ;;
-    *) die "Helmyard runs on Linux and macOS only" ;;
+    *) die "SessionBay runs on Linux and macOS only" ;;
     esac
 }
 
 main() {
-    releases=https://github.com/engeloded/helmyard/releases
+    releases=https://github.com/engeloded/sessionbay/releases
     scheme=https
     # For tests: a server on this machine, and no other.
-    only_tests="HELMYARD_RELEASES_URL is for tests: it needs an address such as http://127.0.0.1:8000"
-    port=${HELMYARD_RELEASES_URL:-}
+    only_tests="SESSIONBAY_RELEASES_URL is for tests: it needs an address such as http://127.0.0.1:8000"
+    port=${SESSIONBAY_RELEASES_URL:-}
     port=${port#http://127.0.0.1:}
-    case ${HELMYARD_RELEASES_URL:-} in
+    case ${SESSIONBAY_RELEASES_URL:-} in
     '') ;;
     "http://127.0.0.1:$port")
         case $port in
         '' | *[!0-9]*) die "$only_tests" ;;
         esac
-        releases=$HELMYARD_RELEASES_URL/releases
+        releases=$SESSIONBAY_RELEASES_URL/releases
         scheme=http
         ;;
     *) die "$only_tests" ;;
@@ -108,20 +108,25 @@ main() {
     # The checksums name the archive, and so the newest version.
     get "$releases/latest/download/SHA256SUMS" "$work/SHA256SUMS"
     if [ -n "$release_keys" ]; then verify; fi
-    line=$(grep -E "^[0-9a-f]{64} [ *]helmyard-[0-9]+\.[0-9]+\.[0-9]+-$system\.tar\.gz\$" "$work/SHA256SUMS" | head -n 1)
+    line=$(grep -E "^[0-9a-f]{64} [ *]sessionbay-[0-9]+\.[0-9]+\.[0-9]+-$system\.tar\.gz\$" "$work/SHA256SUMS" | head -n 1)
     [ -n "$line" ] || die "the newest release has nothing for $system"
     want=${line%% *}
     archive=${line##*[ *]}
     name=${archive%.tar.gz}
-    version=${name#helmyard-}
+    version=${name#sessionbay-}
     version=${version%-"$system"}
     if [ -n "$release_keys" ]; then not_older "$version"; fi
 
-    echo "Downloading Helmyard $version for $system ..."
+    echo "Downloading SessionBay $version for $system ..."
     get "$releases/download/v$version/$archive" "$work/$archive"
     got=$(checksum "$work/$archive")
     [ "$got" = "$want" ] || die "the checksum of $archive is $got and not $want: nothing was installed"
     tar -xzf "$work/$archive" -C "$work"
+    # Only the download was asked for: the verified release is left in that folder, and nothing is installed.
+    if [ -n "${SESSIONBAY_UNPACK_TO:-}" ]; then
+        mv "$work/$name" "$SESSIONBAY_UNPACK_TO"
+        return
+    fi
 
     # The script itself comes through the standard input, so the answers come from the terminal. Without
     # one nothing is asked.
@@ -131,22 +136,14 @@ main() {
     else
         sh "$work/$name/install.sh" "$@" </dev/null || status=$?
     fi
+    # 5 is sessionbay's status for an address of --listen that did not work out. All else is done then.
+    if [ "$status" = 5 ]; then
+        exit 5
+    fi
     if [ "$status" != 0 ]; then
-        echo "Helmyard was not installed. Mend what is said above, then run this again." >&2
+        echo "SessionBay was not installed. Mend what is said above, then run this again." >&2
         exit "$status"
     fi
-    case ":$PATH:" in
-    *":$HOME/.local/bin:"*) ;;
-    *)
-        # shellcheck disable=SC2088 # it is shown, not used
-        case ${SHELL:-} in
-        */zsh) profile='~/.zshrc' ;;
-        *) profile='~/.profile' ;;
-        esac
-        echo "To run helmyard by its name, add its folder to your PATH and open a new terminal:"
-        echo "  echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> $profile"
-        ;;
-    esac
 }
 
 main "$@"

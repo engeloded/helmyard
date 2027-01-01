@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 // menuDraws is how long a menu may take to show another title: after its command, as while it is
@@ -34,6 +34,13 @@ func (o *openedMenus) open(id, written, above string, rows []string) {
 		o.last = map[string]openedMenu{}
 	}
 	o.last[id] = openedMenu{written, titleOf(withoutAbove(rows, above)), above, time.Now()}
+}
+
+// A menu opened by a Chat command proves that this pane has already had a composer.
+func (s *Supervisor) rememberMenu(to recipient, written string, shown harness.Screen) {
+	id := to.row.ID
+	s.boxSeen.Store(id, to.pane.PID)
+	s.menus.open(id, written, s.said.above(id), shown.Rows())
 }
 
 // above is what the conversation ends with above the menu, "" when that is not known.

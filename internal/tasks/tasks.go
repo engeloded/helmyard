@@ -25,8 +25,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/service"
 )
 
 const (
@@ -37,7 +37,7 @@ const (
 	boardsDir     = "boards"
 	recordSuffix  = ".json"
 	stagePattern  = ".new-*"
-	installAdvice = "run helmyard tasks install"
+	installAdvice = "run sessionbay tasks install"
 )
 
 // Folders are all that an install makes in the tasks folder of the data, and an uninstall

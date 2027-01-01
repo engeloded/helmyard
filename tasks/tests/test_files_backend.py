@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks.errors import (
+from sessionbay_tasks.errors import (
     CommitError,
     DirtyTreeError,
     IndexMissingError,
@@ -23,10 +23,10 @@ from helmyard_tasks.errors import (
     TicketNotFound,
     WrongBranchError,
 )
-from helmyard_tasks.files_backend import FilesBackend
-from helmyard_tasks.labels import EnforcementMode
-from helmyard_tasks.model import Classification, Effort, Priority, Ticket, TicketStatus, TicketType
-from helmyard_tasks.ticket_file import REQUIRED_ROWS
+from sessionbay_tasks.files_backend import FilesBackend
+from sessionbay_tasks.labels import EnforcementMode
+from sessionbay_tasks.model import Classification, Effort, Priority, Ticket, TicketStatus, TicketType
+from sessionbay_tasks.ticket_file import REQUIRED_ROWS
 from tests.support import (
     CONTRACT,
     assert_golden_ticket_format,
@@ -849,7 +849,7 @@ class TestReopen:
         )
         before_ticket = archived_path.read_bytes()
         before_index = index_path.read_bytes()
-        import helmyard_tasks.files_backend as files_backend_module
+        import sessionbay_tasks.files_backend as files_backend_module
 
         real_replace = files_backend_module.os.replace
         calls = 0

@@ -12,8 +12,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // Kind is what holds the sessions of a group together.
@@ -130,9 +130,10 @@ func (v *View) circle(id string) string {
 	}
 }
 
-// Name is what the user calls the session.
+// Name is what the user calls the session. One that has no name of its own is told from the others
+// of its folder by the start of its id.
 func Name(row store.Session) string {
-	return cmp.Or(row.Label, "session in "+filepath.Base(row.Cwd))
+	return cmp.Or(row.Label, "session in "+filepath.Base(row.Cwd)+" #"+row.ID[:min(4, len(row.ID))])
 }
 
 // Ticket is the key of the ticket the session is about: the one it was started for or linked to,

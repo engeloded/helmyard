@@ -1,9 +1,9 @@
-"""Tries the ticket board of an installed Helmyard as its user would: tasks.py STEP. A failed check ends it.
+"""Tries the ticket board of an installed SessionBay as its user would: tasks.py STEP. A failed check ends it.
 
 guest.py runs the steps in the container. "fresh", "move" and "github" need no daemon and also run elsewhere, always with
-an environment of their own, so that they cannot find an installed Helmyard:
+an environment of their own, so that they cannot find an installed SessionBay:
 
-    env -i HOME=EMPTY-FOLDER PATH=FOLDER-OF-HELMYARD:/usr/bin:/bin LANG=C.UTF-8 python3 test/lxc/tasks.py fresh
+    env -i HOME=EMPTY-FOLDER PATH=FOLDER-OF-SESSIONBAY:/usr/bin:/bin LANG=C.UTF-8 python3 test/lxc/tasks.py fresh
 
 It knows only the program, Git and files. What one way wrote is read in another one.
 """
@@ -21,13 +21,13 @@ import time
 from pathlib import Path
 
 HOME = Path(os.environ["HOME"])
-CONFIG = HOME / ".config/helmyard"
+CONFIG = HOME / ".config/sessionbay"
 SETTINGS = CONFIG / "tasks/shop.json"
-BOARDS = HOME / ".local/share/helmyard/tasks/boards"
+BOARDS = HOME / ".local/share/sessionbay/tasks/boards"
 SHOP, REMOTE, AWAY = HOME / "shop", HOME / "tickets.git", HOME / "tickets-away.git"
 STATE, ANSWERED = HOME / "tasks-state.json", HOME / "answered.jsonl"
 NEW = ("--type", "Task", "--priority", "P2", "--component", "till", "--effort", "S")
-FOREIGN = "not from Helmyard"
+FOREIGN = "not from SessionBay"
 #: The daemon looks every 5 minutes, and at its start.
 TICK, AT_START, MOST_TICKETS = 360, 120, 240
 
@@ -79,7 +79,7 @@ def git(folder, *args):
 def answer(*args, project="shop", cwd=HOME, env=None):
     """What taskctl answers as JSON, with "ok" of its envelope and its exit code."""
     given = ["--project", project] if project else []
-    done = subprocess.run(["helmyard", "taskctl", *given, "--json", *map(str, args)], cwd=cwd, text=True, capture_output=True,
+    done = subprocess.run(["sessionbay", "taskctl", *given, "--json", *map(str, args)], cwd=cwd, text=True, capture_output=True,
                           stdin=subprocess.DEVNULL, env={**os.environ, **(env or {})}, timeout=300)
     try:
         return json.loads(done.stdout) | {"code": done.returncode}
@@ -137,7 +137,7 @@ class Server:
     """An MCP server, as an agent starts one."""
 
     def __init__(self, project="shop"):
-        self.process = subprocess.Popen(["helmyard", "taskctl", "--project", project, "mcp"], cwd=HOME, text=True,
+        self.process = subprocess.Popen(["sessionbay", "taskctl", "--project", project, "mcp"], cwd=HOME, text=True,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.number = 0
         self.ask("initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo={"name": "test", "version": "1"})
@@ -187,7 +187,7 @@ def commits(since="", remote=REMOTE):
 
 def senders():
     """The processes that publish the board "shop" of this home now."""
-    engine = str(HOME.resolve() / ".local/share/helmyard").encode() + b"/"
+    engine = str(HOME.resolve() / ".local/share/sessionbay").encode() + b"/"
     found = []
     for path in Path("/proc").glob("[0-9]*/cmdline"):
         try:
@@ -252,11 +252,11 @@ def configure_git():
 
 def fresh():
     for args in (["tasks", "install"], ["taskctl", "list"]):
-        said = run("helmyard", *args, ok=False)
+        said = run("sessionbay", *args, ok=False)
         check("experimental: { tasks: true }" in said, f"{args[0]} is off, and says how to turn it on", said)
     turned_on()
-    print(run("helmyard", "tasks", "install", "--mcp"))
-    status = run("helmyard", "tasks", "status")
+    print(run("sessionbay", "tasks", "install", "--mcp"))
+    status = run("sessionbay", "tasks", "status")
     check("MCP server: ready" in status, "the ticket board and its MCP server are installed", status)
     python = re.search(r"\((/.*?)\)", status)[1]
     probe = "import sqlite3 as s, sys; c=s.connect(sys.argv[1]); c.execute('pragma journal_mode=wal'); print(*c.execute('pragma synchronous').fetchone())"
@@ -424,7 +424,7 @@ def seconds(stamp):
 
 def daemon():
     """The number of its process and when it started, None without one."""
-    said = run("systemctl", "--user", "show", "helmyard", "-p", "MainPID", "-p", "ExecMainStartTimestamp", "--timestamp=unix")
+    said = run("systemctl", "--user", "show", "sessionbay", "-p", "MainPID", "-p", "ExecMainStartTimestamp", "--timestamp=unix")
     shown = dict(line.split("=", 1) for line in said.splitlines())
     return (int(shown["MainPID"]), int(shown["ExecMainStartTimestamp"].lstrip("@"))) if int(shown["MainPID"] or 0) else None
 
@@ -444,13 +444,13 @@ def outage():
     all_sent()
 
     before, ids = tip(), write_offline(2, "Before a restart")
-    run("systemctl", "--user", "stop", "helmyard")
+    run("systemctl", "--user", "stop", "sessionbay")
     check(daemon() is None, "the daemon is stopped")
     no_senders()
     AWAY.rename(REMOTE)
     time.sleep(TICK)
     same((tip(), daemon()), (before, None), "without a daemon nothing arrives in 6 minutes")
-    run("systemctl", "--user", "start", "helmyard")
+    run("systemctl", "--user", "start", "sessionbay")
     arrives(before, ids, AT_START, "a new daemon delivers at its start")
     all_sent()
 
@@ -576,7 +576,7 @@ def lose(*paths):
 
 def recover():
     """The daemon is off, so that only what is done here can send."""
-    run("systemctl", "--user", "stop", "helmyard")
+    run("systemctl", "--user", "stop", "sessionbay")
     other = HOME / "other"
     run("git", "clone", "-q", REMOTE, other)
     (other / "README.md").write_text("by somebody else\n")
@@ -640,7 +640,7 @@ def recover():
     silent()
     accept("after a restore without settings")
     same(len(set(boards)), len(boards), "each restored board has a new id")
-    run("systemctl", "--user", "start", "helmyard")
+    run("systemctl", "--user", "start", "sessionbay")
     wait_for("the daemon runs", daemon)
     no_senders()
     remember(kept=contents(), settings=SETTINGS.read_text(), backups=backups(), databases=databases())
@@ -660,9 +660,9 @@ def kept():
     check(old["backups"] and old["databases"], "there are a database and backups to keep")
     same((SETTINGS.read_text(), backups(), databases()), (old["settings"], old["backups"], old["databases"]),
          "an uninstall kept the settings, the database and each backup")
-    said = run("helmyard", "taskctl", "list", ok=False)
-    check("helmyard tasks install" in said, "the ticket board is not installed any more, and that is said", said)
-    run("helmyard", "tasks", "install", "--mcp")
+    said = run("sessionbay", "taskctl", "list", ok=False)
+    check("sessionbay tasks install" in said, "the ticket board is not installed any more, and that is said", said)
+    run("sessionbay", "tasks", "install", "--mcp")
     same(contents(), recall()["kept"], "a new install finds the board as it was")
     no_senders()
     remember(files=sums())
@@ -681,7 +681,7 @@ def github(address, https, public, branch="main"):
     """A real server: *address* over SSH, the same repository as *https*, and one that anybody can read. A second run
     needs another branch."""
     turned_on()
-    run("helmyard", "tasks", "install")
+    run("sessionbay", "tasks", "install")
     configure_git()
     repository(SHOP)
     ctl("project", "add", "shop", "--root", SHOP, "--prefix", "SHOP", "--database", project=None)
@@ -720,9 +720,9 @@ def github(address, https, public, branch="main"):
     wanted, second = contents(), HOME / "second"
     second.mkdir()
     env = {"HOME": str(second)}
-    (second / ".config/helmyard").mkdir(parents=True)
-    shutil.copy(CONFIG / "config.yaml", second / ".config/helmyard/config.yaml")
-    run("helmyard", "tasks", "install", env=env)
+    (second / ".config/sessionbay").mkdir(parents=True)
+    shutil.copy(CONFIG / "config.yaml", second / ".config/sessionbay/config.yaml")
+    run("sessionbay", "tasks", "install", env=env)
     repository(second / "shop")
     args = ("project", "restore", "shop", "--root", second / "shop", "--published", "--remote", address, "--branch", branch, "--apply")
     check(ctl(*args, project=None, env=env)["applied"], "restored on another computer")
@@ -738,10 +738,10 @@ ANYWHERE = {"fresh", "move", "github"}
 
 if __name__ == "__main__":
     step, *given = sys.argv[1:]
-    if step not in ANYWHERE and os.environ.get("HELMYARD_TEST_CONTAINER") != "1":
+    if step not in ANYWHERE and os.environ.get("SESSIONBAY_TEST_CONTAINER") != "1":
         sys.exit(f"{step} controls the user's services: it runs only in the container of run.sh")
-    if os.environ.get("HELMYARD_TEST_CONTAINER") != "1":
+    if os.environ.get("SESSIONBAY_TEST_CONTAINER") != "1":
         known = {"HOME", "PATH", "LANG", "LC_CTYPE", "PWD", "OLDPWD", "SHLVL", "_"}
         if HOME.resolve() == Path(pwd.getpwuid(os.getuid()).pw_dir).resolve() or set(os.environ) - known:
-            sys.exit(f"{step} changes settings of Helmyard and Git: give it an empty home and nothing else, as its first lines show")
+            sys.exit(f"{step} changes settings of SessionBay and Git: give it an empty home and nothing else, as its first lines show")
     STEPS[step](*given)
