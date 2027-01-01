@@ -116,8 +116,10 @@ type Cache struct {
 	jitter func() float64
 	wake   chan struct{}
 
+	asking chan struct{} // holds one while somebody asks Jira
+	held   Login         // for who has taken asking
+
 	// Only the goroutine that steps uses these.
-	held     Login
 	badQuery *Error
 	failures int
 	logged   Reason
@@ -155,7 +157,7 @@ func NewCache(o Options) *Cache {
 			return anyCase.ReplaceAllLiteralString(text, "(email)")
 		},
 		token: o.Token, keys: o.Keys, jql: o.JQL, file: o.File, now: o.Now, jitter: o.Jitter,
-		hash: sourceHash(o.Site, o.CloudID, o.Email, o.JQL), wake: make(chan struct{}, 1),
+		hash: sourceHash(o.Site, o.CloudID, o.Email, o.JQL), wake: make(chan struct{}, 1), asking: make(chan struct{}, 1),
 	}
 	c.state.Data = load(c.file, c.hash)
 	if !c.state.FetchedAt.IsZero() {

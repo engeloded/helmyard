@@ -1,0 +1,233 @@
+package github
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/engeloded/helmyard/internal/tracker"
+)
+
+// Pattern finds the key of an issue, such as owner/repo#12, in a text.
+const Pattern = `[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+#[1-9][0-9]*`
+
+var (
+	keyShape  = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})#([1-9][0-9]{0,9})$`)
+	repoShape = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$`)
+)
+
+// ValidRepo reports that the text names a repository as owner/repo.
+func ValidRepo(name string) bool {
+	return repoShape.MatchString(name) && !strings.HasSuffix(name, "/.") && !strings.HasSuffix(name, "/..")
+}
+
+type issueKey struct {
+	owner, name string
+	number      int
+}
+
+func (k issueKey) repo() string { return k.owner + "/" + k.name }
+
+func parseKey(key string) (issueKey, error) {
+	parts := keyShape.FindStringSubmatch(key)
+	if parts == nil || !ValidRepo(parts[1]+"/"+parts[2]) {
+		return issueKey{}, tracker.Fail(tracker.NotFound, "That is no issue's key.")
+	}
+	number, err := strconv.Atoi(parts[3])
+	if err != nil {
+		return issueKey{}, tracker.Fail(tracker.NotFound, "That is no issue's key.")
+	}
+	return issueKey{parts[1], parts[2], number}, nil
+}
+
+// The statuses of an issue: what is open, and the three reasons for which one is closed.
+const (
+	open       = "Open"
+	completed  = "Completed"
+	notPlanned = "Not planned"
+	duplicate  = "Duplicate"
+)
+
+var statuses = []tracker.Status{{Name: open, State: tracker.Todo}, {Name: completed, State: tracker.Done}, {Name: notPlanned, State: tracker.Dropped}, {Name: duplicate, State: tracker.Dropped}}
+
+func statusOf(state, reason string) tracker.Status {
+	if state != "CLOSED" {
+		return statuses[0]
+	}
+	switch reason {
+	case "NOT_PLANNED":
+		return statuses[2]
+	case "DUPLICATE":
+		return statuses[3]
+	}
+	return statuses[1]
+}
+
+type actor struct {
+	Login string `json:"login"`
+}
+
+func (a *actor) name() string {
+	if a == nil {
+		return "ghost" // as GitHub calls an account that is gone
+	}
+	return tracker.Clean(a.Login, tracker.MaxWord)
+}
+
+type names struct {
+	Nodes []struct {
+		Name string `json:"name"`
+	} `json:"nodes"`
+}
+
+func (n names) list() []string {
+	var out []string
+	for _, one := range n.Nodes {
+		out = append(out, one.Name)
+	}
+	return tracker.Words(out)
+}
+
+type reference struct {
+	Number      int    `json:"number"`
+	Title       string `json:"title"`
+	URL         string `json:"url"`
+	State       string `json:"state"`
+	StateReason string `json:"stateReason"`
+	Repository  struct {
+		Name       string `json:"nameWithOwner"`
+		Permission string `json:"viewerPermission"`
+		Archived   bool   `json:"isArchived"`
+	} `json:"repository"`
+}
+
+func (r *reference) key() string {
+	if r == nil || r.Number <= 0 {
+		return ""
+	}
+	key := r.Repository.Name + "#" + strconv.Itoa(r.Number)
+	if _, err := parseKey(key); err != nil {
+		return ""
+	}
+	return key
+}
+
+func (r *reference) ref() tracker.Ref {
+	status := statusOf(r.State, r.StateReason)
+	return tracker.Ref{Key: r.key(), Title: tracker.Clean(r.Title, tracker.MaxTitle), URL: link(r.URL), Status: status.Name, State: status.State}
+}
+
+// link lets only GitHub's own kind of address through.
+func link(address string) string {
+	if strings.HasPrefix(address, "https://") {
+		return address
+	}
+	return ""
+}
+
+type references struct {
+	Nodes []*reference `json:"nodes"`
+}
+
+func (r references) refs() []tracker.Ref {
+	out := []tracker.Ref{}
+	for _, one := range r.Nodes {
+		if one.key() != "" {
+			out = append(out, one.ref())
+		}
+	}
+	return out
+}
+
+// issue is one as it is asked for: listed holds the fields of a list, and detail the rest.
+type issue struct {
+	ID string `json:"id"`
+	reference
+	UpdatedAt string `json:"updatedAt"`
+	IssueType *struct {
+		Name string `json:"name"`
+	} `json:"issueType"`
+	Parent    *reference `json:"parent"`
+	Labels    names      `json:"labels"`
+	Assignees struct {
+		Nodes []actor `json:"nodes"`
+	} `json:"assignees"`
+	SubIssuesSummary struct {
+		Total int `json:"total"`
+	} `json:"subIssuesSummary"`
+	BlockedBy references `json:"blockedBy"`
+
+	Body      string     `json:"body"`
+	Blocking  references `json:"blocking"`
+	SubIssues references `json:"subIssues"`
+	Comments  struct {
+		Total int `json:"totalCount"`
+		Nodes []struct {
+			ID        string `json:"id"`
+			Author    *actor `json:"author"`
+			CreatedAt string `json:"createdAt"`
+			Body      string `json:"body"`
+		} `json:"nodes"`
+	} `json:"comments"`
+	DuplicateOf *reference `json:"duplicateOf"`
+	Locked      bool       `json:"locked"`
+	CanUpdate   bool       `json:"viewerCanUpdate"`
+	CanLabel    bool       `json:"viewerCanLabel"`
+	CanAssign   bool       `json:"viewerCanAssign"`
+	CanClose    bool       `json:"viewerCanClose"`
+	CanReopen   bool       `json:"viewerCanReopen"`
+}
+
+const refFields = `number title url state stateReason repository{nameWithOwner}`
+
+const listFields = refFields + ` updatedAt issueType{name} parent{` + refFields + `}
+ labels(first:100){nodes{name}} assignees(first:20){nodes{login}} subIssuesSummary{total}
+ blockedBy(first:20){nodes{` + refFields + `}}`
+
+// writtenFields show what a change did.
+const writtenFields = refFields + ` body labels(first:100){nodes{name}} assignees(first:20){nodes{login}}`
+
+const detailFields = listFields + ` id body locked repository{nameWithOwner viewerPermission isArchived} viewerCanUpdate viewerCanLabel viewerCanAssign viewerCanClose viewerCanReopen
+ blocking(first:50){nodes{` + refFields + `}} subIssues(first:100){nodes{` + refFields + `}} duplicateOf{` + refFields + `}
+ comments(last:50){totalCount nodes{id author{login} createdAt body}}`
+
+func (i *issue) ticket() tracker.Ticket {
+	status := statusOf(i.State, i.StateReason)
+	t := tracker.Ticket{
+		Key: i.key(), URL: link(i.URL), Title: tracker.Clean(i.Title, tracker.MaxTitle), IsEpic: i.SubIssuesSummary.Total > 0,
+		Status: status.Name, State: status.State, Labels: i.Labels.list(), People: []string{}, Parent: i.Parent.key(), BlockedBy: []string{}, Updated: i.UpdatedAt,
+	}
+	if seen := tracker.Seen(i.Title, t.Title); seen != t.Title {
+		t.Seen = map[string]string{tracker.FieldTitle: seen}
+	}
+	if i.IssueType != nil {
+		t.Type = tracker.Clean(i.IssueType.Name, tracker.MaxWord)
+	}
+	for _, who := range i.Assignees.Nodes {
+		t.People = append(t.People, who.name())
+	}
+	for _, other := range i.BlockedBy.refs() {
+		if !other.State.Closed() {
+			t.BlockedBy = append(t.BlockedBy, other.Key)
+		}
+	}
+	return t
+}
+
+func (i *issue) detail() tracker.Detail {
+	d := tracker.Detail{
+		Ticket: i.ticket(), Text: tracker.Prose(i.Body), Members: i.SubIssues.refs(), DependsOn: i.BlockedBy.refs(), Blocks: i.Blocking.refs(),
+		ReplacedBy: []tracker.Ref{}, Moves: []tracker.Status{}, Editable: []string{}, Comments: []tracker.Comment{}, MoreComments: i.Comments.Total > len(i.Comments.Nodes),
+	}
+	if i.Parent.key() != "" {
+		epic := i.Parent.ref()
+		d.Epic = &epic
+	}
+	if i.DuplicateOf.key() != "" {
+		d.ReplacedBy = append(d.ReplacedBy, i.DuplicateOf.ref())
+	}
+	for _, c := range i.Comments.Nodes {
+		d.Comments = append(d.Comments, tracker.Comment{ID: c.ID, Author: c.Author.name(), At: c.CreatedAt, Text: tracker.Prose(c.Body)})
+	}
+	return d
+}

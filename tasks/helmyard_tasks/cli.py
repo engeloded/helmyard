@@ -32,6 +32,7 @@ from helmyard_tasks.errors import (
 from helmyard_tasks.git import TooSlow
 from helmyard_tasks.files_backend import FilesBackend
 from helmyard_tasks.filters import label_filter
+from helmyard_tasks.graph import direct_edges
 from helmyard_tasks.labels import EnforcementMode, LabelFilter
 from helmyard_tasks.model import (
     Classification,
@@ -45,6 +46,7 @@ from helmyard_tasks.projects import Places, Registry
 from helmyard_tasks.release_report import ReleaseReports
 from helmyard_tasks.settings import Project
 from helmyard_tasks.sqlite_backend import SqliteBackend
+from helmyard_tasks.ticket_file import author_text
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -172,7 +174,12 @@ def _moved(move: Callable[..., Ticket], args: argparse.Namespace) -> Answer:
 
 
 def _read(backend: TaskBackend, args: argparse.Namespace) -> Answer:
-    return EXIT_OK, ticket_to_dict(backend.read(args.ticket_id))
+    ticket = backend.read(args.ticket_id)
+    if not args.parts:
+        return EXIT_OK, ticket_to_dict(ticket)
+    text, editable = author_text(backend.project.ids, ticket)
+    parts = {key: value for key, value in ticket_to_dict(ticket).items() if key != "body"}
+    return EXIT_OK, {**parts, "text": text, "text_editable": editable}
 
 
 def _list(backend: TaskBackend, args: argparse.Namespace) -> Answer:
@@ -248,8 +255,14 @@ def _is_blocked(backend: TaskBackend, args: argparse.Namespace) -> Answer:
     return EXIT_OK, backend.is_blocked(args.ticket_id)
 
 
-def _board_snapshot(backend: TaskBackend, _args: argparse.Namespace) -> Answer:
+def _board_snapshot(backend: TaskBackend, args: argparse.Namespace) -> Answer:
     snapshot = backend.board_snapshot()
+    if args.no_text:
+        tickets = [ticket_to_dict(t) for t in snapshot["tickets"]]
+        for ticket in tickets:
+            del ticket["body"]
+        edges = direct_edges(backend.project.ids, snapshot["tickets"])
+        return EXIT_OK, {**snapshot, "tickets": tickets, "edges": edges}
     return EXIT_OK, {**snapshot, "tickets": [ticket_to_dict(t) for t in snapshot["tickets"]]}
 
 
@@ -392,7 +405,8 @@ def _project_command(args: argparse.Namespace) -> int:
     registry = Registry.read(places)
     if args.action == "list":
         found = [
-            {"name": name, "root": str(project.root), "board": _place(project), "error": None}
+            {"name": name, "root": str(project.root), "board": _place(project), "error": None, "backend": project.backend,
+             "prefix": project.ids.prefix, "label_axes": [axis.name for axis in project.labels.axes]}
             if (project := registry.projects.get(name)) is not None
             else {"name": name, "root": None, "board": None, "error": str(registry.refused[name])}
             for name in registry.names

@@ -49,6 +49,8 @@ type Error struct {
 	// Detail is Jira's first message about a bad query, cleaned. The cache cuts it.
 	Detail string
 	status int
+	// known marks an answer of the cache's own: nothing was sent.
+	known bool
 }
 
 func (e *Error) Error() string { return "jira: " + string(e.Reason) }
@@ -60,6 +62,9 @@ func (e *Error) Message() string {
 	}
 	return messages[e.Reason]
 }
+
+// Status is Jira's answer in numbers where Reason does not say all, else 0.
+func (e *Error) Status() int { return e.status }
 
 func failed(reason Reason) *Error { return &Error{Reason: reason} }
 
@@ -81,7 +86,7 @@ func statusError(res *http.Response) *Error {
 		return failed(ReasonAuth)
 	}
 	switch code := res.StatusCode; {
-	case code == http.StatusOK:
+	case code == http.StatusOK, code == http.StatusCreated, code == http.StatusNoContent:
 		return nil
 	case code == http.StatusUnauthorized:
 		return failed(ReasonAuth)
