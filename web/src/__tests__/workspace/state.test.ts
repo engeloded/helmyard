@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addPane, closePane, closeTab, currentTab, focusedPane, focusPane, isSplit, placePane, removePane, renameTab, reopen, selectTab, setHref, setRatio, startWith, stepPane, tabOf, toggleEnlarged, type Workspace } from '@/lib/workspace/state'
+import { addPane, closePane, closeTab, currentTab, focusedPane, focusPane, graftTab, isSplit, moveTab, placePane, swapPanes, removePane, renameTab, reopen, selectTab, setHref, setRatio, startWith, stepPane, tabOf, toggleEnlarged, type Workspace } from '@/lib/workspace/state'
 import { leavesOf } from '@/lib/workspace/tree'
 
 /** Panes 2 | 3 in the first tab. */
@@ -135,5 +135,34 @@ describe('tabs and panes', () => {
     expect(setHref(ws, 99, '/x')).toBe(ws)
     expect(setHref(ws, 2, '/a')).toBe(ws)
     expect(closeTab(ws, 99)).toBe(ws)
+  })
+})
+
+describe('what a drag does to tabs and panes', () => {
+  it('has two panes change places, also between tabs', () => {
+    expect(shape(swapPanes(two(), 2, 3))).toEqual([[3, 2]])
+    const ws = swapPanes(withTab(), 4, 2)
+    expect(shape(ws)).toEqual([[4, 3], [2]])
+    expect(focusedPane(ws)).toBe(4)
+    expect(ws.tabs[1].focused).toBe(2)
+    expect(swapPanes(two(), 2, 2)).toEqual(two())
+  })
+
+  it('puts a whole tab beside a pane of another, and the tab goes', () => {
+    const ws = graftTab(selectTab(withTab(), 1), 5, 'left', 3)
+    expect(shape(ws)).toEqual([[2, 4, 3]])
+    expect(focusedPane(ws)).toBe(4)
+    expect(Object.keys(ws.panes)).toEqual(['2', '3', '4'])
+    const before = withTab()
+    expect(graftTab(before, 5, 'left', 4)).toBe(before)
+  })
+
+  it('moves a tab before another one or to the end', () => {
+    const ws = withTab()
+    const ids = (next: Workspace) => next.tabs.map((tab) => tab.id)
+    expect(ids(moveTab(ws, 5, 0))).toEqual([5, 1])
+    expect(ids(moveTab(ws, 1, 2))).toEqual([5, 1])
+    expect(moveTab(ws, 1, 1)).toBe(ws)
+    expect(moveTab(ws, 5, 2)).toBe(ws)
   })
 })
