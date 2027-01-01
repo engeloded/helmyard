@@ -93,6 +93,7 @@ configuration, by the part of the key before the number.
 The ticket of a session is the one it was started for, else the key in its group or name. `PATCH /api/sessions/{id}` with `ticket`
 (`board`, `key`) links another by hand, also from the page of the session and from the ticket. An empty key says that it is about none,
 and then a key in its name links it no more. A ticket of another project than the one the session works in is refused.
+A request without a key is refused too, and a key outside `ticket_pattern` is linked once the source has found the ticket.
 
 ## Views of the page
 

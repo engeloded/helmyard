@@ -64,5 +64,7 @@ export function parseTasksSearch(raw: Record<string, unknown>): TasksSearch {
 export function toggled(search: TasksSearch, facet: string, value: string): TasksSearch {
   const there = search.where?.[facet] ?? []
   const next = there.includes(value) ? there.filter((one) => one !== value) : [...there, value]
-  return { ...search, where: { ...search.where, [facet]: next } }
+  // To have all of one label is to have that label.
+  const every = facet === 'labels' && next.length < 2 ? undefined : search.every
+  return { ...search, every, where: { ...search.where, [facet]: next } }
 }

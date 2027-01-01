@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"github.com/engeloded/helmyard/internal/overview"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/tracker"
 )
 
 const (
@@ -324,23 +326,44 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 	s.answerSession(w, r, http.StatusOK, row, nil)
 }
 
-// ticketLink names a ticket. Two boards can have the same key.
+// ticketLink names a ticket. Two boards can have the same key. A request without a key is a mistake,
+// and not the wish to unlink: that is an empty one.
 type ticketLink struct {
-	Board string `json:"board"`
-	Key   string `json:"key"`
+	Board string  `json:"board"`
+	Key   *string `json:"key"`
 }
 
 // linkable refuses a link that would not hold: where keys are unique only in a project, the folder
 // of the session says which project is meant.
-func (s *Server) linkable(row store.Session, to ticketLink) error {
-	if to.Key == "" {
+func (s *Server) linkable(ctx context.Context, row store.Session, to ticketLink) error {
+	switch {
+	case to.Key == nil:
+		return invalidRequest("ticket needs a key; an empty one links the session to none")
+	case *to.Key == "":
 		return nil
+	case s.cfg.Tickets == nil:
+		return invalidRequest("there are no tickets here")
+	}
+	// Asked first, so that the source knows its boards and can say where a key belongs.
+	boards, err := s.cfg.Tickets.Boards(ctx)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(boards, func(b tracker.Board) bool { return b.ID == to.Board }) {
+		return invalidRequest("there is no such board")
 	}
 	rules := s.rules()
-	if s.cfg.Tickets == nil || !overview.New(nil, rules).IsTicket(to.Key) {
-		return invalidRequest("that is not a ticket's key")
+	// A source can have keys that nobody would find in the name of a session. Then it has to know this one.
+	if !overview.New(nil, rules).IsTicket(*to.Key) {
+		if _, err := s.cfg.Tickets.Read(ctx, to.Board, *to.Key); err != nil {
+			return err
+		}
 	}
-	if on, _ := s.cfg.Tickets.Home(to.Board, to.Key, ""); on.Space != rules.Ticket(to.Key, row.Cwd).Space {
+	on, _ := s.cfg.Tickets.Home(to.Board, *to.Key, "")
+	if on.Board == "" || on.Missing {
+		return invalidRequest("there is no such ticket on that board")
+	}
+	if on.Space != rules.Ticket(*to.Key, row.Cwd).Space {
 		return invalidRequest("the session works in the folder of another project, so this ticket is not one of its own")
 	}
 	return nil
@@ -374,7 +397,10 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 		err = invalidRequest("unknown recovery setting")
 	}
 	if err == nil && body.Ticket != nil {
-		err = s.linkable(row, *body.Ticket)
+		if err = s.linkable(ctx, row, *body.Ticket); errors.As(err, new(*tracker.Error)) {
+			writeTrackerError(w, r, err)
+			return
+		}
 	}
 	if err == nil && body.Label != nil {
 		row, err = s.cfg.Supervisor.SetLabel(ctx, id, *body.Label)
@@ -386,7 +412,7 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 		row, err = s.cfg.Store.SetRecovery(id, *body.Recovery)
 	}
 	if err == nil && body.Ticket != nil {
-		row, err = s.cfg.Store.SetTicket(id, body.Ticket.Key)
+		row, err = s.cfg.Store.SetTicket(id, *body.Ticket.Key)
 	}
 	if err != nil {
 		writeError(w, r, err)

@@ -43,12 +43,18 @@ export const isBarred = (task: Task, field: string, value: string) => field === 
 export function bulkChanges(tasks: Task[], field: TaskField, how: 'set' | 'add' | 'remove', value: string): TaskChange[] {
   if (!isListed(field)) return tasks.filter((task) => shownValue(task, field.id) !== value).map((task) => setTo(task, field.id, value))
   if (how !== 'remove') return tasks.filter((task) => shownValues(task, field.id).every(({ entry }) => entry !== value)).map((task) => ({ key: task.key, field: field.id, add: value }))
-  return tasks.flatMap((task) => {
-    const there = shownValues(task, field.id).find(({ label }) => label === value)
+  const [exact = value, ...others] = meantBy(tasks, field, value)
+  if (others.length > 0) return []
+  return tasks.flatMap((task) =>
     // Among the entries that are not shown only the source can look.
-    return there || task.more?.includes(field.id) ? [{ key: task.key, field: field.id, remove: there?.entry ?? value }] : []
-  })
+    task.more?.includes(field.id) || shownValues(task, field.id).some(({ entry }) => entry === exact) ? [{ key: task.key, field: field.id, remove: exact }] : [],
+  )
 }
+
+/** The entries that a shown value can stand for. With more than one nobody can tell which is meant. */
+export const meantBy = (tasks: Task[], field: TaskField, value: string): string[] => [
+  ...new Set(tasks.flatMap((task) => shownValues(task, field.id).filter(({ entry, label }) => label === value || entry === value).map(({ entry }) => entry))),
+]
 
 /** What the user can choose from: the values that the board knows, and those that its tickets have.
  *  One that is not shown as it is cannot be added by what is shown. */

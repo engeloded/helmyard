@@ -12,7 +12,7 @@ export interface TaskLine {
   hasParts?: boolean
   /** It is there only for what stands below it. */
   isPassed?: boolean
-  /** In the order: what it comes after, and how many can go on after it. */
+  /** In the order: what it comes after, and how many wait for it. */
   after?: TaskRef[]
   frees?: number
 }
@@ -69,20 +69,20 @@ function grouped(tasks: Task[], group: string | undefined, facets: Facet[]): Tas
   const facet = groupings(facets).find(({ id }) => id === group)
   if (!facet) return STATES.map(({ state, name }) => ({ id: state, title: name, lines: lines(tasks.filter((task) => task.state === state)) }))
   // A ticket stands in one group only, so that a key or a change reaches it once.
-  const groups = new Map<string, Task[]>()
+  // Two values can have the same name, so the values make the group and not their names.
+  const order = facet.values.map(({ value }) => value)
+  const names = new Map(facet.values.map(({ value, label }) => [value, label]))
+  const place = (value: string) => (names.has(value) ? order.indexOf(value) : order.length)
+  const groups = new Map<string, { at: number; title: string; tasks: Task[] }>()
   for (const task of tasks) {
-    const have = valuesIn(task, facet.id)
-    const title = facet.values.filter(({ value }) => have.includes(value)).map(({ label }) => label).join(', ')
-    groups.set(title, [...(groups.get(title) ?? []), task])
+    const have = [...valuesIn(task, facet.id)].sort((a, b) => place(a) - place(b))
+    const at = have.length === 0 ? Number.MAX_SAFE_INTEGER : have.length > 1 ? order.length : place(have[0])
+    const title = have.map((value) => names.get(value) ?? value).join(', ') || `No ${facet.name.toLowerCase()}`
+    const id = `${facet.id} ${JSON.stringify(have)}`
+    const group = groups.get(id) ?? { at, title, tasks: [] }
+    groups.set(id, { ...group, tasks: [...group.tasks, task] })
   }
-  const place = (title: string) => {
-    if (!title) return Number.MAX_SAFE_INTEGER
-    const at = facet.values.findIndex(({ label }) => label === title)
-    return at < 0 ? facet.values.length : at
-  }
-  return [...groups]
-    .sort(([a], [b]) => place(a) - place(b) || a.localeCompare(b))
-    .map(([title, those]) => ({ id: `${facet.id} ${title}`, title: title || `No ${facet.name.toLowerCase()}`, lines: lines(those) }))
+  return [...groups].sort(([, a], [, b]) => a.at - b.at || a.title.localeCompare(b.title)).map(([id, group]) => ({ id, title: group.title, lines: lines(group.tasks) }))
 }
 
 export const foldOf = (key: string) => `tree ${key}`

@@ -4,6 +4,9 @@ import type { ActionPrompt } from '../api/types'
 import { ROWS_DRAWN } from '../components/tasks/TaskGroups'
 import { calls, make, resetWorld, snapshotOf, world } from './homeWorld'
 import { boardOf, boardsOf, listOf, onScreen, readOnly, serve, taskApi, taskOf } from './tasksWorld'
+import { createBrowserHistory } from '@tanstack/react-router'
+import { TasksPage } from '../routes/pages/TasksPage'
+import { renderInRouter } from './renderInRouter'
 import { openPage } from './tasksHarness'
 
 vi.mock('../api/client', async () => {
@@ -97,7 +100,7 @@ describe('the list of tickets', () => {
     openPage()
     await screen.findByRole('region', { name: 'To do' })
     fireEvent.click(screen.getByRole('radio', { name: 'Order' }))
-    expect(await screen.findByRole('region', { name: 'Ready to start' })).toHaveTextContent('1 ticket can go on after it')
+    expect(await screen.findByRole('region', { name: 'Ready to start' })).toHaveTextContent('1 ticket waits for it')
     expect(screen.getByRole('region', { name: 'After those' })).toHaveTextContent('after Ground')
     expect(screen.getByText(/Not every ticket or dependency is known/)).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: 'Group' })).toBeNull()
@@ -121,6 +124,71 @@ describe('the list of tickets', () => {
     await waitFor(() => expect(row('PROJ-2')).not.toBeNull())
   })
 
+  it('groups and sorts by what is chosen, and another board begins without the filters', async () => {
+    serve([taskOf('PROJ-1', { type: 'Bug', created: '2026-01-01' }), taskOf('PROJ-2', { type: 'Task', created: '2026-02-01' }), taskOf('PROJ-3', { type: 'Bug', created: '2026-03-01' })])
+    taskApi.boards.mockResolvedValue(boardsOf(boardOf(), boardOf({ id: 'c', name: 'Other' })))
+    openPage(`?where=${encodeURIComponent(JSON.stringify({ type: ['Bug'] }))}`)
+    await screen.findByRole('region', { name: 'To do' })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Group' }), { target: { value: 'type' } })
+    expect(await screen.findByRole('region', { name: 'Bug' })).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'newest' } })
+    const keys = () => [...document.querySelectorAll<HTMLElement>('[data-row]')].map((one) => one.dataset.row)
+    await waitFor(() => expect(keys()).toEqual(['PROJ-3', 'PROJ-1']))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Board' }), { target: { value: 'c' } })
+    await waitFor(() => expect(keys()).toEqual(['PROJ-3', 'PROJ-2', 'PROJ-1']))
+    expect(screen.queryByRole('list', { name: 'Filtered by' })).toBeNull()
+  })
+
+  it('has groups, sorting and filters in one sheet on a phone, and takes all labels or any', async () => {
+    onScreen(false)
+    serve([taskOf('PROJ-1', { labels: ['red', 'blue'] }), taskOf('PROJ-2', { labels: ['red'] })])
+    openPage()
+    await screen.findByRole('region', { name: 'To do' })
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Filter' })
+    expect(within(sheet).getByRole('combobox', { name: 'Group' })).toBeInTheDocument()
+    fireEvent.change(within(sheet).getByRole('combobox', { name: 'Sort' }), { target: { value: 'number' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: /^red/ }))
+    fireEvent.click(await within(sheet).findByRole('button', { name: /^blue/ }))
+    fireEvent.click(await within(sheet).findByRole('button', { name: /Change to all/ }))
+    await waitFor(() => expect(row('PROJ-2')).toBeNull())
+    expect(row('PROJ-1')).not.toBeNull()
+  })
+
+  it('selects nothing by a range or a key that is there only for what is below it', async () => {
+    serve([taskOf('PROJ-1', { title: 'Alert one' }), epic, taskOf('PROJ-2', { title: 'Alert two', parent: 'PROJ-1' }), taskOf('PROJ-5', { title: 'Plain', is_epic: true }), taskOf('PROJ-6', { title: 'Alert three', parent: 'PROJ-5' })].filter((one) => one !== epic))
+    openPage('?view=tree&filter=alert&sort=number')
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select PROJ-2' }))
+    act(() => document.querySelector<HTMLElement>('[data-row="PROJ-5"]')!.focus())
+    press('x')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select PROJ-6' }), { shiftKey: true })
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter tickets' }), { target: { value: '' } })
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Select PROJ-5' })).not.toBeChecked())
+    expect(screen.getByRole('toolbar')).toHaveTextContent('2 selected')
+  })
+
+  it('keeps a filter that was just typed for Back', async () => {
+    window.history.replaceState(null, '', '/tasks')
+    const history = createBrowserHistory()
+    renderInRouter(TasksPage, '/tasks', '/tasks', history)
+    await screen.findByRole('region', { name: 'To do' })
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter tickets' }), { target: { value: 'loose' } })
+    act(() => document.querySelector<HTMLElement>('[data-row="PROJ-3"]')!.focus())
+    press('e')
+    await waitFor(() => expect(window.location.search).toContain('ticket=PROJ-3'))
+    act(() => window.history.back())
+    await waitFor(() => expect(window.location.search).not.toContain('ticket'))
+    expect(window.location.search).toContain('filter=loose')
+    history.destroy()
+  })
+
+  it('shows all again when nothing matches', async () => {
+    openPage(`?filter=nothing&where=${encodeURIComponent(JSON.stringify({ labels: ['red'] }))}`)
+    fireEvent.click(await screen.findByRole('button', { name: 'Show all' }))
+    await waitFor(() => expect(document.querySelectorAll('[data-row]')).toHaveLength(3))
+    expect(screen.getByRole('searchbox', { name: 'Filter tickets' })).toHaveValue('')
+  })
+
   it('asks for closed tickets when a closed status is chosen', async () => {
     openPage(`?where=${encodeURIComponent(JSON.stringify({ status: ['Shut'] }))}`)
     await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith({ board: 'b', closed: true, q: undefined }, false))
@@ -130,7 +198,7 @@ describe('the list of tickets', () => {
   })
 
   it('filters by words, and asks the source for what no row shows', async () => {
-    openPage('?group=labels')
+    openPage('?group=gone')
     await screen.findByRole('region', { name: 'To do' })
     const filter = screen.getByRole('searchbox', { name: 'Filter tickets' })
     fireEvent.change(filter, { target: { value: 'loose RED' } })

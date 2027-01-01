@@ -101,7 +101,6 @@ export function SessionTicket({ session, ticket, stamp, onLinked, onLeave }: Pro
           name={sessionLabel(session)}
           onLink={async (to) => {
             await linkSession(session.id, to)
-            setLinking(false)
             onLinked()
           }}
           onClose={() => setLinking(false)}

@@ -3,6 +3,7 @@ package jiracloud
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/engeloded/helmyard/internal/tracker"
@@ -274,8 +275,34 @@ func document(text string) any {
 	return m{"type": "doc", "version": 1, "content": content}
 }
 
-// same reports that Jira has a document as it was sent.
+// same reports that Jira has a document as it was sent, to the last space.
 func same(stored json.RawMessage, sent any) bool {
 	raw, err := json.Marshal(sent)
-	return err == nil && markdown(stored) == markdown(raw)
+	var here, there node
+	return err == nil && json.Unmarshal(raw, &here) == nil && json.Unmarshal(stored, &there) == nil && slices.Equal(typed(here), typed(there))
+}
+
+// typed is the text of each block as somebody typed it. Jira can split a line into pieces or mark
+// an address in it, and that is no other text.
+func typed(doc node) []string {
+	var out []string
+	for _, n := range doc.Content {
+		if n.Type != "paragraph" {
+			out = append(out, n.Type+": "+block(n, 1))
+			continue
+		}
+		var text strings.Builder
+		for _, part := range n.Content {
+			switch part.Type {
+			case "text":
+				text.WriteString(part.Text)
+			case "hardBreak":
+				text.WriteString("\n")
+			default:
+				text.WriteString(inline([]node{part}))
+			}
+		}
+		out = append(out, text.String())
+	}
+	return out
 }

@@ -405,16 +405,14 @@ func (s *Source) listOwn(q tracker.Query) tracker.Listing {
 			return
 		}
 		t := s.ticket(issue)
-		if epic := state.EpicOf(key); epic != "" && epic != key {
-			t.Parent = epic
-		}
 		out.Items = append(out.Items, t)
 	}
 	for _, key := range state.Mine {
 		add(key)
 	}
-	for _, t := range slices.Clone(out.Items) {
-		add(t.Parent)
+	// What holds them, up to the top: each can add the next.
+	for i := 0; i < len(out.Items); i++ {
+		add(out.Items[i].Parent)
 	}
 	return out
 }

@@ -164,7 +164,7 @@ function Facts({ line: { task, depth, after }, relations }: { line: TaskLine; re
   )
 }
 
-/** What a ticket comes after, and what can go on after it. */
+/** What a ticket comes after, and how many wait for it. */
 function Place({ line: { after = [], frees = 0 } }: { line: TaskLine }) {
   return (
     <div className="mt-1 space-y-0.5 text-xs text-muted-foreground">
@@ -177,7 +177,7 @@ function Place({ line: { after = [], frees = 0 } }: { line: TaskLine }) {
       {frees > 0 && (
         <p className="flex items-center gap-1.5">
           <Split aria-hidden="true" className="h-3 w-3 shrink-0" />
-          {frees === 1 ? '1 ticket' : `${frees} tickets`} can go on after it
+          {frees === 1 ? '1 ticket waits' : `${frees} tickets wait`} for it
         </p>
       )}
     </div>

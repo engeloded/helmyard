@@ -144,11 +144,14 @@ func (s *snapshot) ref(key string) tracker.Ref {
 	return tracker.Ref{Key: key, Title: tracker.Clean(w.Title, tracker.MaxTitle), Status: w.Status, State: stateOf(w.Status)}
 }
 
+// noneRelated is what the engine writes where nobody named anything.
+const noneRelated = "None"
+
 // related are the tickets that the field names, each with what stands beside its key.
 func (s *snapshot) related(p project, text string) []tracker.Ref {
 	var out []tracker.Ref
 	for entry := range strings.SplitSeq(text, ",") {
-		if entry = tracker.Clean(entry, tracker.MaxTitle); entry == "" {
+		if entry = tracker.Clean(entry, tracker.MaxTitle); entry == "" || entry == noneRelated {
 			continue
 		}
 		key, note, _ := strings.Cut(entry, " ")

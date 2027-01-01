@@ -33,6 +33,8 @@ export function valuesIn(task: Task, facet: string): string[] {
       return one(task.priority?.name)
     case 'people':
       return task.people
+    case 'parent':
+      return one(task.parent)
     case 'labels':
       return task.labels.filter((label) => !prefixOf(label))
   }
@@ -93,7 +95,7 @@ export function facetsOf(board: TaskBoard, tasks: Task[], relations: Relations):
 }
 
 /** What the rows can be grouped by, beside the state. */
-export const groupings = (facets: Facet[]) => facets.filter(({ id }) => !['is', 'status', 'parent', 'labels'].includes(id))
+export const groupings = (facets: Facet[]) => facets.filter(({ id }) => id !== 'is')
 
 /** Whether a ticket has one of the chosen values of every facet, as the address says it. */
 export function chosenBy({ where = {}, every }: TasksSearch, relations: Relations): (task: Task) => boolean {
@@ -104,7 +106,7 @@ export function chosenBy({ where = {}, every }: TasksSearch, relations: Relation
       const chains = wanted.map((key) => chainOf(relations, key))
       return (task) => chains.some((chain) => chain.has(task.key))
     }
-    if (every && facet.startsWith('labels')) return (task) => wanted.every((value) => task.labels.includes(value))
+    if (every && facet === 'labels') return (task) => wanted.every((value) => task.labels.includes(value))
     return (task) => valuesIn(task, facet).some((value) => wanted.includes(value))
   })
   return (task) => tests.every((test) => test(task))

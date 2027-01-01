@@ -6,7 +6,7 @@ import type { Task, TaskBoard, TaskChange, TaskField, TaskOutcome } from '@/api/
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { outcomeText } from '@/hooks/useTaskChanges'
 import { plural } from '@/lib/plural'
-import { bulkChanges, isBarred, isListed, MAX_CHANGES, offersOf } from '@/lib/tasks/fields'
+import { bulkChanges, isBarred, isListed, MAX_CHANGES, meantBy, offersOf } from '@/lib/tasks/fields'
 import { fieldLook } from '@/lib/tasks/look'
 
 interface BulkProps {
@@ -30,6 +30,7 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
   const listed = isListed(field)
   const together = board.can.bulk === 'together'
   const wanted = picked ? bulkChanges(chosen, field, listed ? how : 'set', value.trim()) : []
+  const isUnclear = picked && listed && how === 'remove' && meantBy(chosen, field, value.trim()).length > 1
   const barred = new Set(chosen.filter((task) => isBarred(task, field.id, value)).map((task) => task.key))
   const changes = wanted.filter((change) => !barred.has(change.key))
   const cannot = wanted.filter((change) => barred.has(change.key)).map((change) => change.key)
@@ -57,7 +58,7 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
       <Dialog open onOpenChange={onOpenChange}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{rest.length === 0 ? `${plural(count.done, 'ticket')} changed` : `${count.done} of ${plural(outcomes.length + cannot.length, 'ticket')} changed`}</DialogTitle>
+            <DialogTitle>{rest.length === 0 ? `${plural(count.done, 'ticket')} changed` : `${count.done} of ${plural(outcomes.length + cannot.length, 'ticket')} ${count.unsure > 0 ? 'confirmed changed' : 'changed'}`}</DialogTitle>
             <DialogDescription>{rest.length === 0 ? 'All of them have the new value.' : `${rest.join(', ')}. These are still selected:`}</DialogDescription>
           </DialogHeader>
           {rest.length > 0 && (
@@ -123,7 +124,9 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
           )}
           {picked && (
             <p aria-live="polite" className="max-h-40 overflow-y-auto break-words text-sm text-muted-foreground">
-              {tooMany
+              {isUnclear
+                ? 'Different entries look like this, so it is not clear which one to remove. Remove it in each ticket.'
+                : tooMany
                 ? `That is ${changes.length} tickets. At most ${MAX_CHANGES} can be changed at once.`
                 : `${plural(changes.length, 'ticket')} will ${mayRefuse ? 'be tried' : 'change'}.${same > 0 ? ` ${same} ${same === 1 ? 'is' : 'are'} that way already.` : ''}`}
               {cannot.length > 0 && ` ${plural(cannot.length, 'ticket')} cannot go there: ${cannot.join(', ')}.`}

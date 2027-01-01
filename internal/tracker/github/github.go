@@ -459,7 +459,8 @@ func (s *Source) change(ctx context.Context, board string, c tracker.Change) (*t
 
 // unread says that GitHub left the field out of its answer, so that nobody knows what is in it.
 func unread(i *issue, field string) bool {
-	return field == tracker.FieldLabels && i.Labels.unread() || field == tracker.FieldPeople && i.Assignees.Nodes == nil
+	return field == tracker.FieldLabels && i.Labels.unread() || field == tracker.FieldPeople &&
+		(i.Assignees.Nodes == nil || slices.ContainsFunc(i.Assignees.Nodes, func(a actor) bool { return a.Login == "" }))
 }
 
 // value is what the issue has in a field, in words.

@@ -374,7 +374,7 @@ describe('changing many', () => {
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'Labels' }), { target: { value: 'blue' } })
     taskApi.change.mockRejectedValueOnce(new TypeError('The line broke.'))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Change 2' }))
-    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('0 of 2 tickets changed2 may have changed.'))
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('0 of 2 tickets confirmed changed2 may have changed.'))
     expect(screen.getByRole('dialog')).toHaveTextContent(/A-2 The line broke\. No answer came, so it may have happened or not/)
   })
 

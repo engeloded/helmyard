@@ -111,6 +111,23 @@ func TestMyTickets(t *testing.T) {
 	}
 }
 
+// A subtask stands below its story and that below its epic, also if only the subtask is mine.
+func TestMySubtask(t *testing.T) {
+	fake := newFake(t)
+	fake.Put(jiratest.Ticket{Key: "SHOP-9", Title: "Piece", Type: "Sub-task", Level: -1, Status: "To Do", Category: "new", Parent: "SHOP-2"})
+	fake.Mine("SHOP-9")
+	s := newSource(t, fake, true)
+	s.Cache.Step(context.Background())
+	l, err := tracker.Guard{Source: s}.List(context.Background(), mine, tracker.Query{})
+	var got []string
+	for _, one := range l.Items {
+		got = append(got, one.Key+"<"+one.Parent)
+	}
+	if err != nil || !slices.Equal(got, []string{"SHOP-9<SHOP-2", "SHOP-2<SHOP-1", "SHOP-1<"}) {
+		t.Errorf("%q, %v", got, err)
+	}
+}
+
 func TestAMoveThatAsksForMore(t *testing.T) {
 	s := newSource(t, newFake(t), true)
 	d, err := s.Read(context.Background(), "SHOP", "SHOP-2")

@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"os"
 	"os/exec"
@@ -242,6 +243,16 @@ func TestLabelsThatCannotBeRead(t *testing.T) {
 		})
 		if out, _ := s.Change(context.Background(), repo, []tracker.Change{c}, nil); out[0].Done || !out[0].Unsure {
 			t.Errorf("after the change: %+v", out[0])
+		}
+	}
+}
+
+// An entry that GitHub could not read is null, and could be the very one that is looked for.
+func TestALabelThatCouldNotBeRead(t *testing.T) {
+	for raw, want := range map[string]bool{`{"nodes":[]}`: false, `{"nodes":[{"name":"web"}]}`: false, `{"nodes":[null]}`: true, `{"nodes":[{"name":"web"},null]}`: true, `{}`: true} {
+		var n names
+		if err := json.Unmarshal([]byte(raw), &n); err != nil || n.unread() != want {
+			t.Errorf("%s: %v, %v", raw, n.unread(), err)
 		}
 	}
 }

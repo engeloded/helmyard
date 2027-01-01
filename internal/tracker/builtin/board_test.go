@@ -23,4 +23,7 @@ func TestPartsAndRelated(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v", got)
 	}
+	if got := s.related(project{Prefix: "AB"}, "None"); got != nil {
+		t.Errorf("%+v", got)
+	}
 }

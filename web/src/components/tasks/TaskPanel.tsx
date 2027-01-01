@@ -49,6 +49,9 @@ function RefLink({ to }: { to: TaskRef }) {
   const board = useContext(BoardId)
   if (!to.key) return <span>{to.entry}</span>
   const look = 'inline-flex min-w-0 max-w-full min-tap-44 items-center gap-1.5 underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+  // What somebody wrote beside the key.
+  const note = to.entry?.startsWith(to.key) ? to.entry.slice(to.key.length).trim() : ''
+  const beside = note && <span className="min-w-0 break-words text-xs text-muted-foreground">{note}</span>
   const inside = (
     <>
       {to.state && <StateMark state={to.state} status={to.status ?? ''} />}
@@ -56,19 +59,24 @@ function RefLink({ to }: { to: TaskRef }) {
       <span className="min-w-0 truncate">{to.title}</span>
     </>
   )
-  if (to.away && !to.url) return <span className={look}>{inside}</span>
-  if (to.away) {
-    return (
+  const link =
+    to.away && !to.url ? (
+      <span className={look}>{inside}</span>
+    ) : to.away ? (
       <a href={to.url} target="_blank" rel="noopener noreferrer" className={cn(look, 'hover:underline')}>
         {inside}
         <ExternalLink aria-hidden="true" className="h-3 w-3 shrink-0" />
       </a>
+    ) : (
+      <Link to="/tasks" search={(last: object) => ({ ...last, board, ticket: to.key })} className={cn(look, 'hover:underline')}>
+        {inside}
+      </Link>
     )
-  }
   return (
-    <Link to="/tasks" search={(last: object) => ({ ...last, board, ticket: to.key })} className={cn(look, 'hover:underline')}>
-      {inside}
-    </Link>
+    <>
+      {link}
+      {beside}
+    </>
   )
 }
 
@@ -80,7 +88,7 @@ function Refs({ title, refs, children }: { title: string; refs: TaskRef[]; child
       {children}
       <ul className="space-y-0.5 text-sm">
         {refs.map((ref) => (
-          <li key={ref.key || ref.entry} className="flex min-w-0">
+          <li key={ref.key || ref.entry} className="flex min-w-0 flex-wrap items-center gap-x-2">
             <RefLink to={ref} />
           </li>
         ))}
@@ -89,9 +97,9 @@ function Refs({ title, refs, children }: { title: string; refs: TaskRef[]; child
   )
 }
 
-/** What holds the ticket, from the top down. */
+/** What holds the ticket, from the top down. What is not in the list can be on another board, so it is no link. */
 function Way({ task, relations }: { task: TaskDetail; relations: Relations }) {
-  const up = holdersOf(relations, { key: task.key, parent: task.parent ?? task.epic?.key }).map((key): TaskRef => (task.epic?.key === key ? task.epic : (relations.known.get(key) ?? { key })))
+  const up = holdersOf(relations, { key: task.key, parent: task.parent ?? task.epic?.key }).map((key): TaskRef => (task.epic?.key === key ? task.epic : (relations.known.get(key) ?? { key, away: true })))
   if (up.length === 0) return null
   return (
     <nav aria-label="Part of" className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">

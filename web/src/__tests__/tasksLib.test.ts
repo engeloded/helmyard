@@ -58,10 +58,15 @@ describe('the list', () => {
   })
 
   it('groups by what the tickets have, each ticket once', () => {
-    expect(groupings(facets).map(({ id }) => id)).toEqual(['type', 'priority', 'labels:area'])
+    expect(groupings(facets).map(({ id }) => id)).toEqual(['status', 'type', 'priority', 'labels', 'labels:area'])
     expect(see({ group: 'priority' })).toEqual([['High', 'A-1'], ['No priority', 'A-7 A-9 A-10 A-3 A-4']])
     expect(see({ group: 'labels:area' })).toEqual([['web', 'A-10'], ['web, api', 'A-9'], ['No area', 'A-1 A-7 A-3 A-4']])
     expect(see({ group: 'no such' })).toEqual(see())
+  })
+
+  it('groups by what holds the tickets, also where two have the same name', () => {
+    const { see } = world([taskOf('E-1', { title: 'Shop', is_epic: true }), taskOf('E-2', { title: 'Shop', is_epic: true }), taskOf('A-1', { parent: 'E-1' }), taskOf('A-2', { parent: 'E-2' }), taskOf('A-3', { parent: 'E-2' }), taskOf('A-4', { parent: 'X-1' })])
+    expect(see({ group: 'parent', sort: 'number' })).toEqual([['Shop', 'A-2 A-3'], ['Shop', 'A-1'], ['X-1', 'A-4'], ['No epic', 'E-1 E-2']])
   })
 
   it('sorts by size only where the board has sizes', () => {
@@ -89,6 +94,8 @@ describe('the filters', () => {
   it('takes one of the values of a facet, and all facets', () => {
     expect(keys({ where: { labels: ['red', 'blue'] } })).toBe('A-1 A-2')
     expect(keys({ where: { labels: ['red', 'blue'] }, every: true })).toBe('A-2')
+    expect(world([taskOf('A-1', { labels: ['area:web'] })]).see({ where: { 'labels:area': ['area:web', 'area:api'] }, every: true })).toHaveLength(1)
+    expect(toggled({ where: { labels: ['red', 'blue'] }, every: true }, 'labels', 'red').every).toBeUndefined()
     expect(keys({ where: { labels: ['red'], is: ['ready'] } })).toBe('A-2')
     expect(keys({ where: { parent: ['E-1'] } })).toBe('A-1 A-2 E-1')
     expect(keys({ where: { is: ['blocked', 'session'] } })).toBe('A-3 A-4')
@@ -160,7 +167,9 @@ describe('fields', () => {
   it('tells a label that only looks the same apart, and asks where not all are shown', () => {
     const [a, b, c] = [taskOf('A-1', { labels: ['stop'], names: { labels: { stop: 'stop!' } } }), taskOf('A-2', { labels: ['x'], more: ['labels'] }), taskOf('A-3')]
     const labels = field('labels', 'list')
-    expect(bulkChanges([a, b, c], labels, 'remove', 'stop')).toEqual([{ key: 'A-1', field: 'labels', remove: 'stop!' }, { key: 'A-2', field: 'labels', remove: 'stop' }])
+    expect(bulkChanges([a, b, c], labels, 'remove', 'stop')).toEqual([{ key: 'A-1', field: 'labels', remove: 'stop!' }, { key: 'A-2', field: 'labels', remove: 'stop!' }])
+    // Two that look the same: nobody can say which is meant.
+    expect(bulkChanges([a, taskOf('A-4', { labels: ['stop'] })], labels, 'remove', 'stop')).toEqual([])
     expect(bulkChanges([a], labels, 'add', 'stop')).toEqual([{ key: 'A-1', field: 'labels', add: 'stop' }])
     expect(offersOf(boardOf(), 'labels', [a])).toEqual(['red', 'blue'])
     expect(offersOf(boardOf(), 'labels', [a], 'remove')).toEqual(['stop'])

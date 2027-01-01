@@ -1,17 +1,18 @@
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import type { Task, TaskBoard } from '@/api/tasks'
+import type { Task, TaskBoard, TaskMade } from '@/api/tasks'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { useTaskList } from '@/hooks/useTasks'
 import { matches } from '@/lib/tasks/groups'
-import { fieldLook } from '@/lib/tasks/look'
+import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { NewTaskDialog, type NewTask } from './NewTaskDialog'
+import { TaskNotes } from './TaskNotes'
 import { StateMark } from './TaskRow'
 
-/** So many tickets stand there to choose from. Words find the others. */
+/** So many tickets stand there at first, and so many more each time that somebody asks. */
 const SHOWN = 20
 /** Shorter words say little about what a session does. */
 const SHORTEST = 4
@@ -23,6 +24,12 @@ function likely(tasks: Task[], name: string): Task[] {
   const wanted = wordsOf(name)
   const shared = new Map(tasks.map((task) => [task.key, [...wordsOf(task.title)].filter((word) => wanted.has(word)).length]))
   return [...tasks].sort((a, b) => shared.get(b.key)! - shared.get(a.key)!)
+}
+
+/** The ticket that has the typed key comes before those that only mention it. */
+function fitting(tasks: Task[], words: string): Task[] {
+  const isIt = ({ key }: Task) => Number(key.toLowerCase() === words.toLowerCase())
+  return tasks.filter((task) => matches(task, words)).sort((a, b) => isIt(b) - isIt(a))
 }
 
 interface Props {
@@ -37,27 +44,81 @@ interface Props {
 export function LinkTicketDialog({ boards, name, onLink, onClose }: Props) {
   const [id, setId] = useState(boards[0]?.id)
   const [words, setWords] = useState('')
-  const [draft, setDraft] = useState<NewTask | null>(null)
+  const [count, setCount] = useState(SHOWN)
+  const [isNew, setNew] = useState(false)
+  const [draft, setDraft] = useState<NewTask>({})
+  const [made, setMade] = useState<TaskMade | null>(null)
+  const [isLinked, setLinked] = useState(false)
   const { pending, error, run, onOpenChange } = useDialogAction(onClose)
   const board = boards.find((one) => one.id === id)
-  const { list, error: listError } = useTaskList(board && { board: board.id }, '')
+  const { list, error: listError, refresh, asking } = useTaskList(board && { board: board.id }, '')
   const found = useMemo(() => {
     const tasks = list?.items ?? []
-    return words.trim() ? tasks.filter((task) => matches(task, words.trim())) : likely(tasks, name)
+    return words.trim() ? fitting(tasks, words.trim()) : likely(tasks, name)
   }, [list, words, name])
-  const link = (key: string) => run(() => onLink({ board: board!.id, key }))
-  if (board && draft) {
+  const link = (key: string, isWhole = true) =>
+    run(async () => {
+      await onLink({ board: board!.id, key })
+      setLinked(true)
+      if (isWhole) onClose()
+    })
+  const isWhole = ({ lost, unread }: TaskMade) => lost.length === 0 && !unread
+  if (board && made) {
+    const { ticket, lost, unread } = made
+    // What the source dropped or may have dropped is nowhere else.
+    const kept = board.fields.filter(({ id, name: called }) => (unread || lost.includes(called)) && draft[id]?.length)
+    return (
+      <Dialog open onOpenChange={onOpenChange}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{ticket.key} is created</DialogTitle>
+            <DialogDescription>{isLinked ? 'The session is linked to it.' : pending ? 'Linking the session…' : 'The session is not linked to it.'}</DialogDescription>
+          </DialogHeader>
+          <div className="min-w-0 space-y-3 text-sm">
+            {error && (
+              <p role="alert" className="break-words text-destructive-text">
+                {error}
+              </p>
+            )}
+            {unread && <p>It could not be read back, so look whether all is there.</p>}
+            {!unread && lost.length > 0 && <p>Not taken over: {lost.join(', ')}.</p>}
+            {kept.length > 0 && (
+              <dl className="max-h-72 space-y-2 overflow-y-auto">
+                {kept.map(({ id, name: called }) => (
+                  <div key={id}>
+                    <dt className={labelLook}>{called}, as you wrote it</dt>
+                    <dd className="whitespace-pre-wrap break-words">{draft[id].join(', ')}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant={isLinked ? 'default' : 'outline'} className="min-tap-44" disabled={pending} onClick={onClose}>
+              Close
+            </Button>
+            {!isLinked && (
+              <Button className="min-tap-44" disabled={pending} onClick={() => void link(ticket.key, isWhole(made))}>
+                {pending ? 'Linking…' : 'Link again'}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+  if (board && isNew) {
     return (
       <NewTaskDialog
         board={board}
         tasks={list?.items ?? []}
         draft={draft}
         onDraft={setDraft}
-        onMade={({ ticket }) => {
-          setDraft(null)
-          void link(ticket.key)
+        onMade={(next) => {
+          setMade(next)
+          void link(next.ticket.key, isWhole(next))
         }}
-        onClose={() => setDraft(null)}
+        onClose={() => setNew(false)}
       />
     )
   }
@@ -79,14 +140,18 @@ export function LinkTicketDialog({ boards, name, onLink, onClose }: Props) {
               ))}
             </select>
           )}
-          <Input type="search" aria-label="Find a ticket" placeholder="Find a ticket" value={words} onChange={(event) => setWords(event.target.value)} />
+          <Input type="search" aria-label="Find a ticket" placeholder="Find a ticket" value={words} onChange={(event) => {
+            setWords(event.target.value)
+            setCount(SHOWN)
+          }} />
           {problem && (
             <p role="alert" className="break-words text-sm text-destructive-text">
               {problem}
             </p>
           )}
+          {list && <TaskNotes list={list} asking={asking} onTryAgain={() => void refresh()} />}
           <ul aria-label="Tickets" className="max-h-72 overflow-y-auto">
-            {found.slice(0, SHOWN).map((task) => (
+            {found.slice(0, count).map((task) => (
               <li key={task.key}>
                 <button
                   type="button"
@@ -101,11 +166,18 @@ export function LinkTicketDialog({ boards, name, onLink, onClose }: Props) {
               </li>
             ))}
           </ul>
-          {list && found.length === 0 && !list.loading && <p className="text-sm text-muted-foreground">No open ticket has that.</p>}
+          {list && found.length === 0 && !list.loading && !list.problem && !list.truncated && <p className="text-sm text-muted-foreground">No open ticket has that.</p>}
           {(!list || (list.loading && found.length === 0)) && !problem && <p className="animate-pulse text-sm text-muted-foreground">Loading tickets…</p>}
-          {found.length > SHOWN && <p className="text-xs text-muted-foreground">And {found.length - SHOWN} more. Type a word to find one.</p>}
+          {found.length > count && (
+            <Button variant="ghost" size="sm" className="min-tap-44" onClick={() => setCount(count + SHOWN)}>
+              Show more of {found.length}
+            </Button>
+          )}
           {board?.can.create && (
-            <Button variant="outline" size="sm" className="min-tap-44" disabled={pending} onClick={() => setDraft({ title: [name] })}>
+            <Button variant="outline" size="sm" className="min-tap-44" disabled={pending} onClick={() => {
+              if (Object.keys(draft).length === 0) setDraft({ title: [name] })
+              setNew(true)
+            }}>
               <Plus aria-hidden="true" className="mr-1 h-4 w-4" />
               New ticket from this session
             </Button>

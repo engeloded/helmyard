@@ -213,6 +213,10 @@ func (twoShops) List(_ context.Context, board string, _ tracker.Query) (tracker.
 	return tracker.Listing{Items: []tracker.Ticket{{Key: "AB-1", Title: "Of " + board}}}, nil
 }
 
+func (twoShops) Read(context.Context, string, string) (tracker.Detail, error) {
+	return tracker.Detail{}, tracker.Fail(tracker.NotFound, "There is no such ticket.")
+}
+
 func (twoShops) Home(board, key, folder string) (tracker.Home, bool) {
 	if board == "" {
 		board = map[string]string{"/north": "north", "/south": "south"}[folder]
@@ -269,9 +273,11 @@ func TestLinkingASession(t *testing.T) {
 	if s := patch(`{"label":"plain","ticket":{"board":"north","key":"AB-1"}}`, 200); s.TicketKey != "AB-1" || len(r.list("board=north")["AB-1"].Sessions) != 1 {
 		t.Errorf("not linked: %+v", s)
 	}
-	for _, body := range []string{`{"label":"x","ticket":{"board":"south","key":"AB-1"}}`, `{"label":"x","ticket":{"board":"north","key":"no key"}}`, `{"ticket":{"key":"-"}}`} {
+	for _, body := range []string{`{"label":"x","ticket":{"board":"south","key":"AB-1"}}`, `{"ticket":{"key":"-"}}`,
+		`{"label":"x","ticket":{"board":"north"}}`, `{"label":"x","ticket":{"key":null}}`, `{"label":"x","ticket":{"board":"west","key":"AB-1"}}`} {
 		patch(body, 400)
 	}
+	patch(`{"label":"x","ticket":{"board":"north","key":"no key"}}`, 404)
 	if row := r.sup.row("n"); row.TicketKey != "AB-1" || row.Label != "plain" {
 		t.Errorf("a refused link changed it: %+v", row)
 	}
@@ -293,6 +299,29 @@ func (l lateShops) Home(board, key, folder string) (tracker.Home, bool) {
 		return tracker.Home{}, false
 	}
 	return l.twoShops.Home(board, key, folder)
+}
+
+// The source may not have looked for its projects yet: then nothing says that two are the same.
+func TestLinkingBeforeTheProjectsAreKnown(t *testing.T) {
+	known := false
+	r := newRigOf(t, func(c string) string { return c }, lateShops{known: &known})
+	r.add("n", func(s *store.Session) { s.Cwd = "/north" })
+	if status, raw := r.call("PATCH", "/api/sessions/n", `{"ticket":{"board":"south","key":"AB-1"}}`); status != 400 || r.sup.row("n").TicketKey != "" {
+		t.Errorf("%d %s", status, raw)
+	}
+}
+
+// A ticket of the list can be linked also if its key is none that is looked for in names.
+func TestLinkingAKeyOutsideThePattern(t *testing.T) {
+	r := withTickets(t)
+	r.add("a")
+	r.load()
+	if status, raw := r.call("PATCH", "/api/sessions/a", `{"ticket":{"board":"mine","key":"A_B-1"}}`); status != 200 || !strings.Contains(raw, `"ticket_key":"A_B-1"`) {
+		t.Errorf("%d %s", status, raw)
+	}
+	if status, _ := r.call("PATCH", "/api/sessions/a", `{"ticket":{"board":"mine","key":"A_B-77"}}`); status < 400 {
+		t.Errorf("linked to a ticket that is not there: %d", status)
+	}
 }
 
 // A folder that the configuration has for the key's letters can be another project's.

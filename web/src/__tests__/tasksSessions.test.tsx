@@ -4,7 +4,7 @@ import type { About } from '../api/types'
 import { SessionTicket } from '../components/tasks/SessionTicket'
 import { make, resetWorld, snapshotOf, world } from './homeWorld'
 import { renderInRouter } from './renderInRouter'
-import { boardOf, onScreen, serve, taskApi, taskOf } from './tasksWorld'
+import { boardOf, detailOf, listOf, onScreen, serve, taskApi, taskOf } from './tasksWorld'
 import { openPage } from './tasksHarness'
 import type { LiveSession } from '../api/types'
 
@@ -49,6 +49,15 @@ describe('the sessions of a ticket', () => {
     expect(within(way).getAllByRole('link').map((one) => one.textContent)).toEqual([expect.stringContaining('Whole'), expect.stringContaining('Double refunds')])
     expect(screen.getByText('Created 2026-03-01, changed 2026-03-04')).toBeInTheDocument()
   })
+
+  it('has no link to what may be on another board, and shows the notes beside related keys', async () => {
+    taskApi.ticket.mockResolvedValue(detailOf({ ...low, parent: 'X-7' }, { related: [{ key: 'T-2', title: 'Double refunds', entry: 'T-2 (the same cause)' }] }))
+    openPage('?ticket=T-3')
+    const way = await screen.findByRole('navigation', { name: 'Part of' })
+    expect(way).toHaveTextContent('X-7')
+    expect(within(way).queryByRole('link')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Related' })).toHaveTextContent('(the same cause)')
+  })
 })
 
 describe('the ticket of a session', () => {
@@ -90,6 +99,55 @@ describe('the ticket of a session', () => {
     expect(await screen.findByLabelText('Title')).toHaveValue('Stop double refunds')
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { board: 'b', key: 'T-9' }))
+  })
+
+  const makeOne = async () => {
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Link a ticket' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'New ticket from this session' }))
+    fireEvent.change(await screen.findByLabelText(/^Text/), { target: { value: 'All the steps' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+  }
+
+  it('keeps what was written when the source did not take it over', async () => {
+    taskApi.create.mockResolvedValue({ ticket: taskOf('T-9'), lost: ['Text'] })
+    await makeOne()
+    const dialog = await screen.findByRole('dialog', { name: 'T-9 is created' })
+    await waitFor(() => expect(dialog).toHaveTextContent('The session is linked to it.'))
+    expect(dialog).toHaveTextContent('Not taken over: Text.')
+    expect(dialog).toHaveTextContent('All the steps')
+    expect(dialog).not.toHaveTextContent('Title, as')
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' })[0])
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('tries only the link again when that failed, and makes no second ticket', async () => {
+    taskApi.create.mockResolvedValue({ ticket: taskOf('T-9'), lost: [], unread: true })
+    taskApi.link.mockRejectedValueOnce(new Error('No connection.'))
+    await makeOne()
+    const dialog = await screen.findByRole('dialog', { name: 'T-9 is created' })
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('No connection.')
+    expect(dialog).toHaveTextContent('look whether all is there')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link again' }))
+    await waitFor(() => expect(dialog).toHaveTextContent('The session is linked to it.'))
+    expect(taskApi.link).toHaveBeenLastCalledWith('s2', { board: 'b', key: 'T-9' })
+    expect(taskApi.create).toHaveBeenCalledTimes(1)
+  })
+
+  it('finds a key at once, shows more when asked, and says when the list is not whole', async () => {
+    taskApi.list.mockResolvedValue(listOf([...Array.from({ length: 30 }, (_, at) => taskOf(`T-${100 + at}`, { title: 'See T-9' })), taskOf('T-9')], { truncated: true, problem: { reason: 'unreachable', message: 'No answer.' } }))
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Link a ticket' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText(/The list is cut short/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('No answer.')
+    fireEvent.click(within(dialog).getByRole('button', { name: /Show more/ }))
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(31)
+    const find = within(dialog).getByRole('searchbox', { name: 'Find a ticket' })
+    fireEvent.change(find, { target: { value: 't-9' } })
+    expect(within(dialog).getAllByRole('listitem')[0]).toHaveTextContent(/T-9$/)
+    fireEvent.change(find, { target: { value: 'nowhere' } })
+    expect(within(dialog).queryByText('No open ticket has that.')).toBeNull()
   })
 
   it('offers nothing where no board can be used', async () => {

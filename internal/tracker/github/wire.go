@@ -3,6 +3,7 @@ package github
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -88,8 +89,11 @@ type names struct {
 	Nodes []label `json:"nodes"`
 }
 
-// unread says that GitHub gave no answer to this part of the question, which is not an empty list.
-func (n names) unread() bool { return n.Nodes == nil }
+// unread says that GitHub gave no answer to this part of the question, or to a part of it: an empty
+// list is another thing. An entry that it could not read is null.
+func (n names) unread() bool {
+	return n.Nodes == nil || slices.ContainsFunc(n.Nodes, func(l label) bool { return l.Name == "" })
+}
 
 // raw are the labels exactly as GitHub has them.
 func (n names) raw() []string {

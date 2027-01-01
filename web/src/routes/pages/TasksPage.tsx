@@ -122,6 +122,8 @@ export function TasksPage() {
     if (next === filtered.current) return
     filtered.current = next
     void navigate({ to: '/tasks', search: (last: object) => parseTasksSearch({ ...last, filter: next }), replace: true })
+    // Else the browser makes one step of this and the ticket that opens next, and Back has no filter.
+    router.history.flush()
   }
 
   // Where there is no room for both, Back leads to the list as it was left.
@@ -155,11 +157,14 @@ export function TasksPage() {
 
   const anchor = useRef<string>(undefined)
   const select = (key: string, range: boolean) => {
+    // What the tree shows only for what is below it cannot be selected.
+    const able = new Set(shown.map((one) => one.key))
+    if (!able.has(key)) return
     const keys = rows().map((row) => row.dataset.row!)
     const [from, to] = [keys.indexOf(anchor.current ?? key), keys.indexOf(key)]
     anchor.current = key
     setSelected((last) => {
-      if (range && from >= 0 && to >= 0) return new Set([...last, ...keys.slice(Math.min(from, to), Math.max(from, to) + 1)])
+      if (range && from >= 0 && to >= 0) return new Set([...last, ...keys.slice(Math.min(from, to), Math.max(from, to) + 1).filter((one) => able.has(one))])
       return new Set(last.has(key) ? [...last].filter((one) => one !== key) : [...last, key])
     })
   }
