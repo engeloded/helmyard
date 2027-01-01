@@ -158,7 +158,7 @@ class Host:
         if self.wanted in passed:
             raise Broken(f"the number {self.wanted} is taken, or the storage has a disk of it")
         # With a number the host refuses one that a guest has.
-        asked = ("--vmid", str(self.wanted)) if self.wanted else ()
+        asked = ("--vmid", str(self.wanted)) if self.wanted is not None else ()
         number = int(re.sub(r"\D", "", self.must("pvesh", "get", "/cluster/nextid", *asked)))
         while number in passed:
             number += 1

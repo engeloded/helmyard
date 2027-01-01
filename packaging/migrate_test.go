@@ -296,7 +296,15 @@ func TestMigration(t *testing.T) {
 		o := newOldInstall(t, web, server.URL)
 		// A proxy or tunnel of the user's own is no reason to stop.
 		write(t, filepath.Join(o.data, "remote.json"), `{"version":1,"way":"other","origin":"https://h.example.com"}`, 0o600)
-		data, config := files(t, o.data), files(t, o.config)
+		// A board that is being published when the service stops.
+		sent, sending := filepath.Join(o.data, "tasks", "boards", "sent"), filepath.Join(o.data, "tasks", "engine", "1", "taskctl.py")
+		write(t, sent, "no", 0o600)
+		write(t, sending, "import os, sys, time\nwhile not os.path.exists(sys.argv[-1]): time.sleep(0.1)\ntime.sleep(3)\nopen(sys.argv[-2], 'w').write('yes')\n", 0o600)
+		publisher := exec.Command("python3", "-I", sending, "publish", "--background", sent, o.path(".local", "share", "sessionbay", "ledger.db"))
+		check(t, publisher.Start())
+		t.Cleanup(func() { _ = publisher.Process.Kill() })
+		go func() { _ = publisher.Wait() }()
+		data, config := strings.Replace(files(t, o.data), sent+"\x00no\x00", sent+"\x00yes\x00", 1), files(t, o.config)
 		out, err := o.migrate("--yes")
 		if err != nil {
 			calls, _ := os.ReadFile(filepath.Join(o.state, "calls"))
@@ -323,6 +331,9 @@ func TestMigration(t *testing.T) {
 			raw, err := os.ReadFile(o.path(parts...))
 			check(t, err)
 			return string(raw)
+		}
+		if got := read(".local", "share", "sessionbay", "tasks", "boards", "sent"); got != "yes" {
+			t.Error("the board was copied while it was published")
 		}
 		settings := read(".config", "sessionbay", "config.yaml")
 		for _, want := range []string{o.data[:len(o.data)-len("helmyard")] + "sessionbay/notes", "~/.config/sessionbay,", o.data + "-mine"} {

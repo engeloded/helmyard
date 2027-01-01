@@ -36,7 +36,7 @@ function GroupCard({ group, server = '', note, folders, children }: { group: Gro
     <section aria-label={group.title} className="min-w-0">
       <div className="mb-1.5 flex min-h-8 flex-wrap items-center gap-x-3 px-1.5 text-muted-foreground">
         <h3 className="min-w-0 break-words text-sm font-medium">{group.title}</h3>
-        {!group.url && !group.board && group.ticket_key && group.ticket_key !== group.title && <span className="text-xs">{group.ticket_key}</span>}
+        {!group.url && (server || !group.board) && group.ticket_key && group.ticket_key !== group.title && <span className="text-xs">{group.ticket_key}</span>}
         {group.url && (
           <a
             href={group.url}
@@ -50,7 +50,8 @@ function GroupCard({ group, server = '', note, folders, children }: { group: Gro
             <ExternalLink aria-hidden="true" className="h-3 w-3" />
           </a>
         )}
-        {!group.url && group.board && group.ticket_key && (
+        {/* The boards here are of this server. */}
+        {!group.url && group.board && group.ticket_key && !server && (
           <Link
             to="/tasks"
             search={{ board: group.board, ticket: group.ticket_key }}

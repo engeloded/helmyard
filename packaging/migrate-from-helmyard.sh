@@ -336,6 +336,24 @@ path_script() {
     } >"$work/paths.sed"
 }
 
+# publishing tells whether a process of the old ticket engine sends a board to its repository. It is no part
+# of the service, so it goes on when that has stopped.
+publishing() {
+    ps -A -ww -o command= | ENGINE="$old_data/tasks/engine/" REAL="$(cd "$old_data" && pwd -P)/tasks/engine/" awk '
+        (index($0, ENVIRON["ENGINE"]) || index($0, ENVIRON["REAL"])) && / publish --background/ { found = 1 } END { exit !found }'
+}
+
+# wait_published waits until the boards are still: a copy made while one is sent would not know what was sent.
+wait_published() {
+    tries=0
+    while publishing; do
+        [ "$tries" != 0 ] || say "Waiting until a ticket board is published ..."
+        tries=$((tries + 1))
+        [ "$tries" -lt 300 ] || { say "A ticket board is still being published after 5 minutes." >&2; return 1; }
+        sleep 1
+    done
+}
+
 # copy_data takes the data to the new folder, in place of what is there under the same names. With "trial"
 # it leaves out the ledger, which has the sessions.
 copy_data() {
@@ -445,6 +463,7 @@ take_sessions() {
         fi
     done
     rm -f "${new_data:?}"/ledger.db*
+    wait_published
     copy_data all
     correct_paths
     for unit in $running_new; do start_unit "$unit"; done

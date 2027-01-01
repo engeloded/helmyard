@@ -207,6 +207,18 @@ describe('HomePage: progress and pauses', () => {
 })
 
 describe('HomePage: live', () => {
+  it('leads to a ticket of this server only', async () => {
+    const more = { kind: 'ticket' as const, ticket_key: 'AB-1', board: 'shop' }
+    world.snapshot = snapshotOf([make({ id: 'a' }), make({ id: 'abcdef~b' })], {
+      groups: [groupOf('ticket:AB-1', ['a'], { ...more, title: 'Here' }), groupOf('abcdef~ticket:AB-1', ['abcdef~b'], { ...more, title: 'There' })],
+    })
+    renderSessions()
+    expect(within(await screen.findByRole('region', { name: 'Here' })).getByRole('link', { name: 'Open ticket AB-1' })).toHaveAttribute('href', expect.stringContaining('/tasks?'))
+    const there = screen.getByRole('region', { name: 'There' })
+    expect(there).toHaveTextContent('AB-1')
+    expect(within(there).queryByRole('link', { name: 'Open ticket AB-1' })).toBeNull()
+  })
+
   it('shows the groups and their sessions in the order of the server', async () => {
     const one = make({ id: 'a', label: 'alpha' })
     const two = make({ id: 'b', label: 'beta' })
