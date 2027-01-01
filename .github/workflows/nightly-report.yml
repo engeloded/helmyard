@@ -1,0 +1,46 @@
+name: Nightly report
+
+# After each nightly: a failed one has one open issue of its own, which is closed when it passes
+# again. See .github/scripts/nightly_report.py. This runs the script of develop, never code of the
+# run that it reports.
+on:
+  workflow_run:
+    workflows: [CI, Nightly release, Newest agents]
+    types: [completed]
+    branches: [develop]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  report:
+    name: Report
+    # Nightlies only: no pull request or push, and nothing of a fork. The script checks it again.
+    if: >-
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'schedule' ||
+      (github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.name == 'Nightly release'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read # the jobs of the run
+      checks: read # whether a cancelled job was over its time limit
+      contents: read
+      issues: write
+    # One report of a nightly at a time, so that it cannot open two issues. The event is part of the
+    # group: the run after a push, which does nothing, must not take the place of one that waits.
+    concurrency:
+      group: nightly-report-${{ github.event.workflow_run.name }}-${{ github.event.workflow_run.event }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: python3 -B .github/scripts/nightly_report.py "$RUN"

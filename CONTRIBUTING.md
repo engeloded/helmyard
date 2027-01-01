@@ -126,6 +126,14 @@ and fails for anything in their conversations that Chat does not know, or does n
 shape that it prints for the tests of `internal/chat`, and extend the reader. The head of
 `test/newestagents/newest_test.go` says how to run it on your machine.
 
+**The branch `release`** is the newest release. Every night `.github/workflows/nightly-release.yml` runs its CI: GitHub runs
+schedules on `develop` only, so that workflow starts `ci.yml` on `release` and waits for it.
+
+**A nightly that fails**, of `develop`, of `release` or with the newest agents, opens an issue, one for each of the three.
+`.github/workflows/nightly-report.yml` keeps it up to date while the nightly fails, comments when other jobs fail, and closes
+it when the nightly passes again. The issue has the link of the run and the names of the failed jobs and steps, never a log.
+After a repair of `release`, run the workflow "Nightly release" by hand to see it close.
+
 ## Releases
 
 For the maintainer. A tag on `develop` starts a release:
