@@ -118,6 +118,35 @@ describe('the phone’s input', () => {
     expect(sent()).toEqual(['\x1bb'])
   })
 
+  it('leaves the caret where it was after a key that an armed Ctrl took', () => {
+    show()
+    type('hello')
+    box().focus()
+    tap('Ctrl')
+    type('helloc')
+    expect(box()).toHaveFocus()
+    expect([box().selectionStart, box().selectionEnd]).toEqual([5, 5])
+    tap('Ctrl')
+    // The keyboard put the letter in the middle, with the caret after it.
+    fireEvent.change(box(), { target: { value: 'hecllo', selectionStart: 3, selectionEnd: 3 } })
+    expect([box().selectionStart, box().selectionEnd]).toEqual([2, 2])
+  })
+
+  it('keeps the keys behind ⋯ open while Alt is held and letters are typed', () => {
+    show()
+    box().focus()
+    tap('More keys')
+    fireEvent.pointerDown(button('Alt'), { button: 0 })
+    type('b')
+    type('f')
+    expect(box()).toHaveFocus()
+    fireEvent.pointerUp(button('Alt'), { button: 0, isPrimary: true })
+    expect(button('Alt')).toHaveAttribute('aria-pressed', 'false')
+    type('x')
+    expect(sent()).toEqual(['\x1bb', '\x1bf'])
+    expect(box()).toHaveValue('x')
+  })
+
   it('offers each agent’s shortcuts by name while Ctrl is armed', () => {
     const names = (harness: TerminalAgent['harness']) => {
       const view = show({ harness, idle: false })

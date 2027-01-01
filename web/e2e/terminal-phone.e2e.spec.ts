@@ -158,6 +158,27 @@ for (const engine of [chromium, firefox, webkit]) {
       await expect(box(page)).toHaveValue('')
     })
 
+    test('a key taken by Ctrl or a held Alt leaves the caret and the held key', async () => {
+      const { session, page } = await openAgent()
+      await box(page).tap()
+      await page.keyboard.insertText('hello')
+      await page.keyboard.press('ArrowLeft')
+      await button(page, 'Ctrl').tap()
+      await page.keyboard.insertText('e')
+      await page.keyboard.insertText('x')
+      await expect(box(page)).toHaveValue('hellxo')
+
+      await button(page, 'More keys').tap()
+      await onKey(page, 'Alt', 'pointerdown')
+      await page.keyboard.insertText('b')
+      await page.keyboard.insertText('f')
+      await onKey(page, 'Alt', 'pointerup')
+      await expect(button(page, 'Alt')).toHaveAttribute('aria-pressed', 'false')
+      await page.keyboard.insertText('y')
+      await expect(box(page)).toHaveValue('hellxyo')
+      await expect.poll(() => keysOf(session)).toBe('\x05\x1bb\x1bf')
+    })
+
     test('a message is sent once, also with several lines', async () => {
       const { session, page } = await openShell(3)
       await box(page).fill('echo one-$((40+2))')

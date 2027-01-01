@@ -56,19 +56,25 @@ export function PhoneInput({ keys, agent, draftKey, send, onReturned, onPhotos, 
   const [generation, setGeneration] = useState(0)
   const generationRef = useRef(0)
   const refocus = useRef(false)
+  // A new box puts its caret at the start, not where the old one had it.
+  const caret = useRef(0)
   const box = useRef<HTMLTextAreaElement>(null)
   const sentAt = useRef(-Infinity)
   const second = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(second.current), [])
 
-  const renewBox = () => {
+  const renewBox = (at = 0) => {
+    caret.current = at
     refocus.current = document.activeElement === box.current
     generationRef.current += 1
     setGeneration(generationRef.current)
   }
 
   useLayoutEffect(() => {
-    if (refocus.current) box.current?.focus()
+    if (refocus.current) {
+      box.current?.focus()
+      box.current?.setSelectionRange(caret.current, caret.current)
+    }
     refocus.current = false
   }, [generation])
 
@@ -86,8 +92,10 @@ export function PhoneInput({ keys, agent, draftKey, send, onReturned, onPhotos, 
       // The key comes from the phone's keyboard, which may compose it: it counts at once.
       const inserted = findInsertedChar(text, value)
       if (inserted !== null) {
+        // Where the caret was before the keyboard put the character in.
+        const end = box.current?.selectionEnd ?? value.length
         keys.key(inserted)
-        renewBox()
+        renewBox(Math.max(0, end - inserted.length))
         return
       }
       keys.clear()
@@ -148,7 +156,10 @@ export function PhoneInput({ keys, agent, draftKey, send, onReturned, onPhotos, 
             rows={1}
             value={text}
             onChange={(event) => change(event.target.value, generation)}
-            onFocus={() => setIsMore(false)}
+            // Not for a renewed box: Alt may be held in the keys behind ⋯, and is to stay.
+            onFocus={() => {
+              if (!refocus.current) setIsMore(false)
+            }}
             placeholder={held ? `${held} + …` : agent.harness === 'shell' ? 'Type a command' : 'Message the agent'}
             aria-label="Message"
             autoCapitalize="off"
