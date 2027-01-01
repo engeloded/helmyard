@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { changeTasks } from '@/api/client'
-import type { TaskChange, TaskConflict, TaskOutcome } from '@/api/tasks'
+import type { BoardAt, TaskChange, TaskConflict, TaskOutcome } from '@/api/tasks'
 import { APIError } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
 
@@ -39,7 +39,9 @@ export const outcomeText = (outcome: TaskOutcome): string => {
 }
 
 /** useTaskChanges sends changes, and asks where somebody else was faster or works on the ticket. */
-export function useTaskChanges(board: string | undefined, onChanged: () => Promise<unknown>) {
+export function useTaskChanges(board: BoardAt | undefined, onChanged: () => Promise<unknown>) {
+  // The object is a new one with every answer of the daemon. What was begun goes on with its own board.
+  const { project = '', id = '' } = board ?? {}
   // Two fields can be saved at the same time, so there can be a question behind the first.
   const [questions, setQuestions] = useState<Asking[]>([])
   const asked = useRef(0)
@@ -67,7 +69,7 @@ export function useTaskChanges(board: string | undefined, onChanged: () => Promi
       let confirmed: string[] = []
       try {
         for (;;) {
-          const [outcome] = await changeTasks(board!, [change], confirmed)
+          const [outcome] = await changeTasks({ project, id }, [change], confirmed)
           if (outcome.done) {
             await changed.current()
             return { done: true }
@@ -95,7 +97,7 @@ export function useTaskChanges(board: string | undefined, onChanged: () => Promi
         return { done: false, error: failureText(failure) }
       }
     },
-    [board, ask, askActive],
+    [project, id, ask, askActive],
   )
 
   /** Changes many. Those that somebody works on are asked about once, all together. */
@@ -104,7 +106,7 @@ export function useTaskChanges(board: string | undefined, onChanged: () => Promi
       // Without an answer each of them may have happened. What an earlier answer said stays.
       const send = async (some: TaskChange[], confirmed?: string[]): Promise<TaskOutcome[]> => {
         try {
-          return await (confirmed ? changeTasks(board!, some, confirmed) : changeTasks(board!, some))
+          return await (confirmed ? changeTasks({ project, id }, some, confirmed) : changeTasks({ project, id }, some))
         } catch (failure) {
           if (isRefusal(failure) && !confirmed) throw failure
           const unsure = !isRefusal(failure)
@@ -123,7 +125,7 @@ export function useTaskChanges(board: string | undefined, onChanged: () => Promi
         await changed.current()
       }
     },
-    [board, askActive],
+    [project, id, askActive],
   )
 
   return { asking: questions.at(0) ?? null, save, saveMany }

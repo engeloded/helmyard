@@ -33,7 +33,7 @@ var fields = []Field{
 	{Path: "projects", Type: "group", Description: "Folders to start in, each under a short name."},
 	{Path: "projects.*.folder", Type: "folder", Description: "Where its sessions open."},
 	{Path: "projects.*.tasks", Type: "group", Description: "Where the tickets of this project come from. Without it the project has none. It needs the folder, which says which sessions are of the project."},
-	{Path: "projects.*.tasks.mode", Type: "choice", Choices: []string{TasksOff, TasksJira, TasksGitHub, TasksBuiltin}, Description: "Jira Cloud, GitHub Issues with the login of gh on this machine, or the boards of Helmyard Tasks in the folder of the project."},
+	{Path: "projects.*.tasks.mode", Type: "choice", Choices: []string{TasksOff, TasksJira, TasksGitHub, TasksBuiltin}, Default: json.RawMessage(`"off"`), Description: "Jira Cloud, GitHub Issues with the login of gh on this machine, or the boards of Helmyard Tasks in the folder of the project."},
 	{Path: "projects.*.tasks.site", Type: "text", Description: "Such as https://company.atlassian.net."},
 	{Path: "projects.*.tasks.cloud_id", Type: "text", Description: "Only a token with scopes needs it."},
 	{Path: "projects.*.tasks.email", Type: "text", Description: "The account that the token is of."},

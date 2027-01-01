@@ -48,7 +48,7 @@ describe('ntfy', () => {
   })
 
   it('is listed among what a save lets reach out', () => {
-    const settings = { agents: [], shell: ['sh'], tasks: { token: null }, permissions: 'ask' as const, allowed_origins: [], alerts: { ntfy: { enabled: true, server: 'https://n.example', topic: 't', token_env: 'N', include_text: true } } }
+    const settings = { agents: [], shell: ['sh'], permissions: 'ask' as const, allowed_origins: [], alerts: { ntfy: { enabled: true, server: 'https://n.example', topic: 't', token_env: 'N', include_text: true } } }
     expect(powersOf(settings).map((p) => p.is)).toEqual(expect.arrayContaining(['https://n.example/t', 'the variable N']))
   })
 })

@@ -1,4 +1,4 @@
-import type { TaskChange } from '@/api/tasks'
+import type { BoardAt, TaskChange } from '@/api/tasks'
 
 /** A line being written: the change as it stood when that began, and why it was not saved. */
 export interface LineDraft {
@@ -22,8 +22,8 @@ export class LineStore {
   private drafts = new Map<string, LineDraft>()
   private listeners = new Set<() => void>()
 
-  of(board: string, ticket: string): LineKeeper {
-    const at = (field: string) => JSON.stringify([board, ticket, field])
+  of({ project, id }: BoardAt, ticket: string): LineKeeper {
+    const at = (field: string) => JSON.stringify([project, id, ticket, field])
     return {
       get: (field) => this.drafts.get(at(field)),
       set: (field, draft) => {

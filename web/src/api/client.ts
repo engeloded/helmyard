@@ -5,7 +5,7 @@ import { PAGE_ID } from '@/lib/pageUse'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { HookStatus, SetupInfo } from './setup'
-import type { TaskBoards, TaskChange, TaskDetail, TaskHistory, TaskListing, TaskLook, TaskMade, TaskOutcome, TaskPlan, TaskQuery } from './tasks'
+import type { TicketAt, BoardAt, TaskBoards, TaskChange, TaskDetail, TaskHistory, TaskListing, TaskLook, TaskMade, TaskOutcome, TaskPlan, TaskProject, TaskQuery } from './tasks'
 import type { UpdateStatus } from './update'
 import { APIError } from './types'
 import type {
@@ -220,7 +220,7 @@ export async function updateSessionLabel(id: string, label: string): Promise<Ses
 }
 
 /** Says which ticket the session is about, or that it is about none. */
-export async function linkSession(id: string, ticket: { board: string; key: string } | null): Promise<Session> {
+export async function linkSession(id: string, ticket: TicketAt | null): Promise<Session> {
   return (await change<{ session: Session }>('PATCH', sessionPath(id), { ticket: ticket ?? { key: '' } })).session
 }
 
@@ -379,51 +379,58 @@ export function setEditorTheme(mode: 'light' | 'dark'): Promise<unknown> {
 
 // --- Tickets; these routes exist only with tasks on ---
 
-const board = (id: string, more: Record<string, string> = {}) => new URLSearchParams({ board: id, ...more }).toString()
+const inBoard = ({ project, id }: BoardAt) => ({ project, board: id })
+const at = (board: BoardAt, more: Record<string, string> = {}) => new URLSearchParams({ ...inBoard(board), ...more }).toString()
 
-/** The source of the tickets and what each of its boards can do. */
-export function getTaskBoards(): Promise<TaskBoards> {
-  return get('/tasks')
+/** The projects that have tickets. No source is asked. */
+export async function getTaskProjects(): Promise<TaskProject[]> {
+  return (await get<{ projects: TaskProject[] }>('/tasks/projects')).projects
+}
+
+/** The source of a project's tickets and what each of its boards can do. */
+export async function getTaskBoards(project: string): Promise<TaskBoards> {
+  const told = await get<TaskBoards>(`/tasks?${new URLSearchParams({ project })}`)
+  return { ...told, boards: told.boards.map((board) => ({ ...board, project })) }
 }
 
 /** The tickets of a board. `fresh` asks the source again, and waits for it. */
-export function getTasks({ board: id, closed, q }: TaskQuery, fresh = false): Promise<TaskListing> {
-  return get(`/tasks/tickets?${board(id, { ...(closed && { closed: 'true' }), ...(q && { q }), ...(fresh && { fresh: 'true' }) })}`)
+export function getTasks({ board, closed, q }: TaskQuery, fresh = false): Promise<TaskListing> {
+  return get(`/tasks/tickets?${at(board, { ...(closed && { closed: 'true' }), ...(q && { q }), ...(fresh && { fresh: 'true' }) })}`)
 }
 
-export function getTask(id: string, key: string): Promise<TaskDetail> {
-  return get(`/tasks/ticket?${board(id, { key })}`)
+export function getTask(board: BoardAt, key: string): Promise<TaskDetail> {
+  return get(`/tasks/ticket?${at(board, { key })}`)
 }
 
-export function getTaskHistory(id: string, key: string): Promise<TaskHistory> {
-  return get(`/tasks/history?${board(id, { key })}`)
+export function getTaskHistory(board: BoardAt, key: string): Promise<TaskHistory> {
+  return get(`/tasks/history?${at(board, { key })}`)
 }
 
-export function createTask(id: string, fields: Record<string, string[]>): Promise<TaskMade> {
-  return change('POST', '/tasks/create', { board: id, fields })
+export function createTask(board: BoardAt, fields: Record<string, string[]>): Promise<TaskMade> {
+  return change('POST', '/tasks/create', { ...inBoard(board), fields })
 }
 
 /** `confirmed` are the keys that may be changed although somebody works on them. */
-export async function changeTasks(id: string, changes: TaskChange[], confirmed: string[] = []): Promise<TaskOutcome[]> {
-  return (await change<{ outcomes: TaskOutcome[] }>('POST', '/tasks/change', { board: id, changes, confirmed })).outcomes
+export async function changeTasks(board: BoardAt, changes: TaskChange[], confirmed: string[] = []): Promise<TaskOutcome[]> {
+  return (await change<{ outcomes: TaskOutcome[] }>('POST', '/tasks/change', { ...inBoard(board), changes, confirmed })).outcomes
 }
 
 /** What the plan would do. Nothing changes. */
-export function lookTasks(id: string, plan: TaskPlan): Promise<TaskLook> {
-  return change('POST', '/tasks/look', { board: id, ...plan })
+export function lookTasks(board: BoardAt, plan: TaskPlan): Promise<TaskLook> {
+  return change('POST', '/tasks/look', { ...inBoard(board), ...plan })
 }
 
 /** Does what the look with this code told. If the board has changed since, it only looks again. */
-export function applyTasks(id: string, plan: TaskPlan, code: string, confirmed: string[] = []): Promise<TaskLook> {
-  return change('POST', '/tasks/apply', { board: id, ...plan, code, confirmed })
+export function applyTasks(board: BoardAt, plan: TaskPlan, code: string, confirmed: string[] = []): Promise<TaskLook> {
+  return change('POST', '/tasks/apply', { ...inBoard(board), ...plan, code, confirmed })
 }
 
-export async function commentTask(id: string, key: string, text: string): Promise<void> {
-  await change('POST', '/tasks/comment', { board: id, key, text })
+export async function commentTask(board: BoardAt, key: string, text: string): Promise<void> {
+  await change('POST', '/tasks/comment', { ...inBoard(board), key, text })
 }
 
-export function getActionPrompt(action: string, ticket: { key: string; board: string }, agent?: string): Promise<ActionPrompt> {
-  return change<ActionPrompt>('POST', `/actions/${encodeURIComponent(action)}/prompt`, { ticket_key: ticket.key, ticket_board: ticket.board, agent })
+export function getActionPrompt(action: string, ticket: { key: string; board: BoardAt }, agent?: string): Promise<ActionPrompt> {
+  return change<ActionPrompt>('POST', `/actions/${encodeURIComponent(action)}/prompt`, { ticket_key: ticket.key, ticket_project: ticket.board.project, ticket_board: ticket.board.id, agent })
 }
 
 // --- Terminal ---

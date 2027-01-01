@@ -173,6 +173,8 @@ func TestEveryKeyIsDescribed(t *testing.T) {
 		}
 		delete(want, f.Path)
 		top := !strings.Contains(f.Path, "*") && f.Type != "group" && f.Type != "secret" && f.Path != "default_agent"
+		// Of an entry, only the source has a default: a project has none.
+		top = top || f.Path == "projects.*.tasks.mode"
 		if f.Description == "" || top != (len(f.Default) > 0) || string(f.Default) == "null" {
 			t.Errorf("%+v", f)
 		}

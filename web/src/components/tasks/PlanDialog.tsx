@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import type { TaskLook, TaskPlan, TaskRef } from '@/api/tasks'
+import type { BoardAt, TaskLook, TaskPlan, TaskRef } from '@/api/tasks'
 import { useTaskPlan } from '@/hooks/useTaskPlan'
 import { LoseTextDialog } from './TaskQuestions'
 
@@ -50,7 +50,7 @@ function Steps({ look }: { look: TaskLook }) {
 }
 
 interface Props {
-  board: string
+  board: BoardAt
   title: string
   description: string
   /** What the choices make, null while they are not complete. */

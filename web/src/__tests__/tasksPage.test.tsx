@@ -3,7 +3,7 @@ import { screen, fireEvent, within, waitFor, act } from '@testing-library/react'
 import type { ActionPrompt } from '../api/types'
 import { ROWS_DRAWN } from '../components/tasks/TaskGroups'
 import { calls, make, resetWorld, snapshotOf, world } from './homeWorld'
-import { boardOf, boardsOf, listOf, onScreen, readOnly, serve, taskApi, taskOf } from './tasksWorld'
+import { boardOf, boardsOf, listOf, onScreen, projectOf, readOnly, serve, taskApi, taskOf } from './tasksWorld'
 import { createBrowserHistory } from '@tanstack/react-router'
 import { TasksPage } from '../routes/pages/TasksPage'
 import { renderInRouter } from './renderInRouter'
@@ -52,6 +52,54 @@ afterEach(() => vi.unstubAllGlobals())
 
 const row = (key: string) => document.querySelector<HTMLElement>(`[data-ticket="${key}"]`)!
 const press = (key: string, more: object = {}) => fireEvent.keyDown(document.activeElement ?? document.body, { key, ...more })
+
+describe('the projects', () => {
+  const two = () => taskApi.projects.mockResolvedValue([projectOf('P'), projectOf('Q')])
+  const chooser = () => screen.findByRole<HTMLSelectElement>('combobox', { name: 'Project' })
+  beforeEach(() => window.localStorage.clear())
+
+  it('have no chooser while there is only one', async () => {
+    openPage()
+    await screen.findByRole('region', { name: 'To do' })
+    expect(screen.queryByRole('combobox', { name: 'Project' })).toBeNull()
+  })
+
+  it('each have boards of their own, and another one begins without the filters', async () => {
+    two()
+    openPage(`?board=b&where=${encodeURIComponent(JSON.stringify({ labels: ['red'] }))}`)
+    await screen.findByRole('list', { name: 'Filtered by' })
+    expect(taskApi.boards).not.toHaveBeenCalledWith('Q')
+    fireEvent.change(await chooser(), { target: { value: 'Q' } })
+    await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith({ board: 'Q/b', closed: undefined, q: undefined }, false))
+    expect(screen.queryByRole('list', { name: 'Filtered by' })).toBeNull()
+  })
+
+  it('the last one is shown again, and the address goes before it', async () => {
+    two()
+    const first = openPage('?project=Q')
+    expect(await chooser()).toHaveValue('Q')
+    first.unmount()
+    const second = openPage()
+    expect(await chooser()).toHaveValue('Q')
+    second.unmount()
+    openPage('?project=P')
+    expect(await chooser()).toHaveValue('P')
+  })
+
+  it('leads on from one that is not there, and asks no source', async () => {
+    two()
+    openPage('?project=gone')
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to P' }))
+    expect(await screen.findByRole('region', { name: 'To do' })).toBeInTheDocument()
+    expect(taskApi.boards).not.toHaveBeenCalledWith('gone')
+  })
+
+  it('names the project in the links to its tickets', async () => {
+    two()
+    openPage('?project=Q')
+    expect(await screen.findByRole('link', { name: 'Loose end' })).toHaveAttribute('href', expect.stringContaining('project=Q'))
+  })
+})
 
 describe('the list of tickets', () => {
   it('groups by state, with the text of others only as text', async () => {
@@ -443,7 +491,7 @@ describe('starting a ticket action', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
     await waitFor(() => expect(calls.launch).toHaveBeenCalled())
     expect(calls.launch.mock.calls[0][0]).toMatchObject({
-      prompt: ' mine\nsecond ', ticket_key: 'PROJ-2', ticket_board: 'b', action: 'build', label: 'PROJ-2 Build', cwd: '/w', agent: 'work',
+      prompt: ' mine\nsecond ', ticket_key: 'PROJ-2', ticket_project: 'P', ticket_board: 'b', action: 'build', label: 'PROJ-2 Build', cwd: '/w', agent: 'work',
     })
   })
 

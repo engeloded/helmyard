@@ -1,25 +1,32 @@
 import { vi } from 'vitest'
-import type { Task, TaskBoard, TaskBoards, TaskDetail, TaskField, TaskListing } from '../api/tasks'
+import type { BoardAt, Task, TaskBoard, TaskBoards, TaskDetail, TaskField, TaskListing, TaskQuery } from '../api/tasks'
 
 // A source of tickets for the tests of the Tasks page. It is none of the real ones.
 // The mocks import this file, so it imports no code of the app.
 
 export const taskApi = {
-  boards: vi.fn(), list: vi.fn(), ticket: vi.fn(), history: vi.fn(), create: vi.fn(), change: vi.fn(), comment: vi.fn(), prompt: vi.fn(), link: vi.fn(), look: vi.fn(), apply: vi.fn(),
+  projects: vi.fn(), boards: vi.fn(), list: vi.fn(), ticket: vi.fn(), history: vi.fn(), create: vi.fn(), change: vi.fn(), comment: vi.fn(), prompt: vi.fn(), link: vi.fn(), look: vi.fn(), apply: vi.fn(),
 }
 
+/** The tests name a board of the project P by its id, and one of another by both. */
+const nameOf = ({ project, id }: BoardAt) => (project === 'P' ? id : `${project}/${id}`)
+
 export const taskClient = {
-  getTaskBoards: () => taskApi.boards(),
-  getTasks: (...args: unknown[]) => taskApi.list(...args),
-  getTask: (...args: unknown[]) => taskApi.ticket(...args),
-  getTaskHistory: (...args: unknown[]) => taskApi.history(...args),
-  createTask: (...args: unknown[]) => taskApi.create(...args),
-  changeTasks: (...args: unknown[]) => taskApi.change(...args),
-  lookTasks: (...args: unknown[]) => taskApi.look(...args),
-  applyTasks: (...args: unknown[]) => taskApi.apply(...args),
-  commentTask: (...args: unknown[]) => taskApi.comment(...args),
+  getTaskProjects: () => taskApi.projects(),
+  getTaskBoards: async (project: string) => {
+    const told = (await taskApi.boards(project)) as TaskBoards
+    return { ...told, boards: told.boards.map((board) => ({ ...board, project })) }
+  },
+  getTasks: ({ board, ...query }: TaskQuery, ...more: unknown[]) => taskApi.list({ board: nameOf(board), ...query }, ...more),
+  getTask: (board: BoardAt, ...args: unknown[]) => taskApi.ticket(nameOf(board), ...args),
+  getTaskHistory: (board: BoardAt, ...args: unknown[]) => taskApi.history(nameOf(board), ...args),
+  createTask: (board: BoardAt, ...args: unknown[]) => taskApi.create(nameOf(board), ...args),
+  changeTasks: (board: BoardAt, ...args: unknown[]) => taskApi.change(nameOf(board), ...args),
+  lookTasks: (board: BoardAt, ...args: unknown[]) => taskApi.look(nameOf(board), ...args),
+  applyTasks: (board: BoardAt, ...args: unknown[]) => taskApi.apply(nameOf(board), ...args),
+  commentTask: (board: BoardAt, ...args: unknown[]) => taskApi.comment(nameOf(board), ...args),
   linkSession: (...args: unknown[]) => taskApi.link(...args),
-  getActionPrompt: (...args: unknown[]) => taskApi.prompt(...args),
+  getActionPrompt: (action: string, ticket: { key: string; board: BoardAt }, agent?: string) => taskApi.prompt(action, { ...ticket, board: nameOf(ticket.board) }, agent),
 }
 
 export const field = (id: string, kind: TaskField['kind'], more: Partial<TaskField> = {}): TaskField => ({
@@ -27,7 +34,7 @@ export const field = (id: string, kind: TaskField['kind'], more: Partial<TaskFie
 })
 
 export const boardOf = (more: Partial<TaskBoard> = {}): TaskBoard => ({
-  id: 'b', name: 'Board', parent: 'Epic',
+  project: 'P', id: 'b', name: 'Board', parent: 'Epic',
   statuses: [{ name: 'Open', state: 'todo' }, { name: 'Doing', state: 'doing' }, { name: 'Shut', state: 'done' }],
   fields: [
     field('title', 'line', { new: true, required: true }),
@@ -50,6 +57,8 @@ export const readOnly = (): TaskBoard => {
 
 export const boardsOf = (...boards: TaskBoard[]): TaskBoards => ({ source: { id: 's', name: 'A source', none: 'Make one with: make-a-board' }, boards })
 
+export const projectOf = (name: string) => ({ name, folder: `/w/${name}`, source: { id: 's', name: 'A source' } })
+
 export const taskOf = (key: string, more: Partial<Task> = {}): Task => ({
   key, title: `Title of ${key}`, is_epic: false, status: 'Open', state: 'todo', labels: [], people: [], blocked_by: [], session_ids: [], actions: [], ...more,
 })
@@ -66,6 +75,7 @@ export const listOf = (items: Task[], more: Partial<TaskListing> = {}): TaskList
 
 /** The source has these tickets until something changes them. */
 export function serve(items: Task[], board = boardOf()) {
+  taskApi.projects.mockResolvedValue([projectOf('P')])
   taskApi.boards.mockResolvedValue(boardsOf(board))
   taskApi.list.mockResolvedValue(listOf(items))
   taskApi.ticket.mockImplementation((_board: string, key: string) => {

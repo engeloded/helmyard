@@ -14,7 +14,7 @@ import { LoseTextDialog, TaskQuestions } from '@/components/tasks/TaskQuestions'
 import type { Task, TaskMade } from '@/api/tasks'
 import type { TicketStart } from '@/hooks/useActionPrompt'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { useTask, useTaskBoards, useTaskList } from '@/hooks/useTasks'
+import { useTask, useTaskBoards, useTaskList, useTaskProjects } from '@/hooks/useTasks'
 import { useTaskChanges } from '@/hooks/useTaskChanges'
 import { useTaskKeys } from '@/hooks/useTaskKeys'
 import { plural } from '@/lib/plural'
@@ -23,6 +23,7 @@ import { formatRelative } from '@/lib/relativeTime'
 import { arrange, foldOf, isOrderPartial } from '@/lib/tasks/arrange'
 import { asksForClosed, facetsOf } from '@/lib/tasks/facets'
 import { relate } from '@/lib/tasks/relations'
+import { keepProject, lastProject } from '@/lib/tasks/lastProject'
 import { LineStore } from '@/lib/tasks/lines'
 import { parseTasksSearch, type TasksSearch } from '@/lib/tasks/search'
 import { useMediaQuery } from '@/lib/useMediaQuery'
@@ -48,13 +49,16 @@ export function TasksPage() {
 
   // The daemon announces new tickets; the sessions of a ticket change with the live ones.
   const stamp = `${snapshot?.tickets_updated_at} ${snapshot?.sessions.map((s) => `${s.id} ${s.ticket_key ?? ''}`).join()}`
-  const { told, error: boardsError, again } = useTaskBoards(String(snapshot?.tickets_updated_at))
+  const { projects, error: projectsError, again: againProjects } = useTaskProjects()
+  const [last] = useState(lastProject)
+  const project = search.project ? projects?.find(({ name }) => name === search.project) : (projects?.find(({ name }) => name === last) ?? projects?.[0])
+  const { told, error: boardsError, again } = useTaskBoards(project?.name, String(snapshot?.tickets_updated_at))
   const boards = told?.boards ?? []
   const board = search.board ? boards.find((one) => one.id === search.board) : boards[0]
-  const { list, error, refresh, asking, reread } = useTaskList(board && !board.problem ? { board: board.id, closed: asksForClosed(board, search) || undefined, q: board.can.search ? search.q : undefined } : undefined, stamp)
+  const { list, error, refresh, asking, reread } = useTaskList(board && !board.problem ? { board, closed: asksForClosed(board, search) || undefined, q: board.can.search ? search.q : undefined } : undefined, stamp)
   const open = search.ticket
-  const { task, error: taskError, reread: rereadTask } = useTask(board?.id, open, stamp)
-  const { asking: question, save, saveMany } = useTaskChanges(board?.id, () => Promise.all([reread(), rereadTask()]))
+  const { task, error: taskError, reread: rereadTask } = useTask(board, open, stamp)
+  const { asking: question, save, saveMany } = useTaskChanges(board, () => Promise.all([reread(), rereadTask()]))
   const openNow = useRef(open)
   openNow.current = open
   /** The lines that are being written or were not saved. They outlive the panel. */
@@ -83,13 +87,16 @@ export function TasksPage() {
   /** What a new epic is made for, and what is filled in for it. */
   const [gather, setGather] = useState<{ tasks: Task[]; draft: NewTask; isLeaving?: boolean } | null>(null)
   useEffect(() => {
+    if (project) keepProject(project.name)
+  }, [project])
+  useEffect(() => {
     setSelected(NONE)
     setCurrent(undefined)
     setFolded(NONE)
     setDraft({})
     setPlan(null)
     setGather(null)
-  }, [board?.id])
+  }, [board?.project, board?.id])
 
   const items = useMemo(() => list?.items ?? [], [list])
   const relations = useMemo(() => relate(items), [items])
@@ -160,7 +167,7 @@ export function TasksPage() {
   const openTicket = (key: string | undefined) => {
     if (!key) return
     keepFilter()
-    go({ ...search, filter: words, board: board?.id, ticket: key }, Boolean(open) && isWide)
+    go({ ...search, filter: words, project: project?.name, board: board?.id, ticket: key }, Boolean(open) && isWide)
   }
 
   const anchor = useRef<string>(undefined)
@@ -240,13 +247,15 @@ export function TasksPage() {
   const context = {
     sessions: new Map(snapshot?.sessions.map((s) => [s.id, s])),
     waiting: waitingIn(snapshot),
-    onStart: (ticket: TicketStart['ticket'], action: TicketStart['action']) => board && setStart({ board: board.id, ticket, action }),
+    onStart: (ticket: TicketStart['ticket'], action: TicketStart['action']) => board && setStart({ board, ticket, action }),
   }
   const isFirstLoad = list ? list.loading && !list.fetched_at && !list.problem && items.length === 0 : !error
   return (
     <div className="space-y-5">
       <div hidden={alone} className="space-y-5">
         <TaskHead
+          projects={projects ?? []}
+          project={project}
           boards={boards}
           board={board}
           search={search}
@@ -271,12 +280,30 @@ export function TasksPage() {
             </button>
           </p>
         )}
-        {!told && !boardsError && <p className={`animate-pulse ${note}`}>Loading…</p>}
+        {projectsError && (
+          <p role="alert" className="text-sm text-destructive-text">
+            The projects could not be read: {projectsError}{' '}
+            <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => void againProjects()}>
+              Try again
+            </button>
+          </p>
+        )}
+        {projects && !project && (
+          <p className={note}>
+            {projects.length === 0 ? 'No project has tickets.' : 'There is no project of that name with tickets.'}{' '}
+            {projects.length > 0 && (
+              <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => go({ project: projects[0].name })}>
+                Go to {projects[0].name}
+              </button>
+            )}
+          </p>
+        )}
+        {(project ? !told && !boardsError : !projects && !projectsError) && <p className={`animate-pulse ${note}`}>Loading…</p>}
         {told && boards.length === 0 && <p className={note}>There is no board yet. {told.source.none}</p>}
         {told && boards.length > 0 && !board && (
           <p className={note}>
             There is no board of that name.{' '}
-            <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => go({ board: boards[0].id })}>
+            <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => go({ project: project?.name, board: boards[0].id })}>
               Go to {boards[0].name}
             </button>
           </p>
@@ -334,8 +361,8 @@ export function TasksPage() {
               <p className="text-sm text-muted-foreground">Not every ticket or dependency is known here, so something can come later than it shows.</p>
             )}
             <TaskGroups
-              key={`${board.id} ${search.view} ${search.group}`}
-              board={board.id}
+              key={`${board.project} ${board.id} ${search.view} ${search.group}`}
+              board={board}
               sections={sections}
               relations={relations}
               folded={folded}
@@ -374,7 +401,7 @@ export function TasksPage() {
       )}
       {board && !alone && (
         <BulkBar
-          key={board.id}
+          key={`${board.project} ${board.id}`}
           board={board}
           tasks={chosen}
           all={shown}
