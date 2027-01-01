@@ -14,6 +14,9 @@ gh pr checks N --json name,bucket,link --jq '.[] | select(.bucket == "fail") | [
 gh run view RUN --json jobs --jq '.jobs[] | select(.conclusion == "failure") | [.databaseId, .name] | @tsv'  # any run: develop, a nightly, an older commit
 ```
 
+"No checks reported" is not green: the run still waits, often behind the one before it (`gh run list --branch BRANCH`), or the pull
+request has a conflict. `gh pr checks --watch` ends at once then, so start it when the checks are there.
+
 `ci` and `E2E / Report` are red only because another job is; look at them last. `Go coverage` can be red by itself. The check
 `CodeQL` is not part of `ci`: for that one use the skill `fix-security-alerts`.
 
