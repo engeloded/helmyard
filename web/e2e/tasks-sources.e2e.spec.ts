@@ -176,7 +176,7 @@ for (const source of [jira(), gitHub(), builtin()]) {
     const dialog = (page: Page) => page.getByRole('dialog')
 
     async function open(page: Page, more = '') {
-      await page.goto(`${run.state.baseURL}/tasks?board=${encodeURIComponent(source.board)}${more}`)
+      await page.goto(`${run.state.baseURL}/tasks?project=SHOP&board=${encodeURIComponent(source.board)}${more}`)
       await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible()
       // The source is asked now, not what an earlier test left.
       await page.getByRole('button', { name: 'Read again' }).click()

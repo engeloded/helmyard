@@ -9,7 +9,7 @@ import (
 
 func TestEpicGroups(t *testing.T) {
 	const site = "https://tracker.example/browse/"
-	describe := func(key, _ string) tracker.Home {
+	describe := func(key, _, _ string) tracker.Home {
 		home := tracker.Home{Board: "mine", Ticket: tracker.Ticket{URL: site + key}}
 		epic := tracker.Ref{Key: "AB-1", Title: "the epic", URL: site + "AB-1"}
 		switch key {
@@ -44,7 +44,7 @@ func TestEpicGroups(t *testing.T) {
 
 // Two projects can have the same keys: what their sessions are about stays apart.
 func TestTheSameKeyInTwoSpaces(t *testing.T) {
-	describe := func(key, folder string) tracker.Home {
+	describe := func(key, folder, _ string) tracker.Home {
 		if folder == "/w/c" {
 			return tracker.Home{} // of no project
 		}

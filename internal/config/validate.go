@@ -310,8 +310,9 @@ func (r *reader) checkSource(c *Config, project field, t *Tasks) {
 		valid = nil
 	case TasksJira:
 		r.checkJira(block, t)
-		if len(t.Boards) > 0 && r.at[block.child("my_tickets").path] == nil {
-			t.OnlyBoards = true
+		// Also with a query of the user's own: of what it finds, only the tickets of these boards are shown.
+		t.OnlyBoards = len(t.Boards) > 0
+		if t.OnlyBoards && r.at[block.child("my_tickets").path] == nil {
 			t.MyTickets = "project in (\"" + strings.Join(t.Boards, "\", \"") + "\") AND " + defaultMyTickets
 		}
 	case TasksGitHub:

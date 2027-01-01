@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -82,4 +83,23 @@ func TestHelmyardTasksThroughTheDaemon(t *testing.T) {
 		_, raw := r.get(d, "/api/sessions/derived")
 		return strings.Contains(raw, `"key":"ticket:store/shop/SHOP-001"`) && strings.Contains(raw, `"title":"marker-title"`)
 	})
+}
+
+// The name of the data folder is no pattern.
+func TestCachesOfOtherFoldersStay(t *testing.T) {
+	dir := t.TempDir()
+	ours, theirs := filepath.Join(dir, "[ab]"), filepath.Join(dir, "a")
+	for _, folder := range []string{ours, theirs} {
+		if err := errors.Join(os.Mkdir(folder, 0o700), os.WriteFile(filepath.Join(folder, "jira-cache-x.json"), nil, 0o600), os.WriteFile(filepath.Join(folder, "jira-cache-y.json"), nil, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := (&Daemon{dataDir: ours}).removeCaches([]string{"jira-cache-x.json"}); err != nil {
+		t.Fatal(err)
+	}
+	for file, stays := range map[string]bool{filepath.Join(ours, "jira-cache-x.json"): true, filepath.Join(ours, "jira-cache-y.json"): false, filepath.Join(theirs, "jira-cache-y.json"): true} {
+		if _, err := os.Stat(file); (err == nil) != stays {
+			t.Errorf("%s: %v", file, err)
+		}
+	}
 }

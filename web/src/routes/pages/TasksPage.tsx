@@ -51,7 +51,9 @@ export function TasksPage() {
   const stamp = `${snapshot?.tickets_updated_at} ${snapshot?.sessions.map((s) => `${s.id} ${s.ticket_key ?? ''}`).join()}`
   const { projects, error: projectsError, again: againProjects } = useTaskProjects()
   const [last] = useState(lastProject)
-  const project = search.project ? projects?.find(({ name }) => name === search.project) : (projects?.find(({ name }) => name === last) ?? projects?.[0])
+  // Two projects can have a board or a ticket of that name, and the last project would be a guess.
+  const isVague = !search.project && Boolean(search.board || search.ticket) && (projects?.length ?? 0) > 1
+  const project = search.project ? projects?.find(({ name }) => name === search.project) : isVague ? undefined : (projects?.find(({ name }) => name === last) ?? projects?.[0])
   const { told, error: boardsError, again } = useTaskBoards(project?.name, String(snapshot?.tickets_updated_at))
   const boards = told?.boards ?? []
   const board = search.board ? boards.find((one) => one.id === search.board) : boards[0]
@@ -59,14 +61,15 @@ export function TasksPage() {
   const open = search.ticket
   const { task, error: taskError, reread: rereadTask } = useTask(board, open, stamp)
   const { asking: question, save, saveMany } = useTaskChanges(board, () => Promise.all([reread(), rereadTask()]))
-  const openNow = useRef(open)
-  openNow.current = open
+  const ticketAt = (key?: string) => JSON.stringify([board?.project, board?.id, key])
+  const openNow = useRef('')
+  openNow.current = ticketAt(open)
   /** The lines that are being written or were not saved. They outlive the panel. */
   const [typed] = useState(() => new LineStore())
   /** Leaving a field saves it, so its ticket can be closed by the time that it fails. */
   const saveOne: typeof save = async (change) => {
     const saved = await save(change)
-    if (!saved.done && !saved.kept && openNow.current !== change.key) {
+    if (!saved.done && !saved.kept && openNow.current !== ticketAt(change.key)) {
       const isKept = board?.fields.some((field) => field.id === change.field && field.kind === 'line')
       toast({ title: `${change.key} was not changed`, description: `${saved.error}${isKept ? ' What you typed is still there when you open it.' : ''}`, variant: 'destructive' })
     }
@@ -288,7 +291,17 @@ export function TasksPage() {
             </button>
           </p>
         )}
-        {projects && !project && (
+        {projects && isVague && (
+          <p className={note}>
+            This link does not say which project it is for.{' '}
+            {projects.map(({ name }) => (
+              <button key={name} type="button" className="min-tap-44 mx-1 underline underline-offset-2" onClick={() => go({ ...search, project: name })}>
+                Open it in {name}
+              </button>
+            ))}
+          </p>
+        )}
+        {projects && !project && !isVague && (
           <p className={note}>
             {projects.length === 0 ? 'No project has tickets.' : 'There is no project of that name with tickets.'}{' '}
             {projects.length > 0 && (

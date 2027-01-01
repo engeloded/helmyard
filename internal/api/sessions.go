@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -223,7 +224,11 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 	if req.Cwd == "" {
 		return req, invalidRequest("cwd is required")
 	}
-	if err := s.refuseForeignTicket(ctx, body, req.Cwd); err != nil {
+	// What is checked is the very folder that the agent opens in. One that cannot be resolved is refused there.
+	if real, err := filepath.EvalSymlinks(req.Cwd); err == nil {
+		req.Cwd = real
+	}
+	if req.TicketProject, err = s.projectOfTicket(ctx, body, req.Cwd); err != nil {
 		return req, err
 	}
 	if body.Shell {
@@ -306,36 +311,36 @@ func (s *Server) launchFolder(ctx context.Context, body launchBody) (string, err
 	return ticketFolder(ctx, p, body.TicketBoard, body.TicketKey), nil
 }
 
-// refuseForeignTicket refuses a ticket that the session could not be about: the folder says which
+// projectOfTicket is the project of the ticket that is asked for, "" for none. It refuses a ticket that the session could not be about: the folder says which
 // project and which board its key is looked up on.
-func (s *Server) refuseForeignTicket(ctx context.Context, body launchBody, cwd string) error {
+func (s *Server) projectOfTicket(ctx context.Context, body launchBody, cwd string) (string, error) {
 	of, ok := s.cfg.Tickets.Of(cwd)
 	if body.TicketKey == "" {
-		return nil
+		return "", nil
 	}
 	if body.TicketProject != "" {
 		if _, err := s.cfg.Tickets.Named(body.TicketProject); err != nil {
-			return invalidRequest(tracker.As(err).Message)
+			return "", invalidRequest(tracker.As(err).Message)
 		}
 		if !ok || of.Name != body.TicketProject {
-			return invalidRequest("the folder is not one of the ticket's project")
+			return "", invalidRequest("the folder is not one of the ticket's project")
 		}
 	} else if body.TicketBoard != "" {
-		return invalidRequest("ticket_board needs ticket_project")
+		return "", invalidRequest("ticket_board needs ticket_project")
 	}
 	if !ok { // the key is then no more than a word
-		of.Pattern = s.cfg.Config.TicketPattern
+		of.Name, of.Pattern = "", s.cfg.Config.TicketPattern
 	}
 	if !of.IsKey(body.TicketKey) {
-		return invalidRequest("ticket_key is not a ticket's key")
+		return "", invalidRequest("ticket_key is not a ticket's key")
 	}
 	if body.TicketBoard == "" {
-		return nil
+		return of.Name, nil
 	}
 	if !sameSpace(ctx, of, body.TicketBoard, body.TicketKey, cwd) {
-		return invalidRequest("the folder is one of another board, so this ticket is not one of its own")
+		return "", invalidRequest("the folder is one of another board, so this ticket is not one of its own")
 	}
-	return nil
+	return of.Name, nil
 }
 
 // known is Home of a board, which right after a start the source may not know yet.
@@ -472,7 +477,7 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 		row, err = s.cfg.Store.SetRecovery(id, *body.Recovery)
 	}
 	if err == nil && body.Ticket != nil {
-		row, err = s.cfg.Store.SetTicket(id, *body.Ticket.Key)
+		row, err = s.cfg.Store.SetTicket(id, body.Ticket.Project, *body.Ticket.Key)
 	}
 	if err != nil {
 		writeError(w, r, err)

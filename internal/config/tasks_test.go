@@ -37,7 +37,7 @@ func TestTasksDefaultsAndCloudID(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 	got, _ = ofP(t, project("jira: true", jiraKeys+`"https://x.example", cloud_id: 0a1b-2C, my_tickets: mine, boards: [AB]`))
-	if got.CloudID != "0a1b-2C" || got.MyTickets != "mine" || got.OnlyBoards {
+	if got.CloudID != "0a1b-2C" || got.MyTickets != "mine" || !got.OnlyBoards {
 		t.Errorf("%+v", got)
 	}
 	got, _ = ofP(t, project("jira: true", jiraKeys+`"https://x.example", boards: [AB, SHOP]`))

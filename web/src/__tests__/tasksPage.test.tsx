@@ -66,7 +66,7 @@ describe('the projects', () => {
 
   it('each have boards of their own, and another one begins without the filters', async () => {
     two()
-    openPage(`?board=b&where=${encodeURIComponent(JSON.stringify({ labels: ['red'] }))}`)
+    openPage(`?project=P&board=b&where=${encodeURIComponent(JSON.stringify({ labels: ['red'] }))}`)
     await screen.findByRole('list', { name: 'Filtered by' })
     expect(taskApi.boards).not.toHaveBeenCalledWith('Q')
     fireEvent.change(await chooser(), { target: { value: 'Q' } })
@@ -92,6 +92,18 @@ describe('the projects', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Go to P' }))
     expect(await screen.findByRole('region', { name: 'To do' })).toBeInTheDocument()
     expect(taskApi.boards).not.toHaveBeenCalledWith('gone')
+  })
+
+  it('asks which one a link without a project is for, and asks no source before', async () => {
+    two()
+    window.localStorage.setItem('tasks-project', 'Q')
+    openPage('?board=b&ticket=PROJ-3')
+    const choice = await screen.findByRole('button', { name: 'Open it in P' })
+    expect(taskApi.boards).not.toHaveBeenCalled()
+    fireEvent.click(choice)
+    expect(await screen.findByRole('region', { name: 'Ticket PROJ-3' })).toBeInTheDocument()
+    expect(taskApi.ticket).toHaveBeenCalledWith('b', 'PROJ-3')
+    expect(taskApi.boards).not.toHaveBeenCalledWith('Q')
   })
 
   it('names the project in the links to its tickets', async () => {

@@ -353,9 +353,19 @@ func TestOnlyTheTicketsOfTheProject(t *testing.T) {
 	fake := newFake(t)
 	fake.Put(jiratest.Ticket{Key: "OTHER-1", Title: "Theirs", Type: "Task"}, jiratest.Ticket{Key: "SHOP-90", Title: "Goes away", Type: "Task"})
 	fake.Move("SHOP-90", "OTHER-90")
+	fake.Put(jiratest.Ticket{Key: "SHOP-91", Title: "Ours", Type: "Task", Parent: "OTHER-1"}, jiratest.Ticket{Key: "OTHER-2", Title: "Theirs too", Type: "Task", Parent: "SHOP-1"})
 	s := newSource(t, fake, true)
 	s.Only = true
 	ctx := context.Background()
+	if d, err := s.Read(ctx, "SHOP", "SHOP-91"); err != nil || d.Parent != "OTHER-1" || d.Epic != nil {
+		t.Errorf("%+v, %v", d, err)
+	}
+	if d, err := s.Read(ctx, "SHOP", "SHOP-1"); err != nil || len(d.Members) == 0 || slices.ContainsFunc(d.Members, func(r tracker.Ref) bool { return r.Key == "OTHER-2" }) {
+		t.Errorf("%+v, %v", d.Members, err)
+	}
+	if got := s.linked(jira.Link{Key: "OTHER-1", Title: "Theirs"}); got.Title != "" || got.Key != "OTHER-1" {
+		t.Errorf("%+v", got)
+	}
 	if home, ok := s.Home("", "OTHER-1", ""); ok || home.Board != "" {
 		t.Errorf("%+v", home)
 	}

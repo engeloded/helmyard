@@ -640,3 +640,31 @@ func TestTwoProjectsWithTwoSources(t *testing.T) {
 		t.Errorf("somebody was asked about it: %q", asked)
 	}
 }
+
+// The folder of a session can belong to another project after a change of the configuration. The
+// ticket that it was linked to is then not the one with the same key there.
+func TestALinkStaysWithItsProject(t *testing.T) {
+	var asked []string
+	r := newRigFrom(t, func(c string) string {
+		c = strings.Replace(c, "experimental: {jira: true}", "experimental: {jira: true, tasks: true}", 1)
+		return strings.Replace(c, "projects:\n", "projects:\n  north: {folder: /north, tasks: {mode: builtin}}\n", 1)
+	}, nil, map[string]tracker.Source{"north": oneShop{name: "north", asked: &asked}})
+	r.add("n", func(s *store.Session) { s.Cwd = "/north" })
+	if status, raw := r.call("PATCH", "/api/sessions/n", `{"ticket":{"project":"north","board":"mine","key":"AB-1"}}`); status != 200 {
+		t.Fatal(raw)
+	}
+	r.add("old", func(s *store.Session) { s.Cwd, s.TicketKey, s.TicketProject = "/north", "AB-1", "south" })
+	var about About
+	r.readInto("/api/sessions/n/about", &about)
+	if about.Ticket.Project != "north" || about.Ticket.Title == "" || len(about.SameWork) != 0 {
+		t.Errorf("%+v %+v", about.Ticket, about.SameWork)
+	}
+	about = About{}
+	r.readInto("/api/sessions/old/about", &about)
+	if about.Ticket.Key != "AB-1" || about.Ticket.Project != "" || about.Ticket.Board != "" || about.Ticket.Title != "" {
+		t.Errorf("%+v", about.Ticket)
+	}
+	if one := r.list("project=north&board=mine")["AB-1"]; strings.Join(one.Sessions, " ") != "n" {
+		t.Errorf("%+v", one)
+	}
+}

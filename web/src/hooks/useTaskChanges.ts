@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { changeTasks } from '@/api/client'
 import type { BoardAt, TaskChange, TaskConflict, TaskOutcome } from '@/api/tasks'
 import { APIError } from '@/api/types'
@@ -44,23 +44,39 @@ export function useTaskChanges(board: BoardAt | undefined, onChanged: () => Prom
   const { project = '', id = '' } = board ?? {}
   // Two fields can be saved at the same time, so there can be a question behind the first.
   const [questions, setQuestions] = useState<Asking[]>([])
+  /** What each open question comes to when the page goes on to another board: nothing is decided. */
+  const dropped = useRef(new Map<number, () => void>())
+  const shown = useRef('')
+  const here = JSON.stringify([project, id])
+  useEffect(() => {
+    shown.current = here
+    const open = dropped.current
+    return () => {
+      shown.current = ''
+      for (const drop of [...open.values()]) drop()
+    }
+  }, [here])
   const asked = useRef(0)
   const changed = useRef(onChanged)
   changed.current = onChanged
 
   /** Puts a question behind those that are open, and takes it away with its answer. */
-  const ask = useCallback(<A,>(question: (n: number, answer: (what: A) => void) => Asking) => {
+  const ask = useCallback(<A,>(none: A, question: (n: number, answer: (what: A) => void) => Asking) => {
+    // The answer came after the page went on: it would be asked about another board.
+    if (shown.current !== here) return Promise.resolve(none)
     const n = ++asked.current
     return new Promise<A>((resolve) => {
       const answer = (what: A) => {
+        dropped.current.delete(n)
         setQuestions((open) => open.filter((one) => one.n !== n))
         resolve(what)
       }
+      dropped.current.set(n, () => answer(none))
       const next = question(n, answer)
       setQuestions((open) => [...open, next])
     })
-  }, [])
-  const askActive = useCallback((keys: string[]) => ask<boolean>((n, answer) => ({ kind: 'active', n, keys, answer })), [ask])
+  }, [here])
+  const askActive = useCallback((keys: string[]) => ask<boolean>(false, (n, answer) => ({ kind: 'active', n, keys, answer })), [ask])
 
   /** Changes one ticket. The promise settles when the page shows how it is now. */
   const save = useCallback(
@@ -84,7 +100,7 @@ export function useTaskChanges(board: BoardAt | undefined, onChanged: () => Prom
             return { done: false, error: wordsOf(outcome) }
           }
           const conflict = outcome.conflict
-          const answer = await ask<ConflictAnswer>((n, answer) => ({ kind: 'conflict', n, key: outcome.key, conflict, answer }))
+          const answer = await ask<ConflictAnswer>('later', (n, answer) => ({ kind: 'conflict', n, key: outcome.key, conflict, answer }))
           if (answer !== 'mine') {
             await changed.current()
             return answer === 'theirs' ? { done: false, kept: true } : { done: false, error: 'Not saved: somebody else changed it.' }

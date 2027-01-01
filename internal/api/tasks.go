@@ -336,7 +336,7 @@ func (s *Server) sessionsOn(p tracker.Project, board string) (onBoard, error) {
 	find := s.cfg.Tickets.Finder()
 	for _, row := range rows {
 		// No source hears of a key of another project.
-		if of, _ := find(row.Cwd); row.State == store.StateDead || of.Name != p.Name {
+		if of, _ := find(row.Cwd); row.State == store.StateDead || of.Name != p.Name || row.LinkedElsewhere(p.Name) {
 			continue
 		}
 		key, home := view.About(row)
