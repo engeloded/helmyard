@@ -1,4 +1,4 @@
-import { seasonPalette } from './seasons'
+import { seasonPalette } from './seasons.ts'
 
 /** The palettes of theme.palette in the configuration, each with its background by night and by day.
  *  The browser's own bars take that colour, and they cannot read the tokens of index.css. */

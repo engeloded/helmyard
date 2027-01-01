@@ -81,17 +81,15 @@ export function NotificationBell({ className, daemon, github, pulls, waits, serv
             setOpen(true)
           }}
         >
-          <Bell className={cn('h-4 w-4', unread > 0 && (urgent ? 'text-warning-foreground animate-pulse' : 'text-news-text'))} />
+          <Bell className={cn('h-4 w-4', unread > 0 && (urgent ? 'text-warning-foreground' : 'text-news-text'))} />
           {unread > 0 && (
-            <span
+            <Badge
               aria-hidden="true"
-              className={cn(
-                'absolute -right-0.5 -top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground',
-                unread > 9 && 'px-1.5',
-              )}
+              variant={urgent ? 'warning' : 'muted'}
+              className={cn('absolute -right-0.5 -top-0.5 h-4 min-w-[1rem] justify-center px-1 py-0 text-[10px] leading-none tabular-nums', unread > 9 && 'px-1.5')}
             >
               {unread > 99 ? '99+' : unread}
-            </span>
+            </Badge>
           )}
         </Button>
       </Tip>
