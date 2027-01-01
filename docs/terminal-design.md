@@ -92,6 +92,12 @@ A viewer is a tmux control client (`tmux -C attach`). The daemon sends the brows
 8. A window with several panes shows the active one, and follows it. If that cannot be done well, such a session uses the
    old view: say so in the pull request.
 
+9. **The end of a viewer.** tmux from 3.2 to at least 3.8b can end, and every session with it, where it sees the end of a
+   control client's input while output still waits for that client and the pane writes on (tmux issue 5905). So a viewer that
+   leaves is detached first, and its input ends after that. A daemon that is killed can detach nobody: each viewer has a
+   small shell beside it, its keeper, which holds the same pipes and outlives the daemon. It then kills the client and lets go
+   of the pipes once tmux has. tmux learns of that end by the client's socket, and forgets the client at once.
+
 It must work from tmux 3.2 on. Where a version lacks a format or a flag, leave it out by version and test that.
 
 ### History
@@ -170,7 +176,9 @@ shell sends them, else there is no bar. A snapshot cannot tell them, so a reload
 
 ## Risks
 
-- tmux before 3.8 has bugs with control clients that lag or leave: keep lag short, end clients cleanly, and test both.
+- tmux before 3.8 has bugs with control clients that lag or leave: keep lag short, end clients cleanly, and test both. What
+  kills the daemon and the keepers at the same moment, such as `systemctl --user kill` with its default of all processes,
+  leaves the crash of "The end of a viewer" possible. A stop or restart of the service does not: it ends only the daemon.
 - `resize-window` and `Borrow` in `internal/tmux` read a taller screen for a moment. Viewers must not flicker or lose lines then.
 - Claude Code in normal mode is reported to repeat lines of its history after a resize. Measure it with its real screens, and
   resize no more often than needed.
