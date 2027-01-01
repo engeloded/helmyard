@@ -115,6 +115,16 @@ A pull request can be merged when the check `ci` is green. It stands for all the
 | Install | Install, update, going back from a broken release and uninstall, with the real systemd and launchd |
 | Security | govulncheck, npm audit, a secret scan of the whole history, CodeQL; also every night |
 
+GitHub runs only a few macOS jobs at a time, so a pull request and a push to `develop` leave some out:
+
+| Left out | When | Still run |
+|---|---|---|
+| Install and Browser on an Intel Mac, and the comparison of the release with one built on a Mac | every pull request and push to `develop` | every night, by hand and for a release |
+| Go and install on macOS | also for a pull request that changes only `web/`, `docs/`, `site/` and Markdown files of the root | for every other change |
+
+`gh workflow run ci.yml --ref BRANCH` runs all of it for a branch. `.github/scripts/ci_plan.py` decides, and `ci` accepts a
+job as skipped only if that said so.
+
 - **Coverage** has a floor for each language: `.github/scripts/go_coverage.sh`, `web/vite.config.ts` and, for the ticket
   board, `.github/workflows/ci.yml`. Raise it when the number grows, and do not lower it.
 - **A skipped test fails CI** unless `.github/expected-skips.txt` has it with a reason. That file also says how to run the

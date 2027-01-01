@@ -3,6 +3,9 @@ name: CI
 # Every pull request, every push to develop, every night on develop, and (called by release.yml)
 # every release. The job "ci" at the end is the one that branch protection asks for. No job uses a
 # secret, so a pull request from a fork runs all of them.
+#
+# Pull requests and pushes to develop leave some of the macOS jobs out: the job "plan" says which,
+# and .github/scripts/ci_plan.py how it decides. "gh workflow run ci.yml --ref BRANCH" runs all.
 on:
   pull_request:
   push:
@@ -26,6 +29,28 @@ defaults:
     shell: bash
 
 jobs:
+  # ---- What this run leaves out ----
+
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.plan.outputs.full }}
+      macos: ${{ steps.plan.outputs.macos }}
+      install: ${{ steps.plan.outputs.install }}
+      browsers: ${{ steps.plan.outputs.browsers }}
+      release: ${{ steps.plan.outputs.release }}
+      skippable: ${{ steps.plan.outputs.skippable }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # the merge commit of a pull request, and what it changes
+      - name: Plan
+        id: plan
+        run: python3 -B .github/scripts/ci_plan.py plan
+
   # ---- Lint and types ----
 
   lint-go:
@@ -134,6 +159,8 @@ jobs:
 
   test-go-macos:
     name: Test / Go, macOS / ${{ matrix.shard }}
+    needs: plan
+    if: needs.plan.outputs.macos == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -242,12 +269,13 @@ jobs:
   # Both hosts independently build every archive from the same commit.
   release-sums:
     name: Build release / ${{ matrix.runner }}
+    needs: plan
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, macos-15]
+        runner: ${{ fromJSON(needs.plan.outputs.release) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -278,7 +306,8 @@ jobs:
 
   build-again:
     name: Build / The same on a Mac
-    needs: release-sums
+    needs: [plan, release-sums]
+    if: needs.plan.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -408,15 +437,13 @@ jobs:
 
   install:
     name: Install / ${{ matrix.name }}
+    needs: plan
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: Linux, system: linux, runner: ubuntu-24.04 }
-          - { name: macOS Apple, system: macos, runner: macos-15 }
-          - { name: macOS Intel, system: macos, runner: macos-15-intel }
+        include: ${{ fromJSON(needs.plan.outputs.install) }} # ci_plan.py has them
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -468,12 +495,13 @@ jobs:
 
   browser-native:
     name: Browser / ${{ matrix.runner }}
+    needs: plan
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-22.04, ubuntu-22.04-arm, macos-15, macos-15-intel]
+        runner: ${{ fromJSON(needs.plan.outputs.browsers) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -621,7 +649,9 @@ jobs:
 
   coverage-go:
     name: Go coverage
-    needs: [test-go-linux, test-go-macos, browser-native]
+    needs: [plan, test-go-linux, test-go-macos, browser-native]
+    # Also when the macOS tests were left out: they are no part of the coverage.
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -636,11 +666,13 @@ jobs:
           pattern: coverage-go-*
           path: ${{ runner.temp }}/go-coverage-input
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.macos == 'true'
         with:
           pattern: go-macos-*
           path: ${{ runner.temp }}/go-macos
           merge-multiple: true
       - name: Check macOS Go shard inventory
+        if: needs.plan.outputs.macos == 'true'
         run: |
           for shard in supervisor-{1,2,3} packages-{1,2}; do
             test -f "$RUNNER_TEMP/go-macos/$shard.done"
@@ -667,6 +699,7 @@ jobs:
     name: ci
     if: always()
     needs:
+      - plan
       - lint-go
       - lint-web
       - lint-scripts
@@ -675,6 +708,7 @@ jobs:
       - test-web
       - test-tasks
       - build
+      - release-sums
       - build-again
       - e2e
       - e2e-report
@@ -686,10 +720,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      # A job that was skipped or cancelled has proved nothing, so it counts as failed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      # A job that was skipped or cancelled has proved nothing, so it counts as failed, unless the
+      # job "plan" left it out.
       - name: Every job succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: |
-          jq -r 'to_entries[] | "\(.value.result)\t\(.key)"' <<<"$NEEDS"
-          jq -e 'all(.[]; .result == "success")' <<<"$NEEDS" >/dev/null
+        run: python3 -B .github/scripts/ci_plan.py gate
