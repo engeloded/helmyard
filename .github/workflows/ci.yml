@@ -4,8 +4,9 @@ name: CI
 # every release. The job "ci" at the end is the one that branch protection asks for. No job uses a
 # secret, so a pull request from a fork runs all of them.
 #
-# Pull requests and pushes to develop leave some of the macOS jobs out: the job "plan" says which,
-# and .github/scripts/ci_plan.py how it decides. "gh workflow run ci.yml --ref BRANCH" runs all.
+# A pull request or a push to develop that changes only what is known not to need them leaves some
+# of the macOS jobs out: the job "plan" says which, and .github/scripts/ci_plan.py how it decides.
+# "gh workflow run ci.yml --ref BRANCH" runs all.
 on:
   pull_request:
   push:
