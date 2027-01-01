@@ -33,6 +33,12 @@ export function EpicOrder({ board, epic, draw, onReread, onAdd }: Props) {
     run(async () => {
       const look = await lookTasks(board, plan!)
       if (look.problems.length > 0 || !look.code) throw new Error(look.problems.join(' ') || 'It cannot be ordered like this.')
+      // Somebody can have changed the list since it was shown. Only the order on the screen is saved.
+      const [holder, ...others] = look.holders
+      if (others.length > 0 || holder?.key !== epic.key || holder.holds.join() !== keys.join()) {
+        await onReread()
+        throw new Error('What it holds has changed meanwhile. Nothing was done. Look at the order and save it again.')
+      }
       let isDone: boolean
       try {
         isDone = (await applyTasks(board, plan!, look.code)).done

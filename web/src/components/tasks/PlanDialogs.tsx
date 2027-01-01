@@ -90,6 +90,7 @@ function SplitDialog({ task, text, board, onDone, all: _all, ...rest }: Common &
     const found = partsIn(text)
     return (found.length > 0 ? found : ['', '']).map(lineOf)
   })
+  const [first] = useState(() => parts.map(({ title }) => title).join('\n'))
   const [original, setOriginal] = useState<Original>('close')
   const titles = parts.map(({ title }) => title.trim()).filter(Boolean)
   const least = original === 'close' ? 2 : 1
@@ -101,6 +102,7 @@ function SplitDialog({ task, text, board, onDone, all: _all, ...rest }: Common &
       description={task.title}
       plan={titles.length >= least ? { split: { key: task.key, original, parts: titles.map((title) => ({ title })) } } : null}
       missing={`Name at least ${plural(least, 'new ticket')}.`}
+      isDirty={parts.map(({ title }) => title).join('\n') !== first}
       verb={`Split into ${titles.length || ''}`.trim()}
       onDone={(look) => onDone(`${task.key} split into ${ticketsIn(look)}`)}
       {...rest}

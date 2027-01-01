@@ -94,8 +94,8 @@ worked on is changed only after the user said so: the outcome says `confirm`, an
 
 - `merge`: `keys` close `into` another one, which takes in what they say. Who waits for them waits for that one.
 - `split`: `key` becomes `parts`, and is closed and leads to them (`close`), goes on beside them (`keep`) or holds them (`hold`).
-- `move`: `keys` go `to` an epic in this order, `before` another ticket there or at the end. That also orders what is in it. An empty `to`
-  takes them out.
+- `move`: `keys` go `to` an epic in this order, `before` another ticket there or at the end. They leave every other open epic, or
+  only the one in `from`; with `from` the same as `to` it is a new order in there, which asks about nobody's work. An empty `to` takes them out.
 
 The answer tells all that would happen: what is made, what closes and where it leads, which fields of which tickets change, who is being worked on, and what is
 in the way. `POST /api/tasks/apply` takes the same and the `code` of the look, and does exactly that. If a ticket that it touches has changed since, nothing

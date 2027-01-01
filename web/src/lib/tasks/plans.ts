@@ -6,7 +6,7 @@ export function orderPlan(epic: string, before: string[], after: string[]): Task
   if (first < 0) return null
   let end = after.length
   while (after[end - 1] === before[end - 1]) end--
-  return { move: { keys: after.slice(first, end), to: epic, ...(after[end] && { before: after[end] }) } }
+  return { move: { keys: after.slice(first, end), from: epic, to: epic, ...(after[end] && { before: after[end] }) } }
 }
 
 /** So many parts are offered at first, from the text of the ticket. */

@@ -148,6 +148,11 @@ describe('splitting', () => {
     taskApi.ticket.mockResolvedValue(detailOf(one, { text: 'Do:\n\n- **Read** it\n- [ ] Write it\n' }))
     taskApi.apply.mockResolvedValue(look({ done: true, created: [{ key: 'A-10' }, { key: 'A-11' }] }))
     const box = await fromPanel('A-1', 'Split…')
+    fireEvent.change(within(box).getByRole('textbox', { name: 'Title of new ticket 1' }), { target: { value: 'Mine' } })
+    fireEvent.keyDown(box, { key: 'Escape' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Stay' }))
+    expect(within(box).getByRole('textbox', { name: 'Title of new ticket 1' })).toHaveValue('Mine')
+    fireEvent.change(within(box).getByRole('textbox', { name: 'Title of new ticket 1' }), { target: { value: 'Read it' } })
     const title = (n: number) => within(box).getByRole('textbox', { name: `Title of new ticket ${n}` })
     expect(title(1)).toHaveValue('Read it')
     fireEvent.change(title(2), { target: { value: ' ' } })
@@ -190,6 +195,7 @@ describe('epics', () => {
     await waitFor(() => expect(taskApi.look).toHaveBeenCalledWith('b', { move: { keys: ['A-1', 'A-3'], to: 'A-20' } }))
   })
 
+  const holding = (...holds: string[]) => look({ holders: [{ ...ref(epic), holds }] })
   const openEpic = async () => {
     taskApi.ticket.mockResolvedValue(detailOf(epic, { members: [ref(one), ref(two), ref(three)] }))
     openPage('?ticket=A-9')
@@ -198,6 +204,7 @@ describe('epics', () => {
   const order = (box: HTMLElement) => within(box).getAllByRole('link').map((link) => link.textContent)
 
   it('orders what one holds, and saves it once', async () => {
+    taskApi.look.mockResolvedValue(holding('A-2', 'A-1', 'A-3'))
     const box = await openEpic()
     fireEvent.click(within(box).getByRole('button', { name: 'A-1 earlier' }))
     expect(within(box).queryByRole('button', { name: 'Save the order' })).toBeNull()
@@ -205,7 +212,7 @@ describe('epics', () => {
     expect(order(box).map((text) => text?.includes('A-2'))).toEqual([true, false, false])
     expect(taskApi.look).not.toHaveBeenCalled()
     fireEvent.click(within(box).getByRole('button', { name: 'Save the order' }))
-    await waitFor(() => expect(taskApi.apply).toHaveBeenCalledWith('b', { move: { keys: ['A-2', 'A-1'], to: 'A-9', before: 'A-3' } }, 'c1'))
+    await waitFor(() => expect(taskApi.apply).toHaveBeenCalledWith('b', { move: { keys: ['A-2', 'A-1'], from: 'A-9', to: 'A-9', before: 'A-3' } }, 'c1'))
   })
 
   it('says why an order was not saved, and takes it back', async () => {
@@ -214,7 +221,7 @@ describe('epics', () => {
     fireEvent.click(within(box).getByRole('button', { name: 'A-1 later' }))
     fireEvent.click(within(box).getByRole('button', { name: 'Save the order' }))
     expect(await within(box).findByRole('alert')).toHaveTextContent('Not like this')
-    taskApi.look.mockResolvedValue(look())
+    taskApi.look.mockResolvedValue(holding('A-2', 'A-1', 'A-3'))
     taskApi.apply.mockRejectedValueOnce(new APIError('Too late.', 504, { error: 'Too late.', unsure: true })).mockResolvedValueOnce(look())
     fireEvent.click(within(box).getByRole('button', { name: 'Save the order' }))
     await waitFor(() => expect(within(box).getByRole('alert')).toHaveTextContent('may have happened or not'))
@@ -222,6 +229,29 @@ describe('epics', () => {
     await waitFor(() => expect(within(box).getByRole('alert')).toHaveTextContent('has changed meanwhile'))
     fireEvent.click(within(box).getByRole('button', { name: 'Undo' }))
     expect(order(box)[0]).toContain('A-1')
+  })
+
+  it('saves no order that is not on the screen', async () => {
+    taskApi.look.mockResolvedValue(holding('A-7', 'A-2', 'A-1', 'A-3'))
+    const box = await openEpic()
+    fireEvent.click(within(box).getByRole('button', { name: 'A-1 later' }))
+    fireEvent.click(within(box).getByRole('button', { name: 'Save the order' }))
+    expect(await within(box).findByRole('alert')).toHaveTextContent('has changed meanwhile')
+    expect(taskApi.apply).not.toHaveBeenCalled()
+  })
+
+  it('asks before what was typed for a new one is lost', async () => {
+    const bar = await select('A-1', 'A-3')
+    openMenu(within(bar).getByRole('button', { name: 'More…' }))
+    await choose('New epic of these…')
+    const form = await dialog()
+    expect(within(within(form).getByLabelText('Type')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Epic'])
+    fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'New' } })
+    fireEvent.keyDown(form, { key: 'Escape' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Stay' }))
+    expect(screen.getByLabelText('Title')).toHaveValue('New')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
   it('adds tickets that are in no other list of it', async () => {
@@ -257,8 +287,8 @@ describe('what a board cannot do', () => {
 
 describe('the plans', () => {
   it('moves no more than an order needs', () => {
-    expect(orderPlan('E', ['a', 'b', 'c', 'd'], ['a', 'c', 'b', 'd'])).toEqual({ move: { keys: ['c', 'b'], to: 'E', before: 'd' } })
-    expect(orderPlan('E', ['a', 'b'], ['b', 'a'])).toEqual({ move: { keys: ['b', 'a'], to: 'E' } })
+    expect(orderPlan('E', ['a', 'b', 'c', 'd'], ['a', 'c', 'b', 'd'])).toEqual({ move: { keys: ['c', 'b'], from: 'E', to: 'E', before: 'd' } })
+    expect(orderPlan('E', ['a', 'b'], ['b', 'a'])).toEqual({ move: { keys: ['b', 'a'], from: 'E', to: 'E' } })
     expect(orderPlan('E', ['a', 'b'], ['a', 'b'])).toBeNull()
     expect(shifted(['a', 'b'], 1, 1)).toEqual(['a', 'b'])
   })

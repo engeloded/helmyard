@@ -18,6 +18,7 @@ type operation struct {
 	Ticket   string              `json:"ticket,omitempty"`
 	Original string              `json:"original,omitempty"`
 	Parts    []map[string]string `json:"parts,omitempty"`
+	From     string              `json:"from,omitempty"`
 	To       *string             `json:"to,omitzero"`
 	Before   string              `json:"before,omitempty"`
 	Set      map[string]any      `json:"set,omitempty"`
@@ -121,24 +122,25 @@ func requested(p tracker.Plan) request {
 	case p.Move.To == "":
 		one = takeOut{operation: operation{Op: "move", Tickets: p.Move.Keys}}
 	default:
-		one = operation{Op: "move", Tickets: p.Move.Keys, To: &p.Move.To, Before: p.Move.Before}
+		one = operation{Op: "move", Tickets: p.Move.Keys, From: p.Move.From, To: &p.Move.To, Before: p.Move.Before}
 	}
 	return request{Operations: []any{one}, Active: active}
 }
 
-// onlyOrders reports a move of tickets that are in the epic already. That is no work on them, so
-// nobody is asked about those that are in progress.
-func (s *snapshot) onlyOrders(p tracker.Plan) bool {
-	return p.Move != nil && p.Move.To != "" && !slices.ContainsFunc(p.Move.Keys, func(key string) bool { return !slices.Contains(s.Members[p.Move.To], key) })
+// onlyOrders reports a new order inside one epic.
+func onlyOrders(p tracker.Plan) bool {
+	return p.Move != nil && p.Move.To != "" && p.Move.From == p.Move.To
 }
 
-// Look tells what the plan would do.
+// Look tells what the plan would do. It names every ticket that somebody works on, whatever was
+// confirmed before, as the code stands for all of them.
 func (s *Source) Look(ctx context.Context, board string, plan tracker.Plan) (tracker.Look, error) {
+	plan.Confirmed = nil
 	p, snap, err := s.now(ctx, board)
 	if err != nil {
 		return tracker.Look{}, err
 	}
-	for _, key := range append(planned(plan), plan.Confirmed...) {
+	for _, key := range planned(plan) {
 		if !p.has(key) || snap.byKey[key] == nil {
 			return tracker.Look{}, tracker.Fail(tracker.NotFound, "This board has no ticket "+tracker.Clean(key, tracker.MaxWord)+".")
 		}
@@ -150,12 +152,12 @@ func (s *Source) Look(ctx context.Context, board string, plan tracker.Plan) (tra
 	// The code is that of a plan which names all that somebody works on, so that one look is enough.
 	needed := found.NeedsActive
 	if len(needed) > 0 {
-		plan.Confirmed = append(slices.Clone(plan.Confirmed), needed...)
+		plan.Confirmed = needed
 		if found, err = s.restructure(ctx, p, requested(plan), ""); err != nil {
 			return tracker.Look{}, err
 		}
 	}
-	if snap.onlyOrders(plan) {
+	if onlyOrders(plan) {
 		needed = nil
 	}
 	return snap.told(p, found, needed), nil
@@ -169,7 +171,7 @@ func planned(p tracker.Plan) []string {
 		return []string{p.Split.Key}
 	}
 	keys := slices.Clone(p.Move.Keys)
-	for _, key := range []string{p.Move.To, p.Move.Before} {
+	for _, key := range []string{p.Move.From, p.Move.To, p.Move.Before} {
 		if key != "" {
 			keys = append(keys, key)
 		}
@@ -184,7 +186,7 @@ func (s *Source) Apply(ctx context.Context, board string, plan tracker.Plan, cod
 		return tracker.Look{}, err
 	}
 	asked := plan
-	if snap.onlyOrders(plan) {
+	if onlyOrders(plan) {
 		found, err := s.restructure(ctx, p, requested(plan), "")
 		if err != nil {
 			return tracker.Look{}, err
@@ -227,7 +229,7 @@ func fieldName(id string) string {
 }
 
 func (s *snapshot) told(p project, r result, active []string) tracker.Look {
-	l := tracker.Look{Code: r.Expect, Done: r.Applied, Created: []tracker.Ref{}, Closed: []tracker.Replaced{}, Changed: []tracker.Touched{}, Holders: []tracker.Ref{},
+	l := tracker.Look{Code: r.Expect, Done: r.Applied, Created: []tracker.Ref{}, Closed: []tracker.Replaced{}, Changed: []tracker.Touched{}, Holders: []tracker.Held{},
 		Active: []tracker.Ref{}, Notes: []string{}, Problems: []string{}, Copy: p.Backend == "sqlite"}
 	for _, one := range r.Created {
 		l.Created = append(l.Created, tracker.Ref{Key: one.ID, Title: tracker.Clean(one.Title, tracker.MaxTitle)})
@@ -242,12 +244,12 @@ func (s *snapshot) told(p project, r result, active []string) tracker.Look {
 		}
 		l.Changed = append(l.Changed, tracker.Touched{Ref: s.ref(one.ID), Fields: names})
 	}
-	for epic := range r.Members {
+	for epic, holds := range r.Members {
 		if s.byKey[epic] != nil {
-			l.Holders = append(l.Holders, s.ref(epic))
+			l.Holders = append(l.Holders, tracker.Held{Ref: s.ref(epic), Holds: append([]string{}, holds...)})
 		}
 	}
-	slices.SortFunc(l.Holders, func(a, b tracker.Ref) int { return strings.Compare(a.Key, b.Key) })
+	slices.SortFunc(l.Holders, func(a, b tracker.Held) int { return strings.Compare(a.Key, b.Key) })
 	for _, key := range active {
 		l.Active = append(l.Active, s.ref(key))
 	}

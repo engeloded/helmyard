@@ -22,6 +22,8 @@ export function useTaskPlan(board: string, plan: TaskPlan | null, onChanged: () 
   const [round, setRound] = useState(0)
   const [pending, setPending] = useState(false)
   const [isLate, setLate] = useState(false)
+  /** Stops the look that is on its way. */
+  const stop = useRef(() => {})
   const changed = useRef(onChanged)
   changed.current = onChanged
 
@@ -37,10 +39,11 @@ export function useTaskPlan(board: string, plan: TaskPlan | null, onChanged: () 
         if (!isOver) setSeen({ of: now, error: errorMessage(failure) })
       }
     }, LOOK_MS)
-    return () => {
+    stop.current = () => {
       isOver = true
       clearTimeout(timer)
     }
+    return stop.current
   }, [board, now, round])
 
   const current = now && seen?.of === now ? seen : null
@@ -48,6 +51,8 @@ export function useTaskPlan(board: string, plan: TaskPlan | null, onChanged: () 
   /** Resolves to what was done, or to null with the reason in `error` or `isLate`. */
   const apply = useCallback(async (): Promise<TaskLook | null> => {
     if (!look?.code) return null
+    // It would put its answer over what becomes of this.
+    stop.current()
     setPending(true)
     setLate(false)
     try {

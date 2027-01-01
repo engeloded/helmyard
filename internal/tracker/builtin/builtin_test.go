@@ -368,12 +368,36 @@ func TestAnActiveTicketIsConfirmedOnce(t *testing.T) {
 		t.Errorf("without a word about the active one: %+v, %v", done, err)
 	}
 	merge.Confirmed = []string{"TASK-001"}
+	// Somebody begins with the other one after the look: the new look names both.
+	b.set("TASK-002", tracker.FieldStatus, "In Progress")
+	if look, err = s.Apply(ctx, "shop", merge, look.Code); err != nil || look.Done || len(look.Active) != 2 {
+		t.Fatalf("%+v, %v", look, err)
+	}
+	merge.Confirmed = []string{"TASK-001", "TASK-002"}
 	if done, err := s.Apply(ctx, "shop", merge, look.Code); err != nil || !done.Done {
 		t.Errorf("%+v, %v", done, err)
 	}
-	order := tracker.Plan{Move: &tracker.Move{Keys: []string{"TASK-001"}, To: "TASK-005"}}
-	if look, err := s.Look(ctx, "shop", order); err == nil && len(look.Active) > 0 {
-		t.Errorf("an order is no work on the ticket: %+v", look)
+}
+
+func TestAnOrderIsThatOfOneEpic(t *testing.T) {
+	t.Parallel() // each has its own folder, and waits for processes
+	b := newBoards(t)
+	b.add("shop", true)
+	b.fill("shop")
+	b.run("--project", "shop", "chunk-attach-members", "TASK-005", "--members", "TASK-001,TASK-002")
+	b.run("--project", "shop", "chunk-create", "--title", "Other", "--members", "TASK-001", "--component", "web", "--priority", "P1", "--effort", "S")
+	b.set("TASK-001", tracker.FieldStatus, "In Progress")
+	s, ctx := tracker.Guard{Source: b.source()}, context.Background()
+	order := tracker.Plan{Move: &tracker.Move{Keys: []string{"TASK-002", "TASK-001"}, From: "TASK-005", To: "TASK-005"}}
+	look, err := s.Look(ctx, "shop", order)
+	if err != nil || len(look.Active) > 0 || len(look.Holders) != 1 || !slices.Equal(look.Holders[0].Holds, []string{"TASK-002", "TASK-001"}) {
+		t.Fatalf("%+v, %v", look, err)
+	}
+	if done, err := s.Apply(ctx, "shop", order, look.Code); err != nil || !done.Done {
+		t.Fatalf("%+v, %v", done, err)
+	}
+	if d, err := s.Read(ctx, "shop", "TASK-006"); err != nil || len(d.Members) != 1 {
+		t.Errorf("the other epic holds %+v, %v", d.Members, err)
 	}
 }
 

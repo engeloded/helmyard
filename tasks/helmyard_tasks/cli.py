@@ -46,7 +46,7 @@ from helmyard_tasks.projects import Places, Registry
 from helmyard_tasks.release_report import ReleaseReports
 from helmyard_tasks.settings import Project
 from helmyard_tasks.sqlite_backend import SqliteBackend
-from helmyard_tasks.ticket_file import as_stored, author_text
+from helmyard_tasks.ticket_file import as_stored, author_text, inline_fields
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -116,7 +116,11 @@ def _create_from(backend: TaskBackend, args: argparse.Namespace) -> Answer:
         "related": "None", "body": "", **values,
     })
     if text := document_edit.without_blank_ends(template.body):
-        stored = author_text(project.ids, as_stored(project, template, body_is_document=False))[0]
+        document = as_stored(project, template, body_is_document=False)
+        stored = author_text(project.ids, document)[0]
+        if fields := inline_fields(project, document.body):
+            # A reader of files takes them for the ticket's own, in place of those that were given.
+            raise ValueError(f"the ticket: body has '**{fields[0][0]}:**' above its first section, where it counts as a field. Put a section above it")
         if not stored.endswith(text.strip()):
             raise ValueError("the ticket: body begins like a whole ticket file. Give only the text below the fields")
     return EXIT_OK, ticket_to_dict(backend.create_next(template, commit=not args.no_commit))

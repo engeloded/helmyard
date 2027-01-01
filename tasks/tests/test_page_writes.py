@@ -112,6 +112,7 @@ def test_a_ticket_is_made_from_json(board, created):
     ({**NEW, "status": "Done"}, "not finished yet"), ({**NEW, "labels": ["a,b"]}, "is not one entry"),
     ({**NEW, "body": "# DEMO-007: Seven\n\nWords", "labels": ["release:v1"]}, "begins like a whole ticket file"),
     ('{"title": "a", "title": "b"}', "a key twice"),
+    ({**NEW, "labels": ["release:v1"], "body": "**Depends On:** None\n\n## Description\n\nWords"}, "'**Depends On:**' above its first section"),
 ])
 def test_what_is_no_ticket_is_refused(board, created, given, error):
     before = everything(board)

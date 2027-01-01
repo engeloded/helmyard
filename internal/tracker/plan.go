@@ -49,9 +49,12 @@ type Part struct {
 // Move puts tickets into an epic in this order, before another one there or at the end. It also
 // orders those that are in it already. With To "" it only takes them out.
 type Move struct {
-	Keys   []string `json:"keys"`
-	To     string   `json:"to"`
-	Before string   `json:"before,omitempty"`
+	Keys []string `json:"keys"`
+	// From is the only epic that they leave, "" for every one that is not finished. The same as To it
+	// is a new order, which is no work on the tickets: nobody is asked about those in progress.
+	From   string `json:"from,omitempty"`
+	To     string `json:"to"`
+	Before string `json:"before,omitempty"`
 }
 
 // Look is what a Plan would do, or did.
@@ -63,7 +66,7 @@ type Look struct {
 	Created []Ref      `json:"created"` // with the keys that they get if nobody else makes one before
 	Closed  []Replaced `json:"closed"`
 	Changed []Touched  `json:"changed"`
-	Holders []Ref      `json:"holders"` // the epics whose list changes
+	Holders []Held     `json:"holders"` // the epics whose list changes
 	// Active are tickets that somebody works on. Apply needs them in Plan.Confirmed.
 	Active   []Ref    `json:"active"`
 	Notes    []string `json:"notes"`
@@ -76,6 +79,12 @@ type Look struct {
 type Replaced struct {
 	Ref
 	By []string `json:"by"`
+}
+
+// Held is an epic with the tickets that it holds then, in their order.
+type Held struct {
+	Ref
+	Holds []string `json:"holds"`
 }
 
 // Touched is a ticket of which these fields change, by name.
@@ -127,6 +136,9 @@ func (p Plan) check() error {
 		}
 		if p.Move.To == "" && p.Move.Before != "" {
 			return Fail(Invalid, "There is no order outside of an epic.")
+		}
+		if p.Move.To == "" && p.Move.From != "" {
+			return Fail(Invalid, "Tickets are taken out of every epic, and not of one.")
 		}
 		return named(p.Move.Keys)
 	}

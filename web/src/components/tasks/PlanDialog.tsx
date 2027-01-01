@@ -4,6 +4,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { TaskLook, TaskPlan, TaskRef } from '@/api/tasks'
 import { useTaskPlan } from '@/hooks/useTaskPlan'
+import { LoseTextDialog } from './TaskQuestions'
 
 const Key = ({ of }: { of: string }) => <span className="whitespace-nowrap font-mono text-xs">{of}</span>
 
@@ -57,6 +58,8 @@ interface Props {
   /** What the choices still lack. */
   missing?: string
   verb: string
+  /** Something was written in it, which a slip beside it would lose. */
+  isDirty?: boolean
   children?: ReactNode
   onChanged: () => Promise<unknown>
   onDone: (done: TaskLook) => void
@@ -64,17 +67,18 @@ interface Props {
 }
 
 /** Shows what the choices in it would do before anything happens. */
-export function PlanDialog({ board, title, description, plan, missing, verb, children, onChanged, onDone, onClose }: Props) {
+export function PlanDialog({ board, title, description, plan, missing, verb, isDirty, children, onChanged, onDone, onClose }: Props) {
   const { look, error, isLooking, pending, isLate, apply, again } = useTaskPlan(board, plan, onChanged)
   const active = look ? keysOf(look.active) : []
   const [isSure, setSure] = useState(false)
+  const [isLeaving, setLeaving] = useState(false)
   const agree = useId()
   const asked = active.join()
   // An answer is for the tickets that it was asked about.
   useEffect(() => setSure(false), [asked])
   const isReady = Boolean(look?.code) && look!.problems.length === 0 && (active.length === 0 || isSure)
   return (
-    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !pending && (isDirty ? setLeaving(true) : onClose())}>
       <DialogContent className="scroll-pb-28">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -137,6 +141,7 @@ export function PlanDialog({ board, title, description, plan, missing, verb, chi
             </Button>
           </DialogFooter>
         </form>
+        {isLeaving && <LoseTextDialog onLeave={onClose} onStay={() => setLeaving(false)} />}
       </DialogContent>
     </Dialog>
   )

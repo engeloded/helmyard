@@ -213,7 +213,7 @@ export interface TaskPlan {
   /** Closed it leads to the parts, kept it goes on beside them, and as a holder it holds them. */
   split?: { key: string; original: 'close' | 'keep' | 'hold'; parts: { title: string; text?: string }[] }
   /** Into an epic in this order, before another ticket there or at the end. To '' takes them out. */
-  move?: { keys: string[]; to: string; before?: string }
+  move?: { keys: string[]; /** The only one that they leave. The same as `to` it is a new order. */ from?: string; to: string; before?: string }
 }
 
 /** What a plan would do, or did. */
@@ -224,8 +224,8 @@ export interface TaskLook {
   created: TaskRef[]
   closed: (TaskRef & { by: string[] })[]
   changed: (TaskRef & { fields: string[] })[]
-  /** The epics whose list changes. */
-  holders: TaskRef[]
+  /** The epics whose list changes, with what they hold then. */
+  holders: (TaskRef & { holds: string[] })[]
   /** Somebody works on these: they have to be confirmed. */
   active: TaskRef[]
   notes: string[]

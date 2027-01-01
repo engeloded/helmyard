@@ -10,7 +10,7 @@ import { TaskGroups } from '@/components/tasks/TaskGroups'
 import { TaskHead } from '@/components/tasks/TaskHead'
 import { TaskNotes } from '@/components/tasks/TaskNotes'
 import { TaskPanel, type PanelWish } from '@/components/tasks/TaskPanel'
-import { TaskQuestions } from '@/components/tasks/TaskQuestions'
+import { LoseTextDialog, TaskQuestions } from '@/components/tasks/TaskQuestions'
 import type { Task, TaskMade } from '@/api/tasks'
 import type { TicketStart } from '@/hooks/useActionPrompt'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -18,6 +18,7 @@ import { useTask, useTaskBoards, useTaskList } from '@/hooks/useTasks'
 import { useTaskChanges } from '@/hooks/useTaskChanges'
 import { useTaskKeys } from '@/hooks/useTaskKeys'
 import { plural } from '@/lib/plural'
+import { MAX_CHANGES } from '@/lib/tasks/fields'
 import { formatRelative } from '@/lib/relativeTime'
 import { arrange, foldOf, isOrderPartial } from '@/lib/tasks/arrange'
 import { asksForClosed, facetsOf } from '@/lib/tasks/facets'
@@ -80,7 +81,7 @@ export function TasksPage() {
   const [draft, setDraft] = useState<NewTask>({})
   const [plan, setPlan] = useState<PlanWish | null>(null)
   /** What a new epic is made for, and what is filled in for it. */
-  const [gather, setGather] = useState<{ tasks: Task[]; draft: NewTask } | null>(null)
+  const [gather, setGather] = useState<{ tasks: Task[]; draft: NewTask; isLeaving?: boolean } | null>(null)
   useEffect(() => {
     setSelected(NONE)
     setCurrent(undefined)
@@ -223,6 +224,10 @@ export function TasksPage() {
 
   const rereadAll = () => Promise.all([reread(), rereadTask()])
   const canGather = Boolean(board?.can.create) && board?.fields.some((field) => field.id === 'type' && field.new && field.values.includes(board.parent))
+  const gatherThem = () => {
+    if (chosen.length > MAX_CHANGES) toast({ title: `At most ${MAX_CHANGES} tickets can be moved at once`, variant: 'warning' })
+    else setGather({ tasks: chosen, draft: { type: [board!.parent] } })
+  }
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href)
@@ -378,26 +383,30 @@ export function TasksPage() {
           onNone={() => setSelected(NONE)}
           onDone={(failed) => setSelected(new Set(failed))}
           onPlan={setPlan}
-          onGather={canGather ? () => setGather({ tasks: chosen, draft: { type: [board.parent] } }) : undefined}
+          onGather={canGather ? gatherThem : undefined}
         />
       )}
       <TaskQuestions asking={question} board={board} />
       {board && dialog === 'new' && <NewTaskDialog board={board} tasks={items} draft={draft} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
       {board && gather && (
         <NewTaskDialog
-          board={board}
+          // It has to be able to hold them.
+          board={{ ...board, fields: board.fields.map((field) => (field.id === 'type' ? { ...field, values: [board.parent], default: board.parent, required: true } : field)) }}
           tasks={items}
           title={`New ${board.parent.toLowerCase()} of ${plural(gather.tasks.length, 'ticket')}`}
           draft={gather.draft}
-          onDraft={(next) => setGather({ ...gather, draft: next })}
+          // Cancel empties the draft before it closes.
+          onDraft={(next) => setGather(Object.keys(next).length > 0 ? { ...gather, draft: next } : null)}
           onMade={({ ticket }) => {
             setGather(null)
+            toast({ title: `${ticket.key} is created`, description: 'Now move the tickets into it.' })
             void reread()
             setPlan({ kind: 'move', tasks: gather.tasks, to: ticket })
           }}
-          onClose={() => setGather(null)}
+          onClose={() => setGather((last) => (last && Object.keys(last.draft).some((id) => id !== 'type') ? { ...last, isLeaving: true } : null))}
         />
       )}
+      {gather?.isLeaving && <LoseTextDialog onLeave={() => setGather(null)} onStay={() => setGather({ ...gather, isLeaving: false })} />}
       {board && plan && (
         <PlanDialogs
           wish={plan}
