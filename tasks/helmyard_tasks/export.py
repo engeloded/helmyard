@@ -62,6 +62,7 @@ def ticket_json(stored: Stored) -> str:
         "classification": ticket.classification.value,
         "labels": list(ticket.labels),
         "allowed_models": list(ticket.allowed_models),
+        **({"replaced_by": list(ticket.replaced_by)} if ticket.replaced_by else {}),
         "revision": stored.revision,
         "members": list(stored.members),
         "document_sha256": _digest(ticket.body),

@@ -14,7 +14,7 @@ from helmyard_tasks.settings import Project
 from tests.compare_sides import Answer, Difference, Pair, Server
 
 #: Tools that an engine from before them does not have. Everything else has to be the same.
-NEW_TOOLS = frozenset({"task_publication"})
+NEW_TOOLS = frozenset({"task_publication", "task_restructure"})
 CHANGED, REFUSED, ANSWERED = "changed", "refused", "answered"
 
 

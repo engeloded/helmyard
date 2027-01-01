@@ -72,6 +72,7 @@ def ticket_to_dict(t: Ticket) -> dict[str, Any]:
         "classification": t.classification.value,
         "labels": list(t.labels),
         "allowed_models": list(t.allowed_models),
+        **({"replaced_by": list(t.replaced_by)} if t.replaced_by else {}),
         **({"revision": t.revision} if t.revision is not None else {}),
     }
 
@@ -209,6 +210,13 @@ def _label_filter(backend: TaskBackend, args: argparse.Namespace) -> LabelFilter
         {axis.name: getattr(args, axis_dest(axis.name)) for axis in axes},
         getattr(args, "contract", None),
     )
+
+
+def _restructure(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    from helmyard_tasks import restructure_plan
+
+    answer = backend.restructure(restructure_plan.from_file(args.plan), apply=args.apply, expect=args.expect)
+    return (EXIT_OK if answer["ok"] else EXIT_ERROR), answer
 
 
 def _validate_release_filter(backend: TaskBackend, args: argparse.Namespace) -> Answer:
@@ -350,6 +358,7 @@ COMMANDS: dict[str, Callable[[TaskBackend, argparse.Namespace], Answer]] = {
     "chunk-attach-members": _chunk_attach_members,
     "read": _read,
     "update": _update,
+    "restructure": _restructure,
     "archive": _archive,
     "reopen": _reopen,
     "reject": _reject,

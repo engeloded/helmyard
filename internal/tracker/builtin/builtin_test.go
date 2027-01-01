@@ -261,3 +261,23 @@ func TestTrouble(t *testing.T) {
 		t.Errorf("an answer that is none: %v", err)
 	}
 }
+
+func TestATicketThatWasMergedLeadsToItsPlace(t *testing.T) {
+	t.Parallel() // each has its own folder, and waits for processes
+	b := newBoards(t)
+	b.add("shop", true)
+	b.fill("shop")
+	plan := filepath.Join(b.folder, "plan.json")
+	if err := os.WriteFile(plan, []byte(`{"operations": [{"op": "merge", "tickets": ["TASK-002"], "into": "TASK-001"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var look struct{ Expect string }
+	if err := json.Unmarshal(b.run("--project", "shop", "restructure", plan), &look); err != nil {
+		t.Fatal(err)
+	}
+	b.run("--project", "shop", "restructure", plan, "--apply", "--expect", look.Expect)
+	d, err := b.source().Read(context.Background(), "shop", "TASK-002")
+	if err != nil || len(d.ReplacedBy) != 1 || d.ReplacedBy[0].Key != "TASK-001" || d.ReplacedBy[0].Title != trackertest.PlainTitle {
+		t.Errorf("%+v, %v", d.ReplacedBy, err)
+	}
+}

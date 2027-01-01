@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import cli, database, projects, schema, publication_state
+from helmyard_tasks import cli, database, projects, publication_state, schema, sqlite_backend as sqlite_store
 from helmyard_tasks.errors import BoardError, RevisionConflictError, RevisionUnsupportedError
 from helmyard_tasks.ids import TicketIds
 from helmyard_tasks.projects import Registry
@@ -569,8 +569,7 @@ def _upgrade_process(path: str, barrier, out) -> None:
 def test_two_processes_upgrade_a_board_of_version_two(tmp_path, monkeypatch):
     path = tmp_path / "a.db"
     with monkeypatch.context() as patch:
-        patch.setattr(schema, "STEPS", NOW[:1])
-        patch.setattr(publication_state, "note_gap", lambda _tx: None)
+        older_engine(patch, NOW[:1])
         for title in ("One", "Two"):
             sqlite_backend(path).create_next(make_ticket(title=title))
     assert version(path) == 2
@@ -583,7 +582,7 @@ def test_two_processes_upgrade_a_board_of_version_two(tmp_path, monkeypatch):
         process.join(30)
         assert process.exitcode == 0
 
-    assert version(path) == 3
+    assert version(path) == TODAY
     assert sql(path, "SELECT changes, gap_at <> '', target FROM publication") == [(0, 1, "")]
     with monkeypatch.context() as patch:
         patch.setattr(schema, "STEPS", NOW[:1])
@@ -624,10 +623,32 @@ def test_what_this_engine_does_not_know_is_refused(tmp_path, statement, reason):
             use()
 
 
+def older_engine(patch, steps) -> None:
+    """An earlier version's tables, and no writing into those that came later."""
+    patch.setattr(schema, "STEPS", steps)
+    patch.setattr(sqlite_store, "_LISTS", sqlite_store._LISTS[:3])
+    if len(steps) < 2:
+        patch.setattr(publication_state, "note_gap", lambda _tx: None)
+
+
 def first_engine(patch) -> None:
-    """The first version's tables, without the queue that came later."""
-    patch.setattr(schema, "STEPS", ())
-    patch.setattr(publication_state, "note_gap", lambda _tx: None)
+    older_engine(patch, ())
+
+
+def test_a_board_of_version_three_with_tickets_gets_the_redirects(tmp_path):
+    path = tmp_path / "a.db"
+    with pytest.MonkeyPatch.context() as patch:
+        older_engine(patch, NOW[:2])
+        board = sqlite_backend(path)
+        for title in ("One", "Two"):
+            board.create_next(make_ticket(title=title, depends_on=("outside",)))
+        board.attach_chunk_members(board.create_chunk(["1"], "Epic", component="Testing", labels=("release:v1",)).id, ["2", "1"])
+        before = board.board_snapshot()
+    assert version(path) == 3
+    board = sqlite_backend(path)
+    assert board.board_snapshot() == before
+    assert (version(path), sql(path, "SELECT * FROM ticket_replacements")) == (TODAY, [])
+    assert board.validate()["ok"]
 
 
 def version_one(path: Path, *titles: str) -> None:

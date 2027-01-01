@@ -10,6 +10,7 @@ import re
 from collections.abc import Callable, Sequence
 
 from helmyard_tasks.ids import TicketIds
+from helmyard_tasks.markdown_fences import fenced_line_flags
 from helmyard_tasks.model import TERMINAL_STATUSES, Ticket, TicketStatus
 from helmyard_tasks.ticket_file import escape_cell, file_name
 
@@ -19,6 +20,8 @@ _IN_PROGRESS = "## In Progress"
 _FUTURE = "## Future (Parked)"
 _ARCHIVED = "## Recently Archived"
 _SEPARATOR_RE = re.compile(r"^\s*\|\s*:?-{2,}.*\|\s*$")
+
+_CELL_BORDER_RE = re.compile(r"(?<!\\)\|(?=.*\S)")  # the one at the end of a line may be missing
 
 _ACTIVE_HEAD = (
     "| Ticket | Type | Pri | Component | Title | Effort | Depends On |\n"
@@ -49,6 +52,36 @@ def build_row(ticket: Ticket, link: str | None = None) -> str:
     cells.append(dependencies)
     link = link if link is not None else f"{ticket.status.to_dir()}/{file_name(ticket)}"
     return " | ".join([f"| [{ticket.id}]({link})", *(escape_cell(cell) for cell in cells)]) + " |"
+
+
+class UnclearRow(ValueError):
+    """Nobody can tell which row of the index is the ticket's own."""
+
+
+def with_row(ids: TicketIds, text: str, ticket: Ticket, before: Ticket | None) -> str:
+    """The index with the ticket's row as it is now. Only its row changes, and one that fits
+    stays at its place. Another line that links to the ticket stays too: an example in a code
+    block, and a row of a table with other columns beside the one that was written for the
+    ticket *before*. Of several rows that could be its own none is taken."""
+    row = build_row(ticket)
+    lines = text.splitlines(keepends=True)
+    mine = [
+        at for at, (line, fenced) in enumerate(fenced_line_flags(lines))
+        if not fenced and (found := ids.index_row.match(line)) and found.group(1) == ticket.id
+    ]
+    if before is not None:
+        written = build_row(before)
+        own = [at for at in mine if len(_CELL_BORDER_RE.findall(lines[at])) == len(_CELL_BORDER_RE.findall(written))]
+        exact = [at for at in own if lines[at].rstrip("\r\n") == written]
+        if len(mine) > 1 and not len(own) == len(exact) == 1:
+            raise UnclearRow(
+                f"{FILE_NAME} has {len(mine)} rows with a link to {ticket.id}, and it is not clear which is its own. Keep "
+                f"this one, and take the link out of the others: {written}"
+            )
+        mine = exact or mine
+    if [lines[at].rstrip("\r\n") for at in mine] == [row]:
+        return text
+    return insert_row(ids, "".join(line for at, line in enumerate(lines) if at not in mine), row, ticket.status)
 
 
 def remove_row(ids: TicketIds, text: str, ticket_id: str) -> str:

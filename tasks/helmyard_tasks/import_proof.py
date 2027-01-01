@@ -39,8 +39,11 @@ _LISTS = {
     "Depends On": ("ticket_dependencies", "depends_on"),
     "Labels": ("ticket_labels", "label"),
     "Allowed Models": ("ticket_allowed_models", "model"),
+    "Replaced By": ("ticket_replacements", "replaced_by"),
 }
-_FIELDS = (*_REQUIRED[1:], "Classification", "Labels", "Allowed Models")
+_FIELDS = (*_REQUIRED[1:], "Classification", "Labels", "Allowed Models", "Replaced By")
+#: A ticket without this row has none, which is the rule and nothing to explain.
+_RARE = "Replaced By"
 
 _ROW = re.compile(r"\|\s*([A-Za-z ]*[A-Za-z])\s*\|(.*)\|")
 _BOLD = re.compile(
@@ -120,6 +123,7 @@ def fingerprint(tx: Transaction) -> str:
         "ticket_dependencies": "ticket_id, position, depends_on",
         "ticket_labels": "ticket_id, position, label",
         "ticket_allowed_models": "ticket_id, position, model",
+        "ticket_replacements": "ticket_id, position, replaced_by",
         "chunk_members": "epic_id, position, member_id",
         "ticket_details": "ticket_id, text",
     }.items():
@@ -173,6 +177,18 @@ def _tickets(
     for ticket_id in sorted(set(rows) - set(texts)):
         proof.discrepancies.append(f"{ticket_id} is in the database and not in the files")
     return texts
+
+
+def judge(
+    project: Project, ticket_id: str, text: str, row, lists: dict[str, list[str]], *, priority: str, folder: str,
+    detail: str | None,
+) -> Proof:
+    """What the proof would say of one ticket alone: its *text* as a file, and the *row* and the
+    *lists* (by their cells) as the database would hold them."""
+    proof = Proof()
+    _Ticket(proof, project, ticket_id, text).compare(row, lists, priority, folder)
+    _links(proof, project, {ticket_id: text}, {ticket_id: detail} if detail is not None else {})
+    return proof
 
 
 class _Ticket:
@@ -256,7 +272,7 @@ class _Ticket:
         named = [entry for entry in entries if entry != "None"]
         if named and named != entries:
             self._wrong(f"{cell} names both None and entries: {_short(said)}")
-        self._explain(MISSING_ROW, cell != "Depends On" and not entries)
+        self._explain(MISSING_ROW, cell not in ("Depends On", _RARE) and not entries)
         self._same(cell, named, stored)
 
     def _explain(self, name: str, holds: bool) -> None:

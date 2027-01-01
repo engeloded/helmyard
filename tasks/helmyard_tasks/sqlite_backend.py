@@ -17,8 +17,9 @@ import dataclasses
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import date
+from itertools import chain
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import TYPE_CHECKING, Optional, Sequence
 
 from helmyard_tasks import publication_state
 from helmyard_tasks.database import Database, Transaction
@@ -30,7 +31,6 @@ from helmyard_tasks.errors import (
     TicketNotFound,
 )
 from helmyard_tasks.export import Stored
-from helmyard_tasks.history import HistoryContractError, check_linked_detail, parse_history_reference
 from helmyard_tasks.labels import EnforcementMode
 from helmyard_tasks.model import (
     VALID_TRANSITIONS,
@@ -43,15 +43,19 @@ from helmyard_tasks.model import (
 )
 from helmyard_tasks.release_report import Examined, ReleaseReports, held
 from helmyard_tasks.settings import Project
-from helmyard_tasks.ticket_check import document_errors, stored_field_errors
+from helmyard_tasks.ticket_check import DETAIL, DOCUMENT, as_file, findings, stored_field_errors
 from helmyard_tasks.ticket_file import as_stored, chunk_body, parse_meta, status_of_cell
-from helmyard_tasks.update_validation import validate_proposed_update
+from helmyard_tasks.update_validation import refuse_replaced, validate_proposed_update
+
+if TYPE_CHECKING:
+    from helmyard_tasks.restructure_result import Board, Result
 
 #: The lists of a ticket: the field, its table and its column.
 _LISTS = (
     ("depends_on", "ticket_dependencies", "depends_on"),
     ("labels", "ticket_labels", "label"),
     ("allowed_models", "ticket_allowed_models", "model"),
+    ("replaced_by", "ticket_replacements", "replaced_by"),
 )
 #: In the order in which a row is written. The id is last, as an update ends with it.
 _COLUMNS = (
@@ -73,6 +77,8 @@ class SqliteBackend(ReleaseReports):
         self.after_write: Callable[[], None] = lambda: None
         #: Called with the board's id at the start of a write. What it answers is wrong with the backup.
         self.before_write: Callable[[str], str | None] = lambda _board: None
+        #: Called in the write of a restructuring, before its first change. The copy that it made.
+        self.before_restructure: Callable[[], Path | None] = lambda: None
         #: Why the last write could make no backup, None if nothing is wrong.
         self.backup_failure: str | None = None
         #: Before tickets are sent: raises if another board is published to the same place.
@@ -159,11 +165,14 @@ class SqliteBackend(ReleaseReports):
         ]
 
     def _store(
-        self, tx: Transaction, ticket: Ticket, *, new: bool = False, body_is_document: bool = True
+        self, tx: Transaction, ticket: Ticket, *, new: bool = False, body_is_document: bool = True,
+        exact: bool = False,
     ) -> Ticket:
         """Write a changed ticket with the next revision, or a *new* one, which never replaces
-        one that is there. Returns it as it is stored."""
-        ticket = as_stored(self.project, ticket, body_is_document=body_is_document)
+        one that is there. Returns it as it is stored. With *exact* its document and fields are
+        written as they are."""
+        if not exact:
+            ticket = as_stored(self.project, ticket, body_is_document=body_is_document)
         number = 1
         if not new:
             (last,) = tx.execute("SELECT revision FROM tickets WHERE id = ?", (ticket.id,)).fetchone()
@@ -189,11 +198,11 @@ class SqliteBackend(ReleaseReports):
         for field, table, column in _LISTS:
             _replace_list(tx, table, "ticket_id", column, ticket.id, getattr(ticket, field))
 
-    def _raise_revision(self, tx: Transaction, ticket: Ticket) -> Ticket:
+    def _raise_revision(self, tx: Transaction, ticket_id: str) -> Ticket:
         """For a change of something that is not in the ticket's own row."""
-        tx.execute("UPDATE tickets SET revision = revision + 1 WHERE id = ?", (ticket.id,))
-        tx.changed.append(ticket.id)
-        return self._one(tx, ticket.id)
+        tx.execute("UPDATE tickets SET revision = revision + 1 WHERE id = ?", (ticket_id,))
+        tx.changed.append(ticket_id)
+        return self._one(tx, ticket_id)
 
     @staticmethod
     def _expect(ticket: Ticket, if_revision: str | None) -> None:
@@ -317,20 +326,10 @@ class SqliteBackend(ReleaseReports):
             f"{ticket.id}: {error}"
             for ticket in tickets
             for error in (
-                *document_errors(self.project, ticket, parse_meta(ticket.body)),
-                *self._detail_errors(ticket, details.get(ticket.id)),
+                *chain(*findings(self.project, as_file(ticket, details.get(ticket.id)), (DOCUMENT, DETAIL)).values()),
                 *stored_field_errors(self.project, ticket),
             )
         ]
-
-    def _detail_errors(self, ticket: Ticket, detail: str | None) -> list[str]:
-        try:
-            reference = parse_history_reference(self.project.ids, ticket.id, ticket.body)
-            if reference is not None:
-                check_linked_detail(self.project.ids, ticket.id, reference, detail)
-        except HistoryContractError as exc:
-            return [str(exc)]
-        return []
 
     def _examine(
         self, evidence: Callable[[Sequence[Ticket]], dict[str, bool]], *, thorough: bool
@@ -360,12 +359,20 @@ class SqliteBackend(ReleaseReports):
         with self._write("created") as tx:
             if tx.execute("SELECT 1 FROM tickets WHERE id = ?", (ticket.id,)).fetchone():
                 raise ValueError(f"Ticket {ticket.id} already exists — use next_number() under the lock")
+            self._refuse_replaced(tx, ticket.depends_on)
             return self._store(tx, ticket, new=True, body_is_document=False)
 
     def create_next(self, ticket: Ticket, *, commit: bool = True) -> Ticket:
         ticket = self._checked_labels(self._dated(ticket))
         with self._write("created") as tx:
+            self._refuse_replaced(tx, ticket.depends_on)
             return self._store(tx, self._numbered(tx, ticket), new=True, body_is_document=False)
+
+    def _refuse_replaced(self, tx: Transaction, given: Iterable[str], already: Iterable[str] = ()) -> None:
+        refuse_replaced(
+            self.project.ids, lambda ticket_id: next(iter(self._rows(tx, "WHERE id = ?", (ticket_id,))), None),
+            given, already=already,
+        )
 
     def _numbered(self, tx: Transaction, ticket: Ticket) -> Ticket:
         return dataclasses.replace(ticket, id=self.project.ids.format(self.next_number_in(tx)))
@@ -419,7 +426,7 @@ class SqliteBackend(ReleaseReports):
                 raise NotAnEpicError(epic.id, epic.type.value)
             self._expect(epic, if_revision)
             self._store_members(tx, epic, self._members(tx, member_ids))
-            return self._raise_revision(tx, epic)
+            return self._raise_revision(tx, epic.id)
 
     def _members(self, tx: Transaction, member_ids: list[str]) -> list[Ticket]:
         if not member_ids:
@@ -469,6 +476,7 @@ class SqliteBackend(ReleaseReports):
             self._expect(current, if_revision)
             if status is not None and status is not current.status:
                 _require_step(current, status)
+            self._refuse_replaced(tx, depends_on or (), current.depends_on)
             changed = validate_proposed_update(
                 self.project.ids,
                 {ticket.id: ticket for ticket in self._rows(tx)},
@@ -502,6 +510,41 @@ class SqliteBackend(ReleaseReports):
         with self._database.read() if dry_run else self._write("labels set") as tx:
             updates = change({ticket.id: ticket for ticket in self._rows(tx)})
             return updates if dry_run else [self._store(tx, ticket) for ticket in updates]
+
+    def _restructure_board(self, tx: Transaction) -> Board:
+        from helmyard_tasks.restructure_result import Board
+
+        return Board(
+            (tx.board,), {one.ticket.id: one for one in self.stored(tx)}, self.next_number_in(tx), self._today_str()
+        )
+
+    def _whole_board(self) -> Board:
+        with self._database.read() as tx:
+            return self._restructure_board(tx)
+
+    def _write_restructured(self, work: Callable[[Board], Result]) -> tuple[Result, dict]:
+        copy: Path | None = None
+        try:
+            with self._write("restructured") as tx:
+                result = work(self._restructure_board(tx))
+                if not result.only_one_changed:
+                    copy = self.before_restructure()
+                for ticket_id, ticket in result.tickets.items():
+                    self._store(tx, ticket, new=ticket_id in result.made, exact=True)
+                for epic_id, members in result.members.items():
+                    _replace_list(tx, "chunk_members", "epic_id", "member_id", epic_id, members)
+                    if epic_id not in result.tickets:
+                        self._raise_revision(tx, epic_id)
+        except Exception as exc:
+            if copy is None:
+                raise
+            raise BoardError(f"nothing was changed: {exc}. The copy made before stays at {copy}") from exc
+        if copy is None:
+            return result, {}
+        return result, {"copy_before": str(copy), "copy_note": (
+            "This copy is for an emergency and no undo: restoring it takes back the whole board, with all later work "
+            "of others, and gives the numbers of new tickets again. Put a mistake right with another restructuring"
+        )}
 
     def fill(
         self, tickets: Iterable[Ticket], members: Mapping[str, Sequence[str]], details: Mapping[str, str],

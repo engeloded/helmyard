@@ -74,12 +74,12 @@ def alone() -> Iterator[None]:
         _ALONE.reset(before)
 
 
-def _run(path: Path, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+def _run(path: Path, *args: str, stdin: str | None = None, errors: str = "strict") -> subprocess.CompletedProcess[str]:
     quiet = _ALONE.get()
     try:
         return subprocess.run(
             ["git", "-C", str(path), *args],
-            capture_output=True, text=True, env=quiet_environment() if quiet else environment(),
+            capture_output=True, text=True, errors=errors, env=quiet_environment() if quiet else environment(),
             timeout=_LOOKUP_SECONDS if quiet else None, preexec_fn=_alarm(_LOOKUP_SECONDS) if quiet else None,
             **({"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}),
         )
@@ -122,6 +122,24 @@ def git_dir(path: Path) -> Path:
     if not found.is_dir():
         raise GitStateError(f"the Git folder of {path} does not exist: {found}")
     return found
+
+
+#: The folders in a Git folder that tell of a write of several files that is not finished. See
+#: :mod:`helmyard_tasks.staged_write`.
+READY, BACK = "taskctl-ready", "taskctl-back"
+
+
+def unfinished_write(path: Path) -> bool:
+    """Whether such a folder is in the Git folder of the checkout. Every read asks, so Git is
+    not started: the folder is ``.git`` of the checkout, or where a file ``.git`` points to."""
+    here = path.resolve()
+    for at in (here, *here.parents):
+        marked = at / ".git"
+        if marked.is_file():
+            marked = at / marked.read_text(encoding="utf-8").partition("gitdir:")[2].strip()
+        if marked.is_dir():
+            return any((marked / name).is_dir() for name in (READY, BACK))
+    return False
 
 
 def worktree_root(path: Path) -> Path:
@@ -322,8 +340,9 @@ def commit(path: Path, folder: Path, message: str, expected: Iterable[Path]) -> 
     if found != wanted:
         others = ", ".join(sorted(found ^ wanted))
         raise UnexpectedChangesError(f"the commit would not hold exactly this write: {others}")
-    # The hooks of the repository run, as for any commit.
-    done = _run(path, "commit", "-m", message, *from_input, stdin=names)
+    # The hooks of the repository run, as for any commit. They can say anything, and only the
+    # exit code tells whether the commit is made.
+    done = _run(path, "commit", "-m", message, *from_input, stdin=names, errors="replace")
     if done.returncode != 0:
         raise CommitError(_detail(done, "git commit"))
 

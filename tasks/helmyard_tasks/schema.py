@@ -122,6 +122,15 @@ STEPS: tuple[tuple[str, ...], ...] = (
             PRIMARY KEY (target, base, tip)
         )""",
     ),
+    (
+        # Where the work of a closed ticket is now. See restructuring.py.
+        """CREATE TABLE ticket_replacements (
+            ticket_id   TEXT NOT NULL REFERENCES tickets(id),
+            position    INTEGER NOT NULL,
+            replaced_by TEXT NOT NULL,
+            PRIMARY KEY (ticket_id, position)
+        )""",
+    ),
 )
 
 #: A board that is older than this must have no tickets. Version 1 kept some texts as the author

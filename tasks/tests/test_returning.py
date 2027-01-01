@@ -123,3 +123,46 @@ def test_what_nobody_changed_stays_and_the_index_leads_to_it(moved):
     assert path.read_bytes() == before and b"\r\n" in before
     links = re.findall(r"^\| \[TASK-\d+\]\(([^)]+)\)", (moved.folder / "INDEX.md").read_text(), flags=re.MULTILINE)
     assert len(links) == 9 and all((moved.folder / link).is_file() for link in links)
+
+
+def test_there_and_back_with_redirects(full):
+    """From files into a database, restructured, back to files, and into a new database."""
+    full.moved()
+    operations = {"operations": [
+        {"op": "merge", "tickets": ["3"], "into": "1"},
+        {"op": "split", "ticket": "1", "original": "keep", "parts": [{"title": "New part", "body": "words"}]},
+    ], "active": ["TASK-002"]}
+    file = full.root.parent / "plan.json"
+    file.write_text(json.dumps(operations))
+    seen = full.run("restructure", file)
+    assert full.run("restructure", file, "--apply", "--expect", seen["expect"])["applied"]
+    numbers = [int(one["id"].partition("-")[2]) for one in full.run("list", "--include-archived")]
+    before = {number: full.run("read", str(number)) for number in numbers}
+    assert before[3]["replaced_by"] == ["TASK-001", "TASK-1006"]
+
+    def same() -> bool:
+        return all(
+            {key: value for key, value in one.items() if key != "revision"}
+            == {key: value for key, value in full.run("read", str(number)).items() if key != "revision"}
+            for number, one in before.items()
+        )
+
+    done = full.move("--undo", "--write", "--apply")
+    assert done["applied"], done
+    assert same() and full.run("validate")["ok"]
+    new = full.root.parent / "home" / "again.db"
+    told = full.move("--apply", "--database", str(new))
+    assert told["applied"], told
+    assert same()
+
+
+def test_import_and_way_back_still_take_what_they_took(full):
+    """A dependency with a note, and a ticket above a size limit, are no matter of a way back."""
+    full.ticket(8, Depends_On="TASK-001")
+    full.commit()
+    full.moved()
+    full.run("create", "--title", "x", *NEW, "--depends-on", "TASK-001 (a note)")
+    full.run("create", "--title", "long", *NEW, "--body", "x" * 13_000)
+    assert full.move("--undo", "--write", "--apply")["applied"]
+    assert full.run("read", "1006")["depends_on"] == ["TASK-001 (a note)"]
+    assert "x" * 13_000 in full.run("read", "1007")["body"]

@@ -42,6 +42,7 @@ type wireTicket struct {
 	DependsOn      []string `json:"depends_on"`
 	Models         []string `json:"allowed_models"`
 	Related        string   `json:"related"`
+	ReplacedBy     []string `json:"replaced_by"`
 }
 
 type edge struct {

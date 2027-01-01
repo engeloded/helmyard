@@ -7,7 +7,8 @@ import sys
 from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parent.parent
-RARE = ("importing", "mcp_server", "publication_status", "publish_commands", "publishing", "restoring", "returning")
+RARE = ("importing", "mcp_server", "publication_status", "publish_commands", "publishing", "restoring", "returning",
+        "document_edit", "restructure_files", "restructure_plan", "restructure_result", "restructuring", "staged_write")
 
 
 def test_what_few_commands_need_is_not_loaded_for_all():

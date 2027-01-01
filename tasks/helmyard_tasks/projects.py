@@ -331,6 +331,7 @@ def open_backend(project: Project, places: Places) -> TaskBackend:
     backend.check_settings = lambda: require_same_settings(project, places)
     if isinstance(backend, SqliteBackend):
         backend.before_write = lambda board: backups.daily(project, board)
+        backend.before_restructure = lambda: backups.make(project, backups.folder_of(project))
         backend.after_write = lambda: publish_process.start(project.name)
         backend.check_target = lambda: Registry.read(places).refuse_same_target(project, strict=True)
     return backend
@@ -457,6 +458,7 @@ def _tickets_of(project: Project) -> _Tickets:
 
 def _refuse_half_a_board(project: Project) -> None:
     """Where some tickets are not seen, their numbers would be given again."""
+    FilesBackend(project.tasks_dir, project).settle()
     found = _tickets_of(project)
     for name in found.any:
         if (prefix := _ANY_TICKET.fullmatch(name)[2]) != project.ids.prefix:

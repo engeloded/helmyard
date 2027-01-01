@@ -44,6 +44,14 @@ class InvalidFilterError(TaskCoreError):
     """Raised when a caller supplies an invalid typed list filter."""
 
 
+class RestructuringRefused(TaskCoreError):
+    """A restructuring is not written. What it would do and what is wrong is its *answer*."""
+
+    def __init__(self, answer: dict) -> None:
+        super().__init__("; ".join(answer["problems"]))
+        self.answer = answer
+
+
 class TicketNotFound(TaskCoreError, KeyError):
     """Raised when a ticket_id is not found in the backend."""
 

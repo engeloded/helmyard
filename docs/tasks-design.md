@@ -33,6 +33,7 @@ helmyard taskctl project add shop --root ~/shop --prefix SHOP --database   in a 
 helmyard taskctl project import shop       move its tickets from files into a database: a rehearsal, until --apply
 helmyard taskctl project publish shop --remote ADDRESS    send every change to a private Git repository: a look, until --apply
 helmyard taskctl create --title "First" --type Task --priority P2 --component web --effort S
+helmyard taskctl restructure plan.json     merge, split, move and change tickets in one step: a look, until --apply
 helmyard taskctl mcp               the MCP server, on standard input and output
 helmyard tasks status | uninstall
 ```
@@ -123,7 +124,7 @@ Without this setting the `release-*` commands do not exist.
   Version 2 added the detail texts. A board of version 1 is upgraded only while it has no tickets: some of its texts are
   the author's and some whole documents, and nothing says which. With tickets it is refused and left as it is.
   Version 3 added what publishing needs. Helmyard's daemon reads three of its facts and knows the version too
-  (`internal/tasks/publish.go`, compared by a test).
+  (`internal/tasks/publish.go`, compared by a test). Version 4 added where a replaced ticket's work is now.
 - **Text.** A ticket's `body` is its whole document, heading, table and text, as its file would be. The columns hold the
   fields, and every write makes the document's table from them.
 - **Portable.** Only `database.py` knows SQLite. The rest is plain SQL with `?`, which `test_neutral.py` checks.
@@ -146,6 +147,7 @@ them. The tests in `test_every_store*.py` run for each entry of `tests/stores.py
   log of past changes; a ticket's `revision` counts them.
 - `migrate` and `reconcile-index` are refused: a database has no index, no size limit, and no single unreadable ticket.
 - `revision` and `--if-revision` exist only in a database.
+- `restructure --apply` names the copy it made first (`copy_before`) in a database, and the commit before (`commit_before`) in files.
 - `validate` also reports a stored field that differs from its cell in the document. What it says about files is missing.
 - A bold field in the text (`**Priority:** P0`) does not override a field. `validate` reports it.
 - `board` counts components by their present names. Files counts the words in the table, which can be older than an alias in
@@ -157,6 +159,54 @@ them. The tests in `test_every_store*.py` run for each entry of `tests/stores.py
 **Detail texts.** When `migrate` shortens a file, the long text goes to `_history/<number>.md`, and the ticket keeps a link with a
 digest. A database keeps such texts beside its tickets, and never shortens one itself. `taskctl history ID` prints the text after
 checking it, in both stores, also when the ticket no longer names it.
+
+## Restructuring
+
+`taskctl restructure FILE|-`, over MCP `task_restructure`, merges, splits, moves and changes tickets in one step, all or
+nothing, in files and in a database. The plan is JSON, and its operations run in their order, each on the result of the one before:
+
+```json
+{"active": ["TASK-009"],
+ "operations": [
+  {"op": "merge", "tickets": ["TASK-007", "TASK-008"], "into": "TASK-005"},
+  {"op": "split", "ticket": "TASK-010", "original": "epic",
+   "parts": [{"name": "api", "title": "The API", "body": "..."}, {"title": "The page", "depends_on": ["@api"]}]},
+  {"op": "move", "tickets": ["TASK-011", "@api"], "to": "TASK-020", "before": "TASK-012"},
+  {"op": "change", "tickets": ["TASK-011"], "set": {"priority": "P1"}, "add": {"labels": ["x"]}}]}
+```
+
+- **Look first.** Without `--apply` nothing changes. The answer tells what would become of which ticket, what is wrong, and a code.
+  `--apply --expect CODE` does it only if every ticket that the plan names or touches is still as it was at the look.
+- **merge** closes tickets into another one, which gets their dependencies, members and a line for each under `## Merged tickets`.
+- **split** makes new tickets, which take from the original what they do not give. `original` says what becomes of it: `close`,
+  `keep` (it goes on, smaller), or `epic` (it holds the parts and waits for them).
+- **move** takes tickets out of every unfinished Epic, or only the one in `from`, and puts them into `to`, before `before` or at the
+  end. `"to": null` only takes them out. Inside one Epic it gives the order. The board as a whole has none besides priority and number.
+- **change** sets fields of many tickets, and adds to and removes from `labels`, `allowed_models` and `depends_on`.
+- **Who waits goes on waiting for the same work.** A dependency on a ticket that goes becomes one on all that takes its place. A new
+  cycle is refused. So is a dependency with a note, like `TASK-007 (a note)`, on a ticket that goes: set it right first.
+- **Old ids stay.** A ticket that is merged, or split with `close`, is closed as `Rejected` and gets the field `Replaced By`, a row of its table and the
+  key `replaced_by`, both only where there is something. It always names where the work is now, also after the next restructuring.
+  No new dependency on such a ticket is taken.
+- **Work in progress** is touched only if `active` names the ticket. The look lists those that are missing. A new order touches
+  the Epic and the tickets that are moved, and not the other ones in its list.
+- **Text stays letter for letter** except for what the plan changes, and nothing is written that `project import` or the way back
+  would refuse.
+
+**There is no undo.** Put a mistake right with another restructuring; a closed ticket stays closed. In a database an applied plan first
+makes a copy like `taskctl backup`, except for a change of one single ticket, and names it. It is for an emergency: restoring it takes the whole
+board back, also the later work of others, and numbers are given again. These copies stay until you delete them. In files the
+commit before is that copy.
+
+**A crash while files are written.** The old and the new content of all files first lie in `taskctl-ready`, a folder in the checkout's
+Git folder. The next command finishes from it, whichever it is, a read too. After an error `taskctl-back` leads back to the old files. If a file
+or the branch has changed since, nothing is touched and the error says what to do. A crash in the commit itself leaves the new files
+uncommitted, as with every write.
+
+**Limits.** Ids in free text (`Related`, bodies) stay as written and lead to the old ticket, which names the new one. A release contract that names
+a merged ticket is edited by its owner, and so is the text of an Epic. In files, a read that began just before the
+files move can see some old and some new ones, a commit hook that runs `board-snapshot` or `history` waits for ever, and a Git filter that
+rewrites ticket files is not noticed. Other writes of files have no such folder.
 
 ## Moving a board
 
@@ -396,7 +446,9 @@ and commits. Only these differ:
 - SQLite checks labels with the contract as well.
 - The MCP server refuses all calls once the project's settings have changed.
 - Variables: `HELMYARD_TASKS_PROJECT` instead of several that gave paths.
-- `history`, `project import`, `project publish`, `publish`, `publication`, `export`, `backup` and `project restore` are new, and so is `task_publication` over MCP.
+- `history`, `project import`, `project publish`, `publish`, `publication`, `export`, `backup`, `project restore` and `restructure` are new, and so are `task_publication`
+  and `task_restructure` over MCP.
+- A row `Replaced By` in a ticket's table is a field, and a new dependency on a ticket that has one is refused.
 - A ticket is found by the whole name of its file. A file like `TASK-007-notes.txt` beside it no longer hides it, and an id with
   other digits (`TASK-0007`) is not found.
 - `validate` names a file that is not UTF-8 or cannot be read, and goes on.

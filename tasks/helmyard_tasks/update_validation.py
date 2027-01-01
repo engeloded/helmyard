@@ -3,10 +3,25 @@
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 
+from helmyard_tasks.graph import canonical_root
 from helmyard_tasks.ids import TicketIds
 from helmyard_tasks.model import Priority, Ticket
+
+
+def refuse_replaced(
+    ids: TicketIds, find: Callable[[str], Ticket | None], given: Iterable[str], *, already: Iterable[str] = ()
+) -> None:
+    """Refuse a dependency on a ticket that a restructuring closed: it would never be done. One
+    that the ticket has *already* may stay."""
+    known = set(already)
+    for entry in (part.strip() for text in given for part in text.split(",")):
+        if entry in known or not ids.looks_like_id(entry):
+            continue
+        ticket = find(canonical_root(ids, entry))
+        if ticket is not None and ticket.replaced_by:
+            raise ValueError(f"{ticket.id} was replaced: depend on {', '.join(ticket.replaced_by)} in its place")
 
 
 def validate_proposed_update(

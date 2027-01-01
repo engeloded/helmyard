@@ -239,6 +239,9 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 	for _, member := range snap.Members[key] {
 		d.Members = append(d.Members, snap.ref(member))
 	}
+	for _, place := range full.ReplacedBy {
+		d.ReplacedBy = append(d.ReplacedBy, snap.ref(place))
+	}
 	for _, entry := range full.DependsOn {
 		i := slices.IndexFunc(snap.Edges, func(e edge) bool { return e.From == key && e.Entry == entry })
 		if i < 0 {
