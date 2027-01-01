@@ -49,7 +49,7 @@ export const isBarred = (task: Task, field: string, value: string) => field === 
 
 /** The changes that a bulk edit makes. A ticket that has it already needs none. */
 export function bulkChanges(tasks: Task[], field: TaskField, how: 'set' | 'add' | 'remove', value: string): TaskChange[] {
-  if (!isListed(field)) return tasks.filter((task) => shownValue(task, field.id) !== value).map((task) => setTo(task, field.id, value))
+  if (!isListed(field)) return tasks.filter((task) => task.seen?.[field.id] !== undefined || shownValue(task, field.id) !== value).map((task) => setTo(task, field.id, value))
   if (how !== 'remove') return tasks.filter((task) => shownValues(task, field.id).every(({ entry }) => entry !== value)).map((task) => ({ key: task.key, field: field.id, add: value }))
   const [exact = value, ...others] = meantBy(tasks, field, value)
   if (others.length > 0) return []

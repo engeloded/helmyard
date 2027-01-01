@@ -59,11 +59,14 @@ function ChoiceField({ task, field, canEdit, save, options }: EditProps & { opti
   const id = useId()
   const { busy, error, run } = useFieldSave(save)
   const value = shownValue(task, field.id)
+  // Where the exact value is another than it looks, one that looks the same can still be chosen.
+  const isCleaned = task.seen?.[field.id] !== undefined
+  const now = isCleaned ? '\u0000' : value
   if (!canEdit) return <Row label={field.name}><p className="py-1 text-sm">{value}</p></Row>
   return (
     <Row label={field.name} id={id}>
-      <select id={id} data-task-field={field.id} className={fieldLook} value={value} disabled={busy} onChange={(event) => void run(setTo(task, field.id, event.target.value))}>
-        {!options.includes(value) && <option value={value}>{value || 'None'}</option>}
+      <select id={id} data-task-field={field.id} className={fieldLook} value={now} disabled={busy} onChange={(event) => void run(setTo(task, field.id, event.target.value))}>
+        {(isCleaned || !options.includes(value)) && <option value={now}>{value || 'None'}</option>}
         {!field.required && value !== '' && !options.includes('') && field.id !== 'status' && <option value="">None</option>}
         {options.map((option) => (
           <option key={option} value={option}>

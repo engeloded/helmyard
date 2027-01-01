@@ -32,7 +32,7 @@ const board = (milestones: string[] = ['v1', 'v2']): TaskBoard => {
     ...plain,
     fields: [
       ...plain.fields,
-      field('milestone', choice ? 'choice' : 'line', { name: 'Milestone', values: milestones, bulk: choice, new: choice }),
+      field('milestone', choice ? 'choice' : 'line', { name: 'Milestone', values: choice ? ['', ...milestones] : [], bulk: choice, new: choice }),
       field('parent', 'line', { name: 'Parent issue', new: true }),
       field('members', 'tickets', { name: 'Sub-issues' }),
       field('depends_on', 'tickets', { name: 'Blocked by' }),
@@ -101,6 +101,23 @@ describe('what the fields say', () => {
       { key: 'A-1', field: 'milestone', from: 'v2', to: '' },
       { key: 'A-2', field: 'milestone', from: 'v1', to: '' },
     ])
+  })
+})
+
+describe('a value that is not what it looks like', () => {
+  const cleaned = taskOf('A-1', { title: 'First', extra: { milestone: ['v1'] }, seen: { milestone: 'sha256:aa' } })
+
+  it('is not taken for the same in a change of many', () => {
+    const milestone = board().fields.find((each) => each.id === 'milestone')!
+    expect(bulkChanges([cleaned, two], milestone, 'set', 'v1')).toEqual([{ key: 'A-1', field: 'milestone', from: 'sha256:aa', to: 'v1' }])
+  })
+
+  it('can be changed to the one that looks the same', async () => {
+    taskApi.change.mockResolvedValue(done)
+    details({ 'A-1': cleaned })
+    const panel = await openTicket()
+    fireEvent.change(within(panel).getByRole('combobox', { name: 'Milestone' }), { target: { value: 'v1' } })
+    await sent({ key: 'A-1', field: 'milestone', from: 'sha256:aa', to: 'v1' })
   })
 })
 
@@ -210,7 +227,7 @@ describe('many tickets and new ones', () => {
     fireEvent.click(within(bar).getByRole('button', { name: 'Milestone' }))
     const dialog = await screen.findByRole('dialog')
     const choice = within(dialog).getByRole('combobox', { name: 'Milestone' })
-    expect(within(choice).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose…', 'v1', 'v2', 'None'])
+    expect(within(choice).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose…', 'None', 'v1', 'v2'])
     taskApi.change.mockResolvedValue(done)
     fireEvent.change(choice, { target: { value: '' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Change 1' }))

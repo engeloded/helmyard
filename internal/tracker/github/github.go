@@ -86,7 +86,7 @@ func fields(o offers, change, manage bool) []tracker.Field {
 	// On a board of several repositories each has milestones of its own: the title is looked up there.
 	milestone := tracker.Field{ID: fieldMilestone, Name: nameMilestone, Kind: tracker.Line, Values: []string{}, Change: manage}
 	if !o.across {
-		milestone.Kind, milestone.Values, milestone.Bulk, milestone.New = tracker.Choice, append([]string{}, o.milestones...), manage, manage
+		milestone.Kind, milestone.Values, milestone.Bulk, milestone.New = tracker.Choice, append([]string{""}, o.milestones...), manage, manage // "" is none
 	}
 	return []tracker.Field{
 		{ID: tracker.FieldTitle, Name: "Title", Kind: tracker.Line, Values: []string{}, Change: change, New: true, Required: true},
@@ -697,30 +697,30 @@ func (s *Source) Create(ctx context.Context, board string, n tracker.New) (track
 		return tracker.Made{}, err
 	}
 	made := tracker.Made{Ticket: i.ticket(), Lost: []string{}}
-	if !took(i, tracker.Change{Field: tracker.FieldTitle, To: n.One(tracker.FieldTitle)}) {
-		made.Lost = append(made.Lost, "Title")
-	}
-	if !took(i, tracker.Change{Field: tracker.FieldText, To: n.One(tracker.FieldText)}) {
-		made.Lost = append(made.Lost, "Description")
-	}
-	for _, label := range labels {
-		if !took(i, tracker.Change{Field: tracker.FieldLabels, Add: label}) {
-			made.Lost = append(made.Lost, "Labels")
-			break
+	// What GitHub left out of its answer can be there all the same.
+	check := func(given bool, field, name string, has func() bool) {
+		switch {
+		case !given:
+		case unread(i, field):
+			made.Unread = true
+		case !has():
+			made.Lost = append(made.Lost, name)
 		}
 	}
-	for _, login := range people {
-		if !took(i, tracker.Change{Field: tracker.FieldPeople, Add: login}) {
-			made.Lost = append(made.Lost, "Assignees")
-			break
+	entries := func(field string, all ...string) func() bool {
+		return func() bool {
+			return !slices.ContainsFunc(all, func(entry string) bool { return !took(i, tracker.Change{Field: field, Add: entry}) })
 		}
 	}
-	if i.planned() != goal.Title {
-		made.Lost = append(made.Lost, nameMilestone)
+	line := func(field string) func() bool {
+		return func() bool { return took(i, tracker.Change{Field: field, To: n.One(field)}) }
 	}
-	if parent != nil && i.held() != parent.key() {
-		made.Lost = append(made.Lost, nameParent)
-	}
+	check(true, tracker.FieldTitle, "Title", line(tracker.FieldTitle))
+	check(true, tracker.FieldText, "Description", line(tracker.FieldText))
+	check(len(labels) > 0, tracker.FieldLabels, "Labels", entries(tracker.FieldLabels, labels...))
+	check(len(people) > 0, tracker.FieldPeople, "Assignees", entries(tracker.FieldPeople, people...))
+	check(goal.ID != "", fieldMilestone, nameMilestone, func() bool { return i.planned() == goal.Title })
+	check(parent != nil, tracker.FieldParent, nameParent, func() bool { return i.held() == parent.key() })
 	return made, nil
 }
 

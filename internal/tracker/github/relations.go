@@ -32,16 +32,25 @@ func isRelation(field string) bool {
 	return field == tracker.FieldDepends || field == tracker.FieldMembers || field == tracker.FieldParent
 }
 
-// other looks up the issue at the other end of a new relation. It is in one of the boards' repositories
-// or in home, that of the issue itself, where #12 is enough. Any other is refused before GitHub is asked.
-func (s *Source) other(ctx context.Context, home, text string) (*issue, error) {
+// related reads the key of another issue, where #12 or 12 is one of home's repository.
+func related(home, text string) (issueKey, error) {
 	text = strings.TrimSpace(text)
 	if !strings.Contains(text, "/") {
 		text = home + "#" + strings.TrimPrefix(text, "#")
 	}
 	k, err := parseKey(text)
 	if err != nil {
-		return nil, tracker.Fail(tracker.Invalid, messageKey)
+		return k, tracker.Fail(tracker.Invalid, messageKey)
+	}
+	return k, nil
+}
+
+// other looks up the issue at the other end of a new relation. It is in one of the boards' repositories
+// or in home, that of the issue itself, where #12 is enough. Any other is refused before GitHub is asked.
+func (s *Source) other(ctx context.Context, home, text string) (*issue, error) {
+	k, err := related(home, text)
+	if err != nil {
+		return nil, err
 	}
 	if !slices.ContainsFunc(append([]string{home}, s.Repos...), func(repo string) bool { return strings.EqualFold(repo, k.repo()) }) {
 		return nil, tracker.Fail(tracker.Invalid, fmt.Sprintf(messageElsewhere, k.repo()))
@@ -148,10 +157,16 @@ func (s *Source) entry(ctx context.Context, i, other *issue, c tracker.Change) e
 				return tracker.Fail(tracker.Invalid, heldAlready(other))
 			}
 		}
-	} else if target = before.find(c.Remove); target == nil {
-		if before.whole() {
+	} else {
+		k, err := related(i.Repository.Name, c.Remove)
+		if err != nil {
+			return err
+		}
+		if target = before.find(k.key()); target == nil && before.whole() {
 			return nil
 		}
+	}
+	if target == nil {
 		return tracker.Fail(tracker.NotFound, "Your login may not see all that is there, and not this one. Look at the issue on GitHub.")
 	}
 	after, err := s.Client.mutate(ctx, call, kind, "issue", map[string]any{"issueId": i.ID, id: target.ID})
@@ -163,7 +178,7 @@ func (s *Source) entry(ctx context.Context, i, other *issue, c tracker.Change) e
 	switch {
 	case after.key() != i.key() || unread(after, c.Field):
 		return unconfirmed()
-	case there == (c.Add != "") && (there || now.whole() || now.Total < before.Total):
+	case there == (c.Add != "") && (there || now.whole() || now.Total < before.Total && now.hidden() <= before.hidden()):
 		return nil
 	case !now.whole():
 		return unconfirmed() // it can be among those that are not shown
@@ -195,6 +210,9 @@ func (r references) find(key string) *reference {
 	}
 	return nil
 }
+
+// hidden counts those that are there and not shown.
+func (r references) hidden() int { return r.Total - len(r.refs()) }
 
 // whole says that every one is shown.
 func (r references) whole() bool { return r.Nodes != nil && len(r.refs()) >= r.Total }

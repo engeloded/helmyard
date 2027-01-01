@@ -257,3 +257,59 @@ func TestHowLongToWait(t *testing.T) {
 		}
 	}
 }
+
+func TestShortKeysThatAreTakenAway(t *testing.T) {
+	for _, short := range []string{"#2", "2", "DEMO/shop#2"} {
+		w := newWorld(t)
+		if o := one(t, w.source(true, repo), tracker.Change{Key: key("4"), Field: tracker.FieldDepends, Remove: short}); !o.Done {
+			t.Errorf("%s: %+v", short, o)
+		}
+		w.update(func(g *ghtest.World) {
+			if len(g.Issue(key("4")).BlockedBy) > 0 {
+				t.Errorf("%s is still there", short)
+			}
+		})
+	}
+	if o := one(t, newWorld(t).source(true, repo), tracker.Change{Key: key("4"), Field: tracker.FieldDepends, Remove: "the other one"}); o.Done || !strings.Contains(o.Error, "owner/repo#12") {
+		t.Errorf("no key: %+v", o)
+	}
+}
+
+// Another entry went and the wanted one is only not shown: fewer entries alone confirm nothing.
+func TestARemovalThatHidesTheEntry(t *testing.T) {
+	w := newWorld(t)
+	w.update(func(g *ghtest.World) {
+		g.Issue(key("4")).BlockedBy = []string{key("2"), key("3")}
+		g.Next = "other"
+	})
+	if o := one(t, w.source(true, repo), tracker.Change{Key: key("4"), Field: tracker.FieldDepends, Remove: key("2")}); o.Done || !o.Unsure {
+		t.Errorf("%+v", o)
+	}
+}
+
+// An issue that is made, and of which GitHub does not tell all, has lost nothing that is known.
+func TestANewIssueThatIsToldInPart(t *testing.T) {
+	for _, hole := range []string{"milestone", "parent", "labels"} {
+		w := newWorld(t)
+		s := w.source(true, repo)
+		w.update(func(g *ghtest.World) { g.Next = "hole:" + hole })
+		made, err := s.Create(context.Background(), repo, tracker.New{Fields: map[string][]string{"title": {"x"}, "labels": {"bug"}, "parent": {"#1"}, fieldMilestone: {"v1.0"}}})
+		if err != nil || !made.Unread || len(made.Lost) > 0 || made.Ticket.Key == "" {
+			t.Errorf("%s: %+v, %v", hole, made, err)
+		}
+	}
+}
+
+// throwaway says whether the live test may write to the repository, by its own name.
+func throwaway(repo string) bool {
+	_, name, _ := strings.Cut(repo, "/")
+	return ValidRepo(repo) && strings.Contains(name, "throwaway")
+}
+
+func TestOnlyAThrowawayIsWrittenTo(t *testing.T) {
+	for repo, want := range map[string]bool{"demo/shop-throwaway": true, "throwaway-team/production": false, "throwaway": false, "": false} {
+		if throwaway(repo) != want {
+			t.Errorf("%q: %v", repo, !want)
+		}
+	}
+}

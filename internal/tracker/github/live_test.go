@@ -44,8 +44,8 @@ func (l live) get(path string, into any) {
 
 func newLive(t *testing.T) live {
 	l := live{repo: os.Getenv(liveEnv), t: t}
-	if !ValidRepo(l.repo) || !strings.Contains(l.repo, "throwaway") {
-		t.Fatalf("%s has to name a private repository with \"throwaway\" in its name", liveEnv)
+	if !throwaway(l.repo) {
+		t.Fatalf("%s has to name a private repository with \"throwaway\" in its own name, not in its owner's", liveEnv)
 	}
 	var found struct {
 		Name    string `json:"full_name"`
