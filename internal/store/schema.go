@@ -9,7 +9,7 @@ import (
 
 // migrations are applied in order, each once. The index plus one is the version. Never
 // edit one that was released; add the next.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12, schemaV13, schemaV14, schemaV15, schemaV16, schemaV17}
 
 const schemaV1 = `
 CREATE TABLE sessions (
@@ -209,6 +209,25 @@ CREATE TABLE servers (
 
 // schemaV10 keeps how far the bell of a server was taken over, -1 before it was first read.
 const schemaV10 = `ALTER TABLE servers ADD COLUMN bell_mark INTEGER NOT NULL DEFAULT -1;`
+
+// schemaV12 keeps what the user chose on a page and what counts at once. The configuration has
+// the rest. No secret is here.
+const schemaV12 = `CREATE TABLE preferences (name TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);`
+
+// schemaV13 keeps the last turn of a session whose end the user has seen.
+const schemaV13 = `
+CREATE TABLE seen_turns (
+	session_id      TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+	conversation_id TEXT NOT NULL,
+	turn_ended_at   TEXT NOT NULL
+);
+`
+
+// schemaV14 keeps the worktree that the user chose for the editor of a session.
+const schemaV14 = `CREATE TABLE editor_folders (
+  session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  folder     TEXT NOT NULL
+);`
 
 // schemaV4 is the queue of messages between sessions. seq is the order in which they came. The
 // sessions are no references: what became of a message can be asked after either is deleted. The

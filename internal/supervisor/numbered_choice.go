@@ -169,7 +169,7 @@ func (s *Supervisor) choiceNow(ctx context.Context, d shownDialog) (numberedChoi
 	if no != "" {
 		return numberedChoice{}, nil, nil
 	}
-	part := dialogPart(rows)
+	part := d.to.dialogBody(rows)
 	c, ok := numberedChoiceIn(part)
 	if !ok {
 		return numberedChoice{}, nil, nil

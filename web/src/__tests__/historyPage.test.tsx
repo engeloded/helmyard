@@ -35,6 +35,28 @@ const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISO
 const last = () => calls.history.mock.lastCall?.[0]
 
 describe('HistoryPage', () => {
+  it('identifies a direct terminated link and offers a way back to the active roster', async () => {
+    there.push({ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'online' })
+    world.history = () => historyOf([past('kf3x9a~closed')], 27)
+    renderHome('/history?show=ended&server=kf3x9a&page=2')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Terminated sessions' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Active sessions' })).toHaveAttribute('href', '/sessions?server=kf3x9a')
+    await waitFor(() => expect(calls.history).toHaveBeenLastCalledWith({ state: 'dead', order: 'changed', page: 2, limit: 25 }, 'kf3x9a'))
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeEnabled()
+  })
+
+  it('returns to the usual active roster when the terminated link did not specify a server', async () => {
+    there.push({ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'online' })
+    renderHome('/history?show=ended')
+    expect(await screen.findByRole('link', { name: 'Active sessions' })).toHaveAttribute('href', '/sessions?server=all')
+  })
+
+  it('keeps an explicit local-server choice when returning to the active roster', async () => {
+    there.push({ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'online' })
+    renderHome('/history?show=ended&server=')
+    expect(await screen.findByRole('link', { name: 'Active sessions' })).toHaveAttribute('href', '/sessions?server=')
+  })
+
   it('has all sessions by day, 25 a page', async () => {
     world.history = () =>
       historyOf([past('new', { end: { outcome: 'finished', at: daysAgo(0) } }), past('old', { end: { outcome: 'stopped', at: daysAgo(1) }, last_message: 'I am done.' })], 60)
@@ -101,6 +123,26 @@ it('says how many it left out', async () => {
   world.history = () => ({ ...historyOf([past('a')], 3), left_out: 2 })
   renderHome('/history?server=kf3x9a')
   expect(await screen.findByText(/2 sessions on this page are of a kind that this Helmyard does not know/)).toBeInTheDocument()
+})
+
+it('names the server of a live row where its command is given, and before it is ended', async () => {
+  there.push({ key: 'kf3x9a', name: 'the box', address: 'box', state: 'online' })
+  world.history = () => historyOf([past('kf3x9a~far', { state: 'running', tmux_session: 'far', attach_command: 'tmux attach -t far' }), past('near', { state: 'running' })])
+  renderHome('/history')
+  const choose = async (name: string, action: string) => {
+    fireEvent.keyDown(await screen.findByRole('button', { name: `Actions for ${name}` }), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: action }))
+    return screen.findByRole('dialog')
+  }
+  const close = async () => {
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  }
+  expect(await choose('kf3x9a~far', 'Attach')).toHaveTextContent('Run this command on the box')
+  await close()
+  expect(await choose('kf3x9a~far', 'End session')).toHaveTextContent(/ on the box —/)
+  await close()
+  expect(await choose('near', 'End session')).not.toHaveTextContent('the box')
 })
 
 it('has no choice of a server without others', async () => {

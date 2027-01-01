@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { LoaderCircle } from 'lucide-react'
 import { EditorSetup } from '@/components/editor/EditorSetup'
+import { BrowserRuntimeCard } from '@/components/browser/BrowserRuntimeCard'
 import { AgentHooks } from '@/components/setup/AgentHooks'
 import { AgentsStep } from '@/components/setup/AgentsStep'
 import { AlertsStep } from '@/components/setup/AlertsStep'
@@ -11,7 +12,6 @@ import { SetupField } from '@/components/setup/SetupField'
 import { FolderStep, type WrongFolders } from '@/components/setup/FolderStep'
 import { NetworkWarning } from '@/components/settings/NetworkWarning'
 import { RecoveryStep } from '@/components/setup/RecoveryStep'
-import { ViewChoice } from '@/components/simple/ViewChoice'
 import { Button } from '@/components/ui/button'
 import type { RemoteWay } from '@/api/remote'
 import { getFolders, getRemote } from '@/api/client'
@@ -127,6 +127,7 @@ export function SetupPage() {
           <AgentHooks hooks={hooks} />
           {hooksDone && <p>The hooks are in place, so Helmyard can tell when an agent needs you.</p>}
           {hasEditor && <EditorSetup editor={editor} />}
+          <BrowserRuntimeCard />
         </div>
       )
     } else if (name === 'This machine') {
@@ -142,7 +143,6 @@ export function SetupPage() {
       }
       body = (
         <div className="space-y-3">
-          <ViewChoice className="pb-2" />
           {changes.length === 0 && !wrong && <p>Nothing changes in the configuration.</p>}
           {changes.length > 0 && (
             <>

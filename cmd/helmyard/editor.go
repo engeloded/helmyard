@@ -11,6 +11,7 @@ import (
 	"github.com/engeloded/helmyard/internal/editor"
 	"github.com/engeloded/helmyard/internal/install"
 	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/helmyard/internal/update"
 )
 
 // editorOf is VS Code of the user that h describes.
@@ -38,7 +39,7 @@ func editorCommand(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "install":
 		accept := flags.Bool("accept-vscode-license", false, "")
-		do = func(ctx context.Context, e *editor.Editor) error { return e.Install(ctx, *accept) }
+		do = func(ctx context.Context, e *editor.Editor) error { return installOrRepairEditor(ctx, e, *accept) }
 	case "uninstall":
 		do = func(ctx context.Context, e *editor.Editor) error {
 			if err := e.Uninstall(ctx, false); err != nil {
@@ -70,6 +71,17 @@ func editorCommand(args []string, stdout, stderr io.Writer) int {
 	})
 }
 
+func installOrRepairEditor(ctx context.Context, e *editor.Editor, accept bool) error {
+	state, err := editor.Read(e.DataDir)
+	if err != nil {
+		return err
+	}
+	if update.Newer(state.Version, e.Pin.Version) {
+		return e.Repair(ctx, state.Version)
+	}
+	return e.Install(ctx, accept)
+}
+
 func editorStatus(ctx context.Context, e *editor.Editor, stdout io.Writer) error {
 	status, err := e.Status(ctx)
 	if err != nil {
@@ -84,7 +96,9 @@ func editorStatus(ctx context.Context, e *editor.Editor, stdout io.Writer) error
 		state = "not running: see " + e.Look()
 	}
 	fmt.Fprintf(stdout, "VS Code %s: %s\n", status.Version, state)
-	if status.Version != status.Pinned {
+	if update.Newer(status.Version, status.Pinned) {
+		fmt.Fprintln(stdout, "To repair this version: helmyard editor install")
+	} else if status.Version != status.Pinned {
 		fmt.Fprintf(stdout, "This Helmyard comes with %s: run helmyard editor install\n", status.Pinned)
 	}
 	return nil

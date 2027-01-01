@@ -58,8 +58,9 @@ type ClaudeProcess struct {
 	Conversation string `json:"sessionId"`
 	// ProcStart is the start time of the process, as ClaudeStart gives it.
 	ProcStart string `json:"procStart"`
-	// Status is "idle" while Claude waits for the user. Any other is no proof that a turn
-	// runs: background work has its own.
+	// Status is "idle" while Claude waits for the user, "busy" while a turn or a shell line of the
+	// user runs, or its subagents, "shell" once the turn is over and a background command runs, and
+	// "waiting" for what holds the message box. An older or newer Claude can say nothing, or else.
 	Status string `json:"status"`
 	// WaitingFor is what is in the message box's place while the status is "waiting": a
 	// "permission prompt", or a "dialog open" that the user opened, such as /model.
@@ -68,6 +69,9 @@ type ClaudeProcess struct {
 	StatusUpdatedAt int64 `json:"statusUpdatedAt"`
 	// StartedAt is when the process started, in Unix milliseconds.
 	StartedAt int64 `json:"startedAt"`
+	// CustomName and NameSource are what the conversation is called and who said so, see Name.
+	CustomName string `json:"name"`
+	NameSource string `json:"nameSource"`
 }
 
 // IdleSince is since when the process waits for the user, zero when it does not say so.
@@ -78,7 +82,8 @@ func (p ClaudeProcess) IdleSince() time.Time {
 	return time.UnixMilli(p.StatusUpdatedAt)
 }
 
-// Busy says that a turn runs, or a shell line of the user. Work in the background is another status.
+// Busy says that a turn runs, or a shell line of the user. A background command that outlives the turn
+// is the status "shell".
 func (p ClaudeProcess) Busy() bool { return p.Status == "busy" }
 
 // ClaudeWait is what holds a Claude process in place of its message box.
@@ -195,6 +200,21 @@ func claudeOpenIn(dir, conversationID string) (int, error) {
 		return found == 0, err
 	})
 	return found, err
+}
+
+// ClaudeNow is the process of each conversation that is open in the config directory, for a list: one
+// that cannot be read is left out. Of two with one conversation the one with the later status counts.
+func ClaudeNow(dir string) map[string]ClaudeProcess {
+	out := map[string]ClaudeProcess{}
+	_ = claudeProcesses(dir, func(p ClaudeProcess, err error) (bool, error) {
+		if err == nil {
+			if old, ok := out[p.Conversation]; !ok || p.StatusUpdatedAt > old.StatusUpdatedAt {
+				out[p.Conversation] = p
+			}
+		}
+		return true, nil
+	})
+	return out
 }
 
 // claudeProcesses calls each with every process that Claude has a file of, or with why it cannot be

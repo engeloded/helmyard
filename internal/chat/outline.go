@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"unicode"
 
+	"github.com/engeloded/helmyard/internal/guard"
 	runtime "github.com/engeloded/helmyard/internal/harness"
 )
 
@@ -23,6 +24,10 @@ import (
 type Outline struct {
 	// Title is the name the agent keeps in the file, that of the user before its own.
 	Title string
+	// Named is the latest explicit title of a Claude conversation, when NameKnown.
+	Named string
+	// NameKnown is false if a later explicit title could lie outside the bytes read.
+	NameKnown bool
 	// First and Last are messages to the agent. Last is "" when it is the first, or is not found near
 	// the end of the file.
 	First, Last string
@@ -65,7 +70,7 @@ func ReadOutline(file File) (out Outline, ok bool, err error) {
 		o.read = o.codexLine
 	case runtime.TranscriptFormatClaude:
 		o.project = filepath.Base(filepath.Dir(file.Path))
-		o.read = o.claudeLine
+		o.read, o.readClaude = o.claudeLine, true
 	default:
 		return Outline{}, false, fmt.Errorf("chat: no reader for the format %q", file.Format)
 	}
@@ -123,6 +128,8 @@ type outliner struct {
 	prompt         string // what Claude notes as the last prompt
 	person, script bool
 	first, last    message
+	readClaude     bool
+	nameKnown      bool
 	apart          bool // the end was read apart from the start, so last is of the end
 }
 
@@ -145,12 +152,18 @@ func (o *outliner) scan() error {
 	}
 	if from == int64(len(start)) {
 		o.lines(append(start, end...)) // a line can lie across the two
+		o.nameKnown = true
 		return nil
 	}
 	o.lines(start)
 	ofStart := o.last
-	o.last, o.apart = message{}, true
+	given, made := o.given, o.made
+	o.given, o.made, o.last, o.apart = "", "", message{}, true
 	o.lines(end)
+	// The titles of the end are the latest ones, whatever is read after it.
+	endGiven, endMade := o.given, o.made
+	o.nameKnown = endGiven != ""
+	o.given, o.made = cmp.Or(endGiven, given), cmp.Or(endMade, made)
 	if o.last.text != "" || o.prompt != "" {
 		return nil
 	}
@@ -159,6 +172,7 @@ func (o *outliner) scan() error {
 	if o.lines(middle); o.last.text == "" && back == int64(len(start)) {
 		o.last = ofStart // all of the file was read
 	}
+	o.given, o.made = cmp.Or(endGiven, o.given), cmp.Or(endMade, o.made)
 	return err
 }
 
@@ -168,7 +182,8 @@ func (o *outliner) part(from, length int64) ([]byte, error) {
 
 func (o *outliner) lines(part []byte) {
 	for raw := range bytes.Lines(part) {
-		o.read(raw) // one that is cut off is no JSON, and says nothing
+		// One that is cut off is no JSON, and says nothing. Neither does one that breaks the reader.
+		_ = guard.Do("reading a line for an outline", func() error { o.read(raw); return nil })
 	}
 }
 
@@ -202,6 +217,9 @@ func (o *outliner) outline() (Outline, bool, error) {
 	out := Outline{
 		Title: oneLine(cmp.Or(o.given, o.made)), First: o.first.text, Last: last,
 		Cwd: cmp.Or(o.cwd, o.anyCwd), Branch: oneLine(o.branch),
+	}
+	if o.nameKnown && o.readClaude {
+		out.Named, out.NameKnown = o.given, true
 	}
 	if o.script && !o.person || !cleanPath(out.Cwd) || out.Title+out.First+out.Last == "" {
 		return Outline{}, false, nil

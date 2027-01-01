@@ -28,6 +28,11 @@ export function config(): string {
       agent(`${kind}-talk`, kind, kind, 'fake-talk.py'),
       agent(`${kind}-asks`, kind, `${kind}, asks`, 'fake-talk.py'),
     ]),
+    agent('claude-asks-repository', 'claude', 'claude, asks, repository', 'fake-talk.py'),
+    agent('codex-asks-limit', 'codex', 'codex, asks, limit', 'fake-talk.py'),
+    agent('claude-asks-framed', 'claude', 'claude, asks, framed', 'fake-talk.py'),
+    agent('claude-asks-inline', 'claude', 'claude, asks, inline', 'fake-talk.py'),
+    agent('claude-asks-account-switch', 'claude', 'claude, asks, account-switch', 'fake-talk.py'),
     'default_agent: shell',
     // HELMYARD_E2E_VIEW=tmux runs the specs against tmux's view of a terminal, the way back.
     ...(process.env.HELMYARD_E2E_VIEW === 'tmux' ? ['terminal: { view: tmux }'] : []),
@@ -49,6 +54,9 @@ function fakePrograms(root: string, data: string): string {
     const { size, mtimeNs } = fs.statSync(file, { bigint: true })
     return [name, { program: `${file} ${size} ${mtimeNs}`, commands: Object.entries(commands).map(([command, description]) => ({ name: command, description })) }]
   })
+  // It answers from a file in the run's folder, which a spec writes. Nothing is asked unless one turns GitHub on.
+  const gh = `#!/bin/sh\nexec python3 ${JSON.stringify(path.join(E2E_DIR, 'fake-gh.py'))} ${JSON.stringify(path.join(root, 'github.json'))}\n`
+  fs.writeFileSync(path.join(bin, 'gh'), gh, { mode: 0o755 })
   fs.writeFileSync(path.join(data, 'builtin-commands.json'), JSON.stringify(Object.fromEntries(remembered)), { mode: 0o600 })
   return bin
 }
@@ -89,9 +97,8 @@ export async function makeRun(configure: (root: string) => string, extraEnv: Rec
   const bin = process.env.HELMYARD_E2E_BIN ?? path.resolve(E2E_DIR, '../../bin/helmyard')
   if (!fs.existsSync(bin)) throw new Error(`no program at ${bin}: run "make build" first`)
 
-  // A tmux socket's path may not be long.
-  const tmp = os.tmpdir().length > 40 ? '/tmp' : os.tmpdir()
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'helmyard-e2e-')))
+  // Keep the prefix short to leave room for the tmux socket under TMPDIR.
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hy-e2e-')))
   const dir = (name: string) => {
     const made = path.join(root, name)
     fs.mkdirSync(made, { mode: 0o700 })
@@ -108,6 +115,7 @@ export async function makeRun(configure: (root: string) => string, extraEnv: Rec
     LANG: 'C.UTF-8',
     TERM: 'xterm-256color',
     HISTFILE: '/dev/null',
+    TMPDIR: root,
     HELMYARD_DATA_DIR: data,
     HELMYARD_CONFIG: configFile,
     HELMYARD_TMUX_DIR: dir('tmux'),

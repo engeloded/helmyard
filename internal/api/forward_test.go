@@ -28,13 +28,17 @@ type fakeServers struct {
 	err   error
 	added []store.Server
 	// opened is called when a request is about to be passed on.
-	opened func()
+	opened            func()
+	enrollInteractive func(context.Context, servers.EnrollmentOptions) (servers.Status, error)
 }
 
 func (f *fakeServers) Status() []servers.Status {
 	return []servers.Status{{Key: "abcdef", Name: "Box", State: servers.Online}}
 }
 func (f *fakeServers) Add(one store.Server) error { f.added = append(f.added, one); return f.err }
+func (f *fakeServers) EnrollInteractive(ctx context.Context, opts servers.EnrollmentOptions) (servers.Status, error) {
+	return f.enrollInteractive(ctx, opts)
+}
 func (f *fakeServers) Remove(context.Context, string) (bool, error) {
 	return true, f.err
 }
@@ -322,6 +326,28 @@ func TestAPeerLeaves(t *testing.T) {
 	}
 }
 
+// A line that only has its id, such as a login key, is not for another machine to remove.
+func TestAPeerThatLeavesTakesOnlyItsOwnLine(t *testing.T) {
+	r := newRig(t)
+	r.server.cfg.Home = t.TempDir()
+	const id = "0123456789abcdef"
+	file := authkeys.Path(r.server.cfg.Home)
+	pair, err := servers.NewPair()
+	r.check(err)
+	line, err := authkeys.Line("/bin/helmyard", authkeys.Entry{ID: id, Name: "x"}, pair.Public)
+	r.check(err)
+	r.check(authkeys.Add(file, line))
+	registration, _ := r.connectPeerAs(id)
+	login := strings.TrimSpace(pair.Public) + " helmyard-peer " + id + " x\n"
+	r.check(os.WriteFile(file, []byte(login+line+"\n"), 0o600))
+	if status, body := r.call("DELETE", peer.LeavePath, "", asPeer(registration.Secret)); status != 409 || !strings.Contains(body, "helmyard peers") {
+		t.Errorf("%d %s", status, body)
+	}
+	if raw, err := os.ReadFile(file); err != nil || string(raw) != login {
+		t.Errorf("%v %s", err, raw)
+	}
+}
+
 // A login that SSH let in before its key was taken away can still start bridges. The daemon refuses
 // them, at whatever moment the line goes.
 func TestARevokedPeerGetsNoBridge(t *testing.T) {
@@ -333,23 +359,23 @@ func TestARevokedPeerGetsNoBridge(t *testing.T) {
 	r.check(err)
 	line, err := authkeys.Line("/bin/helmyard", authkeys.Entry{ID: id, Name: "x"}, pair.Public)
 	r.check(err)
-	refused := func(name string) {
+	refused := func(name, reason string) {
 		t.Helper()
-		if status, body := r.call("GET", peer.ConnectPath+"?peer="+name, ""); status != 403 || !strings.Contains(body, peer.Revoked) || strings.Contains(body, "secret") {
+		if status, body := r.call("GET", peer.ConnectPath+"?peer="+name, ""); status != 403 || !strings.Contains(body, `"`+reason+`"`) || strings.Contains(body, "secret") {
 			t.Errorf("%s: %d %s", name, status, body)
 		}
 	}
-	refused(id)
-	refused("laptop")
+	refused(id, peer.Revoked)
+	refused("laptop", peer.Revoked)
 	r.check(authkeys.Add(file, line))
-	refused("fedcba9876543210")
+	refused("fedcba9876543210", peer.Revoked)
 
 	// A line that allows more than the bridge lets no bridge in, also when it was changed meanwhile.
 	raw, err := os.ReadFile(file)
 	r.check(err)
 	for _, wider := range []string{strings.Replace(line, "restrict,", "restrict,pty,", 1), strings.Replace(line, "/bin/", "id; /bin/", 1)} {
 		r.check(os.WriteFile(file, []byte(wider+"\n"), 0o600))
-		refused(id)
+		refused(id, peer.LineChanged)
 	}
 	r.check(os.WriteFile(file, raw, 0o600))
 

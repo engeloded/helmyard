@@ -3,7 +3,6 @@ import { PanelLeftClose, Play, RotateCcw, Search } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { ModeToggle } from '@/components/ui/mode-toggle'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Tip } from '@/components/ui/tip'
 import { useSidebarKey } from '@/hooks/useSidebarKey'
 import { SHORTCUT } from '@/lib/shortcut'
@@ -13,24 +12,26 @@ import type { InstallPromptState } from '@/lib/useInstallPrompt'
 import { cn } from '@/lib/utils'
 import { Brand, isActive, navItems, type NavItem } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
+import { NewTabButton, SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
-import { asOverview } from './pages'
 import { Rail } from './Rail'
 import { SessionList } from './SessionList'
-import { ViewButton } from './ViewButton'
+import { SHORT_SCROLL, SidebarSheet } from './SidebarSheet'
 import { WaitNews } from './WaitNews'
 
 interface SidebarProps {
   bell: ReactNode
   install: InstallPromptState
+  phone?: boolean
   /** Starts a session, on that server when one is named. */
-  onNew: (server?: string) => void
+  onNew: (server?: string, returnFocus?: string) => void
 }
 
-/** Sidebar is the simple view's way around: the sessions, the pages and what the header has otherwise.
+/** Sidebar keeps the sessions, navigation and app controls beside the page.
  *  It collapses to a column of tiles, and in a narrow window it opens over the page. */
-export function Sidebar({ bell, install, onNew }: SidebarProps) {
+export function Sidebar({ bell, install, onNew, phone }: SidebarProps) {
   const { fits, isOpen } = useSidebar()
+  const { hasTabs } = useShell()
   const [isOver, setOver] = useState(false)
   const href = useRouterState({ select: (s) => s.location.href })
   useSidebarKey()
@@ -38,42 +39,31 @@ export function Sidebar({ bell, install, onNew }: SidebarProps) {
     sidebarChoice.set(choice)
     passFocus('[data-sidebar-toggle]')
   }
-  // Whatever was chosen in it is on the page below.
-  useEffect(() => setOver(false), [href, fits])
+  // Opening the first tab can keep the same address, but still replaces the page below.
+  useEffect(() => setOver(false), [href, fits, hasTabs])
   return (
     <aside
       data-sidebar
       aria-label="Sidebar"
       // Nothing moves on the way: a terminal beside it gets its new size once.
-      className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? 'w-[16.5rem] xl:w-72' : 'w-16 py-2')}
+      className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? cn('w-[16.5rem] xl:w-72', SHORT_SCROLL) : 'no-scrollbar w-16 overflow-y-auto overscroll-contain py-2')}
     >
       <WaitNews />
       {isOpen ? (
         <Open bell={bell} install={install} onNew={onNew} onCollapse={() => choose('collapsed')} />
       ) : (
-        <Rail bell={bell} install={install} onNew={() => onNew()} onExpand={() => (fits ? choose('open') : setOver(true))} />
+        <Rail bell={bell} install={install} phone={phone && !fits} onNew={() => onNew()} onExpand={() => (fits ? choose('open') : setOver(true))} />
       )}
-      <Sheet open={isOver && !fits} onOpenChange={setOver}>
-        <SheetContent
-          side="left"
-          className="flex w-72 max-w-none flex-col p-0"
-          // The open session has the address of the page below, so that nothing changes there.
-          onClick={(event) => {
-            const isNewTab = event.ctrlKey || event.metaKey || event.shiftKey
-            if (!isNewTab && event.target instanceof Element && event.target.closest('a')) setOver(false)
+      <SidebarSheet open={isOver && !fits} onOpenChange={setOver} phone={phone}>
+        <Open
+          install={install}
+          phone={phone}
+          onNew={(server) => {
+            setOver(false)
+            onNew(server, '[data-sidebar-toggle]')
           }}
-        >
-          <SheetTitle className="sr-only">Sidebar</SheetTitle>
-          <SheetDescription className="sr-only">Your sessions and the pages of Helmyard.</SheetDescription>
-          <Open
-            install={install}
-            onNew={(server) => {
-              setOver(false)
-              onNew(server)
-            }}
-          />
-        </SheetContent>
-      </Sheet>
+        />
+      </SidebarSheet>
     </aside>
   )
 }
@@ -82,10 +72,10 @@ const ROW = 'min-tap-44 flex h-9 items-center gap-3 rounded-xl px-2.5 text-sm fo
 
 /** The whole sidebar. Over the page it has the Close button of a sheet in place of Collapse, and the bell
  *  stays where it was. */
-function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> & { bell?: ReactNode; onCollapse?: () => void }) {
-  const { healthz, openPalette, openResume } = useShell()
+function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'bell'> & { bell?: ReactNode; onCollapse?: () => void }) {
+  const { browser, healthz, openPalette, openResume, hasTabs } = useShell()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const pages = navItems(healthz).map(asOverview)
+  const pages = navItems(healthz, browser?.canBrowse)
   const link = (item: NavItem, className?: string) => {
     const active = isActive(pathname, item)
     return (
@@ -97,10 +87,11 @@ function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> &
   }
   return (
     <>
-      <div className={cn('flex h-14 shrink-0 items-center gap-0.5 pl-5', onCollapse ? 'pr-2' : 'pr-14')}>
-        <span className="min-w-0 flex-1">
+      <div className={cn('flex h-14 shrink-0 items-center gap-0.5', onCollapse ? 'pl-3 pr-2' : 'pl-5 pr-14')}>
+        <span className="min-w-0 flex-1 truncate">
           <Brand />
         </span>
+        {!hasTabs && <NewTabButton />}
         <Tip label={`Search or start anything (${SHORTCUT})`}>
           <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Search or start anything" onClick={openPalette}>
             <Search aria-hidden="true" className="h-4 w-4" />
@@ -109,7 +100,19 @@ function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> &
         {bell}
         {onCollapse && (
           <Tip label="Collapse the sidebar">
-            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Collapse the sidebar" data-sidebar-toggle onClick={onCollapse}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 text-muted-foreground"
+              aria-label="Collapse the sidebar"
+              data-sidebar-toggle
+              // Blurring the roster can scroll this button away before the click lands.
+              onMouseDown={(event) => {
+                const roster = event.currentTarget.closest('[data-sidebar]')?.querySelector('[data-session-list]')
+                if (event.button === 0 && roster?.contains(document.activeElement)) event.preventDefault()
+              }}
+              onClick={onCollapse}
+            >
               <PanelLeftClose aria-hidden="true" className="h-4 w-4" />
             </Button>
           </Tip>
@@ -125,16 +128,16 @@ function Open({ bell, install, onNew, onCollapse }: Omit<SidebarProps, 'bell'> &
             <RotateCcw aria-hidden="true" className="h-4 w-4" />
           </Button>
         </Tip>
+        {!hasTabs && <SidebarSplitMenu />}
       </div>
       <nav aria-label="Primary" className="shrink-0 px-3 pb-2">
         {pages.filter((item) => item.to !== '/settings').map((item) => link(item))}
       </nav>
-      <div className="flex min-h-0 flex-1 flex-col border-t border-border">
-        <SessionList onNew={onNew} />
+      <div className="flex min-h-0 flex-1 flex-col border-t border-border [@media(max-height:32rem)]:flex-none [@media(max-height:32rem)]:[&_[data-session-list]]:overflow-visible">
+        <SessionList onNew={onNew} isPhone={phone} inDrawer={phone} />
       </div>
       <div className="flex shrink-0 items-center border-t border-border py-1.5 pl-3 pr-1.5">
         {pages.filter((item) => item.to === '/settings').map((item) => link(item, 'min-w-0 flex-1'))}
-        <ViewButton side="top" />
         <ModeToggle />
         <MoreMenu install={install} side="top" />
       </div>

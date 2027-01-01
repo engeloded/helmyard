@@ -264,12 +264,7 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 			if state.pane != c.shown() {
 				tail = nil
 			}
-			c.mu.Lock()
-			c.pane, c.paneAt.cols, c.paneAt.rows = state.pane, state.cols, state.rows
-			c.paneAt.window, c.paneAt.layout, c.paneAt.alternate = state.window, state.layout, state.alternate
-			c.resized = false
-			c.mu.Unlock()
-			c.queue.snapshot(Frame{Snapshot: true, Cols: state.cols, Rows: state.rows, AllHistory: e.parts.all, Data: compose(state, e.parts, tail)})
+			c.take(state, e.parts, tail)
 			drawn.Do(func() { close(c.drawn) })
 		case eventSnapshotFailed:
 			c.mu.Lock()
@@ -292,12 +287,7 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 			}
 			_ = c.send(next) // a client that cannot be written to ends by itself
 		case eventChanged:
-			c.mu.Lock()
-			if e.window != "" && e.window == c.paneAt.window && e.layout != c.paneAt.layout {
-				c.paneAt.layout, c.resized = e.layout, true
-			}
-			c.mu.Unlock()
-			c.lookLater()
+			c.changed(e.window, e.layout)
 		case eventLook:
 			c.mu.Lock()
 			same := e.pane == c.pane && e.cols == c.paneAt.cols && e.rows == c.paneAt.rows &&
@@ -318,4 +308,25 @@ func (c *Stream) read(stdout io.Reader, reader *control) {
 			return
 		}
 	}
+}
+
+// take hands a snapshot of the shown pane to the viewer.
+func (c *Stream) take(state paneState, parts *snapshotParts, tail []byte) {
+	c.mu.Lock()
+	c.pane, c.paneAt.cols, c.paneAt.rows = state.pane, state.cols, state.rows
+	c.paneAt.window, c.paneAt.layout, c.paneAt.alternate = state.window, state.layout, state.alternate
+	c.resized = false
+	c.mu.Unlock()
+	c.server.hideLoaned(c, state.window)
+	c.queue.snapshot(Frame{Snapshot: true, Cols: state.cols, Rows: state.rows, AllHistory: parts.all, Data: compose(state, parts, tail)})
+}
+
+// changed notes that tmux changed a window, and looks at the shown pane once that has rested.
+func (c *Stream) changed(window, layout string) {
+	c.mu.Lock()
+	if window != "" && window == c.paneAt.window && layout != c.paneAt.layout {
+		c.paneAt.layout, c.resized = layout, true
+	}
+	c.mu.Unlock()
+	c.lookLater()
 }

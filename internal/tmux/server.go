@@ -49,6 +49,9 @@ type Server struct {
 	streamsMu sync.Mutex
 	streams   map[string][]*Stream
 	pins      map[string]*pin // the sessions whose window has a pinned size, under streamsMu
+
+	loansMu sync.Mutex
+	loans   []*hiding // the windows whose rows are borrowed, under loansMu
 }
 
 // Options configures a Server.

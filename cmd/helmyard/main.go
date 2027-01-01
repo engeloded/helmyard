@@ -7,16 +7,20 @@ import (
 	"os"
 	"strings"
 
+	"github.com/engeloded/helmyard/internal/agentname"
 	"github.com/engeloded/helmyard/internal/envelope"
+	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/helmyard/internal/servers"
 )
 
-// Exit codes. Scripts tell them apart.
+// Exit codes. Scripts tell them apart. "serve" has its own for what a restart does not mend: see
+// service.ExitRefused.
 const (
 	exitOK       = 0
 	exitFailed   = 1
 	exitUsage    = 2 // wrong usage, or a configuration that is refused
-	exitNoDaemon = 3 // no daemon to talk to, or one too many
+	exitNoDaemon = 3 // no daemon to talk to
 	exitTimeout  = 4 // what was waited for did not happen in time
 	exitNotOpen  = 5 // it is installed, but not at the address of --listen: install.sh knows it too
 	exitNoExec   = 126
@@ -33,7 +37,7 @@ const remoteUsage = `  helmyard remote                          set up an https 
 
 const usageText = `usage:
   helmyard install                         install for this user, or upgrade
-      [--hooks|--no-hooks] [--vscode|--no-vscode] [--accept-vscode-license]
+      [--hooks|--no-hooks] [--vscode|--no-vscode] [--accept-vscode-license] [--browser|--no-browser]
       [--no-service|--service] [--no-login] [--dry-run]
       [--listen ADDRESS [--public]]        open it to the network at once, over plain HTTP: whoever can read
                                            the traffic can run programs as you
@@ -47,6 +51,7 @@ const usageText = `usage:
                                            approve has Codex approve these hooks, and no others
       [--claude-settings FILE] [--codex-hooks FILE]
   helmyard editor install|uninstall|status VS Code in the browser [--accept-vscode-license]
+  helmyard browser setup                   install Chromium and offer optional GPU setup
   helmyard login                           a code and links that log a browser in
   helmyard network                         how to open Helmyard from another computer: directly at one address
                                            of this machine, over plain HTTP, or through SSH
@@ -132,6 +137,7 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"config":           configCommand,
 	"hooks":            hooksCommand,
 	"editor":           editorCommand,
+	"browser":          browserCommand,
 	"tasks":            tasksCommand,
 	"login":            loginCommand(),
 	networkCommandName: networkCommand,
@@ -159,6 +165,9 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 const hookCommand = "hook"
 
 func main() {
+	if code, handled := servers.SSHAskpass(os.Args[1:], os.Stdout); handled {
+		os.Exit(code)
+	}
 	// Before all else: this is the start of an agent in its pane, which must not depend on
 	// flags, the configuration or the ledger.
 	if len(os.Args) > 1 && os.Args[1] == envelope.ExecCommand {
@@ -168,6 +177,11 @@ func main() {
 	// Also before all else: an agent waits for its hook, which must say nothing and not fail.
 	if len(os.Args) > 1 && os.Args[1] == hookCommand {
 		marker.Hook(os.Args[2:], os.Stdin)
+		return
+	}
+	// The hook that names Claude's conversation, which waits for it too.
+	if len(os.Args) > 1 && os.Args[1] == harness.NameHookCommand {
+		agentname.Hook(os.Stdin, os.Stdout)
 		return
 	}
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))

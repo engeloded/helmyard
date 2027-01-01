@@ -333,3 +333,19 @@ func (s *Server) chatBeside(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, beside)
 }
+
+// chatScreen answers GET /sessions/{id}/chat/screen: what holds the agent in place of its
+// message box, if anything does. The page asks while Chat is in sight.
+func (s *Server) chatScreen(w http.ResponseWriter, r *http.Request) {
+	screen, err := s.cfg.Supervisor.AgentScreen(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeWriterError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	response := map[string]any{"hold": screen.Hold, "text": screen.Text, "reading": screen.Reading, "answered": screen.Answered, "now": screen.Now, "began": screen.Began, "fresh": screen.Fresh, "said": screen.Said, "servers": screen.Servers, "waits": screen.Waits, "works": screen.Works, "idle": screen.Idle, "start": screen.Start, "cut": screen.Cut, "unread": screen.Unread, "line": screen.Line}
+	if screen.StartupOptions != nil {
+		response["startup_options"] = screen.StartupOptions
+	}
+	writeJSON(w, http.StatusOK, response)
+}

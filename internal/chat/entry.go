@@ -20,6 +20,7 @@ type Kind string
 const (
 	KindUser        Kind = "user"        // a message of the user
 	KindText        Kind = "text"        // what the agent wrote
+	KindPhotos      Kind = "photos"      // photos from the agent's tool output
 	KindPlan        Kind = "plan"        // what the agent wants to do, for the user's approval
 	KindTool        Kind = "tool"        // what the agent did, or news of something it did before
 	KindShell       Kind = "shell"       // what came of a shell line of the user, "! …" before it
@@ -36,6 +37,11 @@ type Entry struct {
 	Kind Kind       `json:"kind"`
 	At   *time.Time `json:"at,omitempty"`
 	Text string     `json:"text,omitempty"`
+	// Older and Newer are where paging can resume around a skipped record.
+	Older string `json:"older,omitempty"`
+	Newer string `json:"newer,omitempty"`
+	// Why is set for a KindUnknown only.
+	Why UnknownWhy `json:"why,omitempty"`
 	// From is who wrote a KindUser that is not the user's: another session, or Helmyard.
 	From string `json:"from,omitempty"`
 	// Shell says that a message is a shell line of the user, "! …". A message can begin so too.
@@ -205,11 +211,13 @@ const (
 
 // parsed is what one line of a transcript holds.
 type parsed struct {
-	entries []Entry
-	turn    Turn   // "" when the line says nothing about it
-	cwd     string // where the agent was, "" when the line does not say
-	at      *time.Time
-	setup   Setup // what it says about how the agent runs
+	entries         []Entry
+	turn            Turn   // "" when the line says nothing about it
+	cwd             string // where the agent was, "" when the line does not say
+	at              *time.Time
+	setup           Setup // what it says about how the agent runs
+	codexPhotos     *codexPhotoEntry
+	codexToolOutput bool
 }
 
 // isBefore says that the line is from before the agent was started. One without a time can be.
@@ -220,8 +228,9 @@ func (p parsed) isBefore(started time.Time) bool {
 	return p.at.Before(started)
 }
 
-// parser reads one line. One that it does not know holds nothing: the agents write many that
-// are only for themselves, and new ones with each version.
+// parser reads one line. One of a type that it does not know gives a KindUnknown when it seems to
+// hold conversation, and else nothing: the agents write many that are only for themselves, and new
+// ones with each version.
 type parser func(line []byte) parsed
 
 // parsers has a reader for each format a transcript can have.

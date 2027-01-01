@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	nativebrowser "github.com/engeloded/helmyard/internal/browser"
 	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/config"
@@ -34,6 +35,7 @@ import (
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
 	"github.com/engeloded/helmyard/internal/tailscale"
+	"github.com/engeloded/helmyard/internal/watcher"
 )
 
 const (
@@ -48,12 +50,14 @@ type Supervisor interface {
 	Reports(id string) (harness.TranscriptFormat, bool)
 	Launch(ctx context.Context, req supervisor.LaunchRequest) (store.Session, error)
 	ResumeWith(ctx context.Context, id, prompt string, choice supervisor.Choice) (supervisor.ResumeResult, error)
+	Restart(ctx context.Context, id, runID string) (store.Session, error)
 	FindConversations(ctx context.Context, agent supervisor.AgentSpec, query string, limit int) (supervisor.PastConversations, error)
 	ResumeConversation(ctx context.Context, id string, req supervisor.LaunchRequest, usual store.PermissionMode) (supervisor.ResumeResult, error)
 	Kill(ctx context.Context, id string, o supervisor.KillOptions) (supervisor.KillResult, error)
 	Delete(ctx context.Context, id string) error
 	SetLabel(ctx context.Context, id, label string) (store.Session, error)
 	AgentEnded(id string) (bool, error)
+	AgentRun(id string) (runID string, ended bool, err error)
 	AttachCommand(row store.Session) string
 	TranscriptPath(row store.Session) (string, error)
 	Attach(ctx context.Context, id string, req supervisor.AttachRequest) (supervisor.Terminal, error)
@@ -83,7 +87,13 @@ type Config struct {
 	Waits func() []notifier.Wait
 	// Paused are the sessions that a usage limit stopped; nil knows of none.
 	Paused func() map[string]harness.Limit
-	Bell   *notifier.InApp
+	// Activity says how each session stands; nil knows of none.
+	Activity func() map[string]watcher.Activity
+	// SeenEnds gives the read turns still standing in idle sessions.
+	SeenEnds func() map[string]SeenEnd
+	Bell     *notifier.InApp
+	// AlertSwitches are the kinds of alert that the user wants; nil has none to choose.
+	AlertSwitches *notifier.Switches
 	// Tell sends an alert that is about no session, once; nil tells nobody.
 	Tell func(notifier.Event)
 	// Hooks says of each agent whether the app's hooks are installed; nil says nothing.
@@ -96,6 +106,9 @@ type Config struct {
 	// "" when nothing did. CanListen says why a restarted daemon could not take another one.
 	Listen, ListenBy string
 	CanListen        func(addr string) error
+	// WaitsFor is Listen while this machine does not have that address, at the start or since, and only
+	// the loopbacks are served, else "". It looks each time. nil waits for nothing.
+	WaitsFor func() string
 	// Home is what the launch dialog starts with.
 	Home string
 	// DataDir is where the editor's record and settings are, read anew each time, and where the results
@@ -124,6 +137,8 @@ type Config struct {
 	Photos PhotoStore
 	// Tickets is nil when tasks are off.
 	Tickets Tickets
+	// Pulls reads the user's pull requests; nil reads none.
+	Pulls Pulls
 	// Mail holds the messages between sessions.
 	Mail Mail
 	// Programs finds a program as a session would; nil leaves that unchecked.
@@ -138,7 +153,8 @@ type Config struct {
 	// Service restarts the daemon; nil when nothing can.
 	Service Service
 	// Editor is VS Code of this user, whose steps are written to out; nil where it cannot be installed.
-	Editor func(out io.Writer) *editor.Editor
+	Editor         func(out io.Writer) *editor.Editor
+	EditorReleases *editor.Releases
 	// ServiceLook is the command with which the user looks at a daemon that does not come back.
 	ServiceLook string
 	// Updates looks for newer releases and installs one; nil for a build from the source.
@@ -155,24 +171,28 @@ type Config struct {
 
 // Server is the API.
 type Server struct {
-	lookAgain   time.Duration // how often the line of an open connection is looked for
-	cfg         Config
-	handler     http.Handler
-	gate        gate
-	feed        feed
-	limits      streamLimits
-	codes       loginCodes
-	chats       chatFiles
-	said        said
-	peers       peers
-	homes       homeCache
-	git         *gitview.Viewer
-	workFolders workFolders
-	results     chatResults
-	drafts      chat.Drafts
-	themeMu     sync.Mutex // one writer of the editor's settings
+	lookAgain time.Duration // how often the line of an open connection is looked for
+	cfg       Config
+	handler   http.Handler
+	gate      gate
+	feed      feed
+	limits    streamLimits
+	codes     loginCodes
+	chats     chatFiles
+	said      said
+	peers     peers
+	homes     homeCache
+	git       *gitview.Viewer
+	// worktreesFailed are the sessions whose failed list of worktrees is in the log already.
+	worktreesFailed sync.Map
+	workFolders     workFolders
+	results         chatResults
+	drafts          chat.Drafts
+	themeMu         sync.Mutex // one writer of the editor's settings
 	// editorJob is the install or removal of the editor that a page asked for last.
 	editorJob editorJob
+	browser   *nativebrowser.Manager
+	updateMu  sync.Mutex // admits Editor jobs and app update launches
 	now       func() time.Time
 	// configMu admits one writer of the configuration.
 	configMu sync.Mutex
@@ -211,8 +231,12 @@ func New(cfg Config) (*Server, error) {
 	s.feed.snapshot = emptySnapshot()
 	s.codes.now = time.Now
 	if cfg.DataDir != "" {
+		s.browser = nativebrowser.New(cfg.DataDir)
 		s.results.dir = filepath.Join(cfg.DataDir, chatResultsFolder)
 		s.results.prune(time.Now().Add(-keepResults)) // they hold message text
+	}
+	if cfg.Editor != nil && cfg.DataDir != "" {
+		s.restoreEditorAttempt()
 	}
 	s.startWatch()
 	pages := cfg.Pages
@@ -254,13 +278,15 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/folders":                        s.folders,
 		"GET /api/folders/choices":                s.folderChoices,
 		"GET /api/sessions/{id}/about":            s.about,
-		"GET /api/sessions/{id}/git":              s.repository,
-		"GET /api/sessions/{id}/git/diff":         s.fileDiff,
 		"GET /api/sessions/{id}/editor-folder":    s.editorFolderOf,
+		"PUT /api/sessions/{id}/editor-folder":    s.chooseEditorFolder,
 		"GET /api/sessions/{id}":                  s.getSession,
 		"PATCH /api/sessions/{id}":                s.patchSession,
 		"DELETE /api/sessions/{id}":               s.deleteSession,
 		"POST /api/sessions/{id}/resume":          s.resume,
+		"POST /api/sessions/{id}/restart":         s.restartSession,
+		"POST /api/sessions/{id}/seen":            s.seen,
+		"POST /api/sessions/{id}/unread":          s.unread,
 		"POST /api/sessions/{id}/kill":            s.kill,
 		"GET /api/sessions/{id}/terminal":         s.terminal,
 		"GET /api/sessions/{id}/terminal/check":   s.terminalCheck,
@@ -276,6 +302,11 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/notifications/ws":               s.bellStream,
 		"POST /api/notifications/{id}/dismiss":    s.dismissBell,
 		"POST /api/notifications/clear":           s.clearBells,
+		"GET /api/notifications/kinds":            s.listAlertKinds,
+		"PATCH /api/notifications/kinds":          s.setAlertKind,
+		"GET /api/pulls":                          s.listPulls,
+		"POST /api/pulls/refresh":                 s.refreshPulls,
+		"PUT /api/pulls/connection":               s.connectPulls,
 		"GET /api/login":                          s.checkLogin,
 		"POST /api/login":                         s.login,
 		"DELETE /api/login":                       s.logout,
@@ -292,6 +323,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"POST /api/editor/theme":                  s.editorTheme,
 	}
 	maps.Copy(table, s.chatTable())
+	maps.Copy(table, s.sessionGitTable())
 	maps.Copy(table, s.configTable())
 	maps.Copy(table, s.remoteTable())
 	maps.Copy(table, s.signalTable())
@@ -299,6 +331,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 	maps.Copy(table, s.setupTable())
 	maps.Copy(table, s.hookTable())
 	maps.Copy(table, s.editorTable())
+	maps.Copy(table, s.browserTable())
 	maps.Copy(table, s.agentConfigTable())
 	maps.Copy(table, s.updateTable())
 	maps.Copy(table, s.peerTable())
@@ -321,7 +354,12 @@ func (s *Server) table() map[string]http.HandlerFunc {
 }
 
 // Stop refuses every further change and closes the WebSockets. Call Wait after it.
-func (s *Server) Stop() { s.gate.close() }
+func (s *Server) Stop() {
+	s.gate.close()
+	if s.browser != nil {
+		s.browser.Close()
+	}
+}
 
 // Wait returns when the changes that were under way are done and the WebSockets have ended.
 func (s *Server) Wait() { s.gate.wg.Wait() }

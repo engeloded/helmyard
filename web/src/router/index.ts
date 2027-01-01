@@ -1,29 +1,38 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from '@tanstack/react-router'
 import { RootLayout } from '../routes/RootLayout'
 import { HomePage } from '../routes/pages/HomePage'
+import { SessionsPage } from '../routes/pages/SessionsPage'
 import { LoginPage } from '../routes/pages/LoginPage'
 import { SessionDetailPage } from '../routes/pages/SessionDetailPage'
-import { SessionProblem } from '../routes/pages/SessionProblem'
+import { PageProblem, SessionProblem } from '../routes/pages/SessionProblem'
 import { HistoryPage } from '../routes/pages/HistoryPage'
 import { parseHistorySearch } from '../lib/historySearch'
 import { movedToHistory } from '../lib/sessionsSearch'
 import { NotFound } from '../routes/pages/NotFound'
 import { TasksRoute } from '../routes/pages/TasksRoute'
+import { BrowserPage } from '../routes/pages/BrowserPage'
 import { EditorPage } from '../routes/pages/EditorPage'
+import { PullsRoute } from '../routes/pages/PullsRoute'
 import type { Harness } from '../api/types'
-import { agentOf, isSectionId, MOVED } from '../lib/config/sections'
+import type { SessionView } from '../components/chat/sessionView'
+import { AGENT_HOOKS, agentOf, isSectionId, MOVED } from '../lib/config/sections'
 import { parseEditorSearch } from '../lib/editor'
+import { pullSearch } from '../lib/pulls'
 
 // The route tree, written by hand: no generation step.
 
 const rootRoute = createRootRoute({ component: RootLayout })
+
+function overviewSearch(raw: Record<string, unknown>): { server?: string } {
+  return typeof raw.server === 'string' ? raw : { ...raw, server: undefined }
+}
 
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   component: HomePage,
   // The one server to show. The rest is for the redirect below.
-  validateSearch: (raw: Record<string, unknown>): { server?: string } => (typeof raw.server === 'string' ? raw : { ...raw, server: undefined }),
+  validateSearch: overviewSearch,
   // The search and the ended sessions had their place here before.
   beforeLoad: ({ search }) => {
     const moved = movedToHistory(search)
@@ -37,7 +46,17 @@ const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/login'
 
 const tasksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/tasks', component: TasksRoute })
 
+// Alerts and direct links can select a pull request.
+const pullsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/pulls',
+  component: PullsRoute,
+  validateSearch: pullSearch,
+})
+
 const editorRoute = createRoute({ getParentRoute: () => rootRoute, path: '/editor', component: EditorPage, validateSearch: parseEditorSearch })
+
+const browserRoute = createRoute({ getParentRoute: () => rootRoute, path: '/browser', component: BrowserPage })
 
 // Apart, for the YAML code that only this page needs.
 const settingsRoute = createRoute({
@@ -65,8 +84,8 @@ const settingsSectionRoute = createRoute({
     return agent ? { agent } : {}
   },
   beforeLoad: ({ params, location }) => {
-    // The links to other servers were there before.
-    if (params.section === 'network' && location.hash === 'servers') throw redirect({ to: '/settings/$section', params: { section: 'servers' }, hash: 'servers', replace: true })
+    if (params.section === 'hooks') throw redirect({ to: '/settings/$section', params: { section: 'agents' }, hash: location.hash || AGENT_HOOKS, replace: true })
+    if (params.section === 'network' && location.hash === 'servers') throw redirect({ to: '/settings/$section', params: { section: 'servers' }, replace: true })
     if (!isSectionId(params.section)) throw redirect({ to: '/settings', replace: true })
   },
 })
@@ -82,9 +101,8 @@ const sessionsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/ses
 const sessionsIndexRoute = createRoute({
   getParentRoute: () => sessionsRoute,
   path: '/',
-  beforeLoad: () => {
-    throw redirect({ to: '/', replace: true })
-  },
+  component: SessionsPage,
+  validateSearch: overviewSearch,
 })
 
 const sessionDetailRoute = createRoute({
@@ -99,15 +117,15 @@ const sessionDetailRoute = createRoute({
       return { sessionId }
     },
   },
-  // An alert about a question opens Chat.
-  validateSearch: (raw: Record<string, unknown>): { view?: 'chat' } => (raw.view === 'chat' ? { view: 'chat' } : {}),
+  // An alert about a question opens Chat. A pane always has its view here.
+  validateSearch: (raw: Record<string, unknown>): { view?: SessionView } => (raw.view === 'chat' || raw.view === 'terminal' ? { view: raw.view } : {}),
   component: SessionDetailPage,
   errorComponent: SessionProblem,
 })
 
-const routeTree = rootRoute.addChildren([homeRoute, historyRoute, loginRoute, tasksRoute, editorRoute, settingsRoute.addChildren([settingsIndexRoute, settingsSectionRoute]), setupRoute, sessionsRoute.addChildren([sessionsIndexRoute, sessionDetailRoute])])
+const routeTree = rootRoute.addChildren([homeRoute, historyRoute, loginRoute, tasksRoute, pullsRoute, editorRoute, browserRoute, settingsRoute.addChildren([settingsIndexRoute, settingsSectionRoute]), setupRoute, sessionsRoute.addChildren([sessionsIndexRoute, sessionDetailRoute])])
 
-export const router = createRouter({ routeTree, defaultPreload: 'intent', defaultNotFoundComponent: NotFound })
+export const router = createRouter({ routeTree, defaultPreload: 'intent', defaultNotFoundComponent: NotFound, defaultErrorComponent: PageProblem })
 
 declare module '@tanstack/react-router' {
   interface Register {

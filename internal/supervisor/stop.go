@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"slices"
 	"time"
 
@@ -74,7 +75,7 @@ func (s *Supervisor) killLocked(ctx context.Context, id string, o KillOptions) (
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
 	defer cancel()
 	err = s.withLease(ctx, func() error { return s.cfg.Store.RenewKill(id, owner) }, func(ctx context.Context) error {
-		return s.endRun(ctx, kill.Session, kill.RunID)
+		return s.endRunOrAgent(ctx, kill.Session, kill.RunID)
 	})
 	if err != nil {
 		if postponeErr := s.cfg.Store.PostponeKill(id, owner, err.Error()); postponeErr != nil {
@@ -87,6 +88,16 @@ func (s *Supervisor) killLocked(ctx context.Context, id string, o KillOptions) (
 		return KillResult{}, err
 	}
 	return KillResult{Session: done, Done: true}, nil
+}
+
+// endRunOrAgent ends a run, or at least its processes where the terminal is out of reach or its
+// name taken: the agent must not work on until the rest is proved.
+func (s *Supervisor) endRunOrAgent(ctx context.Context, row store.Session, runID string) error {
+	err := s.endRun(ctx, row, runID)
+	if err == nil {
+		return nil
+	}
+	return errors.Join(err, s.endWithoutTerminal(ctx, runID))
 }
 
 // learnBeforeKill looks for the conversation one last time: without its id the session
@@ -122,6 +133,82 @@ func (s *Supervisor) endRun(ctx context.Context, row store.Session, runID string
 		return err
 	}
 	return s.dropExit(runID)
+}
+
+// endWithoutTerminal ends all that carry the run's id and all below them, without asking tmux.
+// What was started without the environment is only found while its parent lives, so it goes first:
+// wherever this is cut short, a retry finds the rest.
+func (s *Supervisor) endWithoutTerminal(ctx context.Context, runID string) error {
+	marked, err := s.processesOf(runID, 0)
+	if err != nil {
+		return err
+	}
+	all, err := withBelow(marked)
+	if err != nil {
+		return err
+	}
+	unmarked := slices.DeleteFunc(all, func(p procfs.Process) bool { return slices.Contains(marked, p) })
+	if err := procfs.End(ctx, stopGrace, func() ([]procfs.Process, error) { return procfs.StillAlive(unmarked) }); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err // before the parents are touched
+	}
+	return s.endAll(ctx, runID, marked, 0)
+}
+
+// withBelow adds to the processes all that is below them.
+func withBelow(processes []procfs.Process) ([]procfs.Process, error) {
+	var all []procfs.Process
+	for _, p := range processes {
+		tree, err := procfs.Tree(p.PID)
+		if err != nil {
+			return nil, err
+		}
+		if len(tree) == 0 || tree[0] != p {
+			continue // it ended meanwhile
+		}
+		for _, below := range tree {
+			if !slices.Contains(all, below) {
+				all = append(all, below)
+			}
+		}
+	}
+	return notOfDaemon(all)
+}
+
+// notOfDaemon leaves out this daemon with what it runs: started from a session, it still is no
+// part of that.
+func notOfDaemon(all []procfs.Process) ([]procfs.Process, error) {
+	var out []procfs.Process
+	for _, p := range all {
+		own, err := ofDaemon(p.PID)
+		if err != nil {
+			return nil, err
+		}
+		if !own {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// ofDaemon tells whether the process is this daemon or below it.
+func ofDaemon(pid int) (bool, error) {
+	for pid > 1 {
+		if pid == os.Getpid() {
+			return true, nil
+		}
+		stat, err := procfs.ReadStat(pid)
+		if procfs.Exited(err) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		pid = stat.Parent
+	}
+	return false, nil
 }
 
 // clearName ends the tmux session that has the row's name, whichever run of the row it is.
@@ -243,7 +330,7 @@ func (s *Supervisor) processesOf(runID string, pane int) ([]procfs.Process, erro
 			marked = append(marked, p)
 		}
 	}
-	return marked, nil
+	return notOfDaemon(marked)
 }
 
 // notOfScript leaves out the direct children of the pane's script, such as the mv that puts the
@@ -306,6 +393,9 @@ func (s *Supervisor) Delete(ctx context.Context, id string) error {
 
 func (s *Supervisor) removeTraces(ctx context.Context, row store.Session) error {
 	if err := s.clearName(ctx, row); err != nil {
+		return err
+	}
+	if err := s.forgetName(row.ID); err != nil {
 		return err
 	}
 	runs, err := s.cfg.Store.ListRuns(row.ID)

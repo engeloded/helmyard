@@ -4,42 +4,23 @@ import type { ReactNode } from 'react'
 import { useSidePanel } from '../hooks/useSidePanel'
 import { SIDEBAR_PX, sidebarChoice, SidebarWidth, useSidebar } from '../lib/sidebar'
 import { useWideScreen } from '../lib/useWideScreen'
-import { useLayout, viewChoice } from '../lib/view'
+import { useSidebarLayout } from '../lib/view'
 import { stubScreen } from './screen'
 
 beforeEach(() => {
   localStorage.clear()
-  viewChoice.recall()
   sidebarChoice.recall()
 })
 afterEach(() => vi.unstubAllGlobals())
 
-describe('the choice of the view', () => {
-  it('is the full one until this browser chose, and is kept', () => {
-    expect(viewChoice.get()).toBe('full')
-    viewChoice.set('simple')
-    viewChoice.recall()
-    expect(viewChoice.get()).toBe('simple')
-    localStorage.setItem('helmyard-view', 'other')
-    viewChoice.recall()
-    expect(viewChoice.get()).toBe('full')
-  })
-
-  it('holds for the page where the browser refuses its storage', () => {
-    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('no') })
-    viewChoice.set('simple')
-    expect(viewChoice.get()).toBe('simple')
-    refuse.mockRestore()
-  })
-
+describe('the responsive layout', () => {
   it.each([
-    [1440, false, 'sidebar'], [768, false, 'sidebar'], [767, false, 'list'], [1024, true, 'sidebar'], [1023, true, 'list'],
-  ] as const)('at %i px, by touch %s, is a %s', (width, touch, layout) => {
+    [1440, false, true], [768, false, true], [767, false, false], [1024, true, true], [1023, true, false],
+  ] as const)('at %i px, by touch %s, shows a sidebar: %s', (width, touch, sidebar) => {
+    localStorage.setItem('helmyard-view', 'full') // saved by an earlier version
     stubScreen(width, touch)
-    const { result } = renderHook(useLayout)
-    expect(result.current).toBe('full')
-    act(() => viewChoice.set('simple'))
-    expect(result.current).toBe(layout)
+    const { result } = renderHook(useSidebarLayout)
+    expect(result.current).toBe(sidebar)
   })
 })
 

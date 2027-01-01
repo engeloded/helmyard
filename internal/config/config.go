@@ -69,8 +69,6 @@ type Config struct {
 	AllowedOrigins []string
 	// PublicURL is the address that links to the app open, "" to take one from the others.
 	PublicURL string
-	// Servers are other Helmyards that the pages link to, in the file's order.
-	Servers []Server
 	// Warnings are problems that do not keep the file from being used.
 	Warnings []string
 	// Given are the paths of the keys that the file has, such as agents.work.models.
@@ -110,7 +108,10 @@ type Recovery struct {
 // Alerts says how the user is told that a session needs them.
 type Alerts struct {
 	Browser, Phone, HideTitles bool
-	Ntfy                       Ntfy
+	// SeenWithinMinutes is how long after the last input a page still counts as looked at, so
+	// that a finished turn on it is seen; 0 means that a visible page is enough.
+	SeenWithinMinutes int
+	Ntfy              Ntfy
 }
 
 // Theme says how the pages look.
@@ -133,7 +134,7 @@ func defaults() *Config {
 		TicketPattern: regexp.MustCompile(defaultTicketPattern),
 		Permissions:   store.PermissionAsk,
 		Recovery:      Recovery{Default: store.RecoveryResume, Helpers: recovery.HelpersWithParent, Prompt: recovery.DefaultPrompt},
-		Alerts: Alerts{Browser: true, HideTitles: true, Ntfy: Ntfy{
+		Alerts: Alerts{Browser: true, HideTitles: true, SeenWithinMinutes: 5, Ntfy: Ntfy{
 			Server: defaultNtfyServer, IncludeText: true, Priority: NtfyPriority{"high", "high", "high"},
 		}},
 		Theme:    Theme{Palette: Palettes[0], Clock: true},

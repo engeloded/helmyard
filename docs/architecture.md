@@ -23,13 +23,17 @@ install needs neither Node nor Go. The same program is the daemon, the command l
 agents run.
 
 **The daemon** (`helmyard serve`) is a systemd user service on Linux and a launchd agent on macOS. It holds the API, the
-pages, and the loops that watch the sessions.
+pages, and the loops that watch the sessions. After a crash it is started again within seconds. When it refuses its
+configuration, or another daemon has the data folder, it stays down, since starting it again would not help.
 
 **tmux** holds the agents. Helmyard has a tmux server of its own, apart from yours, with one tmux session for each Helmyard
 session. This is why the daemon can stop, crash or be upgraded without touching an agent.
 
 **The ledger** is a SQLite database in the data folder. It knows which sessions exist, which run is the current one, and what
 should happen after a reboot. It does not hold the conversations.
+
+The switches of the kinds of alert are in the ledger and not in the configuration file, since a change of that file needs a
+restart and a switch counts at once.
 
 ## Starting a session
 
@@ -53,9 +57,30 @@ Neither agent offers one interface for all that Helmyard shows, so it combines t
 - **The screen.** Some things appear only in the terminal, such as a permission dialog, the folder trust question or the
   current mode. The daemon reads the pane through tmux.
 
+From these the daemon also says how each session stands (`internal/daemon/activity.go`). An open question comes first, then an
+unseen finished turn. Else Claude Code's own file of its process tells whether it works, and Codex's rollout whether its last turn
+ended. What Codex cannot tell: a background terminal that outlives a turn (the session shows as finished or idle, and Codex is not
+called again for it), and a permission request while its hook is not installed or not approved (it shows as running). Without
+hooks neither agent ever shows needs you or finished.
+
+The ledger keeps, for each session, the last turn whose end you have seen. It is named by when the turn ended, not by the wait,
+since Claude's later notice writes the marker again. Signals for scripts say `finished` until the session goes on, whoever looked.
+
 The session files and the screen can change with any release of an agent. What knows their formats is in `internal/harness`,
 `internal/chat` and `internal/watcher`, and the dialogs are handled in `internal/supervisor`. Look there first when an agent
 update breaks something.
+
+## Names
+
+A session's label and the name of its agent's conversation are kept the same, and the newer one wins. The ledger notes what
+the agent was last known to call the conversation. A name that differs from that note was given in the agent, and becomes the
+label. A label given in Helmyard is still to reach the agent. One rule, `internal/supervisor/names_rule.go`, decides this.
+
+- Claude Code gets `--name` when it starts. While it runs, its `UserPromptSubmit` hook answers the next message with the
+  title (`internal/agentname`). Helmyard reads the name from the file of the process, and from the transcript once it has ended.
+- Codex takes a new name at once through `codex app-server`. Its names are in `session_index.jsonl`.
+
+Nothing is typed, and no name is put into the conversation or sent to the model.
 
 ## Typing into an agent
 
@@ -112,6 +137,45 @@ A transport only opens a stream of bytes, or says why it could not and whether t
 
 [SECURITY.md](../SECURITY.md) has the limits of all this.
 
+## Tabs and panes
+
+Each pane is the web app in a frame of its own, because the app takes one page per window for granted: its history, its keys, its
+title. The window around them has the tab bar, the sidebar and all that belongs to a window, such as the login, updates and
+alerts. A window that never had more than one page has no frame. One pane that is left stays in its frame until the window is loaded
+again, because it would lose what it has not saved.
+
+- The layout is a tree in the browser's `sessionStorage`, changed only by functions without side effects (`web/src/lib/workspace`).
+  It has addresses and names of tabs, and no text of a conversation.
+- Window and pane talk through `messages.ts` there, which takes only messages of the same origin and of the expected frame.
+- A frame that is moved in the page loads again. So all frames of all tabs are siblings with a fixed order, and only their place on
+  the screen changes (`web/src/components/workspace/Stage.tsx`). Dragging panes, once there is such a thing, has to keep to that.
+- The window's address follows the pane in use. All frames share one history of the browser, so a pane adds no entries for its
+  dialogs.
+- The pages may be framed by Helmyard itself and by nobody else (`frame-ancestors 'self'`).
+
+## Browser
+
+The Helmyard daemon owns the native headless Chromium process and talks to it on inherited private pipes. The desktop pane
+displays live frames over an authenticated WebSocket. The same page can occupy several panes, with one input owner.
+The Chromium process and its authentication extension use a private forward proxy for public or explicitly approved
+development destinations. The proxy resolves each destination and dials a checked IP address. Chromium handles TLS.
+
+Headless Chromium requests hardware acceleration. On Linux the isolated child has no X display, so it uses ANGLE
+with Vulkan. The daemon account needs access to the GPU render device and a working Vulkan driver for hardware
+compositing. Chromium can still render ordinary pages in software. To require hardware compositing in the native
+test, run `HELMYARD_NATIVE_REQUIRE_GPU=1 go test -tags browsernative -count=1 ./internal/browser -run TestNativeChromium`.
+The test checks Chromium's reported compositor and renderer.
+
+DevTools loads the resource bundle pinned to that Chromium installation. Its authenticated WebSocket attaches to the owned
+page and relays the supported DevTools commands through the same private pipe.
+
+## Pull requests
+
+Off until the user turns them on. A loop of the daemon then asks GitHub's GraphQL API through `gh`, so Helmyard holds no token
+of its own. One query lists the pull requests, and others read their checks ten at a time. The answer is kept in
+`pulls-cache.json` in the data folder, with what was already told, so that a restart tells nothing twice. A change rings
+through the notifier like any other alert. No agent is involved, so it costs no tokens.
+
 ## Where things are
 
 On the machine:
@@ -128,14 +192,17 @@ In the repository:
 |---|---|
 | `cmd/helmyard` | The command line |
 | `internal/daemon` | Puts the parts together and runs the loops |
+| `internal/guard` | Turns a panic into an error, so that one line, session or loop does not end the daemon |
 | `internal/api` | HTTP and WebSocket routes, and the guard |
 | `internal/peer` | The link between two Helmyards: the bridge, and what it may carry |
 | `internal/supervisor` | Starts, resumes, stops and types into sessions |
 | `internal/harness` | What is particular to Claude Code and to Codex |
+| `internal/agentname` | The name that waits for Claude's hook, and the hook |
 | `internal/tmux`, `internal/envelope` | The tmux server, and the private file of a start |
 | `internal/chat`, `internal/conversations` | Reading conversations, and finding past ones |
 | `internal/watcher`, `internal/marker`, `internal/hooks` | Who waits for the user |
 | `internal/notifier` | The bell, web push and ntfy |
+| `internal/github` | The user's pull requests, read with gh |
 | `internal/store` | The ledger and its migrations |
 | `internal/remote`, `internal/tailscale` | The address for the user's own devices: its record and check, and how Tailscale leads there |
 | `internal/cloudflared`, `internal/access` | The tunnel of Cloudflare, and the check of Access's token |

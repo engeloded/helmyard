@@ -1,5 +1,6 @@
 // The own view (own/) has the colours of the page's palette, by day and by night. tmux's view
 // stays dark at night and white by day: its palette is that of a console.
+import { mayTakeFocus } from "@/lib/workspace/pane";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { isMac } from "@/lib/platform";
@@ -24,6 +25,7 @@ import type { SearchPreferences } from "./terminalSearch";
 import { TerminalTextSheet } from "./TerminalTextSheet";
 import { LINE_MAYBE_LOST, NOT_SENT, useTerminalConnection } from "./useTerminalConnection";
 import { useTerminalFontSize } from "./useTerminalFontSize";
+import { downloadText } from "./downloadText";
 import "@xterm/xterm/css/xterm.css";
 
 export type { WebTerminalSendBytes } from "./useTerminalConnection";
@@ -58,6 +60,7 @@ export interface WebTerminalProps {
    *  owns the layout flip; this component just reports the intent. */
   onMaximizeToggle?: () => void;
   /** The page's own controls among the keys of a touch screen. */
+  touchBack?: ReactNode;
   touchControl?: ReactNode;
   /** What the page says over the terminal, without a change of its size. */
   overlay?: ReactNode;
@@ -80,6 +83,7 @@ export function WebTerminal({
   sendPhoto,
   onLateNotice,
   onMaximizeToggle,
+  touchBack,
   touchControl,
   overlay,
   getViews,
@@ -312,7 +316,7 @@ export function WebTerminal({
   // The click that toggled left the focus on its button; typing belongs to the terminal.
   // On a touch screen that would open the keyboard over the terminal.
   useEffect(() => {
-    if (!showAdaptedMode) focusTerminalRef.current();
+    if (!showAdaptedMode && mayTakeFocus()) focusTerminalRef.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFullscreen]);
 
@@ -351,27 +355,40 @@ export function WebTerminal({
   };
 
   const downloadTranscript = () => {
-    const term = xtermRef.current;
-    if (!term) {
-      return;
-    }
-    const lines: string[] = [];
-    for (let i = 0; i < term.buffer.active.length; i += 1) {
-      const line = term.buffer.active.getLine(i);
-      if (line) {
-        lines.push(line.translateToString(true));
-      }
-    }
-    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
-    const href = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = href;
-    anchor.download = `helmyard-terminal-${new Date().toISOString().replace(/:/g, "-")}.log`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-    URL.revokeObjectURL(href);
+    if (!xtermRef.current) return;
+    downloadText(xtermRef.current);
     focusTerminalRef.current();
+  };
+
+  // What both bars take. Each has a little of its own besides.
+  const bar = {
+    font: { size: fontSize, onAdjust: adjustFontSize, onReset: resetFontSize },
+    search: {
+      query: searchQuery,
+      inputRef: searchInputRef,
+      preferences: searchPreferences,
+      resultIndex: searchResultIndex,
+      resultCount: searchResultCount,
+      error: searchError,
+      onQuery: setSearchQuery,
+      onRun: runSearch,
+      onTogglePreference: toggleSearchPreference,
+      onOpen: () => ownRef.current?.loadHistory(),
+    },
+    isConnecting: connectionState.phase === "connecting",
+    isOutputPaused,
+    isFullscreen,
+    onFocusTerminal: () => focusTerminalRef.current(),
+    onCopy: copyByButton,
+    onPaste: () => {
+      focusTerminalRef.current();
+      paste();
+    },
+    onReconnect: reconnect,
+    onTogglePause: toggleOutputPause,
+    onDownload: downloadTranscript,
+    onClear: clearTerminal,
+    onToggleFullscreen: toggleFullscreen,
   };
 
   return (
@@ -392,71 +409,17 @@ export function WebTerminal({
           most of a phone's screen. */}
       {showToolbar && !showAdaptedMode && isOwn ? (
         <OwnTerminalBar
-          font={{ size: fontSize, onAdjust: adjustFontSize, onReset: resetFontSize }}
-          search={{
-            query: searchQuery,
-            inputRef: searchInputRef,
-            preferences: searchPreferences,
-            resultIndex: searchResultIndex,
-            resultCount: searchResultCount,
-            error: searchError,
-            onQuery: setSearchQuery,
-            onRun: runSearch,
-            onTogglePreference: toggleSearchPreference,
-            onOpen: () => ownRef.current?.loadHistory(),
-          }}
+          {...bar}
           lead={barLead}
           notice={isInputRefused ? null : notice}
           onDismissNotice={dismissNotice}
           isOutputWaiting={isOutputWaiting}
           reading={reading}
           onEnd={() => xtermRef.current?.scrollToBottom()}
-          isConnecting={connectionState.phase === "connecting"}
-          isOutputPaused={isOutputPaused}
-          isFullscreen={isFullscreen}
-          onFocusTerminal={() => focusTerminalRef.current()}
-          onCopy={copyByButton}
-          onPaste={() => {
-            focusTerminalRef.current();
-            paste();
-          }}
           onSelectAll={selectAll}
-          onReconnect={reconnect}
-          onTogglePause={toggleOutputPause}
-          onDownload={downloadTranscript}
-          onClear={clearTerminal}
-          onToggleFullscreen={toggleFullscreen}
         />
       ) : showToolbar && !showAdaptedMode && view !== null ? (
-        <TerminalToolbar
-          font={{ size: fontSize, onAdjust: adjustFontSize, onReset: resetFontSize }}
-          search={{
-            query: searchQuery,
-            inputRef: searchInputRef,
-            preferences: searchPreferences,
-            resultIndex: searchResultIndex,
-            resultCount: searchResultCount,
-            error: searchError,
-            onQuery: setSearchQuery,
-            onRun: runSearch,
-            onTogglePreference: toggleSearchPreference,
-          }}
-          isConnecting={connectionState.phase === "connecting"}
-          isOutputPaused={isOutputPaused}
-          pausedChunkCount={pausedChunkCount}
-          isFullscreen={isFullscreen}
-          onFocusTerminal={() => focusTerminalRef.current()}
-          onCopy={copyByButton}
-          onPaste={() => {
-            focusTerminalRef.current();
-            paste();
-          }}
-          onReconnect={reconnect}
-          onTogglePause={toggleOutputPause}
-          onDownload={downloadTranscript}
-          onClear={clearTerminal}
-          onToggleFullscreen={toggleFullscreen}
-        />
+        <TerminalToolbar {...bar} pausedChunkCount={pausedChunkCount} />
       ) : null}
       {/* Over the terminal, not above it: a banner that comes and goes would resize the agent. */}
       <div className="relative z-10">
@@ -507,6 +470,7 @@ export function WebTerminal({
           onPaste={paste}
           onPhotos={addPhotos}
           onZoom={changeFontSize}
+          pageBack={touchBack}
           pageControl={touchControl}
           cursorKeyMode={() => xtermRef.current?.modes?.applicationCursorKeysMode ?? true}
         />

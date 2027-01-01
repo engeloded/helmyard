@@ -87,14 +87,22 @@ jobs:
         with:
           go-version-file: go.mod
       - name: shellcheck
-        run: shellcheck install.sh packaging/*.sh cmd/helmyard/*.sh test/lxc/run.sh test/vm/*.sh .github/scripts/*.sh .github/rulesets/*.sh
+        run: shellcheck install.sh packaging/*.sh cmd/helmyard/*.sh test/browser/lan/*.sh test/lxc/run.sh test/lxc/guest/as test/lxc/guest/prepare.sh test/vm/*.sh .github/scripts/*.sh .github/rulesets/*.sh
+      - name: the container suite itself, without a container
+        run: python3 -B -m unittest discover -s test/lxc -p '*_test.py'
+      - name: CI shard and report tests
+        run: python3 -B -m unittest discover -s .github/scripts -p '*_test.py'
       - name: actionlint
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
 
   # ---- Unit and integration tests ----
 
   test-go-linux:
-    name: Test / Go, Linux
+    name: Test / Go, Linux / ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [supervisor-1, supervisor-2, packages-1, packages-2]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -122,19 +130,19 @@ jobs:
       - name: go test
         env:
           HELMYARD_TEST_NETWORK: 1 # a test daemon may open an address of this machine, which is thrown away
-        run: |
-          go list ./... | grep -v '/packaging$' >"$RUNNER_TEMP/packages"
-          xargs go test -race -p 2 -timeout 30m -covermode=atomic -coverprofile="$RUNNER_TEMP/go.cov" -json <"$RUNNER_TEMP/packages" |
-              python3 .github/scripts/test_report.py go linux
-      - name: Coverage
-        run: .github/scripts/go_coverage.sh "$RUNNER_TEMP/go.cov"
+        run: python3 .github/scripts/go_shard.py test linux "${{ matrix.shard }}" "$RUNNER_TEMP"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-go
-          path: ${{ runner.temp }}/go.cov
+          name: coverage-go-unit-${{ matrix.shard }}
+          path: ${{ runner.temp }}/${{ matrix.shard }}.cov
+          if-no-files-found: error
 
   test-go-macos:
-    name: Test / Go, macOS
+    name: Test / Go, macOS / ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [supervisor-1, supervisor-2, supervisor-3, packages-1, packages-2]
     runs-on: macos-15
     timeout-minutes: 75
     steps:
@@ -159,9 +167,13 @@ jobs:
           # The usual one is too long for the path of a socket.
           TMPDIR: /private/tmp
         run: |
-          go list ./... | grep -v '/packaging$' >"$RUNNER_TEMP/packages"
-          xargs go test -race -p 2 -timeout 30m -json <"$RUNNER_TEMP/packages" |
-              python3 .github/scripts/test_report.py go macos
+          python3 .github/scripts/go_shard.py test macos "${{ matrix.shard }}" "$RUNNER_TEMP"
+          touch "$RUNNER_TEMP/${{ matrix.shard }}.done"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-macos-${{ matrix.shard }}
+          path: ${{ runner.temp }}/${{ matrix.shard }}.done
+          if-no-files-found: error
 
   test-web:
     name: Test / Web
@@ -232,13 +244,6 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: The web app and the program
         run: make build
-      - name: The archives of a release build too
-        run: packaging/release.sh 0.0.0
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: sums
-          path: dist/SHA256SUMS
-          retention-days: 3
       # With its web pages: one browser test builds the program again. A tar keeps the modes.
       - run: tar -cf build.tar bin/helmyard internal/webui/dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -247,12 +252,15 @@ jobs:
           path: build.tar
           retention-days: 3
 
-  # The maintainer builds a release again, maybe on a Mac, and signs it only when it is the same.
-  build-again:
-    name: Build / The same on a Mac
-    needs: build
-    runs-on: macos-15
+  # Both hosts independently build every archive from the same commit.
+  release-sums:
+    name: Build release / ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -264,17 +272,36 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+      # Elsewhere and deeper: once the names of the pages' files depended on that.
+      - name: Build the release
+        run: |
+          source_dir="$PWD"
+          if [ "$RUNNER_OS" = macOS ]; then
+            source_dir="$RUNNER_TEMP/some/where/else"
+            git clone -q . "$source_dir"
+          fi
+          make -C "$source_dir" release VERSION=0.0.0
+          cp "$source_dir/dist/SHA256SUMS" "$RUNNER_TEMP/SHA256SUMS"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-sums-${{ matrix.runner }}
+          path: ${{ runner.temp }}/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 3
+
+  build-again:
+    name: Build / The same on a Mac
+    needs: release-sums
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: sums
-          path: ${{ runner.temp }}/linux
-      # Elsewhere and deeper: once the names of the pages' files depended on that.
-      - name: Build in another folder
-        run: |
-          git clone -q . "$RUNNER_TEMP/some/where/else"
-          make -C "$RUNNER_TEMP/some/where/else" release VERSION=0.0.0
+          pattern: release-sums-*
+          path: ${{ runner.temp }}/release-sums
       - name: Compare
-        run: diff "$RUNNER_TEMP/linux/SHA256SUMS" "$RUNNER_TEMP/some/where/else/dist/SHA256SUMS"
+        working-directory: ${{ runner.temp }}/release-sums
+        run: diff release-sums-ubuntu-24.04/SHA256SUMS release-sums-macos-15/SHA256SUMS
 
   e2e:
     name: E2E / ${{ matrix.project }} ${{ matrix.shard }} of ${{ matrix.shards }}
@@ -284,11 +311,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The specs of a shard share one daemon and run one after the other.
-        project: [desktop]
-        shard: [1, 2, 3, 4, 5, 6]
-        shards: [6]
+        # Desktop groups balance measured spec durations. Keep the names disjoint and
+        # add every new desktop spec to one group. The report checks the full inventory.
         include:
+          - { project: desktop, shard: 1, shards: 12, specs: "agent-settings chat-shell terminal-photos" }
+          - { project: desktop, shard: 2, shards: 12, specs: "canopy chat-commands home hostile" }
+          - { project: desktop, shard: 3, shards: 12, specs: "back chat-servers remote shells simple-view" }
+          - { project: desktop, shard: 4, shards: 12, specs: "chat-agent-photos chat-touch pulls signals splits" }
+          - { project: desktop, shard: 5, shards: 12, specs: "chat connected editor push session-states" }
+          - { project: desktop, shard: 6, shards: 12, specs: "alert-switches chat-plan chat-write label remote-tailscale sessions" }
+          - { project: desktop, shard: 7, shards: 12, specs: "chat-running editor-setup login shell-controls tabs terminal-scroll" }
+          - { project: desktop, shard: 8, shards: 12, specs: "chat-changes chat-servers-codex devices page terminal-copy terminal-reconnect" }
+          - { project: desktop, shard: 9, shards: 12, specs: "chat-live chat-low-terminal install remote-cloudflare settings terminal-size terminal-touch-select" }
+          - { project: desktop, shard: 10, shards: 12, specs: "browser chat-beside chat-edit resume startup update" }
+          - { project: desktop, shard: 11, shards: 12, specs: "chat-answers chat-page chat-servers-claude editor-update folder scroll servers setup" }
+          - { project: desktop, shard: 12, shards: 12, specs: "browser-update chat-model messages rich start tasks" }
           - { project: phone, shard: 1, shards: 2 }
           - { project: phone, shard: 2, shards: 2 }
     defaults:
@@ -320,12 +357,26 @@ jobs:
       - name: Playwright
         env:
           PLAYWRIGHT_BLOB_OUTPUT_NAME: ${{ matrix.project }}-${{ matrix.shard }}.zip
-        run: npx playwright test --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.shards }}
+          E2E_PROJECT: ${{ matrix.project }}
+          E2E_SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
+          E2E_SPECS: ${{ matrix.specs }}
+        run: |
+          if [[ "$E2E_PROJECT" == phone ]]; then
+            npx playwright test --project=phone --shard="$E2E_SHARD"
+          else
+            read -ra specs <<<"$E2E_SPECS"
+            args=()
+            for spec in "${specs[@]}"; do
+              args+=("/${spec}\.e2e\.spec\.ts$")
+            done
+            npx playwright test --project=desktop "${args[@]}"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: e2e-blob-${{ matrix.project }}-${{ matrix.shard }}
+          name: e2e-blob-${{ matrix.project }}-${{ matrix.shard }}-of-${{ matrix.shards }}-attempt-${{ github.run_attempt }}
           path: web/blob-report
+          if-no-files-found: error
           retention-days: 3
 
   e2e-report:
@@ -350,8 +401,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: e2e-blob-*
-          path: web/all-blobs
-          merge-multiple: true
+          path: web/shard-blobs
+      - name: Select the latest artifact for each shard
+        run: python3 ../.github/scripts/e2e_shards.py shard-blobs all-blobs
       - name: Merge the shards
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: all.json
@@ -427,6 +479,201 @@ jobs:
       contents: read
       security-events: write
 
+  browser-native:
+    name: Browser / ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-22.04-arm, macos-15, macos-15-intel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install and exercise the pinned native runtime
+        run: |
+          uname -srm
+          go test -tags browsernative -run '^TestNativeChromium$' -v -covermode=atomic \
+            -coverpkg=./internal/browser/... -coverprofile="$RUNNER_TEMP/browser-native.cov" ./internal/browser
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.runner == 'macos-15' || matrix.runner == 'ubuntu-22.04'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the viewer
+        if: matrix.runner == 'macos-15' || matrix.runner == 'ubuntu-22.04'
+        run: |
+          npm ci --prefix web --ignore-scripts
+          make build
+      - name: Native Safari viewer
+        if: matrix.runner == 'macos-15'
+        env:
+          HELMYARD_SAFARI_HOSTED: '1'
+        run: |
+          command -v tmux >/dev/null || brew install tmux
+          python3 -B test/browser/safari/smoke.py
+      - name: Install hosted Browser test viewers
+        id: browser-viewers
+        if: matrix.runner == 'ubuntu-22.04'
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends tmux
+          web/node_modules/.bin/playwright install --with-deps chromium firefox
+      - name: Hosted Browser and DevTools on Chromium and Firefox
+        if: matrix.runner == 'ubuntu-22.04'
+        env:
+          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-inspector-results
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
+        run: |
+          mkdir "$RUNNER_TEMP/helmyard-browser-cover"
+          go build -cover -covermode=atomic \
+            -o "$RUNNER_TEMP/helmyard-covered" ./cmd/helmyard
+          HELMYARD_E2E_BIN="$RUNNER_TEMP/helmyard-covered" \
+            HELMYARD_BROWSER_COVER_DIR="$RUNNER_TEMP/helmyard-browser-cover" \
+            web/node_modules/.bin/playwright test --config test/browser/inspector/playwright.config.ts \
+              --project chromium --project firefox --grep-invert @browser-motion
+          go tool covdata textfmt -i="$RUNNER_TEMP/helmyard-browser-cover" -o="$RUNNER_TEMP/browser-hosted.cov"
+          test -s "$RUNNER_TEMP/browser-hosted.cov"
+      - name: Upload hosted Browser scroll diagnostics
+        if: failure() && steps.browser-viewers.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.1
+        with:
+          name: browser-scroll-diagnostics
+          path: ${{ runner.temp }}/helmyard-inspector-results/**/attachments/*-scroll-diagnostics-*.json
+          if-no-files-found: ignore
+      - name: Native Browser to a separate LAN target
+        if: matrix.runner == 'ubuntu-22.04'
+        env:
+          HELMYARD_LAN_RESULTS: ${{ runner.temp }}/helmyard-lan-results
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/helmyard-playwright
+        run: bash test/browser/lan/run.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.runner == 'ubuntu-22.04'
+        with:
+          name: coverage-go-browser
+          path: |
+            ${{ runner.temp }}/browser-native.cov
+            ${{ runner.temp }}/browser-hosted.cov
+          if-no-files-found: error
+
+  # Measure release-mode Browser with its own runner and no coverage process.
+  browser-motion:
+    name: Browser / visible scroll motion
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build Helmyard
+        run: make build
+      - name: Install Browser test dependencies
+        id: browser-motion-deps
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends tmux gcc libx11-dev xauth xvfb
+          web/node_modules/.bin/playwright install-deps chromium
+      - name: Compare displayed scroll motion with direct Chromium
+        env:
+          HELMYARD_E2E_BIN: ${{ github.workspace }}/bin/helmyard
+          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-scroll-motion-results
+        run: |
+          bash test/browser/inspector/run-display.sh
+          for scenario in ordinary iframe-churn iframe-burst; do
+            test -n "$(find "$HELMYARD_INSPECTOR_RESULTS" -name "$scenario-scroll-motion.json" -print -quit)"
+          done
+      - name: Upload Browser scroll measurements
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-scroll-motion
+          path: |
+            ${{ runner.temp }}/helmyard-scroll-motion-results/**/attachments/*-scroll-motion-*.json
+            ${{ runner.temp }}/helmyard-scroll-motion-results/display-result.txt
+          if-no-files-found: warn
+      - name: Measure the headless Chromium compositor for comparison
+        if: ${{ !cancelled() && steps.browser-motion-deps.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          HELMYARD_E2E_BIN: ${{ github.workspace }}/bin/helmyard
+          HELMYARD_INSPECTOR_RESULTS: ${{ runner.temp }}/helmyard-scroll-motion-headless
+        run: |
+          result=0
+          web/node_modules/.bin/playwright test --config test/browser/inspector/playwright.config.ts \
+            --project chromium --grep @browser-motion || result=$?
+          mkdir -p "$HELMYARD_INSPECTOR_RESULTS"
+          printf 'playwright_exit_code=%s\n' "$result" > "$HELMYARD_INSPECTOR_RESULTS/display-result.txt"
+          exit "$result"
+      - name: Upload companion headless measurements
+        if: ${{ !cancelled() && steps.browser-motion-deps.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-motion-headless-companion
+          path: |
+            ${{ runner.temp }}/helmyard-scroll-motion-headless/**/attachments/*-scroll-motion-*.json
+            ${{ runner.temp }}/helmyard-scroll-motion-headless/display-result.txt
+          if-no-files-found: warn
+
+  coverage-go:
+    name: Go coverage
+    needs: [test-go-linux, test-go-macos, browser-native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-go-*
+          path: ${{ runner.temp }}/go-coverage-input
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: go-macos-*
+          path: ${{ runner.temp }}/go-macos
+          merge-multiple: true
+      - name: Check macOS Go shard inventory
+        run: |
+          for shard in supervisor-{1,2,3} packages-{1,2}; do
+            test -f "$RUNNER_TEMP/go-macos/$shard.done"
+          done
+      - name: Check the existing coverage floor across unit and native Browser tests
+        run: |
+          input="$RUNNER_TEMP/go-coverage-input"
+          python3 .github/scripts/go_shard.py merge "$RUNNER_TEMP/go.cov" \
+            "$input/coverage-go-unit-supervisor-1/supervisor-1.cov" \
+            "$input/coverage-go-unit-supervisor-2/supervisor-2.cov" \
+            "$input/coverage-go-unit-packages-1/packages-1.cov" \
+            "$input/coverage-go-unit-packages-2/packages-2.cov" \
+            "$input/coverage-go-browser/browser-native.cov" \
+            "$input/coverage-go-browser/browser-hosted.cov"
+          .github/scripts/go_coverage.sh "$RUNNER_TEMP/go.cov"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-go
+          path: ${{ runner.temp }}/go.cov
+
   # ---- The gate ----
 
   ci:
@@ -446,6 +693,9 @@ jobs:
       - e2e-report
       - install
       - security
+      - browser-native
+      - browser-motion
+      - coverage-go
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -31,7 +31,7 @@ func writeFile(t *testing.T, path, content string) {
 func (r *rig) every() []string {
 	out := []string{"GET /api/unknown", "GET /api", "PUT /api/sessions", "POST /api/healthz", "POST /", "GET /api//login", "POST /api//login"}
 	for route := range r.server.table() {
-		route = strings.NewReplacer("notifications/{id}", "notifications/1", "{id}", "a", "{name}", "build", "{message}", "x", "{photo}", "x", "{request}", "x", "{server}", "abcdef").Replace(route)
+		route = strings.NewReplacer("notifications/{id}", "notifications/1", "{id}", "a", "{name}", "build", "{message}", "x", "{asset...}", "front_end/inspector.html", "{photo}", "x", "{request}", "x", "{server}", "abcdef").Replace(route)
 		if strings.Contains(route, "{") {
 			r.t.Fatalf("no request for %s", route)
 		}
@@ -126,7 +126,7 @@ func (r *rig) golden(method, path, body string, status int, want string) {
 
 const sessionJSON = `{"id":"a","name":"AB-1 fix","label":"AB-1 fix","agent":"main","harness":"claude","model":"",
 	"permission_mode":"ask","cwd":"DIR","tmux_session":"helmyard-a","attach_command":"tmux attach a",
-	"session_id":"conversation-a","state":"running","agent_exited":false,"resumable":false,"ticket_key":"AB-1",
+	"session_id":"conversation-a","state":"running","agent_exited":false,"resumable":false,"restart_run_id":"run-a","ticket_key":"AB-1",
 	"group_key":"ticket:AB-1","created_at":"2030-01-02T03:04:05Z","updated_at":"2030-01-02T03:04:05Z"}`
 
 func TestShapes(t *testing.T) {
@@ -174,7 +174,7 @@ func TestShapes(t *testing.T) {
 	delete(health, "time")
 	got, err := json.Marshal(health)
 	r.check(err)
-	if want := `{"alerts":{"browser":true,"push":false},"clock":true,"commit":"","default_cwd":"/home/user","derived_updated_at":` + updated + `,"editor":{"installed":false,"running":false},"hooks":{"claude":true,"codex":false},"jira":true,"palette":"fern","status":"ok","tasks":"jira","unparseable_count":2,"version":"","ws_clients":0}`; string(got) != want {
+	if want := `{"alerts":{"browser":true,"push":false,"seen_within_minutes":5},"clock":true,"commit":"","default_cwd":"/home/user","derived_updated_at":` + updated + `,"editor":{"installed":false,"running":false},"hooks":{"claude":true,"codex":false},"jira":true,"palette":"fern","status":"ok","tasks":"jira","unparseable_count":2,"version":"","ws_clients":0}`; string(got) != want {
 		t.Errorf("healthz: %s", got)
 	}
 

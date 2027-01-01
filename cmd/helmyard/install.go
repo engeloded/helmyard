@@ -16,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/engeloded/helmyard/internal/browser"
 	"github.com/engeloded/helmyard/internal/client"
 	"github.com/engeloded/helmyard/internal/cloudflared"
 	"github.com/engeloded/helmyard/internal/editor"
@@ -39,7 +40,7 @@ func host(stdout io.Writer) (*install.Host, error) {
 	}
 	h := &install.Host{
 		OS: goos, Home: home, UID: os.Getuid(), Env: env, LoginEnv: supervisor.LoginEnv, Run: service.Run, LookPath: exec.LookPath,
-		In: os.Stdin, Out: stdout,
+		In: os.Stdin, Out: stdout, Browser: browser.InstallRuntime,
 		Open:      func(dataDir string) (install.API, error) { return client.Open(dataDir) },
 		Tailscale: tailscale.Installed(), Cloudflared: cloudflared.Installed(home),
 		Tunnel: func(folder string) *cloudflared.Service { return cloudflared.ServiceFor(home, folder) },
@@ -157,6 +158,7 @@ func installCommand(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("install", flag.ContinueOnError)
 	hooks := pair(flags, "hooks", "no-hooks")
 	vscode := pair(flags, "vscode", "no-vscode")
+	browser := pair(flags, "browser", "no-browser")
 	service := pair(flags, "service", "no-service")
 	license := flags.Bool("accept-vscode-license", false, "")
 	dryRun := flags.Bool("dry-run", false, "")
@@ -191,7 +193,7 @@ func installCommand(args []string, stdout, stderr io.Writer) int {
 		for _, answer := range []struct {
 			flag func() (*bool, error)
 			to   **bool
-		}{{hooks, &o.Hooks}, {vscode, &o.VSCode}, {service, &o.Service}} {
+		}{{hooks, &o.Hooks}, {vscode, &o.VSCode}, {browser, &o.Browser}, {service, &o.Service}} {
 			if *answer.to, err = answer.flag(); err != nil {
 				return err
 			}

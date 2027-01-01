@@ -60,7 +60,7 @@
       press(buttons, b)
       const palette = chosen(palettes), time = chosen(times)
       look.src = `img/look-${palette.dataset.palette}-${time.dataset.time}.webp`
-      look.alt = `The home page in the palette ${palette.textContent.trim()}, ${time.dataset.time === 'light' ? 'by day' : 'by night'}`
+      look.alt = `Overview in the palette ${palette.textContent.trim()}, ${time.dataset.time === 'light' ? 'by day' : 'by night'}`
     }
     for (const buttons of [palettes, times]) buttons.forEach((b) => b.addEventListener('click', () => change(buttons, b)))
   }

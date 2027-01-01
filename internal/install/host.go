@@ -31,7 +31,7 @@ type Editor interface {
 	// asked. It writes nothing.
 	License(accept bool) (bool, error)
 	Install(ctx context.Context, acceptLicense bool) error
-	Uninstall(ctx context.Context, purge bool) error
+	BeginUninstall(ctx context.Context) (remove func(context.Context, bool) error, release func(), err error)
 }
 
 // Tasks removes the ticket engine. A nil one means that the program has none.
@@ -68,7 +68,9 @@ type Host struct {
 	// Open finds the daemon of the data folder.
 	Open   func(dataDir string) (API, error)
 	Editor Editor
-	Tasks  Tasks
+	// Browser provisions the optional native Chromium runtime.
+	Browser func(context.Context, string) error
+	Tasks   Tasks
 	// Tailscale takes away what it serves for Helmyard. With nil the user is told the command.
 	Tailscale *tailscale.Program
 	// Cloudflared deletes a tunnel that Helmyard made, and Tunnel is the service that runs the one whose

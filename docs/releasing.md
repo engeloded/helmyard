@@ -115,3 +115,16 @@ one-line installer again helps there too.
   awk '$1 == "ssh-ed25519" { print "release", $1, $2 }' internal/update/release-keys > signers
   ssh-keygen -Y verify -f signers -I release -n helmyard-release -s SHA256SUMS.sig < SHA256SUMS
   ```
+
+
+## Chromium and DevTools pins
+
+Browser uses the publisher's portable Linux archives and unchanged notarized macOS applications. To update Chromium, pin
+the four asset digests in `internal/browser/runtime/releases.go`. Keep the previous catalog record so an installation that
+defers the update can still use its existing Chromium and DevTools pair. Use the new Chromium revision's `DEPS` to pin the
+matching Chromium DevTools frontend, then build its bundled `devtools_frontend_resources` GN target. Package it with
+`packaging/browser-devtools.sh`, verify the archive with `packaging/verify_browser_devtools.py`, and update the embedded
+archive and checksum in `internal/browser`. The archive includes the upstream license inventory.
+
+Run the native Browser matrix on Linux x64 and arm64 and macOS Intel and Apple Silicon. Confirm the normal renderer
+sandbox, platform signing checks, TLS verification, proxy restrictions, and the hosted inspector with the pinned pair.

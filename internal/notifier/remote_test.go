@@ -183,3 +183,11 @@ func TestWhatAnAlertOfAnotherServerSays(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestAKindThatIsOffRingsForNoOtherServer(t *testing.T) {
+	r := newRig(t)
+	r.cfg.Switches = switchesOf(t, &keptPreferences{values: map[string]string{"alert.question": "off"}})
+	r.n = New(r.cfg)
+	r.seeFar(far("a", false))
+	r.want(0, "off")
+}

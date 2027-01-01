@@ -1,6 +1,6 @@
+import type { EditorUpdateStatus } from './editor'
 // The shapes of the daemon's API (internal/api), field by field.
 
-import type { OtherServer } from '@/lib/servers'
 import type { UpdateStatus } from './update'
 
 export type SessionState = 'pending' | 'running' | 'stopping' | 'dead'
@@ -34,6 +34,8 @@ export interface Session {
   exit_code?: number
   /** Resume has something to reopen. */
   resumable: boolean
+  /** Identifies the live run that the server offers to restart. */
+  restart_run_id?: string
   ticket_key?: string
   group_name?: string
   group_key: string
@@ -46,6 +48,9 @@ export interface Session {
 
 /** A session in the snapshot. */
 export interface LiveSession extends Session {
+  activity?: Activity
+  /** The finished turn that can be marked unread. */
+  seen_end_key?: string
   /** The live session that looks after this one. */
   helper_of?: string
   last_activity?: string
@@ -115,10 +120,15 @@ export interface LatestOutput {
 
 export type Asks = 'question' | 'dialog' | 'plan' | 'message'
 /** An alert can also be about a usage limit, which waits for nobody. */
-export type BellAsks = Asks | 'limit' | 'new_device'
+export type BellAsks = Asks | 'limit' | 'new_device' | 'pr_failed' | 'pr_ready' | 'pr_review'
+
+/** How the server says a session stands; absent when nobody can tell. */
+export type Activity = 'needs_you' | 'finished' | 'working' | 'idle'
 
 /** One thing that waits for the user. */
 export interface Wait {
+  /** Identifies a completed turn even if its marker changes. */
+  turn_key?: string
   key: string
   name: string
   ledger_id?: string
@@ -128,6 +138,7 @@ export interface Wait {
   group_key?: string
   asks: Asks
   prompt?: string
+  plan_preview?: string
   message: string
   since: string
   /** The app did not start this session, so it has no page. */
@@ -167,6 +178,65 @@ export interface Snapshot {
   updated_at: string
   /** When the tickets last changed: read them again. Absent with tasks off. */
   tickets_updated_at?: string
+  /** The user's pull requests in numbers, only while they are read. */
+  pulls?: PullCounts
+}
+
+/** `updated_at` moves when the list or a problem did: read them again. */
+export interface PullCounts {
+  failed: number
+  ready: number
+  running: number
+  waiting: number
+  review: number
+  updated_at: string
+}
+
+export type PullGroup = 'failed' | 'ready' | 'running' | 'waiting'
+
+export interface PullChecks {
+  total: number
+  passed: number
+  failed: number
+  running: number
+  /** Never finished: cancelled or stale. */
+  stopped?: number
+  /** There are more than were read: the numbers are "at least". */
+  more?: boolean
+  failures?: { name: string; url?: string }[]
+}
+
+/** One open pull request. A review request has no group, reason, notes or checks. */
+export interface Pull {
+  id: string
+  role: 'mine' | 'review'
+  repo: string
+  number: number
+  title: string
+  url?: string
+  author?: string
+  branch: string
+  base: string
+  draft: boolean
+  auto_merge: boolean
+  group?: PullGroup
+  reason?: string
+  notes?: string[]
+  checks?: PullChecks
+  since?: string
+  updated_at: string
+}
+
+export interface PullList {
+  status: 'missing' | 'off' | 'on'
+  login?: string
+  fetched_at?: string
+  stale: boolean
+  refreshing: boolean
+  truncated: boolean
+  partial: boolean
+  error?: { reason: string; message: string; since: string; retry_at?: string; must_wait?: boolean }
+  items: Pull[]
 }
 
 export interface Healthz {
@@ -188,15 +258,16 @@ export interface Healthz {
   palette?: string
   /** theme.clock of the configuration: the clock on the home page. */
   clock?: boolean
-  /** Other Helmyards to link to; absent without any. */
-  servers?: OtherServer[]
   /** VS Code, which the daemon serves at /vscode/ to a browser that is logged in. */
   editor?: { installed: boolean; running: boolean }
   /** The version of Helmyard itself. */
   version?: string
   /** Newer releases; absent for a build from the source. */
   update?: UpdateStatus
-  alerts?: { browser: boolean; push: boolean; ntfy?: boolean }
+  editor_update?: EditorUpdateStatus
+  alerts?: { browser: boolean; push: boolean; ntfy?: boolean; seen_within_minutes?: number }
+  /** The pull requests of GitHub; absent without the program gh. */
+  github?: 'off' | 'on'
 }
 
 export interface SessionList {
@@ -488,8 +559,18 @@ export interface Bell {
   in_terminal?: boolean
   /** The key of the server where it rang, absent for this one. */
   server?: string
+  /** The page that it leads to, absent for one of a session. */
+  page?: string
   /** It tells of this browser's own login. */
   own?: boolean
+}
+
+/** A kind of alert that has a switch. */
+export type AlertKind = 'question' | 'dialog' | 'plan' | 'message' | 'limit' | 'pr_failed' | 'pr_ready' | 'pr_review' | 'undelivered'
+
+export interface AlertSwitch {
+  kind: AlertKind
+  on: boolean
 }
 
 /** A browser that is logged in. */
@@ -601,10 +682,10 @@ export interface ConfigProblem {
 /** One key of the file. A * in the path stands for a name that the user chooses. */
 export interface ConfigField {
   path: string
-  type: 'text' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'servers' | 'number' | 'group'
+  type: 'text' | 'number' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'servers' | 'group'
   choices?: string[]
   /** What holds without the key; absent where that depends on others. */
-  default?: string | boolean | number | string[]
+  default?: string | number | boolean | string[]
   description: string
 }
 
@@ -719,9 +800,12 @@ export interface ChatChange {
 /** One thing in a conversation. Its id is its place in the transcript: "<offset>.<n>". */
 export interface ChatEntry {
   id: string
-  kind: 'user' | 'text' | 'plan' | 'tool' | 'finished' | 'interrupted' | 'compacted' | 'skipped' | 'unknown' | 'shell'
+  kind: 'user' | 'text' | 'photos' | 'plan' | 'tool' | 'finished' | 'interrupted' | 'compacted' | 'skipped' | 'unknown' | 'shell'
   at?: string
   text?: string
+  /** Where to resume paging in either direction around a skipped record. */
+  older?: string
+  newer?: string
   /** Who wrote it, for what is of kind "user" and not the user's: another session, or Helmyard. */
   from?: string
   /** A message that is a shell line of the user, "! …". */
@@ -831,7 +915,7 @@ export interface ModeChosen {
   /** `unsure`: it asks less than now, which the user has to confirm. `missing`: the agent went
    *  through its modes, and this one is not among them. `looser`: it was left in one on the way,
    *  which asks less than both. */
-  outcome: ModelChosen['outcome'] | 'unsure' | 'missing' | 'looser'
+  outcome: ModelChosen['outcome'] | 'unsure' | 'missing' | 'looser' | 'after-turn'
   reason?: ChatRefusal
   /** The one that the agent showed last, absent when it did not tell. */
   mode?: PermissionMode
@@ -844,7 +928,7 @@ export interface ChatMessage {
   photos: string[]
 }
 
-export type ChatRefusal = 'not-found' | 'dead' | 'busy' | 'question' | 'draft' | 'subagent' | 'side-pane' | 'unchecked' | 'command' | 'queue' | 'unkept' | 'answered' | 'changed' | 'unfound' | 'terminal' | 'unsure' | 'default' | 'model' | 'stays' | 'unanswered' | 'unseen' | 'address' | 'shell-busy' | 'shell-waiting' | 'shell-menu' | 'shell-dropped' | 'shell-cancelled' | 'shell-unread' | 'shell-left' | 'shell-mode'
+export type ChatRefusal = 'not-found' | 'dead' | 'busy' | 'question' | 'draft' | 'subagent' | 'side-pane' | 'unchecked' | 'command' | 'not-submitted' | 'queue' | 'unkept' | 'answered' | 'changed' | 'unfound' | 'terminal' | 'unsure' | 'default' | 'model' | 'stays' | 'unanswered' | 'unseen' | 'address' | 'shell-busy' | 'shell-waiting' | 'shell-menu' | 'shell-dropped' | 'shell-cancelled' | 'shell-unread' | 'shell-left' | 'shell-mode'
 
 /** Something that a message can call by its name, such as "/compact". */
 export interface ChatCommand {
@@ -877,6 +961,8 @@ export interface ChatSent {
   outcome: 'delivered' | 'unconfirmed' | 'refused' | 'waiting'
   /** Why nothing was typed. */
   reason?: ChatRefusal
+  /** An error the agent displayed while Helmyard was composing the message. */
+  detail?: string
   /** The command waits in the terminal for a choice. */
   opened_menu?: boolean
   /** The agent works, and keeps the message until it reads it. */
@@ -996,6 +1082,7 @@ export interface AgentScreen {
   said?: ScreenAnswer | null
   /** The agent asks it at its start: whether to trust the folder, or such. */
   start?: boolean
+  startup_options?: { first: number; end: number; cancel: boolean; caption?: string } | null
   /** A part of the question is not here: only Terminal can have all of it. */
   cut?: boolean
   /** The agent asks something that Helmyard does not recognise. */
@@ -1133,3 +1220,6 @@ export interface AgentVersion {
   /** The configured agents that run it. */
   agents: string[]
 }
+
+/** A view of a session's terminal: Helmyard's own, or tmux's. */
+export type TerminalView = 'own' | 'tmux'

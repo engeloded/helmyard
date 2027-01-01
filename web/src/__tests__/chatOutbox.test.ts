@@ -50,6 +50,21 @@ describe('a draft', () => {
 })
 
 describe('sending', () => {
+  it('restores the exact text and photos when submission stopped before the send key', async () => {
+    api.uploadChatPhoto.mockResolvedValue('p.png')
+    api.sendChatMessage.mockResolvedValue({
+      id: 'x', outcome: 'refused', reason: 'not-submitted', detail: 'Could not save the image.',
+    })
+    const text = '  look at this\n  please  '
+    const box = written(text)
+    await box.addPhotos([picture()])
+    await box.send()
+    expect(box.get()).toMatchObject({
+      text, photos: ['p.png'], outgoing: undefined,
+      notice: { text: 'Could not save the image. Your message was not sent.' },
+    })
+  })
+
   it('sends once and empties the box', async () => {
     api.sendChatMessage.mockResolvedValue(sent('delivered'))
     const box = written(' hi\r\nyou\u0007 ')
@@ -60,6 +75,35 @@ describe('sending', () => {
     expect(api.sendChatMessage).toHaveBeenCalledWith('s1', { id: expect.stringMatching(/^[0-9a-f]{32}$/), text: 'hi\nyou', photos: [] })
     expect(box.get()).toMatchObject({ text: '', outgoing: undefined, notice: null })
     expect(localStorage).toHaveLength(0)
+  })
+
+  it('restores whitespace in a photo-only draft exactly', async () => {
+    api.uploadChatPhoto.mockResolvedValue('p.png')
+    api.sendChatMessage.mockResolvedValue({ id: 'x', outcome: 'refused', reason: 'not-submitted' })
+    const box = written('  \n ')
+    await box.addPhotos([picture()])
+    await box.send()
+    expect(box.get()).toMatchObject({ text: '  \n ', photos: ['p.png'], outgoing: undefined })
+  })
+
+  it.each(['draft', 'preflight'] as const)('preserves the exact draft after %s refuses it', async (source) => {
+    if (source === 'draft') api.sendChatMessage.mockResolvedValue(sent('refused', { reason: 'draft' }))
+    else api.sendChatMessage.mockRejectedValue(new APIError('Invalid request', 400, {}))
+    const box = written('  keep this  ')
+    await box.send()
+    expect(box.get()).toMatchObject({ text: '  keep this  ', outgoing: undefined })
+  })
+
+  it('preserves a newer draft when no terminal error can be read', async () => {
+    api.sendChatMessage.mockResolvedValue({ id: 'x', outcome: 'refused', reason: 'not-submitted' })
+    const box = written('  first')
+    void box.send()
+    box.write('newer')
+    await pass(0)
+    expect(box.get()).toMatchObject({
+      text: '  first\n\nnewer', outgoing: undefined,
+      notice: { text: expect.stringContaining('Your message was not sent.') },
+    })
   })
 
   it('gives the text back with the reason when the agent cannot take it', async () => {
@@ -97,10 +141,26 @@ describe('sending', () => {
     api.sendChatMessage.mockResolvedValueOnce(sent('delivered')).mockResolvedValueOnce(sent('delivered', { opened_menu: true }))
     const box = written('/compact now')
     await box.send()
-    expect(box.get()).toMatchObject({ notice: { text: '/compact was sent.', calm: true }, menu: null })
+    expect(box.get()).toMatchObject({ commandConfirmation: { text: '/compact was sent.', calm: true }, menu: null })
     box.write('/model')
     await box.send()
-    expect(box.get()).toMatchObject({ notice: null, menu: '/model' })
+    expect(box.get()).toMatchObject({ notice: null, commandConfirmation: undefined, menu: '/model' })
+  })
+
+  it('gives a second confirmation its own timeout and keeps a later warning', async () => {
+    api.sendChatMessage.mockResolvedValue(sent('delivered'))
+    const box = written('/compact')
+    await box.send()
+    await pass(2000)
+    box.write('/compact')
+    await box.send()
+    await pass(1000)
+    expect(box.get().commandConfirmation?.text).toBe('/compact was sent.')
+    const warning = { text: 'The connection was lost.' }
+    box.say(warning)
+    await pass(3000)
+    expect(box.get().notice).toBe(warning)
+    expect(box.get().commandConfirmation).toBeUndefined()
   })
 })
 
@@ -172,6 +232,28 @@ describe('a message nobody could confirm', () => {
     expect(box.get()).toMatchObject({ text: '', outgoing: { text: 'go  on', state: 'unsure' } })
     return box
   }
+
+  it('keeps an uncertain photo draft when only its text appears in the conversation', async () => {
+    api.sendChatMessage.mockResolvedValue(sent('unconfirmed'))
+    api.uploadChatPhoto.mockResolvedValue('p.png')
+    const box = written('  caption  ')
+    await box.addPhotos([picture()])
+    await box.send(1000)
+    box.seen('caption', 2000)
+    expect(box.get().outgoing?.state).toBe('unsure')
+    box.edit()
+    expect(box.get()).toMatchObject({ text: '  caption  ', photos: ['p.png'], outgoing: undefined })
+  })
+
+  it('shows the reported error while preserving an uncertain draft', async () => {
+    api.sendChatMessage.mockResolvedValue(sent('unconfirmed', { detail: 'The input could not be read.' }))
+    const box = written('hello')
+    await box.send()
+    expect(box.get()).toMatchObject({
+      text: '', outgoing: { state: 'unsure', text: 'hello' },
+      notice: { text: 'The input could not be read.' },
+    })
+  })
 
   it('blocks the next one until the user decides', async () => {
     const box = await unsure()
@@ -536,6 +618,35 @@ describe('an earlier message written anew', () => {
     await pass(0)
     expect(box.get()).toMatchObject({ text: 'first try\n\nmy draft', editing: undefined, outgoing: undefined })
     expect(box.get().notice?.text).toMatch(/went back.*not sent/)
+  })
+
+  it('keeps newer text and photos when a replacement fails after rewind', async () => {
+    api.uploadChatPhoto.mockResolvedValueOnce('old.png').mockResolvedValueOnce('new.png')
+    let respond: (reply: ChatSent) => void = () => {}
+    api.editChatMessage.mockReturnValue(new Promise<ChatSent>((resolve) => { respond = resolve }))
+    const box = editing('saved draft')
+    box.write('  replacement  ')
+    await box.addPhotos([picture()])
+    void box.send()
+    box.write('newer draft')
+    await box.addPhotos([picture()])
+    respond(sent('refused', { reason: 'not-submitted', went_back: true }))
+    await pass(0)
+    expect(box.get()).toMatchObject({
+      text: '  replacement  \n\nnewer draft\n\nsaved draft',
+      photos: ['old.png', 'new.png'], outgoing: undefined,
+    })
+  })
+
+  it('keeps a leading bang literal and unchanged when retrying a failed replacement', async () => {
+    api.editChatMessage.mockResolvedValue(sent('refused', { reason: 'not-submitted', went_back: true }))
+    api.sendChatMessage.mockResolvedValue(sent('delivered'))
+    const box = editing()
+    box.write('!explain this')
+    await box.send()
+    expect(box.get().text).toBe('!explain this')
+    await box.send()
+    expect(api.sendChatMessage).toHaveBeenCalledWith('s1', { id: ID, photos: [], text: '!explain this' })
   })
 
   it('may have arrived when the agent went back and nobody knows more', async () => {

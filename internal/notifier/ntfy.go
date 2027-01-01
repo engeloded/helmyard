@@ -30,7 +30,7 @@ const (
 // server is the user's choice, so it may be a private one.
 type Ntfy struct {
 	cfg     config.Ntfy
-	base    string // the address the links open
+	base    func() string // the address the links open
 	client  *http.Client
 	timeout time.Duration
 	room    chan struct{}
@@ -38,8 +38,13 @@ type Ntfy struct {
 
 // NewNtfy returns the transport. base is the app's address, which the links open.
 func NewNtfy(cfg config.Ntfy, base string) *Ntfy {
+	return NewNtfyAt(cfg, func() string { return base })
+}
+
+// NewNtfyAt asks for the address with each alert.
+func NewNtfyAt(cfg config.Ntfy, base func() string) *Ntfy {
 	return &Ntfy{
-		cfg: cfg, base: strings.TrimSuffix(base, "/"), timeout: ntfyTimeout, room: make(chan struct{}, ntfyAtOnce),
+		cfg: cfg, base: func() string { return strings.TrimSuffix(base(), "/") }, timeout: ntfyTimeout, room: make(chan struct{}, ntfyAtOnce),
 		// The token goes to the server and nowhere it points to.
 		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}
@@ -80,7 +85,7 @@ func linked(m ntfyMessage, link string) ntfyMessage {
 func (n *Ntfy) priority(asks marker.Kind) int {
 	name := n.cfg.Priority.NeedsYou
 	switch asks {
-	case marker.Message:
+	case marker.Message, PullFailed, PullReady, PullReview:
 		name = n.cfg.Priority.Finished
 	case Limited:
 		name = n.cfg.Priority.Limit
@@ -94,14 +99,18 @@ func (n *Ntfy) priority(asks marker.Kind) int {
 // Send publishes ev and reports whether the server took it. It takes up to the timeout, so the
 // Notifier calls it on the side.
 func (n *Ntfy) Send(ctx context.Context, ev Event) error {
+	// The title of a pull request's alert names it, which is text of others too.
+	if IsPull(ev.Asks) && !n.cfg.IncludeText {
+		ev = ev.Public()
+	}
 	// What the daemon itself says of a limit is no text of the agent.
 	text := what(ev.Asks)
 	if n.cfg.IncludeText || ev.Asks == Limited {
 		text = ev.Message
 	}
 	message := ntfyMessage{Topic: n.cfg.Topic, Title: titleOf(ev), Message: Plain(text, ntfyMaxText), Priority: n.priority(ev.Asks)}
-	if path := deepLink(ev); path != "" && n.base != "" {
-		message = linked(message, n.base+path)
+	if path, base := deepLink(ev), n.base(); path != "" && base != "" {
+		message = linked(message, base+path)
 	}
 	select {
 	case n.room <- struct{}{}:
@@ -117,7 +126,7 @@ func (n *Ntfy) Background() {}
 
 // Test publishes a test message and reports whether the server took it.
 func (n *Ntfy) Test(ctx context.Context) error {
-	return n.publish(ctx, linked(ntfyMessage{Topic: n.cfg.Topic, Title: "Helmyard", Message: "Test: alerts through ntfy work", Priority: n.priority(marker.Question)}, n.base))
+	return n.publish(ctx, linked(ntfyMessage{Topic: n.cfg.Topic, Title: "Helmyard", Message: "Test: alerts through ntfy work", Priority: n.priority(marker.Question)}, n.base()))
 }
 
 // publish posts the message. No error holds the server, the topic or the token.

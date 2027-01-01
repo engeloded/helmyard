@@ -40,6 +40,7 @@ export interface Fleet {
    *  nothing of servers. */
   selfName: string
   servers?: ServerStatus[]
+  refreshServers: () => void
   /** Tries now to reach one that is away. */
   retryServer: (server: string) => void
   /** What runs on all of them. Of a server that is not online it is what was known last. */
@@ -75,5 +76,5 @@ export function useFleet(own: Snapshot | null): Fleet {
   )
   // How it went is in the list either way.
   const retryServer = useCallback((server: string) => void reconnectServer(server).then(reload, reload), [reload])
-  return { selfName: self.name, servers, retryServer, snapshot }
+  return { selfName: self.name, servers, refreshServers: reload, retryServer, snapshot }
 }

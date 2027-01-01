@@ -386,9 +386,13 @@ func (s *Server) nextConfig(w http.ResponseWriter, r *http.Request) (configCheck
 
 // refuseBusyEditor refuses a restart that would cut an install of the editor off.
 func (s *Server) refuseBusyEditor(w http.ResponseWriter) bool {
+	if s.browser != nil && s.browser.RuntimeBusy() {
+		writeJSON(w, http.StatusConflict, apiError{Error: "A Browser runtime operation is in progress: try again when it is done", Reason: "browser_busy"})
+		return true
+	}
 	if !s.editorJob.isRunning() {
 		return false
 	}
-	writeJSON(w, http.StatusConflict, apiError{Error: "VS Code is being installed or removed: try again when that is done", Reason: "editor_busy"})
+	writeJSON(w, http.StatusConflict, apiError{Error: "A VS Code operation is in progress: try again when it is done", Reason: "editor_busy"})
 	return true
 }

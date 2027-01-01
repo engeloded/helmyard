@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/helmyard/internal/editor"
 	"github.com/engeloded/helmyard/internal/hooks"
 	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/helmyard/internal/update"
 )
 
 const (
@@ -28,9 +30,9 @@ const (
 type Options struct {
 	// Source is the program to install.
 	Source, Version, Commit string
-	// Hooks, VSCode and Service are the answers given as flags; nil is none.
-	Hooks, VSCode, Service *bool
-	AcceptLicense, DryRun  bool
+	// Hooks, VSCode, Browser and Service are the answers given as flags; nil is none.
+	Hooks, VSCode, Browser, Service *bool
+	AcceptLicense, DryRun           bool
 	// Login prints how to log a browser in.
 	Login func(dataDir string) error
 	// Listen is the address of this machine at which others may reach it, "" for none that was given.
@@ -55,6 +57,7 @@ type installation struct {
 	unit      []byte
 	hooks     bool
 	vscode    bool
+	browser   bool
 	service   bool
 	stale     string // the manifest of an earlier data folder
 	hookFiles []hooks.File
@@ -78,6 +81,27 @@ func Install(ctx context.Context, h *Host, o Options) error {
 		in.plan()
 		return nil
 	}
+	if err := in.apply(ctx); err != nil {
+		return err
+	}
+	return in.finish(ctx)
+}
+
+func (in *installation) apply(ctx context.Context) error {
+	in.m.note(missing(filepath.Dir(in.p.data)))
+	in.m.note(missing(filepath.Join(in.h.Home, ".local", "share")))
+	lock, err := lockAppInstall(in.p.data)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if in.stale != "" {
+		old, err := lockAppInstall(filepath.Dir(in.stale))
+		if err != nil {
+			return err
+		}
+		defer old.Close()
+	}
 	for _, s := range []struct {
 		name string
 		do   func(context.Context) error
@@ -88,11 +112,22 @@ func Install(ctx context.Context, h *Host, o Options) error {
 		if err := s.do(ctx); err != nil {
 			return err
 		}
-		if err := step(o.After, s.name); err != nil {
+		if err := step(in.o.After, s.name); err != nil {
 			return err
 		}
 	}
-	return in.finish(ctx)
+	return nil
+}
+
+func lockAppInstall(dataDir string) (*os.File, error) {
+	lock, err := update.LockApp(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	if editor.Switching(dataDir) {
+		return nil, errors.Join(errors.New("VS Code has an interrupted update: retry it or repair VS Code first"), lock.Close())
+	}
+	return lock, nil
 }
 
 // prepare reads, checks and asks. It writes nothing.
@@ -200,6 +235,9 @@ func (in *installation) questions() error {
 			}
 		}
 	}
+	if err := in.askBrowser(); err != nil {
+		return err
+	}
 	if in.h.Editor == nil {
 		if in.o.VSCode != nil && *in.o.VSCode {
 			in.h.say("warning: VS Code in the browser is not available for this machine")
@@ -251,6 +289,9 @@ func (in *installation) plan() {
 	if in.vscode {
 		in.h.say("  install VS Code")
 	}
+	if in.browser {
+		in.h.say("  install Chromium for Browser")
+	}
 	if in.o.Listen != "" {
 		in.h.say("  open Helmyard to the network at %s, over plain HTTP", in.o.Listen)
 	}
@@ -260,8 +301,6 @@ func (in *installation) plan() {
 func (in *installation) save() error { return in.m.save(in.p.manifest()) }
 
 func (in *installation) begin(context.Context) error {
-	in.m.note(missing(filepath.Dir(in.p.data)))
-	in.m.note(missing(filepath.Join(in.h.Home, ".local", "share")))
 	if err := appdir.Prepare(in.p.data); err != nil {
 		return err
 	}
@@ -481,6 +520,7 @@ func (in *installation) finish(ctx context.Context) error {
 			in.h.say("warning: VS Code: %v\nTo try again: %s editor install", err, command)
 		}
 	}
+	in.installBrowser(ctx)
 	in.h.say("Helmyard %s is installed.\n", in.o.Version)
 	failed := in.reach(ctx, command)
 	in.h.say("Check the setup with: %s doctor", command)

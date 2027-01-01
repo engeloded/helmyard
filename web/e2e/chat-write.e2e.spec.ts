@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DEVICES, capturePane, chatOfEachTest, launch, log, photo, typeIn, viewers } from './chat-talk'
+import { DEVICES, PIXEL, capturePane, chatOfEachTest, codexTalk, launch, log, now, photo, typeIn, viewers } from './chat-talk'
 import { loadState, tmux } from './helpers'
 
 // The whole way of a message: from the box in Chat, into the agent's own input box, into its
@@ -13,7 +13,47 @@ for (const [device, options] of DEVICES) {
     test.use({ ...options, serviceWorkers: 'block' })
     const { open } = chatOfEachTest()
 
+    test('a sent skill confirmation disappears on its own', async ({ page }) => {
+      const session = await launch('claude')
+      typeIn(session.tmux_session, 'box')
+      await expect.poll(() => capturePane(session.tmux_session)).toContain('? for shortcuts')
+      await page.route(`**/api/sessions/${session.id}/chat/messages`, (route) => {
+        const { id } = route.request().postDataJSON() as { id: string }
+        return route.fulfill({ json: { id, outcome: 'delivered' } })
+      })
+      await open(page, session)
+      await page.getByRole('textbox', { name: 'Message' }).fill('/office-hours')
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
+      const confirmation = page.getByText('/office-hours was sent.', { exact: true })
+      await expect(confirmation).toBeVisible()
+      await expect(confirmation).toHaveCount(0)
+    })
+
     for (const agent of ['claude', 'codex'] as const) {
+      test(`${agent} shows a new attachment error and returns the draft`, async ({ page }) => {
+        const session = await launch(agent)
+        typeIn(session.tmux_session, 'box reject-photo')
+        await expect.poll(() => capturePane(session.tmux_session)).toContain('? for shortcuts')
+        await open(page, session)
+
+        const box = page.getByRole('textbox', { name: 'Message' })
+        const text = '  look at this\n  please  '
+        const send = page.getByRole('button', { name: 'Send', exact: true })
+        await box.fill(text)
+        await page.locator('input[type=file]').setInputFiles(photo)
+        await expect(page.getByAltText('Photo to send')).toBeVisible()
+        await send.click()
+
+        await expect(page.getByRole('status').filter({ hasText: 'Could not accept the attachment. Your message was not sent.' })).toBeVisible()
+        await expect(box).toHaveValue(text)
+        await expect(page.getByAltText('Photo to send')).toBeVisible()
+        await expect(log(page).getByText('look at this')).toHaveCount(0)
+
+        await send.click()
+        await expect(log(page).getByText('look at this')).toHaveCount(1)
+        await expect(box).toHaveValue('')
+      })
+
       test(`${agent} gets what is written in Chat, also after /clear`, async ({ page }) => {
         const session = await launch(agent)
         typeIn(session.tmux_session, 'box')
@@ -47,6 +87,51 @@ for (const [device, options] of DEVICES) {
         expect(fs.readFileSync(path.join(loadState().root, 'daemon.log'), 'utf8')).not.toMatch(/first words|look at this|a new start|You wrote/)
       })
     }
+
+    test('a pasted Codex photo has a thumbnail that opens in Chat', async ({ page }) => {
+      const talk = await codexTalk()
+      const imagePath = '/tmp/codex-clipboard-helmyard.png'
+      const turn = 'photo-turn'
+      const harness = { provenance: { type: 'harness', hook: false } }
+      const records = [
+        {
+          type: 'response_item',
+          payload: {
+            type: 'message', role: 'user', id: 'provider-item',
+            content: [
+              { type: 'input_text', text: `<image name=[Image #1] path="${imagePath}">` },
+              { type: 'input_image', image_url: `data:image/png;base64,${PIXEL}` },
+              { type: 'input_text', text: '</image>' },
+              { type: 'input_text', text: 'Look at the photo' },
+            ],
+            internal_chat_message_metadata_passthrough: {
+              turn_id: turn,
+              content_item_kinds: ['images.wrapper', 'user.image', 'images.wrapper', 'user.text'],
+              content_item_metadata: [harness, { provenance: { type: 'user' } }, harness, { provenance: { type: 'user' } }],
+            },
+          },
+        },
+        {
+          type: 'event_msg',
+          payload: {
+            type: 'item_completed', turn_id: turn,
+            item: { type: 'UserMessage', id: 'visible-item', content: [{ type: 'local_image', path: imagePath }, { type: 'text', text: 'Look at the photo' }] },
+          },
+        },
+      ]
+      talk.raw(records.map((record) => JSON.stringify({ timestamp: now(), ...record })).join('\n') + '\n')
+
+      await open(page, talk)
+      const conversation = log(page)
+      const message = conversation.locator('[data-user-text]').filter({ hasText: 'Look at the photo' })
+      await expect(message).toHaveCount(1)
+      const thumbnail = conversation.getByRole('link', { name: 'Open the photo' })
+      await expect(thumbnail.locator('img')).toBeVisible()
+      await expect(message).toHaveText('Look at the photo')
+      await expect.poll(() => thumbnail.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1)
+      await thumbnail.click()
+      await expect(page.getByRole('dialog', { name: 'Photo', exact: true }).locator('img')).toBeVisible()
+    })
 
     test('the time beside a message breaks none of its words', async ({ page }) => {
       const session = await launch('claude')

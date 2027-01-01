@@ -24,21 +24,24 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 	if s.setupPending() {
 		body["setup"] = true
 	}
-	alerts := map[string]any{"browser": s.cfg.Config.Alerts.Browser, "push": s.cfg.Push != nil}
+	alerts := map[string]any{"browser": s.cfg.Config.Alerts.Browser, "push": s.cfg.Push != nil, "seen_within_minutes": s.cfg.Config.Alerts.SeenWithinMinutes}
 	if s.cfg.Config.Alerts.Ntfy.Enabled {
 		alerts["ntfy"] = true
 	}
 	body["alerts"] = alerts
+	if status := s.pullStatus(); status != pullsMissing {
+		body["github"] = status
+	}
 	body["tasks"] = s.cfg.Config.Tasks.Mode
 	if s.cfg.Config.Experimental.Jira {
 		body["jira"] = true
 	}
 	body["palette"] = s.cfg.Config.Theme.Palette
 	body["clock"] = s.cfg.Config.Theme.Clock
-	if servers := s.cfg.Config.Servers; len(servers) > 0 {
-		body["servers"] = servers
-	}
 	body["editor"] = s.editorHealth()
+	if s.cfg.EditorReleases != nil {
+		body["editor_update"] = s.editorReleaseStatus(s.editorState().Version, s.editorJob.view())
+	}
 	if s.cfg.Updates != nil {
 		body["update"] = s.cfg.Updates.Status()
 	}

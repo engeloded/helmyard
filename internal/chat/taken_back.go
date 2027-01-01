@@ -11,6 +11,8 @@ import (
 	"slices"
 	"sync"
 	"syscall"
+
+	"github.com/engeloded/helmyard/internal/guard"
 )
 
 // When the user goes back to an earlier message, Claude goes on in the same file. The next message
@@ -100,7 +102,8 @@ func (g *goneBackState) readOn(f io.ReaderAt, end int64) error {
 		if err != nil {
 			return err
 		}
-		if err := g.add(line, f); err != nil {
+		err = guard.Do("reading a line for what was taken back", func() error { return g.add(line, f) })
+		if err != nil && !guard.IsCrash(err) {
 			return err
 		}
 		g.read += int64(len(line))

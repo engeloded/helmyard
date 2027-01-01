@@ -714,7 +714,7 @@ func opensMenu(t *testing.T, sup *Supervisor, id string, shown harness.Screen) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sup.menus.open(id, writtenSoFar(to.talks), sup.said.above(id), shown.Rows())
+	sup.rememberMenu(to, writtenSoFar(to.talks), shown)
 }
 
 // Only the very menu that the user opened is one, for an agent that does not tell. What asks there

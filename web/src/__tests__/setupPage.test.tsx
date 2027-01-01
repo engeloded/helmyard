@@ -3,11 +3,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 import type { ReactElement } from 'react'
 import type { HookStatus, SetupInfo, SetupSettings } from '../api/setup'
+import type { BrowserRuntime } from '../api/browser'
 import { APIError, type ConfigField, type ConfigFile } from '../api/types'
 import { HooksPanel } from '../components/setup/HooksPanel'
+import { ListenStep } from '../components/setup/ListenStep'
 import { useAgentHooks } from '../hooks/useAgentHooks'
 import { SetupPage } from '../routes/pages/SetupPage'
-import { viewChoice } from '../lib/view'
+import { readListen } from '../lib/listen'
 import { ORIGIN, setUp, statusOf } from './remoteFixtures'
 import { renderInRouter } from './renderInRouter'
 
@@ -16,22 +18,25 @@ const api = vi.hoisted(() => ({
   getConfig: vi.fn(), validateConfig: vi.fn(), saveConfig: vi.fn(), applyConfig: vi.fn(), testNtfy: vi.fn(),
   getFolders: vi.fn(), getRemote: vi.fn(), getAgentVersions: vi.fn(), getEditorSetup: vi.fn(), installEditor: vi.fn(), uninstallEditor: vi.fn(),
 }))
-const shell = vi.hoisted(() => ({ healthz: null as { alerts: { push: boolean } } | null }))
+const shell = vi.hoisted(() => ({
+  healthz: null as { alerts: { push: boolean } } | null,
+  browser: undefined as { runtime: BrowserRuntime; install: (version: string) => void } | undefined,
+}))
 vi.mock('../api/client', () => api)
 vi.mock('../components/PushPanel', () => ({ PushPanel: () => <p>push block</p> }))
-vi.mock('../routes/shellContext', () => ({ useShell: () => ({ healthz: shell.healthz }) }))
+vi.mock('../routes/shellContext', () => ({ useShell: () => ({ healthz: shell.healthz, browser: shell.browser }) }))
 
 const hook = (harness: 'claude' | 'codex', state: HookStatus['state'], plan: string[] = [], why?: string): HookStatus => ({ harness, state, plan, why, path: `/h/.${harness}/file` })
 const MISSING = [hook('claude', 'missing', ["set the Stop hook: 'x' hook claude"]), hook('codex', 'missing', ["set the Stop hook: 'x' hook codex"])]
 const UNAPPROVED = [hook('claude', 'ok'), hook('codex', 'unapproved', ["approve the Stop hook: 'x' hook codex"])]
 const info = (by = ''): SetupInfo => ({
   pending: true, agents: [{ harness: 'claude', program: '/bin/claude' }, { harness: 'codex', program: '' }],
-  listen: { address: '127.0.0.1:7171', by, network: ['192.0.2.7'] },
+  listen: { address: '127.0.0.1:7171', by, waits_for: '', network: ['192.0.2.7'] },
 })
 const agent = (name: 'claude' | 'codex') => ({ name, harness: name, command: [name], base_url: '', api_key: null })
 const settings: SetupSettings = { agents: [agent('claude'), agent('codex')], default_agent: 'claude', shell: ['zsh'], tasks: { token: null }, permissions: 'ask', allowed_origins: [], listen: '127.0.0.1:7171', projects: [],
   public_url: '', updates: { check: true, codex: false }, recovery: { default: 'resume', prompt: 'Go on.' }, theme: { palette: 'fern' },
-  alerts: { browser: true, phone: false, hide_titles: true, ntfy: { enabled: false, server: 'https://ntfy.sh', topic: '', token_env: '', include_text: true } },
+  alerts: { browser: true, phone: false, hide_titles: true, seen_within_minutes: 5, ntfy: { enabled: false, server: 'https://ntfy.sh', topic: '', token_env: '', include_text: true } },
 }
 const field = (path: string, type: ConfigField['type'], value?: ConfigField['default'], choices?: string[]): ConfigField => ({ path, type, default: value, choices, description: '' })
 const FIELDS = [
@@ -54,6 +59,7 @@ beforeEach(() => {
   api.finishSetup.mockResolvedValue(undefined)
   api.getFolders.mockResolvedValue({ path: '/', folders: [], truncated: false })
   shell.healthz = null
+  shell.browser = undefined
   api.getAgentVersions.mockResolvedValue([])
   api.getEditorSetup.mockResolvedValue({ supported: false })
   api.getRemote.mockResolvedValue(statusOf({ ways: ['tailscale', 'cloudflare', 'other'] }))
@@ -126,12 +132,44 @@ describe('The hooks on the Settings page', () => {
 })
 
 describe('SetupPage', () => {
+  it('installs Chromium from the wizard while showing separate host setup', async () => {
+    const install = vi.fn()
+    shell.browser = { runtime: { supported: true, usable: false, installed: false, offered: '1.0', graphicsSetup: 'access' }, install }
+    await openAt(5)
+    expect(screen.getByText('helmyard browser setup')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Copy the command' })).toBeVisible()
+    press('Install Chromium 1.0')
+    expect(install).toHaveBeenCalledWith('1.0')
+  })
+
+  it('offers the Chromium runtime alongside the hooks and lets setup continue without installing it', async () => {
+    const install = vi.fn()
+    shell.browser = { runtime: { supported: true, usable: false, installed: false, offered: '1.0' }, install }
+    await openAt(5)
+    expect(screen.getByRole('region', { name: 'Chromium for Browser' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Install Chromium 1.0' })).toBeEnabled()
+    press('Next')
+    expect(install).not.toHaveBeenCalled()
+    expect(screen.queryByRole('region', { name: 'Chromium for Browser' })).not.toBeInTheDocument()
+  })
+
   it('can be skipped, and says which agents are there', async () => {
     await openAt(0)
     expect(screen.getByText(/is not found/)).toBeInTheDocument()
     press('Skip the setup')
     await waitFor(() => expect(api.finishSetup).toHaveBeenCalled())
     expect(api.saveConfig).not.toHaveBeenCalled()
+  })
+
+  it('says that an address is waited for, also one that the command line sets', async () => {
+    const address = '10.8.0.20:7171'
+    for (const by of ['', '--addr']) {
+      const shown = render(<ListenStep info={{ ...info(by), listen: { address, by, waits_for: address, network: [] } }} listen={readListen(address)} onChange={() => {}} />)
+      expect(screen.getByText(/Helmyard waits for/)).toBeInTheDocument()
+      shown.unmount()
+    }
+    render(<ListenStep info={info()} listen={readListen(address)} onChange={() => {}} />)
+    expect(screen.queryByText(/Helmyard waits for/)).toBeNull()
   })
 
   it('writes only what changed, warns of plain HTTP, and says where a new port leads', async () => {
@@ -563,13 +601,9 @@ describe('Other devices in the setup', () => {
 })
 
 describe('the last step', () => {
-  it('shows the two views with the full one chosen, and takes a choice at once', async () => {
-    localStorage.clear()
-    viewChoice.recall()
+  it('finishes setup without a workspace layout choice', async () => {
     await openAt(8)
-    expect(await screen.findByRole('radio', { name: /^Full/ })).toBeChecked()
-    fireEvent.click(screen.getByRole('radio', { name: /^Simple/ }))
-    expect(localStorage.getItem('helmyard-view')).toBe('simple')
-    viewChoice.set('full')
+    expect(await screen.findByRole('button', { name: 'Finish' })).toBeEnabled()
+    expect(screen.queryByRole('radio', { name: /^(Full|Simple)/ })).toBeNull()
   })
 })

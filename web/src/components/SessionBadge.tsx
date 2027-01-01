@@ -1,16 +1,19 @@
 import type { UsageLimit } from '@/api/types'
 import { agentFailed } from '@/lib/agentEnd'
 import { pauseLabel, pauseText } from '@/lib/pause'
+import { LOOKS, type SessionView } from '@/lib/sessionState'
 import { Badge } from './ui/badge'
 
-/** SessionBadge says what the state beside it does not: that the session waits for the user, that
- *  a usage limit stopped it, or that its agent has ended and left a shell. */
-export function SessionBadge({ needsYou, agentExited, exitCode, paused }: { needsYou: boolean; agentExited: boolean; exitCode?: number; paused?: UsageLimit }) {
+/** SessionBadge says what the state beside it does not: that the session waits for the user or has
+ *  finished, that a usage limit stopped it, or that its agent has ended and left a shell. */
+export function SessionBadge({ view, agentExited, exitCode, paused, compact = false }: { view?: SessionView; agentExited: boolean; exitCode?: number; paused?: UsageLimit; compact?: boolean }) {
+  const badgeClass = compact ? 'block min-w-0 truncate text-xs' : 'text-xs'
   return (
-    <div className="flex flex-wrap items-center gap-1">
-      {agentExited && <Badge variant="muted" className="text-xs">{agentFailed({ agent_exited: agentExited, exit_code: exitCode }) ? `agent ended, status ${exitCode}` : 'agent ended'}</Badge>}
-      {paused && <Badge variant="secondary" className="text-xs" title={pauseText(paused)}>{pauseLabel(paused)}</Badge>}
-      {needsYou && <Badge variant="warning" className="text-xs">needs you</Badge>}
+    <div className={compact ? 'flex min-w-0 items-center gap-1' : 'flex flex-wrap items-center gap-1'}>
+      {agentExited && <Badge variant="muted" className={badgeClass}>{agentFailed({ agent_exited: agentExited, exit_code: exitCode }) ? `agent ended, status ${exitCode}` : 'agent ended'}</Badge>}
+      {paused && <Badge variant="secondary" className={badgeClass} title={pauseText(paused)}>{pauseLabel(paused)}</Badge>}
+      {view === 'needs_you' && <Badge variant="warning" className={badgeClass}>{LOOKS[view].label}</Badge>}
+      {view === 'finished' && <Badge variant="news" className={badgeClass}>{LOOKS[view].label}</Badge>}
     </div>
   )
 }

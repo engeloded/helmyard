@@ -54,7 +54,8 @@ test.beforeEach(async ({ context }) => {
 
 async function open(page: Page, isMobile: boolean) {
   await page.goto(loadState().baseURL + '/')
-  await page.getByRole('navigation', { name: isMobile ? 'Mobile primary' : 'Primary', exact: true }).getByRole('link', { name: 'Settings' }).click()
+  const controls = isMobile ? page.getByRole('navigation', { name: 'Mobile primary' }) : page.getByRole('complementary', { name: 'Sidebar' })
+  await controls.getByRole('link', { name: 'Settings', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
 }
 /** Goes to a section: from the panel at the left, on a phone through the list of them. */
@@ -79,6 +80,24 @@ async function restarted(page: Page, ask: () => Promise<void>) {
   await startDaemon(run.state, new URL(run.state.apiURL).host)
   await expect(page.getByText('The new settings are in force', { exact: true })).toBeVisible({ timeout: 20_000 })
 }
+
+test('shows the shared GPU setup command and replaces it when a reboot is needed', async ({ page, isMobile }) => {
+  let graphicsSetup = 'driver_and_access'
+  await page.route('**/api/browser/runtime', (route) => route.fulfill({
+    json: { supported: true, installed: true, usable: true, version: '1.0', offered: '1.0', graphics: 'software', graphicsSetup },
+  }))
+  await open(page, isMobile)
+  await go(page, 'General')
+  const card = page.getByRole('region', { name: 'Chromium for Browser' })
+  await expect(card.locator('code')).toHaveText('helmyard browser setup')
+  await expect(card.getByRole('button', { name: 'Copy the command' })).toBeVisible()
+  expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+
+  graphicsSetup = 'restart_required'
+  await expect(card.getByText('GPU setup is complete')).toBeVisible()
+  await expect(card.getByText(/Reboot the Helmyard host when convenient/)).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Copy the command' })).toHaveCount(0)
+})
 
 test('Save and apply changes the palette of the open page, without a reload', async ({ page, isMobile }) => {
   fs.writeFileSync(file(), first())
@@ -179,8 +198,9 @@ test('an address leads to a section, a former one too, and a problem to its fiel
   await expect(page.getByLabel('Other addresses')).toBeInViewport()
   await shot(page, 'network')
   await page.getByRole('button', { name: 'Discard' }).click()
-  for (const name of ['General', 'Projects', 'Notifications', 'Hooks', 'Config file']) {
+  for (const name of ['General', 'Projects', 'Notifications', 'Agents', 'Config file']) {
     await go(page, name)
+    if (name === 'Agents') await expect(page.getByRole('region', { name: 'Agent hooks' })).toBeVisible()
     expect(await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
     await shot(page, name.split(' ')[0].toLowerCase())
   }
@@ -211,12 +231,12 @@ test('the text of the file tells its wrong lines, and a file that changed is not
 
   // Leaving asks first.
   await text(page).fill('# gone\n')
-  await page.getByRole('link', { name: 'Sessions' }).first().click()
+  await page.getByRole('link', { name: 'Overview' }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Stay' }).click()
   await expect(text(page)).toHaveValue('# gone\n')
-  await page.getByRole('link', { name: 'Sessions' }).first().click()
+  await page.getByRole('link', { name: 'Overview' }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Leave' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
 })
 
 test('the prompt to go on with is a box in the Settings, which fits the screen', async ({ page, isMobile }) => {

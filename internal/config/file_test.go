@@ -161,6 +161,8 @@ func TestEveryKeyIsDescribed(t *testing.T) {
 			want[named.ReplaceAllString(path, "$1.*.")] = true
 		}
 	}
+	// Old browser shortcuts are ignored.
+	delete(want, "servers")
 	// Experimental features are not offered on the page.
 	delete(want, "experimental")
 	delete(want, "experimental.jira")

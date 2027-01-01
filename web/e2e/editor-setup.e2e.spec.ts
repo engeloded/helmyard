@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import * as fs from 'node:fs'
+import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeRun } from './setup'
@@ -8,6 +9,9 @@ import { STATE_ENV } from './state'
 // VS Code installed and removed from the Settings, by the daemon's own code. Nothing of Microsoft's
 // is run or downloaded: the program is in its folder already, as after a download, and systemctl is a
 // script that starts the stand-in (fake-editor.mjs) in place of the service.
+
+// Only Linux replaces the daemon's service manager with this fixture.
+test.skip(process.platform !== 'linux', 'This fixture replaces systemd on Linux.')
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fake-editor.mjs')
 /** The version that the program pins. */
@@ -36,10 +40,10 @@ const inData = (...parts: string[]) => path.join(run.state.env.HELMYARD_DATA_DIR
 
 test.beforeAll(async () => {
   shared = process.env[STATE_ENV]
-  bin = fs.mkdtempSync('/tmp/helmyard-bin-')
+  bin = fs.mkdtempSync(path.join(os.tmpdir(), 'hy-bin-'))
   fs.mkdirSync(path.join(bin, 'run'), { mode: 0o700 })
   fs.writeFileSync(path.join(bin, 'systemctl'), systemctl(bin), { mode: 0o755 })
-  run = await makeRun(() => '', { PATH: `${bin}:/usr/local/bin:/usr/bin:/bin`, XDG_RUNTIME_DIR: path.join(bin, 'run') })
+  run = await makeRun(() => 'updates: { check: false }\n', { PATH: `${bin}:/usr/local/bin:/usr/bin:/bin`, XDG_RUNTIME_DIR: path.join(bin, 'run') })
   fs.mkdirSync(inData('cli', VERSION), { recursive: true, mode: 0o700 })
   fs.writeFileSync(inData('cli', VERSION, 'code'), '', { mode: 0o700 })
 })

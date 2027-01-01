@@ -1,0 +1,236 @@
+package daemon
+
+import (
+	"maps"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/engeloded/helmyard/internal/api"
+	"github.com/engeloded/helmyard/internal/chat"
+	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/watcher"
+)
+
+// holdActivity is how long a session keeps how it stood when nothing tells how it stands now: the
+// ledger is behind right after /clear, and what an agent says of itself and what its hooks mark are
+// written at slightly different moments.
+const holdActivity = 15 * time.Second
+
+// standing is what is known of one session.
+type standing struct {
+	row        store.Session
+	ended      bool             // its agent
+	asked      bool             // a question, a dialog or a plan is open
+	paused     bool             // by a usage limit
+	finished   bool             // the end of a turn waits
+	seen       bool             // and the user has seen it
+	background bool             // work that it started runs on
+	agent      watcher.Activity // what the agent says of itself, "" when it does not tell
+}
+
+// activityOf says how a session stands. What is higher up counts.
+func activityOf(in standing) watcher.Activity {
+	switch {
+	case in.row.State != store.StateRunning || in.row.Harness.IsShell() || in.ended:
+		return ""
+	case in.asked:
+		return watcher.NeedsYou
+	case in.paused:
+		return watcher.Idle
+	case in.finished && in.seen:
+		return watcher.Idle
+	case in.finished:
+		return watcher.Finished
+	case in.background:
+		return watcher.Working
+	default:
+		return in.agent
+	}
+}
+
+// claudeSays is what a Claude process says of a session without an open ask, "" when it does not
+// tell. That it asks something is no more than that: without an ask there is no card to answer.
+func claudeSays(p harness.ClaudeProcess) watcher.Activity {
+	switch p.Status {
+	case "busy":
+		return watcher.Working
+	case "idle", "shell": // a background command that the watcher counts was looked at before
+		return watcher.Idle
+	case "waiting":
+		if p.Wait() == harness.ClaudeWaitMenu {
+			return watcher.Idle
+		}
+	}
+	return ""
+}
+
+type codexFile struct {
+	size  int64
+	at    time.Time
+	runs  bool
+	began time.Time
+	known bool
+}
+
+// activities says how each session stands, by what its agent writes down. It only reads.
+type activities struct {
+	configDir  func(store.Session) string
+	transcript func(store.Session) (string, error)
+	claudeNow  func(dir string) map[string]harness.ClaudeProcess
+	codexTurn  func(path string) (runs bool, began time.Time, known bool)
+
+	codex map[string]codexFile // by session and conversation
+	held  map[string]time.Time // since when nothing told of the session
+
+	mu       sync.Mutex
+	last     map[string]watcher.Activity // never changed once it is here
+	seenEnds map[string]api.SeenEnd
+}
+
+func newActivities(configDir func(store.Session) string, transcript func(store.Session) (string, error)) *activities {
+	return &activities{configDir: configDir, transcript: transcript, claudeNow: harness.ClaudeNow, codexTurn: chat.CodexTurn}
+}
+
+// now is how the sessions stand, by their id. The map is not to be changed.
+func (a *activities) now() map[string]watcher.Activity {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.last
+}
+
+func (a *activities) readEnds() map[string]api.SeenEnd {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.seenEnds
+}
+
+// look says how each session stands and takes what the user has seen out of the snapshot. rows and
+// runs belong together.
+func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.Snapshot, seen map[string]store.SeenTurn) watcher.Snapshot {
+	byID := make(map[string]store.Session, len(rows))
+	for _, row := range rows {
+		byID[row.ID] = row
+	}
+	asked, finished, unseen, readEnds, open := finishedTurns(snap.Asks, byID, seen)
+	snap.Asks = open
+	now := map[string]watcher.Activity{}
+	codex := map[string]codexFile{}
+	held := map[string]time.Time{}
+	claude := map[string]map[string]harness.ClaudeProcess{} // by config directory
+	last := a.now()
+	for i, row := range rows {
+		in := standing{row: row, ended: snap.Ended[row.ID], asked: asked[row.ID], finished: finished[row.ID],
+			seen: !unseen[row.ID], background: snap.Background[row.ID]}
+		_, in.paused = snap.Paused[row.ID]
+		// The agent is asked only when nothing above what it says settles it.
+		if activityOf(in) == "" && row.State == store.StateRunning && !row.Harness.IsShell() && !in.ended {
+			if row.Harness == store.HarnessCodex {
+				in.agent = a.codexSays(row, runs[i], codex)
+			} else if row.ConversationID != "" {
+				dir := a.configDir(row)
+				if _, ok := claude[dir]; !ok {
+					claude[dir] = a.claudeNow(dir)
+				}
+				in.agent = claudeSays(claude[dir][row.ConversationID])
+			}
+			if in.agent == "" {
+				since, ok := a.held[row.ID]
+				if !ok {
+					since = snap.At
+				}
+				held[row.ID] = since
+				if snap.At.Sub(since) < holdActivity {
+					previous, was := last[row.ID]
+					if !was || previous == watcher.NeedsYou {
+						previous = watcher.Working
+					}
+					in.agent = previous
+				}
+			}
+		}
+		if activity := activityOf(in); activity != "" {
+			now[row.ID] = activity
+		}
+		if now[row.ID] != watcher.Idle || in.paused {
+			delete(readEnds, row.ID)
+		}
+	}
+	a.codex, a.held = codex, held
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.seenEnds = readEnds
+	if !maps.Equal(a.last, now) {
+		a.last = now
+	}
+	return snap
+}
+
+// finishedTurns hides acknowledged completions and remembers which can be reopened.
+func finishedTurns(asks []watcher.Ask, byID map[string]store.Session, seen map[string]store.SeenTurn) (
+	asked, finished, unseen map[string]bool, readEnds map[string]api.SeenEnd, open []watcher.Ask,
+) {
+	asked, finished, unseen = map[string]bool{}, map[string]bool{}, map[string]bool{}
+	readEnds = map[string]api.SeenEnd{}
+	open = make([]watcher.Ask, 0, len(asks))
+	for _, ask := range asks {
+		if ask.SessionID == "" || ask.Asks != marker.Message {
+			if ask.SessionID != "" {
+				asked[ask.SessionID] = true
+			}
+			open = append(open, ask)
+			continue
+		}
+		finished[ask.SessionID] = true
+		was, ok := seen[ask.SessionID]
+		sameConversation := ok && was.ConversationID == byID[ask.SessionID].ConversationID && was.ConversationID == ask.Conversation
+		exact := sameConversation && ask.TurnEnd.Equal(was.TurnEndedAt)
+		if ask.Stopped || sameConversation && (ask.TurnEnd.Before(was.TurnEndedAt) || exact && !was.Unread) {
+			if !ask.Stopped && exact {
+				readEnds[ask.SessionID] = api.SeenEnd{Key: notifier.TurnKey(ask), Seen: was}
+			}
+			continue
+		}
+		unseen[ask.SessionID] = true
+		ask.ReadAgain = exact && was.Unread
+		open = append(open, ask)
+	}
+	return asked, finished, unseen, readEnds, open
+}
+
+// codexSays reads whether a turn runs from the rollout, again only when it changed, and keeps it in
+// next.
+func (a *activities) codexSays(row store.Session, run store.Run, next map[string]codexFile) watcher.Activity {
+	if row.ConversationID == "" {
+		return watcher.Idle
+	}
+	path, err := a.transcript(row)
+	if err != nil {
+		return ""
+	}
+	if path == "" {
+		return watcher.Idle // no turn was written yet
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return ""
+	}
+	key := row.ID + "|" + row.ConversationID
+	file, ok := a.codex[key]
+	if !ok || file.size != info.Size() || !file.at.Equal(info.ModTime()) {
+		file = codexFile{size: info.Size(), at: info.ModTime()}
+		file.runs, file.began, file.known = a.codexTurn(path)
+	}
+	next[key] = file
+	switch {
+	case !file.known:
+		return ""
+	case file.runs && !file.began.Before(run.StartedAt):
+		return watcher.Working
+	default: // one that began before this run was killed in it
+		return watcher.Idle
+	}
+}

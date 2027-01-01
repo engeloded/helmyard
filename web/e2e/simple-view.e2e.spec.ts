@@ -1,12 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { agentSizes, expectWholeScreen, launchFakeAgent } from './agent-terminal'
 import { claudeTalk, log, needsPermission, PHONE, sessionURL, waits } from './chat-talk'
-import { authenticate, daemonApi, inTerminal, kill, launch, loadState } from './helpers'
+import { openSessionList, authenticate, daemonApi, inTerminal, kill, launch, loadState } from './helpers'
+import { expectFocused, panes, pick } from './tabs'
 
-// The simple view against the real daemon: the sessions beside the page, and as the first page of a
-// phone. The full view is what every other spec sees.
+// The workspace against a private daemon: the desktop sidebar and the phone's full session list.
 
-const inSimpleView = (page: Page) => page.addInitScript(() => localStorage.setItem('helmyard-view', 'simple'))
 const list = (page: Page) => page.getByRole('navigation', { name: 'Sessions' })
 const row = (page: Page, id: string) => list(page).locator(`a[data-item="${id}"]`)
 const group = (page: Page, name: string) => list(page).getByRole('region', { name, exact: true })
@@ -24,7 +23,8 @@ test.afterEach(async () => {
 test.describe('on a desktop', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
-  test('@small a switch of the view keeps the session and what was typed, and is remembered', async ({ page }) => {
+  test('@small the desktop sidebar ignores a previously saved Full view and preserves a draft', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('helmyard-view', 'full'))
     const talk = keep(await claudeTalk())
     await named(talk.id, 'the open one')
     talk.user('hello')
@@ -36,20 +36,18 @@ test.describe('on a desktop', () => {
     await box.fill('not sent yet')
     await box.evaluate((el) => el.setAttribute('data-same', ''))
 
-    await page.getByRole('button', { name: 'Switch to the simple view' }).click()
+    await page.getByRole('button', { name: 'Collapse the sidebar' }).click()
     await expect(row(page, talk.id)).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('banner')).toHaveCount(0)
     await expect(page.locator('[data-same]')).toHaveValue('not sent yet')
     await page.reload()
     await expect(row(page, talk.id)).toBeVisible()
-    await page.getByRole('button', { name: 'Switch to the full view' }).click()
-    await expect(list(page)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Switch to the (full|simple) view$/ })).toHaveCount(0)
     await expect(box).toHaveValue('not sent yet')
   })
 
   test('what waits moves to the top, and back when it is answered', async ({ page }) => {
     const [talk, done] = [keep(await claudeTalk()), keep(await claudeTalk())]
-    await inSimpleView(page)
     await page.goto(loadState().baseURL + '/history')
     await expect(row(page, talk.id)).toBeVisible()
     needsPermission(talk, 'May it run make?')
@@ -64,7 +62,6 @@ test.describe('on a desktop', () => {
 
   test('the keys go from the session to the list and back', async ({ page }) => {
     const [first, second] = [keep(await claudeTalk()), keep(await claudeTalk())]
-    await inSimpleView(page)
     await page.goto(sessionURL(first.id))
     await expect(row(page, second.id)).toBeVisible()
     await page.locator('body').press('F6')
@@ -74,7 +71,10 @@ test.describe('on a desktop', () => {
     await expect(row(page, first.id)).toBeFocused()
     await page.keyboard.press('ArrowRight')
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('menuitem', { name: 'Kill' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'End session' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await row(page, first.id).click({ button: 'right' })
+    await expect(page.getByRole('menuitem', { name: 'End session' })).toBeVisible()
     await page.keyboard.press('Escape')
     await row(page, first.id).focus()
     await page.keyboard.press('Escape')
@@ -84,7 +84,6 @@ test.describe('on a desktop', () => {
   test('collapsing gives a terminal its new size once', async ({ page }) => {
     const agent = keep(await launchFakeAgent())
     await inTerminal(page, agent)
-    await inSimpleView(page)
     await page.goto(sessionURL(agent.id))
     const before = await expectWholeScreen(page)
     const sizes = agentSizes(agent).length
@@ -97,7 +96,6 @@ test.describe('on a desktop', () => {
 
   test('the panels go by the room beside the sidebar', async ({ page }) => {
     const talk = keep(await claudeTalk())
-    await inSimpleView(page)
     await page.goto(sessionURL(talk.id))
     const aside = page.getByRole('complementary', { name: 'Files and timeline' })
     await page.getByRole('button', { name: 'Files and timeline' }).click()
@@ -113,26 +111,170 @@ test.describe('on a desktop', () => {
     await expect(page).toHaveURL(/\/history$/)
   })
 
-  test('the Settings show both views', async ({ page }) => {
+  test('History stays reachable in the short desktop sidebar and overlay', async ({ page }) => {
+    const { baseURL } = await authenticate(page)
+    await page.setViewportSize({ width: 1024, height: 320 })
+    const sidebar = page.getByRole('complementary', { name: 'Sidebar' })
+    await expect(sidebar.getByRole('link', { name: 'Terminated', exact: true })).toHaveCount(0)
+    await sidebar.getByRole('link', { name: 'History', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'History', exact: true })).toBeVisible()
+    await page.goto(baseURL + '/')
+    await page.setViewportSize({ width: 900, height: 240 })
+    await sidebar.getByRole('button', { name: 'Open the sidebar' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Sidebar' })
+    await expect(sheet.getByRole('link', { name: 'Terminated', exact: true })).toHaveCount(0)
+    await sheet.getByRole('link', { name: 'History', exact: true }).click()
+    await expect(sheet).toHaveCount(0)
+    await expect(page).toHaveURL(/\/history$/)
+    await page.getByRole('tab', { name: 'Ended', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Terminated sessions' })).toBeVisible()
+  })
+
+  test('a sidebar over the page closes with one Escape, also while a tip shows', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 800 })
+    const talk = keep(await claudeTalk())
+    await page.goto(sessionURL(talk.id))
+    const button = page.getByRole('button', { name: 'Open the sidebar' })
+    const over = page.getByRole('dialog', { name: 'Sidebar' })
+    await button.focus()
+    await page.keyboard.press('Enter')
+    await expect(over).toBeVisible()
+    await over.getByRole('button', { name: 'Search or start anything' }).focus()
+    await expect(page.getByRole('tooltip', { name: /^Search or start anything/ })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(over).toHaveCount(0)
+    await expect(button).toBeFocused()
+    // The same from a row of the list.
+    await page.keyboard.press('Enter')
+    await over.locator(`a[data-item="${talk.id}"]`).focus()
+    await page.keyboard.press('Escape')
+    await expect(over).toHaveCount(0)
+    await expect(button).toBeFocused()
+  })
+
+  test('the row of the open session is in view after a reload, and a name with a space is found', async ({ page }) => {
+    const sessions = []
+    for (let i = 0; i < 14; i++) sessions.push(keep(await launch('claude', `row number ${String.fromCharCode(97 + i)}`)))
+    await page.setViewportSize({ width: 1440, height: 500 })
+    const last = sessions[13].id
+    await page.goto(sessionURL(last))
+    await expect(row(page, last)).toBeInViewport({ ratio: 1 })
+    await page.reload()
+    await expect(row(page, last)).toBeInViewport({ ratio: 1 })
+    await page.locator('body').press('F6')
+    await expect(row(page, last)).toBeFocused()
+    await page.keyboard.type('row number d')
+    await expect(row(page, sessions[3].id)).toBeFocused()
+    await page.getByRole('button', { name: 'Collapse the sidebar' }).click()
+    await expect(page.getByRole('button', { name: 'Open the sidebar' })).toBeVisible()
+    await expect(row(page, last)).toBeInViewport({ ratio: 1 })
+    await page.reload()
+    await expect(row(page, last)).toBeInViewport({ ratio: 1 })
+  })
+
+  test('General settings no longer offer a workspace layout choice', async ({ page }) => {
     const { baseURL } = await authenticate(page)
     await page.goto(baseURL + '/settings/general')
-    await expect(page.getByRole('radio', { name: /^Full/ })).toBeChecked()
-    await page.getByRole('radio', { name: /^Simple/ }).check()
     await expect(page.getByRole('complementary', { name: 'Sidebar' })).toBeVisible()
-    await expect(page.getByRole('radio', { name: /^Simple/ })).toBeChecked()
+    await expect(page.getByRole('radio', { name: /^(Full|Simple)/ })).toHaveCount(0)
+  })
+})
+
+test.describe('on a wide touchscreen', () => {
+  test.use({ viewport: { width: 1100, height: 540 }, hasTouch: true, isMobile: true })
+
+  test('@small a sidebar row allows a native swipe and anchors its hold menu', async ({ page }) => {
+    for (let i = 0; i < 9; i++) keep(await launch('shell', `sidebar touch ${i}`))
+    await authenticate(page)
+    const roster = page.locator('[data-sidebar] [data-session-list]')
+    const links = roster.locator('a[data-item]')
+    await expect(links).toHaveCount(9)
+    await expect(roster.getByRole('region', { name: 'Starting or stopping' })).toHaveCount(0)
+    const touch = await page.context().newCDPSession(page)
+    const pointOf = async (link: typeof links) => {
+      const box = (await link.boundingBox())!
+      return { x: Math.round(box.x + 40), y: Math.round(box.y + box.height / 2) }
+    }
+    const start = (point: { x: number; y: number }) =>
+      touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+    const end = () => touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    const menu = page.getByRole('menu')
+    try {
+      const swipeRow = links.nth(2)
+      await expect(swipeRow).toBeInViewport()
+      const point = await pointOf(swipeRow)
+      await start(point)
+      for (const distance of [25, 65, 100]) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...point, y: point.y - distance }] })
+      }
+      await expect.poll(() => roster.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+      await end()
+      await page.clock.install()
+      await page.clock.runFor(600)
+      await expect(menu).toHaveCount(0)
+      await expect(page).toHaveURL(loadState().baseURL + '/')
+
+      // The roster can reorder as the fixture sessions settle.
+      const ref = await links.last().getAttribute('data-item')
+      const link = roster.locator(`a[data-item="${ref}"]`)
+      await link.scrollIntoViewIfNeeded()
+      const trigger = link.locator('..').locator('[data-row-menu]')
+      await expect(trigger).toBeVisible()
+      const anchor = (await trigger.boundingBox())!
+      await start(await pointOf(link))
+      await page.clock.runFor(600)
+      await expect(menu.getByRole('menuitem', { name: 'End session' })).toBeVisible()
+      const popup = (await menu.boundingBox())!
+      expect(Math.abs(popup.x + popup.width - (anchor.x + anchor.width))).toBeLessThan(8)
+      await end()
+      await expect(menu).toBeVisible()
+      await expect(page).toHaveURL(loadState().baseURL + '/')
+      await page.keyboard.press('Escape')
+      await expect(trigger).toBeFocused()
+
+      const heldName = await link.getAttribute('data-name')
+      const paneName = heldName === 'sidebar touch 0' ? 'sidebar touch 1' : 'sidebar touch 0'
+      await page.keyboard.press('Alt+Shift+KeyD')
+      await pick(page, paneName)
+      await expect(panes(page)).toHaveCount(2)
+      await expectFocused(page, paneName)
+      await link.scrollIntoViewIfNeeded()
+      await start(await pointOf(link))
+      await page.clock.runFor(600)
+      await expect(menu).toBeVisible()
+      // If the browser sends a compatibility click to the original link, it reaches
+      // the workspace's document listener before React's row handler.
+      await link.dispatchEvent('click', { button: 0, detail: 1 })
+      await end()
+      await page.clock.runFor(300)
+      await expectFocused(page, paneName)
+      await expect(menu).toBeVisible()
+    } finally {
+      await touch.detach()
+    }
   })
 })
 
 test.describe('on a phone', () => {
   test.use(PHONE)
 
-  test('@small the list is the first page, and a session leads back to its place there', async ({ page }) => {
+  test('@small the phone Overview can fold a group and a session leads back to its place in Sessions', async ({ page }) => {
     const sessions = []
     for (let i = 0; i < 12; i++) sessions.push(keep(await launch('claude', `phone ${i}`)))
     const talk = keep(await claudeTalk())
     needsPermission(talk)
-    await inSimpleView(page)
     await authenticate(page)
+    const needs = page.getByRole('region', { name: 'Needs you now', exact: true })
+    const toggle = needs.getByRole('button', { name: 'Needs you now', exact: true })
+    const wait = needs.locator(`[data-session="${talk.id}"]`).getByRole('link')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(wait).toBeVisible()
+    await toggle.tap()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(needs.getByText('1', { exact: true })).toBeVisible()
+    await expect(wait).toHaveCount(0)
+    await expect(needs.getByRole('link', { name: 'Session list' })).toBeVisible()
+    await openSessionList(page)
     await expect(group(page, 'Needs you').locator(`[data-item="${talk.id}"]`)).toBeVisible()
     const last = row(page, sessions[11].id)
     await last.scrollIntoViewIfNeeded()
@@ -153,6 +295,9 @@ test.describe('on a phone', () => {
     await page.getByRole('button', { name: /^All sessions/ }).tap()
     await expect(row(page, talk.id)).toBeVisible()
     expect(await entries()).toBe(home)
+
+    await page.goBack()
+    await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
 
     // An alert opens a session with nothing before it.
     await page.goto(sessionURL(talk.id))

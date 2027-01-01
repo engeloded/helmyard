@@ -34,10 +34,10 @@ function useMinute() {
 export function HomeClock() {
   const now = new Date(useMinute())
   return (
-    <div className="flex items-center gap-4 px-0.5 md:gap-6">
-      <HelmDial hours={now.getHours()} minutes={now.getMinutes()} className="h-24 w-24 shrink-0 md:h-32 md:w-32" />
+    <div className="flex min-w-0 items-center gap-2.5 @[40rem]:gap-4">
+      <HelmDial hours={now.getHours()} minutes={now.getMinutes()} className="h-12 w-12 shrink-0 @[40rem]:h-[5.25rem] @[40rem]:w-[5.25rem]" />
       <div className="min-w-0">
-        <time data-clock dateTime={now.toISOString()} className="-ml-0.5 block text-5xl font-light leading-none tracking-[-0.04em] tabular-nums md:text-7xl">
+        <time data-clock dateTime={now.toISOString()} className="block text-[2.125rem] font-light leading-none tracking-[-0.06em] tabular-nums @[40rem]:text-[clamp(2.5rem,5.4cqw,3.875rem)]">
           {TIME.formatToParts(now).map(({ type, value }) =>
             type === 'dayPeriod' ? (
               <span key={type} className="text-[0.42em] font-normal tracking-normal text-muted-foreground">
@@ -48,9 +48,8 @@ export function HomeClock() {
             ),
           )}
         </time>
-        <p className="mt-2 text-base leading-tight md:mt-2.5 md:text-xl">
-          <span className="font-semibold tracking-[-0.015em]">{WEEKDAY.format(now)}</span>{' '}
-          <span className="text-muted-foreground">{DAY.format(now)}</span>
+        <p className="mt-1 text-xs leading-tight text-muted-foreground @[40rem]:mt-2 @[40rem]:text-[13px]">
+          {WEEKDAY.format(now)}, {DAY.format(now)}
         </p>
       </div>
     </div>

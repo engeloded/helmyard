@@ -1,11 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import { MoreHorizontal, SquareTerminal } from 'lucide-react'
-import { QuotaUsed } from '@/components/QuotaUsed'
-import { useSessionItems, type SessionActionHandlers } from '@/components/SessionActions'
+import { useState, type ReactNode } from 'react'
+import { SessionMenuItems, type SessionActionHandlers } from '@/components/SessionActions'
 import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
+import { usePointMenu } from '@/components/workspace/OpenIn'
 import { useOpens } from '@/hooks/useOpens'
 import type { ListedSession, ListServer } from '@/hooks/useSessionSource'
 import { answerView } from '@/lib/answerView'
@@ -13,8 +14,11 @@ import { sessionLine } from '@/lib/sessionLine'
 import { sessionLabel } from '@/lib/sessionName'
 import { isShell } from '@/lib/sessionKind'
 import { isBlocked } from '@/lib/sessionOrder'
+import { sessionHref } from '@/lib/workspace/address'
 import { cn } from '@/lib/utils'
+import { waitingCount } from '@/lib/waitingCount'
 import { ServerName } from './ServerName'
+import { useRowHold } from './useRowHold'
 
 /** The look of a row, which one without a page has too. */
 export const rowLook = (isPhone: boolean) =>
@@ -39,20 +43,30 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
   const name = sessionLabel(session)
   const { tone, state, when, what } = sessionLine(item, server)
   const blocked = isBlocked(item)
-  const opens = useOpens()
+  const opens = useOpens(!isPhone)
+  const items = (returnFocus?: HTMLElement | null) => <SessionMenuItems session={session} href={sessionHref(ref, wait && answerView(wait).view)} returnFocus={returnFocus} {...actions} />
+  const mailCount = !stale && 'mail' in session ? session.mail?.length ?? 0 : 0
+  const hasMenu = !stale && session.state !== 'stopping'
+  const point = usePointMenu(items)
+  const [menuOpen, setMenuOpen] = useState(false)
+  if (!hasMenu && menuOpen) setMenuOpen(false)
+  const hold = useRowHold(hasMenu, () => setMenuOpen(true))
   return (
-    <div data-row data-session={ref} className={cn('group/row relative mb-px', isHelper && 'ml-5', stale && 'opacity-75')}>
+    <div data-row data-session={ref} onContextMenu={hasMenu ? point.onContextMenu : undefined} className={cn('group/row relative mb-px', isHelper && 'ml-5', stale && 'opacity-75')}>
       <Link
         to="/sessions/$sessionId"
         params={{ sessionId: ref }}
         search={wait ? answerView(wait) : {}}
         {...opens(isOpen)}
+        {...hold}
         data-item={ref}
         data-name={name}
         tabIndex={tabIndex}
         aria-current={isOpen ? 'page' : undefined}
         className={cn(
           rowLook(isPhone),
+          hasMenu && 'pointer-coarse:select-none [-webkit-touch-callout:none]',
+          hasMenu && (isPhone ? 'pr-12' : 'pointer-coarse:pr-12'),
           !isOpen && 'hover:bg-foreground/5',
           blocked && AMBER,
           blocked && !isOpen && 'hover:bg-[hsl(var(--signal)/0.15)]',
@@ -79,22 +93,29 @@ export function ListRow({ item, server, isOpen, isHelper, isPhone = false, tabIn
           </span>
           <span className={cn('flex min-w-0 items-center gap-2', isPhone ? 'text-sm' : 'text-[13px] leading-5')}>
             <span className={cn('min-w-0 flex-1 truncate', blocked ? 'text-foreground' : 'text-muted-foreground')}>{what}</span>
-            <QuotaUsed quota={!stale && 'quota' in session ? session.quota : undefined} short className="shrink-0 text-xs tabular-nums text-muted-foreground" />
             {server && <ServerName server={server} className="max-w-[5.25rem] shrink-0" />}
           </span>
+          {mailCount > 0 && (
+            <span className="block text-xs text-muted-foreground">{waitingCount(mailCount)}</span>
+          )}
         </span>
       </Link>
-      {!isPhone && !stale && <RowMenu item={item} name={name} actions={actions} />}
+      {hasMenu && <RowMenu name={name} isPhone={isPhone} open={menuOpen} onOpenChange={setMenuOpen}>{items()}</RowMenu>}
+      {point.menu}
     </div>
   )
 }
 
-/** What can be done with the session. A finger finds the same on the page of the session. */
-function RowMenu({ item: { session }, name, actions }: { item: ListedSession; name: string; actions: SessionActionHandlers }) {
-  const items = [...(session.resumable ? [{ label: 'Resume', act: actions.onResume }] : []), ...useSessionItems(session, actions)]
-  if (session.state === 'stopping') return null
+/** What can be done with the session. The standalone list gives touch users a direct control. */
+function RowMenu({ name, isPhone, open, onOpenChange, children }: {
+  name: string
+  isPhone: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  children: ReactNode
+}) {
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Tip label={`Actions for ${name}`}>
           <Button
@@ -102,20 +123,19 @@ function RowMenu({ item: { session }, name, actions }: { item: ListedSession; na
             variant="ghost"
             size="sm"
             // The list is one stop of the Tab key: the right arrow leads here.
-            tabIndex={-1}
+            tabIndex={isPhone ? 0 : -1}
             aria-label={`Actions for ${name}`}
-            className="absolute right-1.5 top-0.5 h-7 w-7 p-0 text-muted-foreground opacity-0 focus-visible:opacity-100 focus-visible:ring-offset-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:hidden"
+            className={cn(
+              'absolute p-0 text-muted-foreground',
+              isPhone ? 'right-0.5 top-2 h-11 w-11' : 'right-1.5 top-0.5 h-7 w-7 opacity-0 focus-visible:opacity-100 focus-visible:ring-offset-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 data-[state=open]:opacity-100 pointer-coarse:right-0.5 pointer-coarse:top-1 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:opacity-100',
+            )}
           >
             <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
           </Button>
         </Tip>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {items.map(({ label, act }) => (
-          <DropdownMenuItem key={label} className={label === 'Delete' ? 'min-tap-44 text-destructive-text' : 'min-tap-44'} onSelect={act}>
-            {label}
-          </DropdownMenuItem>
-        ))}
+        {children}
       </DropdownMenuContent>
     </DropdownMenu>
   )

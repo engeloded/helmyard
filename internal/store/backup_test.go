@@ -54,6 +54,12 @@ var oldRows = [][]string{
 	{`UPDATE sessions SET effort='high' WHERE id='pl'`},
 	{`INSERT INTO servers(key,server_id,name,transport,address,credential,created_at) VALUES('boxbox','id','box','ssh','box','own_key','` + oldTime + `')`},
 	{`UPDATE servers SET bell_mark=7 WHERE key='boxbox'`},
+	{`UPDATE logins SET name='a browser' WHERE id='l'`},
+	{`INSERT INTO preferences VALUES('test-choice','on','` + oldTime + `')`},
+	{`INSERT INTO seen_turns VALUES('z','c-z','` + oldTime + `')`},
+	{`INSERT INTO editor_folders VALUES('z','/w')`},
+	{`INSERT INTO agent_names(session_id, seen) VALUES('z','agent title')`},
+	{`INSERT INTO session_pulls(session_id, url) VALUES('z','https://example.test/pull/1')`},
 }
 
 // oldDatabase makes the database as a program of that version left it.

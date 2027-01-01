@@ -2,6 +2,7 @@ package servers
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -108,7 +109,11 @@ func (a Acceptor) Accept(in io.Reader, out io.Writer) error {
 			return nil
 		}
 	}
-	if removed := authkeys.Remove(a.File, first.ID); removed != nil {
+	removed := authkeys.RemoveLine(a.File, offer.Line)
+	if errors.Is(removed, authkeys.ErrNone) {
+		removed = errors.New("the line that was added is not in " + a.File + " as it was written, so it was not taken out: look whether it is there in another form")
+	}
+	if removed != nil {
 		return errors.Join(err, fail(ReasonFailed, removed))
 	}
 	_ = say(answered{Done: true}) // the hub may have left
@@ -134,6 +139,7 @@ type Offer struct {
 	stream *process
 	from   *bufio.Scanner
 	shown  *plainWriter
+	stop   func() bool
 }
 
 // Ask begins the conversation. terminal shows what ssh says, and ssh asks the user by itself. Without
@@ -144,7 +150,42 @@ func Ask(program, address string, terminal io.Writer, id, name, publicKey string
 	if err != nil {
 		return nil, fmt.Errorf("ssh could not be started: %w", err)
 	}
-	o := &Offer{stream: stream, from: bufio.NewScanner(stream), shown: shown}
+	return (&Offer{stream: stream, shown: shown}).begin(id, name, publicKey)
+}
+
+// askWithPrompts runs the initial SSH login and closes it on cancellation. Without a prompt
+// callback it uses the daemon's noninteractive SSH setup.
+func askWithPrompts(ctx context.Context, program, address, id, name, publicKey string, ask PromptFunc) (*Offer, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var prompts *enrollmentPrompts
+	if ask != nil {
+		var err error
+		prompts, err = newEnrollmentPrompts(ctx, ask)
+		if err != nil {
+			return nil, err
+		}
+		defer prompts.close()
+	}
+	stream, err := openEnrollmentAccept(program, address, prompts)
+	if err != nil {
+		return nil, err
+	}
+	if prompts != nil {
+		go prompts.serve(stream.cmd.Process.Pid)
+	}
+	stop := context.AfterFunc(ctx, func() {
+		if prompts != nil {
+			prompts.close()
+		}
+		_ = stream.Close()
+	})
+	return (&Offer{stream: stream, stop: stop}).begin(id, name, publicKey)
+}
+
+func (o *Offer) begin(id, name, publicKey string) (*Offer, error) {
+	o.from = bufio.NewScanner(o.stream)
 	o.from.Buffer(nil, maxLine)
 	got, err := o.say(asked{ID: id, Name: name, PublicKey: publicKey})
 	if err == nil && got.Hello == nil {
@@ -163,7 +204,9 @@ func Ask(program, address string, terminal io.Writer, id, name, publicKey string
 		return nil, errors.New("the other Helmyard gave an answer that this one does not understand")
 	}
 	// From here on the user reads and answers what this program says, and the other machine adds nothing.
-	shown.mute()
+	if o.shown != nil {
+		o.shown.mute()
+	}
 	return o, nil
 }
 
@@ -185,7 +228,12 @@ func (o *Offer) ask(one asked) error {
 func (o *Offer) Undo() error { return o.ask(asked{Undo: true}) }
 
 // Close ends the conversation, and waits until the other side has ended.
-func (o *Offer) Close() error { return o.stream.Close() }
+func (o *Offer) Close() error {
+	if o.stop != nil {
+		o.stop()
+	}
+	return o.stream.Close()
+}
 
 // startCommand starts the service on a machine of this system, which one of before this field does not tell.
 func startCommand(system string) string {
@@ -219,7 +267,7 @@ func (o *Offer) say(one asked) (answered, error) {
 		case "":
 			return got, nil
 		case ReasonNotRunning:
-			return answered{}, errors.New("Helmyard is installed there but not running. Start it there, then try again:\n" + startCommand(got.System))
+			return answered{}, &Problem{Reason: ReasonNotRunning, Text: "Helmyard is installed there but not running. Start it there, then try again:\n" + startCommand(got.System)}
 		}
 		return answered{}, errors.New("Helmyard there refused: " + peer.Plain(got.Problem, 400))
 	}

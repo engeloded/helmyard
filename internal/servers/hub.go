@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/peer"
 	"github.com/engeloded/helmyard/internal/store"
 )
@@ -95,11 +96,12 @@ type Config struct {
 type Hub struct {
 	cfg Config
 
-	mu      sync.Mutex
-	ctx     context.Context // nil before Run
-	over    bool
-	members []*member
-	work    sync.WaitGroup
+	enrolling sync.Mutex // only one browser SSH enrollment at a time
+	mu        sync.Mutex
+	ctx       context.Context // nil before Run
+	over      bool
+	members   []*member
+	work      sync.WaitGroup
 }
 
 type member struct {
@@ -162,7 +164,7 @@ func (h *Hub) Run(ctx context.Context) {
 		h.start(m)
 	}
 	h.mu.Unlock()
-	h.watch(ctx)
+	guard.Keep(ctx, "watching the network", h.watch)
 	h.mu.Lock()
 	h.over = true // nothing starts while the rest is waited for
 	h.mu.Unlock()
@@ -189,7 +191,10 @@ func (h *Hub) keep(ctx context.Context, m *member) {
 	pause := h.cfg.FirstPause
 	for ctx.Err() == nil {
 		began := time.Now()
-		problem := h.once(ctx, m)
+		var problem *Problem
+		if err := guard.Do("the connection to a server", func() error { problem = h.once(ctx, m); return nil }); err != nil {
+			problem = h.crashed(m, err)
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -223,6 +228,16 @@ func (h *Hub) keep(ctx context.Context, m *member) {
 			}
 		}
 	}
+}
+
+// crashed has the server offline after a panic, which left its state as it was.
+func (h *Hub) crashed(m *member, err error) *Problem {
+	problem := &Problem{Reason: ReasonFailed, Text: err.Error()}
+	h.change(m, func(s *Status) {
+		m.link, m.giveUp = nil, nil
+		s.State, s.Reason, s.Problem = Offline, problem.Reason, problem.Text
+	})
+	return problem
 }
 
 // once connects, and returns why that failed or ended.
@@ -310,7 +325,9 @@ func (h *Hub) follow(ctx context.Context, m *member, link *peer.Link) {
 	defer cancel()
 	var work sync.WaitGroup
 	if h.cfg.Alerts != nil {
-		work.Go(func() { m.BellMark = h.cfg.Alerts.Follow(ctx, m.Server, link) })
+		work.Go(func() {
+			_ = guard.Do("following the alerts of a server", func() error { m.BellMark = h.cfg.Alerts.Follow(ctx, m.Server, link); return nil })
+		})
 	}
 	select {
 	case <-ctx.Done():
@@ -382,12 +399,17 @@ func (h *Hub) Add(row store.Server) error {
 	if err := h.cfg.Ledger.AddServer(row); err != nil {
 		return err
 	}
+	h.publish(row)
+	return nil
+}
+
+// publish makes a stored server visible and starts its connection. The hub lock is held.
+func (h *Hub) publish(row store.Server) {
 	m := newMember(row)
 	h.members = append(h.members, m)
 	if h.ctx != nil { // else Run starts it
 		h.start(m)
 	}
-	return nil
 }
 
 // Reconnect tries again now.

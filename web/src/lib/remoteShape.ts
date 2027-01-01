@@ -25,6 +25,7 @@ const OUTCOMES = ['finished', 'crashed', 'stopped', 'lost', 'rebooted', 'not_sta
 
 /** The words that this Helmyard knows for each thing. */
 export const WORDS = {
+  activity: ['needs_you', 'finished', 'working', 'idle'],
   harness: ['claude', 'codex', 'shell'],
   state: ['pending', 'running', 'stopping', 'dead'],
   outcome: OUTCOMES,
@@ -44,7 +45,7 @@ const STATE = oneOf(...WORDS.state)
 const SESSION: Record<string, Check> = {
   id, name: text, label: maybe(text), agent: text, harness: HARNESS, model: text, effort: maybe(text),
   permission_mode: oneOf(...WORDS.mode), cwd: text, tmux_session: text, attach_command: text,
-  session_id: text, state: STATE, agent_exited: flag, exit_code: maybe(number), resumable: flag, ticket_key: maybe(text), group_name: maybe(text),
+  session_id: text, state: STATE, agent_exited: flag, exit_code: maybe(number), resumable: flag, restart_run_id: maybe(id), ticket_key: maybe(text), group_name: maybe(text),
   group_key: text, parent_id: maybe(id), action: maybe(text), recovery: maybe(text), created_at: time, updated_at: time,
 }
 
@@ -58,12 +59,13 @@ const live = shape({
   helper_of: maybe(id), last_activity: maybe(time), mail: maybe(list(message)),
   latest: maybe(shape({ verb: maybe(oneOf(...WORDS.verb)), text })),
   paused: maybe(shape({ rate: maybe(flag), window: maybe(oneOf(...WORDS.window)), until: maybe(time), since: time })),
+  activity: maybe(oneOf(...WORDS.activity)), seen_end_key: maybe(text),
   quota: maybe(list(shape({ window: maybe(oneOf(...WORDS.window)), used_percent: number, until: maybe(time) }))),
 })
 
 const wait = shape({
   key: text, name: text, ledger_id: maybe(id), session_id: text, cwd: text, ticket_key: maybe(text), group_key: maybe(text),
-  asks: oneOf(...WORDS.asks), prompt: maybe(text), message: text, since: time, outside: flag, in_terminal: maybe(flag),
+  turn_key: maybe(text), asks: oneOf(...WORDS.asks), prompt: maybe(text), message: text, since: time, outside: flag, in_terminal: maybe(flag),
 })
 
 const group = shape({

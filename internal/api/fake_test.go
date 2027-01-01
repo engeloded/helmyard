@@ -20,6 +20,7 @@ import (
 	"github.com/engeloded/helmyard/internal/recovery"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/watcher"
 )
 
 const (
@@ -113,16 +114,34 @@ func (f *fakeSupervisor) Kill(_ context.Context, id string, _ supervisor.KillOpt
 	return supervisor.KillResult{Session: f.row(id), Reason: "busy elsewhere"}, f.fail()
 }
 
+func (f *fakeSupervisor) Restart(_ context.Context, id, runID string) (store.Session, error) {
+	run, err := f.store.LatestRun(id)
+	if err != nil {
+		return store.Session{}, err
+	}
+	if runID != run.ID {
+		return store.Session{}, store.ErrRunChanged
+	}
+	return f.row(id), f.fail()
+}
+
 func (f *fakeSupervisor) Delete(context.Context, string) error { return f.fail() }
 
 func (f *fakeSupervisor) SetLabel(_ context.Context, id, label string) (store.Session, error) {
 	if err := f.fail(); err != nil {
 		return store.Session{}, err
 	}
-	return f.store.SetLabel(id, label)
+	return f.store.Rename(id, label, nil)
 }
 
-func (f *fakeSupervisor) AgentEnded(id string) (bool, error)     { return f.exited[id], nil }
+func (f *fakeSupervisor) AgentEnded(id string) (bool, error) { return f.exited[id], nil }
+func (f *fakeSupervisor) AgentRun(id string) (string, bool, error) {
+	if f.exited[id] {
+		return "", true, nil
+	}
+	run, err := f.store.LatestRun(id)
+	return run.ID, false, err
+}
 func (f *fakeSupervisor) AttachCommand(row store.Session) string { return "tmux attach " + row.ID }
 func (f *fakeSupervisor) TranscriptPath(store.Session) (string, error) {
 	f.looked.Add(1)
@@ -211,20 +230,21 @@ func (f *fakeRecovery) List(context.Context) ([]recovery.Entry, error) { return 
 const testHost = "0123456789abcdef0123456789abcdef.helmyard.localhost"
 
 type rig struct {
-	t       *testing.T
-	dir     string
-	store   *store.Store
-	sup     *fakeSupervisor
-	rec     *fakeRecovery
-	waits   []notifier.Wait
-	bell    *notifier.InApp
-	mail    *mail.Room
-	server  *Server
-	http    *httptest.Server
-	page    string       // the origin of the app's own page
-	later   atomic.Int64 // how far the clock was moved
-	jira    *tracker
-	service *fakeService
+	t        *testing.T
+	dir      string
+	store    *store.Store
+	sup      *fakeSupervisor
+	rec      *fakeRecovery
+	waits    []notifier.Wait
+	activity map[string]watcher.Activity
+	bell     *notifier.InApp
+	mail     *mail.Room
+	server   *Server
+	http     *httptest.Server
+	page     string       // the origin of the app's own page
+	later    atomic.Int64 // how far the clock was moved
+	jira     *tracker
+	service  *fakeService
 }
 
 // fakeService stands in for systemd.
@@ -301,6 +321,8 @@ func newRigWith(t *testing.T, change func(string) string) *rig {
 	t.Cleanup(func() { r.check(r.store.Close()) })
 	r.bell, err = notifier.NewInApp(0, r.store)
 	r.check(err)
+	switches, err := notifier.NewSwitches(r.store)
+	r.check(err)
 	r.sup = &fakeSupervisor{store: r.store, exited: map[string]bool{}}
 	r.mail = mail.New(mail.Config{Store: r.store, Ended: r.sup.AgentEnded, Alert: func(mail.Failure) {}, Now: r.now})
 	r.jira = newTracker(t, r)
@@ -311,7 +333,8 @@ func newRigWith(t *testing.T, change func(string) string) *rig {
 	r.server, err = New(Config{
 		Tickets: tickets,
 		Token:   testToken, DraftKey: testDraftKey, Config: cfg, Store: r.store, Supervisor: r.sup, Recovery: r.rec,
-		Waits: func() []notifier.Wait { return r.waits }, Bell: r.bell, Mail: r.mail, Home: "/home/user",
+		Activity: func() map[string]watcher.Activity { return r.activity },
+		Waits:    func() []notifier.Wait { return r.waits }, Bell: r.bell, AlertSwitches: switches, Mail: r.mail, Home: "/home/user",
 		Hooks:      func() map[string]bool { return map[string]bool{"claude": true, "codex": false} },
 		ConfigPath: path, Service: r.service,
 		Port: testPort, BrowserHost: testHost, DataDir: dir,
@@ -342,7 +365,7 @@ func (r *rig) add(id string, change ...func(*store.Session)) store.Session {
 		c(&in)
 	}
 	run := store.Run{ID: "run-" + id, SessionID: id, Kind: store.RunLaunch, Argv: []string{"claude", "the prompt"}, ConversationID: in.ConversationID}
-	_, err := r.store.CreateLaunch(in, run)
+	_, err := r.store.CreateLaunch(in, run, nil)
 	r.check(err)
 	row, err := r.store.FinishStart(id, run.ID)
 	r.check(err)

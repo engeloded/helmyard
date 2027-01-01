@@ -65,6 +65,9 @@ type invalid struct{ cause error }
 func (e invalid) Error() string   { return e.cause.Error() }
 func (e invalid) Unwrap() []error { return []error{ErrInvalid, e.cause} }
 
+// ConfigDir is the folder that the session's agent keeps its own files in.
+func (s *Supervisor) ConfigDir(row store.Session) string { return s.configDir(row) }
+
 // TranscriptPath is the file of the session's conversation, "" while there is none. It looks
 // in the folder the session's agent was started with.
 func (s *Supervisor) TranscriptPath(row store.Session) (string, error) {
@@ -167,8 +170,10 @@ type Supervisor struct {
 	// plansRead has, for each session, the borrowedPlan that was last read in borrowed room.
 	plansRead sync.Map
 	// kin knows the processes of the runs that their environment does not tell.
-	kin  *procfs.Kin
-	past *conversations.Index
+	kin      *procfs.Kin
+	past     *conversations.Index
+	names    sessionNames
+	versions harness.Versions
 	// liveLog is findLiveLog, but for a test.
 	liveLog func(h store.Harness, dir string, panePID int, path string) (*chat.LiveLog, error)
 }
@@ -217,7 +222,9 @@ func New(cfg Config) (*Supervisor, error) {
 		streams: tmuxStreams{cfg.Tmux},
 		input:   cfg.Tmux,
 		past:    conversations.New(),
+		names:   sessionNames{wake: make(chan struct{}, 1), sent: map[string]string{}, retries: map[string]nameRetry{}},
 	}
+	s.versions.Env = s.ProgramEnv
 	if err := os.MkdirAll(s.exits, 0o700); err != nil {
 		return nil, fmt.Errorf("supervisor: %w", err)
 	}

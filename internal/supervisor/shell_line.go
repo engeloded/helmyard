@@ -3,13 +3,13 @@ package supervisor
 import (
 	"context"
 	"errors"
-	"log"
 	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/chat"
+	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/store"
 )
@@ -149,9 +149,9 @@ func (s *Supervisor) untold(ctx context.Context, to recipient) (works, idle bool
 // box right before the Enter. Otherwise nothing runs, and what was typed is taken out again, with
 // the shell mode, so that nothing that follows can run by mistake. typing bounds the first part
 // alone. An error without a refusal means that nobody knows whether the line ran.
-func (s *Supervisor) submitShellLine(ctx, typing context.Context, to recipient, e errand) (store.MessageRefusal, error) {
+func (s *Supervisor) submitShellLine(ctx, typing context.Context, room *boxRoom, to recipient, e errand) (store.MessageRefusal, error) {
 	entered, why, began := false, store.RefusedShellUnread, time.Now()
-	err := s.input.Submit(typing, to.pane, nil, e.text, func() string {
+	mayEnter := room.whole(typing, func() string {
 		why = store.RefusedShellBusy
 		if !s.unchanged(to, e) || e.wanted != nil && !e.wanted() {
 			return ""
@@ -168,47 +168,47 @@ func (s *Supervisor) submitShellLine(ctx, typing context.Context, to recipient, 
 		entered = true
 		return "Enter"
 	})
+	err := s.input.Submit(typing, to.pane, nil, e.text, func() (key string) {
+		// After a panic nothing is entered, and the line is taken out below.
+		_ = guard.Do("the look before a shell line", func() error { key = mayEnter(); return nil })
+		return key
+	})
 	if entered {
-		if err != nil {
-			s.awaitShellLine(ctx, to, e) // it can still be in the box
-		}
 		return "", err
 	}
 	// Any key would be an answer to what may be there in place of the box.
-	shown, viewErr := s.input.View(ctx, to.pane)
-	if viewErr != nil || !holdsPartOf(shown, e.text) || !s.clearBox(ctx, to) {
-		return store.RefusedShellLeft, errors.Join(err, viewErr)
+	cleared := false
+	clearErr := guard.Do("taking a shell line out of the box", func() error {
+		shown, err := s.input.View(ctx, to.pane)
+		cleared = err == nil && holdsPartOf(shown, e.text) && !s.terminalUsedSince(ctx, to) && s.clearBox(ctx, to)
+		return err
+	})
+	if !cleared {
+		return store.RefusedShellLeft, errors.Join(err, clearErr)
 	}
 	return why, err
 }
 
-// holdsPartOf reports that what is in the input box came from that line, whole or in part, also when
-// somebody typed more to it. Anything else there is the user's own.
+// holdsPartOf reports that what is visible is a part of the pasted line. Text added
+// around the paste belongs to the user.
 func holdsPartOf(v harness.Screen, line string) bool {
 	text, ok := harness.BoxText(v)
 	text, line = harness.Bare(text), harness.Bare(line)
-	return ok && (strings.Contains(line, text) || strings.Contains(harness.ShellMark+text, line) || pastes.MatchString(text))
+	return ok && (strings.Contains(line, text) || pastes.FindString(text) == text)
 }
 
-// awaitShellLine waits until the line left the input box, which is when it runs. The conversation
-// may have it only once it ended. A line that stays there is taken out: nobody knows whether it ran,
-// so it must not wait there for another Enter.
-func (s *Supervisor) awaitShellLine(ctx context.Context, to recipient, e errand) delivery {
-	sent, taken := time.Now(), false
+// awaitShellLine waits until the line leaves the input box. After Enter, any text still
+// there might be a new draft, so the receipt check leaves the composer alone.
+func (s *Supervisor) awaitShellLine(ctx context.Context, to recipient) delivery {
+	taken := false
 	for deadline := time.Now().Add(turnStartWait); ; time.Sleep(turnStartPoll) {
 		if s.agentLeft(ctx, to) { // as after "!kill $PPID"
 			return delivery{outcome: store.MessageDelivered}
 		}
 		shown, err := s.input.View(ctx, to.pane)
 		isEmpty := err == nil && harness.ReadComposer(shown) == harness.ComposerEmpty
-		switch {
-		case isEmpty && taken: // seen twice, since the agent can be drawing
+		if isEmpty && taken { // seen twice, since the agent can be drawing
 			return delivery{outcome: store.MessageDelivered}
-		case err == nil && harness.ShellHolds(shown, e.text) && time.Since(sent) >= unknownSettle:
-			if !s.clearBox(ctx, to) {
-				log.Printf("shell line: session=%s: still in the input box", to.row.ID)
-			}
-			return delivery{outcome: store.MessageUnconfirmed}
 		}
 		taken = isEmpty
 		if time.Now().After(deadline) {

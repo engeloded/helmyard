@@ -98,3 +98,74 @@ func TestComposerHoldsATallText(t *testing.T) {
 		}
 	}
 }
+
+// Claude leaves the first rows of a long text out of a low window, and says so in the rule above it. The
+// screens are those of Claude 2.1.358 in windows of 45 columns.
+func TestBoxCut(t *testing.T) {
+	const (
+		rule = "─────────────────────────────────────────────\n"
+		cut  = "─── ↑ 14 more ───────────────────────────────\n"
+		end  = "  juliet79 echo80 golf81 bravo82 juliet83\n  charlie84 charl\n"
+	)
+	for name, tc := range map[string]struct {
+		view Screen
+		want bool
+	}{
+		"a long text":           {Screen{Styled: "an answer\n" + cut + end + rule, CursorX: 17, CursorY: 3}, true},
+		"a very low window":     {Screen{Styled: "an answer\n" + cut + strings.TrimSuffix(end, "\n"), CursorX: 17, CursorY: 3}, true},
+		"a shell line":          {Screen{Styled: cut + "!" + end[1:] + rule, CursorX: 17, CursorY: 2}, true},
+		"scrolled off":          {Screen{Styled: end + rule + "  auto mode on", CursorX: 17, CursorY: 1}, true},
+		"only the rule is off":  {Screen{Styled: "❯" + end[1:] + rule, CursorX: 17, CursorY: 1}, true},
+		"a shell":               {Screen{Styled: "$ ls\n  a\n" + rule, CursorX: 2, CursorY: 1}, false},
+		"no box":                {Screen{Styled: end, CursorX: 17, CursorY: 1}, false},
+		"all of it":             {Screen{Styled: "an answer\n" + rule + "❯" + end[1:] + rule, CursorX: 17, CursorY: 3}, false},
+		"it is in the answer":   {Screen{Styled: cut + rule + "❯ hello\n" + rule, CursorX: 7, CursorY: 2}, false},
+		"scrolled up":           {Screen{Styled: cut + end + rule, CursorX: 17, CursorY: 2, Scrolled: true}, false},
+		"no cursor on the pane": {Screen{Styled: cut + end + rule, CursorY: 90}, false},
+		"nothing":               {Screen{}, false},
+	} {
+		if got := BoxCut(tc.view); got != tc.want {
+			t.Errorf("%s: cut = %v", name, got)
+		}
+		if tc.want && !strings.Contains(tc.view.Styled, "❯") && (ComposerHolds(tc.view, "alpha74 juliet79 echo80 golf81 bravo82 juliet83 charlie84 charl", 0) || ShellHolds(tc.view, "!alpha74 juliet79 echo80 golf81 bravo82 juliet83 charlie84 charl")) {
+			t.Errorf("%s: a part of the text passes for all of it", name)
+		}
+	}
+}
+
+func TestCodexComposerWithoutRules(t *testing.T) {
+	view := Screen{Styled: "› Previous message\n\n• Working (2s • esc to interrupt)\n\n\n\x1b[1m›\x1b[0m \x1b[2mAsk Codex to do anything\x1b[0m\n\n  GPT-6.2 Sol default · ~/work\n  ← for agents · ? for shortcuts", CursorX: 2, CursorY: 5}
+	if got := ReadComposer(view); got != ComposerEmpty {
+		t.Errorf("empty composer = %d", got)
+	}
+	view.Styled = "› Previous message\n\n• Working (2s • esc to interrupt)\n\n\x1b[7m› /permissions  choose what Codex is allowed to do\x1b[0m\n\n› /permissions\n\n  GPT-6.2 Sol default · ~/work"
+	view.CursorX, view.CursorY = 14, 6
+	if !ComposerListsCommand(view, "/permissions") {
+		t.Error("native /permissions completion was not recognized")
+	}
+	view.CursorY -= 2
+	if ComposerListsCommand(view, "/permissions") || ReadComposer(view) != ComposerMissing {
+		t.Error("the completion row was mistaken for a composer")
+	}
+}
+
+func TestSettingsCompletionIsAdjacentToTheComposer(t *testing.T) {
+	for _, tc := range []struct {
+		name, command, screen string
+		cursor                int
+		want                  bool
+	}{
+		{"Codex scrollback", "/permissions", "› /permissions  earlier text\n\n• Working (2s • esc to interrupt)\n\n\n› /permissions\n\n  GPT-6.2 Sol default · ~/work", 5, false},
+		{"Codex unselected adjacent row", "/permissions", "› /permissions  prior text\n\n› /permissions\n\n  GPT-6.2 Sol default · ~/work", 2, false},
+		{"Codex bordered popup", "/permissions", "\x1b[7m› /permissions  choose what Codex is allowed to do\x1b[0m\n────\n› /permissions\n────", 2, true},
+		{"Claude popup with other suggestions", "/model", "❯ A previous message\n  ❯ /model  Switch model (currently Sonnet 5.6)\n    /effort  Set the model's effort level\n────\n❯ /model\n────", 4, true},
+		{"Claude earlier output", "/model", "  ❯ /model  earlier text\nClaude is working…\n────\n❯ /model\n────", 3, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			view := Screen{Styled: tc.screen, CursorX: 2 + len(tc.command), CursorY: tc.cursor}
+			if got := ComposerListsCommand(view, tc.command); got != tc.want {
+				t.Errorf("native completion = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}

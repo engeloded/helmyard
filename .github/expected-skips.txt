@@ -9,6 +9,13 @@
 # they have the build tag "realagents": see the head of the two realagents_test.go.
 any      internal/hooks TestApproveOnlyOursWithTheRealCodex
 any      internal/chat TestInstalledCodexStillLogsItsText
+# These two need neither a login nor a model: they answer the agents themselves.
+#   HELMYARD_REAL_CLAUDE=$(command -v claude) HELMYARD_REAL_CODEX=$(command -v codex) \
+#     go test ./internal/supervisor -run 'TestReal.*Names'
+any      internal/supervisor TestRealClaudeNames
+any      internal/supervisor TestRealCodexNames
+# Uses Codex's real TUI with an unwritable private temp directory and a local model API.
+any      internal/supervisor TestRealCodexInputFailure
 
 # macOS has no systemd and no score for the memory killer.
 macos    internal/service TestSystemdReadsTheUnit
@@ -26,4 +33,5 @@ pytest   no ticket has a file in a database
 e2e      the phone project runs it
 e2e      a phone has no such keys
 e2e      a desktop has room
+e2e      a phone uses the Sessions page
 e2e      a phone has its dock at the bottom

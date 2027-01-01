@@ -3,6 +3,7 @@ import type { ServerStatus } from '@/api/servers'
 import type { LiveSession, Snapshot, Wait } from '@/api/types'
 import { serverTrouble } from '@/components/ServerLabel'
 import { serverOf } from '@/lib/serverRef'
+import { waitFor } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
 
 /** A Helmyard whose sessions are in the list. */
@@ -50,6 +51,8 @@ export interface Listed {
 export interface SessionSource extends Listed {
   /** Names and a filter show only from two on. */
   servers: ListServer[]
+  /** The sessions of all servers that answer are in the list. */
+  isWhole: boolean
   /** Asks a server again that did not answer. */
   retry?: (server: string) => void
 }
@@ -64,24 +67,25 @@ export const listServers = (others: ServerStatus[], selfName = '', isListed = tr
 
 export function listedOf(snapshot: Snapshot | null, away: ReadonlySet<string> = new Set()): Listed {
   if (!snapshot) return { sessions: [], outside: [] }
-  const waits = new Map(snapshot.needs_you.flatMap((wait) => (wait.ledger_id ? [[wait.ledger_id, wait] as const] : [])))
   const groups = new Map(snapshot.groups.flatMap((group) => group.session_ids.map((id) => [id, { key: group.key, title: group.title }] as const)))
   const live = new Set(snapshot.sessions.map((s) => s.id))
   return {
     sessions: snapshot.sessions.map((session) => {
       const server = serverOf(session.id)
-      return { ref: session.id, server, session, wait: waits.get(session.id), group: groups.get(session.id), helperOf: session.helper_of, ...(away.has(server) && { stale: true }) }
+      return { ref: session.id, server, session, wait: waitFor(snapshot, session.id), group: groups.get(session.id), helperOf: session.helper_of, ...(away.has(server) && { stale: true }) }
     }),
     outside: snapshot.needs_you.filter((wait) => !away.has(serverOf(wait.key))).filter((wait) => !wait.ledger_id || !live.has(wait.ledger_id)).map((wait) => ({ server: serverOf(wait.key), wait })),
   }
 }
 
-/** useSessionSource is where the simple view gets its sessions, and the one place that knows from which
+/** useSessionSource is where the session lists get their sessions, and the one place that knows from which
  *  server they come. */
 export function useSessionSource(): SessionSource {
   const { snapshot, servers, selfName, retryServer } = useShell()
   return useMemo(() => {
     const all = listServers(servers ?? [], selfName, snapshot !== null)
-    return { servers: all, retry: retryServer, ...listedOf(snapshot, new Set(all.filter((server) => !server.online).map(({ key }) => key))) }
+    // Before the servers are known, nobody knows whether there are more.
+    const isWhole = servers !== undefined && all.every((server) => server.listed || !server.online)
+    return { servers: all, isWhole, retry: retryServer, ...listedOf(snapshot, new Set(all.filter((server) => !server.online).map(({ key }) => key))) }
   }, [snapshot, servers, selfName, retryServer])
 }

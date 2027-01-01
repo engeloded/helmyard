@@ -90,6 +90,18 @@ describe('CommandPalette', () => {
     expect(onResume).toHaveBeenCalledOnce()
   })
 
+  it('has what finished after what asks, and not as urgent', async () => {
+    world.snapshot = snapshotOf([make({ id: 'a', label: 'alpha' }), make({ id: 'b', label: 'beta' }), make({ id: 'c', label: 'gamma' })], {
+      needs_you: [waitOf({ key: '1', ledger_id: 'b', name: 'beta', asks: 'message' }), waitOf({ key: '2', ledger_id: 'c', name: 'gamma', asks: 'message' }), waitOf({ key: '3', ledger_id: 'a', name: 'alpha' })],
+    })
+    const { open } = await setUp()
+    await open()
+    expect(labels().slice(0, 3)).toEqual(['alpha', 'beta', 'gamma'])
+    expect(screen.getByText('Needs you')).toBeInTheDocument()
+    expect(screen.getByText('Finished')).toBeInTheDocument()
+    expect(labels().filter((label) => label === 'beta')).toHaveLength(1)
+  })
+
   it('begins with what waits, and goes to it on Enter', async () => {
     const { router, open } = await setUp()
     const input = await open()
@@ -153,26 +165,6 @@ describe('CommandPalette', () => {
       fireEvent.keyDown(input, { key: 'Enter' })
       expect(opened).toHaveBeenLastCalledWith(path, '_blank', 'noopener')
     }
-    opened.mockRestore()
-  })
-
-  it('links to the other servers', async () => {
-    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
-    world.healthz = { ...world.healthz, status: 'ok', servers: [{ name: 'Desk', url: 'https://desk.example' }] }
-    const { open } = await setUp()
-    const input = await open()
-    type(input, 'desk')
-    expect(screen.getByRole('option', { name: /Desk/ })).toHaveAttribute('href', 'https://desk.example')
-    fireEvent.keyDown(input, { key: 'Enter' })
-    expect(opened).toHaveBeenLastCalledWith('https://desk.example', '_blank', 'noopener,noreferrer')
-    // A click is the browser's own, once.
-    opened.mockClear()
-    await open()
-    const option = screen.getByRole('option', { name: /Desk/ })
-    option.addEventListener('click', (event) => event.preventDefault())
-    fireEvent.click(option)
-    expect(opened).not.toHaveBeenCalled()
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     opened.mockRestore()
   })
 })

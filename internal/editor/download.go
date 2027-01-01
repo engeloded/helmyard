@@ -29,9 +29,9 @@ func (e *Editor) cliDir() string { return filepath.Join(Dir(e.DataDir), "cli") }
 
 // download puts the pinned command line of VS Code into its folder, which exists only with a
 // program whose archive had the right checksum. A failure leaves nothing.
-func (e *Editor) download(ctx context.Context) (err error) {
+func (e *Editor) download(ctx context.Context, exact bool) (err error) {
 	target := filepath.Join(e.cliDir(), e.Pin.Version)
-	if _, err := os.Stat(filepath.Join(target, programName)); err == nil {
+	if _, err := os.Stat(filepath.Join(target, programName)); err == nil && !exact {
 		return nil
 	}
 	if err := os.MkdirAll(e.cliDir(), 0o700); err != nil {
@@ -50,7 +50,7 @@ func (e *Editor) download(ctx context.Context) (err error) {
 	}()
 	e.say("Downloading VS Code %s ...", e.Pin.Version)
 	archive := filepath.Join(stage, "archive")
-	if err := e.fetch(ctx, archive); err != nil {
+	if err := e.fetchArchive(ctx, archive, exact); err != nil {
 		return fmt.Errorf("download VS Code: %w", err)
 	}
 	if err := e.unpack(archive, filepath.Join(stage, programName)); err != nil {
@@ -66,10 +66,14 @@ func (e *Editor) download(ctx context.Context) (err error) {
 }
 
 // fetch downloads the archive and compares its checksum.
-func (e *Editor) fetch(ctx context.Context, to string) (err error) {
+func (e *Editor) fetchArchive(ctx context.Context, to string, exact bool) (err error) {
+	version := e.Pin.Version
+	if exact {
+		version = "commit:" + e.Pin.Commit
+	}
 	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.Downloads+"/"+e.Pin.Version+"/"+e.platform()+"/stable", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.Downloads+"/"+version+"/"+e.platform()+"/stable", nil)
 	if err != nil {
 		return err
 	}
@@ -110,8 +114,9 @@ func (e *Editor) fetch(ctx context.Context, to string) (err error) {
 	return nil
 }
 
+// onlyHTTPS applies to the publisher and each redirect to its download CDN.
 func onlyHTTPS(r *http.Request) error {
-	if r.URL.Scheme != "https" {
+	if r.URL.Scheme != "https" || r.URL.User != nil {
 		return errors.New("only https is allowed")
 	}
 	return nil

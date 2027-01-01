@@ -28,6 +28,7 @@ import {
   setRemote,
   updateSessionLabel,
 } from '../api/client'
+import { getSessionPull, removeSessionPull, setSessionPull } from '../api/sessionPull'
 import { APIError } from '../api/types'
 import { make, snapshotOf } from './homeWorld'
 
@@ -140,6 +141,24 @@ describe('the API client', () => {
 })
 
 describe('a session on another server', () => {
+  it('reads and updates PR metadata on the session’s own server', async () => {
+    const url = 'https://github.com/example/shop/pull/12'
+    fetchMock.mockResolvedValueOnce(answer(200, { url, source: 'transcript' }))
+      .mockResolvedValueOnce(answer(200, { url, source: 'manual' }))
+      .mockResolvedValueOnce(answer(200, {}))
+      .mockResolvedValueOnce(answer(403, { reason: 'not_forwarded' }))
+    await expect(getSessionPull('kf3x9a~s1')).resolves.toEqual({ url, source: 'transcript' })
+    await expect(setSessionPull('kf3x9a~s1', url)).resolves.toEqual({ url, source: 'manual' })
+    await expect(removeSessionPull('kf3x9a~s1')).resolves.toEqual({})
+    await expect(getSessionPull('older1~s1')).resolves.toBeNull()
+    expect(fetchMock.mock.calls.map(([path, init]) => [String(path).replace(window.location.origin, ''), init?.method])).toEqual([
+      ['/api/servers/kf3x9a/api/sessions/s1/git/pull', undefined],
+      ['/api/servers/kf3x9a/api/sessions/s1/git/pull', 'PUT'],
+      ['/api/servers/kf3x9a/api/sessions/s1/git/pull', 'DELETE'],
+      ['/api/servers/older1/api/sessions/s1/git/pull', undefined],
+    ])
+  })
+
   const at = '2026-06-27T12:00:00Z'
   it('is asked for there, and keeps its id in the answer', async () => {
     fetchMock.mockResolvedValue(answer(200, { session: make({ group_key: 'g' }) }))

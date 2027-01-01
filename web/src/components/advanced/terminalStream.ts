@@ -9,10 +9,11 @@
 // Connection, pings and reconnects are those of terminalLink. After a reconnect the daemon
 // begins with a snapshot again, which has the last lines of the history only.
 
+import type { TerminalView } from "@/api/types";
 import { createTerminalLink, type TerminalLink, type TerminalLinkState } from "./terminalLink";
 import type { TerminalRefusal } from "./terminalRefusal";
 
-export type TerminalView = "own" | "tmux";
+export type { TerminalView };
 
 export type StreamDaemonMessage =
   | { type: "snapshot"; cols: number; rows: number; all_history: boolean; bytes: number }

@@ -11,9 +11,11 @@ import (
 
 	"github.com/engeloded/helmyard/internal/chat"
 	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/notifier"
 	"github.com/engeloded/helmyard/internal/overview"
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/watcher"
 )
 
 // Live is a session in the snapshot.
@@ -26,6 +28,10 @@ type Live struct {
 	Latest *chat.Glance `json:"latest,omitempty"`
 	// Paused is the usage limit that stopped the agent, nil while it can work.
 	Paused *harness.Limit `json:"paused,omitempty"`
+	// Activity is how the session stands, absent when nobody can tell.
+	Activity watcher.Activity `json:"activity,omitempty"`
+	// SeenEndKey identifies the finished turn that can be marked unread.
+	SeenEndKey string `json:"seen_end_key,omitempty"`
 	// Quota is how much of its usage limits a running Codex last wrote is used.
 	Quota []harness.QuotaWindow `json:"quota,omitempty"`
 	// Mail is what waits to be delivered to it, in order.
@@ -44,7 +50,8 @@ type Snapshot struct {
 	UnparseableCount int        `json:"unparseable_count"`
 	UpdatedAt        time.Time  `json:"updated_at"`
 	// TicketsUpdatedAt moves when the tickets changed; the page then reads them again.
-	TicketsUpdatedAt *time.Time `json:"tickets_updated_at,omitempty"`
+	TicketsUpdatedAt *time.Time  `json:"tickets_updated_at,omitempty"`
+	Pulls            *PullCounts `json:"pulls,omitempty"`
 }
 
 func emptySnapshot() Snapshot {
@@ -149,6 +156,7 @@ func (s *Server) Refresh(unparseable int) error {
 	}
 	out := emptySnapshot()
 	out.UnparseableCount, out.RecoveryCount, out.UpdatedAt = unparseable, len(offered), time.Now().UTC()
+	out.Pulls = s.pullCounts()
 	if s.cfg.Tickets != nil {
 		if at := s.cfg.Tickets.State().ChangedAt; !at.IsZero() {
 			out.TicketsUpdatedAt = &at
@@ -157,7 +165,9 @@ func (s *Server) Refresh(unparseable int) error {
 	waits := map[string]int{}
 	for _, w := range s.cfg.Waits() {
 		if w.LedgerID != "" {
-			waits[w.LedgerID]++
+			if w.Asks != marker.Message { // a group counts what needs an answer
+				waits[w.LedgerID]++
+			}
 			w.GroupKey = view.GroupOf(w.LedgerID).Key
 		}
 		out.NeedsYou = append(out.NeedsYou, w)
@@ -166,6 +176,8 @@ func (s *Server) Refresh(unparseable int) error {
 	if s.cfg.Paused != nil {
 		paused = s.cfg.Paused()
 	}
+	activity := s.activities()
+	seenEnds := s.seenEnds()
 	mail, err := s.waitingMail()
 	if err != nil {
 		return err
@@ -184,7 +196,7 @@ func (s *Server) Refresh(unparseable int) error {
 		exited[row.ID] = session.AgentExited
 	}
 	for i, row := range live {
-		one := Live{Session: sessions[i], HelperOf: view.HelperOf(row.ID, exited), Mail: mail[row.ID]}
+		one := Live{Session: sessions[i], HelperOf: view.HelperOf(row.ID, exited), Mail: mail[row.ID], Activity: activity[row.ID]}
 		if file := s.readTranscript(row); file.path != "" {
 			seen[transcriptKey(row)] = file
 			one.LastActivity, one.Latest = &file.at, file.latest
@@ -195,6 +207,7 @@ func (s *Server) Refresh(unparseable int) error {
 		if limit, ok := paused[row.ID]; ok {
 			one.Paused = &limit
 		}
+		one.SeenEndKey = seenEnds[row.ID].keyFor(one)
 		out.Sessions = append(out.Sessions, one)
 		member := overview.Member{ID: row.ID, Waits: waits[row.ID]}
 		if one.LastActivity != nil {
@@ -209,6 +222,13 @@ func (s *Server) Refresh(unparseable int) error {
 	s.feed.transcripts = seen
 	s.feed.publish(out)
 	return nil
+}
+
+func (s *Server) activities() map[string]watcher.Activity {
+	if s.cfg.Activity == nil {
+		return nil
+	}
+	return s.cfg.Activity()
 }
 
 func transcriptKey(row store.Session) string { return row.ID + "|" + row.ConversationID }

@@ -9,8 +9,8 @@ import (
 // user chooses.
 type Field struct {
 	Path string `json:"path"`
-	// Type is text, choice, flag, list, folder, folders, command, pattern, secret, prompt,
-	// number, servers, or group, which only holds others.
+	// Type is text, number, choice, flag, list, folder, folders, command, pattern, secret, prompt,
+	// servers, or group, which only holds others.
 	Type    string   `json:"type"`
 	Choices []string `json:"choices,omitempty"`
 	// Default is what holds without the key; it is left out where that depends on others, and
@@ -58,10 +58,11 @@ var fields = []Field{
 	{Path: "recovery.default", Type: "choice", Choices: recoveryChoices, Description: "Resume reopens each session and waits for you. Resume and go on reopens it and tells the agent to carry on, which costs a model turn per session. Ask only offers to reopen it. Off leaves it closed. A shell opens anew in its folder, and is told nothing."},
 	{Path: "recovery.prompt", Type: "text", Description: "What an agent that is to go on is asked to do, after the note that the host rebooted. One line; empty means the default."},
 	{Path: "recovery.helpers", Type: "choice", Choices: []string{"with_parent", "resume"}, Description: "Helpers are sessions that an agent started. They come back with that session, or each by itself."},
-	{Path: "alerts", Type: "group", Description: "How you are told that a session needs you."},
+	{Path: "alerts", Type: "group", Description: "How you are told that a session needs you, has finished or is paused."},
 	{Path: "alerts.browser", Type: "flag", Description: "While Helmyard is open in a tab."},
 	{Path: "alerts.phone", Type: "flag", Description: "To each device that turns it on, also while the page is closed. It needs an https address: one among the other addresses of Network, or that of Settings > Remote access."},
-	{Path: "alerts.hide_titles", Type: "flag", Description: "Web push then says only that a session needs you or that a device logged in, without its name, question or folder."},
+	{Path: "alerts.hide_titles", Type: "flag", Description: "Web push then says only that a session needs you, has finished or has stopped, what happened to a pull request, or that a device logged in, without names, questions, titles or folders."},
+	{Path: "alerts.seen_within_minutes", Type: "number", Description: "A finished turn counts as seen when its page is visible and you have typed, clicked, touched or scrolled there within this many minutes. With 0, a visible page is enough."},
 	{Path: "alerts.ntfy", Type: "group", Description: "Alerts through ntfy, to the ntfy app on your phone. Off unless you turn it on."},
 	{Path: "alerts.ntfy.enabled", Type: "flag", Description: "Sends each alert to the ntfy app on your phone, with the session's name and a link."},
 	{Path: "alerts.ntfy.include_text", Type: "flag", Description: "What it asked or said, shortened. This text goes to the ntfy server."},
@@ -86,7 +87,6 @@ var fields = []Field{
 	{Path: "listen", Type: "text", Description: "The IP address and port that the app is served at."},
 	{Path: "public_url", Type: "text", Description: "What links in alerts open. Without it: the first of the other addresses of Network, else the address of Settings > Remote access, else the one Helmyard is served at."},
 	{Path: "allowed_origins", Type: "list", Description: "Other web addresses that you open this app at, besides the one it is served at, such as https://helmyard.example.com from a tunnel or a proxy. Whoever logs in there can start programs as you."},
-	{Path: "servers", Type: "servers", Description: "Other Helmyards that you use. The top bar and the command palette then link to them. Each keeps its own login, and nothing is sent to them from here."},
 }
 
 // Fields describes every key of the file, in the order a page shows them.

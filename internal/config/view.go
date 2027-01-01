@@ -33,7 +33,6 @@ type Settings struct {
 	Listen         string               `json:"listen"`
 	AllowedOrigins []string             `json:"allowed_origins"`
 	PublicURL      string               `json:"public_url"`
-	Servers        []Server             `json:"servers"`
 }
 
 // AgentSettings is one agent.
@@ -96,10 +95,11 @@ type RecoverySettings struct {
 
 // AlertSettings is how the user is told.
 type AlertSettings struct {
-	Browser    bool `json:"browser"`
-	Phone      bool `json:"phone"`
-	HideTitles bool `json:"hide_titles"`
-	Ntfy       Ntfy `json:"ntfy"`
+	Browser           bool `json:"browser"`
+	Phone             bool `json:"phone"`
+	HideTitles        bool `json:"hide_titles"`
+	SeenWithinMinutes int  `json:"seen_within_minutes"`
+	Ntfy              Ntfy `json:"ntfy"`
 }
 
 // ThemeSettings is how the pages look.
@@ -141,7 +141,6 @@ func (c *Config) Settings() Settings {
 		Recovery: RecoverySettings(c.Recovery), Alerts: AlertSettings(c.Alerts), Theme: ThemeSettings(c.Theme), Updates: UpdateSettings(c.Updates),
 		Terminal:    TerminalSettings(c.Terminal),
 		HookFolders: some(c.HookFolders), Listen: c.Listen, AllowedOrigins: some(c.AllowedOrigins), PublicURL: c.PublicURL,
-		Servers: append([]Server{}, c.Servers...),
 	}
 	for _, a := range c.Agents {
 		one := AgentSettings{Name: a.Name, Harness: a.Harness, Command: some(a.Command), Models: some(a.Models), BaseURL: a.BaseURL}

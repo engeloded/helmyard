@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { Bell, X, CheckCheck, MonitorSmartphone } from 'lucide-react'
+import { Bell, ChevronRight, X, CheckCheck, CircleCheck, CircleX, Eye, GitPullRequest, MonitorSmartphone } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -12,12 +12,18 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useNotifications } from '@/hooks/useNotifications'
+import { AlertSwitches } from '@/components/advanced/AlertSwitches'
+import { useAlertSwitches } from '@/hooks/useAlertSwitches'
 import { ServerTag } from '@/components/ServerLabel'
 import { PushNotice } from '@/components/advanced/PushNotice'
 import { usePushSubscription } from '@/hooks/usePushSubscription'
+import { StateDot } from '@/components/StateDot'
 import { answerView } from '@/lib/answerView'
+import { LOOKS } from '@/lib/sessionState'
+import { shownSwitches } from '@/lib/alertKinds'
+import { pullPage } from '@/lib/pulls'
 import type { ServerStatus } from '@/api/servers'
-import type { Bell as BellItem, Wait } from '@/api/types'
+import type { AlertSwitch, Bell as BellItem, Wait } from '@/api/types'
 import { formatRelative } from '@/lib/relativeTime'
 import { cn } from '@/lib/utils'
 import { Tip } from '@/components/ui/tip'
@@ -30,6 +36,9 @@ interface Props {
   className?: string
   /** Changes when the daemon reconnects or what it can do changes, so that push is asked anew. */
   daemon?: string
+  /** Whether pull requests are read, and when they last changed. */
+  github?: 'off' | 'on'
+  pulls?: string
   /** What waits for the user now, null while that is not known. */
   waits?: Wait[] | null
   /** The other servers, absent until they are known, and what this one is called beside them. */
@@ -37,9 +46,9 @@ interface Props {
   selfName?: string
 }
 
-export function NotificationBell({ className, daemon, waits, servers, selfName }: Props) {
+export function NotificationBell({ className, daemon, github, pulls, waits, servers, selfName }: Props) {
   const [open, setOpen] = useState(false)
-  const { items, unread, dismiss, clearAll } = useNotifications(open, waits, servers)
+  const { items, unread, dismiss, clearAll } = useNotifications(open, waits, servers, pulls)
   // Close the sheet on any navigation — mirrors the same pathname effect
   // RootLayout uses for its own overlays. Without this, following a deep-link
   // out of the bell (e.g. "Open session") leaves the sheet open floating over
@@ -51,6 +60,12 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
 
   // Held here, not by the line in the sheet: the daemon learns again of this device at each look.
   const push = usePushSubscription({ look: `${open}|${daemon}` })
+  const alerts = useAlertSwitches(open)
+  const [choosing, setChoosing] = useState(false)
+  const questionsOff = alerts.switches?.some((one) => one.kind === 'question' && !one.on) ?? false
+
+  // Amber only for what the user has to act on.
+  const urgent = items.some((item) => item.asks !== 'message')
 
   return (
     <>
@@ -61,9 +76,12 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
           className={cn('relative h-8 w-8 shrink-0 p-0 min-tap-44', className)}
           aria-label={unread > 0 ? `Notifications (${unread} unread)` : 'Notifications'}
           aria-pressed={open}
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            setChoosing(false)
+            setOpen(true)
+          }}
         >
-          <Bell className={cn('h-4 w-4', unread > 0 && 'text-warning-foreground animate-pulse')} />
+          <Bell className={cn('h-4 w-4', unread > 0 && (urgent ? 'text-warning-foreground animate-pulse' : 'text-news-text'))} />
           {unread > 0 && (
             <span
               aria-hidden="true"
@@ -92,10 +110,10 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
           <SheetHeader className="px-4 py-3 pr-16 border-b border-border">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <Bell className="h-4 w-4 shrink-0 text-warning-foreground" />
+                <Bell className={cn('h-4 w-4 shrink-0', urgent ? 'text-warning-foreground' : 'text-muted-foreground')} />
                 <SheetTitle className="text-base">Notifications</SheetTitle>
                 {unread > 0 && (
-                  <Badge variant="warning" className="text-[10px]">
+                  <Badge variant={urgent ? 'warning' : 'news'} className="text-[10px]">
                     {unread} unread
                   </Badge>
                 )}
@@ -115,15 +133,36 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
               )}
             </div>
             <SheetDescription className="sr-only">
-              What waits for you, what a usage or rate limit stopped and new devices, newest first.
+              What needs you, what has finished, what a usage or rate limit stopped and new devices, newest first.
             </SheetDescription>
           </SheetHeader>
 
           <PushNotice push={push} onLeave={() => setOpen(false)} />
 
-          <div className="flex-1 overflow-y-auto px-3 py-3">
+          {alerts.switches ? (
+            <button
+              type="button"
+              aria-expanded={choosing}
+              onClick={() => setChoosing(!choosing)}
+              className="min-tap-44 flex w-full items-center justify-between gap-2 border-b border-border px-4 py-3 text-left text-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <span>
+                Notify me about: <strong className="font-semibold text-foreground">{summaryOf(shownSwitches(alerts.switches, github))}</strong>
+              </span>
+              <ChevronRight aria-hidden="true" className={cn('h-4 w-4 shrink-0 transition-transform', choosing && 'rotate-90')} />
+            </button>
+          ) : (
+            alerts.error && <p className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground">{alerts.error}</p>
+          )}
+
+          <div className="flex flex-1 flex-col overflow-y-auto px-3 py-3">
+            {choosing && alerts.switches && (
+              <div className="mb-4">
+                <AlertSwitches {...alerts} github={github} rowClassName="py-3" />
+              </div>
+            )}
             {items.length === 0 ? (
-              <EmptyState />
+              <EmptyState questionsOff={questionsOff} />
             ) : (
               <ul className="space-y-2" aria-label="Notification history">
                 {items.map((n) => (
@@ -144,16 +183,30 @@ export function NotificationBell({ className, daemon, waits, servers, selfName }
   )
 }
 
-function EmptyState() {
+/** How much of what can be told the user wants to hear. */
+function summaryOf(switches: AlertSwitch[]): string {
+  const on = switches.filter((one) => one.on).length
+  if (on === switches.length) return 'everything'
+  return on === 0 ? 'nothing' : `${on} of ${switches.length} kinds`
+}
+
+function EmptyState({ questionsOff }: { questionsOff: boolean }) {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 py-12 text-center text-muted-foreground">
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 py-12 text-center text-muted-foreground">
       <Bell className="h-8 w-8 opacity-30" />
       <p className="text-sm">No notifications</p>
       <p className="text-xs opacity-70">
-        A question shows here until it is answered.
+        {questionsOff ? 'Questions are turned off above.' : 'A question shows here until it is answered.'}
       </p>
     </div>
   )
+}
+
+// The bells of pull requests look as their rows on the page do.
+const PULL_ICONS: Partial<Record<BellItem['asks'], [typeof Bell, string]>> = {
+  pr_failed: [CircleX, 'text-destructive-text'],
+  pr_ready: [CircleCheck, 'text-success'],
+  pr_review: [Eye, 'text-primary'],
 }
 
 // NotificationItem is one question, with a link to its session and a button that dismisses it.
@@ -161,18 +214,26 @@ function EmptyState() {
 function NotificationItem({ item, label, onDismiss, onFollow }: { item: BellItem; label: ReactNode; onDismiss: () => void; onFollow: () => void }) {
   const hasSession = !!item.ledger_id
   const isDevice = item.asks === 'new_device'
-  const Icon = isDevice ? MonitorSmartphone : Bell
+  // A pull request waits for nothing that only an answer ends, so its card is the usual one.
+  const isPull = item.asks.startsWith('pr_')
+  const pull = isPull ? pullPage(item.page) : undefined
+  const tone = isPull ? 'text-foreground' : 'text-warning-foreground'
+  const [PullIcon, pullTone] = PULL_ICONS[item.asks] ?? [GitPullRequest, tone]
+  const Icon = isDevice ? MonitorSmartphone : isPull ? PullIcon : Bell
   const text = item.prompt || item.message
+
+  const finished = item.asks === 'message'
+  const loud = finished ? 'text-foreground' : tone
 
   const body = (
     <Card
-      className="border-warning bg-warning-soft transition-all"
+      className={cn('transition-all', !finished && !isPull && 'border-warning bg-warning-soft')}
     >
       <CardContent className="px-3 py-2.5 space-y-1">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
-            <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-warning-foreground animate-pulse" />
-            <span className="truncate text-xs font-semibold text-warning-foreground">{item.title || 'Needs you'}</span>
+            {finished ? <StateDot {...LOOKS.finished} /> : <Icon aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0', isPull ? pullTone : tone, !isPull && 'animate-pulse')} />}
+            <span className={cn('truncate text-xs font-semibold', loud)}>{item.title || (finished ? 'Finished' : 'Needs you')}</span>
           </div>
           <Tip label="Dismiss notification">
             <button
@@ -192,7 +253,7 @@ function NotificationItem({ item, label, onDismiss, onFollow }: { item: BellItem
 
         {/* The actual prompt / message — the user-visible reason for the ping. */}
         {text && (
-          <p dir="auto" className="text-sm text-warning-foreground [overflow-wrap:anywhere]">
+          <p dir="auto" className={cn('text-sm [overflow-wrap:anywhere]', loud)}>
             {text}
           </p>
         )}
@@ -205,15 +266,25 @@ function NotificationItem({ item, label, onDismiss, onFollow }: { item: BellItem
             <span className="shrink-0">{formatRelative(item.timestamp)}</span>
             {label}
           </span>
-          {(hasSession || isDevice) && (
-            <span className="shrink-0 text-[10px] text-warning-foreground underline-offset-2 hover:underline">
-              {isDevice ? 'Show devices' : 'Open session'}
+          {(hasSession || isDevice || pull) && (
+            <span className={cn('shrink-0 text-[10px] underline-offset-2 hover:underline', loud)}>
+              {pull ? 'Open pull request' : isDevice ? 'Show devices' : 'Open session'}
             </span>
           )}
         </div>
       </CardContent>
     </Card>
   )
+
+  if (pull) {
+    return (
+      <li>
+        <Link to="/pulls" search={{ pr: pull }} onClick={onFollow} className="block transition hover:opacity-90" title="Open pull request">
+          {body}
+        </Link>
+      </li>
+    )
+  }
 
   if (isDevice) {
     return (

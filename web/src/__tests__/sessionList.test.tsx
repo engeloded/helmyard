@@ -39,7 +39,7 @@ async function show(entry = '/') {
   return { router, list: await screen.findByRole('navigation', { name: 'Sessions' }) }
 }
 const snapshotNow = (snapshot: Snapshot) => act(() => { world.snapshot = snapshot; told.tell() })
-const names = (list: HTMLElement) => [...list.querySelectorAll('section')].map((group) => [group.getAttribute('aria-label'), ...[...group.querySelectorAll('[data-item]')].map((row) => row.getAttribute('data-name'))])
+const names = (list: HTMLElement) => [...list.querySelectorAll(':scope > section')].map((group) => [group.getAttribute('aria-label'), ...[...group.querySelectorAll('[data-item]')].map((row) => row.getAttribute('data-name'))])
 const row = (list: HTMLElement, name: string) => list.querySelector<HTMLElement>(`[data-name="${name}"]`)!
 
 const session = (id: string, minute: number, extra = {}) => ({ ...make({ id, name: id, created_at: `2026-06-27T12:${String(minute).padStart(2, '0')}:00Z` }), ...extra })
@@ -60,14 +60,16 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('the list of sessions', () => {
-  it('shows what waits on top with its question, and the rest by their start', async () => {
+  it('shows what waits on top with its question, then paused and open sessions', async () => {
     const { list } = await show('/sessions/beta')
-    expect(names(list)).toEqual([['Needs you', 'gamma'], ['photos', 'alpha', 'beta'], ['Other sessions', 'delta']])
+    expect(names(list)).toEqual([['Needs you', 'gamma'], ['Paused', 'delta'], ['Open', 'alpha', 'beta']])
     expect(row(list, 'gamma')).toHaveTextContent(/^needs you.*Which rounding\?$/)
     expect(row(list, 'gamma')).toHaveAttribute('href', '/sessions/gamma?view=chat')
     expect(row(list, 'beta')).toHaveTextContent('Edit queue.py')
     expect(row(list, 'beta')).toHaveAttribute('aria-current', 'page')
     expect(row(list, 'delta')).toHaveTextContent('paused')
+    const open = within(list).getByRole('region', { name: 'Open' })
+    expect(within(open).getByRole('region', { name: 'photos' })).toContainElement(row(list, 'alpha'))
     expect(within(list).queryByText(/^on/)).toBeNull()
     expect(screen.queryByRole('radiogroup')).toBeNull()
   })
@@ -109,8 +111,50 @@ describe('the list of sessions', () => {
   it('has the actions of a session in a menu', async () => {
     const { list } = await show()
     fireEvent.keyDown(within(list).getByRole('button', { name: 'Actions for alpha' }), { key: 'Enter' })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Kill' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'End session' }))
     expect(await screen.findByRole('dialog')).toHaveTextContent('alpha')
+  })
+})
+
+describe('the open session', () => {
+  const scrolled = () => vi.mocked(Element.prototype.scrollIntoView).mock.contexts.map((row) => (row as HTMLElement).dataset.item)
+  beforeEach(() => { Element.prototype.scrollIntoView = vi.fn() })
+
+  it('comes into view once the list is there, and then leaves it to the user', async () => {
+    world.snapshot = null
+    await show('/sessions/delta')
+    expect(scrolled()).toEqual([])
+    snapshotNow(usual())
+    expect(scrolled()).toEqual(['delta'])
+    snapshotNow({ ...usual(), needs_you: [] })
+    snapshotNow(snapshotOf([]))
+    snapshotNow(usual())
+    expect(scrolled()).toEqual(['delta'])
+  })
+
+  it('comes into view again when the sessions of a server have come in above it', async () => {
+    const server = (listed: boolean): ServerStatus[] => [{ key: 'k1', name: 'attic', address: 'box', state: 'online', listed }]
+    world.servers = undefined
+    await show('/sessions/delta')
+    expect(scrolled()).toEqual(['delta'])
+    world.servers = server(false)
+    snapshotNow(usual())
+    expect(scrolled()).toEqual(['delta'])
+    world.servers = server(true)
+    snapshotNow(usual())
+    expect(scrolled()).toEqual(['delta', 'delta'])
+    world.servers = server(false)
+    snapshotNow(usual())
+    world.servers = server(true)
+    snapshotNow(usual())
+    expect(scrolled()).toEqual(['delta', 'delta'])
+  })
+
+  it('comes into view when another one is opened', async () => {
+    const { router } = await show('/sessions/delta')
+    await act(() => router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 'alpha' } }))
+    await act(() => router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 'delta' } }))
+    expect(scrolled()).toEqual(['delta', 'alpha', 'delta'])
   })
 })
 
@@ -127,9 +171,9 @@ describe('the keys of the list', () => {
     const { list } = await show()
     act(() => row(list, 'gamma').focus())
     key('ArrowDown')
-    expect(at()).toBe('alpha')
-    key('End')
     expect(at()).toBe('delta')
+    key('End')
+    expect(at()).toBe('beta')
     key('b')
     expect(at()).toBe('beta')
     key('ArrowRight')
@@ -141,17 +185,67 @@ describe('the keys of the list', () => {
     key('Escape')
     expect(document.activeElement).toBe(screen.getByRole('main'))
   })
+
+  it('find a name with a space in it', async () => {
+    world.snapshot = snapshotOf([session('photo alt', 1), session('photo import', 2), session('refunds', 3)])
+    const { list } = await show()
+    act(() => row(list, 'refunds').focus())
+    // Without a word before it, the key is the page's, or the button's.
+    expect(key(' ')).toBe(true)
+    for (const letter of 'photo') key(letter)
+    expect(at()).toBe('photo alt')
+    expect(key(' ')).toBe(false)
+    key('i')
+    expect(at()).toBe('photo import')
+    key('ArrowUp')
+    expect(key(' ')).toBe(true)
+  })
 })
 
 describe('the order while the pointer is in the list', () => {
   const after = () => ({ ...usual(), needs_you: [...usual().needs_you, waitOf({ key: 'w2', ledger_id: 'beta', message: 'May I?', since: '2026-06-27T12:05:00Z' })] })
-  const before = [['Needs you', 'gamma'], ['photos', 'alpha', 'beta'], ['Other sessions', 'delta']]
-  const moved = [['Needs you', 'gamma', 'beta'], ['photos', 'alpha'], ['Other sessions', 'delta']]
+  const before = [['Needs you', 'gamma'], ['Paused', 'delta'], ['Open', 'alpha', 'beta']]
+  const moved = [['Needs you', 'gamma', 'beta'], ['Paused', 'delta'], ['Open', 'alpha']]
+
+  it('shows new quiet sessions when a newer snapshot arrives under a stationary pointer', async () => {
+    world.snapshot = snapshotOf([session('old', 1)])
+    const { list } = await show()
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
+    snapshotNow(snapshotOf([session('new', 2)]))
+    expect(names(list)).toEqual([['Open', 'new']])
+  })
+
+  it('shows arrivals without moving rows that are held in their previous status', async () => {
+    world.snapshot = snapshotOf([session('working', 1, { activity: 'working' })])
+    const { list } = await show()
+    const working = row(list, 'working')
+    act(() => working.focus())
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
+    snapshotNow(snapshotOf([session('working', 1, { activity: 'idle' }), session('recent', 2, { activity: 'working' })]))
+    expect(within(list).getByRole('region', { name: 'Live' })).toContainElement(working)
+    expect(working).toHaveFocus()
+    expect(row(list, 'recent')).toBeInTheDocument()
+    fireEvent.pointerLeave(list)
+    expect(names(list)).toEqual([['Live', 'recent'], ['Idle', 'working']])
+  })
+
+  it('appends another batch of arrivals without moving an earlier batch by project', async () => {
+    const initial = session('first', 0)
+    world.snapshot = snapshotOf([initial])
+    const { list } = await show()
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
+    const one = [session('one-a', 1), session('one-b', 2)]
+    const two = [session('two-a', 3), session('two-b', 4)]
+    snapshotNow(snapshotOf([initial, ...one, ...two], { groups: [groupOf('one', one.map(({ id }) => id)), groupOf('two', two.map(({ id }) => id))] }))
+    const more = [session('one-c', 5), session('one-d', 6)]
+    snapshotNow(snapshotOf([initial, ...one, ...two, ...more], { groups: [groupOf('one', [...one, ...more].map(({ id }) => id)), groupOf('two', two.map(({ id }) => id))] }))
+    expect(names(list)).toEqual([['Open', 'first'], ['New sessions', 'one-a', 'one-b', 'two-a', 'two-b', 'one-c', 'one-d']])
+  })
 
   it('waits with a move until the pointer leaves, and tells the news in place', async () => {
     world.snapshot = after()
     const { list } = await show()
-    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
     snapshotNow(usual())
     expect(names(list)).toEqual(moved)
     expect(row(list, 'beta')).toHaveTextContent('Edit queue.py')
@@ -161,14 +255,14 @@ describe('the order while the pointer is in the list', () => {
 
   it('shows a new wait at once all the same', async () => {
     const { list } = await show()
-    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
     snapshotNow(after())
     expect(names(list)).toEqual(moved)
   })
 
   it('shows a session that is new and waits, and a wait from outside', async () => {
     const { list } = await show()
-    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
     const now = usual()
     const since = '2026-06-27T12:05:00Z'
     snapshotNow({ ...now, sessions: [...now.sessions, session('fresh', 9)], needs_you: [...now.needs_you, waitOf({ key: 'w2', ledger_id: 'fresh', since }), waitOf({ key: 'w3', name: 'elsewhere', outside: true, since })] })
@@ -181,7 +275,7 @@ describe('the order while the pointer is in the list', () => {
     const now = snapshotOf(all.map((id, i) => session(id, i, i ? { helper_of: 'lead' } : {})), { groups: [groupOf('g', all)] })
     world.snapshot = now
     const { list } = await show()
-    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
     snapshotNow({ ...now, needs_you: [waitOf({ ledger_id: 'h4' })] })
     expect(names(list)[0]).toEqual(['Needs you', 'h4'])
   })
@@ -202,7 +296,7 @@ describe('the order while the pointer is in the list', () => {
     const { list } = await show()
     vi.useFakeTimers()
     snapshotNow(after())
-    fireEvent.pointerEnter(list, { pointerType: 'mouse' })
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
     snapshotNow(usual())
     expect(names(list)).toEqual(moved)
     act(() => void vi.advanceTimersByTime(STILL_MS))
@@ -230,7 +324,7 @@ describe('with several servers', () => {
     const { list } = await show()
     expect(screen.getByRole('radio', { name: /attic.*something waits/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: 'workshop' }))
-    expect(names(list)).toEqual([['photos', 'alpha', 'beta']])
+    expect(names(list)).toEqual([['Open', 'alpha', 'beta']])
     expect(localStorage.getItem('helmyard-server-filter')).toBe('')
     expect(screen.getByText('1 more on attic')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Show all servers' }))
@@ -247,7 +341,7 @@ describe('with several servers', () => {
   it('the sessions of one that does not answer stay, without a claim to wait', async () => {
     more.source = onTwo(false)
     const { list } = await show()
-    expect(names(list)).toEqual([['photos', 'alpha', 'beta'], ['Other sessions', 'gamma', 'delta']])
+    expect(names(list)).toEqual([['Open', 'alpha', 'beta'], ['Out of reach', 'gamma', 'delta']])
     expect(row(list, 'gamma')).toHaveTextContent(/Last seen/)
   })
 
@@ -279,7 +373,7 @@ describe('with a connected server, as the shell tells of it', () => {
 
   it('has the sessions of both, each with its server, also where names and groups are the same', async () => {
     const { list } = await show(`/sessions/${KEY}~faraway`)
-    expect(refs(list)).toEqual(['gamma', `${KEY}~alpha`, 'alpha', 'beta', `${KEY}~faraway`, `${KEY}~helper`, 'delta'])
+    expect(refs(list)).toEqual(['gamma', `${KEY}~alpha`, 'delta', 'alpha', 'beta', `${KEY}~faraway`, `${KEY}~helper`])
     expect(item(list, 'alpha')).toHaveTextContent(/on workshop/)
     expect(item(list, `${KEY}~alpha`)).toHaveTextContent(/on attic/)
     expect(item(list, `${KEY}~alpha`)).toHaveAttribute('href', `/sessions/${KEY}~alpha?view=chat`)
@@ -293,15 +387,7 @@ describe('with a connected server, as the shell tells of it', () => {
     expect(refs(list)).toEqual([`${KEY}~alpha`, `${KEY}~faraway`, `${KEY}~helper`])
     expect(screen.getByText('1 more on workshop')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: /workshop/ }))
-    expect(refs(list)).toEqual(['gamma', 'alpha', 'beta', 'delta'])
-  })
-
-  it.each(['online', 'offline'] as const)('shows the quota only while its server is there: %s', async (state) => {
-    world.servers = [server({ state })]
-    const snap = both()
-    world.snapshot = { ...snap, sessions: snap.sessions.map((s) => (s.id === `${KEY}~faraway` ? { ...s, quota: [{ window: 'weekly' as const, used_percent: 61 }] } : s)) }
-    const { list } = await show()
-    expect(item(list, `${KEY}~faraway`).textContent!.includes('week 61%')).toBe(state === 'online')
+    expect(refs(list)).toEqual(['gamma', 'delta', 'alpha', 'beta'])
   })
 
   it('claims nothing of what waits on a server that is away', async () => {
@@ -319,14 +405,13 @@ describe('with a connected server, as the shell tells of it', () => {
   })
 })
 
-describe("Codex's quota in a row", () => {
-  it('says how full its fullest window is', async () => {
-    world.snapshot = snapshotOf([session('alpha', 1, { harness: 'codex', quota: [{ window: 'five_hour', used_percent: 12 }, { window: 'weekly', used_percent: 61 }] }), session('beta', 2)], {
-      groups: [groupOf('photos', ['alpha', 'beta'])],
-    })
-    const { list } = await show()
-    expect(row(list, 'alpha').textContent).toContain('week 61%')
-    expect(row(list, 'alpha').textContent).not.toContain('12%')
-    expect(row(list, 'beta').textContent).not.toContain('%')
-  })
+it('leaves quota out of session rows', async () => {
+  world.snapshot = snapshotOf([session('alpha', 1, {
+    harness: 'codex',
+    latest: { verb: 'edit', text: 'queue.py' },
+    quota: [{ window: 'five_hour', used_percent: 12 }, { window: 'weekly', used_percent: 61 }],
+  })])
+  const { list } = await show()
+  expect(row(list, 'alpha')).toHaveTextContent('Edit queue.py')
+  expect(row(list, 'alpha').querySelector('[data-quota]')).toBeNull()
 })

@@ -38,6 +38,7 @@ func TestServes(t *testing.T) {
 		{"GET", "/", 200, "<p>the app", "no-cache", "text/html"},
 		{"GET", "/index.html", 200, "<p>the app", "no-cache", "text/html"},
 		{"GET", "/login", 200, "<p>the app", "no-cache", "text/html"},
+		{"GET", "/browser", 200, "<p>the app", "no-cache", "text/html"},
 		{"GET", "/sessions/some.id", 200, "<p>the app", "no-cache", "text/html"},
 		{"HEAD", "/", 200, "", "no-cache", "text/html"},
 		{"GET", "/sw.js", 200, "worker", "no-cache", "text/javascript"},
@@ -61,7 +62,7 @@ func TestServes(t *testing.T) {
 		}
 		for name, want := range map[string]string{
 			"Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; " +
-				"object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+				"object-src 'none'; base-uri 'none'; frame-src 'self'; frame-ancestors 'self'",
 			"Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
 		} {
 			if got := res.Header.Get(name); got != want {

@@ -24,6 +24,7 @@ import { ChatAnswers, ChatEdit, ChatRow, Clock } from './ChatRow'
 import { useAgentDialog } from './chatDialog'
 import { useAgentPlan } from './planForm'
 import { ChatBesidePanel } from './ChatBeside'
+import { ChatPartBoundary, ChatRowBoundary } from './ChatBoundary'
 import { useBeside } from './besideFile'
 import { SubagentBar, SubagentList, SubagentState } from './ChatSubagents'
 import { ChatAgent, countRunning, openedNow, OpenSubagent, subagentOf, useSubagents, type Subagent } from './subagentList'
@@ -159,7 +160,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   const announced = (live || unstarted) && wait && wait.asks !== 'message' && !holds ? wait : undefined
   const canHold = state === 'running' && !holds && (live || unstarted)
   const turn = held?.entries.findLast((e) => e.kind === 'user')?.id
-  const { setup, context, onScreen, onMode } = useAgentSetup(sessionId, { state, canWrite, told: held?.setup, turn })
+  const { setup, context, onScreen, onMode, onModel } = useAgentSetup(sessionId, { state, canWrite, told: held?.setup, turn })
   useEffect(() => {
     onSetup?.(setup)
     return () => onSetup?.(null)
@@ -240,6 +241,9 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
 
   // A plan, or another file that the agent shows the user.
   const beside = useBeside(sessionId, held !== null && !reading, state === 'running')
+  // What went wrong beside the conversation is said here once that is closed.
+  const besideNotice = (beside && besideOpen) || box.besideNotice?.calm ? null : box.besideNotice
+  const composerNotice = box.notice ?? besideNotice ?? box.commandConfirmation ?? null
   // A panel that is open for nothing would keep the other one of the page closed.
   const hadBeside = useRef(false)
   const hasBeside = beside !== null
@@ -390,7 +394,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
     <ChatAgent.Provider value={reading?.agent.id ?? ''}>
     <OpenSubagent.Provider value={openCall}>
       {/* The box and the lines around it go by the height that is left, also beside a keyboard. */}
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       {reading && <SubagentBar agent={reading.agent} asks={reading.asks} onBack={() => reading.onOpen(null)} />}
       <div data-chat inert={opened !== null} style={{ '--chat-pin': pin.text ? '44px' : '0px' } as CSSProperties} className="relative flex min-h-0 flex-1 flex-col [container-type:size]">
@@ -456,7 +460,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
                 const id = held?.drafted.get(block.id) ?? block.id
                 return (
                   <div key={id} data-row={id} data-entry={block.id} className={cn('group/row', startsPart(block) && 'pt-[22px] first:pt-0')}>
-                    {row(block)}
+                    <ChatRowBoundary of={block} draw={() => row(block)} />
                   </div>
                 )
               })}
@@ -473,7 +477,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
             )}
           </div>
         </div>
-        <div className="relative flex max-h-[100cqh] shrink-0 flex-col pb-[max(0.5rem,env(safe-area-inset-bottom))] md:pointer-fine:pb-3">
+        <div className="relative flex max-h-[100cqh] shrink-0 flex-col pb-[max(0.5rem,env(safe-area-inset-bottom))] md:pointer-fine:pb-3 [@media_(max-height:240px)_and_(pointer:fine)]:pb-[max(0.25rem,env(safe-area-inset-bottom))]">
           <div className={cn(COLUMN, SIZED, 'relative flex min-h-0 flex-col')}>
             {(position.far || held?.atEnd === false) && (
               <Tip label="Go to the latest message">
@@ -555,8 +559,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
                 sessionId={sessionId}
                 paused={paused && !ended ? pausedText(paused) : undefined}
                 outbox={outbox}
-                // What went wrong beside the conversation is said here once that is closed.
-                box={(beside && besideOpen) || box.notice || box.besideNotice?.calm ? box : { ...box, notice: box.besideNotice }}
+                box={{ ...box, notice: composerNotice }}
                 blocked={blocked}
                 line={line}
                 onSend={(now) => {
@@ -596,9 +599,11 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
                     setup={setup}
                     open={modelsOpen}
                     onOpen={setModelsOpen}
-                    blocked={starting ? 'You can change the model when the agent is ready.' : !writes ? 'You can change the model when the session runs.' : awaited ? `You can change the model when ${screen.hold === 'low' ? 'the terminal is larger or closed' : screen.hold === 'page' ? 'the page is closed' : 'the agent has your answer'}.` : working || runs ? 'The agent works. You can change the model when it is done.' : null}
+                    blocked={starting ? 'You can change the model when the agent is ready.' : !writes ? 'You can change the model when the session runs.' : awaited ? `You can change the model when ${screen.hold === 'low' ? 'the terminal is larger or closed' : screen.hold === 'page' ? 'the page is closed' : 'the agent has your answer'}.` : box.outgoing ? 'A message is on its way.' : null}
+                    restartBlocked={working || runs}
                     onNotice={outbox.say}
                     onMode={onMode}
+                    onModel={onModel}
                   />
                 }
               />
@@ -609,11 +614,15 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
       {/* It lies over the main conversation, which stays where the user reads. */}
       {opened && (
         <div className="absolute inset-0 z-20 flex bg-background">
-          <ReadingAlong sessionId={sessionId} state={state} opened={opened} agents={listed} asks={Boolean(wait || question) || dialog} onOpen={setOpened} />
+          <ChatPartBoundary of={opened} title="This subagent cannot be shown" leave={{ words: 'Back to the main agent', onClick: () => setOpened(null) }} className="flex-1">
+            <ReadingAlong sessionId={sessionId} state={state} opened={opened} agents={listed} asks={Boolean(wait || question) || dialog} onOpen={setOpened} />
+          </ChatPartBoundary>
         </div>
       )}
       </div>
       {beside && besideOpen && (
+        // Where it stands over the conversation as a sheet, what takes its place covers that too.
+        <ChatPartBoundary of={beside} title="This file cannot be shown" leave={{ words: 'Close', onClick: closeBeside }} className="absolute inset-0 z-30 bg-background md:static md:w-72 md:shrink-0 md:border-l md:border-border">
         <ChatBesidePanel
           outbox={outbox}
           box={box}
@@ -622,6 +631,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
           isBusy={working || Boolean(box.outgoing)}
           onClose={closeBeside}
         />
+        </ChatPartBoundary>
       )}
       </div>
       <ChatGoBack open={asksFor !== undefined && asksFor === box.editing} blocked={blocked} later={messagesAfter(box.editing?.entry, held)} subagents={agents} onClose={() => setAsksFor(undefined)} onSend={() => send(false)} />

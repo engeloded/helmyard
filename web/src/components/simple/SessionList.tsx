@@ -1,17 +1,19 @@
 import { ChevronDown, ChevronRight, Play } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { useSessionDialogs } from '@/components/SessionDialogs'
+import { Fragment, useRef, useState, type ReactNode } from 'react'
+import { useSessionDialogs, type ActionsOf } from '@/components/SessionDialogs'
 import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
 import { useListKeys } from '@/hooks/useListKeys'
+import { useOpenInView } from '@/hooks/useOpenInView'
 import { useOpenSession } from '@/hooks/useOpenSession'
 import { useServerFilter } from '@/hooks/useServerFilter'
 import { useSessionSource, type ListServer, type OutsideWait } from '@/hooks/useSessionSource'
-import { itemsOf, useStill } from '@/hooks/useStill'
+import { useStill } from '@/hooks/useStill'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
 import { plural } from '@/lib/plural'
 import { formatElapsed } from '@/lib/relativeTime'
-import { onServer, type Block, type ListGroup } from '@/lib/sessionOrder'
+import { ARRIVALS, onServer, type Block, type ListGroup } from '@/lib/sessionOrder'
+import { LOOKS } from '@/lib/sessionState'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 import { AMBER, ListRow, rowLook } from './ListRow'
@@ -25,33 +27,44 @@ const foldOf = ({ item }: Block) => `helpers of ${item.ref}`
 interface SessionListProps {
   /** The rows of a phone are made for a thumb, and the page scrolls and not the list. */
   isPhone?: boolean
+  /** A phone sheet has touch-sized rows and its own scrolling list. */
+  inDrawer?: boolean
+  pageFilter?: { only: string | null; explicit: boolean; onOnly: (server: string | null) => void }
+  heading?: ReactNode
   /** Starts a session, on that server when one is named. */
   onNew: (server?: string) => void
 }
 
-/** SessionList is every live session in two lines each: what waits for the user first, and the rest in
- *  an order that holds still. */
-export function SessionList({ isPhone = false, onNew }: SessionListProps) {
-  const { snapshot, daemonStatus, toast, servers: others } = useShell()
+/** The sidebar list owns its action dialogs. */
+export function SessionList(props: SessionListProps) {
+  const { toast, servers } = useShell()
+  const { actionsOf, dialog } = useSessionDialogs(toast, () => {}, servers)
+  return <><SessionListContent {...props} actionsOf={actionsOf} />{dialog}</>
+}
+
+/** The rows take their actions from the shell or page that owns the dialogs. */
+export function SessionListContent({ isPhone = false, inDrawer = false, pageFilter, heading, onNew, actionsOf }: SessionListProps & { actionsOf: ActionsOf }) {
+  const { snapshot, daemonStatus } = useShell()
   const source = useSessionSource()
   const { servers } = source
-  const { filter, setFilter } = useServerFilter(servers)
+  const saved = useServerFilter(servers)
+  const filter = pageFilter?.explicit ? pageFilter.only : saved.filter
+  const setFilter = (server: string | null) => {
+    saved.setFilter(server)
+    if (pageFilter?.explicit) pageFilter.onOnly(server)
+  }
   const listed = onServer(source, filter)
   const list = useRef<HTMLDivElement>(null)
   const { isStill, holds } = useStill()
   const groups = useSteadyOrder(listed, isStill, filter)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
   const open = useOpenSession()
-  const { actionsOf, dialog } = useSessionDialogs(toast, () => {}, others)
 
   const shownIn = (block: Block) => (unfolded.has(foldOf(block)) ? block.helpers : block.helpers.slice(0, HELPERS_SHOWN))
   const keysOf = (block: Block) => [block.item.ref, ...shownIn(block).map((helper) => helper.ref), ...(block.helpers.length > HELPERS_SHOWN ? [foldOf(block)] : [])]
-  const { keys, tabIndexOf } = useListKeys(list, groups.flatMap((group) => group.blocks.flatMap(keysOf)), open)
-
-  // The palette and an alert open a session whose row can be out of sight.
-  useEffect(() => {
-    if (open) itemsOf(list.current).find((item) => item.dataset.item === open)?.scrollIntoView?.({ block: 'nearest' })
-  }, [open])
+  const items = groups.flatMap((group) => group.blocks.flatMap(keysOf))
+  const { keys, tabIndexOf } = useListKeys(list, items, open)
+  useOpenInView(list, items, open, source.isWhole)
 
   const serverOf = (key: string) => (servers.length > 1 ? servers.find((server) => server.key === key) : undefined)
   const toggle = (fold: string) => setUnfolded((was) => new Set(was.has(fold) ? [...was].filter((one) => one !== fold) : [...was, fold]))
@@ -70,15 +83,33 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
       </button>
     )
   }
+  const rowsOf = (block: Block) => [rowOf(block.item), ...shownIn(block).map((helper) => rowOf(helper, true)), ...(block.helpers.length > HELPERS_SHOWN ? [foldRow(block)] : [])]
+  const projectRows = (blocks: Block[]) => {
+    const projects = new Map<string, { title?: string; rows: ReactNode[] }>()
+    for (const block of blocks) {
+      const key = block.project ? `project ${block.project.key}` : 'ungrouped'
+      const project = projects.get(key) ?? { title: block.project?.title, rows: [] }
+      projects.set(key, {
+        ...project,
+        rows: [...project.rows, ...rowsOf(block)],
+      })
+    }
+    return [...projects].map(([key, { title, rows }]) => title ? (
+      <section key={key} aria-label={title}>
+        <h3 className="truncate px-2.5 pb-0.5 pt-1 text-xs text-muted-foreground" title={title}>{title}</h3>
+        {rows}
+      </section>
+    ) : <Fragment key={key}>{rows}</Fragment>)
+  }
   const groupOf = (group: ListGroup) => (
     <section key={group.key} aria-label={group.title}>
-      <h2 className={cn('flex items-center gap-2 px-2.5 pb-1 pt-3 font-medium', isPhone ? 'text-[13px]' : 'text-xs', group.waits ? 'text-warning-foreground' : 'text-muted-foreground')}>
+      <h2 className={cn('flex items-center gap-2 px-2.5 pb-1 pt-3 font-medium', isPhone ? 'text-[13px]' : 'text-xs', group.key === 'needs you' ? 'text-warning-foreground' : group.key === 'finished' ? 'text-news-text' : 'text-muted-foreground')}>
         <span className="min-w-0 truncate" title={group.title}>
           {group.title}
         </span>
         <span className="ml-auto tabular-nums">{group.outside.length + group.blocks.reduce((sum, { helpers }) => sum + 1 + helpers.length, 0)}</span>
       </h2>
-      {group.blocks.flatMap((block) => [rowOf(block.item), ...shownIn(block).map((helper) => rowOf(helper, true)), ...(block.helpers.length > HELPERS_SHOWN ? [foldRow(block)] : [])])}
+      {group.key === ARRIVALS ? group.blocks.flatMap(rowsOf) : projectRows(group.blocks)}
       {group.outside.map((wait) => (
         <OutsideRow key={wait.wait.key} {...wait} from={serverOf(wait.server)} isPhone={isPhone} isAmber={group.key === 'needs you'} />
       ))}
@@ -87,11 +118,15 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
 
   const chosen = servers.find((server) => server.key === filter)
   // The page of a phone has its own words for that, with a way to start.
-  const isEmpty = snapshot !== null && groups.length === 0 && (chosen !== undefined || !isPhone)
+  const isEmpty = snapshot !== null && groups.length === 0 && (chosen !== undefined || !isPhone || inDrawer)
+  const scrolls = !isPhone || inDrawer
   return (
-    <div className={cn('flex min-h-0 flex-col', !isPhone && 'flex-1')}>
+    <div className={cn('flex min-h-0 flex-col', scrolls && 'flex-1')}>
+      <div className={cn('shrink-0', scrolls && 'px-3 py-2')}>
+        {heading ?? <p className="text-xs font-medium text-muted-foreground">Active sessions</p>}
+      </div>
       {servers.length > 1 && (
-        <div className={cn('shrink-0 space-y-1.5 px-3 pb-1', isPhone ? 'px-0' : 'pt-2')}>
+        <div className={cn('shrink-0 space-y-1.5 pb-1', scrolls && 'px-3')}>
           <ServerFilter source={source} filter={filter} onFilter={setFilter} />
           <ServerNotes source={source} filter={filter} onFilter={setFilter} />
         </div>
@@ -102,7 +137,7 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
         role="navigation"
         aria-label="Sessions"
         // While Helmyard is away this is the last that is known.
-        className={cn(isPhone ? '-mx-1' : 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2', daemonStatus === 'down' && 'opacity-60')}
+        className={cn(scrolls ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2' : '-mx-1', daemonStatus === 'down' && 'opacity-60')}
         {...keys}
         {...holds}
       >
@@ -125,7 +160,6 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
         )}
         {!snapshot && <p className="animate-pulse px-2.5 py-4 text-sm text-muted-foreground">Loading…</p>}
       </div>
-      {dialog}
     </div>
   )
 }
@@ -134,7 +168,7 @@ export function SessionList({ isPhone = false, onNew }: SessionListProps) {
 function OutsideRow({ wait, from, isPhone, isAmber }: OutsideWait & { from?: ListServer; isPhone: boolean; isAmber: boolean }) {
   return (
     <div className={cn(rowLook(isPhone), 'mb-px', isAmber && AMBER)} title={`${wait.message}\n${wait.cwd}`}>
-      <StateDot tone="waiting" label={isAmber ? 'needs you' : 'finished'} className="h-5" />
+      <StateDot {...LOOKS[isAmber ? 'needs_you' : 'finished']} className="h-5" />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-sm font-medium leading-5">{wait.name}</span>

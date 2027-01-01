@@ -2,7 +2,9 @@ import { onBack } from '../lib/networkBack'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { APIError } from '../api/types'
+import { killSession } from '../api/client'
 import { make, openDetails, renderDetail, resetWorld, world } from './detailHarness'
+import { snapshotOf } from './homeWorld'
 
 const renameMock = vi.fn()
 
@@ -14,7 +16,7 @@ vi.mock('../components/advanced/WebTerminal', () => ({
 }))
 vi.mock('../api/client', () => ({
   listMessages: async () => [],
-  getEditorFolder: () => (world.editorFolder ? Promise.resolve(world.editorFolder) : Promise.reject(new APIError('not asked', 404))),
+  getEditorFolder: () => (world.editorFolder ? Promise.resolve({ folder: world.editorFolder, chosen: false, worktrees: [] }) : Promise.reject(new APIError('not asked', 404))),
   getChat: () => Promise.reject(new APIError('Not started yet.', 409, { reason: 'no_conversation' })),
   getSession: (id: string) => {
     world.reads += 1
@@ -22,7 +24,8 @@ vi.mock('../api/client', () => ({
   },
   terminalSubprotocol: 'terminal',
   terminalUrl: (id: string) => `ws://localhost:7171/api/sessions/${id}/terminal`,
-  checkTerminal: () => Promise.resolve(),
+  // An ended session has none, else its page would read it again.
+  checkTerminal: () => (world.session?.state === 'dead' ? Promise.reject(new APIError('No terminal.', 409)) : Promise.resolve()),
   resumeSession: vi.fn(async () => ({ session: { id: 's1' }, attach_command: 'tmux attach' })),
   killSession: vi.fn(async () => ({ session: { name: 's1', state: 'dead' }, outcome: 'completed' })),
   deleteSession: vi.fn(async () => ({ deleted: true, id: 's1' })),
@@ -50,7 +53,7 @@ describe('SessionDetailPage', () => {
   it('opens its folder in the editor only where VS Code is installed', async () => {
     world.session = make({ cwd: '/home/u/a b' })
     const first = renderDetail()
-    await screen.findByRole('button', { name: 'Kill' })
+    await screen.findByRole('button', { name: 'End session' })
     expect(screen.queryByRole('link', { name: 'Open in editor' })).not.toBeInTheDocument()
     first.unmount()
     world.healthz = { status: 'ok', editor: { installed: true, running: true } }
@@ -96,11 +99,11 @@ describe('SessionDetailPage', () => {
     expect(world.wire).toBeNull()
   })
 
-  it('offers Attach and Kill on a running session, and Resume once its agent has ended', async () => {
+  it('offers the tmux command and End session on a running session, and Resume once its agent has ended', async () => {
     world.session = make({ agent_exited: true, exit_code: 1, resumable: true })
     renderDetail()
-    expect(await screen.findByRole('button', { name: 'Attach' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Kill' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'tmux command' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'End session' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument()
     expect(screen.getByText('agent ended, status 1')).toBeInTheDocument()
     expect(screen.queryByText('running')).toBeNull()
@@ -109,7 +112,7 @@ describe('SessionDetailPage', () => {
   it('lets a pending session be killed, the only way out of a stuck start', async () => {
     world.session = make({ state: 'pending' })
     renderDetail()
-    expect(await screen.findByRole('button', { name: 'Kill' })).toBeEnabled()
+    expect(await screen.findByRole('button', { name: 'End session' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument()
     expect(await screen.findByText('The session is starting.')).toBeInTheDocument()
     expect(world.wire).toBeNull()
@@ -167,20 +170,22 @@ describe('SessionDetailPage', () => {
       })
     })
 
-    it('refetches metadata after a successful Kill (refreshKey bump)', async () => {
-      // F2' regression guard: KillDialog's onSuccess must bump refreshKey so
-      // the metadata effect re-runs and the state Badge updates to dead.
+    it('refetches metadata after a Kill that is still pending (refreshKey bump)', async () => {
+      // F2' regression guard: EndSessionDialog's onSuccess must bump refreshKey so
+      // the metadata effect re-runs and the state Badge shows what became of it.
+      // A Kill that ended the session leaves the page instead: closeSession.test.tsx.
       world.session = make({ state: 'running' })
+      vi.mocked(killSession).mockResolvedValueOnce({ session: make({ state: 'stopping' }), outcome: 'accepted-pending', attach_command: '' })
       renderDetail()
       await waitFor(() => {
-        expect(screen.getByTitle('Kill session')).toBeInTheDocument()
+        expect(screen.getByTitle('End session')).toBeInTheDocument()
       })
       expect(world.reads).toBe(1)
-      fireEvent.click(screen.getByTitle('Kill session'))
+      fireEvent.click(screen.getByTitle('End session'))
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: 'Kill' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'End session' })).toBeInTheDocument()
       })
-      fireEvent.click(screen.getByRole('button', { name: 'Kill' }))
+      fireEvent.click(screen.getByRole('button', { name: 'End session' }))
       await waitFor(() => {
         expect(world.reads).toBe(2)
       })
@@ -188,13 +193,13 @@ describe('SessionDetailPage', () => {
 
     it('shows Delete (not Kill) for a dead session and navigates back to /sessions after a successful delete', async () => {
       // The regression this fixes: a dead session previously offered only a
-      // disabled "Kill session" button and no way to actually remove it.
+      // disabled "End session" button and no way to actually remove it.
       world.session = make({ state: 'dead', resumable: true })
       const { router } = renderDetail()
       await waitFor(() => {
         expect(screen.getByTitle('Delete session')).toBeInTheDocument()
       })
-      expect(screen.queryByTitle('Kill session')).not.toBeInTheDocument()
+      expect(screen.queryByTitle('End session')).not.toBeInTheDocument()
 
       fireEvent.click(screen.getByTitle('Delete session'))
       await waitFor(() => {
@@ -223,7 +228,7 @@ describe('SessionDetailPage of a shell', () => {
     expect(screen.queryByRole('group', { name: 'View' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Details: shell' })).toBeInTheDocument()
     expect(screen.getByText('Plain terminal')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Kill' }))
+    fireEvent.click(screen.getByRole('button', { name: 'End session' }))
     expect(await screen.findByRole('dialog')).toHaveTextContent(/End the shell and all that runs in/)
     window.localStorage.clear()
   })
@@ -239,13 +244,23 @@ describe('SessionDetailPage of a session on another server', () => {
   const there = { key: 'kf3x9a', name: 'my-vm', address: 'my-vm', state: 'online' as const }
   const id = 'kf3x9a~s1'
 
+  it('does not call it running while its server is away', async () => {
+    window.localStorage.setItem('helmyard-session-views', `[["${id}","terminal"]]`)
+    world.servers = [{ ...there, state: 'offline' }]
+    world.session = make({ id })
+    world.snapshot = snapshotOf([{ ...make({ id }), activity: 'working' }])
+    renderDetail(id)
+    const title = await screen.findByRole('heading', { level: 1, name: /my-vm/ })
+    expect(title).not.toHaveTextContent('running')
+  })
+
   it('names the server, connects the terminal through it, and offers no editor of this machine', async () => {
     window.localStorage.setItem('helmyard-session-views', `[["${id}","terminal"]]`)
     world.healthz = { status: 'ok', editor: { installed: true, running: true } }
     world.servers = [there]
     world.session = make({ id })
     renderDetail(id)
-    fireEvent.click(await screen.findByRole('button', { name: 'Attach' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'tmux command' }))
     expect(await screen.findByText('Run this command on my-vm to attach to the tmux session:')).toBeInTheDocument()
     expect(document.querySelector('h1 [data-server]')).toHaveTextContent('on my-vm')
     expect(world.wire?.connectUrl).toContain(id)
@@ -258,7 +273,7 @@ describe('SessionDetailPage of a session on another server', () => {
     world.session = make({ id, harness: 'codex', agent: 'codex' })
     world.snapshot = { sessions: [{ ...world.session, quota: [{ window: 'weekly', used_percent: 61 }] }], needs_you: [], groups: [], progress: [], recovery_count: 0, unparseable_count: 0, updated_at: '' }
     renderDetail(id)
-    await screen.findByRole('button', { name: 'Attach' })
+    await screen.findByRole('button', { name: 'tmux command' })
     expect(document.querySelectorAll('[data-quota]').length > 0).toBe(state === 'online')
   })
 

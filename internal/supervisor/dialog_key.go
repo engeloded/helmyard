@@ -23,6 +23,9 @@ var DialogKeys = append([]string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "U
 // readyAfter is how long an agent is waited for, as long as its start is looked at.
 const readyAfter = 10 * time.Minute
 
+// A structured selector must still pass its screen checks when a person answers it.
+const choiceReading = "choice:"
+
 var (
 	arrowKeys = []string{"Up", "Down", "Left", "Right"}
 	// movingKeys choose nothing.
@@ -60,6 +63,8 @@ type AgentScreen struct {
 	// it from its first line is here. Cut says that
 	// such a question has lost its beginning, or that the agent left a part of any out for want of room.
 	Start, Cut bool
+	// StartupOptions names the visible choices on a structurally recognized startup screen.
+	StartupOptions *harness.StartupOptions
 	// Unread says that the agent asks something that is not recognised. It is answered in Terminal.
 	Unread bool
 }
@@ -100,6 +105,7 @@ func (s *Supervisor) agentScreen(ctx context.Context, id string) (AgentScreen, e
 	// and whoever presses a key leaves that mode first.
 	asShown := shown // who reads there is not disturbed for a plan
 	shown.Scrolled = false
+	to = to.withScreenChoice(shown)
 	rows, no := s.dialogOf(ctx, to, shown, now)
 	if no != "" {
 		if shown.Side == harness.SideUnsure {
@@ -129,7 +135,7 @@ func (s *Supervisor) agentScreen(ctx context.Context, id string) (AgentScreen, e
 		screen.Said, screen.Servers = to.answered(s.said.since(id, writtenSoFar(to.talks), shown, now))
 		return screen, nil
 	}
-	start := asksAtStart(to, shown, rows)
+	start := to.screenChoice && len(to.talks) == 0 || asksAtStart(to, shown, rows)
 	hold, servers, waits, hidden, err := s.heldBy(to, rows, now)
 	if hold == HoldRequest && slices.ContainsFunc(rows, planFooter.MatchString) && s.planOutOfSight(ctx, id, to, asShown) {
 		hold = HoldPlan
@@ -144,8 +150,13 @@ func (s *Supervisor) agentScreen(ctx context.Context, id string) (AgentScreen, e
 		return AgentScreen{Hold: hold}, err
 	}
 	screen := AgentScreen{
-		Hold: hold, Text: strings.Join(rows, "\n"), Reading: s.answered.name(now), Answered: s.answered.has(id, dialogPart(rows), now),
+		Hold: hold, Text: strings.Join(rows, "\n"), Reading: s.answered.name(now), Answered: s.answered.has(id, to.dialogBody(rows), now),
 		Start: start, Cut: len(to.talks) == 0 && !start && hold != HoldMenu && hold != HoldMessage || needsRoom(hold, rows, shown), Servers: servers, Waits: waits,
+	}
+	if to.screenChoice {
+		options, _ := harness.ReadStartupOptions(rows)
+		screen.StartupOptions = &options
+		screen.Reading = choiceReading + screen.Reading
 	}
 	if servers != nil {
 		screen.Text = servers.Text()
@@ -159,7 +170,7 @@ func (s *Supervisor) viewWithRoom(ctx context.Context, id string, to recipient) 
 	s.awaitDrawn(id)
 	at := time.Now()
 	shown, err := s.viewPrompt(ctx, to, false)
-	if err == nil && shown.Cramped && s.giveRoom(ctx, id, to.pane) {
+	if err == nil && !to.screenChoice && shown.Cramped && s.giveRoom(ctx, id, to.pane) {
 		s.awaitDrawn(id)
 		at = time.Now()
 		shown, err = s.viewPrompt(ctx, to, false)
@@ -251,14 +262,25 @@ func setupShown(kind store.Harness, shown harness.Screen) AgentScreen {
 func (s *Supervisor) dialogRecipient(ctx context.Context, id string) (recipient, store.MessageRefusal, error) {
 	to, refusal, err := s.recipientOf(ctx, id)
 	unnamed := errors.Is(err, errNoConversation)
-	if !unnamed && (err != nil || refusal != "" || len(to.talks) > 0) {
+	if !unnamed && (err != nil || refusal != "") {
 		return to, refusal, err
+	}
+	if len(to.talks) > 0 {
+		return s.withResumeStartup(to), "", nil
 	}
 	shown, err := s.input.View(ctx, to.pane)
 	if err != nil {
 		return recipient{}, "", err
 	}
-	if harness.ReadStart(shown).Wait.InChat() || boxShown(shown) || s.openedInChat(to, shown) {
+	wait := harness.ReadStart(shown).Wait
+	if wait.Kind == harness.StartupChoiceKind {
+		pid, ready := s.boxSeen.Load(id)
+		_, _, framed, _ := harness.ReadScreenChoice(shown)
+		to.screenChoice = framed || !ready || pid != to.pane.PID
+	} else if wait.InChat() {
+		return to, "", nil
+	}
+	if to.screenChoice || boxShown(shown) || s.openedInChat(to, shown) {
 		return to, "", nil
 	}
 	return recipient{}, store.RefusedQuestion, nil
@@ -375,6 +397,11 @@ func (s *Supervisor) inShownDialog(ctx context.Context, id, key string, seen See
 	if err != nil {
 		return "", err
 	}
+	to = to.withScreenChoice(shown)
+	reading, sawChoice := strings.CutPrefix(seen.Reading, choiceReading)
+	if sawChoice != to.screenChoice {
+		return store.RefusedQuestion, nil
+	}
 	rows, refusal := s.dialogOf(ctx, to, shown, now)
 	if page := pageIn(shown); page != nil && refusal != "" {
 		if s.pageHold(ctx, to, page) != HoldPage || !slices.Contains(pageKeys, key) || endingWith(page, seen.Text) == nil && !sameTitle(page, seen.Text) {
@@ -393,12 +420,17 @@ func (s *Supervisor) inShownDialog(ctx context.Context, id, key string, seen See
 		return store.RefusedQuestion, nil
 	}
 	// Whether all of a held message is in sight is seen below.
-	if len(to.talks) == 0 && hold != HoldMenu && hold != HoldMessage && !asksAtStart(to, shown, rows) {
+	if len(to.talks) == 0 && hold != HoldMenu && hold != HoldMessage && !to.screenChoice && !asksAtStart(to, shown, rows) {
 		return store.RefusedQuestion, nil
 	}
-	d := shownDialog{pane: to.pane, hold: hold, part: dialogPart(rows), to: to, servers: servers,
-		asks: hold != HoldMenu || asksAtStart(to, shown, rows)}
-	if servers == nil {
+	d := shownDialog{pane: to.pane, hold: hold, part: to.dialogBody(rows), to: to, servers: servers,
+		asks: hold != HoldMenu || to.screenChoice || asksAtStart(to, shown, rows)}
+	if to.screenChoice {
+		// A suffix can omit the warning above a choice.
+		if strings.TrimSpace(strings.Join(rows, "\n")) == strings.TrimSpace(seen.Text) {
+			d.rows = rows
+		}
+	} else if servers == nil {
 		d.rows = endingWith(rows, seen.Text)
 		if d.rows == nil && hold == HoldMenu && slices.Contains(pageKeys, key) && sameTitle(rows, seen.Text) {
 			d.rows = d.part
@@ -409,7 +441,7 @@ func (s *Supervisor) inShownDialog(ctx context.Context, id, key string, seen See
 	if !slices.Contains(pageKeys, key) && needsRoom(hold, rows, shown) {
 		return store.RefusedQuestion, nil
 	}
-	taken, known := s.answered.taken(seen.Reading)
+	taken, known := s.answered.taken(reading)
 	if d.rows == nil || !known || hold == HoldPlan {
 		return store.RefusedQuestion, nil
 	}
@@ -445,10 +477,18 @@ func (s *Supervisor) dialogOf(ctx context.Context, to recipient, shown harness.S
 		s.boxCame(id, taken)
 	}
 	if no == "" || no == store.RefusedQuestion && !shown.Scrolled && boxShown(shown) {
-		s.answered.see(id, dialogPart(rows), taken)
-		s.steps.see(id, dialogPart(rows), taken)
+		s.answered.see(id, to.dialogBody(rows), taken)
+		s.steps.see(id, to.dialogBody(rows), taken)
 	}
 	return rows, no
+}
+
+// A structured choice includes its opening rule, which may say what the choice affects.
+func (to recipient) dialogBody(rows []string) []string {
+	if to.screenChoice {
+		return rows
+	}
+	return dialogPart(rows)
 }
 
 // shownDialog is the dialog that a person acts in.
@@ -468,6 +508,13 @@ type shownDialog struct {
 // look reads the dialog anew, as the person sees it.
 func (d shownDialog) look(shown harness.Screen) ([]string, store.MessageRefusal) {
 	rows, no := d.to.dialogIn(shown)
+	if no == "" && d.to.screenChoice {
+		was, _ := cursorRow(trimBlank(d.part))
+		now, _ := cursorRow(trimBlank(rows))
+		if !slices.Equal(was, now) {
+			return nil, store.RefusedQuestion
+		}
+	}
 	if d.servers != nil {
 		rows = harness.WithoutEdgeMarks(rows)
 	}
@@ -559,6 +606,9 @@ var listRow = regexp.MustCompile(`^\s*(?:[❯›]|[1-9]\. )`)
 func (s *Supervisor) PressDialogKey(ctx context.Context, id, key string, seen Seen) (store.MessageRefusal, error) {
 	ctx = context.WithoutCancel(ctx)
 	return s.inShownDialog(ctx, id, key, seen, func(d shownDialog) (store.MessageRefusal, error) {
+		if d.to.screenChoice && !d.screenChoiceKey(key) {
+			return store.RefusedQuestion, nil
+		}
 		if d.hold == HoldPage && key == "Escape" {
 			return s.closePage(ctx, d)
 		}
@@ -587,6 +637,21 @@ func (s *Supervisor) PressDialogKey(ctx context.Context, id, key string, seen Se
 		}
 		return "", s.answer(ctx, id, d, key)
 	})
+}
+
+func (d shownDialog) screenChoiceKey(key string) bool {
+	switch key {
+	case "Escape":
+		options, ok := harness.ReadStartupOptions(d.part)
+		return ok && options.Cancel
+	case "Enter":
+		options, ok := harness.ReadStartupOptions(d.part)
+		return ok && !strings.HasSuffix(options.Caption, "…")
+	case "Up", "Down":
+		return true
+	default:
+		return key >= "1" && key <= "9"
+	}
 }
 
 // What the last lines of a menu say about its keys, without white space.
@@ -682,7 +747,15 @@ func (s *Supervisor) ChooseDialogLine(ctx context.Context, id, line string, seen
 func (s *Supervisor) chooseLine(ctx context.Context, id string, d shownDialog, line string) (store.MessageRefusal, error) {
 	asked, at := cursorRow(d.withoutHints(d.rows))
 	from := max(0, len(asked)-len(d.withoutHints(d.choices)))
-	target := from + rowOf(asked[from:], line)
+	end := len(asked)
+	if d.to.screenChoice {
+		menu, ok := harness.ReadStartupOptions(d.part)
+		if !ok {
+			return store.RefusedQuestion, nil
+		}
+		from, end = menu.First, menu.End
+	}
+	target := from + rowOf(asked[from:end], line)
 	if at < from || target < from || slices.ContainsFunc(d.rows, clippedRow.MatchString) {
 		return store.RefusedQuestion, nil
 	}
@@ -726,7 +799,7 @@ func (s *Supervisor) chooseLine(ctx context.Context, id string, d shownDialog, l
 // withoutHints leaves out the last rows of a menu, which say what its keys do, and the blank ones. Those
 // can be others for each line that the cursor is on. Of anything else all rows count.
 func (d shownDialog) withoutHints(rows []string) []string {
-	if d.hold != HoldMenu {
+	if d.hold != HoldMenu || d.to.screenChoice {
 		return rows
 	}
 	above, hints := splitHints(rows)
@@ -805,7 +878,7 @@ func (s *Supervisor) DialogScreen(ctx context.Context, id, conversationID string
 	if err != nil || shown.Scrolled || strings.TrimSpace(shown.Styled) == "" || harness.SubagentShown(shown) {
 		return harness.HeldUnknown, err // behind a subagent the main agent's dialog can be out of sight
 	}
-	if _, no := s.dialogOf(ctx, to, shown, now); no == "" {
+	if _, no := s.dialogOf(ctx, s.withResumeStartup(to).withScreenChoice(shown), shown, now); no == "" {
 		return harness.HeldTaken, nil
 	}
 	if boxShown(shown) {

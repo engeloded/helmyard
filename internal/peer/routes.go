@@ -13,6 +13,9 @@ import (
 
 // APILevel is raised when a route below, or what it takes or gives, changes so that a Helmyard of
 // the level before could not go along. The hub only reads from a server of another level.
+//
+// Optional routes such as seen, restart and git/pull do not raise it: an older Helmyard goes
+// along without them, while a raise would cut every mixed pair down to the live list.
 const APILevel = 1
 
 // forwarded are the routes that the hub passes on for its pages.
@@ -22,10 +25,16 @@ var forwarded = []string{
 	"PATCH /api/sessions/{id}",
 	"DELETE /api/sessions/{id}",
 	"POST /api/sessions/{id}/resume",
+	"POST /api/sessions/{id}/restart",
+	"POST /api/sessions/{id}/seen",
+	"POST /api/sessions/{id}/unread",
 	"POST /api/sessions/{id}/kill",
 	"GET /api/sessions/{id}/about",
 	"GET /api/sessions/{id}/git",
 	"GET /api/sessions/{id}/git/diff",
+	"GET /api/sessions/{id}/git/pull",
+	"PUT /api/sessions/{id}/git/pull",
+	"DELETE /api/sessions/{id}/git/pull",
 	"GET /api/sessions/{id}/terminal",
 	"GET /api/sessions/{id}/terminal/check",
 	"GET /api/sessions/{id}/terminal/text",

@@ -24,7 +24,7 @@ export function useStill() {
   return {
     isStill,
     holds: {
-      onPointerEnter: byMouse,
+      // A list can appear beneath an unmoving pointer as a page opens.
       onPointerMove: byMouse,
       onPointerLeave: release,
       onKeyDownCapture: hold,

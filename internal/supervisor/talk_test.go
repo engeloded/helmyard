@@ -56,8 +56,17 @@ type tap struct {
 	onSubmit     func() error
 	onView       func(harness.Screen) harness.Screen
 	submitKey    string
+	looks        int // how often Submit looks whether the text is ready, 0 for once
 	onKey        func(key string) error
 	onPasteText  func(text string)
+	// A terminal of that size is open, unless terminalRows is 0. lentRows is what its window has more.
+	terminalRows, terminalCols, lentRows int
+	lent, lendAsked                      int
+	inline                               bool // Claude does not draw a full screen
+	lendErr                              error
+	onLend                               func()
+	onKeep                               func() (resized bool, err error) // each time that a loan is renewed
+	onPastes                             func(n int)
 }
 
 func (f *tap) View(context.Context, tmux.Pane) (harness.Screen, error) {
@@ -66,6 +75,14 @@ func (f *tap) View(context.Context, tmux.Pane) (harness.Screen, error) {
 		view = f.onView(view)
 	}
 	view.Cramped = f.roomy.Styled != ""
+	if f.terminalRows > 0 && view.Styled != claudeEmpty.Styled {
+		rows := max(f.terminalRows, f.lentRows)
+		if harness.ReadComposer(view) != harness.ComposerMissing {
+			view = clippedBox(view, rows, f.inline)
+		} else {
+			view = clipped(view, rows)
+		}
+	}
 	return view, f.viewErr
 }
 
@@ -140,6 +157,9 @@ func (f *tap) Paste(_ context.Context, pane tmux.Pane, text string) error {
 	if f.onPasteText != nil {
 		f.onPasteText(text)
 	}
+	if f.onPastes != nil {
+		f.onPastes(len(f.pastes))
+	}
 	return nil
 }
 
@@ -148,7 +168,10 @@ func (f *tap) Submit(_ context.Context, _ tmux.Pane, photos []string, text strin
 	if f.onPaste != nil {
 		f.onPaste()
 	}
-	if f.submitKey = ready(); f.submitKey == "" {
+	for look := 0; look == 0 || look < f.looks && f.submitKey == ""; look++ {
+		f.submitKey = ready()
+	}
+	if f.submitKey == "" {
 		return tmux.ErrNotSubmitted
 	}
 	f.submitted = append(f.submitted, text)
@@ -171,8 +194,9 @@ type talk struct {
 func newTalk(t *testing.T) *talk {
 	t.Helper()
 	shorten(t, map[*time.Duration]time.Duration{&turnStartWait: 50 * time.Millisecond, &turnStartPoll: time.Millisecond, &busyWait: 20 * time.Millisecond,
-		&busyPoll: time.Millisecond, &menuSettle: 5 * time.Millisecond, &unknownSettle: 5 * time.Millisecond, &stopWait: 50 * time.Millisecond, &stopPoll: time.Millisecond, &lineBack: 20 * time.Millisecond, &deliveryWait: 20 * time.Millisecond,
-		&dialogWait: 40 * time.Millisecond, &answerDrawn: 40 * time.Millisecond, &borrowWait: 40 * time.Millisecond, &borrowPoll: time.Millisecond, &answerWait: 60 * time.Millisecond, &dialogPoll: time.Millisecond, &roomDrawn: time.Millisecond})
+		&busyPoll: time.Millisecond, &menuSettle: 5 * time.Millisecond, &stopWait: 50 * time.Millisecond, &stopPoll: time.Millisecond, &lineBack: 20 * time.Millisecond, &deliveryWait: 20 * time.Millisecond,
+		&dialogWait: 40 * time.Millisecond, &answerDrawn: 40 * time.Millisecond, &borrowWait: 40 * time.Millisecond, &borrowPoll: time.Millisecond, &answerWait: 60 * time.Millisecond, &dialogPoll: time.Millisecond, &roomDrawn: time.Millisecond,
+		&quietWait: 20 * time.Millisecond, &quietPoll: time.Millisecond, &unreadableWait: 10 * time.Millisecond, &keepPoll: time.Millisecond})
 	r := newRig(t)
 	k := &talk{rig: r}
 	k.row, k.path = r.idleClaude("plain-claude")
@@ -215,7 +239,8 @@ func (k *talk) in(t *testing.T, conversation, status string, since time.Time) {
 		t.Fatal(err)
 	}
 	body := fmt.Sprintf(`{"sessionId":%q,"procStart":%q,"status":%q,"statusUpdatedAt":%d}`, conversation, harness.ClaudeStart(stat.Process), status, since.UnixMilli())
-	if err := os.WriteFile(filepath.Join(k.dir, ".claude", "sessions", fmt.Sprintf("%d.json", k.pid)), []byte(body), 0o600); err != nil {
+	// Publish a complete snapshot when a waiting line is polling the agent.
+	if err := replaceFile(filepath.Join(k.dir, ".claude", "sessions", fmt.Sprintf("%d.json", k.pid)), []byte(body)); err != nil {
 		t.Fatal(err)
 	}
 }

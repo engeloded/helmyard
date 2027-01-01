@@ -9,7 +9,6 @@ import (
 	"os"
 	"slices"
 	"strconv"
-	"sync"
 	"time"
 )
 
@@ -289,47 +288,99 @@ func (s *Server) pinnedSizeLocked(window string) (cols, rows uint16, ok bool) {
 	return 0, 0, false
 }
 
-// lend keeps the viewers of a window from seeing it while rows of it are borrowed, and gives
-// them a snapshot when the returned function says they are back. tmux takes them back by
-// itself after borrowedFor, and so does this.
-func (s *Server) lend(window string) (back func()) {
+// lateBy is how long after borrowedFor the viewers see a window again whose rows nobody gave
+// back: tmux starts to count a moment later, with the command.
+const lateBy = 500 * time.Millisecond
+
+// hiding is a window that its viewers do not see while rows of it are borrowed. All but late
+// is under the server's loansMu.
+type hiding struct {
+	server  *Server
+	window  string
+	streams []*Stream
+	late    *time.Timer
+	over    bool
+}
+
+// lend keeps the viewers of a window from seeing it while rows of it are borrowed, also one
+// that comes meanwhile, and gives them a snapshot once back says that the rows are back. tmux
+// takes them back by itself after borrowedFor, and so does this, unless renew puts that off.
+func (s *Server) lend(window string) *hiding {
+	h := &hiding{server: s, window: window}
 	s.streamsMu.Lock()
-	var lent []*Stream
+	defer s.streamsMu.Unlock()
+	s.loansMu.Lock()
+	defer s.loansMu.Unlock()
+	s.loans = append(s.loans, h)
 	for _, streams := range s.streams {
 		for _, c := range streams {
 			c.mu.Lock()
-			if c.paneAt.window == window {
-				c.loans++
-				lent = append(lent, c)
-			}
+			shows := c.paneAt.window == window
 			c.mu.Unlock()
+			if shows {
+				h.hideLocked(c)
+			}
 		}
 	}
-	for _, c := range lent {
-		c.queue.hold()
-	}
-	s.streamsMu.Unlock()
+	h.late = time.AfterFunc(borrowedFor+lateBy, h.back)
+	return h
+}
 
-	var once sync.Once
-	release := func() {
-		once.Do(func() {
-			for _, c := range lent {
-				c.mu.Lock()
-				c.loans--
-				free := c.loans == 0 && !c.closed
-				c.resized = false
-				c.mu.Unlock()
-				if free {
-					c.queue.release()
-					_ = c.Refresh() // a client that cannot be written to ends by itself
-				}
-			}
-		})
+func (h *hiding) hideLocked(c *Stream) {
+	h.streams = append(h.streams, c)
+	c.mu.Lock()
+	c.loans++
+	c.mu.Unlock()
+	c.queue.hold()
+}
+
+// hideLoaned hides the window from a stream that comes to it during a loan.
+func (s *Server) hideLoaned(c *Stream, window string) {
+	s.loansMu.Lock()
+	defer s.loansMu.Unlock()
+	for _, h := range s.loans {
+		if h.window == window && !slices.Contains(h.streams, c) {
+			h.hideLocked(c)
+		}
 	}
-	late := time.AfterFunc(borrowedFor, release)
-	return func() {
-		late.Stop()
-		release()
+}
+
+// renew gives the loan another borrowedFor. It is false once the viewers see the window again.
+func (h *hiding) renew() bool {
+	h.server.loansMu.Lock()
+	defer h.server.loansMu.Unlock()
+	if !h.over {
+		h.late.Reset(borrowedFor + lateBy)
+	}
+	return !h.over
+}
+
+// back shows the window to its viewers again. It can be called more than once.
+func (h *hiding) back() {
+	s := h.server
+	s.loansMu.Lock()
+	if h.over {
+		s.loansMu.Unlock()
+		return
+	}
+	h.over = true
+	h.late.Stop()
+	s.loans = slices.DeleteFunc(s.loans, func(other *hiding) bool { return other == h })
+	var seen []*Stream
+	for _, c := range h.streams {
+		c.mu.Lock()
+		c.loans--
+		free := c.loans == 0 && !c.closed
+		c.resized = false
+		c.mu.Unlock()
+		if free {
+			c.queue.release()
+			seen = append(seen, c)
+		}
+	}
+	s.loansMu.Unlock()
+	for _, c := range seen {
+		_ = c.Refresh() // a client that cannot be written to ends by itself
 	}
 }
 

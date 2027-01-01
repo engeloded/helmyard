@@ -211,7 +211,7 @@ func (s *Server) loginCode(w http.ResponseWriter, r *http.Request) {
 	for _, origin := range s.loginOrigins() {
 		links = append(links, loginLink(origin, code))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"code": code.text, "expires_at": code.ends, "links": links})
+	writeJSON(w, http.StatusOK, map[string]any{"code": code.text, "expires_at": code.ends, "links": links, "waits_for": s.waitsFor()})
 }
 
 func loginLink(origin string, code loginCode) string {
@@ -263,7 +263,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if len(replaced) > 0 {
 		// The browser has the new cookie first, with which its other pages connect again.
 		_ = http.NewResponseController(w).Flush() // it has left when this fails
-		s.gate.closeLogins(replaced...)
+		s.closeLogins(replaced...)
 	}
 }
 
@@ -293,7 +293,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	s.gate.closeLogins(login)
+	s.closeLogins(login)
 	s.setCookie(w, r, "", -1)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -324,6 +324,9 @@ func (s *Server) logoutAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.gate.closeBrowsers()
+	if s.browser != nil {
+		s.browser.CloseLogins()
+	}
 	writeJSON(w, http.StatusOK, map[string]int64{"ended": ended})
 }
 
@@ -359,7 +362,14 @@ func (s *Server) hasEnded(r *http.Request) bool {
 func (s *Server) CloseOldLogins() {
 	for login := range s.gate.active() {
 		if !s.stillIn(login) {
-			s.gate.closeLogins(login)
+			s.closeLogins(login)
 		}
+	}
+}
+
+func (s *Server) closeLogins(ids ...string) {
+	s.gate.closeLogins(ids...)
+	if s.browser != nil {
+		s.browser.CloseLogins(ids...)
 	}
 }

@@ -17,7 +17,7 @@ export function TicketSections({ sections, ...context }: { sections: TicketSecti
             {epic && (
               <>
                 <TicketFacts ticket={epic} />
-                <TicketSessions ticket={epic} sessions={context.sessions} waiting={context.waiting} />
+                <TicketSessions ticket={epic} sessions={context.sessions} snapshot={context.snapshot} />
                 <span className="ml-auto">
                   <TicketActions ticket={epic} onStart={context.onStart} />
                 </span>

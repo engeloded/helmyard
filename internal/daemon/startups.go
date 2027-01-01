@@ -69,7 +69,7 @@ func (s *startups) look(ctx context.Context, read startReader, rows []store.Sess
 			} else if known {
 				one = one.after(screen, run.StartedAt, snap.At)
 			}
-			if one.asks(run.StartedAt, snap.At) && !told[row.ID] {
+			if one.asks(run.StartedAt, snap.At) && !told[row.ID] && !snap.PendingDialogs[row.ConversationID] {
 				asks = append(asks, watcher.Ask{
 					Conversation: row.ConversationID, SessionID: row.ID, Cwd: row.Cwd,
 					ID: run.ID + "|" + one.wait.Kind, Asks: marker.Dialog, Prompt: one.wait.Says, Since: one.since, InTerminal: !one.wait.InChat(),

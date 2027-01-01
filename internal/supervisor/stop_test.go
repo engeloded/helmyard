@@ -1,11 +1,15 @@
 package supervisor
 
 import (
+	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/envelope"
 	"github.com/engeloded/helmyard/internal/procfs"
@@ -88,17 +92,41 @@ func TestARepeatedKillSparesALaterRun(t *testing.T) {
 	}
 }
 
+// launchedWithChildren starts an agent with two children that left its terminal, one of them
+// without any mark, and returns the processes of all three.
+func (r *rig) launchedWithChildren() (store.Session, agentStart, []procfs.Process) {
+	r.t.Helper()
+	req := r.request("plain-claude")
+	req.Agent.Env = map[string]string{childEnv: "1"}
+	row := r.launched(req)
+	agent := r.started(1)
+	tree, err := procfs.Tree(agent.PID)
+	if err != nil || len(tree) < 3 {
+		r.t.Fatalf("%v %v", tree, err)
+	}
+	r.t.Cleanup(func() { // the rig cannot find the one without a mark
+		if err := procfs.End(ctx, time.Second, func() ([]procfs.Process, error) { return procfs.StillAlive(tree) }); err != nil {
+			r.t.Error(err)
+		}
+	})
+	return row, agent, tree
+}
+
 func TestAKillThatCannotBeProvedIsFinishedLater(t *testing.T) {
 	r := newRig(t)
-	row := r.launched(r.request("plain-claude"))
-	agent := r.started(1)
+	row, agent, tree := r.launchedWithChildren()
 	socket := r.cfg.Tmux.Socket()
 	if err := os.Rename(socket, socket+".hidden"); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = os.Rename(socket+".hidden", socket) }) // for the rig, if this fails before
 	result, err := r.Kill(ctx, row.ID, KillOptions{})
 	if err != nil || result.Done || result.Reason == "" || result.Session.State != store.StateStopping {
 		t.Fatalf("%+v %v", result, err)
+	}
+	// Its terminal cannot be asked for, which must not leave the agent at work.
+	if left, err := procfs.StillAlive(tree); err != nil || len(left) != 0 {
+		t.Fatalf("left behind %v, %v", left, err)
 	}
 	if _, err := r.Resume(ctx, row.ID, ""); !errors.Is(err, ErrStopping) {
 		t.Fatalf("got %v", err)
@@ -128,6 +156,79 @@ func TestAKillSurvivesTheDaemon(t *testing.T) {
 	r.reconcile()
 	if r.row(row.ID).State != store.StateDead || alive(agent.PID) {
 		t.Fatal("the kill was not finished")
+	}
+}
+
+func TestAKillEndsTheAgentThoughItsNameIsTaken(t *testing.T) {
+	r := newRig(t)
+	row, _, tree := r.launchedWithChildren()
+	r.tmux("rename-session", "-t", "="+row.TmuxSession, "moved")
+	r.tmux("new-session", "-d", "-s", row.TmuxSession, "sleep 3006")
+	result, err := r.Kill(ctx, row.ID, KillOptions{})
+	if err != nil || result.Done || result.Reason == "" {
+		t.Fatalf("%+v %v", result, err)
+	}
+	if left, err := procfs.StillAlive(tree); err != nil || len(left) != 0 {
+		t.Fatalf("left behind %v, %v", left, err)
+	}
+	if !r.hasTerminal(row) {
+		t.Fatal("the terminal of another was ended")
+	}
+	r.tmux("kill-session", "-t", "="+row.TmuxSession)
+	r.restart()
+	r.reconcile()
+	if r.row(row.ID).State != store.StateDead {
+		t.Fatal("the kill was not finished")
+	}
+}
+
+// The child without a mark can only be found below its parent, which must not end before it.
+func TestAKillThatIsCutShortKeepsWhatLeadsToTheRest(t *testing.T) {
+	r := newRig(t)
+	row, agent, tree := r.launchedWithChildren()
+	r.tmux("rename-session", "-t", "="+row.TmuxSession, "moved")
+	r.tmux("new-session", "-d", "-s", row.TmuxSession, "sleep 3007")
+	short, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := r.endWithoutTerminal(short, r.run(row.ID).ID); !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v", err)
+	}
+	time.Sleep(200 * time.Millisecond) // for a signal to do its work
+	if !alive(agent.PID) {
+		t.Fatal("the agent ended first")
+	}
+	if result, err := r.Kill(ctx, row.ID, KillOptions{}); err != nil || result.Done {
+		t.Fatalf("%+v %v", result, err)
+	}
+	if left, err := procfs.StillAlive(tree); err != nil || len(left) != 0 {
+		t.Fatalf("left behind %v, %v", left, err)
+	}
+}
+
+// A daemon that was started from a session is below it.
+func TestAKillWithoutATerminalSparesTheDaemon(t *testing.T) {
+	r := newRig(t)
+	child := exec.Command("sleep", "3008")
+	child.Env = []string{tmux.RunEnv + "=marked"} // as a scan could take it for one of the run
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = child.Process.Kill(); _ = child.Wait() })
+	above, err := procfs.ReadStat(os.Getppid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := withBelow([]procfs.Process{above.Process})
+	if err != nil || !slices.Contains(all, above.Process) {
+		t.Fatalf("%v %v", all, err)
+	}
+	for _, p := range all {
+		if p.PID == os.Getpid() || p.PID == child.Process.Pid {
+			t.Fatalf("%d would be ended", p.PID)
+		}
+	}
+	if marked, err := r.processesOf("marked", 0); err != nil || len(marked) != 0 {
+		t.Fatalf("%v would be ended, %v", marked, err)
 	}
 }
 

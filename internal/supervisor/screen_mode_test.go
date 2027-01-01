@@ -54,7 +54,7 @@ func TestAgentsStartOnTheNormalScreen(t *testing.T) {
 						}
 					}
 				}
-				row, argv, err := r.prepare(r.request(name))
+				row, argv, err := r.prepare(t.Context(), r.request(name))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -99,7 +99,7 @@ func TestNormalScreenOfEveryStart(t *testing.T) {
 	r.started(2)
 	check("resume")
 	row = r.row(row.ID)
-	if err := r.Supervisor.restart(context.Background(), row, restartWith{model: "big", mode: row.PermissionMode}); err != nil {
+	if _, err := r.Supervisor.restart(context.Background(), row, restartWith{model: "big", mode: row.PermissionMode}); err != nil {
 		t.Fatal(err)
 	}
 	r.started(3)

@@ -1,60 +1,49 @@
-import { useMemo, useState } from 'react'
-import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { AlertCircle, Search } from 'lucide-react'
+import { useState } from 'react'
+import { Link } from '@tanstack/react-router'
+import { AlertCircle, ArrowUpRight } from 'lucide-react'
 import type { Snapshot } from '@/api/types'
 import { ActivityFeed } from '@/components/ActivityFeed'
-import { LiveGroups } from '@/components/GroupList'
-import { HomeClock } from '@/components/home/HomeClock'
 import { HomeClosePlain } from '@/components/home/HomeClosePlain'
+import { OverviewWelcome } from '@/components/home/OverviewWelcome'
 import { ServerFilter } from '@/components/home/ServerFilter'
 import { ProjectList } from '@/components/home/ProjectList'
+import { PullsLine } from '@/components/home/PullsLine'
 import { Welcome } from '@/components/home/Welcome'
 import { YardGlance } from '@/components/home/YardGlance'
 import { LaunchDialog } from '@/components/LaunchDialog'
+import { InstallNudge } from '@/components/InstallNudge'
 import { LiveEmpty } from '@/components/LiveEmpty'
 import { NeedsYouZone } from '@/components/NeedsYouZone'
 import { PastRow } from '@/components/PastRow'
 import { RecoveryList } from '@/components/RecoveryList'
 import { ProgressPanel } from '@/components/ProgressPanel'
 import { Section } from '@/components/Section'
-import { SessionList } from '@/components/simple/SessionList'
 import { useSessionDialogs } from '@/components/SessionDialogs'
 import { Button } from '@/components/ui/button'
-import { YardSummary } from '@/components/YardSummary'
-import { useListPlace } from '@/hooks/useListPlace'
-import { knownWaits, useAway } from '@/hooks/useAway'
 import { useHome } from '@/hooks/useHome'
 import { useRecent } from '@/hooks/useRecent'
+import { useRosterSnapshot } from '@/hooks/useRosterSnapshot'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { startersOf, useAgents, useQuickStart } from '@/hooks/useQuickStart'
 import { plural } from '@/lib/plural'
-import type { ServerStatus } from '@/api/servers'
-import { onlyServer } from '@/lib/serverRef'
-import { SHORTCUT } from '@/lib/shortcut'
 import { sessionLabel } from '@/lib/sessionName'
-import { cn } from '@/lib/utils'
-import { useLayout } from '@/lib/view'
+import { ALL_ROSTER_SERVERS } from '@/lib/sessionsSearch'
+import { countWords } from '@/lib/pulls'
 import { useShell } from '../shellContext'
 
 /** How much of the activity stands there before the user asks for all. */
 const ACTIVITY_SHOWN = 10
 
-const NO_SERVERS: ServerStatus[] = []
-
-/** The home page: what needs the user, what runs, what ended lately, where to start something, and
- *  what happened meanwhile. Beside the sidebar of the simple view it goes without what runs, and on a
- *  phone the list of that view takes its place, with the rest only while nothing runs. */
+/** The session overview: welcome, attention, then the state of the work and the yard. */
 export function HomePage() {
-  const { snapshot: all, servers = [], healthz, toast, error, openPalette } = useShell()
-  const navigate = useNavigate()
-  const { server: asked } = useSearch({ strict: false })
-  const layout = useLayout()
-  // A server that is no longer there hides nothing. The list of the simple view has a filter of its own.
-  const only = layout === 'full' && asked !== undefined && servers.length > 0 && (asked === '' || servers.some((s) => s.key === asked)) ? asked : null
-  const isAway = useAway()
-  const snapshot = useMemo(() => all && knownWaits(only !== null ? onlyServer(all, only) : all, isAway), [all, only, isAway])
+  const { snapshot: all, servers = [], healthz, toast, error, installPrompt } = useShell()
+  const { snapshot, only, onOnly, questions, finished } = useRosterSnapshot()
   // Projects, activity and what to recover are only of this server.
   const ownShown = only === null || only === ''
+  const unavailable = servers.some(({ key, state, listed }) => (only === null || key === only) && (state !== 'online' || listed === false))
+  const waitingSummary = unavailable
+    ? only === null ? 'No requests from servers that reported their sessions.' : 'Waiting status is unavailable on this server.'
+    : 'Nothing needs your attention.'
   // The server that the dialog starts with, '' for this one.
   const [launchOn, setLaunchOn] = useState<string | null>(null)
   const launch = () => setLaunchOn('')
@@ -67,104 +56,89 @@ export function HomePage() {
   const agents = useAgents()
   const starters = startersOf(agents)
   const quick = useQuickStart()
-  const waits = snapshot?.needs_you ?? []
-  const isList = layout === 'list'
-  useListPlace(isList)
-  const title = layout === 'sidebar' ? 'Overview' : 'Sessions'
-  usePageTitle(waits.length > 0 ? `(${waits.length}) ${title}` : title)
+  const waitActions = snapshot ? { snapshot, actionsOf } : undefined
+  usePageTitle(questions.length > 0 ? `(${questions.length}) Overview` : 'Overview')
 
   const live = snapshot?.sessions.length ?? 0
-  const ended = snapshot?.sessions.filter((s) => s.agent_exited).length ?? 0
   const isNew = home?.sessions === 0 && all?.sessions.length === 0 && servers.length === 0
   const unreadable = snapshot?.unparseable_count ?? 0
   const activity = home?.activity ?? []
 
-  const isBrief = isList && live > 0
-  const recent = useRecent(home?.recent, isBrief ? NO_SERVERS : servers, only, all, changes) // not shown when brief
-  // Without what runs, there may be nothing for the wide column. Then the others share its place.
-  const hasWork = layout === 'full' || live === 0 || Boolean(snapshot?.recovery_count || snapshot?.progress.length || recent.length)
+  const recent = useRecent(home?.recent, servers, only, all, changes)
   const recovery = ownShown && snapshot && snapshot.recovery_count > 0 && (
-    <Section title="To recover" aside={<span className="tabular-nums">{plural(snapshot.recovery_count, 'session')}</span>}>
+    <Section overview collapsible title="To recover" aside={<span className="tabular-nums">{plural(snapshot.recovery_count, 'session')}</span>}>
       <RecoveryList stamp={`${snapshot.recovery_count} ${changes}`} onChanged={changed} />
     </Section>
   )
-
   return (
-    <div className="space-y-6" data-plain={isList || undefined}>
-      <h1 className="sr-only">{title}</h1>
+    <div data-plain className="@container mx-auto max-w-[75rem] space-y-4 sm:space-y-5">
+      <OverviewWelcome
+        snapshot={snapshot}
+        questions={questions}
+        finished={finished}
+        recover={ownShown ? (snapshot?.recovery_count ?? 0) : 0}
+        unavailable={unavailable}
+        isNew={isNew}
+        clock={!!healthz && healthz.clock !== false}
+      />
+      <NeedsYouZone
+        overview
+        waits={questions}
+        instead={waitActions}
+        emptyText={snapshot ? waitingSummary : undefined}
+        rosterLink={<Link to="/sessions" search={{ server: only ?? ALL_ROSTER_SERVERS }} className={OVERVIEW_LINK}>Session list <ArrowUpRight aria-hidden="true" className="size-3.5" /></Link>}
+      />
+      <ServerFilter only={only} onOnly={onOnly} />
+      {installPrompt && <InstallNudge {...installPrompt} className="mx-0" />}
       <HomeClosePlain />
-      {isList && <SessionList isPhone onNew={(server = '') => setLaunchOn(server)} />}
-      {/* Not before the daemon says whether it is wanted, so that a hidden one never flashes. */}
-      {!isList && healthz && healthz.clock !== false && <HomeClock />}
-      {!isList && (
-        <>
-          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-            <YardSummary snapshot={snapshot} />
-            {layout === 'full' && (
-              <Button variant="outline" className="h-11 w-full justify-start gap-2.5 px-4 text-muted-foreground md:mt-2 md:w-72" onClick={openPalette}>
-                <Search aria-hidden="true" className="h-4 w-4" />
-                Search or start anything
-                <kbd className="ml-auto text-xs pointer-coarse:hidden">{SHORTCUT}</kbd>
-              </Button>
-            )}
-          </div>
-          {layout === 'full' && <ServerFilter only={only} onOnly={(server) => void navigate({ to: '.', search: server === null ? {} : { server }, replace: true })} />}
-          <NeedsYouZone waits={waits} />
-        </>
-      )}
 
       {error && !snapshot && <Problem text={error} />}
       {homeError && !home && <Problem text={homeError} />}
-      {!snapshot && !error && !isList && <p className="animate-pulse py-10 text-center text-sm text-muted-foreground">Loading…</p>}
+      {!snapshot && !error && <p role="status" className="py-8 text-center text-sm text-muted-foreground">Loading…</p>}
 
-      {isNew && <Welcome healthz={healthz} agents={agents} projects={home.projects} starters={starters} quick={quick} onLaunch={launch} />}
-
-      {snapshot && isBrief && (
+      {isNew && (
         <>
-          {recovery}
-          <Reports snapshot={snapshot} />
-          <p className="text-center text-sm text-muted-foreground">
-            <HistoryLink />
-          </p>
+          <Welcome healthz={healthz} agents={agents} projects={home.projects} starters={starters} quick={quick} onLaunch={launch} />
+          {snapshot && <Reports snapshot={snapshot} showPulls={ownShown} />}
         </>
       )}
 
-      {snapshot && !isNew && !isBrief && (
-        <div className={cn('grid items-start gap-x-6 gap-y-7', layout !== 'sidebar' ? 'xl:grid-cols-[minmax(0,1fr)_22rem]' : hasWork && 'min-[87.5rem]:grid-cols-[minmax(0,1fr)_22rem]')}>
-          <div className="min-w-0 space-y-7 empty:hidden">
-            {(layout === 'full' || live === 0) && (
-              <Section title="Live" aside={live > 0 && <span className="tabular-nums">{[live > ended && plural(live - ended, 'session'), ended > 0 && `${ended} ended`].filter(Boolean).join(', ')}</span>}>
-                {live === 0 ? <LiveEmpty healthz={healthz} onLaunch={launch} /> : <LiveGroups snapshot={snapshot} actionsOf={actionsOf} />}
-              </Section>
-            )}
-            {layout !== 'full' && <Reports snapshot={snapshot} />}
-
+      {snapshot && !isNew && (
+        <div className="grid items-start gap-x-[1.375rem] gap-y-4 @[48rem]:grid-cols-[minmax(0,1.73fr)_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-4 empty:hidden sm:space-y-5">
+            <Reports snapshot={snapshot} showPulls={ownShown} />
+            <NeedsYouZone overview kind="finished" waits={finished} instead={waitActions} />
             {recovery}
 
             {recent.length > 0 && (
-              <Section title="Recent work" aside={<HistoryLink />}>
-                <ul className="glass divide-y divide-border rounded-[1.375rem]">
+              <Section overview collapsible title="Recent work" aside={
+                <Link to="/history" search={only ? { server: only } : {}} className={OVERVIEW_LINK}>History <ArrowUpRight aria-hidden="true" className="size-3.5" /></Link>
+              }>
+                <ul className="glass divide-y divide-border rounded-[0.875rem]">
                   {recent.map((session) => (
                     <PastRow key={session.id} session={session} {...actionsOf(session)} onResume={() => void quick.resume(session)} />
                   ))}
                 </ul>
               </Section>
             )}
+
+            {live === 0 && (
+              <Section overview collapsible title="Live sessions">
+                <LiveEmpty healthz={healthz} onLaunch={launch} />
+              </Section>
+            )}
           </div>
 
           {ownShown && home && (
-            <div className={cn('grid min-w-0 items-start gap-x-6 gap-y-7 md:grid-cols-2', layout !== 'sidebar' ? 'xl:grid-cols-1' : hasWork && 'min-[87.5rem]:grid-cols-1')}>
-              <Section title="At a glance">
-                <YardGlance home={home} />
-              </Section>
+            <div className="min-w-0 space-y-4 sm:space-y-5">
               {home.projects.length > 0 && (
-                <Section title="Projects" className={cn('md:row-span-2', layout !== 'sidebar' ? 'xl:row-span-1' : hasWork && 'min-[87.5rem]:row-span-1')}>
+                <Section overview collapsible title="Projects">
                   <ProjectList projects={home.projects} starters={starters} quick={quick} />
                 </Section>
               )}
               {activity.length > 0 && (
-                <Section title="Activity">
-                  <div className="glass rounded-[1.375rem] p-2">
+                <Section overview collapsible title="Activity">
+                  <div className="glass rounded-[0.875rem] p-1.5">
                     <ActivityFeed items={allActivity ? activity : activity.slice(0, ACTIVITY_SHOWN)} />
                     {activity.length > ACTIVITY_SHOWN && (
                       <Button size="sm" variant="ghost" className="mt-1 w-full text-xs text-muted-foreground" aria-expanded={allActivity} onClick={() => setAllActivity(!allActivity)}>
@@ -174,6 +148,9 @@ export function HomePage() {
                   </div>
                 </Section>
               )}
+              <Section overview collapsible title="At a glance">
+                <YardGlance home={home} />
+              </Section>
             </div>
           )}
         </div>
@@ -192,12 +169,13 @@ export function HomePage() {
   )
 }
 
-/** What the sessions report of their work. The full view has it above the sessions of its group. */
-function Reports({ snapshot: { progress, sessions, groups } }: { snapshot: Snapshot }) {
-  if (progress.length === 0) return null
+/** What the sessions report of their work. Each report leads to its session. */
+function Reports({ snapshot: { progress, sessions, groups, pulls }, showPulls }: { snapshot: Snapshot; showPulls: boolean }) {
+  const hasPulls = showPulls && pulls && countWords(pulls).length > 0
+  if (progress.length === 0 && !hasPulls) return null
   return (
-    <Section title="Progress">
-      <div className="space-y-3">
+    <Section overview collapsible title="Progress" aside={progress.length > 0 && <span className="tabular-nums">{plural(progress.length, 'report')}</span>}>
+      <div className="glass divide-y divide-border rounded-[0.875rem]">
         {progress.map((report) => {
           const session = sessions.find((s) => s.id === report.session)
           return (
@@ -206,21 +184,18 @@ function Reports({ snapshot: { progress, sessions, groups } }: { snapshot: Snaps
               progress={report}
               from={session ? sessionLabel(session) : groups.find((group) => group.key === report.group_key)?.title}
               ended={Boolean(report.session) && !session}
+              apart
+              compact
             />
           )
         })}
+        {hasPulls && <PullsLine counts={pulls} />}
       </div>
     </Section>
   )
 }
 
-function HistoryLink() {
-  return (
-    <Link to="/history" className="inline-flex min-tap-44 items-center justify-end underline-offset-2 hover:text-foreground hover:underline">
-      All sessions
-    </Link>
-  )
-}
+const OVERVIEW_LINK = 'inline-flex min-tap-44 items-center gap-1 rounded-md text-xs text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 function Problem({ text }: { text: string }) {
   return (

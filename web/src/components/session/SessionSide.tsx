@@ -1,6 +1,9 @@
 import { useAway } from '@/hooks/useAway'
+import { OpenShell } from '@/components/OpenShell'
 import { NewWindowButton } from '@/components/NewWindowButton'
 import { editorElsewhere, editorPagePath, editorTarget } from '@/lib/editor'
+import type { EditorChoice } from '@/hooks/useEditorFolder'
+import { EditorFolderMenu } from './EditorFolderMenu'
 import { Link } from '@tanstack/react-router'
 import { Code, Copy, ExternalLink } from 'lucide-react'
 import { getAbout } from '@/api/client'
@@ -15,8 +18,10 @@ import { endWords } from '@/lib/happenings'
 import { formatRelative } from '@/lib/relativeTime'
 import { serverOf } from '@/lib/serverRef'
 import { cn } from '@/lib/utils'
+import { LOOKS, viewOf, waitFor } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
 import { ChangesParts, Part, useChanges } from './Changes'
+import { SessionPullPart } from './SessionPullPart'
 import { Tip } from '@/components/ui/tip'
 
 const ABOUT_EVERY_MS = 60_000
@@ -25,8 +30,8 @@ interface SessionSideProps {
   session: Session
   /** Changes with the state of the session, to read what happened again. */
   stamp: string
-  /** The folder that the editor opens, once it is known. */
-  editorFolder?: string
+  /** What the editor opens, and the choice of it. */
+  editor?: EditorChoice
   /** Something here led to another session. */
   onLeave?: () => void
   /** Gets how many files are not committed. */
@@ -37,13 +42,14 @@ interface SessionSideProps {
 
 /** SessionSide is what there is to know beside the conversation: the folder and what changed in it,
  *  what happened to the session, and the sessions that belong with it. It reads only while it shows. */
-export function SessionSide({ session, stamp, editorFolder, onLeave, onCount, unfolds }: SessionSideProps) {
+export function SessionSide({ session, stamp, editor, onLeave, onCount, unfolds }: SessionSideProps) {
   const { id } = session
   const changes = useChanges(id, stamp, onCount)
   const about = usePolled(id, stamp, ABOUT_EVERY_MS, () => getAbout(id))
   return (
     <div className="divide-y divide-border">
-      <FolderPart session={session} editorFolder={editorFolder} />
+      <FolderPart session={session} editor={editor} />
+      <SessionPullPart sessionId={id} />
       <ChangesParts sessionId={id} cwd={session.cwd} changes={changes} unfolds={unfolds} />
       {about.error && !about.data && <Problem>{about.error}</Problem>}
       {about.data && <AboutParts about={about.data} onLeave={onLeave} />}
@@ -57,7 +63,8 @@ const Problem = ({ children }: { children: string }) => (
   </p>
 )
 
-function FolderPart({ session, editorFolder }: { session: Session; editorFolder?: string }) {
+function FolderPart({ session, editor }: { session: Session; editor?: EditorChoice }) {
+  const editorFolder = editor?.data?.folder
   const { healthz, toast } = useShell()
   const { cwd } = session
   // The editor here has only the folders of this machine.
@@ -86,8 +93,10 @@ function FolderPart({ session, editorFolder }: { session: Session; editorFolder?
             </Link>
           </Tip>
         )}
+        {hasEditor && editor && <EditorFolderMenu editor={editor} className="h-8" />}
         {hasEditor && <NewWindowButton label="Open editor in new window" path={editorPagePath(target.folder, target.session)} />}
       </div>
+      <OpenShell folders={[cwd]} server={serverOf(session.id)} place="this folder" ticket_key={session.ticket_key} group={session.group_name} />
       {elsewhere && (
         <p className="truncate text-xs text-muted-foreground" title={editorFolder}>
           Editor opens {elsewhere}
@@ -135,12 +144,15 @@ const TicketName = ({ ticket: { key, title } }: { ticket: NonNullable<About['tic
 )
 
 function Related({ title, sessions, onLeave }: { title: string; sessions: RelatedSession[]; onLeave?: () => void }) {
+  const { snapshot } = useShell()
   const isAway = useAway()
   return (
     <Part title={title}>
       <ul>
         {sessions.map((s) => {
           const over = s.state === 'dead'
+          const now = snapshot?.sessions.find((one) => one.id === s.id)
+          const { tone, label } = LOOKS[now ? viewOf(now, waitFor(snapshot, s.id), isAway(s.id)) : over ? 'ended' : isAway(s.id) ? 'away' : 'open']
           return (
             <li key={s.id}>
               <Link
@@ -149,7 +161,7 @@ function Related({ title, sessions, onLeave }: { title: string; sessions: Relate
                 onClick={onLeave}
                 className="flex min-h-8 min-tap-44 items-center gap-2.5 rounded-lg px-2 text-[13px] hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <StateDot tone={over ? 'ended' : isAway(s.id) ? 'away' : 'live'} label={isAway(s.id) && !over ? 'not known' : s.state} />
+                <StateDot tone={tone} label={label} />
                 <span className="min-w-0 flex-1 truncate">{s.name}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">
                   {over && s.end ? `${endWords(s.end).toLowerCase()} ${formatRelative(s.end.at)}` : s.harness === 'shell' ? 'shell' : s.agent}

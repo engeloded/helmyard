@@ -23,7 +23,7 @@ installer inside. The program goes to `~/.local/bin/helmyard` and the service st
 installs. If tmux is missing or too old, it shows the command of brew, apt, dnf or pacman that gets it and runs it only if
 you say yes. Without a terminal it asks nothing. It never installs Homebrew.
 
-For unattended installs pass flags after `sh -s --`, such as `--hooks` or `--vscode --accept-vscode-license`. `--dry-run`
+For unattended installs pass flags after `sh -s --`, such as `--hooks`, `--vscode --accept-vscode-license`, or `--browser`. `--dry-run`
 only shows what would happen:
 
 ```sh
@@ -46,7 +46,7 @@ says why.
 
 A new install opens a short setup. It shows the agents it found, and you can add one that runs through a wrapper. Then it asks
 about permissions, your project folders, alerts, what happens to sessions after a reboot, the address to listen on, the shell
-and the colours, and whether a phone or another computer is to reach it ([Remote access](remote-access.md)). You can pass each step by. It offers VS Code in the browser, whose license you accept there. It also offers to
+and the colours, and whether a phone or another computer is to reach it ([Remote access](remote-access.md)). You can pass each step by. It offers VS Code in the browser, whose license you accept there, and the optional Chromium runtime for Browser. It also offers to
 install the hooks. Please take the hooks: they are how Claude Code and Codex tell
 Helmyard that they finished or need an answer. You see every line before it is written, and hooks of other tools are left
 alone.
@@ -60,6 +60,24 @@ helmyard doctor
 It checks tmux, the service, the agents and the configuration, and names the fix for what is wrong. It offers to run each
 agent once and to resume it, which costs a few tokens.
 
+### Chromium for Browser
+
+Setup and **Settings → General → Browser** can install the pinned Chromium runtime on the daemon host. The terminal
+installer also accepts `--browser` or `--no-browser`. Chromium uses the host's native sandbox and system libraries.
+If setup reports a missing dependency or an unavailable sandbox, fix the reported host prerequisite and retry from Settings.
+
+On Debian and Ubuntu with a supported AMD or Intel render device, Settings and the setup wizard report if Chromium
+needs a Mesa Vulkan driver or access to the render device. Chromium can still work in software. If you want hardware
+acceleration, run `helmyard browser setup` in a terminal on the daemon host. This command also works as a terminal-only
+install. It installs Chromium if needed and checks how it renders. If supported host graphics prerequisites are missing,
+it shows the package and account changes and waits for approval. When the account already belongs to `render` but the
+service still lacks that group, Settings and the setup wizard advise a reboot when convenient.
+
+When a Helmyard upgrade brings a newer Chromium, the desktop app offers to update the installed runtime after reload.
+Choose **Update Chromium** or **Later**. You can still update from Settings later. Removing Chromium from Settings ends
+the Browser session and keeps its private profiles. Purging the Helmyard data directory removes the profiles too.
+
+
 ## On a server without a screen
 
 Install it there as above, over SSH. At the end the installer asks how you will open Helmyard, and does the rest. Press Enter to
@@ -70,6 +88,8 @@ reaches it. This is plain HTTP: whoever can read the traffic can take over your 
 it only as far as its gateway. So do it only on a network that you trust. Notifications in the browser and installing the app do
 not work without HTTPS. If you came to the server over the internet, as to one at a cloud provider, the port may be reachable from
 there too, also at an address that looks private: use the second way then. If the page does not open, a firewall may block the port. `helmyard network --listen 127.0.0.1` goes back.
+While the server does not have the address, as when its VPN is not up, Helmyard answers only on the server and says so in
+`helmyard network`. It answers at the address too once that is there, without a restart.
 
 **2. Through SSH only.** Nothing is opened to the network. The installer prints one command for your own computer, a Mac or Linux,
 which keeps an SSH tunnel open:
@@ -147,6 +167,10 @@ helmyard uninstall
 
 This stops all open sessions, so it asks first. It keeps your configuration and data unless you add `--purge`. It takes
 away what Helmyard had [Tailscale serve](remote-access.md#tailscale), and names what it could not.
+
+If other Helmyards use this one, their lines in `~/.ssh/authorized_keys` go with `--purge`. Only lines go that are as this Helmyard
+made them and that run its program; it names every other line with its mark, and says why it stays. Without `--purge` all of them
+stay and are named: `helmyard peers remove NAME` before the uninstall, or your editor after it, takes them out.
 
 ## macOS
 

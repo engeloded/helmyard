@@ -225,7 +225,7 @@ func TestSubmitPressesEnterOnlyWhenReady(t *testing.T) {
 	if err != nil || view.CursorY != 0 || view.CursorX != len("readyone^Mtwo") || view.Scrolled {
 		t.Fatalf("%+v %v", view, err)
 	}
-	if err := r.Submit(ctx, Pane{ID: "a"}, nil, "x", nil); err == nil {
+	if err := r.Submit(ctx, Pane{ID: "a"}, nil, "x", nil); !errors.Is(err, ErrNotSubmitted) {
 		t.Fatal("accepted a session in place of a pane")
 	}
 }

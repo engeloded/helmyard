@@ -75,24 +75,24 @@ their token. The token of the command line, the agents' hook and other Helmyards
 
 ## Connected servers
 
-With `helmyard servers add` one Helmyard can use another over SSH. **Whoever is logged in to the first can then run programs as you
-on the second too.** So the first one deserves the care that all of them together need.
+One Helmyard can use another over SSH. Add a server in **Settings → Servers** or with `helmyard servers add`. **Whoever is logged in
+to the hub can then run programs as you on the other server too.**
 
-- Adding one shows the line it would add to `authorized_keys` on the other machine, and asks. The line allows
-  `helmyard bridge` and nothing else: no shell, terminal or forwarding. This prevents accidents and other uses of the key. It does
-  not make a stolen key harmless, since the bridge can start sessions.
+- Before installing a restricted key, Settings and the CLI show the exact line and destination and ask for approval. The line only
+  starts `helmyard bridge` and disables shell, terminal and forwarding access. The bridge can still start sessions.
 - The private key is in the data folder, readable by you alone, and is used for this connection only. It has no passphrase, because
   nobody is there to type one.
 - `helmyard servers remove` on the one side or `helmyard peers remove` on the other ends it, also for a connection that is open. SSH
   itself does not end a login when its key is taken away, and such a login can start the bridge again. So Helmyard looks for the
   line each time, and lets nobody in whose line is gone or allows more than the bridge. If you delete the line by hand, an open
   connection ends within seconds. An `expiry-time` in the line does not end one: use `helmyard peers remove`.
-- With `--use-my-ssh` there is no such line: the other Helmyard uses a login of yours that opens a shell anyway. `helmyard peers`
+- **Use existing SSH setup** and `--use-my-ssh` reuse your SSH login without installing a restricted key. `helmyard peers`
   says how many are connected in this way, but cannot shut them out. For that, take away that login's own key.
 - Another Helmyard reaches a fixed list of routes. It cannot log a browser in, or read or change the configuration.
 - What a connected server answers is passed on as data only, so that one that was taken over cannot run a script in the first one's
   pages. It can still show you wrong text.
-- A new or changed host key is never accepted by itself.
+- SSH prompts in Settings require HTTPS or loopback. OpenSSH verifies host keys. The browser can confirm a new host after you
+  verify its fingerprint. A changed known host key is refused. Passwords, passphrases and other prompt responses are never saved.
 - Its alerts are kept in the first one's bell, and go to the push and ntfy services that the first one uses.
 - The text of the other machine's sessions passes through the first one. Check that this is allowed where you work.
 
@@ -134,6 +134,10 @@ What this does not cover:
 - The ticket board is experimental and off by default. `helmyard tasks install --mcp` downloads the packages of its MCP
   server from PyPI (or the index your pip is set to), in the versions and with the checksums of
   [tasks/requirements.txt](tasks/requirements.txt). Without `--mcp` it downloads nothing.
+- Pull requests are off until you turn them on. Helmyard then asks GitHub, through `gh` and with the login it has, for your
+  open pull requests, those that ask for your review and their checks: every five minutes, every minute while checks run, and
+  when you ask. It holds no token and only reads. The list is kept in `pulls-cache.json` in the data folder, readable by your
+  user alone. Their alerts go the ways below. Without `include_text`, ntfy gets what happened and not which repository or title.
 - Remote access through Cloudflare, if you set it up, sends everything that your devices see and type through Cloudflare, and Helmyard
   fetches the keys of your team from there. Tailscale carries it encrypted from end to end, and helps the devices find each other.
 - Phone alerts, if turned on, go through your browser vendor's push service. Titles are hidden by default.

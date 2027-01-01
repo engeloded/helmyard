@@ -8,7 +8,7 @@ test.use({ storageState: { cookies: [], origins: [] } })
 
 const button = (page: Page) => page.getByRole('button', { name: 'Log in' })
 const field = (page: Page) => page.getByLabel('Login code')
-const home = (page: Page) => page.getByRole('heading', { level: 1, name: 'Sessions' })
+const home = (page: Page) => page.getByRole('heading', { level: 1, name: 'Overview' })
 
 /** Errors of the page, the content security policy's refusals among them. */
 function watch(page: Page): string[] {
@@ -61,6 +61,21 @@ test('a page asked for without a login comes back after it, and a code works onc
   await expect(second).toHaveURL(`${baseURL}/login`)
   await other.close()
   await kill(session.id)
+})
+
+test('a direct pull request link keeps its selection through login', async ({ page }) => {
+  const { baseURL } = loadState()
+  const github = 'https://github.com/acme/shop/pull/33'
+  const native = `${baseURL}/pulls?pr=${encodeURIComponent(github)}`
+  await page.goto(native)
+  await expect(page).toHaveURL(`${baseURL}/login`)
+  const { code } = loginCode()
+  await field(page).fill(code)
+  await button(page).click()
+  const detail = page.getByRole('region', { name: 'Pull request details' })
+  await expect(detail.getByRole('heading', { name: 'acme/shop #33' })).toBeVisible()
+  await expect(page).toHaveURL(native)
+  await expect(detail.getByRole('link', { name: 'Open on GitHub' })).toHaveAttribute('href', github)
 })
 
 test('a link pasted into a tab that shows the login page fills in its code', async ({ page }) => {

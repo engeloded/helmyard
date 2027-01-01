@@ -4,6 +4,7 @@ import { readablePhoto } from '@/components/advanced/terminalPhotos'
 import { plainText, textToSend } from '@/lib/cleanText'
 import { errorMessage } from '@/lib/errorMessage'
 import { randomId } from '@/lib/pageUse'
+import { refusalOf } from './chatRefusal'
 import { bare } from './chatWindow'
 import { asMessage, isShellLine } from './shellLine'
 
@@ -21,6 +22,7 @@ const MAX_DRAFTS = 50
 const MAX_QUEUED = 20
 /** The conversation is read once a second, so by then it shows a message that was queued. */
 const QUEUE_SHOWN_MS = 2500
+const COMMAND_CONFIRMATION_MS = 3000
 
 /** What the user has written about the file beside the conversation. */
 export interface BesideDraft {
@@ -38,7 +40,12 @@ export interface Editing {
   entry: string
   at?: string
   /** What was in the box before. It comes back afterwards. */
-  draft: ChatMessage
+  draft: Draft
+}
+
+interface Draft extends ChatMessage {
+  /** An initial bang belongs to the message, for example after restoring an edited message. */
+  literal?: boolean
 }
 
 /** What was in the message box. A shell line is another one than the message with the same text. */
@@ -65,6 +72,8 @@ export interface Outgoing extends Written {
   chosen?: boolean
   /** The text as written, where the daemon has to see it so (textToSend). `text` is what it types. */
   raw?: string
+  /** The textarea before cleaning, kept for putting the message back. */
+  draftText?: string
 }
 
 export interface Notice {
@@ -79,7 +88,7 @@ export interface Notice {
   confirm?: string
 }
 
-interface Kept extends ChatMessage {
+interface Kept extends Draft {
   editing?: Editing
   outgoing?: Outgoing
   /** What the agent queued, and may not have read yet. It can show only the start of a long one,
@@ -99,11 +108,14 @@ interface Pending {
   ask: ChatAsk
   /** The command that waited here then. Its text comes back by itself. */
   line?: string
+  /** A command ran then. The conversation can tell of its end before the answer comes. */
+  shell?: boolean
 }
 
 interface LineOfMine {
   id: string
   text: string
+  draftText?: string
   after?: number
 }
 
@@ -122,49 +134,15 @@ export interface OutboxState extends Kept {
   gone: { id: string; notice: string } | null
   uploading: number
   notice: Notice | null
+  commandConfirmation?: Notice
   /** What came of the last thing that went out from beside the conversation. */
   besideNotice: Notice | null
   /** A command that waits in the terminal for a choice. */
   menu: string | null
 }
 
-const REFUSALS: Record<ChatRefusal, string> = {
-  'not-found': 'Helmyard cannot type into this session. Write in Terminal.',
-  dead: 'The session has ended.',
-  busy: 'The message box of the agent is not on its screen, or another message is on its way. Your message is still here.',
-  question: 'The agent asks you something. Answer that first. Your message is still here.',
-  draft: 'The message box in Terminal holds text that was not sent. Send or delete it there first. Your message is still here.',
-  subagent: 'Terminal shows a subagent. Go back to the main agent there, then send.',
-  'side-pane': 'Terminal is in the pane beside the conversation. Leave it there, then send.',
-  command: 'The agent does not know this command. To send it as a message, begin with something other than "/".',
-  terminal: 'This command ends the session or is about the terminal itself, so Chat does not send it. Use it in Terminal.',
-  unsure: 'This leaves the conversation, or starts something beside it.',
-  default: 'This also counts for new sessions, not only for this one.',
-  model: 'Typed as a command, this would count for new sessions too. Use the model button beside the message box.',
-  address: 'This is not where the sign-in ends.',
-  stays: 'The page in Terminal did not close.',
-  unanswered: 'The agent’s question is still there after its answer.',
-  unseen: 'The agent has not shown what the last key did.',
-  queue: 'Helmyard cannot read the queued messages in full. Change them in Terminal.',
-  answered: 'The agent’s dialog has its answer already.',
-  changed: 'This is not the plan that waits now: it was changed, or the agent has begun with it. Read it again.',
-  unkept: 'Helmyard cannot store what the agent would give back, so nothing was done. Take the queued messages back in Terminal.',
-  unchecked: 'Helmyard could not check whether the agent is ready. Your message is still here.',
-  'shell-busy': 'The agent works, or another command runs. Nothing ran. Your text is still here, and you can run it when that is done.',
-  'shell-waiting': 'Another command waits already. Your text is still here, and you can run it when that is done.',
-  'shell-menu': 'The message box is not on the agent’s screen. Close the menu that is open there, or make a very low terminal larger. Your text is still here.',
-  'shell-dropped': 'Your command did not run: the session or Helmyard ended before its turn came. Your text is still here.',
-  'shell-cancelled': 'Your command did not run. Your text is still here.',
-  'shell-unread': 'Nothing ran: Helmyard could not read the whole line back from the agent’s message box. Make it shorter, or run it in Terminal. Your text is still here.',
-  'shell-left': 'Nothing ran, but the message box in Terminal may still hold the line. Delete it there before you go on. Your text is still here.',
-  'shell-mode': 'The message box in Terminal is in shell mode, where a message would run as a command. Leave that there with Backspace, then send. Your message is still here.',
-  unfound: 'Helmyard did not find this message on the agent’s screen, or could not tell it from another one there. Nothing was changed, and your text is still here. You can go back in Terminal.',
-}
-
 /** The user can still send these, but not in the place of an earlier message. */
 const TO_CONFIRM: (ChatRefusal | undefined)[] = ['unsure', 'default']
-
-const refusalOf = (reason: ChatRefusal | undefined): Notice => ({ text: REFUSALS[reason ?? 'unchecked'], inTerminal: reason === 'subagent' || reason === 'side-pane' || reason === 'terminal' || reason?.startsWith('shell-') && reason !== 'shell-busy' })
 
 function refusalOfEdit(reason: ChatRefusal | undefined): Notice {
   const refusal = refusalOf(reason)
@@ -235,6 +213,11 @@ function mergeComments(back: BesideDraft, since: BesideDraft = { words: '', quot
 const isAnswer = (error: unknown): error is APIError => error instanceof APIError && error.status <= 500
 
 const join = (first: string, second: string) => [first, second].filter((text) => text.trim()).join('\n\n')
+const appendDraft = (first: Draft, later: Draft): Draft => ({
+  text: [first.text, later.text].filter(Boolean).join('\n\n'),
+  photos: [...new Set([...first.photos, ...later.photos])],
+  literal: first.text ? first.literal : later.literal,
+})
 const same = (a: Written, b: Written) => a.text === b.text && !a.shell === !b.shell && a.photos.join() === b.photos.join()
 
 // Pasted output of a terminal holds sequences and control characters, which the daemon takes out.
@@ -249,14 +232,14 @@ function readKept(sessionId: string): Kept {
   }
 }
 
-function writeKept(sessionId: string, { text, photos, editing, outgoing, queued, lost, pending, beside, waiting }: Kept) {
+function writeKept(sessionId: string, { text, photos, literal, editing, outgoing, queued, lost, pending, beside, waiting }: Kept) {
   const key = KEY + sessionId
   try {
     localStorage.removeItem(key)
     if (!text && photos.length === 0 && !editing && !outgoing && !queued?.length && !pending && !beside && !waiting) return
     const drafts = Object.keys(localStorage).filter((k) => k.startsWith(KEY))
     drafts.slice(0, Math.max(0, drafts.length - MAX_DRAFTS + 1)).forEach((k) => localStorage.removeItem(k))
-    localStorage.setItem(key, JSON.stringify({ text, photos, editing, outgoing, queued, lost, pending, beside, waiting, at: Date.now() }))
+    localStorage.setItem(key, JSON.stringify({ text, photos, literal, editing, outgoing, queued, lost, pending, beside, waiting, at: Date.now() }))
   } catch {
     // Without storage the draft lives as long as the page.
   }
@@ -275,6 +258,7 @@ export class Outbox {
   /** What this tab asked of the agent, or fetches the result of. Another tab knows the rest. */
   private asked: string | null = null
   private closed = false
+  private confirmationTimer?: ReturnType<typeof setTimeout>
   /** The command that waits and that another page has sent. */
   private elsewhere: WaitingLine | null = null
   /** The commands whose end this page has dealt with. The answer to Run, the one to Stop or Cancel,
@@ -306,9 +290,9 @@ export class Outbox {
     if (outgoing?.shell && outgoing.id !== kept.outgoing?.id) this.done.add(outgoing.id)
     if (this.sending) {
       // This tab learns first what became of its message.
-      this.state = { ...this.state, text: kept.text, photos: kept.photos, beside: kept.beside, editing: kept.editing, waiting: kept.waiting, pending: own ?? kept.pending }
+      this.state = { ...this.state, text: kept.text, photos: kept.photos, literal: kept.literal, beside: kept.beside, editing: kept.editing, waiting: kept.waiting, pending: own ?? kept.pending }
     } else {
-      this.state = { ...this.state, editing: undefined, outgoing: undefined, lost: undefined, queued: undefined, beside: undefined, waiting: undefined, ...kept, pending: own ?? kept.pending }
+      this.state = { ...this.state, literal: undefined, editing: undefined, outgoing: undefined, lost: undefined, queued: undefined, beside: undefined, waiting: undefined, ...kept, pending: own ?? kept.pending }
       const id = kept.outgoing?.id
       // The other tab follows it, unless it was closed.
       if (id && id !== outgoing?.id) setTimeout(() => void this.check(id), SETTLED_MS)
@@ -335,6 +319,7 @@ export class Outbox {
   /** Empties it for good: an answer that comes later is not kept. */
   readonly close = () => {
     this.closed = true
+    clearTimeout(this.confirmationTimer)
     this.asked = null
     this.state = { text: '', photos: [], uploading: 0, notice: null, besideNotice: null, menu: null, shell: null, lineOver: null, gone: null }
     this.listeners.forEach((listener) => listener())
@@ -342,14 +327,15 @@ export class Outbox {
 
   private set(change: Partial<OutboxState>) {
     if (this.closed) return
+    if ('notice' in change) clearTimeout(this.confirmationTimer)
     // What another tab asked for stays with that tab, also when its news is not here yet.
     const pending = this.ownPending() ?? readKept(this.sessionId).pending
-    this.state = { ...this.state, pending, ...change }
+    this.state = { ...this.state, pending, ...('notice' in change && { commandConfirmation: undefined }), ...change }
     writeKept(this.sessionId, this.state)
     this.listeners.forEach((listener) => listener())
   }
 
-  readonly write = (text: string) => this.set({ text, gone: null, notice: null, besideNotice: null })
+  readonly write = (text: string) => this.set({ text, literal: isShellLine(text) && this.state.literal, gone: null, notice: null, besideNotice: null })
   readonly comment = (change: Partial<BesideDraft>) => {
     const { words, quote } = { words: '', quote: '', ...this.state.beside, ...change }
     this.set({ beside: words || quote ? { words, quote } : undefined, besideNotice: null })
@@ -379,28 +365,29 @@ export class Outbox {
 
   /** Puts an earlier message into the box, to be written anew. What was there is set aside. */
   readonly startEdit = (conversation: string, { id, text = '', at }: ChatEntry) => {
-    const { editing, outgoing, photos, text: draft } = this.state
+    const { editing, outgoing, photos, literal, text: draft } = this.state
     if (outgoing) return
-    this.set({ editing: { conversation, entry: id, at, draft: editing?.draft ?? { text: draft, photos } }, text, photos: [], notice: null })
+    this.set({ editing: { conversation, entry: id, at, draft: editing?.draft ?? { text: draft, photos, literal } }, text, photos: [], literal: undefined, notice: null })
   }
 
   readonly cancelEdit = () => {
     const { editing } = this.state
-    if (editing) this.set({ ...editing.draft, editing: undefined, notice: null })
+    if (editing) this.set({ literal: undefined, ...editing.draft, editing: undefined, notice: null })
   }
 
   /** What was set aside for an edit, with what was written since. */
-  private withDraft(edit: Editing | undefined, { text, photos }: ChatMessage = this.state): ChatMessage {
-    return edit ? { text: join(asMessage(text), edit.draft.text), photos: [...new Set([...photos, ...edit.draft.photos])] } : { text, photos }
+  private withDraft(edit: Editing | undefined, draft: Draft = this.state): Draft {
+    const { text, photos, literal } = draft
+    const current = { text, photos, literal }
+    return edit ? appendDraft({ ...current, literal: literal || isShellLine(text) }, edit.draft) : current
   }
 
-  /** Puts text that came back into the box, before what was written since. */
-  readonly putBack = (written: Written, notice: Notice | null = null) => {
+  private putBack = (written: Outgoing, notice: Notice | null = null) => {
     const { outgoing } = this.state
     if (outgoing?.shell) this.done.add(outgoing.id)
     const joined = written.shell && this.state.text.trim() !== ''
     this.set({
-      ...this.before(written),
+      ...this.restored(written),
       editing: outgoing?.edit ?? this.state.editing,
       outgoing: undefined,
       notice: notice && joined ? { ...notice, text: `${notice.text} ${JOINED}` } : notice,
@@ -413,19 +400,18 @@ export class Outbox {
     return { text: join(shell && !since.text.trim() ? text : asMessage(text), since.text), photos: [...new Set([...photos, ...since.photos])] }
   }
 
-  /** What the agent can give back, as it was written. */
   readonly known = () => this.state.queued ?? []
 
   /** Stops the agent, has it read at once what it has queued, or takes that back. */
   readonly ask = async (ask: ChatAsk) => {
     if (this.state.pending) return
     const id = randomId()
-    const { waiting, outgoing } = this.state
+    const { waiting, outgoing, shell } = this.state
     // One that is still on its way to the agent has its own answer too.
     const line = waiting?.id ?? (outgoing?.shell ? outgoing.id : undefined)
     this.asked = id
     // Kept before it goes: what the agent gives back is nowhere else.
-    this.set({ pending: { id, ask, ...(line && { line }) }, notice: null })
+    this.set({ pending: { id, ask, ...(line && { line }), ...(shell && { shell: true }) }, notice: null })
     try {
       this.apply(id, await askChatAgent(this.sessionId, id, ask, this.known()))
       if (ask === 'stop' && waiting) await this.lookAtLine(waiting.id) // it does not run then
@@ -476,7 +462,7 @@ export class Outbox {
       queued: gone ? undefined : queued,
       outgoing: gone && outgoing?.state === 'queued' ? undefined : outgoing,
       pending: undefined,
-      notice: noticeOf(pending.ask, { ...result, returned }) ?? (stopped && shell ? { text: 'Your command was stopped.', calm: true } : null),
+      notice: noticeOf(pending.ask, { ...result, returned }) ?? (stopped && (shell || pending.shell) ? { text: 'Your command was stopped.', calm: true } : null),
       shell: stopped ? null : shell,
     })
     // From another page. The text is here too, since here is where the user pressed Stop.
@@ -499,13 +485,14 @@ export class Outbox {
     if (this.state.outgoing || this.state.uploading > 0 || (!written.text && written.photos.length === 0)) return
     const { lost, editing } = this.state
     // What takes the place of an earlier message is a message.
-    const shell = !editing && isShellLine(this.state.text)
+    const shell = !editing && !this.state.literal && isShellLine(this.state.text)
     if (shell && written.photos.length > 0) return this.set({ notice: { text: NO_PHOTOS } })
     if (shell && written.text === '!') return
     const id = lost && !editing && same(lost, { ...written, shell }) ? lost.id : randomId()
-    const raw = textToSend(this.state.text, written.text)
-    this.set({ text: '', photos: [], editing: undefined })
-    await this.deliver({ id, at: Date.now(), after, state: 'sending', now: now && !shell, edit: editing, ...(shell && { shell }), ...(raw !== written.text && { raw }), ...written })
+    const draftText = this.state.text
+    const raw = textToSend(draftText, written.text)
+    this.set({ text: '', photos: [], literal: undefined, editing: undefined })
+    await this.deliver({ id, at: Date.now(), after, state: 'sending', now: now && !shell, edit: editing, ...(shell && { shell }), ...(raw !== written.text && { raw }), ...(draftText !== written.text && { draftText }), ...written })
   }
 
   /** Sends a command from the menu. What is written stays in the box. */
@@ -528,7 +515,7 @@ export class Outbox {
     } catch (error) {
       if (error instanceof APIError && error.status < 500) {
         // It was not even tried.
-        this.putBack({ ...written, photos: written.photos.filter((p) => p !== error.body.photo) }, { text: errorMessage(error) })
+        this.putBack({ ...outgoing, photos: photos.filter((p) => p !== error.body.photo) }, { text: errorMessage(error) })
       } else {
         void this.check(id)
       }
@@ -565,6 +552,12 @@ export class Outbox {
     return this.check(outgoing.id)
   }
 
+  private restored(outgoing: Outgoing): Draft {
+    const text = outgoing.draftText ?? outgoing.text
+    if (outgoing.shell) return this.before({ ...outgoing, text })
+    return appendDraft({ text, photos: outgoing.photos, literal: isShellLine(text) }, this.state)
+  }
+
   /** Gives a message back to where it was written. A Start is no text, so only the notice says
    *  what came of it: the user starts the plan again as it is then. */
   private giveBack(outgoing: Outgoing, notice: Notice | null = null) {
@@ -579,7 +572,7 @@ export class Outbox {
   readonly edit = () => {
     const { outgoing } = this.state
     if (outgoing?.apart) this.giveBack(outgoing)
-    else if (outgoing) this.set({ ...this.withDraft(outgoing.edit, this.before(outgoing)), outgoing: undefined, notice: null })
+    else if (outgoing) this.set({ ...this.withDraft(outgoing.edit, this.restored(outgoing)), outgoing: undefined, notice: null })
   }
 
   /** Takes back a command that waits. Its text is back in the box where it was written, and in the
@@ -607,10 +600,10 @@ export class Outbox {
 
   /** Puts the text of a command that did not run into the box, and says why when that is no wish of
    *  the user. What is said already stays. */
-  private lineBack({ id, text }: { id: string; text: string }, why = '') {
+  private lineBack({ id, text, draftText = text }: LineOfMine, why = '') {
     const { waiting, editing, notice, gone } = this.state
     this.done.add(id)
-    const line = { text, photos: [], shell: true }
+    const line = { text: draftText, photos: [], shell: true }
     const joined = (editing?.draft ?? this.state).text.trim() !== ''
     const more = [why, joined && JOINED].filter(Boolean).join(' ')
     this.set({
@@ -666,7 +659,7 @@ export class Outbox {
     }
     const { waiting, outgoing } = this.state
     if (waiting?.id !== id || found.outcome === 'waiting') return
-    const { text, after } = waiting
+    const { text, after, draftText } = waiting
     const over = { waiting: undefined, lineOver: id }
     switch (found.outcome) {
       case 'delivered':
@@ -676,7 +669,7 @@ export class Outbox {
         // Shown in the place of a message that is on its way, once that has arrived.
         if (outgoing) return
         this.done.add(id)
-        this.set({ ...over, outgoing: { id, text, photos: [], shell: true, at: Date.now(), after, state: 'unsure' } })
+        this.set({ ...over, outgoing: { id, text, photos: [], shell: true, at: Date.now(), after, draftText, state: 'unsure' } })
         return
       case 'refused':
         this.lineBack(waiting, found.reason === 'shell-cancelled' ? '' : refusalOf(found.reason).text)
@@ -690,7 +683,7 @@ export class Outbox {
   readonly seen = (text: string, at: number) => {
     const { outgoing, shell } = this.state
     if (shell && at > (shell.after ?? 0) && bare(shell.text) === bare(text)) this.shellEnded()
-    if (outgoing?.state === 'unsure' && outgoing.after !== undefined && at > outgoing.after && bare(outgoing.text) === bare(text)) this.forget()
+    if (outgoing?.state === 'unsure' && outgoing.photos.length === 0 && outgoing.after !== undefined && at > outgoing.after && bare(outgoing.text) === bare(text)) this.forget()
   }
 
   /** Says whether the agent has the message. */
@@ -704,8 +697,8 @@ export class Outbox {
     const { apart } = outgoing
     switch (sent.outcome) {
       case 'waiting': {
-        const { text, after } = outgoing
-        this.set({ outgoing: undefined, waiting: { id, text, after } })
+        const { text, after, draftText } = outgoing
+        this.set({ outgoing: undefined, waiting: { id, text, after, draftText } })
         void this.followLine(id)
         return true
       }
@@ -726,30 +719,42 @@ export class Outbox {
           return true
         }
         const command = /^\/\S+/.exec(outgoing.text)?.[0]
+        // A notice that arrived during delivery takes precedence over the confirmation.
+        const notice = this.state.notice
+        const confirmation = command && !sent.opened_menu && !notice ? { text: `${command} was sent.`, calm: true } : undefined
         this.set({
           outgoing: undefined,
           menu: sent.opened_menu ? (command ?? outgoing.text) : null,
-          // What is there came since it was sent, such as that Stop did not work.
-          notice: this.state.notice ?? (command && !sent.opened_menu ? { text: `${command} was sent.`, calm: true } : null),
+          notice,
+          commandConfirmation: confirmation,
         })
+        if (confirmation && this.state.commandConfirmation === confirmation) {
+          this.confirmationTimer = setTimeout(() => {
+            if (this.state.commandConfirmation !== confirmation) return
+            this.state = { ...this.state, commandConfirmation: undefined }
+            this.listeners.forEach((listener) => listener())
+          }, COMMAND_CONFIRMATION_MS)
+        }
         return true
       }
-      case 'refused':
-        {
-          const notice = apart ? refusalApart(apart, sent.reason) : { ...refusalOf(sent.reason), ...(TO_CONFIRM.includes(sent.reason) && { confirm: outgoing.text }) }
-          if (outgoing.chosen) this.set({ outgoing: undefined, notice })
-          else this.giveBack(outgoing, notice)
-        }
+      case 'refused': {
+        const notice = apart ? refusalApart(apart, sent.reason) : { ...refusalOf(sent.reason, sent.detail), ...(TO_CONFIRM.includes(sent.reason) && { confirm: outgoing.text }) }
+        if (outgoing.chosen) this.set({ outgoing: undefined, notice })
+        else this.giveBack(outgoing, notice)
         return false
+      }
       case 'unconfirmed':
-        this.unsure(outgoing)
+        this.unsure(outgoing, sent.detail)
         return false
     }
   }
 
-  private unsure(outgoing: Outgoing) {
-    if (outgoing.apart) this.giveBack(outgoing, { text: wordsFor(outgoing.apart).unknown })
-    else this.set({ outgoing: { ...outgoing, state: 'unsure' } })
+  private unsure(outgoing: Outgoing, detail?: string) {
+    if (outgoing.apart) {
+      this.giveBack(outgoing, { text: [detail, wordsFor(outgoing.apart).unknown].filter(Boolean).join(' ') })
+      return
+    }
+    this.set({ outgoing: { ...outgoing, state: 'unsure' }, ...(detail && { notice: { text: detail } }) })
   }
 
   /** The agent went back, or nothing has changed, or nobody knows. In the first case what is left
@@ -757,12 +762,12 @@ export class Outbox {
   private settleEdit({ edit, ...message }: Outgoing, sent: ChatSent): boolean {
     if (!sent.went_back) {
       if (sent.outcome === 'refused') this.putBack(message, refusalOfEdit(sent.reason))
-      else this.set({ ...this.withDraft(edit, message), outgoing: undefined, notice: { text: 'It is not known whether the agent went back to your earlier message. Look in Terminal before you send this.' } })
+      else this.set({ ...this.withDraft(edit, this.restored(message)), outgoing: undefined, notice: { text: 'It is not known whether the agent went back to your earlier message. Look in Terminal before you send this.' } })
       return false
     }
     if (sent.outcome === 'refused') {
-      const why = sent.reason === 'draft' ? 'The message box in Terminal still holds the old text. Delete it there, then send this.' : refusalOf(sent.reason).text
-      this.set({ ...this.withDraft(edit, message), outgoing: undefined, notice: { text: `The agent went back to before your earlier message, but this was not sent. ${why}` } })
+      const why = sent.reason === 'draft' ? 'The message box in Terminal still holds the old text. Delete it there, then send this.' : refusalOf(sent.reason, sent.detail).text
+      this.set({ ...this.withDraft(edit, this.restored(message)), outgoing: undefined, notice: { text: `The agent went back to before your earlier message, but this was not sent. ${why}` } })
       return false
     }
     this.set({ ...this.withDraft(edit), outgoing: message })

@@ -3,16 +3,14 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
 import { appWindows, openInNewWindow, useNewWindows } from '@/lib/newWindow'
-import { useMediaQuery } from '@/lib/useMediaQuery'
 import { useShell } from '@/routes/shellContext'
 
-/** NewWindowMenu opens another window of the whole app or of the editor. It is in the header of the
- *  installed app only, which has no tabs and no address bar to do this with. */
+/** NewWindowMenu opens another window of the whole app or of the editor, from the header when space allows.
+ *  The installed app has no other way to do this; from a browser's tab it is another tab. */
 export function NewWindowMenu() {
   const { healthz } = useShell()
   const can = useNewWindows()
-  const installed = useMediaQuery('(display-mode: standalone)')
-  if (!can || !installed) return null
+  if (!can) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

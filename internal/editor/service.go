@@ -77,7 +77,7 @@ func (e *Editor) plist(env map[string]string) ([]byte, error) {
 			filepath.Join(e.cliDir(), e.Pin.Version, programName), e.socketDir(),
 			"serve-web", "--socket-path", filepath.Join(e.socketDir(), socketName), "--without-connection-token",
 			"--accept-server-license-terms", "--server-base-path", BasePath, "--default-folder", e.Home,
-			"--commit-id", e.Pin.Commit, "--cli-data-dir", filepath.Join(dir, "server"), "--server-data-dir", serverData(dir),
+			"--commit-id", e.Pin.Commit, "--cli-data-dir", filepath.Join(dir, "server"), "--server-data-dir", e.serverData(),
 			"--disable-telemetry",
 		},
 	}.Plist()
@@ -120,6 +120,17 @@ func (e *Editor) startService(ctx context.Context, changed bool) error {
 		return nil
 	}
 	return systemd.Restart(ctx, UnitName)
+}
+
+// Restart a replacement without making a disabled job start on the next login.
+func (e *Editor) restartReplacement(ctx context.Context) error {
+	if e.mac() {
+		return e.launchd().Reload(ctx, e.unitPath())
+	}
+	if err := e.manager().DaemonReload(ctx); err != nil {
+		return err
+	}
+	return e.manager().Restart(ctx, UnitName)
 }
 
 // listens waits a little for the socket, as the editor may have just started.

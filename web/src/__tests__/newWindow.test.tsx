@@ -9,16 +9,16 @@ import { pwaManifest } from '@/pwa/pwaConfig'
 import type { Session } from '@/api/types'
 
 const session = { id: 'ab 1', state: 'running', cwd: '/srv/my app', tmux_session: 't', resumable: false } as Session
-const handlers = { onResume: vi.fn(), onAttach: vi.fn(), onKill: vi.fn(), onDelete: vi.fn() }
+const handlers = { onResume: vi.fn(), onAttach: vi.fn(), onEnd: vi.fn(), onDelete: vi.fn(), onRename: vi.fn(), onRestart: vi.fn() }
 
 /** Answers the media queries named as true. */
 const media = (...on: string[]) =>
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: on.some((q) => query.includes(q)), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
 
-const menu = (installed: boolean) => {
+const menu = (installed: boolean, row = session) => {
   render(
     <ShellContext.Provider value={{ healthz: { editor: { installed } } } as ShellState}>
-      <SessionMenu session={session} name="one" {...handlers} />
+      <SessionMenu session={row} name="one" {...handlers} />
     </ShellContext.Provider>,
   )
   fireEvent.keyDown(screen.getByRole('button', { name: 'Actions for one' }), { key: 'Enter' })
@@ -28,6 +28,19 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+})
+
+it('offers Rename and End session, with Restart only when the server offers it', () => {
+  menu(false, { ...session, restart_run_id: 'run' })
+  expect(screen.getByRole('menuitem', { name: 'Rename' })).toBeInTheDocument()
+  expect(screen.getByRole('menuitem', { name: 'Restart' })).toBeInTheDocument()
+  expect(screen.getByRole('menuitem', { name: 'End session' })).toBeInTheDocument()
+  cleanup()
+  menu(false, { ...session, state: 'dead' })
+  expect(screen.getByRole('menuitem', { name: 'Rename' })).toBeInTheDocument()
+  expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument()
+  expect(screen.queryByRole('menuitem', { name: 'Restart' })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'End session' })).toBeNull()
 })
 
 describe('open in a new window', () => {
@@ -95,10 +108,13 @@ describe('open in a new window', () => {
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Helmyard'])
   })
 
-  it('has no control in the header of a tab, nor on a phone', () => {
+  it.each(['browser', 'standalone', 'fullscreen'])('has the control in the header of a window whose display mode is %s', (mode) => {
+    media(`display-mode: ${mode}`)
     header(true)
-    expect(screen.queryByRole('button')).toBeNull()
-    cleanup()
+    expect(screen.getByRole('button', { name: 'New window' })).toBeTruthy()
+  })
+
+  it('has no control in the header on a phone', () => {
     media('display-mode: standalone', 'max-width')
     header(true)
     expect(screen.queryByRole('button')).toBeNull()

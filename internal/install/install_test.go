@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/engeloded/helmyard/internal/update"
 )
 
 func TestInstallAgainAndUpgrade(t *testing.T) {
@@ -57,6 +59,29 @@ func TestInstallAgainAndUpgrade(t *testing.T) {
 	r.check(r.install())
 	if r.read(p.previous) != "program two" {
 		t.Error("previous is not the one before")
+	}
+}
+
+func TestPackagedInstallerWaitsForEditorAndCanRunInsideAnAppUpgrade(t *testing.T) {
+	r := newRig(t)
+	data := r.paths().data
+	editorLock, err := update.Lock(data)
+	r.check(err)
+	before := r.tree()
+	if err := r.install(); !errors.Is(err, update.ErrBusy) {
+		t.Errorf("packaged install during Editor update: %v", err)
+	}
+	if !maps.Equal(before, r.tree()) || r.called("systemctl --user restart") != 0 {
+		t.Error("the app installer changed files or restarted the daemon during an Editor update")
+	}
+	r.check(editorLock.Close())
+
+	app, err := update.Begin(data, "1.0.0", "1.1.0")
+	r.check(err)
+	defer func() { r.check(app.End(update.Done, nil)) }()
+	r.check(r.install())
+	if r.called("systemctl --user restart") != 1 {
+		t.Errorf("nested app installer did not restart the daemon: %v", r.calls)
 	}
 }
 

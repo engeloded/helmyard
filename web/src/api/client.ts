@@ -5,7 +5,6 @@ import { openFrontSignIn } from '@/lib/frontSignIn'
 import { PAGE_ID } from '@/lib/pageUse'
 import { isAgents, isFolders, isModels, isPlaces, isTexts, isUpdate } from '@/lib/remoteShape'
 import { adoptAbout, adoptBell, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
-import type { TerminalView } from '@/components/advanced/terminalStream'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { CloudflareStatus, LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus, TailscaleStatus } from './remote'
@@ -23,7 +22,10 @@ import type {
   AgentSetup,
   Agents,
   APIErrorBody,
+  AlertKind,
+  AlertSwitch,
   Bell,
+  PullList,
   ChatAnswer,
   ChatBeside,
   ChatEntry,
@@ -70,6 +72,7 @@ import type {
   Snapshot,
   TerminalText,
   TicketList,
+  TerminalView,
 } from './types'
 
 const API_PREFIX = '/api'
@@ -110,7 +113,7 @@ async function send(path: string, options?: RequestInit): Promise<Response> {
 }
 
 /** A call that needs the login: 401 means that it is over. */
-async function call(path: string, options?: RequestInit): Promise<Response> {
+export async function call(path: string, options?: RequestInit): Promise<Response> {
   try {
     return await send(path, options)
   } catch (error) {
@@ -119,11 +122,11 @@ async function call(path: string, options?: RequestInit): Promise<Response> {
   }
 }
 
-async function get<T>(path: string, options?: RequestInit): Promise<T> {
+export async function get<T>(path: string, options?: RequestInit): Promise<T> {
   return (await call(path, options)).json() as Promise<T>
 }
 
-async function change<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function change<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const init: RequestInit = { method, signal }
   if (body !== undefined) {
     init.headers = { 'Content-Type': 'application/json' }
@@ -133,7 +136,7 @@ async function change<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: stri
 }
 
 /** The address of a session at the server that has it. */
-function sessionPath(ref: string): string {
+export function sessionPath(ref: string): string {
   const { server, id } = splitRef(ref)
   return serverPath(server, `/sessions/${encodeURIComponent(id)}`)
 }
@@ -301,8 +304,19 @@ export async function getAbout(id: string): Promise<About> {
   return adoptAbout(splitRef(id).server, await get<About>(`${sessionPath(id)}/about`))
 }
 
+/** What the editor opens for a session, and the worktrees of its repository that it can open. */
+export interface EditorFolder {
+  folder: string
+  /** The user chose it. */
+  chosen: boolean
+  worktrees: { folder: string; branch: string; main?: boolean }[]
+}
+
 /** getEditorFolder is the folder that the editor opens for a session of this machine. */
-export const getEditorFolder = async (id: string) => (await get<{ folder: string }>(`${sessionPath(id)}/editor-folder`)).folder
+export const getEditorFolder = (id: string): Promise<EditorFolder> => get(`${sessionPath(id)}/editor-folder`)
+
+/** chooseEditorFolder keeps the worktree that the editor opens for a session; "" leaves it to the daemon. */
+export const chooseEditorFolder = (id: string, folder: string): Promise<EditorFolder> => change('PUT', `${sessionPath(id)}/editor-folder`, { folder })
 
 const gitQuery = (since: Since, folder: string) => ({ ...(since && { since }), ...(folder && { folder }) })
 
@@ -340,6 +354,10 @@ export async function launchSession(request: LaunchRequest, server = ''): Promis
 
 export function resumeSession(id: string, prompt?: string): Promise<ResumeResponse> {
   return ofServer(id, change<ResumeResponse>('POST', `${sessionPath(id)}/resume`, prompt ? { prompt } : undefined))
+}
+
+export function restartSession(id: string, runID: string): Promise<SessionResponse> {
+  return ofServer(id, change<SessionResponse>('POST', `${sessionPath(id)}/restart`, { run_id: runID }))
 }
 
 export function killSession(id: string): Promise<KillResponse> {
@@ -531,6 +549,21 @@ export function getTickets(): Promise<TicketList> {
 /** Asks the daemon to read Jira again. The answer is what is known now. */
 export function refreshTickets(): Promise<TicketList> {
   return change<TicketList>('POST', '/tickets/refresh')
+}
+
+// --- Pull requests of GitHub ---
+
+export function getPulls(): Promise<PullList> {
+  return get<PullList>('/pulls')
+}
+
+/** Asks the daemon to read GitHub again. The answer is what is known now. */
+export function refreshPulls(): Promise<PullList> {
+  return change<PullList>('POST', '/pulls/refresh')
+}
+
+export function connectGitHub(on: boolean): Promise<PullList> {
+  return change<PullList>('PUT', '/pulls/connection', { on })
 }
 
 export function getActionPrompt(action: string, ticketKey: string, agent?: string): Promise<ActionPrompt> {
@@ -793,6 +826,15 @@ export async function dismissNotification(id: number): Promise<void> {
 
 export async function clearNotifications(): Promise<void> {
   await change('POST', '/notifications/clear')
+}
+
+export async function getAlertSwitches(): Promise<AlertSwitch[]> {
+  return (await get<{ items: AlertSwitch[] }>('/notifications/kinds')).items
+}
+
+/** Turns one kind of alert on or off, and returns all of them. */
+export async function setAlertSwitch(kind: AlertKind, on: boolean): Promise<AlertSwitch[]> {
+  return (await change<{ items: AlertSwitch[] }>('PATCH', '/notifications/kinds', { kind, on })).items
 }
 
 export function getPushKey(): Promise<{ public_key: string }> {

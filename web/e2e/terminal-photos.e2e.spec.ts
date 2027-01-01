@@ -101,7 +101,7 @@ test.describe('on a computer', () => {
     const session = await launchFakeAgent()
     const page = await open(browser, session)
     const files = [{ name: 'a.png', mimeType: 'image/png' }]
-    for (const target of ['header', 'body', 'main']) expect(await give(page, 'drop', files, '', target)).toBe(true)
+    for (const target of ['[data-sidebar]', 'body', 'main']) expect(await give(page, 'drop', files, '', target)).toBe(true)
     expect(await give(page, 'drop', files, '', '[data-terminal] button')).toBe(true)
     await expect(status(page)).toContainText('Photo added')
     await pastedPhotos(session, 1)
@@ -126,7 +126,7 @@ test.describe('on a computer', () => {
     await give(page, 'paste', [{ name: 'a.png', mimeType: 'image/png' }])
     await expect(status(page)).toContainText('Uploading photo…')
     const name = (await page.title()).split(' — ')[0].split(' · ')[0]
-    await page.getByRole('link', { name: 'Sessions' }).first().click()
+    await page.getByRole('link', { name: 'Overview' }).first().click()
     await expect(page.locator('.xterm-screen')).toHaveCount(0)
     fail()
     const toast = page.getByRole('listitem').filter({ hasText: 'Photo for' })
@@ -153,7 +153,7 @@ test.describe('on a computer', () => {
     })
     await give(page, 'paste', [{ name: 'a.png', mimeType: 'image/png' }])
     await expect(status(page)).toContainText('Uploading photo…')
-    await page.getByRole('link', { name: 'Sessions' }).first().click()
+    await page.getByRole('link', { name: 'Overview' }).first().click()
     await page.locator(`a[href="/sessions/${other.id}"]`).first().click()
     await showTerminal(page)
     release()

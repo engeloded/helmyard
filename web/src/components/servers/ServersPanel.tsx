@@ -13,15 +13,18 @@ const STATES: Record<ServerStatus['state'], string> = { online: 'Connected', con
 /** On the Settings page: the Helmyards that this one is connected to, how each connection stands, and
  *  how to add one. */
 export function ServersPanel() {
-  const { servers, selfName = '', retryServer, toast } = useShell()
+  const { servers, refreshServers, retryServer, toast } = useShell()
   const [removing, setRemoving] = useState<ServerStatus>()
   return (
     <>
       <section aria-label="Connected servers">
-        <h3 className="mb-1.5 px-1.5 text-sm font-medium text-muted-foreground">Connected servers</h3>
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 px-1.5">
+          <h3 className="text-sm font-semibold">Connected servers</h3>
+          <AddServer />
+        </div>
         {servers === undefined && <p className="animate-pulse px-1.5 py-4 text-sm text-muted-foreground">Loading…</p>}
         {servers?.length === 0 && (
-          <p className="glass rounded-[1.375rem] p-4 text-sm text-muted-foreground">None yet. The sessions of a connected server show in this app beside those of {selfName || 'this server'}.</p>
+          <p className="glass rounded-[1.375rem] p-4 text-sm text-muted-foreground">No servers yet. Add one to see its sessions here.</p>
         )}
         {servers && servers.length > 0 && (
           <ul className="glass divide-y divide-border rounded-[1.375rem]">
@@ -31,16 +34,16 @@ export function ServersPanel() {
           </ul>
         )}
       </section>
-      <AddServer selfName={selfName} />
-      {removing && <RemoveServerDialog server={removing} selfName={selfName} onToast={toast} onRemoved={() => retryServer?.(removing.key) /* which reads the list again */} onClose={() => setRemoving(undefined)} />}
+      {removing && <RemoveServerDialog server={removing} onToast={toast} onRemoved={() => refreshServers?.()} onClose={() => setRemoving(undefined)} />}
     </>
   )
 }
 
 function ServerItem({ server, onRetry, onRemove }: { server: ServerStatus; onRetry: () => void; onRemove: () => void }) {
-  const { name, address, state, version, update, alerts } = server
+  const { name, address, state, version, update, alerts, missing_hooks: missingHooks } = server
   const isOnline = state === 'online'
   const trouble = serverTrouble(server)
+  const missing = [missingHooks?.includes('claude') && 'Claude Code', missingHooks?.includes('codex') && 'Codex'].filter(Boolean).join(' and ')
   return (
     <li data-server-item={server.key} className="space-y-2 px-4 py-3 text-sm">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -73,7 +76,10 @@ function ServerItem({ server, onRetry, onRemove }: { server: ServerStatus; onRet
         </p>
       )}
       {isOnline && alerts === false && (
-        <p className="break-words text-muted-foreground">Its bell is off, so you do not hear of its questions here. Turn on “alerts.browser” in the Settings of {name}.</p>
+        <p className="break-words text-muted-foreground">Its bell is off. On {name}, turn on “Alerts in the open page” under Settings → Notifications.</p>
+      )}
+      {isOnline && missing && (
+        <p className="break-words text-muted-foreground">When {name} connected, hooks were missing for {missing}. Check Settings → Hooks on that server to enable agent alerts.</p>
       )}
       {isOnline && update === 'there' && <ServerUpdate server={server} />}
     </li>

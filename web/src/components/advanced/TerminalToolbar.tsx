@@ -82,9 +82,10 @@ export function TerminalToolbar({
   const modifier = isMac() ? "Cmd" : "Ctrl";
   const hasActiveSearch = isFocused || search.query.trim().length > 0;
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-border/70 bg-background/70 px-3 py-2 dark:border-white/10 dark:bg-black/20">
+    // A pane has no height for a second row. What does not fit is reached by scrolling.
+    <div className="flex flex-wrap items-center gap-2 border-b border-border/70 bg-background/70 px-3 py-2 dark:border-white/10 dark:bg-black/20 no-scrollbar in-data-pane:flex-nowrap in-data-pane:overflow-x-auto in-data-pane:px-2 in-data-pane:py-1 in-data-pane:*:shrink-0">
       <FontSizeControls {...font} />
-      <div className="ml-auto flex flex-wrap items-center gap-1">
+      <div className="ml-auto flex flex-wrap items-center gap-1 in-data-pane:flex-nowrap in-data-pane:*:shrink-0">
         {isOutputPaused && pausedChunkCount > 0 ? (
           <span className="rounded border border-warning bg-warning/10 px-2 py-1 text-[11px] text-warning-foreground">
             {pausedChunkCount} buffered
@@ -113,7 +114,7 @@ export function TerminalToolbar({
                 }
               }}
               placeholder="Search terminal"
-              className="h-8 w-[calc(16ch+4.75rem)] rounded-md border border-input bg-background pl-7 pr-12 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-ring dark:border-white/10 dark:bg-black/20 dark:focus:border-white/20"
+              className="h-8 w-[calc(16ch+4.75rem)] rounded-md border border-input bg-background pl-7 pr-12 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-ring dark:border-white/10 dark:bg-black/20 dark:focus:border-white/20 in-data-pane:max-md:w-24 in-data-pane:max-md:pr-2 in-data-pane:max-md:focus:w-44 in-data-pane:max-md:focus:pr-12"
             />
             {hasActiveSearch ? (
               <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
@@ -204,7 +205,7 @@ export function TerminalToolbar({
           className={cn(TOOL_BUTTON, "w-auto gap-1.5 px-2 text-xs")}
         >
           <Copy className="h-4 w-4" />
-          Copy
+          <span className="in-data-pane:max-md:hidden">Copy</span>
         </button>
         <button
           type="button"
@@ -214,7 +215,7 @@ export function TerminalToolbar({
           className={cn(TOOL_BUTTON, "w-auto gap-1.5 px-2 text-xs")}
         >
           <ClipboardPaste className="h-4 w-4" />
-          Paste
+          <span className="in-data-pane:max-md:hidden">Paste</span>
         </button>
         <Tip label="Reconnect terminal">
           <button
