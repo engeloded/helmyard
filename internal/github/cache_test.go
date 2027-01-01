@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/engeloded/helmyard/internal/guard"
 )
 
 type rig struct {
@@ -347,5 +349,37 @@ func TestReviewsAfterAPartialFirstRead(t *testing.T) {
 	r.after(refreshEvery)
 	if got := said(r.alerts[len(r.alerts)-1]); got != "review(old) review" {
 		t.Errorf("after a whole read: %q", got)
+	}
+}
+
+// The locks are held again after the alerts: letting go of one that is free ends the program, guard or not.
+func TestAPanicInTheAlertsLeavesTheCacheUsable(t *testing.T) {
+	r := newRig(t, true)
+	r.serve(t, "someone", 4000, pullJSON(opts{}, bad("test")))
+	alerts := r.Cache.alerts
+	r.Cache.alerts = func([]Alert) { panic("the title of a pull request") }
+	if err := guard.Do("a test", func() error { r.after(0); return nil }); !guard.IsCrash(err) {
+		t.Fatal(err)
+	}
+	r.Cache.alerts = alerts
+	if r.State().Refreshing {
+		t.Error("it still says that it reads")
+	}
+	r.asksAfter(t, refreshEvery)
+	if len(r.State().Items) != 1 || len(r.alerts) != 1 {
+		t.Errorf("%+v, alerts %+v", r.State(), r.alerts)
+	}
+}
+
+func TestAPanicWhileReadingIsNoReadThatRuns(t *testing.T) {
+	r := newRig(t, true)
+	program := r.client.Program
+	r.client.Program = func() (string, error) { panic("the title of a pull request") }
+	if err := guard.Do("a test", func() error { r.Step(context.Background()); return nil }); !guard.IsCrash(err) {
+		t.Fatal(err)
+	}
+	r.client.Program = program
+	if r.State().Refreshing {
+		t.Error("it still says that it reads")
 	}
 }

@@ -88,7 +88,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		work.Go(func() { guard.Keep(ctx, "editor releases", d.editorReleases.Run) })
 	}
 	// A loop of its own: nothing of the sessions waits for GitHub.
-	work.Go(func() { d.pulls.Run(ctx) })
+	work.Go(func() { guard.Keep(ctx, "pull requests", d.pulls.Run) })
 	// A loop of its own: nothing of the sessions waits for Jira.
 	if d.jira != nil {
 		work.Go(func() { guard.Keep(ctx, "jira", d.jira.Run) })
@@ -134,8 +134,9 @@ func (d *Daemon) observe(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		ended, err := d.supervisor.AgentEnded(row.ID)
-		if err != nil { // the others are looked at all the same
+		ended := false
+		err = guard.Do("looking whether an agent runs", func() (err error) { ended, err = d.supervisor.AgentEnded(row.ID); return err })
+		if err != nil && !guard.IsCrash(err) { // the others are looked at all the same
 			log.Printf("session %s: whether its agent runs: %v", row.ID, err)
 		}
 		runs = append(runs, run)

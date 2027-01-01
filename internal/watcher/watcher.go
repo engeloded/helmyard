@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/engeloded/helmyard/internal/guard"
 	"github.com/engeloded/helmyard/internal/harness"
 	"github.com/engeloded/helmyard/internal/marker"
 	"github.com/engeloded/helmyard/internal/store"
@@ -50,7 +51,8 @@ type Ask struct {
 // Snapshot is what waits at one time, the longest wait first.
 type Snapshot struct {
 	Asks []Ask
-	// PendingDialogs are Codex permission markers that may be automatic reviews. They still
+	// PendingDialogs are Codex permission markers that may be automatic reviews, and markers whose
+	// judging panicked, which may ask something. They still
 	// hold delivery, but are not user-facing waits. The map is keyed by conversation.
 	PendingDialogs map[string]bool
 	Unparseable    int // markers and transcripts that could not be understood
@@ -126,7 +128,10 @@ func (w *Watcher) Refresh(sessions []Session) Snapshot {
 		if own && (session.Ended || m.WrittenAt.Before(session.RunStarted)) || !own && m.SessionID != "" {
 			continue
 		}
-		w.recordWait(&snap, m, session, own)
+		if guard.Do("judging what a session waits for", func() error { w.recordWait(&snap, m, session, own); return nil }) != nil {
+			snap.hold(m.Conversation)
+			snap.Unparseable++
+		}
 	}
 	w.dialogs = w.seen
 	for _, f := range w.used {
@@ -139,6 +144,13 @@ func (w *Watcher) Refresh(sessions []Session) Snapshot {
 		return cmp.Or(a.Since.Compare(b.Since), strings.Compare(a.Conversation, b.Conversation))
 	})
 	return snap
+}
+
+func (s *Snapshot) hold(conversation string) {
+	if s.PendingDialogs == nil {
+		s.PendingDialogs = map[string]bool{}
+	}
+	s.PendingDialogs[conversation] = true
 }
 
 // recordWait adds what a single marker says to the snapshot under construction.
@@ -162,10 +174,7 @@ func (w *Watcher) recordWait(snap *Snapshot, m marker.Marker, session Session, o
 		ask.Asks, ask.Prompt, ask.TurnEnd = marker.Message, f.last, m.WrittenAt
 	}
 	if m.Harness == store.HarnessCodex && ask.Asks == marker.Dialog && w.permissionPending(m, snap.At) {
-		if snap.PendingDialogs == nil {
-			snap.PendingDialogs = map[string]bool{}
-		}
-		snap.PendingDialogs[m.Conversation] = true
+		snap.hold(m.Conversation)
 		return
 	}
 	snap.Asks = append(snap.Asks, ask)
