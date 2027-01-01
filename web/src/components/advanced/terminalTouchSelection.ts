@@ -6,6 +6,9 @@ import { TOUCH_SCROLL_THRESHOLD_PX } from "./terminalScroll";
 /** How long a finger rests on the text before it selects, as on the phone's own text. */
 export const LONG_PRESS_MS = 500;
 const VIBRATION_MS = 10;
+/** How close to the top or the bottom a finger scrolls the history on, and how often. */
+const EDGE_PX = 24;
+const EDGE_SCROLL_MS = 60;
 
 /** A finger, as a touch event has it. */
 export interface FingerPoint extends Point {
@@ -69,7 +72,12 @@ const isMoved = (from: Point, to: Point) =>
  *
  * Attach it before terminalScroll.ts: it takes the finger away from scrolling once it selects.
  */
-export function attachTouchSelection(host: HTMLElement, term: Terminal, handlers: TouchSelectionHandlers): TouchSelection {
+export function attachTouchSelection(
+  host: HTMLElement,
+  term: Terminal,
+  handlers: TouchSelectionHandlers,
+  { ownsHistory = false } = {},
+): TouchSelection {
   let finger: Finger | null = null;
   let timer: number | null = null;
   let grip: Grip | null = null;
@@ -125,6 +133,29 @@ export function attachTouchSelection(host: HTMLElement, term: Terminal, handlers
     tellShape();
   };
 
+  /** Where the finger that selects is, while it stays at an edge. */
+  let edge: { at: Point; timer: number } | null = null;
+
+  const stopEdge = () => {
+    if (edge) window.clearInterval(edge.timer);
+    edge = null;
+  };
+
+  /** Scrolls on while the finger is at the top or the bottom, and selects what comes into view. */
+  const scrollAtEdge = (at: Point, extend: (at: Point) => void) => {
+    const box = ownsHistory ? measure()?.box : undefined;
+    const rows = !box ? 0 : at.clientY < box.top + EDGE_PX ? -1 : at.clientY > box.bottom - EDGE_PX ? 1 : 0;
+    stopEdge();
+    if (!rows) return;
+    edge = {
+      at,
+      timer: window.setInterval(() => {
+        term.scrollLines(rows);
+        extend(at);
+      }, EDGE_SCROLL_MS),
+    };
+  };
+
   const stopTimer = () => {
     if (timer !== null) window.clearTimeout(timer);
     timer = null;
@@ -142,6 +173,7 @@ export function attachTouchSelection(host: HTMLElement, term: Terminal, handlers
   };
 
   const release = () => {
+    stopEdge();
     finger = null;
     grip = null;
     handlers.onRelease();
@@ -159,6 +191,11 @@ export function attachTouchSelection(host: HTMLElement, term: Terminal, handlers
 
   /** The handles do not pass each other: one character stays selected. */
   const dragTo = (at: Point) => {
+    moveGrip(at);
+    if (grip) scrollAtEdge(at, moveGrip);
+  };
+
+  const moveGrip = (at: Point) => {
     if (!grip || !range) return;
     const cell = cellAt({ clientX: at.clientX + grip.offset.x, clientY: at.clientY + grip.offset.y });
     if (cell === null) return;
@@ -166,14 +203,17 @@ export function attachTouchSelection(host: HTMLElement, term: Terminal, handlers
     else select({ ...range, end: characterAt(term, Math.max(cell, range.start)).end });
   };
 
+  /** All of the history where the terminal has it, else what is on the screen. */
   const selectAll = () => {
-    const start = term.buffer.active.viewportY * term.cols;
+    const start = ownsHistory ? 0 : term.buffer.active.viewportY * term.cols;
+    const rows = ownsHistory ? term.buffer.active.length : term.rows;
     handlers.onPress();
-    select({ start, end: start + term.rows * term.cols });
+    select({ start, end: start + rows * term.cols });
     release();
   };
 
   const forget = () => {
+    stopEdge();
     if (!range) return;
     range = null;
     grip = null;
@@ -228,10 +268,16 @@ export function attachTouchSelection(host: HTMLElement, term: Terminal, handlers
       finger = null;
       return;
     }
-    const cell = cellAt(touch);
+    const at = pointOf(touch);
+    extendTo(at);
+    scrollAtEdge(at, extendTo);
+  };
+
+  const extendTo = (at: Point) => {
+    const cell = finger?.word ? cellAt(at) : null;
     if (cell === null) return;
     const character = characterAt(term, cell);
-    select({ start: Math.min(finger.word.start, character.start), end: Math.max(finger.word.end, character.end) });
+    select({ start: Math.min(finger!.word!.start, character.start), end: Math.max(finger!.word!.end, character.end) });
   };
 
   const handleEnd = (event: TouchEvent) => {
@@ -247,6 +293,16 @@ export function attachTouchSelection(host: HTMLElement, term: Terminal, handlers
     take(event);
     handlers.onDismiss();
   };
+
+  // The handles stay with their text while the history scrolls under them, and after a redraw
+  // that put the selection elsewhere.
+  const follow = () => {
+    const at = range && ownsHistory ? term.getSelectionPosition() : undefined;
+    if (!at) return;
+    range = { start: at.start.y * term.cols + at.start.x, end: at.end.y * term.cols + at.end.x };
+    tellShape();
+  };
+  const scrolled = ownsHistory ? term.onScroll(follow) : null;
 
   // The program draws its screen anew for the new size, so the text will be elsewhere.
   const resized = term.onResize(() => {
@@ -272,7 +328,9 @@ export function attachTouchSelection(host: HTMLElement, term: Terminal, handlers
     forget,
     dispose: () => {
       stopTimer();
+      stopEdge();
       resized.dispose();
+      scrolled?.dispose();
       document.removeEventListener("touchstart", handleAnyStart, true);
       document.removeEventListener("visibilitychange", handleVisibility);
       host.removeEventListener("touchstart", handleStart, true);

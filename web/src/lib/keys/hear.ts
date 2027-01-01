@@ -12,6 +12,8 @@ export interface Hearing {
   act: () => void
   /** It would change nothing now, and the key is the page's or the browser's. */
   isIdle?: () => boolean
+  /** It acts again and again while the keys are held. */
+  repeats?: boolean
   /** Only for keys that are pressed there. */
   at?: (target: Element | null, chord: string) => boolean
   /** A dialog that does not keep the key from the command, as a selector. */
@@ -46,7 +48,7 @@ function handle(event: KeyboardEvent, chord: string, meant: readonly Hearing[]) 
   }
   event.preventDefault()
   event.stopPropagation()
-  if (!event.repeat) first.act()
+  if (!event.repeat || first.repeats) first.act()
 }
 
 function onKey(event: KeyboardEvent) {

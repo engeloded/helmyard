@@ -52,6 +52,7 @@ var conflicts = []struct {
 	{store.ErrLeaseLost, "state_changed"},
 	{supervisor.ErrStopped, "stopped"},
 	{supervisor.ErrNoTerminal, "no_attachable_terminal"},
+	{supervisor.ErrNoStream, "view_unavailable"},
 	{supervisor.ErrForeignTerminal, "foreign_terminal"},
 	{errParentEnded, "parent_ended"},
 	{mail.ErrEnded, "ended"},

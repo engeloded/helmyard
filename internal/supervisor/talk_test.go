@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -274,4 +275,12 @@ func shorten(t *testing.T, values map[*time.Duration]time.Duration) {
 		*at = value
 		t.Cleanup(func() { *at = old })
 	}
+}
+
+// onFakeClock does the call on a clock that stands still while anything runs. A wait then ends by how often
+// it looked, and not because the computer was slow between two looks.
+func onFakeClock[T any](t *testing.T, call func() (T, error)) (got T, err error) {
+	t.Helper()
+	synctest.Test(t, func(*testing.T) { got, err = call() })
+	return got, err
 }

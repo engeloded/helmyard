@@ -85,6 +85,9 @@ func TestChooseModeNotInADialog(t *testing.T) {
 	if got, err := k.ChooseMode(ctx, k.row.ID, auto, true); err != nil || got != (ModeResult{Outcome: ModelUnconfirmed, Mode: edits}) || len(k.keys) != 1 {
 		t.Errorf("on the way: %+v, %v; pressed %q", got, err, k.keys)
 	}
+	if got := k.rig.row(k.row.ID).PermissionMode; got != edits {
+		t.Errorf("a resume would have %q, not what the agent has", got)
+	}
 	k.fresh(t)
 	k.view = claudeIn(asks)
 	k.onKey = func(string) error { k.view = permissionShown; return nil }
@@ -161,7 +164,8 @@ func TestChooseModeStuckInALooserOne(t *testing.T) {
 				k.view = claudeIn(at)
 				return nil
 			}
-			if got, err := k.ChooseMode(ctx, k.row.ID, tc.want, true); err != nil || got != tc.got || at != got.Mode {
+			got, err := onFakeClock(t, func() (ModeResult, error) { return k.ChooseMode(ctx, k.row.ID, tc.want, true) })
+			if err != nil || got != tc.got || at != got.Mode {
 				t.Errorf("%+v, %v; pressed %q, at %q", got, err, k.keys, at)
 			}
 		})

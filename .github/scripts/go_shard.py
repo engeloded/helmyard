@@ -68,7 +68,8 @@ def test_shard(system, shard, directory):
         packages = [MODULE + SUPERVISOR]
     else:
         packages = subprocess.check_output(["go", "list", "./..."], text=True).splitlines()
-        names = [p.removeprefix(MODULE) for p in packages if p not in {
+        # The web app's dependencies carry Go code of their own once they are installed.
+        names = [p.removeprefix(MODULE) for p in packages if "/node_modules/" not in p and p not in {
             MODULE + "packaging", MODULE + SUPERVISOR
         }]
         packages = balanced_packages(names)[["packages-1", "packages-2"].index(shard)]

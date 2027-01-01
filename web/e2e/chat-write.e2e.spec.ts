@@ -183,7 +183,10 @@ for (const [device, options] of DEVICES) {
       await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
       await page.getByRole('button', { name: 'Open Terminal' }).click()
       await expect(page).toHaveURL(new RegExp(session.id))
-      await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
+      // The terminal of a phone has a box of its own, which here writes to the shell.
+      await expect(page.getByPlaceholder('Message the agent')).toHaveCount(0)
+      if (device === 'phone') await expect(page.getByPlaceholder('Type a command')).toBeVisible()
+      else await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
     })
 
     test('an agent that is started again in the shell it left goes on in Chat', async ({ page }) => {

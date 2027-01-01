@@ -2,6 +2,7 @@ import { devices, expect, test, webkit, type Browser, type BrowserContextOptions
 import * as fs from 'fs'
 import * as path from 'path'
 import { agentInput, launchFakeAgent, launchMouseShell, openViewer, rigTmux, type AgentSession } from './agent-terminal'
+import { OWN_VIEW, waitForTerminal } from './terminal-view'
 import { daemonApi, loadState, showTerminal } from './helpers'
 
 // Photos into a session: each one is stored on the host and its path is pasted, never sent.
@@ -16,7 +17,7 @@ const pages: Page[] = []
 async function open(browser: Browser, session: AgentSession, options: BrowserContextOptions = DESKTOP) {
   const page = await openViewer(browser, session, options)
   pages.push(page)
-  await page.waitForFunction(() => (window as any).__helmyardXterm.modes.mouseTrackingMode !== 'none')
+  await waitForTerminal(page)
   return page
 }
 test.afterEach(async () => {
@@ -61,7 +62,10 @@ test.describe('on a computer', () => {
     await page.evaluate(() => (window as any).__helmyardXterm.focus())
     const gestures = [
       () => page.keyboard.press('Control+v'),
-      () => screen.click({ button: 'right' }),
+      async () => {
+        await screen.click({ button: 'right' })
+        if (OWN_VIEW) await page.getByRole('menuitem', { name: 'Paste' }).click()
+      },
       () => page.getByRole('button', { name: 'Paste into the terminal' }).click(),
     ]
     for (const [i, gesture] of gestures.entries()) {

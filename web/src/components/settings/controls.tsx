@@ -90,7 +90,8 @@ function TextControl(props: ControlProps) {
       aria-describedby={describedBy}
       className={cn(inputClass, field.type !== 'text' && 'font-mono md:text-[13px]')}
       value={textOf(value)}
-      placeholder={typeof field.default === 'string' && field.default ? field.default : 'not set'}
+      placeholder={(typeof field.default === 'string' || typeof field.default === 'number') && field.default ? String(field.default) : 'not set'}
+      inputMode={field.type === 'number' ? 'numeric' : undefined}
       onChange={(e) => onSet(e.target.value || undefined)}
       {...plainInput}
     />

@@ -87,6 +87,9 @@ func (s *Server) Start(ctx context.Context, n NewSession) error {
 	if err := s.ensure(ctx); err != nil {
 		return err
 	}
+	if err := s.keepHistory(ctx); err != nil {
+		return err
+	}
 	args := []string{"new-session", "-d", "-s", n.Name, "-c", literal(n.Cwd)}
 	if n.Title != "" {
 		args = append(args, "-n", literal(n.Title))
@@ -97,7 +100,8 @@ func (s *Server) Start(ctx context.Context, n NewSession) error {
 	}
 	args = append(args,
 		";", "set-option", "-t", exactPane(n.Name), runOption, n.RunID,
-		";", "set-option", "-p", "-t", exactPane(n.Name), agentOption, "1")
+		";", "set-option", "-p", "-t", exactPane(n.Name), agentOption, "1", ";")
+	args = append(args, viewArgs(n.Name)...)
 	_, err := s.ask(ctx, args...)
 	if said(err, "duplicate session") {
 		return fmt.Errorf("%w: %s", ErrExists, n.Name)

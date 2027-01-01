@@ -3,6 +3,7 @@ package agentconf
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -113,9 +114,9 @@ func at(doc map[string]any, path []string) (value any, ok bool) {
 // with is doc with the value at the path, or without it when it is nil. An object that is empty
 // then goes too. doc itself stays as it is.
 func with(doc map[string]any, path []string, value any) map[string]any {
-	out := make(map[string]any, len(doc)+1)
-	for k, v := range doc {
-		out[k] = v
+	out := maps.Clone(doc)
+	if out == nil {
+		out = map[string]any{}
 	}
 	if len(path) > 1 {
 		below, _ := doc[path[0]].(map[string]any)

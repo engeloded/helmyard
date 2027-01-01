@@ -27,6 +27,10 @@ make lint         # golangci-lint, ESLint, types and shellcheck
 
 `make e2e` uses Playwright. Install its browsers once with `cd web && npx playwright install chromium firefox webkit`.
 
+The Go tests of the terminal's stream need the web app's packages too (`npm ci` in `web`): they run xterm.js under Node
+and compare it with tmux, with `less` and `vim` among the programs. To run them with another tmux, such as 3.2, the oldest
+that can stream, put its folder first on the `PATH`.
+
 `make e2e-lxc` installs Helmyard as a user does, in throwaway LXC containers with a real systemd, sshd, logouts and reboots,
 and tries every way to connect. CI cannot run it, since it needs a Proxmox host, so run it by hand after a change to the
 installer, `helmyard network`, the tunnel, the servers or the update:
@@ -107,8 +111,9 @@ Branch off `develop`, the default branch, and open the pull request against it. 
 changes for the user, how you tested it and what you did not test. Commit messages start with a type, such as
 `fix: Chat keeps its place when a photo loads`.
 
-A pull request can be merged when the checks `ci` and `CodeQL` are green. `CodeQL` is red when a change brings a new security
-alert. `ci` stands for all the others, which also run every night on `develop`:
+A pull request can be merged when the checks `ci` and `CodeQL` are green. `CodeQL` is what code scanning says about
+the change. `ci` stands for all the others, which also run every night on
+`develop`:
 
 | Jobs | What they do |
 |---|---|
@@ -151,6 +156,14 @@ machine answers them. It compares the options that Helmyard passes with `--help`
 and fails for anything in their conversations that Chat does not know, or does not show. When it fails, make up lines of the
 shape that it prints for the tests of `internal/chat`, and extend the reader. The head of
 `test/newestagents/newest_test.go` says how to run it on your machine.
+
+**The branch `release`** is the newest release. Every night `.github/workflows/nightly-release.yml` runs its CI: GitHub runs
+schedules on `develop` only, so that workflow starts `ci.yml` on `release` and waits for it.
+
+**A nightly that fails**, of `develop`, of `release` or with the newest agents, opens an issue, one for each of the three.
+`.github/workflows/nightly-report.yml` keeps it up to date while the nightly fails, comments when other jobs fail, and closes
+it when the nightly passes again. The issue has the link of the run and the names of the failed jobs and steps, never a log.
+After a repair of `release`, run the workflow "Nightly release" by hand to see it close.
 
 ## Releases
 

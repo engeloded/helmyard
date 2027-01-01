@@ -1,0 +1,59 @@
+name: Nightly release
+
+# Every night: CI on the branch release, the newest release. GitHub runs schedules on the default
+# branch only, so this starts ci.yml on release, which then runs the code and the CI of that branch,
+# waits for it and ends as it does. nightly-report.yml reports it.
+on:
+  schedule:
+    - cron: '37 2 * * *' # two hours after the nightly of develop: both want the Macs
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: nightly-release-${{ github.ref }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  start:
+    name: Start CI on release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # to start ci.yml on release
+      contents: read
+    outputs:
+      run: ${{ steps.start.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Start
+        id: start
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/nightly_release.py start
+
+  result:
+    # nightly-report.yml reads the number of the run from this name.
+    name: CI on release, run ${{ needs.start.outputs.run }}
+    needs: start
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Wait for it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.start.outputs.run }}
+        run: python3 -B .github/scripts/nightly_release.py wait "$RUN"

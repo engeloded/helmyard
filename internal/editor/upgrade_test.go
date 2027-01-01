@@ -59,7 +59,9 @@ func updateRig(t *testing.T) (*rig, *publisher, *Releases) {
 			if p.pauseDownload.Load() {
 				p.downloadStarted <- struct{}{}
 				<-q.Context().Done()
-				return
+				// A plain return would answer 200 with nothing, which a client that is still
+				// reading takes for the download.
+				panic(http.ErrAbortHandler)
 			}
 			_, _ = w.Write(r.archive)
 		default:
