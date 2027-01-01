@@ -11,6 +11,10 @@ import (
 // input have been quiet for this long, one still shows where it ended up.
 const inputQuiet = 250 * time.Millisecond
 
+// A busy page can send a frame that is behind as well while its still is taken.
+// The limit ends this for a capture that causes a frame each time.
+const maxInputStills = 3
+
 // inputStill is the one still a pane may owe its viewers after input. Only
 // input creates it, so the frame a capture can cause never asks for another.
 type inputStill struct {
@@ -21,6 +25,7 @@ type inputStill struct {
 	epoch, navigation, resize uint64
 	quietSince                time.Time
 	capturing                 bool
+	taken                     int
 }
 
 // Hovering changes little and moves often, so a move counts only while a
@@ -78,15 +83,23 @@ func (p *pane) takeInputStill(ctx context.Context, still *inputStill) {
 	}
 	if p.currentInputStillLocked(still) && len(p.views) != 0 {
 		still.capturing = true
-		p.captureInputStillLocked(ctx, still)
+		still.taken++
+		overtaken := p.captureInputStillLocked(ctx, still)
+		still.capturing = false
+		if overtaken && still.taken < maxInputStills && p.inputStill == still {
+			still.quietSince = time.Now()
+			still.timer.Reset(inputQuiet)
+			return
+		}
 	}
 	if p.inputStill == still {
 		p.cancelInputStillLocked()
 	}
 }
 
-// A frame or a new document during the capture makes the still obsolete.
-func (p *pane) captureInputStillLocked(ctx context.Context, still *inputStill) {
+// A frame or a new document during the capture makes the still obsolete, which is
+// what it reports.
+func (p *pane) captureInputStillLocked(ctx context.Context, still *inputStill) bool {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	revision, document := p.captureRevision, p.documentEpoch
@@ -101,7 +114,11 @@ func (p *pane) captureInputStillLocked(ctx context.Context, still *inputStill) {
 		data, config, ok = decodeStill(captureViewportStill(ctx, still.child, still.session, width, height))
 	}
 	p.mu.Lock()
-	if ok && p.currentInputStillLocked(still) && p.captureRevision == revision && p.documentEpoch == document {
+	if p.captureRevision != revision || p.documentEpoch != document {
+		return true
+	}
+	if ok && p.currentInputStillLocked(still) {
 		p.keepStillLocked(started, data, config, width, height)
 	}
+	return false
 }

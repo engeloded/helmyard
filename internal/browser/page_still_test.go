@@ -115,15 +115,20 @@ func (s *stillTest) capture(shade uint8, during func()) []byte {
 	}
 	s.child.pipe.deliver(cdpMessage{ID: command.ID, Result: result})
 	s.answer("Page.getLayoutMetrics", stillTestMetrics)
-	s.wait()
+	s.captured()
 	return data
 }
 
-func (s *stillTest) wait() {
+func (s *stillTest) captured() {
 	s.t.Helper()
-	for deadline := time.Now().Add(2 * time.Second); s.waiting(); time.Sleep(time.Millisecond) {
+	capturing := func() bool {
+		s.m.mu.Lock()
+		defer s.m.mu.Unlock()
+		return s.view.p.inputStill != nil && s.view.p.inputStill.capturing
+	}
+	for deadline := time.Now().Add(2 * time.Second); capturing(); time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
-			s.t.Fatal("input still did not finish")
+			s.t.Fatal("capture did not finish")
 		}
 	}
 }
@@ -175,21 +180,32 @@ func TestInputStillShowsFinalStateOnce(t *testing.T) {
 	s.shows(s.capture(130, nil))
 }
 
-func TestInputStillKeepsNewerPicture(t *testing.T) {
+func TestInputStillKeepsNewerPictureAndTriesAgain(t *testing.T) {
 	s := newStillTest(t)
 	s.wheel()
 	var newer []byte
 	s.capture(200, func() { newer = s.frame(90) })
 	s.shows(newer)
-	s.silent()
-
-	s.wheel()
 	s.capture(200, func() {
 		s.m.mu.Lock()
 		defer s.m.mu.Unlock()
 		s.view.p.documentEpoch++
 	})
 	s.shows(newer)
+	// What arrived during the captures can be behind as well.
+	s.shows(s.capture(200, nil))
+	s.silent()
+}
+
+func TestInputStillGivesUpWhenEachCaptureCausesAFrame(t *testing.T) {
+	s := newStillTest(t)
+	s.wheel()
+	var last []byte
+	for shade := range uint8(maxInputStills) {
+		s.capture(200, func() { last = s.frame(40 * shade) })
+	}
+	s.shows(last)
+	s.silent()
 }
 
 func TestInputStillWaitsWhileFramesArrive(t *testing.T) {
