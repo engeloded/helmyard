@@ -287,8 +287,21 @@ func (s *suite) value(d tracker.Detail, field string) string {
 			return ""
 		}
 		return d.Priority.Name
+	case tracker.FieldParent:
+		return d.Parent
 	}
 	return seen(d.Ticket, field, strings.Join(d.Extra[field], ", "))
+}
+
+// named are the tickets that a relation of Plain shows, where the field is one.
+func (s *suite) named(t *testing.T, field string) ([]tracker.Ref, bool) {
+	switch field {
+	case tracker.FieldMembers:
+		return s.detail(t, s.Keys.Plain).Members, true
+	case tracker.FieldDepends:
+		return s.detail(t, s.Keys.Plain).DependsOn, true
+	}
+	return nil, false
 }
 
 func (s *suite) do(t *testing.T, changes ...tracker.Change) []tracker.Outcome {
@@ -370,15 +383,27 @@ func (s *suite) change(t *testing.T) {
 			if got := s.Has(t, s.Keys.Plain, f.ID); got != sample.To {
 				t.Errorf("the source has %q", got)
 			}
-			if got := s.value(s.detail(t, s.Keys.Plain), f.ID); got != sample.To {
+			after := s.detail(t, s.Keys.Plain)
+			if got := s.value(after, f.ID); got != sample.To {
 				t.Errorf("read back as %q", got)
+			}
+			if f.Required || f.Kind == tracker.Text || slices.Contains([]string{tracker.FieldTitle, tracker.FieldStatus, tracker.FieldType, tracker.FieldPriority}, f.ID) {
+				return
+			}
+			if o := s.do(t, tracker.Change{Key: s.Keys.Plain, Field: f.ID, From: s.value(after, f.ID)})[0]; !o.Done || s.Has(t, s.Keys.Plain, f.ID) != "" {
+				t.Errorf("taking it away: %+v", o)
 			}
 			return
 		}
-		has := func() []string { return strings.Split(s.Has(t, s.Keys.Plain, f.ID), ",") }
+		has := func() []string {
+			return strings.FieldsFunc(s.Has(t, s.Keys.Plain, f.ID), func(r rune) bool { return r == ',' })
+		}
 		old := has()
 		if o := s.do(t, tracker.Change{Key: s.Keys.Plain, Field: f.ID, Add: sample.Add})[0]; !o.Done || !slices.Contains(has(), sample.Add) {
 			t.Fatalf("adding: %+v, now %q", o, has())
+		}
+		if refs, ok := s.named(t, f.ID); ok && !slices.Contains(keys(refs), sample.Add) {
+			t.Errorf("read back as %+v", refs)
 		}
 		for _, value := range old {
 			if !slices.Contains(has(), value) {

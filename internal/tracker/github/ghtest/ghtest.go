@@ -29,6 +29,7 @@ type Issue struct {
 	Labels    []string  `json:"labels"`
 	People    []string  `json:"people"`
 	Parent    string    `json:"parent"`
+	Milestone string    `json:"milestone"`
 	BlockedBy []string  `json:"blocked_by"`
 	Comments  []Comment `json:"comments"`
 	Events    []Event   `json:"events"`
@@ -53,6 +54,7 @@ type Repo struct {
 	Name       string   `json:"name"`
 	Permission string   `json:"permission"`
 	Labels     []string `json:"labels"`
+	Milestones []string `json:"milestones"` // the open ones
 	NoIssues   bool     `json:"no_issues"`
 	Archived   bool     `json:"archived"`
 }
@@ -63,13 +65,17 @@ type World struct {
 	Users  []string `json:"users"`
 	Repos  []*Repo  `json:"repos"`
 	Issues []*Issue `json:"issues"`
-	// Mode is "", or how all requests fail: logged_out, refused, limited, limited_body, forbidden, broken, html,
+	// Mode is "", or how all requests fail: logged_out, refused, limited, limited_body, forbidden, sso, partial, scope, saml, broken, html,
 	// offline, slow. null answers with an error and no data, and holes with one beside the data of the first.
 	Mode string `json:"mode"`
 	// NoLabels fails for the labels of an issue alone: they are null, with an error beside the data.
 	NoLabels bool `json:"no_labels"`
+	// Hole is a field of an issue that GitHub fails to tell: it is null, with an error for it beside the data.
+	Hole string `json:"hole"`
+	// Hidden are the keys of issues that the login may not see: they are counted in lists, and null.
+	Hidden []string `json:"hidden"`
 	// Next is what happens to the next write only: drop, silence, cut (only a part of a comment
-	// arrives) or no_labels (it is done, and the answer has none).
+	// arrives), no_labels (it is done, and the answer has none) or hole:NAME (the answer has that Hole).
 	Next     string `json:"next"`
 	Requests int    `json:"requests"`
 	Writes   int    `json:"writes"`
@@ -174,6 +180,18 @@ func (w *World) serve(in io.Reader, out io.Writer) int {
 	case "forbidden":
 		say("403 Forbidden", refusal)
 		return 1
+	case "sso":
+		say("403 Forbidden", refusal, "X-GitHub-SSO: required; url=https://github.com/orgs/demo/sso")
+		return 1
+	case "partial":
+		say("403 Forbidden", refusal, "X-GitHub-SSO: partial-results; organizations=1")
+		return 1
+	case "scope":
+		say("200 OK", `{"data":null,"errors":[{"type":"INSUFFICIENT_SCOPES"}]}`)
+		return 1
+	case "saml":
+		say("200 OK", `{"data":{"repository":null},"errors":[{"type":"FORBIDDEN","path":["repository"],"extensions":{"saml_failure":true}}]}`)
+		return 1
 	case "broken":
 		say("502 Bad Gateway", "")
 		return 1
@@ -208,7 +226,14 @@ func (w *World) serve(in io.Reader, out io.Writer) int {
 	if w.NoLabels {
 		failed = "SERVICE_UNAVAILABLE"
 	}
-	if failed != "" {
+	if w.Hole != "" {
+		failed = "SERVICE_UNAVAILABLE"
+		path := []any{of[0].alias}
+		if len(of[0].of) > 0 {
+			path = append(path, of[0].of[0].alias)
+		}
+		body["errors"], code = []any{map[string]any{"type": failed, "path": append(path, w.Hole)}}, 1
+	} else if failed != "" {
 		body["errors"], code = []any{map[string]any{"type": failed}}, 1
 	}
 	say("200 OK", text(body), "Content-Type: application/json")
@@ -235,6 +260,9 @@ func (w *World) run(kind string, of []field) (data any, failed string, silent bo
 		next := w.Next
 		w.Next = ""
 		mutations := w.mutations(next == "drop", next == "cut")
+		if name, ok := strings.CutPrefix(next, "hole:"); ok {
+			w.Hole = name
+		}
 		if before := w.NoLabels; next == "no_labels" {
 			w.NoLabels = true
 			defer func() { w.NoLabels = before }()
@@ -328,6 +356,21 @@ func (w *World) repo(r *Repo) object {
 			return connection(labels)(args)
 		}),
 		"assignableUsers": connection(users),
+		"milestones": resolver(func(args map[string]any) any {
+			if args["states"] != "OPEN" {
+				panic("milestones that are not open")
+			}
+			words, _ := args["query"].(string)
+			delete(args, "states")
+			delete(args, "query")
+			found := []object{}
+			for _, title := range r.Milestones {
+				if strings.Contains(strings.ToLower(title), strings.ToLower(words)) {
+					found = append(found, planned(title))
+				}
+			}
+			return connection(found)(args)
+		}),
 		"label": resolver(func(args map[string]any) any {
 			for _, label := range r.Labels {
 				if strings.EqualFold(label, args["name"].(string)) {
@@ -351,6 +394,10 @@ func (w *World) place(repo string) object {
 	return object{"__typename": "Repository", "nameWithOwner": repo, "viewerPermission": w.Repos[i].Permission, "isArchived": w.Repos[i].Archived}
 }
 
+func planned(title string) object {
+	return object{"__typename": "Milestone", "id": "M_" + title, "title": title}
+}
+
 func person(login string) object {
 	if login == "" {
 		return nil
@@ -360,7 +407,9 @@ func person(login string) object {
 
 func (w *World) refs(keys []string) (out []object) {
 	for _, key := range keys {
-		if i := w.Issue(key); i != nil {
+		if slices.Contains(w.Hidden, key) {
+			out = append(out, nil)
+		} else if i := w.Issue(key); i != nil {
 			out = append(out, w.issue(i))
 		}
 	}
@@ -417,14 +466,14 @@ func (w *World) issue(i *Issue) object {
 		"__typename": "Issue", "id": "I_" + i.Key(), "number": i.Number, "title": i.Title, "url": "https://github.com/" + i.Repo + "/issues/" + strconv.Itoa(i.Number),
 		"state": state, "stateReason": reason, "locked": i.Locked, "repository": w.place(i.Repo), "createdAt": i.Created, "updatedAt": i.Updated, "issueType": nil,
 		"parent": resolver(func(map[string]any) any {
-			if p := w.Issue(i.Parent); p != nil {
+			if p := w.Issue(i.Parent); p != nil && !slices.Contains(w.Hidden, i.Parent) {
 				return w.issue(p)
 			}
 			return nil
 		}),
 		"labels": connection(labels), "assignees": connection(people), "subIssuesSummary": object{"total": len(subs), "completed": closed},
 		"blockedBy": lazy(i.BlockedBy), "blocking": lazy(blocking), "subIssues": lazy(subs), "duplicateOf": nil, "body": i.Body, "comments": connection(comments),
-		"viewerCanUpdate": may, "viewerCanLabel": may, "viewerCanAssign": may, "viewerCanClose": may && state == "OPEN", "viewerCanReopen": may && state == "CLOSED",
+		"viewerCanUpdate": may, "viewerCanLabel": may, "viewerCanAssign": may, "viewerCanSetMilestone": may, "milestone": nil, "viewerCanClose": may && state == "OPEN", "viewerCanReopen": may && state == "CLOSED",
 		"timelineItems": resolver(func(args map[string]any) any {
 			delete(args, "itemTypes")
 			return connection(events)(args)
@@ -433,6 +482,12 @@ func (w *World) issue(i *Issue) object {
 	}
 	if w.NoLabels {
 		o["labels"] = resolver(func(map[string]any) any { return nil })
+	}
+	if i.Milestone != "" {
+		o["milestone"] = planned(i.Milestone)
+	}
+	if w.Hole != "" {
+		o[w.Hole] = resolver(func(map[string]any) any { return nil })
 	}
 	if i.Type != "" {
 		o["issueType"] = object{"__typename": "IssueType", "name": i.Type}
@@ -497,10 +552,66 @@ func (w *World) mutations(drop, cut bool) object {
 		})
 	}
 	labels, people := func(i *Issue) *[]string { return &i.Labels }, func(i *Issue) *[]string { return &i.People }
+	// pair reads the two issues of a relation: the first is the one that is changed.
+	pair := func(args map[string]any, second string) (*Issue, *Issue, map[string]any) {
+		input := args["input"].(map[string]any)
+		return of(input, "issueId", "TRIAGE"), of(input, second, "READ"), input
+	}
+	related := func(node string, a, b *Issue) object {
+		a.Updated = w.now()
+		return object{"__typename": "Payload", "issue": w.issue(a), node: w.issue(b)}
+	}
 	return object{
 		"__typename": "Mutation",
+		"addSubIssue": resolver(func(args map[string]any) any {
+			a, b, input := pair(args, "subIssueId")
+			replace, _ := input["replaceParent"].(bool)
+			if b.Parent != "" && (!replace || b.Parent == a.Key()) {
+				panic(refused("VALIDATION"))
+			}
+			for up := a; up != nil; up = w.Issue(up.Parent) {
+				if up == b {
+					panic(refused("VALIDATION"))
+				}
+			}
+			if !drop {
+				b.Parent = a.Key()
+			}
+			return related("subIssue", a, b)
+		}),
+		"removeSubIssue": resolver(func(args map[string]any) any {
+			a, b, _ := pair(args, "subIssueId")
+			if b.Parent == a.Key() && !drop { // one that is not there is no error
+				b.Parent = ""
+			}
+			return related("subIssue", a, b)
+		}),
+		"addBlockedBy": resolver(func(args map[string]any) any {
+			a, b, _ := pair(args, "blockingIssueId")
+			if a == b || slices.Contains(a.BlockedBy, b.Key()) || slices.Contains(b.BlockedBy, a.Key()) {
+				panic(refused("VALIDATION"))
+			}
+			if !drop {
+				a.BlockedBy = append(a.BlockedBy, b.Key())
+			}
+			return related("blockingIssue", a, b)
+		}),
+		"removeBlockedBy": resolver(func(args map[string]any) any {
+			a, b, _ := pair(args, "blockingIssueId")
+			if !drop {
+				a.BlockedBy = without(a.BlockedBy, []string{b.Key()})
+			}
+			return related("blockingIssue", a, b)
+		}),
 		"updateIssue": call("issue", func(input map[string]any) *Issue {
 			i := of(input, "id", "TRIAGE")
+			if id, ok := input["milestoneId"]; ok {
+				delete(input, "milestoneId")
+				title, _ := id.(string) // null takes it away
+				if !drop {
+					i.Milestone = strings.TrimPrefix(title, "M_")
+				}
+			}
 			for name := range input {
 				value := take(input, name)
 				switch {
@@ -557,6 +668,14 @@ func (w *World) mutations(drop, cut bool) object {
 				}
 			}
 			i.Number++
+			if id, ok := input["parentIssueId"]; ok {
+				i.Parent = strings.TrimPrefix(id.(string), "I_")
+				delete(input, "parentIssueId")
+			}
+			if id, ok := input["milestoneId"]; ok {
+				i.Milestone = strings.TrimPrefix(id.(string), "M_")
+				delete(input, "milestoneId")
+			}
 			given := [][]string{list(input, "labelIds", "L_"), list(input, "assigneeIds", "U_")}
 			if w.may(repo, "TRIAGE") {
 				i.Labels, i.People = given[0], given[1]

@@ -26,12 +26,18 @@ keys in the names of sessions, and is `owner/repo#12` by default with `github`.
 | | Helmyard Tasks | Jira Cloud | GitHub Issues |
 |---|---|---|---|
 | Boards | its projects | my tickets, each project of `boards` | my issues, each repository of `boards` |
-| Change | nothing yet | title, status, priority, labels | title, status, labels, assignees, text |
+| Change | nothing yet | title, status, priority, labels | title, status, labels, assignees, text, milestone, parent, sub-issues, blocked by |
 | New ticket | not yet | in a project, for types that ask for no more than the form has | in a repository |
 | Comments | none | read and write | read and write |
 | History | not yet | changelog | timeline |
 | Closed tickets, search in all texts | yes | in a project | in a repository, my issues too |
 | Many at once | not yet | one after the other | one after the other |
+
+**Relations on GitHub.** `depends_on`, `members` and `parent` can be changed: an entry is `owner/repo#12`, or `#12` in the issue's own repository.
+What is added has to be in one of `boards` or in the changed issue's own repository, and anything else is refused before GitHub is asked. What
+is there can be taken away wherever it is. A sub-issue that has another parent is not moved by adding it: its own `parent` is changed for that.
+In a repository the open milestones can be chosen. "My issues" spans several, so there the title is typed and looked up. GitHub's Projects are
+not part of this.
 
 A login that may not do something on one ticket does not get it offered there. In a repository of others you can change your own issues, one
 at a time.
@@ -47,7 +53,7 @@ at a time.
   with `depends_on` in `more` there is more of it than the source told. The tree, the order and the filters of the page come from these alone.
 - `guard.go`: `Guard` holds every use to what the board declares, so that no adapter has to.
 - `shelf.go`: remembers lists of a source that is slow to ask.
-- `errors.go`: reasons, with words made for the user. They never hold a login, a command line or a ticket's text.
+- `errors.go`: reasons, with words made for the user that also say what to do next. They never hold a login, a command line or a ticket's text.
 - `trackertest`: the tests that every adapter passes.
 
 The API is `GET /api/tasks`, `/api/tasks/tickets`, `/ticket` and `/history` with `board` and `key` as parameters (`fresh=true` has the
@@ -119,3 +125,17 @@ A request without a key is refused too, and a key outside `ticket_pattern` is li
 2. A test that calls `trackertest.Run` with a `World`: a fake of the source, and ways to change a ticket behind the adapter's back. A case is
    left out only if the board does not declare the ability, and a declared one without its case fails.
 3. A mode in `internal/config` with its own `experimental` switch, and its line in `internal/daemon/tasks.go`.
+
+## Trying it with real GitHub
+
+The fake `gh` of the tests (`internal/tracker/github/ghtest`) cannot notice when GitHub changes. `TestLive` makes every kind of change through the
+adapter on real GitHub, reads each back another way, and tries a missing login, a wrong token and no connection. No CI job has it, since it
+needs a login:
+
+```sh
+gh repo create YOU/helmyard-throwaway --private
+make test-live-github REPO=YOU/helmyard-throwaway
+```
+
+It writes only to a private repository with `throwaway` in its name, and uses your own `gh`. Its issues are made up and closed at the end.
+Delete the repository yourself when you are done.

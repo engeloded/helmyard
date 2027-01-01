@@ -48,6 +48,11 @@ type Client struct {
 
 type gqlError struct {
 	Type string `json:"type"`
+	// Path leads to the part of the answer that did not come.
+	Path       []any `json:"path"`
+	Extensions struct {
+		SAML bool `json:"saml_failure"`
+	} `json:"extensions"`
 	// alone says that no data came with it.
 	alone bool
 }
@@ -80,6 +85,9 @@ func (c *Client) look(ctx context.Context, query string, variables map[string]an
 	if err := failure(errs); err != nil {
 		return nil, err
 	}
+	if err := c.locked(errs); err != nil {
+		return nil, err
+	}
 	if slices.ContainsFunc(errs, func(e gqlError) bool { return e.Type != "NOT_FOUND" }) {
 		return nil, tracker.Fail(tracker.Forbidden, messageForbidden)
 	}
@@ -101,7 +109,7 @@ func (c *Client) ask(ctx context.Context, query string, variables map[string]any
 	}
 	for _, e := range answer.Errors {
 		if e.Type == "RATE_LIMITED" {
-			return nil, &tracker.Error{Reason: tracker.Limited, Message: messageLimited, Wait: minWait}
+			return nil, &tracker.Error{Reason: tracker.Limited, Message: limited(minWait), Wait: minWait}
 		}
 	}
 	if len(answer.Errors) > 0 && (len(answer.Data) == 0 || string(answer.Data) == "null") {
@@ -128,12 +136,15 @@ func unsure(err error) error {
 }
 
 // refusal is the error for a change that gave nothing.
-func refusal(errs []gqlError) error {
+func (c *Client) refusal(errs []gqlError) error {
 	if len(errs) == 0 {
 		return unsure(broken())
 	}
+	if err := c.locked(errs[:1]); err != nil {
+		return err
+	}
 	switch errs[0].Type {
-	case "FORBIDDEN", "INSUFFICIENT_SCOPES":
+	case "FORBIDDEN":
 		return tracker.Fail(tracker.Forbidden, messageForbidden)
 	case "NOT_FOUND":
 		return tracker.Fail(tracker.NotFound, messageNotFound)
@@ -157,11 +168,12 @@ func (c *Client) mutate(ctx context.Context, call, inputType, node string, input
 	case err != nil:
 		return nil, unsure(err)
 	case answer.R == nil:
-		return nil, refusal(errs)
+		return nil, c.refusal(errs)
 	// An error can stand beside an issue that was written: what it shows then counts.
 	case answer.R.N == nil || answer.R.N.key() == "":
 		return nil, unsure(broken())
 	}
+	answer.R.N.missed = missed(errs, "r", "n")
 	return answer.R.N, nil
 }
 
@@ -182,7 +194,7 @@ func (c *Client) say(ctx context.Context, id, text string) error {
 	case err != nil:
 		return unsure(err)
 	case answer.R == nil:
-		return refusal(errs)
+		return c.refusal(errs)
 	case answer.R.Edge == nil || answer.R.Edge.Node == nil || answer.R.Edge.Node.ID == "":
 		return unsure(broken())
 	case ends(answer.R.Edge.Node.Body) != ends(text):
@@ -248,15 +260,15 @@ func (c *Client) run(ctx context.Context, in any) ([]byte, error) {
 	var exit *exec.ExitError
 	switch {
 	case ok:
-		return body, statusError(code, header, body, time.Now())
+		return body, c.statusError(code, header, body, time.Now())
 	case ctx.Err() != nil:
-		return nil, tracker.Fail(tracker.Timeout, "GitHub did not answer in time.")
+		return nil, tracker.Fail(tracker.Timeout, messageTimeout)
 	case errors.As(ran, &exit) && exit.ExitCode() == 4:
-		return nil, tracker.Fail(tracker.Login, messageLogin)
+		return nil, tracker.Fail(tracker.Login, c.words(messageLogin, messageLoginToken))
 	case ran == nil:
 		return nil, broken()
 	}
-	return nil, tracker.Fail(tracker.Unreachable, "GitHub cannot be reached.")
+	return nil, tracker.Fail(tracker.Unreachable, messageOffline)
 }
 
 // splitAnswer reads what "gh api -i" prints: the status line, the headers, an empty line, the body.
@@ -278,50 +290,4 @@ func splitAnswer(raw []byte) (code int, header http.Header, body []byte, ok bool
 	var rest bytes.Buffer
 	_, _ = rest.ReadFrom(reader)
 	return code, http.Header(mime), rest.Bytes(), true
-}
-
-// The app's own texts: nothing of what gh or GitHub say is passed on.
-const (
-	messageNoProgram = "The program gh is not on this machine. Install it from cli.github.com, and log in with \"gh auth login\"."
-	messageLogin     = "gh is not logged in, or GitHub refused the login. Run \"gh auth login\" on the machine that runs Helmyard."
-	messageForbidden = "GitHub does not allow your login to do this."
-	messageLimited   = "GitHub asks to wait: too many requests."
-	messageNotFound  = "GitHub has no such issue, or your login may not see it."
-	messageInvalid   = "GitHub refused these values."
-	messageBroken    = "GitHub's answer cannot be read."
-	messageOwn       = "GitHub has an error of its own."
-)
-
-func broken() *tracker.Error { return tracker.Fail(tracker.Broken, messageBroken) }
-
-func statusError(code int, header http.Header, body []byte, now time.Time) error {
-	limited := func() error {
-		wait := minWait
-		if seconds, err := strconv.ParseInt(header.Get("Retry-After"), 10, 32); err == nil {
-			wait = time.Duration(seconds) * time.Second
-		} else if at, err := strconv.ParseInt(header.Get("X-Ratelimit-Reset"), 10, 64); err == nil && header.Get("X-Ratelimit-Remaining") == "0" {
-			wait = time.Unix(at, 0).Sub(now)
-		}
-		return &tracker.Error{Reason: tracker.Limited, Message: messageLimited, Wait: min(max(wait, minWait), maxWait)}
-	}
-	switch {
-	case code >= 200 && code < 300:
-		return nil
-	case code == http.StatusUnauthorized:
-		return tracker.Fail(tracker.Login, messageLogin)
-	case code == http.StatusTooManyRequests:
-		return limited()
-	case code == http.StatusForbidden:
-		if header.Get("Retry-After") != "" || header.Get("X-Ratelimit-Remaining") == "0" || strings.Contains(strings.ToLower(string(body)), "secondary rate limit") {
-			return limited()
-		}
-		return tracker.Fail(tracker.Forbidden, messageForbidden)
-	case code == http.StatusNotFound || code == http.StatusGone:
-		return tracker.Fail(tracker.NotFound, messageNotFound)
-	case code == http.StatusUnprocessableEntity || code == http.StatusBadRequest:
-		return tracker.Fail(tracker.Invalid, messageInvalid)
-	case code >= 500:
-		return tracker.Fail(tracker.Broken, messageOwn)
-	}
-	return broken()
 }

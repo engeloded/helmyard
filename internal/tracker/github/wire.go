@@ -1,6 +1,7 @@
 package github
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
@@ -105,6 +106,7 @@ func (n names) raw() []string {
 }
 
 type reference struct {
+	ID          string `json:"id"`
 	Number      int    `json:"number"`
 	Title       string `json:"title"`
 	URL         string `json:"url"`
@@ -141,6 +143,24 @@ func link(address string) string {
 	return ""
 }
 
+// known is a part of an issue that can be empty. told says that GitHub answered for it: what it left
+// out of its answer is not empty.
+type known[T any] struct {
+	value *T
+	told  bool
+}
+
+// UnmarshalJSON is called for null too.
+func (k *known[T]) UnmarshalJSON(raw []byte) error {
+	k.told = true
+	return json.Unmarshal(raw, &k.value)
+}
+
+type milestone struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
 type references struct {
 	Total int          `json:"totalCount"`
 	Nodes []*reference `json:"nodes"`
@@ -158,15 +178,15 @@ func (r references) refs() []tracker.Ref {
 
 // issue is one as it is asked for: listed holds the fields of a list, and detail the rest.
 type issue struct {
-	ID string `json:"id"`
 	reference
 	CreatedAt string `json:"createdAt"`
 	UpdatedAt string `json:"updatedAt"`
 	IssueType *struct {
 		Name string `json:"name"`
 	} `json:"issueType"`
-	Parent    *reference `json:"parent"`
-	Labels    names      `json:"labels"`
+	Parent    known[reference] `json:"parent"`
+	Milestone known[milestone] `json:"milestone"`
+	Labels    names            `json:"labels"`
 	Assignees struct {
 		Nodes []actor `json:"nodes"`
 	} `json:"assignees"`
@@ -195,29 +215,52 @@ type issue struct {
 	CanAssign   bool       `json:"viewerCanAssign"`
 	CanClose    bool       `json:"viewerCanClose"`
 	CanReopen   bool       `json:"viewerCanReopen"`
+	CanPlan     bool       `json:"viewerCanSetMilestone"`
+
+	// missed are the parts that GitHub named in an error beside the issue.
+	missed []string
 }
 
-const refFields = `number title url state stateReason repository{nameWithOwner}`
+// held is the key of what the issue is a part of, "" if of nothing.
+func (i *issue) held() string { return i.Parent.value.key() }
 
-const listFields = refFields + ` createdAt updatedAt issueType{name} parent{` + refFields + `} viewerCanClose viewerCanReopen
+// planned is the exact title of its milestone.
+func (i *issue) planned() string {
+	if i.Milestone.value == nil {
+		return ""
+	}
+	return i.Milestone.value.Title
+}
+
+const refFields = `id number title url state stateReason repository{nameWithOwner}`
+
+const listFields = refFields + ` createdAt updatedAt issueType{name} parent{` + refFields + `} milestone{title} viewerCanClose viewerCanReopen
  labels(first:100){nodes{name}} assignees(first:20){nodes{login}} subIssuesSummary{total completed}
- blockedBy(first:20){totalCount nodes{` + refFields + `}}`
+ ` + waitsFields
+
+// GitHub lets an issue wait for 50 others and hold 100. A field cannot be asked for twice with
+// another number, so these are the same wherever they are used.
+const (
+	waitsFields = `blockedBy(first:50){totalCount nodes{` + refFields + `}}`
+	holdsFields = `subIssues(first:100){totalCount nodes{` + refFields + `}}`
+)
 
 // writtenFields show what a change did.
-const writtenFields = refFields + ` body viewerCanClose viewerCanReopen labels(first:100){nodes{name}} assignees(first:20){nodes{login}}`
+const writtenFields = refFields + ` body viewerCanClose viewerCanReopen labels(first:100){nodes{name}} assignees(first:20){nodes{login}}
+ milestone{title} parent{` + refFields + `} subIssuesSummary{total completed} ` + waitsFields + ` ` + holdsFields
 
 // labelIDs are asked for beside the names, to remove the very label that is there.
 const labelIDs = ` labels(first:100){nodes{id name}}`
 
-const detailFields = listFields + labelIDs + ` id body locked repository{nameWithOwner viewerPermission isArchived} viewerCanUpdate viewerCanLabel viewerCanAssign
- blocking(first:50){nodes{` + refFields + `}} subIssues(first:100){nodes{` + refFields + `}} duplicateOf{` + refFields + `}
+const detailFields = listFields + labelIDs + ` body locked repository{nameWithOwner viewerPermission isArchived} viewerCanUpdate viewerCanLabel viewerCanAssign viewerCanSetMilestone
+ blocking(first:50){nodes{` + refFields + `}} ` + holdsFields + ` duplicateOf{` + refFields + `}
  comments(last:50){totalCount nodes{id author{login} createdAt body}}`
 
 func (i *issue) ticket() tracker.Ticket {
 	status := statusOf(i.State, i.StateReason)
 	t := tracker.Ticket{
-		Key: i.key(), URL: link(i.URL), Title: tracker.Clean(i.Title, tracker.MaxTitle), IsEpic: i.SubIssuesSummary.Total > 0 && i.Parent.key() == "",
-		Status: status.Name, State: status.State, CanGo: []string{}, People: []string{}, Parent: i.Parent.key(), BlockedBy: []tracker.Ref{}, Created: i.CreatedAt, Updated: i.UpdatedAt,
+		Key: i.key(), URL: link(i.URL), Title: tracker.Clean(i.Title, tracker.MaxTitle), IsEpic: i.SubIssuesSummary.Total > 0 && i.held() == "",
+		Status: status.Name, State: status.State, CanGo: []string{}, People: []string{}, Parent: i.held(), BlockedBy: []tracker.Ref{}, Created: i.CreatedAt, Updated: i.UpdatedAt,
 	}
 	t.Labelled(i.Labels.raw())
 	if i.Labels.unread() {
@@ -226,8 +269,16 @@ func (i *issue) ticket() tracker.Ticket {
 	for _, to := range moves(i) {
 		t.CanGo = append(t.CanGo, to.Name)
 	}
+	t.Seen = map[string]string{}
 	if seen := tracker.Seen(i.Title, t.Title); seen != t.Title {
-		t.Seen = map[string]string{tracker.FieldTitle: seen}
+		t.Seen[tracker.FieldTitle] = seen
+	}
+	if exact := i.planned(); exact != "" {
+		shown := tracker.Clean(exact, tracker.MaxTitle)
+		t.Extra = map[string][]string{fieldMilestone: {shown}}
+		if seen := tracker.Seen(exact, shown); seen != shown {
+			t.Seen[fieldMilestone] = seen
+		}
 	}
 	if i.IssueType != nil {
 		t.Type = tracker.Clean(i.IssueType.Name, tracker.MaxWord)
@@ -255,11 +306,15 @@ func (i *issue) detail() tracker.Detail {
 		Ticket: i.ticket(), Text: tracker.Prose(i.Body), Members: i.SubIssues.refs(), DependsOn: i.BlockedBy.refs(), Blocks: i.Blocking.refs(),
 		ReplacedBy: []tracker.Ref{}, Moves: []tracker.Status{}, Editable: []string{}, Comments: []tracker.Comment{}, MoreComments: i.Comments.Total > len(i.Comments.Nodes),
 	}
+	d.Exact = map[string]string{}
 	if i.Title != d.Title {
-		d.Exact = map[string]string{tracker.FieldTitle: i.Title}
+		d.Exact[tracker.FieldTitle] = i.Title
 	}
-	if i.Parent.key() != "" {
-		epic := i.Parent.ref()
+	if d.Seen[fieldMilestone] != "" {
+		d.Exact[fieldMilestone] = i.planned()
+	}
+	if i.held() != "" {
+		epic := i.Parent.value.ref()
 		d.Epic = &epic
 	}
 	if i.DuplicateOf.key() != "" {
@@ -274,8 +329,8 @@ func (i *issue) detail() tracker.Detail {
 // home is what the names of sessions show. An epic is in the group of its own issues.
 func (i *issue) home() tracker.Home {
 	out := tracker.Home{Ticket: i.ticket()}
-	if i.Parent.key() != "" {
-		out.Epic = i.Parent.ref()
+	if i.held() != "" {
+		out.Epic = i.Parent.value.ref()
 	} else if out.Ticket.IsEpic {
 		out.Epic = i.ref()
 	}

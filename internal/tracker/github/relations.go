@@ -1,0 +1,242 @@
+package github
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/engeloded/helmyard/internal/tracker"
+)
+
+// fieldMilestone is the one field that only this source has.
+const fieldMilestone = "milestone"
+
+// What the fields are called, on a ticket and in its history.
+const (
+	nameDepends   = "Blocked by"
+	nameMembers   = "Sub-issues"
+	nameParent    = "Parent issue"
+	nameMilestone = "Milestone"
+)
+
+const (
+	messageKey       = "Name an issue as owner/repo#12, or as #12 in the same repository."
+	messageElsewhere = "%s is not among the boards of this project. Add it to \"boards\" in the configuration, and try again."
+	messageRelation  = "GitHub refused this. An issue has one parent and at most 100 sub-issues, waits for at most 50 others, and can neither hold nor wait for itself in a circle."
+	messageNotYours  = "Your login may not change this on this issue. Ask the owners of the repository for the right to triage issues."
+)
+
+// isRelation says whether the field names other issues.
+func isRelation(field string) bool {
+	return field == tracker.FieldDepends || field == tracker.FieldMembers || field == tracker.FieldParent
+}
+
+// other looks up the issue at the other end of a new relation. It is in one of the boards' repositories
+// or in home, that of the issue itself, where #12 is enough. Any other is refused before GitHub is asked.
+func (s *Source) other(ctx context.Context, home, text string) (*issue, error) {
+	text = strings.TrimSpace(text)
+	if !strings.Contains(text, "/") {
+		text = home + "#" + strings.TrimPrefix(text, "#")
+	}
+	k, err := parseKey(text)
+	if err != nil {
+		return nil, tracker.Fail(tracker.Invalid, messageKey)
+	}
+	if !slices.ContainsFunc(append([]string{home}, s.Repos...), func(repo string) bool { return strings.EqualFold(repo, k.repo()) }) {
+		return nil, tracker.Fail(tracker.Invalid, fmt.Sprintf(messageElsewhere, k.repo()))
+	}
+	i := &issue{}
+	if err := s.issue(ctx, k, refFields+` parent{`+refFields+`}`, i); err != nil {
+		return nil, err
+	}
+	if i.key() == "" || i.ID == "" {
+		return nil, broken()
+	}
+	return i, nil
+}
+
+// mayRelate says whether the login can give the issue a parent, sub-issues and blockers.
+func mayRelate(i *issue) bool { return canTriage(i.Repository.Permission) && !i.Repository.Archived }
+
+func canTriage(permission string) bool {
+	return slices.Contains([]string{"ADMIN", "MAINTAIN", "WRITE", "TRIAGE"}, permission)
+}
+
+// relate changes what an issue holds, what holds it, or what it waits for. The other issue is looked
+// up first, so that nothing comes between the look at this one and the change.
+func (s *Source) relate(ctx context.Context, k issueKey, c tracker.Change) (*tracker.Conflict, error) {
+	var other *issue
+	if name := c.Add + strings.TrimSpace(c.To); name != "" {
+		var err error
+		if other, err = s.other(ctx, k.repo(), name); err != nil {
+			return nil, err
+		}
+	}
+	i := &issue{}
+	if err := s.issue(ctx, k, detailFields, i); err != nil {
+		return nil, err
+	}
+	switch {
+	case !slices.Contains(editable(i), c.Field):
+		return nil, tracker.Fail(tracker.Forbidden, messageNotYours)
+	case unread(i, c.Field):
+		return nil, broken()
+	case other != nil && other.key() == i.key():
+		return nil, tracker.Fail(tracker.Invalid, "An issue can neither hold nor wait for itself. Choose another one.")
+	}
+	if c.Field == tracker.FieldParent {
+		return s.hold(ctx, i, other, c)
+	}
+	return nil, s.entry(ctx, i, other, c)
+}
+
+// hold gives the issue another parent, or none. What GitHub says of the issue itself is checked, and
+// not what it says of the parent.
+func (s *Source) hold(ctx context.Context, i, parent *issue, c tracker.Change) (*tracker.Conflict, error) {
+	now := i.held()
+	c.To = ""
+	if parent != nil {
+		c.To = parent.key()
+	}
+	if conflict := tracker.Differs(c, now, now); conflict != nil || c.To == now {
+		return conflict, nil
+	}
+	input := map[string]any{"subIssueId": i.ID}
+	call, kind := "removeSubIssue", "RemoveSubIssueInput"
+	if parent != nil {
+		call, kind = "addSubIssue", "AddSubIssueInput"
+		// Only what the user saw is replaced.
+		input["issueId"], input["replaceParent"] = parent.ID, now != ""
+	} else {
+		input["issueId"] = i.Parent.value.ID
+	}
+	after, err := s.Client.mutate(ctx, call, kind, "subIssue", input)
+	switch {
+	case err != nil:
+		return nil, refusedRelation(err)
+	case after.key() != i.key() || unread(after, c.Field):
+		return nil, unconfirmed()
+	case after.held() != c.To:
+		return nil, tracker.NotConfirmed(after.held())
+	}
+	return nil, nil
+}
+
+// entry adds one to the issue's sub-issues or to what it waits for, or takes one away.
+func (s *Source) entry(ctx context.Context, i, other *issue, c tracker.Change) error {
+	before := listed(i, c.Field)
+	call := map[bool]string{true: "addBlockedBy", false: "removeBlockedBy"}[c.Add != ""]
+	kind := map[bool]string{true: "AddBlockedByInput", false: "RemoveBlockedByInput"}[c.Add != ""]
+	id := "blockingIssueId"
+	if c.Field == tracker.FieldMembers {
+		call = map[bool]string{true: "addSubIssue", false: "removeSubIssue"}[c.Add != ""]
+		kind = map[bool]string{true: "AddSubIssueInput", false: "RemoveSubIssueInput"}[c.Add != ""]
+		id = "subIssueId"
+	}
+	var target *reference
+	if other != nil {
+		target = &other.reference
+		if before.find(target.key()) != nil {
+			return nil // somebody did the same
+		}
+		if c.Field == tracker.FieldMembers {
+			if unread(other, tracker.FieldParent) {
+				return broken()
+			}
+			if other.Parent.value != nil {
+				return tracker.Fail(tracker.Invalid, heldAlready(other))
+			}
+		}
+	} else if target = before.find(c.Remove); target == nil {
+		if before.whole() {
+			return nil
+		}
+		return tracker.Fail(tracker.NotFound, "Your login may not see all that is there, and not this one. Look at the issue on GitHub.")
+	}
+	after, err := s.Client.mutate(ctx, call, kind, "issue", map[string]any{"issueId": i.ID, id: target.ID})
+	if err != nil {
+		return refusedRelation(err)
+	}
+	now := listed(after, c.Field)
+	there := now.find(target.key()) != nil
+	switch {
+	case after.key() != i.key() || unread(after, c.Field):
+		return unconfirmed()
+	case there == (c.Add != "") && (there || now.whole() || now.Total < before.Total):
+		return nil
+	case !now.whole():
+		return unconfirmed() // it can be among those that are not shown
+	}
+	return tracker.NotConfirmed(value(after, c.Field))
+}
+
+func heldAlready(i *issue) string {
+	if parent := i.held(); parent != "" {
+		return fmt.Sprintf("%s is a part of %s already. Take it out there first, or change the parent on the page of %s.", i.key(), parent, i.key())
+	}
+	return i.key() + " is a part of another issue already. Take it out there first."
+}
+
+// listed are the issues that a field of several names.
+func listed(i *issue, field string) references {
+	if field == tracker.FieldMembers {
+		return i.SubIssues
+	}
+	return i.BlockedBy
+}
+
+// find returns the issue of that key, nil if it is not shown.
+func (r references) find(key string) *reference {
+	for _, one := range r.Nodes {
+		if one.key() != "" && strings.EqualFold(one.key(), key) {
+			return one
+		}
+	}
+	return nil
+}
+
+// whole says that every one is shown.
+func (r references) whole() bool { return r.Nodes != nil && len(r.refs()) >= r.Total }
+
+func unconfirmed() error {
+	return &tracker.Error{Reason: tracker.Broken, Message: messageBroken, Unsure: true}
+}
+
+// refusedRelation says what can be wrong where GitHub only says that something is.
+func refusedRelation(err error) error {
+	if e := tracker.As(err); e.Reason == tracker.Invalid {
+		return tracker.Fail(tracker.Invalid, messageRelation)
+	}
+	return err
+}
+
+// milestone looks up an open milestone by its title. One that there is not is an error, so that none
+// is set by a slip.
+func (s *Source) milestone(ctx context.Context, repo, title string) (milestone, error) {
+	owner, name, _ := strings.Cut(repo, "/")
+	type list struct {
+		Nodes []milestone `json:"nodes"`
+	}
+	var answer struct {
+		Repository *struct {
+			// A search by words finds one among many, and the first hundred those whose title is no words.
+			Named, First *list
+		} `json:"repository"`
+	}
+	const query = `query($o:String!,$n:String!,$m:String!){repository(owner:$o,name:$n){
+ named:milestones(first:100,states:OPEN,query:$m){nodes{id title}} first:milestones(first:100,states:OPEN){nodes{id title}}}}`
+	if err := s.Client.query(ctx, query, map[string]any{"o": owner, "n": name, "m": title}, &answer); err != nil {
+		return milestone{}, err
+	}
+	if answer.Repository == nil || answer.Repository.Named == nil || answer.Repository.First == nil {
+		return milestone{}, broken()
+	}
+	all := slices.Concat(answer.Repository.Named.Nodes, answer.Repository.First.Nodes)
+	for _, same := range []func(a, b string) bool{func(a, b string) bool { return a == b }, strings.EqualFold} {
+		if at := slices.IndexFunc(all, func(m milestone) bool { return m.ID != "" && same(m.Title, title) }); at >= 0 {
+			return all[at], nil
+		}
+	}
+	return milestone{}, tracker.Fail(tracker.Invalid, fmt.Sprintf("%s has no open milestone %q. Choose another, or make it on GitHub first.", repo, tracker.Clean(title, tracker.MaxWord)))
+}
