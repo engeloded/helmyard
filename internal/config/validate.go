@@ -302,7 +302,7 @@ func inBoards(boards []string, jql string) string {
 	quote := byte(0)
 	for i := 0; i < len(jql); i++ {
 		switch c := jql[i]; {
-		case quote != 0 && c == '\\':
+		case c == '\\':
 			i++
 		case quote != 0:
 			if c == quote {
@@ -310,7 +310,7 @@ func inBoards(boards []string, jql string) string {
 			}
 		case c == '"' || c == '\'':
 			quote = c
-		case (i == 0 || strings.ContainsRune(" \t\r\n)", rune(jql[i-1]))) && orderBy.MatchString(jql[i:]):
+		case (i == 0 || strings.ContainsRune(" \t\r\n)\"'", rune(jql[i-1]))) && orderBy.MatchString(jql[i:]):
 			what, order = jql[:i], " "+jql[i:]
 			i = len(jql)
 		}

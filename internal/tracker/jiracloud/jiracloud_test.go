@@ -369,6 +369,7 @@ func TestOnlyTheTicketsOfTheProject(t *testing.T) {
 	}
 	ours := slices.DeleteFunc(keysOf(all.Members), func(key string) bool { return key == "OTHER-2" })
 	s.Only = true
+	s.Projects = append(s.Projects, "ALSO")
 	if d, err := s.Read(ctx, "SHOP", "SHOP-91"); err != nil || d.Parent != "OTHER-1" || d.Epic != nil {
 		t.Errorf("%+v, %v", d, err)
 	}
@@ -377,6 +378,9 @@ func TestOnlyTheTicketsOfTheProject(t *testing.T) {
 	}
 	if got := s.ticket(jira.Issue{Key: "SHOP-9", Links: []jira.Link{{Key: "OTHER-1", StatusCategory: "new"}, {Key: "SHOP-2", StatusCategory: "new"}}}); strings.Join(keysOf(got.BlockedBy), " ") != "SHOP-2" || !slices.Contains(got.More, tracker.FieldDepends) {
 		t.Errorf("%+v", got)
+	}
+	if got := s.ticket(jira.Issue{Key: "SHOP-9", Links: []jira.Link{{Key: "OTHER-1", StatusCategory: "done"}}}); len(got.BlockedBy) != 0 || slices.Contains(got.More, tracker.FieldDepends) {
+		t.Errorf("blocked by what is done: %+v", got)
 	}
 	if got := s.linked(jira.Link{Key: "OTHER-1", Title: "Theirs"}); got.Title != "" || got.Key != "OTHER-1" {
 		t.Errorf("%+v", got)

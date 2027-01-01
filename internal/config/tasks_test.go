@@ -176,6 +176,8 @@ func TestAQueryIsHeldToTheBoards(t *testing.T) {
 		`a = 1 OR b = 2 order  by "My rank"`:     ` AND (a = 1 OR b = 2) order  by "My rank"`,
 		`text ~ "the \" order by hand" OR b = 2`: ` AND (text ~ "the \" order by hand" OR b = 2)`,
 		`(a = 1)ORDER BY key`:                    ` AND ((a = 1)) ORDER BY key`,
+		`a = "To Do"ORDER BY key`:                ` AND (a = "To Do") ORDER BY key`,
+		`a ~ it\'s ORDER BY key`:                 ` AND (a ~ it\'s) ORDER BY key`,
 		`ORDER BY key`:                           ` ORDER BY key`,
 	} {
 		if got := inBoards([]string{"AB"}, jql); got != `project in ("AB")`+want {
