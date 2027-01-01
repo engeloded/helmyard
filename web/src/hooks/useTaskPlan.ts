@@ -29,6 +29,8 @@ export function useTaskPlan(board: string, plan: TaskPlan | null, onChanged: () 
 
   useEffect(() => {
     setLate(false)
+    // Also for a plan that was looked at before: the board can be another one by now.
+    setSeen(null)
     if (!now) return
     let isOver = false
     const timer = setTimeout(async () => {

@@ -11,7 +11,7 @@ import helmyard_tasks.cli as cli
 from helmyard_tasks import restructure_plan
 from helmyard_tasks.model import TicketStatus
 from tests.support import use_opened
-from tests.support_restructure import ACTIVE, DONE, REJECTED, add, change, do, everything, ident, look, plan, refused
+from tests.support_restructure import merge, ACTIVE, DONE, REJECTED, add, change, do, everything, ident, look, plan, refused
 
 
 def stale(board, *operations) -> list[dict]:
@@ -105,6 +105,18 @@ def test_a_ticket_is_made_from_json(board, created):
     assert made["title"] == NEW["title"] and made["body"].endswith(f"## Description\n\n{text}\n")
     assert (made["labels"], made["allowed_models"], made["depends_on"]) == (["release:v1", "own"], ["b", "a"], [ident(1)])
     assert board.read(made["id"]).status is TicketStatus.FUTURE
+
+
+def test_a_text_that_begins_with_code_keeps_its_indentation(board, created):
+    made = created({**NEW, "labels": ["release:v1"], "body": "\n    code\n    more\n\nWords"})
+    assert board.read(made["id"]).body.endswith("## Description\n\n    code\n    more\n\nWords\n")
+
+
+def test_a_new_text_does_not_lose_what_a_merge_brought(board):
+    for number in (1, 2):
+        add(board, number)
+    answer = board.restructure({"operations": [merge(1, into=2), change(2, set={"body": "New"})]})
+    assert "a new text would lose what they say" in " ".join(answer["problems"])
 
 
 def test_a_bold_status_in_the_text_counts_for_nothing(board, created):

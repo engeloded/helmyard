@@ -316,6 +316,8 @@ def _change(state: _State, asked: Change) -> _State:
     texts = {}
     if "body" in asked.set:
         text = document_edit.without_blank_ends(asked.set["body"])
+        if state.texts.get(tickets[0], _Text()).merged:
+            raise _Refused(f"{tickets[0]} takes in other tickets before, and a new text would lose what they say. Change it in a plan of its own")
         if state.ids.heading.match(text):
             raise _Refused("the body begins with the heading of a ticket. Give only the text below the fields")
         texts = {tickets[0]: _Text(asked.set["body"])}

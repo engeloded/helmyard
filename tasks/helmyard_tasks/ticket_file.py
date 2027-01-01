@@ -536,7 +536,8 @@ def render(ids: TicketIds, ticket: Ticket, *, body_is_document: bool = True) -> 
 
     head = _head(ticket)
     if ticket.body and ticket.body.strip():
-        text = ticket.body.strip()
+        # The first line keeps its indentation, which makes it code.
+        text = re.sub(r"\A(?:[ \t]*\r?\n)+", "", ticket.body).rstrip()
         if ids.heading.match(text):
             text = text.partition("\n")[2].lstrip()
         if re.search(r"^## Description\s*$", text, re.MULTILINE):
