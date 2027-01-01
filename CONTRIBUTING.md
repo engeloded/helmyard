@@ -109,7 +109,8 @@ Branch off `develop`, the default branch, and open the pull request against it. 
 changes for the user, how you tested it and what you did not test. Commit messages start with a type, such as
 `fix: Chat keeps its place when a photo loads`.
 
-A pull request can be merged when the check `ci` is green. It stands for all the others, which also run every night on
+A pull request can be merged when the checks `ci` and `CodeQL` are green. `CodeQL` is what code scanning says about
+the change. `ci` stands for all the others, which also run every night on
 `develop`:
 
 | Jobs | What they do |
@@ -153,6 +154,14 @@ machine answers them. It compares the options that SessionBay passes with `--hel
 and fails for anything in their conversations that Chat does not know, or does not show. When it fails, make up lines of the
 shape that it prints for the tests of `internal/chat`, and extend the reader. The head of
 `test/newestagents/newest_test.go` says how to run it on your machine.
+
+**The branch `release`** is the newest release. Every night `.github/workflows/nightly-release.yml` runs its CI: GitHub runs
+schedules on `develop` only, so that workflow starts `ci.yml` on `release` and waits for it.
+
+**A nightly that fails**, of `develop`, of `release` or with the newest agents, opens an issue, one for each of the three.
+`.github/workflows/nightly-report.yml` keeps it up to date while the nightly fails, comments when other jobs fail, and closes
+it when the nightly passes again. The issue has the link of the run and the names of the failed jobs and steps, never a log.
+After a repair of `release`, run the workflow "Nightly release" by hand to see it close.
 
 ## Releases
 
