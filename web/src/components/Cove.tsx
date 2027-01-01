@@ -85,13 +85,30 @@ const RIGHT_TREES = [[712, 196, 36], [735, 188, 46], [757, 181, 33], [792, 169, 
 const LEFT_PINES = LEFT_TREES.map(([x, y, h]) => pine(x, y, h)).join('')
 const RIGHT_PINES = RIGHT_TREES.map(([x, y, h]) => pine(x, y, h)).join('')
 
-/** Winter's snow: along the ridges, on the tree tops and on the shore. */
-function Snow({ ridges, trees, shore }: { ridges: string; trees: number[][]; shore: string }) {
+const LEFT_DRIFTS = [
+  'M0 108C70 112 120 146 186 164C250 180 300 192 350 214C400 234 440 246 486 260C430 258 398 240 346 238C300 236 270 206 214 206C150 206 118 166 62 162C38 160 16 152 0 150Z',
+  'M0 260V252C50 245 96 259 168 254C236 249 270 258 342 254C400 251 444 256 486 260Z',
+]
+const RIGHT_DRIFTS = [
+  'M506 260C530 246 556 234 590 231C640 228 668 220 704 203C770 178 820 164 900 132V168C862 172 838 194 792 196C748 198 734 228 682 230C640 232 622 248 584 248C552 248 532 258 506 260Z',
+  'M506 260C560 252 604 258 664 253C724 248 770 257 830 251C858 248 884 252 900 249V260Z',
+]
+
+/** Winter's snow: lines along the ridges and the shore by day, and by night soft drifts that lie on the
+ *  slopes and fade into them. The trees are tipped with it. */
+function Snow({ id, ridges, trees, shore, drifts }: { id: string; ridges: string; trees: number[][]; shore: string; drifts: string[] }) {
   return (
     <g className="cove-detail-iris">
-      <g fill="none" stroke={ink('detail')} strokeLinecap="round">
+      <g className="cove-by-day" fill="none" stroke={ink('detail')} strokeLinecap="round">
         <path d={ridges} strokeWidth="5" opacity="0.65" />
         <path d={shore} strokeWidth="3" opacity="0.6" />
+      </g>
+      <g className="cove-by-night" fill={`url(#${id})`}>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={ink('detail')} stopOpacity="0.62" />
+          <stop offset="1" stopColor={ink('detail')} stopOpacity="0.12" />
+        </linearGradient>
+        {drifts.map((d) => <path key={d} d={d} />)}
       </g>
       <path d={trees.map(([x, y, h]) => tip(x, y, h)).join('')} fill={ink('detail')} />
     </g>
@@ -136,7 +153,7 @@ function LeftShore() {
         <path d="M0 176C90 168 170 188 262 204C380 224 470 222 560 240C640 253 700 258 760 260H0Z" fill={ink('far')} />
         <path d="M0 108C70 112 120 146 186 164C250 180 300 192 350 214C400 234 440 246 486 260H0Z" fill={ink('near')} />
         <path d={LEFT_PINES} fill={ink('near')} />
-        <Snow ridges="M0 108C70 112 120 146 186 164C250 180 300 192 350 214C400 234 440 246 486 260" trees={LEFT_TREES} shore="M0 258H486" />
+        <Snow id="cove-left-snow" drifts={LEFT_DRIFTS} ridges="M0 108C70 112 120 146 186 164C250 180 300 192 350 214C400 234 440 246 486 260" trees={LEFT_TREES} shore="M0 258H486" />
         <Spring meadow="M0 250C90 244 160 252 240 250C330 247 400 254 486 260H0Z" flies={[[228, 240], [262, 252], [318, 244], [405, 250], [452, 238]]} />
       </Mirrored>
     </svg>
@@ -209,7 +226,7 @@ function RightShore({ boats, running }: Fleet) {
         <path d="M330 260C420 250 470 236 560 232C660 226 740 196 900 176V260Z" fill={ink('mid')} />
         <path d="M506 260C530 246 556 234 590 231C640 228 668 220 704 203C770 178 820 164 900 132V260Z" fill={ink('near')} />
         <path d={RIGHT_PINES} fill={ink('near')} />
-        <Snow ridges="M506 260C530 246 556 234 590 231C640 228 668 220 704 203C770 178 820 164 900 132" trees={RIGHT_TREES} shore="M506 259H900" />
+        <Snow id="cove-right-snow" drifts={RIGHT_DRIFTS} ridges="M506 260C530 246 556 234 590 231C640 228 668 220 704 203C770 178 820 164 900 132" trees={RIGHT_TREES} shore="M506 259H900" />
         <Spring meadow="M506 260C560 244 620 250 690 243C760 238 830 250 900 244V260Z" flies={[[548, 240], [668, 248], [726, 232], [790, 246], [858, 228]]} />
         <path d="M630 228V214L643 205L656 214V226Z" fill={ink('house')} />
         <path d="M627 215L643 203L659 215L657 217L643 207L629 217Z" fill={ink('near')} />
