@@ -2,11 +2,7 @@ package api
 
 import (
 	"context"
-	"errors"
-	"log"
 	"net/http"
-	"strings"
-	"sync"
 
 	"github.com/engeloded/helmyard/internal/editor"
 )
@@ -14,75 +10,7 @@ import (
 const (
 	editorInstall   = "install"
 	editorUninstall = "uninstall"
-	// maxEditorSteps bounds what is kept of a job's output. A failed one ends with lines of the journal.
-	maxEditorSteps = 60
 )
-
-// editorJob is one install or removal. It outlives the request that began it: the first opening of
-// the editor takes minutes, and the page can be left meanwhile.
-type editorJob struct {
-	mu      sync.Mutex
-	action  string
-	running bool
-	steps   []string
-	failure string
-}
-
-// editorJobView is the job as the page has it.
-type editorJobView struct {
-	Action  string   `json:"action"`
-	Running bool     `json:"running"`
-	Steps   []string `json:"steps"`
-	Error   string   `json:"error,omitempty"`
-}
-
-func (j *editorJob) begin(action string) bool {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if j.running {
-		return false
-	}
-	j.action, j.running, j.steps, j.failure = action, true, nil, ""
-	return true
-}
-
-func (j *editorJob) end(err error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	j.running = false
-	if err != nil {
-		j.failure = err.Error()
-	}
-}
-
-func (j *editorJob) isRunning() bool {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	return j.running
-}
-
-// view is nil before the first job.
-func (j *editorJob) view() *editorJobView {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if j.action == "" {
-		return nil
-	}
-	return &editorJobView{Action: j.action, Running: j.running, Steps: append([]string{}, j.steps...), Error: j.failure}
-}
-
-// Write takes what the installer says, which it writes in whole lines.
-func (j *editorJob) Write(p []byte) (int, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	for line := range strings.Lines(string(p)) {
-		if line = strings.TrimSpace(line); line != "" {
-			j.steps = append(j.steps, line)
-		}
-	}
-	j.steps = j.steps[max(0, len(j.steps)-maxEditorSteps):]
-	return len(p), nil
-}
 
 func (s *Server) editorTable() map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
@@ -152,35 +80,9 @@ func (s *Server) noEditor(w http.ResponseWriter) {
 	writeJSON(w, http.StatusNotFound, apiError{Error: "VS Code cannot be installed on this machine"})
 }
 
-// runEditorJob answers at once. The end of the daemon cuts the job off; an install that is asked for
-// again completes it.
 func (s *Server) runEditorJob(w http.ResponseWriter, r *http.Request, action string, do func(context.Context) error) {
-	done, ok := s.gate.begin()
-	if !ok {
-		writeError(w, r, errDaemonStopping)
-		return
+	busy := apiError{Error: "VS Code is being installed or removed already", Reason: "editor_busy"}
+	if s.runJob(w, r, &s.editorJob, "editor "+action, action, busy, do) {
+		s.answerEditor(w, r, http.StatusAccepted)
 	}
-	if !s.editorJob.begin(action) {
-		done()
-		writeJSON(w, http.StatusConflict, apiError{Error: "VS Code is being installed or removed already", Reason: "editor_busy"})
-		return
-	}
-	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
-	release := s.gate.hold(&canceler{cancel}, false)
-	go func() {
-		defer done()
-		defer release()
-		defer cancel()
-		err := do(ctx)
-		if err != nil && ctx.Err() != nil {
-			err = errors.New("Helmyard stopped before this was done")
-		}
-		if err != nil {
-			log.Printf("api: editor %s: %v", action, err)
-		} else {
-			log.Printf("api: editor %s: done", action)
-		}
-		s.editorJob.end(err)
-	}()
-	s.answerEditor(w, r, http.StatusAccepted)
 }

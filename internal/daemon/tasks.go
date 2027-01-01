@@ -3,6 +3,7 @@ package daemon
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,6 +18,19 @@ import (
 	"github.com/engeloded/helmyard/internal/tracker/github"
 	"github.com/engeloded/helmyard/internal/tracker/jiracloud"
 )
+
+// taskEngine is the ticket engine for the setup, nil where it cannot be installed. It looks for Python as a session
+// does, since a service can have a shorter path.
+func taskEngine(engine *tasks.Tasks, uid int, program func(string) (string, error)) func(io.Writer) *tasks.Tasks {
+	if engine == nil || uid == 0 {
+		return nil
+	}
+	return func(out io.Writer) *tasks.Tasks {
+		own := *engine
+		own.Out, own.LookPath = out, program
+		return &own
+	}
+}
 
 const jiraCacheFile = "jira-cache.json"
 

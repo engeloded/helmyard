@@ -28,6 +28,7 @@ import (
 	"github.com/engeloded/helmyard/internal/recovery"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/tasks"
 	"github.com/engeloded/helmyard/internal/tracker"
 )
 
@@ -121,6 +122,8 @@ type Config struct {
 	Service Service
 	// Editor is VS Code of this user, whose steps are written to out; nil where it cannot be installed.
 	Editor func(out io.Writer) *editor.Editor
+	// TaskEngine is the ticket engine of this user, whose steps are written to out; nil where it cannot be installed.
+	TaskEngine func(out io.Writer) *tasks.Tasks
 	// ServiceLook is the command with which the user looks at a daemon that does not come back.
 	ServiceLook string
 	// Updates looks for newer releases and installs one; nil for a build from the source.
@@ -146,8 +149,13 @@ type Server struct {
 	drafts      chat.Drafts
 	themeMu     sync.Mutex // one writer of the editor's settings
 	// editorJob is the install or removal of the editor that a page asked for last.
-	editorJob editorJob
-	now       func() time.Time
+	editorJob installJob
+	// tasksJob is the install of the ticket engine.
+	tasksJob installJob
+	// jobsMu keeps the begin of a job and a restart apart. restartAsked is when the last one was asked for.
+	jobsMu       sync.Mutex
+	restartAsked time.Time
+	now          func() time.Time
 	// configMu admits one writer of the configuration.
 	configMu sync.Mutex
 	started  time.Time

@@ -206,11 +206,23 @@ func (t *Tasks) installServer(ctx context.Context, at environment, with python, 
 	})
 }
 
+// CommandError is a command of the install that failed. What the command printed can hold a login, such as one
+// in the address of a package index, so only the command line shows it.
+type CommandError struct {
+	What    string
+	Err     error
+	printed string
+}
+
+func (e *CommandError) Error() string { return fmt.Sprintf("%s: %v: %s", e.What, e.Err, e.printed) }
+
+func (e *CommandError) Unwrap() error { return e.Err }
+
 // failed is an error with the last lines that the command printed.
 func failed(ctx context.Context, what, out string, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	return fmt.Errorf("%s: %w: %s", what, err, strings.Join(lines[max(0, len(lines)-5):], "\n"))
+	return &CommandError{What: what, Err: err, printed: strings.Join(lines[max(0, len(lines)-5):], "\n")}
 }

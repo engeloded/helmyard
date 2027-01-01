@@ -97,7 +97,7 @@ func (r *rig) editorHost() *editorHost {
 type editorAnswer struct {
 	Supported, Installed, Running, Accepted bool
 	Offered, License, Version               string
-	Job                                     *editorJobView
+	Job                                     *installJobView
 }
 
 func (r *rig) editorAnswer(method, path, body string, want int) (a editorAnswer) {

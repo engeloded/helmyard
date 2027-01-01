@@ -25,6 +25,9 @@ func (s *Server) setupTable() map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
 		"GET /api/setup":       s.setup,
 		"POST /api/setup/done": s.setupDone,
+
+		"GET /api/setup/tasks":          s.tasksSetup,
+		"POST /api/setup/tasks/install": s.installTasks,
 	}
 }
 
@@ -73,7 +76,7 @@ func (s *Server) setup(w http.ResponseWriter, _ *http.Request) {
 		agents = append(agents, one)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"pending": s.setupPending(), "agents": agents,
+		"pending": s.setupPending(), "agents": agents, "jira_fields": jiraFields(),
 		// by names what sets the address over the configuration, "" when nothing does.
 		"listen": map[string]any{"address": s.cfg.Listen, "by": s.cfg.ListenBy, "network": networkIPs("0.0.0.0:1")},
 	})

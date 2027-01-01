@@ -356,14 +356,14 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, apiError{Error: byHand(err), Reason: "no_service"})
 		return
 	}
-	// The restart would cut an install of the editor off.
-	if s.editorJob.isRunning() {
-		writeJSON(w, http.StatusConflict, apiError{Error: "VS Code is being installed or removed: try again when that is done", Reason: "editor_busy"})
+	log.Printf("api: restarting to apply the configuration, changed: %v", check.Changed)
+	busy, err := s.restartUnlessBusy(ctx)
+	if err != nil {
+		writeError(w, r, err)
 		return
 	}
-	log.Printf("api: restarting to apply the configuration, changed: %v", check.Changed)
-	if err := s.cfg.Service.Restart(ctx); err != nil {
-		writeError(w, r, err)
+	if busy != nil {
+		writeJSON(w, http.StatusConflict, busy)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"restarting": true, "started_at": s.started})
