@@ -5,6 +5,7 @@ import { LoginPage } from '../routes/pages/LoginPage'
 import { SessionDetailPage } from '../routes/pages/SessionDetailPage'
 import { HistoryPage } from '../routes/pages/HistoryPage'
 import { parseHistorySearch } from '../lib/historySearch'
+import { parseTasksSearch } from '../lib/tasks/search'
 import { movedToHistory } from '../lib/sessionsSearch'
 import { NotFound } from '../routes/pages/NotFound'
 import { TasksRoute } from '../routes/pages/TasksRoute'
@@ -32,7 +33,7 @@ const historyRoute = createRoute({ getParentRoute: () => rootRoute, path: '/hist
 
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/login', component: LoginPage })
 
-const tasksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/tasks', component: TasksRoute })
+const tasksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/tasks', component: TasksRoute, validateSearch: parseTasksSearch })
 
 const editorRoute = createRoute({ getParentRoute: () => rootRoute, path: '/editor', component: EditorPage, validateSearch: parseEditorSearch })
 

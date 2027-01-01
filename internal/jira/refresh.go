@@ -58,7 +58,7 @@ func (c *Cache) Step(ctx context.Context) {
 	due, forced := c.due(now), c.forced
 	c.opened = false
 	if due {
-		c.running, c.forced, c.last, c.keyDue = true, false, now, time.Time{}
+		c.running, c.forced, c.written, c.last, c.keyDue = true, false, false, now, time.Time{}
 	}
 	c.mu.Unlock()
 	if !due {
@@ -68,11 +68,23 @@ func (c *Cache) Step(ctx context.Context) {
 	for _, k := range keys {
 		c.asked[k] = true
 	}
-	c.refresh(ctx, keys, forced)
+	if c.take(ctx) {
+		// Whoever asked before may have been told to wait.
+		if !c.mustWait() {
+			c.refresh(ctx, keys, forced)
+		}
+		c.give()
+	}
 	// Only now, so that whoever reads again after this does not see it as still under way.
 	c.mu.Lock()
 	c.running, c.state.ChangedAt = false, c.now().UTC()
 	c.mu.Unlock()
+}
+
+func (c *Cache) mustWait() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.waits && c.now().Before(c.next)
 }
 
 // due says whether to ask Jira now. The lock is held.
@@ -88,7 +100,7 @@ func (c *Cache) due(now time.Time) bool {
 		return !now.Before(c.next)
 	}
 	switch {
-	case c.last.IsZero() || now.Sub(c.last) >= refreshEvery:
+	case c.written || c.last.IsZero() || now.Sub(c.last) >= refreshEvery:
 		return true
 	case !c.keyDue.IsZero() && !now.Before(c.keyDue):
 		return true
@@ -117,6 +129,71 @@ func (c *Cache) sessionKeys() ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// take waits until nobody else asks Jira. One at a time, so that a refused login is not sent by
+// the next one, and what an earlier request learns is not undone by a later answer.
+func (c *Cache) take(ctx context.Context) bool {
+	select {
+	case c.asking <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (c *Cache) give() { <-c.asking }
+
+// With lets ask use the login, for what a page wants now. The rules of a refresh hold here too:
+// a refused login is not sent again until the token changes or the user asks for a new look,
+// and nothing is sent while Jira asked to wait.
+func (c *Cache) With(ctx context.Context, ask func(*Client, Login) error) error {
+	if !c.take(ctx) {
+		return failed(ReasonTimeout)
+	}
+	defer c.give()
+	err := c.usable(ctx)
+	if err == nil {
+		err = ask(c.client, c.held)
+	}
+	var problem *Error
+	if errors.As(err, &problem) && !problem.known && (problem.Reason == ReasonAuth || problem.Reason == ReasonRateLimited || problem.RetryAfter > 0) {
+		c.fail(problem)
+		c.mu.Lock()
+		c.state.ChangedAt = c.now().UTC()
+		c.mu.Unlock()
+	}
+	return err
+}
+
+// usable makes sure that there is a login that Jira may be asked with.
+func (c *Cache) usable(ctx context.Context) error {
+	c.mu.Lock()
+	problem, waits, next, now := c.state.Problem, c.waits, c.next, c.now()
+	c.mu.Unlock()
+	switch {
+	case waits && now.Before(next):
+		return &Error{Reason: ReasonRateLimited, RetryAfter: next.Sub(now), known: true}
+	case problem != nil && problem.Reason == ReasonAuth:
+		return &Error{Reason: ReasonAuth, known: true}
+	case c.held.header != nil:
+		return nil
+	}
+	token, err := c.token(ctx)
+	if err != nil {
+		return failed(ReasonToken)
+	}
+	// Most of Jira answers nobody with an empty list, so a new login is tried first.
+	login := c.login(token)
+	c.held = login
+	if err := c.client.Myself(ctx, login); err != nil {
+		var e *Error
+		if !errors.As(err, &e) || e.Reason != ReasonAuth {
+			c.held = Login{} // not known to be good, so the next one tries it again
+		}
+		return err
+	}
+	return nil
 }
 
 func (c *Cache) refresh(ctx context.Context, keys []string, forced bool) {

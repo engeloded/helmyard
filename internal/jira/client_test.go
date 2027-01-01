@@ -174,13 +174,16 @@ func TestCleanAndCut(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 	var w []wireIssue
-	raw := `[{"key":"AB-1","fields":{"summary":"` + strings.Repeat("é", 600) + `","labels":["` +
-		strings.Repeat(`l","`, 60) + `l"],"parent":{"key":"bad key"}}},{"key":"../x","fields":{}}]`
+	labels := `"l"`
+	for i := range 60 {
+		labels += fmt.Sprintf(`,"l%d"`, i)
+	}
+	raw := `[{"key":"AB-1","fields":{"summary":"` + strings.Repeat("é", 600) + `","labels":[` + labels + `],"parent":{"key":"bad key"}}},{"key":"../x","fields":{}}]`
 	if err := json.Unmarshal([]byte(raw), &w); err != nil {
 		t.Fatal(err)
 	}
 	got := issues(w)
-	if len(got) != 1 || len([]rune(got[0].Title)) != 500 || len(got[0].Labels) != 50 || got[0].Parent != "" {
+	if len(got) != 1 || len([]rune(got[0].Title)) != 500 || len(got[0].Labels) != 50 || !got[0].MoreLabels || got[0].Parent != "" {
 		t.Fatal(got)
 	}
 }

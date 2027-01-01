@@ -131,6 +131,8 @@ export interface GroupInfo {
   title: string
   kind: GroupKind
   ticket_key?: string
+  /** Of the ticket: it has a page here. */
+  board?: string
   url?: string
 }
 
@@ -167,8 +169,8 @@ export interface Healthz {
   hooks?: Partial<Record<Harness, boolean>>
   /** A new install, which nobody set up yet. */
   setup?: boolean
-  /** Where tickets come from; anything but "jira" means there is no Tasks page. */
-  tasks?: 'off' | 'jira'
+  /** Where tickets come from. With "off" there is no Tasks page. */
+  tasks?: string
   /** The experimental Jira is turned on. Without, the pages say nothing of it. */
   jira?: boolean
   /** theme.palette of the configuration. */
@@ -296,7 +298,7 @@ export interface About {
   same_work: RelatedSession[]
   /** Others in the same folder. */
   nearby: RelatedSession[]
-  ticket?: { key: string; title?: string; url?: string }
+  ticket?: { key: string; title?: string; board?: string; url?: string }
 }
 
 export type FileChange = 'added' | 'modified' | 'deleted' | 'renamed' | 'untracked' | 'conflict'
@@ -375,6 +377,7 @@ export interface LaunchRequest {
   prompt?: string
   label?: string
   ticket_key?: string
+  ticket_board?: string
   group?: string
   action?: string
   recovery?: Recovery
@@ -480,54 +483,6 @@ export interface PushSubscribeRequest {
 
 // --- Tickets ---
 
-/** An action of the configuration that a ticket matches. */
-export interface TicketAction {
-  name: string
-  label: string
-  agent?: string
-}
-
-export interface Ticket {
-  key: string
-  url?: string
-  project: string
-  title?: string
-  type?: string
-  status?: string
-  status_category?: string
-  labels: string[]
-  epic_key?: string
-  is_epic: boolean
-  mine: boolean
-  /** Jira did not return it. */
-  missing: boolean
-  /** The sessions that have not ended. */
-  session_ids: string[]
-  /** In the configuration's order: the first is the main button. */
-  actions: TicketAction[]
-}
-
-export interface TicketsError {
-  reason: string
-  message: string
-  since: string
-  retry_at?: string
-  /** Jira is not asked before retry_at, also not by the user. */
-  must_wait?: boolean
-}
-
-export interface TicketList {
-  mode: string
-  items: Ticket[]
-  fetched_at?: string
-  stale: boolean
-  refreshing: boolean
-  truncated: boolean
-  /** How many of the user's tickets have a key that ticket_pattern does not match. */
-  hidden: number
-  error?: TicketsError
-}
-
 /** An action's template filled in for one ticket. Nothing has started. */
 export interface ActionPrompt {
   prompt: string
@@ -545,6 +500,8 @@ export interface APIErrorBody {
   reason?: string
   /** The photo of a message that is no longer stored. */
   photo?: string
+  /** A change of a ticket was sent and no answer came: it may have happened. */
+  unsure?: boolean
   /** A start that failed left this session: look at it rather than start another. */
   session_id?: string
   state?: SessionState
@@ -585,7 +542,7 @@ export interface ConfigSettings {
   theme?: { palette: string }
   agents: { name: string; command: string[]; base_url: string; api_key: ConfigSecret | null }[]
   shell: string[]
-  tasks: { token: ConfigSecret | null }
+  tasks: { token: ConfigSecret | null; mode?: string; write?: boolean }
   permissions: PermissionMode
   allowed_origins: string[]
   listen?: string

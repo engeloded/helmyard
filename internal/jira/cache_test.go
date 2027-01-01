@@ -77,11 +77,16 @@ func reason(s State) Reason {
 	return s.Problem.Reason
 }
 
+func describe(s State, key string) (title, epic, epicTitle string) {
+	epic = s.EpicOf(key)
+	return s.Issues[key].Title, epic, s.Issues[epic].Title
+}
+
 func TestSubtaskStoryEpic(t *testing.T) {
 	w := newWorld(t)
 	w.keys = []string{"AB-3", "ZZ-1", "not a key"}
 	s := w.after(0)
-	title, epic, epicTitle := s.Describe("AB-3")
+	title, epic, epicTitle := describe(s, "AB-3")
 	if reason(s) != "" || title != "sub" || epic != "AB-1" || epicTitle != "epic" {
 		t.Fatal(reason(s), title, epic, epicTitle)
 	}
@@ -326,7 +331,7 @@ func TestRestartWithJiraDownAndChangedConfig(t *testing.T) {
 	w.mode(jiratest.Down)
 	w.c = NewCache(w.o)
 	s := w.after(0)
-	if _, epic, title := s.Describe("AB-3"); reason(s) != ReasonUnreachable || epic != "AB-1" || title != "epic" {
+	if _, epic, title := describe(s, "AB-3"); reason(s) != ReasonUnreachable || epic != "AB-1" || title != "epic" {
 		t.Fatal(reason(s), s.Data)
 	}
 	for _, change := range []func(*Options){

@@ -95,7 +95,7 @@ type Daemon struct {
 	bell       *notifier.InApp
 	mail       *mail.Room
 	rules      overview.Rules
-	jira       *jira.Cache // nil when tasks are off
+	jira       *jira.Cache // nil unless the tickets are in Jira
 	api        *api.Server
 	updates    *update.Watcher  // nil for a build from the source
 	publisher  *tasks.Publisher // nil without the ticket engine, or when it is off

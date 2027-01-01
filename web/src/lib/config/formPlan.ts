@@ -2,6 +2,7 @@ import { joinCommand } from '@/lib/commandLine'
 import type { ConfigField, ConfigSecret, ConfigSettings, NtfySettings } from '@/api/types'
 import { NAMED, type Named, type Value } from './configText'
 import { sectionOfKey, SECTIONS, type SectionId } from './sections'
+import { wordOf } from './words'
 
 // How the form arranges the keys that the daemon describes. A key that is not named here still has
 // a place, so that the form has every key of a newer daemon.
@@ -16,6 +17,8 @@ const LABELS: Record<string, string> = {
   'tasks.cloud_id': 'Cloud ID',
   'tasks.token': 'Jira token',
   'tasks.email': 'Jira email',
+  'tasks.boards': 'Boards beside your tickets',
+  'tasks.write': 'Change tickets from here',
   'actions.*.label': 'Button text',
   'actions.*.for.type': 'For ticket types',
   'actions.*.for.project': 'For projects',
@@ -125,6 +128,7 @@ export function powersOf(settings: ConfigSettings | null): Power[] {
     ]),
     { what: 'A shell session runs', is: settings.shell.join(' ') },
     ...secret('The Jira token', settings.tasks.token),
+    ...(settings.tasks.write && settings.tasks.mode ? [{ what: 'Tickets can be changed in', is: wordOf(settings.tasks.mode) }] : []),
     { what: 'Agents work with the permission mode', is: settings.permissions },
     ...ntfyPowers(settings.alerts?.ntfy),
     ...(settings.listen ? [{ what: 'The app is served at', is: settings.listen }] : []),

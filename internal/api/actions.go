@@ -1,14 +1,16 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/jira"
 	"github.com/engeloded/helmyard/internal/overview"
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/tracker"
 )
 
 // maxPromptValue is the longest title or type that a prompt takes.
@@ -17,29 +19,25 @@ const maxPromptValue = 200
 // matches reports that the action is for the ticket: every condition holds, with one value
 // of each list. Of a ticket without details only the project is known, so an action that
 // asks for more cannot be told to match.
-func matches(m config.Match, key string, issue *jira.Issue) bool {
-	of := project(key)
-	if issue != nil && issue.Project != "" {
-		of = issue.Project
-	}
-	if len(m.Project) > 0 && !slices.Contains(m.Project, of) {
+func matches(m config.Match, board, key string, t *tracker.Ticket) bool {
+	if len(m.Project) > 0 && !slices.Contains(m.Project, project(key)) && !slices.Contains(m.Project, board) {
 		return false
 	}
-	if issue == nil {
+	if t == nil {
 		return len(m.Type)+len(m.Label)+len(m.Status) == 0
 	}
 	oneFold := func(wanted []string, has string) bool {
 		return len(wanted) == 0 || slices.ContainsFunc(wanted, func(w string) bool { return strings.EqualFold(w, has) })
 	}
-	return oneFold(m.Type, issue.Type) && oneFold(m.Status, issue.Status) &&
-		(len(m.Label) == 0 || slices.ContainsFunc(m.Label, func(l string) bool { return slices.Contains(issue.Labels, l) }))
+	return oneFold(m.Type, t.Type) && oneFold(m.Status, t.Status) &&
+		(len(m.Label) == 0 || slices.ContainsFunc(m.Label, func(l string) bool { return slices.Contains(t.Labels, l) }))
 }
 
 // choices are the actions for the ticket, in the file's order.
-func choices(actions []config.Action, key string, issue *jira.Issue) []actionChoice {
+func choices(actions []config.Action, board, key string, t *tracker.Ticket) []actionChoice {
 	out := []actionChoice{}
 	for _, a := range actions {
-		if matches(a.For, key, issue) {
+		if matches(a.For, board, key, t) {
 			out = append(out, actionChoice{a.Name, a.Label, a.Agent})
 		}
 	}
@@ -75,11 +73,31 @@ func fill(template string, values [][2]string) filled {
 	return out
 }
 
+// promptWait is how long a prompt waits for a ticket that is not known yet.
+const promptWait = 15 * time.Second
+
+// promptTicket is what is known of the ticket. With look it is read if it is not known: a prompt
+// that wants its title would have a gap there.
+func (s *Server) promptTicket(ctx context.Context, board, key string, look bool) tracker.Ticket {
+	home, _ := s.cfg.Tickets.Home(board, key, "")
+	if home.Ticket.Title != "" || !look || board == "" {
+		return home.Ticket
+	}
+	ctx, cancel := context.WithTimeout(ctx, promptWait)
+	defer cancel()
+	detail, err := s.cfg.Tickets.Read(ctx, board, key)
+	if err != nil {
+		return home.Ticket // the dialog says what has no value
+	}
+	return detail.Ticket
+}
+
 // actionPrompt fills in an action's template for the user to edit. It starts nothing.
 func (s *Server) actionPrompt(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		TicketKey string `json:"ticket_key"`
-		Agent     string `json:"agent"`
+		TicketKey   string `json:"ticket_key"`
+		TicketBoard string `json:"ticket_board"`
+		Agent       string `json:"agent"`
 	}
 	if !readBody(w, r, &body) {
 		return
@@ -105,18 +123,15 @@ func (s *Server) actionPrompt(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, invalidRequest("there is no such agent"))
 		return
 	}
-	issue := s.cfg.Tickets.State().Issues[key]
-	of := issue.Project
-	if of == "" {
-		of = project(key)
-	}
-	out := fill(action.Prompt[agent.Harness], [][2]string{
-		{"key", key}, {"url", overview.TicketURL(c.Tasks.Site, key)},
+	template := action.Prompt[agent.Harness]
+	ticket := s.promptTicket(r.Context(), body.TicketBoard, key, strings.Contains(template, "{title}") || strings.Contains(template, "{type}"))
+	out := fill(template, [][2]string{
+		{"key", key}, {"url", ticket.URL},
 		// Other people write these.
-		{"type", jira.Clean(issue.Type, maxPromptValue)}, {"project", of}, {"title", jira.Clean(issue.Title, maxPromptValue)},
+		{"type", tracker.Clean(ticket.Type, maxPromptValue)}, {"project", project(key)}, {"title", tracker.Clean(ticket.Title, maxPromptValue)},
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
-		"prompt": out.Prompt, "agent": name, "cwd": s.projectFolder(key), "uses": out.Uses, "unfilled": out.Unfilled,
+		"prompt": out.Prompt, "agent": name, "cwd": s.ticketFolder(r.Context(), body.TicketBoard, key), "uses": out.Uses, "unfilled": out.Unfilled,
 		// The proposed name of the session never holds the title: a name is passed on to other
 		// agents.
 		"label": key + " " + action.Label,

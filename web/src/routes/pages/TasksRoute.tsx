@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react'
+import { hasTasks } from '../Nav'
 import { useShell } from '../shellContext'
 import { NotFound } from './NotFound'
 
@@ -11,7 +12,7 @@ const loading = <p className="animate-pulse py-10 text-center text-sm text-muted
 export function TasksRoute() {
   const { healthz } = useShell()
   if (!healthz) return loading
-  if (healthz.tasks !== 'jira') return <NotFound />
+  if (!hasTasks(healthz)) return <NotFound />
   return (
     <Suspense fallback={loading}>
       <TasksPage />

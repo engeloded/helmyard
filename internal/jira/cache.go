@@ -78,12 +78,6 @@ func (s State) EpicOf(key string) string {
 	return ""
 }
 
-// Describe is the ticket's title and its epic with that one's title, all "" when unknown.
-func (s State) Describe(key string) (title, epic, epicTitle string) {
-	epic = s.EpicOf(key)
-	return s.Issues[key].Title, epic, s.Issues[epic].Title
-}
-
 // Options is what a Cache needs.
 type Options struct {
 	Site, CloudID, Email, JQL string
@@ -116,8 +110,10 @@ type Cache struct {
 	jitter func() float64
 	wake   chan struct{}
 
+	asking chan struct{} // holds one while somebody asks Jira
+	held   Login         // for who has taken asking
+
 	// Only the goroutine that steps uses these.
-	held     Login
 	badQuery *Error
 	failures int
 	logged   Reason
@@ -127,6 +123,7 @@ type Cache struct {
 	state   State
 	forced  bool // the user asked
 	opened  bool // the page was opened
+	written bool // something was changed through With
 	waits   bool // Jira said to wait, or limits requests: the button waits too
 	next    time.Time
 	last    time.Time // the last attempt
@@ -155,7 +152,7 @@ func NewCache(o Options) *Cache {
 			return anyCase.ReplaceAllLiteralString(text, "(email)")
 		},
 		token: o.Token, keys: o.Keys, jql: o.JQL, file: o.File, now: o.Now, jitter: o.Jitter,
-		hash: sourceHash(o.Site, o.CloudID, o.Email, o.JQL), wake: make(chan struct{}, 1),
+		hash: sourceHash(o.Site, o.CloudID, o.Email, o.JQL), wake: make(chan struct{}, 1), asking: make(chan struct{}, 1),
 	}
 	c.state.Data = load(c.file, c.hash)
 	if !c.state.FetchedAt.IsZero() {
@@ -169,8 +166,18 @@ func (c *Cache) State() State {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	state := c.state
-	state.Refreshing = c.running || c.forced
+	blocked := c.state.Problem != nil && c.state.Problem.Reason != ReasonBadQuery
+	state.Refreshing = c.running || c.forced || c.written && !blocked
 	return state
+}
+
+// Outdate has the tickets read again after a change, as soon as Jira may be asked. Unlike Retry it
+// never sends a login again that was refused.
+func (c *Cache) Outdate() {
+	c.mu.Lock()
+	c.written = true
+	c.mu.Unlock()
+	c.poke()
 }
 
 // Open says that the user looks at the tickets: old data is then asked for again.

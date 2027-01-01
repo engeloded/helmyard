@@ -20,6 +20,8 @@ import (
 	"github.com/engeloded/helmyard/internal/recovery"
 	"github.com/engeloded/helmyard/internal/store"
 	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/helmyard/internal/tracker/jiracloud"
 )
 
 const (
@@ -223,8 +225,9 @@ type rig struct {
 	http    *httptest.Server
 	page    string       // the origin of the app's own page
 	later   atomic.Int64 // how far the clock was moved
-	jira    *tracker
+	jira    *fakeJira
 	service *fakeService
+	tickets tracker.Source // instead of that Jira
 }
 
 // fakeService stands in for systemd.
@@ -275,10 +278,16 @@ func newRig(t *testing.T) *rig {
 
 func newRigWith(t *testing.T, change func(string) string) *rig {
 	t.Helper()
+	return newRigOf(t, change, nil)
+}
+
+// newRigOf is a rig with another source of tickets than its Jira.
+func newRigOf(t *testing.T, change func(string) string, other tracker.Source) *rig {
+	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("HY_TEST_KEY", "planted-secret-0123456789")
 	path := filepath.Join(dir, "config.yaml")
-	r := &rig{t: t, dir: dir, service: &fakeService{}, rec: &fakeRecovery{}}
+	r := &rig{t: t, dir: dir, service: &fakeService{}, rec: &fakeRecovery{}, tickets: other}
 	writeFile(t, path, change(strings.ReplaceAll(testConfig, "%FOLDER%", dir)))
 	cfg, err := config.Load(path, dir)
 	r.check(err)
@@ -290,9 +299,12 @@ func newRigWith(t *testing.T, change func(string) string) *rig {
 	r.sup = &fakeSupervisor{store: r.store, exited: map[string]bool{}}
 	r.mail = mail.New(mail.Config{Store: r.store, Ended: r.sup.AgentEnded, Alert: func(mail.Failure) {}, Now: r.now})
 	r.jira = newTracker(t, r)
-	var tickets Tickets
+	var tickets tracker.Source
 	if cfg.Tasks.Mode == config.TasksJira {
-		tickets = r.jira.cache
+		tickets = &jiracloud.Source{Cache: r.jira.cache, Site: "https://tracker.example", Projects: cfg.Tasks.Boards, Write: cfg.Tasks.Write}
+	}
+	if r.tickets != nil {
+		tickets = r.tickets
 	}
 	r.server, err = New(Config{
 		Tickets: tickets,

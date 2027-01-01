@@ -102,6 +102,7 @@ type Session struct {
 	// switched off.
 	OwnSubagents bool
 
+	// TicketKey is the ticket it was started for or linked to, or NoTicket.
 	TicketKey       string
 	GroupName       string
 	ParentSessionID string

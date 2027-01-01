@@ -48,6 +48,7 @@ type Related struct {
 type ticketHead struct {
 	Key   string `json:"key"`
 	Title string `json:"title,omitempty"`
+	Board string `json:"board,omitempty"`
 	URL   string `json:"url,omitempty"`
 }
 
@@ -129,15 +130,15 @@ func (s *Server) readAbout(row store.Session) (About, error) {
 // sameWork are those of the rows that are about the ticket of row, and then those of its epic.
 func sameWork(row store.Session, rows []store.Session, rules overview.Rules) []store.Session {
 	view := overview.New(nil, rules)
-	// A ticket that has no epic can be one itself.
-	of := func(one store.Session) (ticket, epic string) {
-		if ticket = view.Ticket(one); ticket != "" && rules.Ticket != nil {
-			_, epic, _ = rules.Ticket(ticket)
-		}
-		return ticket, cmp.Or(epic, ticket)
+	// The same key in another space is another ticket.
+	type place struct{ space, key string }
+	of := func(one store.Session) (ticket, epic place) {
+		key, home := view.About(one)
+		// A ticket that has no epic can be one itself.
+		return place{home.Space, key}, place{home.Space, cmp.Or(home.Epic.Key, key)}
 	}
 	ticket, epic := of(row)
-	if ticket == "" {
+	if ticket.key == "" {
 		return nil
 	}
 	var same, near []store.Session
@@ -176,14 +177,9 @@ func (s *Server) related(rows []store.Session) ([]Related, error) {
 }
 
 func (s *Server) ticketOf(row store.Session) *ticketHead {
-	rules := s.rules()
-	key := overview.New([]store.Session{row}, rules).Ticket(row)
+	key, home := overview.New([]store.Session{row}, s.rules()).About(row)
 	if key == "" {
 		return nil
 	}
-	out := &ticketHead{Key: key, URL: overview.TicketURL(rules.Site, key)}
-	if rules.Ticket != nil {
-		out.Title, _, _ = rules.Ticket(key)
-	}
-	return out
+	return &ticketHead{Key: key, Title: home.Ticket.Title, Board: home.Board, URL: home.Ticket.URL}
 }

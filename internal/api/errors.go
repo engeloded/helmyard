@@ -23,6 +23,8 @@ type apiError struct {
 	State     store.State `json:"state,omitempty"`
 	// Folders are the repositories to choose from when one could not be read.
 	Folders []string `json:"folders,omitempty"`
+	// Unsure says that a change of a ticket was sent and no answer came: it may have happened.
+	Unsure bool `json:"unsure,omitempty"`
 }
 
 // invalidRequest is a fault of the request that the API itself found.

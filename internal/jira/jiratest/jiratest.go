@@ -54,7 +54,7 @@ const (
 	states = "/rest/api/3/status"
 )
 
-var wantFields = []string{"summary", "issuetype", "status", "labels", "project", "parent"}
+var wantFields = []string{"summary", "issuetype", "status", "labels", "project", "parent", "priority", "assignee", "created", "updated", "issuelinks"}
 
 // Ticket is one of the fake's.
 type Ticket struct {
@@ -66,7 +66,33 @@ type Ticket struct {
 	Category string   `json:"category"`
 	Labels   []string `json:"labels"`
 	Parent   string   `json:"parent"`
+	Priority string   `json:"priority"`
+	Assignee string   `json:"assignee"`
+	// Text is the description, of which each line is a paragraph.
+	Text string `json:"text"`
+	// Doc is the description as it was sent, in place of Text.
+	Doc map[string]any `json:"doc"`
+	// BlockedBy are the keys of tickets that this one waits for.
+	BlockedBy []string  `json:"blocked_by"`
+	Comments  []Comment `json:"comments"`
+	Log       []Step    `json:"log"`
 }
+
+// Comment is one on a ticket; Step is one of its changes.
+type (
+	Comment struct {
+		Author string `json:"author"`
+		At     string `json:"at"`
+		Body   any    `json:"body"`
+	}
+	Step struct {
+		Who   string `json:"who"`
+		At    string `json:"at"`
+		Field string `json:"field"`
+		From  string `json:"from"`
+		To    string `json:"to"`
+	}
+)
 
 // Fake is a running fake Jira.
 type Fake struct {
@@ -92,6 +118,10 @@ type Fake struct {
 	jql        string
 	siteTypes  []string
 	siteStates []string
+	limit      bool   // the next read is refused with a wait
+	next       string // what happens to the next write
+	writes     int
+	readOnly   bool
 }
 
 // New starts a fake. fail is told of every request that a client should not have made.
@@ -246,7 +276,9 @@ func (f *Fake) check(r *http.Request) (body request) {
 		method = http.MethodGet
 	case search, bulk:
 	default:
-		wrong("no such path")
+		if !f.knows(r) {
+			wrong("no such path")
+		}
 		return body
 	}
 	if r.Method != method || r.URL.RawQuery != "" {
@@ -333,8 +365,10 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string][]string{"errorMessages": {refusal, "second"}})
 	case r.URL.Path == search:
 		f.search(w, body, mode)
-	default:
+	case r.URL.Path == bulk:
 		f.bulk(w, body)
+	default:
+		f.site(w, r)
 	}
 }
 
@@ -358,16 +392,20 @@ func (f *Fake) search(w http.ResponseWriter, body request, mode Mode) {
 	defer f.mu.Unlock()
 	f.jql = body.JQL
 	from, _ := strconv.Atoi(body.Next)
-	from = max(0, min(from, len(f.mine)))
-	to := len(f.mine)
+	list := f.mine
+	if ours, ok := f.find(body.JQL); ok {
+		list = ours
+	}
+	from = max(0, min(from, len(list)))
+	to := len(list)
 	if f.pageSize > 0 {
 		to = min(to, from+f.pageSize)
 	}
-	answer := map[string]any{"issues": f.wire(f.mine[from:to])}
+	answer := map[string]any{"issues": f.wire(list[from:to])}
 	switch {
 	case mode == Loop:
 		answer["nextPageToken"] = "again"
-	case to < len(f.mine):
+	case to < len(list):
 		answer["nextPageToken"] = strconv.Itoa(to)
 	}
 	_ = json.NewEncoder(w).Encode(answer)
@@ -402,7 +440,10 @@ func (f *Fake) wire(keys []string) []any {
 			"status":    map[string]any{"name": t.Status, "statusCategory": map[string]any{"key": t.Category}},
 			"labels":    t.Labels,
 			"project":   map[string]any{"key": project},
+			"created":   "2026-01-01T03:04:05.000+0000",
+			"updated":   "2026-01-02T03:04:05.000+0000",
 		}
+		f.more(t, fields)
 		if t.Parent != "" {
 			fields["parent"] = map[string]any{"key": t.Parent}
 		}

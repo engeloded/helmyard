@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -16,15 +17,16 @@ import (
 	"github.com/engeloded/helmyard/internal/jira"
 	"github.com/engeloded/helmyard/internal/jira/jiratest"
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/tracker"
 )
 
-// tracker is a fake Jira behind a rig, with what a daemon would give the cache.
-type tracker struct {
+// fakeJira is a fake Jira behind a rig, with what a daemon would give the cache.
+type fakeJira struct {
 	*jiratest.Fake
 	cache *jira.Cache
 }
 
-func newTracker(t *testing.T, r *rig) *tracker {
+func newTracker(t *testing.T, r *rig) *fakeJira {
 	t.Helper()
 	f := jiratest.New(func(what string) { t.Error(what) })
 	t.Cleanup(f.Close)
@@ -41,7 +43,7 @@ func newTracker(t *testing.T, r *rig) *tracker {
 		},
 		Transport: f.Transport(), Now: r.now,
 	})
-	return &tracker{f, cache}
+	return &fakeJira{f, cache}
 }
 
 // load has the cache ask the fake, as the daemon's loop does.
@@ -68,65 +70,279 @@ const (
 	build    = `{"name":"build","label":"Build"}`
 )
 
+// item is what a list says of one ticket, as far as these tests look at it.
+type item struct {
+	Key, Title, Parent, URL string
+	State                   tracker.State
+	IsEpic                  bool           `json:"is_epic"`
+	Sessions                []string       `json:"session_ids"`
+	Actions                 []actionChoice `json:"actions"`
+}
+
+func (r *rig) list(query string) map[string]item {
+	r.t.Helper()
+	var got struct{ Items []item }
+	r.readInto("/api/tasks/tickets?"+query, &got)
+	out := map[string]item{}
+	for _, one := range got.Items {
+		out[one.Key] = one
+	}
+	if len(out) != len(got.Items) {
+		r.t.Errorf("a ticket is there twice: %+v", got.Items)
+	}
+	return out
+}
+
 func TestTicketsShape(t *testing.T) {
 	r := withTickets(t)
-	r.golden("GET", "/api/tickets", "", 200, `{"mode":"jira","items":[],"stale":false,"refreshing":false,"truncated":false,"hidden":0}`)
-	r.add("a", func(s *store.Session) { s.Label = "CD-7 fix" })
-	r.add("b", func(s *store.Session) { s.TicketKey = "AB-2" })
-	r.add("name", func(s *store.Session) { s.Label = "the UTF-8 problem" }) // missing and only a name
-	r.add("asked", func(s *store.Session) { s.TicketKey = "ZZ-9" })
+	r.golden("GET", "/api/tasks/tickets?board=mine", "", 200, `{"items":[],"truncated":false,"loading":false}`)
 	r.load()
 	at := r.now().Format(time.RFC3339Nano)
-	r.golden("GET", "/api/tickets", "", 200, fmt.Sprintf(`{"mode":"jira","stale":false,"refreshing":false,"truncated":false,"hidden":1,"fetched_at":%q,"items":[
-		{"key":"AB-2","url":"https://tracker.example/browse/AB-2","project":"AB","title":"Pay by card","type":"Story","status":"To Do",
-			"status_category":"new","labels":["web"],"epic_key":"AB-1","is_epic":false,"mine":true,"missing":false,"session_ids":["b"],"actions":[%s,%s]},
-		{"key":"ZZ-9","url":"https://tracker.example/browse/ZZ-9","project":"ZZ","labels":[],"is_epic":false,"mine":false,"missing":true,"session_ids":["asked"],"actions":[%s]},
-		{"key":"CD-7","url":"https://tracker.example/browse/CD-7","project":"CD","title":"Other","type":"Bug","status":"To Do",
-			"status_category":"new","labels":[],"is_epic":false,"mine":false,"missing":false,"session_ids":["a"],"actions":[%s]},
-		{"key":"AB-1","url":"https://tracker.example/browse/AB-1","project":"AB","title":"Checkout","type":"Epic","status":"Doing",
-			"status_category":"indeterminate","labels":[],"epic_key":"AB-1","is_epic":true,"mine":false,"missing":false,"session_ids":[],"actions":[%s,%s]}
-	]}`, at, build, chatWith, chatWith, chatWith, build, chatWith))
+	r.golden("GET", "/api/tasks/tickets?board=mine", "", 200, fmt.Sprintf(`{"truncated":false,"loading":false,"fetched_at":%q,"items":[
+		{"key":"AB-2","url":"https://tracker.example/browse/AB-2","title":"Pay by card","type":"Story","is_epic":false,"status":"To Do","state":"todo",
+			"labels":["web"],"people":[],"parent":"AB-1","blocked_by":[],"created":"2026-01-01T03:04:05Z","updated":"2026-01-02T03:04:05Z","session_ids":[],"actions":[%s,%s]},
+		{"key":"A_B-1","url":"https://tracker.example/browse/A_B-1","title":"No pattern","type":"Bug","is_epic":false,"status":"","state":"todo",
+			"labels":[],"people":[],"blocked_by":[],"created":"2026-01-01T03:04:05Z","updated":"2026-01-02T03:04:05Z","session_ids":[],"actions":[]},
+		{"key":"AB-1","url":"https://tracker.example/browse/AB-1","title":"Checkout","type":"Epic","is_epic":true,"status":"Doing","state":"doing",
+			"labels":[],"people":[],"blocked_by":[],"created":"2026-01-01T03:04:05Z","updated":"2026-01-02T03:04:05Z","session_ids":[],"actions":[%s,%s]}
+	]}`, at, build, chatWith, build, chatWith))
+}
+
+// The tickets of live sessions are there with their epics, also those of other people.
+func TestTheTicketsOfSessions(t *testing.T) {
+	r := withTickets(t)
+	r.jira.Put(jiratest.Ticket{Key: "CD-8", Title: "Of an epic", Type: "Story", Parent: "CD-9"}, jiratest.Ticket{Key: "CD-9", Title: "Epic", Type: "Epic", Level: 1})
+	for id, key := range map[string]string{"b": "AB-2", "c": "CD-8", "asked": "ZZ-9", "over": "AB-2"} {
+		r.add(id, func(s *store.Session) { s.TicketKey = key })
+	}
+	r.add("a", func(s *store.Session) { s.Label = "CD-7 fix" })
+	r.add("name", func(s *store.Session) { s.Label = "the UTF-8 problem" }) // no ticket, only a name
+	r.crash("over")
+	r.load()
+	got := r.list("board=mine")
+	for key, sessions := range map[string]string{"AB-1": "", "AB-2": "b", "A_B-1": "", "CD-7": "a", "CD-8": "c", "CD-9": ""} {
+		if one, ok := got[key]; !ok || strings.Join(one.Sessions, " ") != sessions {
+			t.Errorf("%s: %+v", key, one)
+		}
+	}
+	if len(got) != 6 {
+		t.Errorf("%+v", got)
+	}
 
 	r.check(r.server.Refresh(0))
 	_, raw := r.call("GET", "/api/sessions/derived", "")
-	for _, want := range []string{`"tickets_updated_at":"`, `"key":"epic:AB-1","kind":"epic","title":"Checkout","ticket_key":"AB-1"`, `"kind":"ticket","title":"Other"`} {
+	for _, want := range []string{`"tickets_updated_at":"`, `"key":"epic:AB-1","kind":"epic","title":"Checkout","ticket_key":"AB-1","board":"mine"`, `"kind":"ticket","title":"Other"`} {
 		if !strings.Contains(raw, want) {
 			t.Error("no", want, "in", raw)
 		}
 	}
 
-	// Data ages, and an error makes it stale at once.
-	r.later.Add(int64(11 * time.Minute))
-	if _, raw := r.call("GET", "/api/tickets", ""); !strings.Contains(raw, `"stale":true`) {
-		t.Error(raw)
-	}
 	r.jira.Set(jiratest.Denied)
 	r.load()
-	_, raw = r.call("GET", "/api/tickets", "")
-	for _, want := range []string{`"stale":true`, `"error":{"reason":"auth","message":"Jira refused the login.","since":"`, `"title":"Pay by card"`} {
+	_, raw = r.call("GET", "/api/tasks/tickets?board=mine", "")
+	for _, want := range []string{`"problem":{"reason":"login","message":"Jira refused the login.","since":"`, `"title":"Pay by card"`} {
 		if !strings.Contains(raw, want) {
 			t.Error("no", want, "in", raw)
 		}
 	}
 }
 
-func TestAnEpicWithoutATicketsKeyHasNoActions(t *testing.T) {
-	r := withTickets(t)
-	r.jira.Put(
-		jiratest.Ticket{Key: "A_B-2", Title: "Odd epic", Type: "Epic", Level: 1},
-		jiratest.Ticket{Key: "AB-2", Type: "Story", Parent: "A_B-2"},
-	)
+// changing turns the fake Jira's board and changes on.
+func changing(c string) string {
+	return strings.Replace(c, "tasks: {mode: jira,", "tasks: {mode: jira, write: true, boards: [AB],", 1)
+}
+
+func TestTheRoutesOfTickets(t *testing.T) {
+	r := newRigWith(t, changing)
+	r.jira.Put(jiratest.Ticket{Key: "AB-2", Title: "Pay by card", Type: "Story", Status: "To Do", Category: "new"})
+	r.add("a", func(s *store.Session) { s.TicketKey = "AB-2" })
 	r.load()
-	_, raw := r.call("GET", "/api/tickets", "")
-	_, epic, found := strings.Cut(raw, `{"key":"A_B-2"`)
-	if !found || !strings.Contains(epic, `"actions":[]`) {
-		t.Error(raw)
+	var told struct {
+		Source tracker.About
+		Boards []tracker.Board
+	}
+	r.readInto("/api/tasks", &told)
+	if len(told.Boards) != 2 || told.Boards[1].ID != "AB" || !told.Boards[1].Can.Comment {
+		t.Fatalf("%+v", told)
+	}
+	if one := r.list("board=AB&q=card")["AB-2"]; one.Title != "Pay by card" || strings.Join(one.Sessions, " ") != "a" || len(one.Actions) != 2 {
+		t.Errorf("%+v", one)
+	}
+	for _, c := range []struct {
+		route, body string
+		status      int
+		has         string
+	}{
+		{"GET /api/tasks/tickets?board=none", "", 404, `"reason":"not_found"`},
+		{"GET /api/tasks/ticket?board=AB&key=AB-2", "", 200, `"session_ids":["a"]`},
+		{"GET /api/tasks/ticket?board=AB&key=AB-99", "", 404, "no such ticket"},
+		{"GET /api/tasks/history?board=AB&key=AB-2", "", 200, `"events":[`},
+		{"POST /api/tasks/change", `{"board":"AB","changes":[{"key":"AB-2","field":"title","from":"Pay by card","to":"Pay by bank"}]}`, 200, `{"outcomes":[{"key":"AB-2","done":true}]}`},
+		{"POST /api/tasks/change", `{"board":"AB","changes":[{"key":"AB-2","field":"title","from":"Pay by card","to":"Mine"}]}`, 200, `"now":"Pay by bank"`},
+		{"POST /api/tasks/change", `{"board":"AB","changes":[{"key":"AB-2","field":"title","from":"Pay by bank"}]}`, 400, `needs from and to`},
+		{"POST /api/tasks/change", `{"board":"AB","changes":[{"key":"AB-2","field":"title","from":"Pay by bank","to":null}]}`, 400, `needs from and to`},
+		{"POST /api/tasks/change", `{"board":"AB","changes":[{"key":"AB-2","field":"text","from":"","to":"x"}]}`, 409, `"reason":"unsupported"`},
+		{"POST /api/tasks/change", `{"board":"AB","changes":[]}`, 400, `"reason":"invalid"`},
+		{"POST /api/tasks/change", `{"board":"AB","nonsense":1}`, 400, "unknown field"},
+		{"POST /api/tasks/comment", `{"board":"AB","key":"AB-2","text":"Looks good"}`, 200, `{}`},
+		{"POST /api/tasks/comment", `{"board":"AB","key":"AB-2","text":" "}`, 400, "empty"},
+		{"POST /api/tasks/create", `{"board":"mine","fields":{"title":["x"]}}`, 409, `"reason":"unsupported"`},
+		{"POST /api/tasks/create", `{"board":"AB","fields":{"title":["A new one"],"type":["Task"]}}`, 200, `"title":"A new one"`},
+	} {
+		method, path, _ := strings.Cut(c.route, " ")
+		if status, raw := r.call(method, path, c.body); status != c.status || !strings.Contains(raw, c.has) {
+			t.Errorf("%s %s: %d %s", c.route, c.body, status, raw)
+		}
+	}
+	r.server.Stop()
+	if status, raw := r.call("POST", "/api/tasks/comment", `{"board":"AB","key":"AB-2","text":"x"}`); status != 503 {
+		t.Error(status, raw)
 	}
 }
 
-func TestRefreshRoute(t *testing.T) {
+// twoShops are two projects whose keys look the same, each with its own folder.
+type twoShops struct{ tracker.Source }
+
+func (twoShops) Changed() time.Time { return time.Time{} }
+
+func (twoShops) Boards(context.Context) ([]tracker.Board, error) {
+	return []tracker.Board{{ID: "north"}, {ID: "south"}}, nil
+}
+
+func (twoShops) List(_ context.Context, board string, _ tracker.Query) (tracker.Listing, error) {
+	return tracker.Listing{Items: []tracker.Ticket{{Key: "AB-1", Title: "Of " + board}}}, nil
+}
+
+func (twoShops) Read(context.Context, string, string) (tracker.Detail, error) {
+	return tracker.Detail{}, tracker.Fail(tracker.NotFound, "There is no such ticket.")
+}
+
+func (twoShops) Home(board, key, folder string) (tracker.Home, bool) {
+	if board == "" {
+		board = map[string]string{"/north": "north", "/south": "south"}[folder]
+	}
+	if board == "" {
+		return tracker.Home{}, false
+	}
+	return tracker.Home{Board: board, Space: board, Folder: "/" + board, Ticket: tracker.Ticket{Key: key, Title: "Of " + board}}, true
+}
+
+func TestTwoProjectsWithTheSameKeysStayApart(t *testing.T) {
+	r := newRigOf(t, func(c string) string { return c }, twoShops{})
+	for id, folder := range map[string]string{"n": "/north", "n2": "/north", "s": "/south", "elsewhere": "/tmp"} {
+		r.add(id, func(s *store.Session) { s.TicketKey, s.Cwd = "AB-1", folder })
+	}
+	for board, want := range map[string]int{"north": 2, "south": 1} {
+		if one := r.list("board=" + board)["AB-1"]; one.Title != "Of "+board || len(one.Sessions) != want {
+			t.Errorf("%s: %+v", board, one)
+		}
+		_, raw := r.call("POST", "/api/actions/all/prompt", `{"ticket_key":"AB-1","ticket_board":"`+board+`"}`)
+		if !strings.Contains(raw, `"cwd":"/`+board+`"`) || !strings.Contains(raw, "Of "+board) {
+			t.Error(raw)
+		}
+	}
+	var about About
+	r.readInto("/api/sessions/n/about", &about)
+	if len(about.SameWork) != 1 || about.SameWork[0].ID != "n2" || about.Ticket.Title != "Of north" || about.Ticket.Board != "north" {
+		t.Errorf("%+v %+v", about.SameWork, about.Ticket)
+	}
+	if status, raw := r.call("POST", "/api/sessions", `{"ticket_key":"AB-1","ticket_board":"south","prompt":"x"}`); status != 201 || !strings.Contains(raw, `"cwd":"/south"`) {
+		t.Error(status, raw)
+	}
+}
+
+// A person links a session and takes the link away, also one that only its name made.
+func TestLinkingASession(t *testing.T) {
+	r := newRigOf(t, func(c string) string { return c }, twoShops{})
+	r.add("n", func(s *store.Session) { s.Cwd, s.Label = "/north", "AB-1 fix" })
+	patch := func(body string, want int) Session {
+		t.Helper()
+		status, raw := r.call("PATCH", "/api/sessions/n", body)
+		var out struct{ Session Session }
+		if status != want || json.Unmarshal([]byte(raw), &out) != nil {
+			t.Fatalf("%s: %d %s", body, status, raw)
+		}
+		return out.Session
+	}
+	if s := patch(`{"ticket":{"key":""}}`, 200); s.TicketKey != "" || len(r.list("board=north")["AB-1"].Sessions) != 0 {
+		t.Errorf("still about %q", s.TicketKey)
+	}
+	if s := patch(`{"label":"AB-1 again"}`, 200); s.TicketKey != "" {
+		t.Errorf("its name linked it to %q again", s.TicketKey)
+	}
+	if s := patch(`{"label":"plain","ticket":{"board":"north","key":"AB-1"}}`, 200); s.TicketKey != "AB-1" || len(r.list("board=north")["AB-1"].Sessions) != 1 {
+		t.Errorf("not linked: %+v", s)
+	}
+	for _, body := range []string{`{"label":"x","ticket":{"board":"south","key":"AB-1"}}`, `{"ticket":{"key":"-"}}`,
+		`{"label":"x","ticket":{"board":"north"}}`, `{"label":"x","ticket":{"key":null}}`, `{"label":"x","ticket":{"board":"west","key":"AB-1"}}`} {
+		patch(body, 400)
+	}
+	patch(`{"label":"x","ticket":{"board":"north","key":"no key"}}`, 404)
+	if row := r.sup.row("n"); row.TicketKey != "AB-1" || row.Label != "plain" {
+		t.Errorf("a refused link changed it: %+v", row)
+	}
+}
+
+// lateShops know their boards only once they were asked for.
+type lateShops struct {
+	twoShops
+	known *bool
+}
+
+func (l lateShops) Boards(ctx context.Context) ([]tracker.Board, error) {
+	*l.known = true
+	return l.twoShops.Boards(ctx)
+}
+
+func (l lateShops) Home(board, key, folder string) (tracker.Home, bool) {
+	if !*l.known || board == "gone" {
+		return tracker.Home{}, false
+	}
+	return l.twoShops.Home(board, key, folder)
+}
+
+// The source may not have looked for its projects yet: then nothing says that two are the same.
+func TestLinkingBeforeTheProjectsAreKnown(t *testing.T) {
+	known := false
+	r := newRigOf(t, func(c string) string { return c }, lateShops{known: &known})
+	r.add("n", func(s *store.Session) { s.Cwd = "/north" })
+	if status, raw := r.call("PATCH", "/api/sessions/n", `{"ticket":{"board":"south","key":"AB-1"}}`); status != 400 || r.sup.row("n").TicketKey != "" {
+		t.Errorf("%d %s", status, raw)
+	}
+}
+
+// A ticket of the list can be linked also if its key is none that is looked for in names.
+func TestLinkingAKeyOutsideThePattern(t *testing.T) {
 	r := withTickets(t)
-	r.golden("POST", "/api/tickets/refresh", "", 202, `{"mode":"jira","items":[],"stale":false,"refreshing":true,"truncated":false,"hidden":0}`)
+	r.add("a")
+	r.load()
+	if status, raw := r.call("PATCH", "/api/sessions/a", `{"ticket":{"board":"mine","key":"A_B-1"}}`); status != 200 || !strings.Contains(raw, `"ticket_key":"A_B-1"`) {
+		t.Errorf("%d %s", status, raw)
+	}
+	if status, _ := r.call("PATCH", "/api/sessions/a", `{"ticket":{"board":"mine","key":"A_B-77"}}`); status < 400 {
+		t.Errorf("linked to a ticket that is not there: %d", status)
+	}
+}
+
+// A folder that the configuration has for the key's letters can be another project's.
+func TestTheFolderIsNeverThatOfAnotherProject(t *testing.T) {
+	known := false
+	r := newRigOf(t, func(c string) string { return c }, lateShops{known: &known})
+	for board, want := range map[string]string{"south": "/south", "gone": ""} {
+		if _, raw := r.call("POST", "/api/actions/build/prompt", `{"ticket_key":"AB-1","ticket_board":"`+board+`"}`); !strings.Contains(raw, `"cwd":"`+want+`"`) {
+			t.Errorf("%s: %s", board, raw)
+		}
+	}
+}
+
+// The prompt's title comes from the ticket itself when no list of the user's has it.
+func TestAPromptReadsATicketThatIsNotKnown(t *testing.T) {
+	r := newRigWith(t, changing)
+	r.jira.Put(jiratest.Ticket{Key: "AB-2", Title: "Pay by card", Type: "Story", Status: "To Do", Category: "new"})
+	r.load()
+	if _, raw := r.call("POST", "/api/actions/all/prompt", `{"ticket_key":"AB-2","ticket_board":"AB"}`); !strings.Contains(raw, "AB-2 Pay by card Story") || !strings.Contains(raw, `"unfilled":[]`) {
+		t.Error(raw)
+	}
 }
 
 func TestPromptShape(t *testing.T) {
@@ -157,10 +373,10 @@ func TestPromptShape(t *testing.T) {
 }
 
 func TestMatching(t *testing.T) {
-	story := &jira.Issue{Key: "AB-2", Project: "AB", Type: "Story", Status: "To Do", Labels: []string{"web", "api"}}
+	story := &tracker.Ticket{Key: "AB-2", Type: "Story", Status: "To Do", Labels: []string{"web", "api"}}
 	for name, c := range map[string]struct {
 		m     config.Match
-		issue *jira.Issue
+		issue *tracker.Ticket
 		want  bool
 	}{
 		"no conditions":              {config.Match{}, story, true},
@@ -172,6 +388,7 @@ func TestMatching(t *testing.T) {
 		"one of the labels":          {config.Match{Label: []string{"x", "api"}}, story, true},
 		"label keeps case":           {config.Match{Label: []string{"API"}}, story, false},
 		"project":                    {config.Match{Project: []string{"AB"}}, story, true},
+		"the board's name":           {config.Match{Project: []string{"shop"}}, story, true},
 		"project keeps case":         {config.Match{Project: []string{"ab"}}, story, false},
 		"project of an unknown one":  {config.Match{Project: []string{"AB"}}, nil, true},
 		"every condition must hold":  {config.Match{Type: []string{"Story"}, Label: []string{"x"}}, story, false},
@@ -179,11 +396,11 @@ func TestMatching(t *testing.T) {
 		"label of an unknown ticket": {config.Match{Label: []string{"web"}}, nil, false},
 		"status of an unknown one":   {config.Match{Status: []string{"To Do"}}, nil, false},
 	} {
-		if got := matches(c.m, "AB-2", c.issue); got != c.want {
+		if got := matches(c.m, "shop", "AB-2", c.issue); got != c.want {
 			t.Errorf("%s: %v", name, got)
 		}
 	}
-	got := choices([]config.Action{{Name: "z", Label: "Z"}, {Name: "no", For: config.Match{Type: []string{"Bug"}}}, {Name: "a", Label: "A"}}, "AB-2", story)
+	got := choices([]config.Action{{Name: "z", Label: "Z"}, {Name: "no", For: config.Match{Type: []string{"Bug"}}}, {Name: "a", Label: "A"}}, "shop", "AB-2", story)
 	if len(got) != 2 || got[0].Name != "z" || got[1].Name != "a" {
 		t.Error("not in the file's order", got)
 	}
@@ -206,14 +423,14 @@ func TestMarkersStayOutOfLogsAndAnswers(t *testing.T) {
 	r.jira.Put(jiratest.Ticket{Key: "AB-2", Title: "marker-title", Type: "Story"})
 	r.load()
 	var answers strings.Builder
-	for _, c := range [][2]string{{"GET /api/tickets", ""}, {"GET /api/healthz", ""}, {"POST /api/actions/build/prompt", `{"ticket_key":"AB-2"}`}, {"GET /api/actions", ""}} {
+	for _, c := range [][2]string{{"GET /api/tasks/tickets?board=mine", ""}, {"GET /api/healthz", ""}, {"POST /api/actions/build/prompt", `{"ticket_key":"AB-2"}`}, {"GET /api/actions", ""}} {
 		method, path, _ := strings.Cut(c[0], " ")
 		_, raw := r.call(method, path, c[1])
 		answers.WriteString(raw)
 	}
 	r.jira.Set(jiratest.HTML)
 	r.load()
-	_, raw := r.call("GET", "/api/tickets", "")
+	_, raw := r.call("GET", "/api/tasks/tickets?board=mine", "")
 	answers.WriteString(raw)
 	printed := fmt.Sprintf("%v %+v %#v", r.jira.cache, r.server.cfg, r.server.cfg.Config.Tasks)
 	for _, secret := range []string{jiratest.Token, jiratest.Email} {
@@ -243,7 +460,7 @@ func TestSessionsNeverWaitForJira(t *testing.T) {
 		want               int
 	}{
 		{"POST", "/api/sessions", `{"cwd":"/tmp","prompt":"x"}`, 201}, {"POST", "/api/sessions/a/resume", "", 200},
-		{"GET", "/api/sessions/derived", "", 200}, {"GET", "/api/tickets", "", 200}, {"POST", "/api/tickets/refresh", "", 202},
+		{"GET", "/api/sessions/derived", "", 200}, {"GET", "/api/tasks/tickets?board=mine", "", 200}, {"GET", "/api/tasks/tickets?board=mine&fresh=true", "", 200},
 	} {
 		if status, raw := r.call(c.method, c.path, c.body); status != c.want {
 			t.Error(c.path, status, raw)
@@ -261,7 +478,7 @@ func TestOffHasNoTicketRoutes(t *testing.T) {
 		return strings.Replace(c, "mode: jira", "mode: off", 1)
 	})
 	r.add("a", func(s *store.Session) { s.Label = "AB-1 fix" })
-	for _, route := range []string{"GET /api/tickets", "POST /api/tickets/refresh", "GET /api/actions", "POST /api/actions/chat/prompt"} {
+	for _, route := range []string{"GET /api/tasks", "GET /api/tasks/tickets", "POST /api/tasks/change", "GET /api/actions", "POST /api/actions/chat/prompt"} {
 		method, path, _ := strings.Cut(route, " ")
 		status, raw := r.call(method, path, `{"ticket_key":"AB-1"}`)
 		if status != http.StatusNotFound || !strings.HasPrefix(raw, `{"error"`) {

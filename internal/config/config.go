@@ -25,8 +25,10 @@ const maxFile = 1 << 20
 
 // Tasks modes.
 const (
-	TasksOff  = "off"
-	TasksJira = "jira"
+	TasksOff     = "off"
+	TasksJira    = "jira"
+	TasksGitHub  = "github"
+	TasksBuiltin = "builtin"
 )
 
 // Palettes are the colours the pages can have. The first is the default.
@@ -85,14 +87,41 @@ type Tasks struct {
 	Email     string
 	Token     SecretRef
 	MyTickets string
+	// Boards are the projects of Jira or the repositories of GitHub that the page offers beside
+	// the user's own tickets.
+	Boards []string
+	// Write lets the pages change tickets in Jira and on GitHub.
+	Write bool
 }
 
 // Experimental holds the features that are off unless the file turns them on.
 type Experimental struct {
-	// Jira allows tasks.mode jira. Off, nothing of Jira or of the ticket actions is there.
-	Jira bool
-	// Tasks allows the ticket board: helmyard tasks and helmyard taskctl.
+	// Jira allows tasks.mode jira, and GitHub tasks.mode github.
+	Jira, GitHub bool
+	// Tasks allows the ticket board: helmyard tasks, helmyard taskctl and tasks.mode builtin.
 	Tasks bool
+}
+
+// Modes are the values of tasks.mode that are switched on, beside off. Without any, nothing of
+// tickets and their actions is there.
+func (e Experimental) Modes() (modes []string) {
+	for _, one := range e.switches() {
+		if one.on {
+			modes = append(modes, one.mode)
+		}
+	}
+	return modes
+}
+
+type modeSwitch struct {
+	mode, path string
+	on         bool
+}
+
+func (e Experimental) switches() []modeSwitch {
+	return []modeSwitch{
+		{TasksJira, "experimental.jira", e.Jira}, {TasksGitHub, "experimental.github", e.GitHub}, {TasksBuiltin, "experimental.tasks", e.Tasks},
+	}
 }
 
 // Project says where a ticket's session opens.
