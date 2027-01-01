@@ -2,12 +2,12 @@ package harness
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/helmyard/internal/transcript"
 )
 
 // Queue is how an agent's program takes messages while it works. It keeps them itself: this
@@ -66,9 +66,6 @@ func QueueOf(h store.Harness) Queue {
 // claudeNews starts what Claude queues itself.
 var claudeNews = []string{"<task-notification", "<agent-message", "<cross-session-message", "<teammate-message"}
 
-// claudePasted is what Claude puts around a long paste.
-var claudePasted = regexp.MustCompile(`<pasted_content\b[^>]*>\n?|\n?</pasted_content\b[^>]*>`)
-
 // claudeQueueLine is a record of Claude's queue, or a message that was typed.
 type claudeQueueLine struct {
 	Type         string    `json:"type"`
@@ -78,7 +75,7 @@ type claudeQueueLine struct {
 	PromptSource string    `json:"promptSource"`
 }
 
-func (l claudeQueueLine) text() string { return claudePasted.ReplaceAllString(l.Content, "") }
+func (l claudeQueueLine) text() string { return transcript.WithoutPastes(l.Content) }
 
 func claudeTakenBack(line []byte) (string, bool) {
 	var l claudeQueueLine

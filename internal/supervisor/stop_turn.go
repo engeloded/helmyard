@@ -336,7 +336,7 @@ func lastUnread(talks []conversation) string {
 	if err != nil || len(input) == 0 {
 		return ""
 	}
-	last := strings.TrimSpace(input[len(input)-1])
+	last := strings.TrimSpace(input[len(input)-1].Text)
 	if startsWithPhoto(last) {
 		return ""
 	}

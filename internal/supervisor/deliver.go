@@ -100,6 +100,10 @@ type delivery struct {
 	menu bool
 	// queued says that the agent keeps the message until it reads it.
 	queued bool
+	// to is the recipient of one that may have been typed, and saw what its message box held when
+	// no receipt came.
+	to  recipient
+	saw string
 	// err says why a check failed or why the outcome is not known. It never holds the text.
 	err error
 }
@@ -133,10 +137,11 @@ func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed
 	if refusal != "" {
 		return delivery{outcome: store.MessageRefused, why: refusal, detail: detail, err: err}
 	}
-	// If another user may have submitted, require a real receipt. An empty composer alone
-	// cannot establish that they ran a command.
-	checkReceiptOnly := e.byUser && !e.shell && errors.Is(err, tmux.ErrNotSubmitted)
-	if err != nil && !checkReceiptOnly {
+	// After a failure a person's message may still be sent: the key can have gone through, or
+	// they press it in the terminal. Then only a real receipt counts, since an empty composer
+	// alone cannot establish that a command ran.
+	receiptOnly := err != nil && e.byUser && !e.shell
+	if err != nil && !receiptOnly {
 		return delivery{outcome: store.MessageUnconfirmed, err: err}
 	}
 	var d delivery
@@ -144,11 +149,14 @@ func (s *Supervisor) deliverHeld(ctx context.Context, id string, e errand, typed
 		if e.shell {
 			d = s.awaitShellLine(ctx, to)
 		} else {
-			d = s.awaitReceipt(ctx, to, e, !checkReceiptOnly)
+			d = s.awaitReceipt(ctx, to, e, !receiptOnly)
 		}
 		return nil
 	}); err != nil {
-		return delivery{outcome: store.MessageUnconfirmed, err: err}
+		return delivery{outcome: store.MessageUnconfirmed, to: to, err: err}
+	}
+	if d.outcome == store.MessageUnconfirmed {
+		d.to, d.err = to, err
 	}
 	return d
 }
@@ -215,6 +223,7 @@ func (s *Supervisor) typeMessage(ctx context.Context, id string, room *boxRoom, 
 			return recipient{}, store.RefusedWithdrawn, err
 		}
 	}
+	s.endDoubt(id) // an equal text would pass for the one before
 	room.to = to
 	if e.shell {
 		err := guard.Do("typing a shell line", func() (err error) {

@@ -233,16 +233,22 @@ describe('a message nobody could confirm', () => {
     return box
   }
 
-  it('keeps an uncertain photo draft when only its text appears in the conversation', async () => {
+  it('asks the daemon about a message with photos once the conversation has a newer one', async () => {
     api.sendChatMessage.mockResolvedValue(sent('unconfirmed'))
     api.uploadChatPhoto.mockResolvedValue('p.png')
     const box = written('  caption  ')
     await box.addPhotos([picture()])
     await box.send(1000)
-    box.seen('caption', 2000)
+    api.getChatMessage.mockResolvedValue(sent('unconfirmed'))
+    box.seen('anything', 2000)
+    box.seen('anything', 2000)
+    await pass(0)
+    expect(api.getChatMessage).toHaveBeenCalledOnce()
     expect(box.get().outgoing?.state).toBe('unsure')
-    box.edit()
-    expect(box.get()).toMatchObject({ text: '  caption  ', photos: ['p.png'], outgoing: undefined })
+    api.getChatMessage.mockResolvedValue(sent('delivered'))
+    box.seen('caption', 3000)
+    await pass(0)
+    expect(box.get()).toMatchObject({ text: '', photos: [], outgoing: undefined })
   })
 
   it('shows the reported error while preserving an uncertain draft', async () => {
@@ -264,16 +270,14 @@ describe('a message nobody could confirm', () => {
     expect(box.get()).toMatchObject({ text: 'go  on\n\nnext', outgoing: undefined })
   })
 
-  it('is settled by the conversation, but not by an equal message from before', async () => {
+  it('does not ask about one from before, and keeps the doubt when the look fails', async () => {
     const box = await unsure(1000)
     box.seen('go on', 1000)
-    box.seen('something else', 2000)
-    expect(box.get().outgoing).toBeDefined()
+    expect(api.getChatMessage).not.toHaveBeenCalled()
+    api.getChatMessage.mockRejectedValue(new TypeError('network'))
     box.seen('go on', 2000)
-    expect(box.get().outgoing).toBeUndefined()
-    const blind = await unsure()
-    blind.seen('go on', Date.now() + 60_000)
-    expect(blind.get().outgoing).toBeDefined()
+    await pass(0)
+    expect(box.get().outgoing?.state).toBe('unsure')
   })
 })
 

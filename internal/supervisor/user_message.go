@@ -164,7 +164,10 @@ func (s *Supervisor) sendAsUser(ctx context.Context, sessionID, messageID string
 		return Sent{SessionMessage: m}, err
 	}
 	d := patiently(e)
-	if d.err != nil {
+	switch {
+	case d.outcome == store.MessageUnconfirmed:
+		s.doubt(sessionID, messageID, e, d)
+	case d.err != nil:
 		log.Printf("message %s to session %s: %s: %v", messageID, sessionID, d.outcome, d.err)
 	}
 	return Sent{SessionMessage: s.settleMessage(m, d), OpenedMenu: d.menu, Queued: d.queued, Detail: d.detail}, nil
@@ -177,6 +180,9 @@ func (s *Supervisor) SentFromChat(sessionID, messageID string) (store.SessionMes
 	m, err := s.cfg.Store.SessionMessage(messageID)
 	if err == nil && m.SessionID != sessionID {
 		return store.SessionMessage{}, store.ErrNotFound
+	}
+	if err == nil && m.Outcome == store.MessageUnconfirmed {
+		m, err = s.lookLate(m)
 	}
 	if err == nil && waits {
 		m.Outcome, m.Reason = store.MessageWaiting, ""

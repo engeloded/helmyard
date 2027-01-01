@@ -49,13 +49,25 @@ func (s *Supervisor) awaitReceipt(ctx context.Context, to recipient, e errand, s
 			}
 		}
 		if time.Now().After(deadline) {
-			result := delivery{outcome: store.MessageUnconfirmed}
+			result := delivery{outcome: store.MessageUnconfirmed, saw: s.boxNow(ctx, to)}
 			if e.byUser {
 				result.detail, _ = s.inputFailure(ctx, to)
 			}
 			return result
 		}
 	}
+}
+
+// boxNow names what the message box holds, for the log of a message that was not seen to arrive.
+func (s *Supervisor) boxNow(ctx context.Context, to recipient) string {
+	shown, err := s.input.View(ctx, to.pane)
+	if err != nil {
+		return "unreadable"
+	}
+	return map[harness.ComposerState]string{
+		harness.ComposerMissing: "missing", harness.ComposerDraft: "draft",
+		harness.ComposerEmpty: "empty", harness.ComposerElsewhere: "elsewhere",
+	}[harness.ReadComposer(shown)]
 }
 
 // commandComposer distinguishes a menu from a composer that cannot be read.
@@ -90,9 +102,13 @@ func (s *Supervisor) withNewTalks(to recipient) []conversation {
 	if err != nil {
 		return to.talks
 	}
-	return append(slices.Clone(to.talks), slices.DeleteFunc(now, func(c conversation) bool {
+	began := slices.DeleteFunc(now, func(c conversation) bool {
 		return slices.ContainsFunc(to.talks, func(known conversation) bool { return known.path == c.path })
-	})...)
+	})
+	for i := range began {
+		began[i].since = to.inputSince.Truncate(time.Millisecond) // as precise as transcripts are
+	}
+	return append(slices.Clone(to.talks), began...)
 }
 
 // agentLeft reports that the agent ended since it was found idle.

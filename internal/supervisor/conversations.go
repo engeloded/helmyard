@@ -24,6 +24,9 @@ type conversation struct {
 	// size and written are of the transcript when its last turn was seen to have ended.
 	size    int64
 	written time.Time
+	// since, unless zero, is set for a conversation that was first seen after a message was typed.
+	// It is read from its start, so only what was written after this counts as that message.
+	since time.Time
 }
 
 // Conversation finds the transcript of the conversation a session is in: of a live one what its
@@ -350,7 +353,11 @@ func grew(talks []conversation) bool {
 func received(talks []conversation, text string, photos int) bool {
 	return slices.ContainsFunc(talks, func(c conversation) bool {
 		input, err := harness.InputAfter(c.path, c.size)
-		return err == nil && slices.ContainsFunc(input, func(in string) bool {
+		return err == nil && slices.ContainsFunc(input, func(wrote harness.Input) bool {
+			if !c.since.IsZero() && wrote.At.Before(c.since) {
+				return false // as in an old conversation that was resumed
+			}
+			in := wrote.Text
 			if photos > 0 {
 				in = photoTags.ReplaceAllString(in, "")
 			}
