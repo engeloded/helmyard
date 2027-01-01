@@ -19,6 +19,7 @@ import (
 // screens have the shape of the recorded ones.
 type goingBack struct {
 	codex    bool
+	name     string              // of the session, if it has one
 	messages []string            // what its list has, the latest last
 	files    bool                // it offers to restore files too
 	draw     func(string) string // how it shows a message, as it is for nil
@@ -132,6 +133,10 @@ func (g *goingBack) view() harness.Screen {
 		return v
 	default:
 		return boxWith("", "❯", g.box)
+	}
+	// Claude ends what it shows with the name of a session that has one.
+	if g.name != "" && !g.codex {
+		b.WriteString("\n" + strings.Repeat("─", 32) + " " + g.name + " ─\n")
 	}
 	return harness.Screen{Styled: b.String()}
 }
@@ -642,6 +647,18 @@ func TestEditMessageWaitsForASlowList(t *testing.T) {
 	}
 }
 
+// A screen cuts off a name that it has no room for, and then no rule is before it.
+func TestEditMessageInANamedSession(t *testing.T) {
+	for _, name := range []string{"probe-name", "a-name-too-long-for-the-screen…"} {
+		agent := &goingBack{name: name}
+		sup, _, row, mine, talk := canGoBack(t, agent, "a", "b", "c")
+		got, err := sup.EditFromChat(ctx, row.ID, uuid.NewString(), MessageRef{talk, mine[1].ID}, UserMessage{Text: "B"})
+		if err != nil || !got.WentBack || agent.state != "" || !slices.Equal(agent.turns, []string{"B"}) || !slices.Equal(agent.messages, []string{"a"}) {
+			t.Errorf("%s: %+v, %v: %+v", name, got, err, agent)
+		}
+	}
+}
+
 // A refusal leaves no list on the screen, also when that came too late or cannot be read.
 func TestEditMessageClosesTheListItRefuses(t *testing.T) {
 	unread := func(v harness.Screen) harness.Screen {
@@ -655,6 +672,13 @@ func TestEditMessageClosesTheListItRefuses(t *testing.T) {
 		},
 		"it cannot be read": func(_ *goingBack, tap *tap) { tap.onView = unread },
 		"the page to restore cannot be read": func(_ *goingBack, tap *tap) {
+			tap.onView = func(v harness.Screen) harness.Screen {
+				v.Styled = strings.ReplaceAll(v.Styled, "│ ", "| ")
+				return v
+			}
+		},
+		"a named session whose page to restore cannot be read": func(g *goingBack, tap *tap) {
+			g.name = "probe-name"
 			tap.onView = func(v harness.Screen) harness.Screen {
 				v.Styled = strings.ReplaceAll(v.Styled, "│ ", "| ")
 				return v

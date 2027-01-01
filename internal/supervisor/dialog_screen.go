@@ -85,6 +85,7 @@ func pageIn(shown harness.Screen) []string {
 // dialogPart returns the rows of the dialog: below the last rule across the screen, or below the
 // last thing that the agent said or did.
 func dialogPart(rows []string) []string {
+	rows = harness.AboveClosingRule(rows)
 	for _, above := range []*regexp.Regexp{acrossRow, edgeRow} {
 		for i := len(rows) - 1; i >= 0; i-- {
 			if above.MatchString(rows[i]) {

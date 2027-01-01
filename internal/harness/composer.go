@@ -43,6 +43,24 @@ const (
 // Rule starts the line that Claude and Codex both draw under their input box.
 const Rule = "─"
 
+// closingRule is the line below a dialog of Claude in a session that has a name: a rule that ends
+// with that name, which a narrow screen cuts off, down to no rule before it at all.
+var closingRule = regexp.MustCompile(`^─* [^ ].* ─$`)
+
+// AboveClosingRule returns the rows above that line, and all of them when the screen does not end
+// with it. Whoever looks for the rule above a dialog from below would take this one for it.
+func AboveClosingRule(rows []string) []string {
+	for i := len(rows) - 1; i >= 0; i-- {
+		if row := strings.TrimRight(rows[i], " "); row != "" {
+			if closingRule.MatchString(row) {
+				return rows[:i:i]
+			}
+			break
+		}
+	}
+	return rows
+}
+
 // BoxMark begins the first row of an input box.
 var BoxMark = regexp.MustCompile(`^[❯›»]`)
 

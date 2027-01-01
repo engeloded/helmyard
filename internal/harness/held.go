@@ -21,7 +21,7 @@ func ShowsHeldMessage(v Screen) bool {
 	if _, box := findComposer(v); box || v.Scrolled {
 		return false
 	}
-	rows := v.Rows()
+	rows := AboveClosingRule(v.Rows())
 	for i := len(rows) - 1; i >= 0; i-- {
 		if ruleAcross.MatchString(rows[i]) {
 			rows = rows[i+1:] // above it is the conversation, which can say anything
