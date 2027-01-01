@@ -1,4 +1,6 @@
-// First, so that the browser's offer to install is never missed.
+// What was kept under the earlier name comes first.
+import '@/lib/legacy'
+// Then, so that the browser's offer to install is never missed.
 import '@/pwa/installPrompt'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
