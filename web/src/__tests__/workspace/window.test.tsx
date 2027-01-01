@@ -14,7 +14,7 @@ vi.mock('@/routes/shellContext', async () => {
 vi.mock('@/pwa/registerSW', () => ({ onAlertAsked: (ask: (url: string) => boolean) => ((alerts.ask = ask), () => {}) }))
 const alerts = vi.hoisted(() => ({ ask: (_: string): boolean => false }))
 
-import { HeaderSplitMenu } from '@/components/workspace/TabButtons'
+import { SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { TabBar } from '@/components/workspace/TabBar'
 import { Workspace } from '@/components/workspace/Workspace'
 import { useWorkspace } from '@/hooks/useWorkspace'
@@ -36,7 +36,7 @@ function Shell() {
       </nav>
       {question}
       {(isActive || canSplit) && <TabBar desk={desk} />}
-      {isActive ? <Workspace desk={desk} onNew={calls.onNew} /> : <main id="main-content" tabIndex={-1}><HeaderSplitMenu /><Outlet /></main>}
+      {isActive ? <Workspace desk={desk} onNew={calls.onNew} /> : <main id="main-content" tabIndex={-1}><SidebarSplitMenu /><Outlet /></main>}
     </>
   )
 }
@@ -254,6 +254,30 @@ describe('a window with tabs and panes', () => {
     expect(open).toHaveBeenCalledWith('/sessions/b', '_blank', 'noopener')
     await waitFor(() => expect(names()).toEqual(['Photo import']))
     await say(frames()[0], { kind: 'command', command: 'to a new window' })
+    await waitFor(() => expect(names()).toEqual(['Overview']))
+  })
+
+  it('closes every pane of an ended session, whichever is in use, and brings none back', async () => {
+    await split()
+    const [left, right] = frames()
+    await say(left, { kind: 'focus' })
+    await say(left, { kind: 'ended', href: '/sessions/b' })
+    await waitFor(() => expect(frames()).toEqual([left]))
+    expect(right.isConnected).toBe(false)
+    expect(told()).toEqual([])
+    // Nothing is there to reopen, so the key is the page's.
+    expect(key('KeyZ')).toBe(true)
+  })
+
+  it('closes the tab of an ended session that is not in view, and the last pane shows Overview', async () => {
+    await split()
+    const [left, right] = frames()
+    await say(right, { kind: 'command', command: 'to a new tab' })
+    await waitFor(() => expect(tabs()).toHaveLength(2))
+    fireEvent.click(within(tabs()[0]).getByRole('button', { name: /^Tab 1/ }))
+    await say(left, { kind: 'ended', href: '/sessions/b' })
+    await waitFor(() => expect(frames()).toEqual([left]))
+    await say(left, { kind: 'ended', href: '/sessions/a' })
     await waitFor(() => expect(names()).toEqual(['Overview']))
   })
 

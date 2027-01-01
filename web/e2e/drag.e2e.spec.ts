@@ -45,8 +45,14 @@ async function open(page: Page) {
 
 /** A point of an element, by parts of its width and height. */
 async function at(target: Locator, x = 0.5, y = 0.5): Promise<Point> {
-  const { x: left, y: top, width, height } = (await target.boundingBox())!
-  return { x: left + width * x, y: top + height * y }
+  // A row of the sidebar is drawn anew when its session changes, and has no place for that moment.
+  const found = { x: 0, y: 0, width: 0, height: 0 }
+  await expect(async () => {
+    const now = await target.boundingBox()
+    expect(now).not.toBeNull()
+    Object.assign(found, now)
+  }).toPass()
+  return { x: found.x + found.width * x, y: found.y + found.height * y }
 }
 
 /** Presses on the source, moves to the point and stays there. */
@@ -104,6 +110,36 @@ for (const name of ['Overview', 'History', 'Pull requests', 'Editor', 'Browser',
     expect((await box(page, name)).x).toBeGreaterThan((await box(page, HARBOUR)).x)
   })
 }
+
+test('what is dragged is a card with its name, not its address', async ({ page }) => {
+  // No browser shows a page the picture of a drag, so this hears what it is given.
+  await page.addInitScript(() => {
+    const original = DataTransfer.prototype.setDragImage
+    DataTransfer.prototype.setDragImage = function (image, x, y) {
+      const { width, height } = image.getBoundingClientRect()
+      const name = image.querySelector('.truncate')?.textContent
+      Object.assign(window.top!, { dragCard: { name, isDrawn: width > 60 && height > 30 } })
+      original.call(this, image, x, y)
+    }
+  })
+  const card = () => page.evaluate(() => (window as { dragCard?: unknown }).dragCard)
+  await openTwo(page)
+  expect(await card()).toEqual({ name: BAKERY, isDrawn: true })
+  const main = await at(page.locator('#main-content'), 0.9)
+  const drags: [Locator, string, number][] = [
+    [sidebar(page).getByRole('link', { name: 'History', exact: true }), 'History', 0.5],
+    [handle(page, HARBOUR), HARBOUR, 0.2],
+    [tabs(page).first(), 'Tab 1', 0.3],
+  ]
+  for (const [source, name, x] of drags) {
+    await hold(page, source, main, x)
+    await expect.poll(card).toEqual({ name, isDrawn: true })
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await expect(layer(page)).toHaveCount(0)
+  }
+  await expect(page.locator('[data-drag-card]')).toHaveCount(0)
+})
 
 test('a pane is dragged by its header to a side and swapped, and its frame stays', async ({ page }) => {
   await openTwo(page)

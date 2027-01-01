@@ -7,7 +7,6 @@ import { renderInRouter } from './renderInRouter'
 
 const shell = vi.hoisted(() => ({ healthz: null as Healthz | null }))
 vi.mock('../routes/shellContext', () => ({ useShell: () => shell }))
-vi.mock('../components/LiveNow', () => ({ LiveNow: () => null }))
 
 const all: Healthz = { status: 'ok', github: 'on', tasks: 'jira', editor: { installed: true, running: true } }
 
@@ -20,7 +19,7 @@ it('has a place in the menu only while it is on', () => {
 describe('the dock of a phone', () => {
   const dock = async (healthz: Healthz) => {
     shell.healthz = healthz
-    renderInRouter(() => <Dock place="thumb" onNew={() => {}} onResume={() => {}} />)
+    renderInRouter(() => <Dock onNew={() => {}} onResume={() => {}} />)
     const nav = await screen.findByRole('navigation', { name: 'Mobile primary' })
     return within(nav).getAllByRole('link').map((link) => link.textContent)
   }
