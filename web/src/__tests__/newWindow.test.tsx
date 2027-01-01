@@ -68,6 +68,11 @@ describe('open in a new window', () => {
     expect(screen.queryByRole('button', { name: 'Open in new window' })).toBeNull()
   })
 
+  it('has no button of its own where the page has a Split menu', () => {
+    render(<NewWindowButton unlessSplit label="Open in new window" />)
+    expect(screen.queryByRole('button', { name: 'Open in new window' })).toBeNull()
+  })
+
   it('opens the page in view', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     window.history.pushState({}, '', '/history?q=x')

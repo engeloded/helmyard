@@ -442,7 +442,7 @@ export function SessionDetailPage() {
       )}
       {hasEditor && <EditorFolderMenu editor={editor} />}
       {hasEditor && editorFolder && <NewWindowButton look="word" label="Editor in new window" path={editorPagePath(editorFolder.folder, editorFolder.session)} />}
-      <NewWindowButton look="word" label="Open in new window" path={`/sessions/${encodeURIComponent(currentSession.id)}`} />
+      <NewWindowButton look="word" unlessSplit label="Open in new window" path={`/sessions/${encodeURIComponent(currentSession.id)}`} />
       <OpenShell folders={[currentSession.cwd]} server={serverKey} place="this folder" ticket_key={currentSession.ticket_key} group={currentSession.group_name} />
       {!inChat && <WaitingMail key={`mail ${currentSession.id}`} messages={mail} />}
       <SessionMetadata key={currentSession.id} session={currentSession} />

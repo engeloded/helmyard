@@ -35,7 +35,8 @@ export function openPageAt(request: OpenRequest) {
 export const askCommand = (command: Command) => (IN_PANE ? tell({ kind: 'command', command }) : desk?.command(command))
 export const askWindow = (action: WindowAction) => (IN_PANE ? tell({ kind: 'action', action }) : desk?.action(action))
 
-const isIdle = (command: Command) => (IN_PANE ? panePlace().idle.includes(command) : (desk?.isIdle(command) ?? true))
+/** Whether a command would change nothing for this page. */
+export const isIdle = (command: Command) => (IN_PANE ? panePlace().idle.includes(command) : (desk?.isIdle(command) ?? true))
 
 /** Has the shortcuts of tabs and panes work in a page. A window is opened by the page that got the key, never
  *  after a message to another one: a browser lets only the page do it in which the user just acted. */

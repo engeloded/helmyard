@@ -169,17 +169,18 @@ export function makeDesk(router: Router, now: () => Now): WorkspaceDesk {
 
   const undo = { label: 'Undo', onClick: () => command('reopen') }
 
-  const shut = act((tab: number) => {
+  /** `ended` is for a session that the user has killed: no word that it goes on, and nothing to undo. */
+  const shut = act((tab: number, ended?: boolean) => {
     const ws = getWorkspace()
     if (ws.tabs.length < 2) return say({ title: 'This is the last tab.' })
-    goTo(closeTab(ws, tab), undefined, false, () => say({ title: 'Tab closed. Its sessions keep running.', action: undo }))
+    goTo(closeTab(ws, tab), undefined, false, () => !ended && say({ title: 'Tab closed. Its sessions keep running.', action: undo }))
   })
 
-  const close = (ws: Workspace, pane: number) => {
+  const close = (ws: Workspace, pane: number, ended = false) => {
     if (!isSplit(ws)) return say({ title: 'This is the last tab.' })
-    if (tabOf(ws, pane)?.tree === pane) return shut(tabOf(ws, pane)!.id)
+    if (tabOf(ws, pane)?.tree === pane) return shut(tabOf(ws, pane)!.id, ended)
     const title = sessionOf(ws.panes[pane].href) ? 'Pane closed. The session keeps running.' : 'Pane closed.'
-    goTo(closePane(ws, pane), undefined, false, () => say({ title, action: undo }))
+    goTo(closePane(ws, pane), undefined, false, () => !ended && say({ title, action: undo }))
   }
 
   const bringBack = () => {
@@ -213,6 +214,8 @@ export function makeDesk(router: Router, now: () => Now): WorkspaceDesk {
         return bringBack()
       case 'close':
         return close(ws, pane)
+      case 'close ended':
+        return close(ws, pane, true)
       case 'enlarge':
         return goTo(toggleEnlarged(ws, pane), pane)
       case 'next tab':

@@ -257,6 +257,21 @@ describe('a window with tabs and panes', () => {
     await waitFor(() => expect(names()).toEqual(['Overview']))
   })
 
+  it('closes the pane of a killed session without saying that it runs', async () => {
+    await split()
+    const [left, right] = frames()
+    await say(right, { kind: 'command', command: 'close ended' })
+    await waitFor(() => expect(frames()).toEqual([left]))
+    expect(told()).toEqual([])
+    // The last pane of a tab takes the tab along.
+    key('KeyT')
+    await waitFor(() => expect(tabs()).toHaveLength(2))
+    await say(frames()[1], { kind: 'command', command: 'close ended' })
+    await waitFor(() => expect(frames()).toEqual([left]))
+    expect(tabs()).toHaveLength(1)
+    expect(told()).toEqual([])
+  })
+
   it('has tabs with names, a count and a dot, which close', async () => {
     const router = await split()
     fireEvent.click(screen.getByRole('button', { name: 'New tab' }))

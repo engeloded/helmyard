@@ -9,6 +9,7 @@ function isIdle(ws: Workspace, pane: number, command: Command): boolean {
     case 'reopen':
       return ws.closed.length === 0
     case 'close':
+    case 'close ended':
       return !isSplit(ws)
     case 'enlarge':
     case 'to a new tab': {
