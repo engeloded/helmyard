@@ -159,10 +159,33 @@ func flood(n, burst int, pause string) string {
 	return fmt.Sprintf(`i=0; while [ $i -lt %d ]; do seq $((i+1)) $((i+%d)); i=$((i+%[2]d)); sleep %s; done; echo DONE; exec sleep 3600`, n, burst, pause)
 }
 
+// counted waits for flood to end in session a. How long a count takes is the machine's matter, so
+// it has as long as its screen goes on changing.
+func (r *streamRig) counted() {
+	r.t.Helper()
+	start, seen, at := time.Now(), "", time.Now()
+	for screen := r.screen("a"); !strings.Contains(screen, "DONE"); screen = r.screen("a") {
+		if screen != seen {
+			seen, at = screen, time.Now()
+		} else if time.Since(at) > 10*time.Second {
+			r.t.Fatalf("the count stands still after %v:\n%s", time.Since(start), screen)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	r.t.Logf("the count took %v", time.Since(start))
+}
+
 // numbers checks that a page has every number from its first to the last once, in order.
 func (p *page) numbers(last int) {
 	p.r.t.Helper()
 	var got []string
+	defer func() {
+		// A viewer that stands still shows an old end of the count, or none.
+		if p.r.t.Failed() {
+			snapshots, _ := p.seen()
+			p.r.t.Logf("the page ends in %q after %d snapshots, tmux shows:\n%s", got[max(0, len(got)-3):], snapshots, p.r.screen("a"))
+		}
+	}()
 	p.r.wait("the end of the count", func() bool {
 		got = p.r.e.dump(p.id).Logical
 		for len(got) > 0 && got[len(got)-1] == "" {
@@ -213,6 +236,8 @@ func TestStreamLosesAndRepeatsNothing(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+	// The program first, so that what follows times the viewers alone.
+	r.counted()
 	for i, p := range append(others, steady) {
 		if p.stream.isClosed() {
 			continue
