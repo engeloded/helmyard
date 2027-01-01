@@ -1,73 +1,254 @@
-import { useState } from 'react'
-import { Search } from 'lucide-react'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { waitingIn } from '@/components/GroupList'
 import { LaunchDialog } from '@/components/LaunchDialog'
-import { TicketSections } from '@/components/tasks/TicketSections'
-import { TicketsStatus } from '@/components/tasks/TicketsStatus'
+import { BulkBar } from '@/components/tasks/BulkBar'
+import { KeysDialog } from '@/components/tasks/KeysDialog'
+import { NewTaskDialog, type NewTask } from '@/components/tasks/NewTaskDialog'
+import { TaskGroups } from '@/components/tasks/TaskGroups'
+import { TaskHead } from '@/components/tasks/TaskHead'
+import { TaskNotes } from '@/components/tasks/TaskNotes'
+import { TaskPanel, type PanelWish } from '@/components/tasks/TaskPanel'
+import { TaskQuestions } from '@/components/tasks/TaskQuestions'
+import type { TaskMade } from '@/api/tasks'
 import type { TicketStart } from '@/hooks/useActionPrompt'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { useTickets } from '@/hooks/useTickets'
-import { firstLoad, ticketSections } from '@/lib/tickets'
+import { useTask, useTaskBoards, useTaskList } from '@/hooks/useTasks'
+import { useTaskChanges } from '@/hooks/useTaskChanges'
+import { useTaskKeys } from '@/hooks/useTaskKeys'
+import { formatRelative } from '@/lib/relativeTime'
+import { groupTasks } from '@/lib/tasks/groups'
+import { parseTasksSearch, type TasksSearch } from '@/lib/tasks/search'
+import { useMediaQuery } from '@/lib/useMediaQuery'
+import { cn } from '@/lib/utils'
 import { useShell } from '../shellContext'
 
 const note = 'py-10 text-center text-sm text-muted-foreground'
+const NONE: ReadonlySet<string> = new Set()
 
-/** The user's tickets by epic, each with what can be started for it. */
+/** The rows as they are drawn, without those of a closed group. */
+const rowsIn = (list: HTMLElement | null) => [...(list?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
+
+/** The tickets of a board, and the one that is open. The address has both. */
 export function TasksPage() {
-  const { snapshot } = useShell()
-  // The daemon announces new tickets; the sessions of a ticket change with the live ones.
-  const { list, error, tryAgain, asking } = useTickets(`${snapshot?.tickets_updated_at} ${snapshot?.sessions.map((s) => s.id).join()}`)
-  const [text, setText] = useState('')
-  const [mine, setMine] = useState(false)
-  const [start, setStart] = useState<TicketStart | null>(null)
-  usePageTitle('Tasks')
+  const { snapshot, toast } = useShell()
+  const navigate = useNavigate()
+  const router = useRouter()
+  const search = parseTasksSearch(useSearch({ strict: false }) as Record<string, unknown>)
+  const isWide = useMediaQuery('(min-width: 1024px)')
 
-  const sections = list ? ticketSections(list.items, { text, mine }) : []
+  // The daemon announces new tickets; the sessions of a ticket change with the live ones.
+  const stamp = `${snapshot?.tickets_updated_at} ${snapshot?.sessions.map((s) => s.id).join()}`
+  const { told, error: boardsError, again } = useTaskBoards(String(snapshot?.tickets_updated_at))
+  const boards = told?.boards ?? []
+  const board = search.board ? boards.find((one) => one.id === search.board) : boards[0]
+  const { list, error, refresh, asking, reread } = useTaskList(board && !board.problem ? { board: board.id, closed: search.closed, q: search.q } : undefined, stamp)
+  const open = search.ticket
+  const { task, error: taskError, reread: rereadTask } = useTask(board?.id, open, stamp)
+  const { asking: question, save, saveMany } = useTaskChanges(board?.id, () => Promise.all([reread(), rereadTask()]))
+  const openNow = useRef(open)
+  openNow.current = open
+  /** Leaving a field saves it, so its ticket can be closed by the time that it fails. */
+  const saveOne: typeof save = async (change) => {
+    const saved = await save(change)
+    if (!saved.done && !saved.kept && openNow.current !== change.key) toast({ title: `${change.key} was not changed`, description: saved.error, variant: 'destructive' })
+    return saved
+  }
+  usePageTitle(open ? `${open} · Tasks` : 'Tasks')
+
+  const [words, setWords] = useState('')
+  const [selected, setSelected] = useState<ReadonlySet<string>>(NONE)
+  const [current, setCurrent] = useState<string>()
+  const [wish, setWish] = useState<(PanelWish & { key: string }) | null>(null)
+  const [start, setStart] = useState<TicketStart | null>(null)
+  const [dialog, setDialog] = useState<'new' | 'keys' | null>(null)
+  const [draft, setDraft] = useState<NewTask>({})
+  useEffect(() => {
+    setSelected(NONE)
+    setCurrent(undefined)
+    setDraft({})
+  }, [board?.id])
+
+  const items = useMemo(() => list?.items ?? [], [list])
+  const groups = useMemo(() => groupTasks(items, words, search.group ?? 'state'), [items, words, search.group])
+  // An epic stands at the head of its group. Every ticket is in one group only.
+  const shown = useMemo(() => groups.flatMap((group) => [...(group.epic ? [group.epic] : []), ...group.items]), [groups])
+  const chosen = shown.filter((one) => selected.has(one.key))
+  const canSelect = Boolean(board?.can.bulk) && Boolean(board?.fields.some((field) => field.bulk))
+
+  const go = (next: TasksSearch, replace = true) => void navigate({ to: '/tasks', search: parseTasksSearch({ ...next }), replace })
+  const alone = Boolean(open) && !isWide
+
+  // Where there is no room for both, Back leads to the list as it was left.
+  const place = useRef<HTMLDivElement>(null)
+  const fromList = useRef<string>(undefined)
+  const left = useRef(0)
+  const wasOpen = useRef(open)
+  useEffect(() => {
+    if (wasOpen.current === open) return
+    const main = document.getElementById('main-content')
+    if (open && !wasOpen.current) fromList.current = open
+    if (main && !isWide) main.scrollTop = open ? 0 : left.current
+    if (!open) rowsIn(place.current).find((row) => row.dataset.row === wasOpen.current)?.focus({ preventScroll: true })
+    wasOpen.current = open
+    // A wish is for the ticket that it was made for, and only once.
+    setWish((last) => (last?.key === open ? last : null))
+  }, [open, isWide])
+  const close = () => {
+    if (!open) return
+    if (!isWide && fromList.current === open) router.history.back()
+    else go({ ...search, ticket: undefined })
+  }
+
+  const rows = () => rowsIn(place.current)
+  const inTab = current && shown.some((one) => one.key === current) ? current : shown[0]?.key
+  const openTicket = (key: string | undefined) => key && go({ ...search, ticket: key }, Boolean(open) && isWide)
+
+  const anchor = useRef<string>(undefined)
+  const select = (key: string, range: boolean) => {
+    const keys = rows().map((row) => row.dataset.row!)
+    const [from, to] = [keys.indexOf(anchor.current ?? key), keys.indexOf(key)]
+    anchor.current = key
+    setSelected((last) => {
+      if (range && from >= 0 && to >= 0) return new Set([...last, ...keys.slice(Math.min(from, to), Math.max(from, to) + 1)])
+      return new Set(last.has(key) ? [...last].filter((one) => one !== key) : [...last, key])
+    })
+  }
+
+  const wishFor = (what: PanelWish['what']) => {
+    const key = open ?? inTab
+    if (!key) return
+    setWish((last) => ({ what, key, n: (last?.n ?? 0) + 1 }))
+    if (!open) openTicket(key)
+  }
+  const filter = useRef<HTMLInputElement>(null)
+  useTaskKeys({
+    move: (step) => {
+      if (alone) return
+      const all = rows()
+      const at = all.findIndex((row) => row.dataset.row === current)
+      const next = all[at < 0 ? 0 : Math.min(all.length - 1, Math.max(0, at + step))]
+      next?.focus()
+      next?.scrollIntoView?.({ block: 'nearest' })
+    },
+    select: () => canSelect && !alone && inTab && select(inTab, false),
+    open: () => openTicket(inTab),
+    back: () => (open ? close() : setSelected(NONE)),
+    filter: () => filter.current?.focus(),
+    create: () => board?.can.create && setDialog('new'),
+    status: () => wishFor('status'),
+    edit: () => wishFor('edit'),
+    help: () => setDialog('keys'),
+  })
+
+  const made = ({ ticket, lost }: TaskMade) => {
+    setDialog(null)
+    setDraft({})
+    toast(lost.length > 0 ? { title: `${ticket.key} is created`, description: `Not taken over: ${lost.join(', ')}.`, variant: 'warning', sticky: true } : { title: `${ticket.key} is created` })
+    void reread()
+    openTicket(ticket.key)
+  }
+
+  const context = {
+    sessions: new Map(snapshot?.sessions.map((s) => [s.id, s])),
+    waiting: waitingIn(snapshot),
+    onStart: (ticket: TicketStart['ticket'], action: TicketStart['action']) => board && setStart({ board: board.id, ticket, action }),
+  }
+  const isFirstLoad = list ? list.loading && !list.fetched_at && !list.problem && items.length === 0 : !error
   return (
     <div className="space-y-5">
-      <h1 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">Tasks</h1>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-0 flex-1 md:max-w-sm">
-          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Filter tickets"
-            aria-label="Filter tickets"
-            className="min-tap-44 rounded-full pl-9"
-          />
-        </div>
-        <label className="inline-flex min-tap-44 items-center gap-2 text-sm">
-          <Checkbox checked={mine} onCheckedChange={(on) => setMine(on === true)} />
-          Mine
-        </label>
+      <div hidden={alone} className="space-y-5">
+        <TaskHead
+          boards={boards}
+          board={board}
+          search={search}
+          onSearch={(next) => go(next)}
+          words={words}
+          onWords={setWords}
+          filter={filter}
+          read={list?.fetched_at && `Read ${formatRelative(list.fetched_at)}`}
+          busy={asking || Boolean(list?.loading)}
+          onRefresh={() => void refresh()}
+          onNew={() => setDialog('new')}
+          onKeys={() => setDialog('keys')}
+        />
+        {boardsError && (
+          <p role="alert" className="text-sm text-destructive-text">
+            The boards could not be read: {boardsError}{' '}
+            <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => void again()}>
+              Try again
+            </button>
+          </p>
+        )}
+        {!told && !boardsError && <p className={`animate-pulse ${note}`}>Loading…</p>}
+        {told && boards.length === 0 && <p className={note}>There is no board yet. {told.source.none}</p>}
+        {told && boards.length > 0 && !board && <p className={note}>There is no board of that name.</p>}
+        {board?.problem && (
+          <p role="alert" className="text-sm text-destructive-text">
+            {board.problem}
+          </p>
+        )}
+        {board && !board.problem && board.why_not && <p className="text-sm text-muted-foreground">{board.why_not}</p>}
       </div>
-
-      {error && (
-        <p role="alert" className="text-sm text-destructive-text">
-          The tickets could not be read: {error}
-        </p>
-      )}
-      {(list ? firstLoad(list) : !error) && <p className={`animate-pulse ${note}`}>Loading tickets…</p>}
-      {list && (
-        <>
-          <TicketsStatus list={list} asking={asking} onTryAgain={() => void tryAgain()} />
-          {!firstLoad(list) && !list.error && list.items.length === 0 && (
-            <p className={note}>No open tickets. The search for yours is tasks.my_tickets in the configuration.</p>
+      {board && !board.problem && (
+        <div className={cn(open && isWide && 'grid grid-cols-[minmax(0,1fr)_minmax(22rem,30rem)] items-start gap-5')}>
+          <div ref={place} hidden={alone} className={cn('min-w-0 space-y-4', chosen.length > 0 && 'pb-20')} onClickCapture={() => (left.current = document.getElementById('main-content')?.scrollTop ?? 0)}>
+            {error && (
+              <p role="alert" className="text-sm text-destructive-text">
+                The tickets could not be read: {error}
+              </p>
+            )}
+            {isFirstLoad && <p className={`animate-pulse ${note}`}>Loading tickets…</p>}
+            {list && <TaskNotes list={list} asking={asking} onTryAgain={() => void refresh()} />}
+            {list && !isFirstLoad && !list.problem && items.length === 0 && <p className={note}>{search.q ? 'No ticket has that.' : 'No tickets here.'}</p>}
+            {items.length > 0 && groups.length === 0 && <p className={note}>No ticket matches the filter.</p>}
+            <TaskGroups
+              key={`${board.id} ${search.group}`}
+              groups={groups}
+              columns={search.view === 'columns'}
+              epics={new Map(items.filter((one) => one.is_epic).map((one) => [one.key, one.title]))}
+              current={inTab}
+              open={open}
+              replaces={Boolean(open) && isWide}
+              selected={selected}
+              canSelect={canSelect}
+              onSelect={select}
+              onCurrent={setCurrent}
+              {...context}
+            />
+          </div>
+          {open && (
+            <TaskPanel
+              board={board}
+              taskKey={open}
+              task={task}
+              error={taskError}
+              tasks={items}
+              alone={alone}
+              wish={wish?.key === open ? wish : null}
+              save={saveOne}
+              onReread={() => Promise.all([reread(), rereadTask()])}
+              onClose={close}
+              {...context}
+            />
           )}
-          {list.items.length > 0 && sections.length === 0 && <p className={note}>No ticket matches the filter.</p>}
-          <TicketSections
-            sections={sections}
-            sessions={new Map(snapshot?.sessions.map((s) => [s.id, s]))}
-            waiting={waitingIn(snapshot)}
-            onStart={(ticket, action) => setStart({ ticket, action })}
-          />
-        </>
+        </div>
       )}
-
+      {board && !alone && (
+        <BulkBar
+          key={board.id}
+          board={board}
+          tasks={chosen}
+          all={shown}
+          saveMany={saveMany}
+          onAll={() => setSelected(new Set(shown.map((one) => one.key)))}
+          onNone={() => setSelected(NONE)}
+          onDone={(failed) => setSelected(new Set(failed))}
+        />
+      )}
+      <TaskQuestions asking={question} board={board} />
+      {board && dialog === 'new' && <NewTaskDialog board={board} tasks={items} draft={draft} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
+      {dialog === 'keys' && <KeysDialog onClose={() => setDialog(null)} />}
       {start && <LaunchDialog start={start} onClose={() => setStart(null)} />}
     </div>
   )

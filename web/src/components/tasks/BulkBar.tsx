@@ -1,0 +1,173 @@
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Segmented } from '@/components/ui/segmented'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import type { Task, TaskBoard, TaskChange, TaskField, TaskOutcome } from '@/api/tasks'
+import { useDialogAction } from '@/hooks/useDialogAction'
+import { outcomeText } from '@/hooks/useTaskChanges'
+import { plural } from '@/lib/plural'
+import { bulkChanges, isListed, MAX_CHANGES, offersOf } from '@/lib/tasks/fields'
+import { fieldLook } from '@/lib/tasks/look'
+
+interface BulkProps {
+  board: TaskBoard
+  tasks: Task[]
+  all: Task[]
+  saveMany: (changes: TaskChange[], together: boolean) => Promise<TaskOutcome[]>
+  /** Only those that were not changed stay selected. */
+  onDone: (failed: string[]) => void
+}
+
+/** Says what a change of many does before it is made, and afterwards which were not. */
+function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: BulkProps & { field: TaskField; onClose: () => void }) {
+  const [how, setHow] = useState<'add' | 'remove'>('add')
+  const [value, setValue] = useState('')
+  const [picked, setPicked] = useState(false)
+  // The selection shrinks to the failures afterwards; the dialog goes on about what it was opened for.
+  const [chosen] = useState(tasks)
+  const [told, setTold] = useState<TaskOutcome[] | null>(null)
+  const { pending, error, run, clearError, onOpenChange } = useDialogAction(onClose)
+  const listed = isListed(field)
+  const together = board.can.bulk === 'together'
+  const changes = picked ? bulkChanges(chosen, field, listed ? how : 'set', value.trim()) : []
+  const tooMany = changes.length > MAX_CHANGES
+  const same = chosen.length - changes.length
+  const pick = (next: string) => {
+    clearError()
+    setValue(next)
+    setPicked(listed ? next.trim() !== '' : true)
+  }
+
+  if (told) {
+    const failed = told.filter((outcome) => !outcome.done)
+    const done = told.length - failed.length
+    return (
+      <Dialog open onOpenChange={onOpenChange}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{failed.length === 0 ? `${plural(done, 'ticket')} changed` : `${plural(failed.length, 'ticket')} not changed`}</DialogTitle>
+            <DialogDescription>{failed.length === 0 ? 'All of them have the new value.' : `${done} of ${told.length} changed. These are still selected:`}</DialogDescription>
+          </DialogHeader>
+          {failed.length > 0 && (
+            <ul className="max-h-[50vh] space-y-2 overflow-y-auto text-sm">
+              {failed.map((outcome) => (
+                <li key={outcome.key} className="break-words">
+                  <span className="font-mono text-xs">{outcome.key}</span> {outcomeText(outcome)}
+                </li>
+              ))}
+            </ul>
+          )}
+          <DialogFooter>
+            <Button className="min-tap-44" onClick={onClose}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+  const name = field.name.toLowerCase()
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            Change {name} of {plural(chosen.length, 'ticket')}
+          </DialogTitle>
+          <DialogDescription>{together ? 'All of them are changed, or none.' : 'They are changed one after the other. One that fails does not stop the others.'}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void run(async () => {
+              const outcomes = await saveMany(changes, together)
+              setTold(outcomes)
+              onDone(outcomes.filter((outcome) => !outcome.done).map((outcome) => outcome.key))
+            })
+          }}
+        >
+          {listed && <Segmented aria-label="What to do" options={[{ value: 'add', label: 'Add' }, { value: 'remove', label: 'Remove' }]} value={how} onChange={(next) => setHow(next === 'remove' ? 'remove' : 'add')} />}
+          {field.kind === 'choice' ? (
+            <select aria-label={field.name} className={fieldLook} value={picked ? value : '\u0000'} disabled={pending} onChange={(event) => pick(event.target.value)}>
+              <option value={'\u0000'} disabled>
+                Choose…
+              </option>
+              {field.values.map((one) => (
+                <option key={one} value={one}>
+                  {one || 'None'}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <>
+              <input aria-label={field.name} list="bulk-values" className={fieldLook} value={value} readOnly={pending} onChange={(event) => pick(event.target.value)} />
+              <datalist id="bulk-values">
+                {offersOf(board, field.id, how === 'remove' ? chosen : all).map((one) => (
+                  <option key={one} value={one} />
+                ))}
+              </datalist>
+            </>
+          )}
+          {picked && (
+            <p aria-live="polite" className="text-sm text-muted-foreground">
+              {tooMany
+                ? `That is ${changes.length} tickets. At most ${MAX_CHANGES} can be changed at once.`
+                : `${plural(changes.length, 'ticket')} will change.${same > 0 ? ` ${same} ${same === 1 ? 'is' : 'are'} that way already.` : ''}`}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="break-words text-sm text-destructive-text">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" className="min-tap-44" disabled={pending} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" className="min-tap-44" disabled={pending || changes.length === 0 || tooMany}>
+              {pending ? 'Changing…' : `Change ${changes.length || ''}`}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** What can be done with the selected tickets. */
+export function BulkBar({ onAll, onNone, ...props }: BulkProps & { onAll: () => void; onNone: () => void }) {
+  const { board, tasks, all } = props
+  const [field, setField] = useState<TaskField | null>(null)
+  return (
+    <>
+      {tasks.length > 0 && (
+        <div
+          role="toolbar"
+          aria-label="Selected tickets"
+          className="dock dock-floating fixed inset-x-3 bottom-[calc(var(--dock-space)+0.25rem)] z-30 mx-auto flex w-fit max-w-[calc(100vw-1.5rem)] flex-wrap items-center gap-1.5 rounded-[1.375rem] px-3 py-2"
+        >
+          <span aria-live="polite" className="px-1.5 text-sm font-medium tabular-nums">
+            {tasks.length} selected
+          </span>
+          {board.fields
+            .filter((one) => one.bulk)
+            .map((one) => (
+              <Button key={one.id} size="sm" variant="secondary" className="min-tap-44" onClick={() => setField(one)}>
+                {one.name}
+              </Button>
+            ))}
+          {tasks.length < all.length && (
+            <Button size="sm" variant="ghost" className="min-tap-44" onClick={onAll}>
+              All {all.length} shown
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" className="min-tap-44" onClick={onNone}>
+            None
+          </Button>
+        </div>
+      )}
+      {field && <BulkDialog key={field.id} field={field} onClose={() => setField(null)} {...props} />}
+    </>
+  )
+}

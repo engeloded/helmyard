@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { ExternalLink } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Fold } from '@/components/Fold'
@@ -34,7 +35,7 @@ function GroupCard({ group, note, folders, children }: { group: GroupInfo; note?
     <section aria-label={group.title} className="min-w-0">
       <div className="mb-1.5 flex min-h-8 flex-wrap items-center gap-x-3 px-1.5 text-muted-foreground">
         <h3 className="min-w-0 break-words text-sm font-medium">{group.title}</h3>
-        {!group.url && group.ticket_key && group.ticket_key !== group.title && <span className="text-xs">{group.ticket_key}</span>}
+        {!group.url && !group.board && group.ticket_key && group.ticket_key !== group.title && <span className="text-xs">{group.ticket_key}</span>}
         {group.url && (
           <a
             href={group.url}
@@ -47,6 +48,16 @@ function GroupCard({ group, note, folders, children }: { group: GroupInfo; note?
             {group.ticket_key === group.title ? 'Ticket' : group.ticket_key}
             <ExternalLink aria-hidden="true" className="h-3 w-3" />
           </a>
+        )}
+        {!group.url && group.board && group.ticket_key && (
+          <Link
+            to="/tasks"
+            search={{ board: group.board, ticket: group.ticket_key }}
+            className="inline-flex min-tap-44 items-center text-xs underline-offset-2 hover:text-foreground hover:underline"
+            aria-label={`Open ticket ${group.ticket_key}`}
+          >
+            {group.ticket_key === group.title ? 'Ticket' : group.ticket_key}
+          </Link>
         )}
         <span className="ml-auto flex flex-wrap items-center gap-x-3 text-xs">
           {note}

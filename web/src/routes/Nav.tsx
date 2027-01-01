@@ -30,9 +30,12 @@ export const NAV_ITEMS = [
   { label: 'Settings', to: '/settings', match: 'prefix', icon: SlidersHorizontal, quiet: true },
 ] as const satisfies readonly NavItem[]
 
+/** Whether the daemon has a source of tickets. */
+export const hasTasks = (healthz: Healthz | null) => !!healthz?.tasks && healthz.tasks !== 'off'
+
 /** The destinations to show, which the daemon's configuration and what is installed decide. */
 export const navItems = (healthz: Healthz | null) =>
-  NAV_ITEMS.filter((item: NavItem) => (!item.needsTasks || healthz?.tasks === 'jira') && (!item.needsEditor || !!healthz?.editor?.installed))
+  NAV_ITEMS.filter((item: NavItem) => (!item.needsTasks || hasTasks(healthz)) && (!item.needsEditor || !!healthz?.editor?.installed))
 
 // Exact for '/', a prefix that ends with a segment otherwise.
 export function isActive(pathname: string, item: NavItem): boolean {

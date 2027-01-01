@@ -1,23 +1,20 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, fireEvent, within, waitFor, act } from '@testing-library/react'
-import type { ActionPrompt, Ticket, TicketList } from '../api/types'
-import { TasksPage } from '../routes/pages/TasksPage'
+import type { ActionPrompt } from '../api/types'
+import { ROWS_DRAWN } from '../components/tasks/TaskGroups'
 import { calls, make, resetWorld, snapshotOf, world } from './homeWorld'
-import { renderInRouter } from './renderInRouter'
-
-const api = vi.hoisted(() => ({ tickets: vi.fn(), refresh: vi.fn(), prompt: vi.fn() }))
+import { boardOf, boardsOf, listOf, onScreen, readOnly, serve, taskApi, taskOf } from './tasksWorld'
+import { openPage } from './tasksHarness'
 
 vi.mock('../api/client', async () => {
   const { world, calls } = await import('./homeWorld')
+  const { taskClient } = await import('./tasksWorld')
   return {
-    listSessions: () => Promise.resolve({ items: [], page: 1, limit: 100, total: 0 }),
+    ...taskClient,
     getAgents: () => Promise.resolve(world.agents),
     getAgentConfig: () => Promise.resolve(world.agentConfig),
     getAgentModels: (agent: string) => world.modelsOf(agent),
     launchSession: (request: unknown) => calls.launch(request),
-    getTickets: api.tickets,
-    refreshTickets: api.refresh,
-    getActionPrompt: api.prompt,
   }
 })
 vi.mock('../routes/shellContext', async () => {
@@ -25,99 +22,198 @@ vi.mock('../routes/shellContext', async () => {
   return { useShell: () => ({ snapshot: world.snapshot, healthz: world.healthz, toast: world.toast }) }
 })
 
-const ticket = (key: string, more: Partial<Ticket> = {}): Ticket => ({
-  key, project: 'PROJ', labels: [], is_epic: false, mine: true, missing: false, session_ids: [], actions: [], ...more,
-})
-const list = (items: Ticket[], more: Partial<TicketList> = {}): TicketList => ({
-  mode: 'jira', items, fetched_at: new Date(Date.now() - 2 * 3600_000).toISOString(), stale: false, refreshing: false, truncated: false, hidden: 0, ...more,
-})
 const answer = (more: Partial<ActionPrompt> = {}): ActionPrompt => ({
   prompt: 'do PROJ-2', agent: 'work', cwd: '/w', label: 'PROJ-2 Build', uses: [], unfilled: [], ...more,
 })
 
-const epic = ticket('PROJ-1', { title: 'Big thing', is_epic: true, status: 'Open', actions: [{ name: 'plan', label: 'Plan' }] })
-const child = ticket('PROJ-2', {
-  title: '<img src=x onerror=alert(1)>', epic_key: 'PROJ-1', url: 'https://site.example/browse/PROJ-2',
-  actions: [{ name: 'build', label: 'Build' }, { name: 'chat', label: 'Chat' }], session_ids: ['s1'],
+const epic = taskOf('PROJ-1', { title: 'Big thing', is_epic: true, actions: [{ name: 'plan', label: 'Plan' }] })
+const child = taskOf('PROJ-2', {
+  title: '<img src=x onerror=alert(1)>', parent: 'PROJ-1', status: 'Working', state: 'doing', session_ids: ['s1'], blocked_by: ['PROJ-9'],
+  actions: [{ name: 'build', label: 'Build' }, { name: 'chat', label: 'Chat' }],
 })
-const loose = ticket('PROJ-3', { title: 'Loose end', mine: false })
+const loose = taskOf('PROJ-3', { title: 'Loose end', labels: ['red'] })
 
 beforeEach(() => {
   resetWorld()
   calls.launch.mockReset()
-  Object.values(api).forEach((call) => call.mockReset())
+  Object.values(taskApi).forEach((call) => call.mockReset())
   world.snapshot = snapshotOf([make({ id: 's1', label: 'worker' })])
   world.agents = {
     default: 'work', permission_mode: 'ask',
     items: [{ name: 'work', harness: 'claude', models: [] }, { name: 'other', harness: 'codex', models: [] }],
   }
-  api.tickets.mockResolvedValue(list([epic, child, loose]))
+  onScreen(true)
+  serve([epic, child, loose])
 })
+afterEach(() => vi.unstubAllGlobals())
 
-const page = () => renderInRouter(TasksPage, '/tasks')
+const row = (key: string) => document.querySelector<HTMLElement>(`[data-ticket="${key}"]`)!
+const press = (key: string, more: object = {}) => fireEvent.keyDown(document.activeElement ?? document.body, { key, ...more })
 
-describe('TasksPage', () => {
-  it('lists by epic, with text shown only as text, and filters', async () => {
-    const { container } = page()
-    const section = await screen.findByRole('region', { name: 'Big thing' })
-    expect(within(section).getByText('<img src=x onerror=alert(1)>')).toBeInTheDocument()
+describe('the list of tickets', () => {
+  it('groups by state, with the text of others only as text', async () => {
+    const { container } = openPage()
+    const doing = await screen.findByRole('region', { name: 'In progress' })
+    expect(within(doing).getByText('<img src=x onerror=alert(1)>')).toBeInTheDocument()
     expect(container.querySelector('img')).toBeNull()
-    const link = within(section).getByRole('link', { name: 'PROJ-2' })
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
-    expect(link).toHaveAttribute('target', '_blank')
-    expect(within(section).getByRole('link', { name: /worker/ })).toHaveAttribute('href', '/sessions/s1')
-    expect(within(section).getByRole('button', { name: 'Plan' })).toBeInTheDocument()
-    const none = screen.getByRole('region', { name: 'No epic' })
-    expect(within(none).queryByRole('button')).toBeNull()
+    expect(within(doing).getByRole('link', { name: /worker/ })).toHaveAttribute('href', '/sessions/s1')
+    expect(within(doing).getByText('Blocked')).toHaveAttribute('title', 'Waits for PROJ-9')
+    expect(within(doing).getByText('Big thing')).toBeInTheDocument()
+    fireEvent.click(within(doing).getByRole('button', { name: /In progress/ }))
+    expect(row('PROJ-2')).toBeNull()
+  })
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Mine' }))
-    expect(screen.queryByRole('region', { name: 'No epic' })).toBeNull()
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter tickets' }), { target: { value: 'nothing such' } })
+  it('groups by epic, whose own row heads the group, and filters', async () => {
+    openPage('?group=epic')
+    const group = await screen.findByRole('region', { name: 'Big thing' })
+    expect(within(group).getByRole('button', { name: 'Plan' })).toBeInTheDocument()
+    expect(within(group).getByText('<img src=x onerror=alert(1)>')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'No epic' })).getByText('Loose end')).toBeInTheDocument()
+    const filter = screen.getByRole('searchbox', { name: 'Filter tickets' })
+    fireEvent.change(filter, { target: { value: 'loose RED' } })
+    expect(screen.queryByRole('region', { name: 'Big thing' })).toBeNull()
+    fireEvent.change(filter, { target: { value: 'nothing such' } })
     expect(screen.getByText('No ticket matches the filter.')).toBeInTheDocument()
+    fireEvent.keyDown(filter, { key: 'Enter' })
+    await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith({ board: 'b', closed: undefined, q: 'nothing such' }, false))
   })
 
   it('says why the list is old, and tries again', async () => {
-    api.tickets.mockResolvedValue(list([child], { stale: true, error: { reason: 'auth', message: 'Jira refused the login.', since: '' } }))
-    api.refresh.mockResolvedValue(list([child]))
-    page()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Jira refused the login. Showing tickets from 2h ago.')
+    taskApi.list.mockResolvedValue(listOf([child], { problem: { reason: 'auth', message: 'The login was refused.' } }))
+    openPage()
+    expect(await screen.findByRole('alert')).toHaveTextContent('The login was refused. Showing tickets from 2h ago.')
     expect(screen.getByRole('button', { name: 'Build' })).toBeEnabled()
+    taskApi.list.mockResolvedValue(listOf([child]))
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(taskApi.list).toHaveBeenLastCalledWith(expect.anything(), true)
   })
 
-  it('offers no retry before the time a limiting site named', async () => {
+  it('offers no retry before the time that a limiting source named', async () => {
     const retry_at = new Date(Date.now() + 3600_000).toISOString()
-    api.tickets.mockResolvedValue(list([], { error: { reason: 'rate_limited', message: 'Jira limits requests', since: '', retry_at, must_wait: true } }))
-    page()
+    taskApi.list.mockResolvedValue(listOf([], { problem: { reason: 'rate_limited', message: 'Too many requests', retry_at } }))
+    openPage()
     expect(await screen.findByRole('alert')).toHaveTextContent(/Next try at/)
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
   })
 
-  it('offers no retry while a named wait lasts, whatever its reason', async () => {
-    const retry_at = new Date(Date.now() + 3600_000).toISOString()
-    api.tickets.mockResolvedValue(
-      list([], { error: { reason: 'server_error', message: 'Jira has an error of its own.', since: '', retry_at, must_wait: true } }),
-    )
-    page()
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Next try at/)
-    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
-  })
-
-  it('tells loading, empty and hidden apart', async () => {
-    api.tickets.mockResolvedValue(list([], { fetched_at: undefined, refreshing: true }))
-    const first = page()
+  it('tells loading, an empty board, no board and a broken one apart', async () => {
+    taskApi.list.mockResolvedValue(listOf([], { fetched_at: undefined, loading: true }))
+    const first = openPage()
     expect(await screen.findByText('Loading tickets…')).toBeInTheDocument()
     first.unmount()
-    api.tickets.mockResolvedValue(list([], { hidden: 2 }))
-    page()
-    expect(await screen.findByText(/No open tickets/)).toHaveTextContent('tasks.my_tickets')
-    expect(screen.getByText(/2 tickets of yours cannot be started/)).toBeInTheDocument()
+    taskApi.list.mockResolvedValue(listOf([]))
+    const second = openPage()
+    expect(await screen.findByText('No tickets here.')).toBeInTheDocument()
+    second.unmount()
+    taskApi.boards.mockResolvedValue(boardsOf(boardOf({ problem: 'The board is broken.' })))
+    const third = openPage()
+    expect(await screen.findByRole('alert')).toHaveTextContent('The board is broken.')
+    third.unmount()
+    taskApi.boards.mockResolvedValue(boardsOf())
+    openPage()
+    expect(await screen.findByText(/There is no board yet/)).toHaveTextContent('make-a-board')
+  })
+
+  it('offers only what the board can do', async () => {
+    serve([child, loose], readOnly())
+    openPage('?ticket=PROJ-3')
+    expect(await screen.findByText('Turn on writing to change them.')).toBeInTheDocument()
+    await screen.findByRole('region', { name: 'In progress' })
+    for (const name of ['New ticket', 'Search all texts']) expect(screen.queryByRole('button', { name })).toBeNull()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByRole('tab')).toBeNull()
+  })
+
+  it('draws the rest of a large group on demand', async () => {
+    serve(Array.from({ length: ROWS_DRAWN + 5 }, (_, i) => taskOf(`PROJ-${i + 1}`)))
+    openPage()
+    await screen.findByRole('region', { name: 'To do' })
+    expect(document.querySelectorAll('[data-row]')).toHaveLength(ROWS_DRAWN)
+    fireEvent.click(screen.getByRole('button', { name: /Show 5 more/ }))
+    expect(document.querySelectorAll('[data-row]')).toHaveLength(ROWS_DRAWN + 5)
+  })
+
+  it('changes the board, and leaves the selection behind', async () => {
+    taskApi.boards.mockResolvedValue(boardsOf(boardOf(), boardOf({ id: 'c', name: 'Other' })))
+    openPage()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select PROJ-3' }))
+    expect(screen.getByRole('toolbar')).toHaveTextContent('1 selected')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Board' }), { target: { value: 'c' } })
+    await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith({ board: 'c', closed: undefined, q: undefined }, false))
+    await waitFor(() => expect(screen.queryByRole('toolbar')).toBeNull())
+  })
+})
+
+describe('the keys', () => {
+  it('has one row in the tab order, and goes through the rows, opens and closes', async () => {
+    openPage()
+    await screen.findByRole('region', { name: 'In progress' })
+    const inTab = () => [...document.querySelectorAll<HTMLElement>('[data-row]')].filter((one) => one.tabIndex === 0).map((one) => one.dataset.row)
+    expect(inTab()).toEqual(['PROJ-2'])
+    press('j')
+    press('ArrowDown')
+    expect(document.activeElement).toHaveAttribute('data-row', 'PROJ-1')
+    expect(inTab()).toEqual(['PROJ-1'])
+    press('k')
+    expect(document.activeElement).toHaveAttribute('data-row', 'PROJ-2')
+    press('x')
+    expect(screen.getByRole('checkbox', { name: 'Select PROJ-2' })).toBeChecked()
+    fireEvent.click(document.activeElement!)
+    expect(await screen.findByRole('region', { name: 'Ticket PROJ-2' })).toBeInTheDocument()
+    press('Escape')
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Ticket PROJ-2' })).toBeNull())
+    expect(screen.getByRole('toolbar')).toBeInTheDocument()
+    press('Escape')
+    expect(screen.queryByRole('toolbar')).toBeNull()
+  })
+
+  it('does nothing while a field or a dialog has the focus, or with a modifier', async () => {
+    openPage()
+    await screen.findByRole('region', { name: 'In progress' })
+    press('/')
+    const filter = screen.getByRole('searchbox', { name: 'Filter tickets' })
+    expect(filter).toHaveFocus()
+    press('c')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    filter.blur()
+    press('c', { ctrlKey: true })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    press('?')
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Change the status')
+    press('x')
+    expect(document.querySelector('[role="checkbox"][data-state="checked"]')).toBeNull()
+  })
+
+  it('edits the title and the status of the row that has the focus', async () => {
+    openPage()
+    await screen.findByRole('region', { name: 'In progress' })
+    press('e')
+    expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue('<img src=x onerror=alert(1)>')
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Title' }), { key: 'Escape' })
+    expect(screen.queryByRole('textbox', { name: 'Title' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Ticket PROJ-2' })).toBeInTheDocument()
+    press('s')
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Status' })).toHaveFocus())
+  })
+})
+
+describe('on a phone', () => {
+  beforeEach(() => onScreen(false))
+
+  it('has the ticket in place of the list, and leads back to it', async () => {
+    openPage()
+    fireEvent.click(await screen.findByRole('link', { name: 'Loose end' }))
+    const panel = await screen.findByRole('region', { name: 'Ticket PROJ-3' })
+    expect(screen.queryByRole('heading', { name: 'Tasks' })).toBeNull()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Tickets' }))
+    expect(await screen.findByRole('heading', { name: 'Tasks' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Ticket PROJ-3' })).toBeNull()
   })
 })
 
 async function openStart() {
-  page()
+  openPage()
   fireEvent.click(await screen.findByRole('button', { name: 'Build' }))
   const dialog = await screen.findByRole('dialog')
   const field = (name: string) => within(dialog).getByLabelText(name)
@@ -127,10 +223,10 @@ async function openStart() {
 
 describe('starting a ticket action', () => {
   it('fills the dialog from the action and sends the edited text as it is', async () => {
-    api.prompt.mockResolvedValue(answer())
+    taskApi.prompt.mockResolvedValue(answer())
     calls.launch.mockResolvedValue({ session: make({ id: 'new' }), attach_command: 'a' })
     const { dialog, field } = await openStart()
-    expect(api.prompt).toHaveBeenCalledWith('build', 'PROJ-2', undefined)
+    expect(taskApi.prompt).toHaveBeenCalledWith('build', { key: 'PROJ-2', board: 'b' }, undefined)
     expect(dialog).toHaveTextContent('Build: PROJ-2')
     expect(dialog).toHaveTextContent('has a running session')
     expect(field('Prompt')).toHaveFocus()
@@ -141,12 +237,12 @@ describe('starting a ticket action', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
     await waitFor(() => expect(calls.launch).toHaveBeenCalled())
     expect(calls.launch.mock.calls[0][0]).toMatchObject({
-      prompt: ' mine\nsecond ', ticket_key: 'PROJ-2', action: 'build', label: 'PROJ-2 Build', cwd: '/w', agent: 'work',
+      prompt: ' mine\nsecond ', ticket_key: 'PROJ-2', ticket_board: 'b', action: 'build', label: 'PROJ-2 Build', cwd: '/w', agent: 'work',
     })
   })
 
   it('reads another prompt for another agent only while it is untouched', async () => {
-    api.prompt.mockImplementation((_a: string, _k: string, agent?: string) =>
+    taskApi.prompt.mockImplementation((_a: string, _k: object, agent?: string) =>
       Promise.resolve(answer({ agent: agent ?? 'work', prompt: `for ${agent ?? 'work'}` })))
     const { dialog, field } = await openStart()
     fireEvent.change(field('Agent'), { target: { value: 'other' } })
@@ -154,14 +250,14 @@ describe('starting a ticket action', () => {
     fireEvent.change(field('Prompt'), { target: { value: 'edited' } })
     fireEvent.change(field('Agent'), { target: { value: 'work' } })
     expect(field('Prompt')).toHaveValue('edited')
-    expect(api.prompt).toHaveBeenCalledTimes(2)
+    expect(taskApi.prompt).toHaveBeenCalledTimes(2)
     fireEvent.click(within(dialog).getByRole('button', { name: "Use the action's prompt" }))
     await waitFor(() => expect(field('Prompt')).toHaveValue('for work'))
   })
 
   it("keeps the notes of the prompt that was edited when another agent's arrives", async () => {
     let arrive = (_: ActionPrompt) => {}
-    api.prompt.mockImplementation((_a: string, _k: string, agent?: string) =>
+    taskApi.prompt.mockImplementation((_a: string, _k: object, agent?: string) =>
       agent === 'other'
         ? new Promise<ActionPrompt>((resolve) => (arrive = resolve))
         : Promise.resolve(answer({ prompt: 'do {type} Title', uses: ['title', 'type'], unfilled: ['type'] })))
@@ -176,7 +272,7 @@ describe('starting a ticket action', () => {
   })
 
   it('warns of ticket text and of missing values, and needs a folder', async () => {
-    api.prompt.mockResolvedValue(answer({ cwd: '', uses: ['title'], unfilled: ['type'] }))
+    taskApi.prompt.mockResolvedValue(answer({ cwd: '', uses: ['title'], unfilled: ['type'] }))
     const { dialog, field } = await openStart()
     expect(dialog).toHaveTextContent('which other people can write')
     expect(dialog).toHaveTextContent('Nothing is known for {type}')

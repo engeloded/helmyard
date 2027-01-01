@@ -95,6 +95,10 @@ function AboutParts({ about: { timeline, ticket, parent, helpers, same_work: sam
                 <TicketName ticket={ticket} />
                 <ExternalLink aria-hidden="true" className="h-3 w-3 shrink-0 text-muted-foreground" />
               </a>
+            ) : ticket.board ? (
+              <Link to="/tasks" search={{ board: ticket.board, ticket: ticket.key }} onClick={onLeave} className="inline-flex min-tap-44 max-w-full items-center underline-offset-2 hover:underline">
+                <TicketName ticket={ticket} />
+              </Link>
             ) : (
               <TicketName ticket={ticket} />
             )}

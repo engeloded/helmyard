@@ -1,0 +1,89 @@
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import type { TaskBoard } from '@/api/tasks'
+import type { Asking } from '@/hooks/useTaskChanges'
+
+const Value = ({ title, text }: { title: string; text: string }) => (
+  <div className="min-w-0 space-y-1">
+    <dt className="text-xs font-medium text-muted-foreground">{title}</dt>
+    <dd className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-background px-3 py-2 text-sm">{text || <em className="text-muted-foreground">nothing</em>}</dd>
+  </div>
+)
+
+/** What the user has to decide before a change goes on. */
+export function TaskQuestions({ asking, board }: { asking: Asking | null; board?: TaskBoard }) {
+  if (!asking) return null
+  if (asking.kind === 'active') {
+    const one = asking.keys.length === 1
+    return (
+      <Dialog open onOpenChange={(open) => !open && asking.answer(false)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{one ? `${asking.keys[0]} is being worked on` : 'Some of these are being worked on'}</DialogTitle>
+            <DialogDescription>
+              {one ? 'A change now can surprise whoever works on it.' : `A change now can surprise whoever works on ${asking.keys.join(', ')}.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" className="min-tap-44" onClick={() => asking.answer(false)}>
+              Leave {one ? 'it' : 'them'} as {one ? 'it is' : 'they are'}
+            </Button>
+            <Button className="min-tap-44" onClick={() => asking.answer(true)}>
+              Change {one ? 'it' : 'them'} anyway
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+  const { key, conflict } = asking
+  const name = board?.fields.find((field) => field.id === conflict.field)?.name ?? conflict.field
+  return (
+    <Dialog open onOpenChange={(open) => !open && asking.answer(false)}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Somebody else changed this</DialogTitle>
+          <DialogDescription>
+            {name} of {key} is no longer what you saw. Nothing was written.
+          </DialogDescription>
+        </DialogHeader>
+        <dl className="space-y-3">
+          <Value title="You saw" text={conflict.from} />
+          <Value title="There now" text={conflict.now} />
+          <Value title="You wrote" text={conflict.to} />
+        </dl>
+        <DialogFooter>
+          <Button variant="outline" className="min-tap-44" onClick={() => asking.answer(false)}>
+            Keep what is there
+          </Button>
+          <Button className="min-tap-44" onClick={() => asking.answer(true)}>
+            Write mine
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Asked before a text that is not saved is lost. */
+export function LoseTextDialog({ onLeave, onStay }: { onLeave: () => void; onStay: () => void }) {
+  // Not closed by Back: it comes up in the middle of one, which the router takes back itself.
+  return (
+    <Dialog open backCloses={false} onOpenChange={(open) => !open && onStay()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Leave without saving?</DialogTitle>
+          <DialogDescription>What you wrote on this ticket is not saved, and would be lost.</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" className="min-tap-44" onClick={onStay}>
+            Stay
+          </Button>
+          <Button variant="destructive" className="min-tap-44" onClick={onLeave}>
+            Leave
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
