@@ -371,6 +371,11 @@ export async function keepSession(id: string): Promise<Session> {
   return (await ofServer(id, change<{ session: Session }>('PATCH', sessionPath(id), { temporary: false }))).session
 }
 
+/** Puts a session in a group, see `join` of LaunchRequest. '' leaves it to the server again. */
+export async function moveSession(id: string, join: string): Promise<Session> {
+  return (await ofServer(id, change<{ session: Session }>('PATCH', sessionPath(id), { join }))).session
+}
+
 // --- The conversations that the agents keep ---
 
 export async function findConversations(agent: string, q: string, limit: number, signal?: AbortSignal, server = ''): Promise<ConversationList> {

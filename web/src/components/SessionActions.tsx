@@ -21,12 +21,13 @@ export interface SessionActionHandlers {
   onDelete: () => void
   onRename: (returnFocus?: HTMLElement | null) => void
   onRestart: (returnFocus?: HTMLElement | null) => void
+  onMove: (returnFocus?: HTMLElement | null) => void
 }
 
 export const hasLiveTerminal = (s: Pick<Session, 'tmux_session' | 'state'>) => Boolean(s.tmux_session) && s.state === 'running'
 
 /** SessionActions is the row of buttons of one session. */
-export function SessionActions({ session, onResume, onAttach, onEnd, onDelete, onRestart, onKept }: Omit<SessionActionHandlers, 'onRename'> & { session: Session; onKept: () => void }) {
+export function SessionActions({ session, onResume, onAttach, onEnd, onDelete, onRestart, onKept }: Omit<SessionActionHandlers, 'onRename' | 'onMove'> & { session: Session; onKept: () => void }) {
   if (session.state === 'stopping') return null
   const isDead = session.state === 'dead'
   return (
@@ -65,7 +66,7 @@ export function SessionActions({ session, onResume, onAttach, onEnd, onDelete, o
 }
 
 /** What the menu of a session has, but for the places where it can open. */
-function useSessionItems(session: Session, { onAttach, onEnd, onDelete, onRename, onRestart }: Omit<SessionActionHandlers, 'onResume'>) {
+function useSessionItems(session: Session, { onAttach, onEnd, onDelete, onRename, onRestart, onMove }: Omit<SessionActionHandlers, 'onResume'>) {
   const windows = useNewWindows()
   const { healthz, snapshot, toast } = useShell()
   const editor = healthz?.editor?.installed && !serverOf(session.id)
@@ -83,6 +84,7 @@ function useSessionItems(session: Session, { onAttach, onEnd, onDelete, onRename
     { label: 'Attach', act: onAttach, shown: hasLiveTerminal(session) },
     { label: 'Mark unread', act: unread, shown: !!key },
     { label: 'Rename', act: onRename, shown: true },
+    { label: 'Move to group...', act: onMove, shown: !isDead },
     { label: 'Restart', act: onRestart, shown: Boolean(session.restart_run_id) },
     { label: 'End session', act: onEnd, shown: !isDead },
     { label: 'Delete', act: onDelete, shown: isDead },
@@ -99,8 +101,8 @@ interface SessionMenuItemsProps extends Omit<SessionActionHandlers, 'onResume'> 
 }
 
 /** SessionMenuItems is the menu of a session: where to open it, and what can be done with it. */
-export function SessionMenuItems({ session, href = sessionHref(session.id), onResume, onRename, onRestart, returnFocus, ...actions }: SessionMenuItemsProps) {
-  const items = [...(session.resumable && onResume ? [{ label: 'Resume', act: onResume }] : []), ...useSessionItems(session, { ...actions, onRename: () => onRename(returnFocus), onRestart: () => onRestart(returnFocus) })]
+export function SessionMenuItems({ session, href = sessionHref(session.id), onResume, onRename, onRestart, onMove, returnFocus, ...actions }: SessionMenuItemsProps) {
+  const items = [...(session.resumable && onResume ? [{ label: 'Resume', act: onResume }] : []), ...useSessionItems(session, { ...actions, onRename: () => onRename(returnFocus), onRestart: () => onRestart(returnFocus), onMove: () => onMove(returnFocus) })]
   const windows = useNewWindows()
   return (
     <>

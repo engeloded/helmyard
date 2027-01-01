@@ -151,9 +151,10 @@ func (r *reader) warnMissing(n *yaml.Node, f field, dir string) {
 }
 
 func (r *reader) groupBy(n *yaml.Node, f field) (out []string) {
-	allowed := []string{"epic", "ticket", "parent_session", "folder"}
+	allowed := []string{"epic", "ticket", "parent_session"}
 	r.list(n, f, func(item *yaml.Node, value string) {
 		switch {
+		case value == "folder": // an older file has it: a folder is no longer a group
 		case !slices.Contains(allowed, value):
 			r.fail(item, f, "%q is not one of %s", value, strings.Join(allowed, ", "))
 		case slices.Contains(out, value):

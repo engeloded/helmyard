@@ -164,7 +164,7 @@ func TestAcceptance(t *testing.T) {
 			r.waitFor("needs you", func() bool { return len(u.snapshot().NeedsYou) == 1 })
 			wait := u.snapshot().NeedsYou[0]
 			if wait.LedgerID != id || wait.Asks != c.asks || wait.Outside || wait.Name != "mine" || !strings.Contains(wait.Prompt, "Merge now?") ||
-				wait.GroupKey != "folder:"+filepath.Join(r.dir, "work") {
+				wait.GroupKey != "" {
 				t.Fatalf("wait = %+v", wait)
 			}
 			r.waitFor("the bell", func() bool { return u.bells() == 1 })

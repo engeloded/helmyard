@@ -132,7 +132,7 @@ func defaults() *Config {
 		DefaultAgent:  "claude",
 		Shell:         defaultShell(),
 		Tasks:         Tasks{Mode: TasksOff, MyTickets: defaultMyTickets},
-		GroupBy:       []string{"epic", "ticket", "parent_session", "folder"},
+		GroupBy:       []string{"epic", "ticket", "parent_session"},
 		TicketPattern: regexp.MustCompile(defaultTicketPattern),
 		Permissions:   store.PermissionAsk,
 		Recovery:      Recovery{Default: store.RecoveryResume, Helpers: recovery.HelpersWithParent, Prompt: recovery.DefaultPrompt},

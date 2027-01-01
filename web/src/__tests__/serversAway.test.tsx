@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import type { ServerStatus } from '../api/servers'
-import { ServersAway, ServersAwayOver } from '../components/ServersAway'
+import { ServersAwayNote, ServersAwayOver, ServersAwayStatus } from '../components/ServersAway'
 
 const shell = vi.hoisted(() => ({ servers: undefined as unknown, retryServer: vi.fn() }))
 vi.mock('../routes/shellContext', () => ({ useShell: () => shell }))
@@ -10,7 +10,7 @@ beforeEach(() => shell.retryServer.mockReset())
 const vm: ServerStatus = { key: 'a', name: 'my-vm', address: 'box', state: 'online' }
 const show = (...servers: ServerStatus[]) => {
   shell.servers = servers
-  return <ServersAway />
+  return <><ServersAwayStatus /><ServersAwayNote of={null} /></>
 }
 const line = () => screen.queryByRole('region', { name: 'Servers that are away' })
 
@@ -20,7 +20,7 @@ it('is nothing while all are there, or connect for the first time', () => {
   rerender(show({ ...vm, state: 'connecting' }))
   expect(line()).toBeNull()
   shell.servers = undefined
-  rerender(<ServersAway />)
+  rerender(<><ServersAwayStatus /><ServersAwayNote of={null} /></>)
   expect(line()).toBeNull()
 })
 
@@ -43,15 +43,14 @@ it('says it on a page that is opened while one that was there before is tried ag
 
 const away = (key: string, problem: string): ServerStatus => ({ ...vm, key, name: key, state: 'attention', problem })
 
-it('says why for two, and folds more into one line', () => {
-  const { rerender } = render(show(away('attic', 'the key was refused'), away('shed', 'it does not answer'), { ...vm, key: 'c' }))
+it('says why for each, or for the one it is about', () => {
+  const both = show(away('attic', 'the key was refused'), away('shed', 'it does not answer'), { ...vm, key: 'c' })
+  const { rerender } = render(both)
   expect(line()).toHaveTextContent(/the key was refused.*it does not answer/)
-  rerender(show(away('attic', 'the key was refused'), away('shed', 'it does not answer'), away('barn', 'it does not answer')))
-  expect(line()).toHaveTextContent('3 servers are away: attic, shed, barn')
+  rerender(<ServersAwayNote of="shed" />)
   expect(line()).not.toHaveTextContent('refused')
-  fireEvent.click(screen.getByRole('button', { name: /^3 servers are away/ }))
-  fireEvent.click(screen.getByRole('button', { name: 'Try attic again' }))
-  expect(shell.retryServer).toHaveBeenCalledWith('attic')
+  rerender(<ServersAwayNote of="" />)
+  expect(line()).toBeNull()
 })
 
 it('tells a screen reader once, in a place that was there before', () => {
@@ -67,14 +66,12 @@ it('says nothing to a screen reader before the first attempt has failed', () => 
   expect(screen.getByRole('status')).toBeEmptyDOMElement()
 })
 
-it('over a terminal has the server of that one in full, and another as a word until a click', () => {
+it('over a terminal says it of the server of that one alone', () => {
   shell.servers = [away('attic', 'the key was refused')]
   const { rerender } = render(<ServersAwayOver of="attic" />)
   expect(line()).toHaveTextContent('the key was refused')
-  rerender(<ServersAwayOver of="" />)
-  expect(line()).not.toHaveTextContent('refused')
-  fireEvent.click(screen.getByRole('button', { name: 'attic is away' }))
-  expect(line()).toHaveTextContent('the key was refused')
   fireEvent.click(screen.getByRole('button', { name: 'Try attic again' }))
   expect(shell.retryServer).toHaveBeenCalledWith('attic')
+  rerender(<ServersAwayOver of="" />)
+  expect(line()).toBeNull()
 })

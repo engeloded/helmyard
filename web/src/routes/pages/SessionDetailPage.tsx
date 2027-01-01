@@ -54,14 +54,13 @@ import { agentEndWords } from '@/lib/agentEnd'
 import { errorMessage } from '@/lib/errorMessage'
 import { isShell } from '@/lib/sessionKind'
 import { useWideScreen } from '@/lib/useWideScreen'
-import { ServersAwayOver } from '@/components/ServersAway'
-import { ServerLabel, serverTrouble } from '@/components/ServerLabel'
+import { ServersAwayOver, SessionServerNote } from '@/components/ServersAway'
+import { ServerLabel } from '@/components/ServerLabel'
 import { tellBack } from '@/lib/networkBack'
 import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { shownAs } from '@/lib/permissionModes'
 import { Tip } from '@/components/ui/tip'
-import { Alert } from '@/components/ui/alert'
 
 // One session: its name, state, actions and details, and one of two views of it. The terminal is
 // connected only while it is shown. Chat is the conversation, read from the agent's transcript; a
@@ -570,7 +569,7 @@ export function SessionDetailPage() {
           {sidePanel}
         </SheetContent>
       </Sheet>
-      {server?.state === 'online' && serverTrouble(server) && <Alert variant="warning" size="compact" role="status" className="shrink-0 rounded-none border-x-0 border-t-0 py-1.5 text-xs">{serverTrouble(server)}</Alert>}
+      <SessionServerNote server={server} isOverTerminal={view === 'terminal' && terminalWire !== null} isFlush={inChat} />
       {(loading || navigating) && !currentSession && (
         <div className="text-sm text-muted-foreground">Loading session…</div>
       )}

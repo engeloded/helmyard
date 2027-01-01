@@ -9,7 +9,7 @@ import { DaemonBadge } from '@/components/DaemonBadge'
 import { DaemonDownOverlay } from '@/components/DaemonDownOverlay'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { ResumePicker } from '@/components/ResumePicker'
-import { awayServers, ServersAway } from '@/components/ServersAway'
+import { ServersAwayStatus } from '@/components/ServersAway'
 import { LogoutButton } from '@/components/LogoutButton'
 import { InstallAppButton } from '@/components/InstallAppButton'
 import { InstallNudge } from '@/components/InstallNudge'
@@ -45,7 +45,7 @@ import { useShortTouchScreen } from '@/lib/useShortTouchScreen'
 import { useInstallPrompt } from '@/lib/useInstallPrompt'
 import { useSetupOffer } from '@/hooks/useSetupOffer'
 import { SW_UPDATE_OFFER, useSwUpdatePrompt } from '@/lib/useSwUpdatePrompt'
-import { SIDEBAR_PX, SidebarWidth, useSidebar } from '@/lib/sidebar'
+import { SIDEBAR_PX, SidebarWidth, useSidebar, useSidebarWidth } from '@/lib/sidebar'
 import { useSidebarLayout } from '@/lib/view'
 import { cn } from '@/lib/utils'
 import { useLabel } from '@/lib/keys/store'
@@ -105,8 +105,8 @@ function Shell() {
   useEffect(() => setPalette(healthz?.palette), [healthz?.palette])
 
   // The server that the dialog starts with, '' for this one.
-  const [launchOn, setLaunchOn] = useState<{ server: string; returnFocus?: string } | null>(null)
-  const launch = (server = '', returnFocus?: string) => setLaunchOn({ server, returnFocus })
+  const [launchOn, setLaunchOn] = useState<{ server: string; group?: string; returnFocus?: string } | null>(null)
+  const launch = (server = '', group?: string, returnFocus?: string) => setLaunchOn({ server, group, returnFocus })
   const [resumeOpen, setResumeOpen] = useState(false)
   const palette = usePaletteKey()
   const label = useLabel()
@@ -125,6 +125,7 @@ function Shell() {
   const sidebarLayout = useSidebarLayout()
   const hasSidebar = workspace.isActive || sidebarLayout
   const sidebar = useSidebar()
+  const { custom: sidebarWidth } = useSidebarWidth()
   const touchShell = useCoarsePointer()
   const browser = useBrowserRuntime(touchShell)
   const editorUpdating = healthz?.editor_update?.job?.running === true
@@ -139,8 +140,9 @@ function Shell() {
   const isShort = useShortTouchScreen()
   const aroundTerminal = isShort || typingInTerminal ? 'nothing' : hasSidebar ? 'page' : 'name'
   const compact = aroundTerminal !== 'page'
-  const shellStyle: CSSProperties & Record<'--visible-height', string | undefined> = {
+  const shellStyle: CSSProperties & Record<'--visible-height' | '--sidebar-width', string | undefined> = {
     '--visible-height': typingInTerminal ? `${heightAboveKeyboard}px` : undefined,
+    '--sidebar-width': sidebarWidth === null ? undefined : `${sidebarWidth}px`,
   }
 
   // On a phone the editor takes the header's place.
@@ -160,7 +162,6 @@ function Shell() {
     if (hasSidebar) setOverflowOpen(false)
   }, [hasSidebar])
 
-  const isAnyAway = awayServers(servers).length > 0
   const shell: ShellState = {
     daemonStatus,
     healthz,
@@ -226,7 +227,7 @@ function Shell() {
               >
                 <div className="group/header-start flex min-w-0 items-center gap-2">
                   <BackButton />
-                  <PhoneSessions onNew={(server) => launch(server, '[data-phone-sessions]')} />
+                  <PhoneSessions onNew={(server, group) => launch(server, group, '[data-phone-sessions]')} />
                   <span className={pathname === '/' ? 'hidden min-[380px]:inline group-has-[button[aria-label=Back]]/header-start:hidden' : 'hidden'}>
                     <Brand />
                   </span>
@@ -292,8 +293,7 @@ function Shell() {
             )}
 
             {(pathname !== '/' || workspace.isActive) && <InstallNudge {...installPrompt} />}
-            {/* Over a terminal it lies in there instead: here it would resize the agent. */}
-            <ServersAway className={cn('group-has-[[data-terminal]]/shell:hidden', !showHeader && 'pt-[env(safe-area-inset-top)]', compact && 'group-has-[[data-chat]]/shell:pt-[env(safe-area-inset-top)]')} />
+            <ServersAwayStatus />
 
             {/* A terminal and a chat say themselves that they are not connected, and stay readable.
                 The settings page waits for a restart that it asked for. */}
@@ -322,14 +322,13 @@ function Shell() {
                   !compact && 'group-has-[[data-chat]]/shell:px-0',
                   hasSidebar && 'group-has-[[data-chat]]/shell:pb-0',
                   hasSidebar && !compact && 'group-has-[[data-chat]]/shell:pt-0',
-                  compact && isAnyAway && 'group-has-[[data-chat]]/shell:!pt-0',
                   compact && 'group-has-[[data-terminal],[data-chat]]/shell:p-[env(safe-area-inset-top)_env(safe-area-inset-right)_0px_env(safe-area-inset-left)]',
                 )}
                 style={{ WebkitOverflowScrolling: 'touch' }}
               >
                 {/* A page marked data-fill-page gets the whole area and lays out its own height. */}
                 <div className="mx-auto w-full max-w-7xl has-[>[data-fill-page]]:h-full has-[>[data-fill-page]]:max-w-none">
-                  <SidebarWidth.Provider value={hasSidebar ? SIDEBAR_PX[sidebar.isOpen ? 'open' : 'collapsed'] : null}>
+                  <SidebarWidth.Provider value={hasSidebar ? sidebar.isOpen ? (sidebarWidth ?? SIDEBAR_PX.open) : SIDEBAR_PX.collapsed : null}>
                     <Outlet />
                   </SidebarWidth.Provider>
                 </div>

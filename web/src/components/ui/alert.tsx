@@ -10,6 +10,8 @@ const alertVariants = cva("rounded-lg border px-4 py-3 text-sm [overflow-wrap:an
       destructive: "border-destructive-border bg-destructive-soft text-destructive-text",
       warning: "border-warning-border bg-warning-soft text-warning-foreground",
       success: "border-success-border bg-success-soft text-success",
+      // What is only to be known, such as a server that does not answer.
+      muted: "border-border bg-muted text-muted-foreground",
     },
     size: {
       default: "",

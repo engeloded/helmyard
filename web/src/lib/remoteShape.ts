@@ -56,7 +56,7 @@ const message = shape({
 
 const live = shape({
   ...SESSION,
-  helper_of: maybe(id), last_activity: maybe(time), mail: maybe(list(message)),
+  project: maybe(text), helper_of: maybe(id), last_activity: maybe(time), mail: maybe(list(message)),
   latest: maybe(shape({ verb: maybe(oneOf(...WORDS.verb)), text })),
   paused: maybe(shape({ rate: maybe(flag), window: maybe(oneOf(...WORDS.window)), until: maybe(time), since: time })),
   activity: maybe(oneOf(...WORDS.activity)), seen_end_key: maybe(text),
@@ -80,6 +80,7 @@ const progress = shape({
 
 const snapshot = shape({
   sessions: list(live), needs_you: list(wait), groups: list(group), progress: list(progress), recovery_count: number, unparseable_count: number, updated_at: time,
+  projects: maybe(list(shape({ name: text, folder: text }))),
 })
 
 const related = shape({

@@ -111,8 +111,9 @@ When one of the two SessionBays is too old for the other, the page says which on
 server and get its alerts, but cannot open or start sessions there. If the connected one is older, Settings, Servers can update it.
 Two different releases that still fit each other work as usual.
 
-When a server cannot be reached, such as while your VPN is off, a line at the top of every page says which one and why, with "Try
-again". Over a terminal of another server it is only a word in the corner, which opens with a click:
+When a server cannot be reached, such as while your VPN is off, the filter of the session list shows an icon. Which one and why,
+with "Try again", is said on Overview and the Sessions page, on the page of each of its sessions, and in the list once you choose
+that server:
 
 - A connection that dies without a word is noticed within about 20 seconds. Until then, what you do there waits. After that it is
   refused at once.

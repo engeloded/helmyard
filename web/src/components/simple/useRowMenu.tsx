@@ -2,22 +2,24 @@ import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { SessionMenuItems } from '@/components/SessionActions'
 import type { ActionsOf } from '@/components/SessionDialogs'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { ListedSession } from '@/hooks/useSessionSource'
 import { itemsOf } from '@/hooks/useStill'
 import { answerView } from '@/lib/answerView'
 import { sessionLabel } from '@/lib/sessionName'
 import { sessionHref } from '@/lib/workspace/address'
+import { GroupMenuItems, type GroupActions } from './GroupMenu'
 
 /** What opened it: the button of the row (also by a hold or the keys), or a right-click. */
 export type MenuFrom = 'button' | 'point'
 export interface MenuAnchor { x: number; y: number; width: number; height: number }
 
-export const hasRowMenu = ({ session, stale }: ListedSession) => !stale && session.state !== 'stopping'
+/** A session that is stopping has only what can be done with the group that it leads. */
+export const hasRowMenu = ({ session, stale }: ListedSession, group?: GroupActions) => !stale && (session.state !== 'stopping' || group !== undefined)
 
 /** useRowMenu is the one menu of the rows of a list. It stands apart from them, so that it stays while
  *  its row moves to another group. It closes when its session leaves the list. */
-export function useRowMenu(list: RefObject<HTMLElement | null>, shown: ListedSession[], actionsOf: ActionsOf): {
+export function useRowMenu(list: RefObject<HTMLElement | null>, shown: ListedSession[], actionsOf: ActionsOf, groupOf: (lead: string) => GroupActions | undefined): {
   openedBy: (ref: string) => MenuFrom | undefined
   show: (ref: string, from: MenuFrom, anchor: MenuAnchor) => void
   close: () => void
@@ -27,7 +29,7 @@ export function useRowMenu(list: RefObject<HTMLElement | null>, shown: ListedSes
   const [isOpen, setOpen] = useState(false)
   // Read when the menu has gone, to give the focus back.
   const last = useRef(at)
-  const item = at && shown.find((one) => one.ref === at.ref && hasRowMenu(one))
+  const item = at && shown.find((one) => one.ref === at.ref && hasRowMenu(one, groupOf(one.ref)))
   if (isOpen && !item) setOpen(false)
 
   const linkOf = (ref: string) => itemsOf(list.current).find((one) => one.dataset.item === ref)
@@ -47,14 +49,28 @@ export function useRowMenu(list: RefObject<HTMLElement | null>, shown: ListedSes
     const actions = actionsOf(session)
     // A dialog that was reached by a right-click returns to the row.
     const back = () => (at.from === 'point' ? linkOf(ref) : undefined)
+    const group = groupOf(ref)
+    const isStopping = session.state === 'stopping'
     return (
-      <SessionMenuItems
-        {...actions}
-        session={session}
-        href={sessionHref(ref, wait && answerView(wait).view)}
-        onRename={() => actions.onRename(back())}
-        onRestart={() => actions.onRestart(back())}
-      />
+      <>
+        {!isStopping && (
+          <SessionMenuItems
+            {...actions}
+            session={session}
+            href={sessionHref(ref, wait && answerView(wait).view)}
+            onRename={() => actions.onRename(back())}
+            onRestart={() => actions.onRestart(back())}
+            onMove={() => actions.onMove(back())}
+          />
+        )}
+        {group && (
+          <>
+            {!isStopping && <DropdownMenuSeparator />}
+            <p className="max-w-64 truncate px-2.5 py-1 text-xs text-muted-foreground">{group.title}</p>
+            <GroupMenuItems {...group} />
+          </>
+        )}
+      </>
     )
   }
 

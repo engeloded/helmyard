@@ -5,7 +5,9 @@ What SessionBay does, part by part. The [guide](https://engeloded.github.io/sess
 ## Home
 
 The home page starts with what's waiting for you, then what has finished. Below that is the progress that sessions report, if any,
-and then the other live sessions, each with the latest line its agent wrote, grouped by parent session or folder. A session that an agent started stands under the one that started it.
+and then the other live sessions, each with the latest line its agent wrote, grouped by epic, ticket, chosen name or parent session. A session in no group stands on its own, and one that an agent started stands with the one that started it.
+You can choose the group yourself, when you start a session or with **Move to group** in its menu: a group that is there, a new name, or none. What you choose goes before the epic and the ticket.
+The menu of a group also starts a session in it, and **End sessions** ends several at once, after you have seen and ticked which. The idle ones of the list can be ended the same way.
 Your projects are there too, with one click to start an agent or a shell in each.
 
 `Ctrl+K` (`Cmd+K` on a Mac) finds sessions, projects, pages, settings and actions. History keeps every session and can be
@@ -45,8 +47,18 @@ A wide window keeps the full session list in the sidebar beside the page:
 - `F6` goes from the page to the list and back. There, the arrows and the first letters of a name find a session, and
   `Escape` returns to the open one. In a terminal, `F6` belongs to the program that runs there.
 - The sidebar collapses to a narrow column of initials. In a narrow window it opens over the page.
+  Drag the right edge of the open sidebar to change its width; a double-click there goes back to the default.
 - On a phone, open **Live sessions** from Overview. The way back from a session leads to that list and says how many others wait.
-- With [connected servers](configuration.md#connected-servers), each row names its server, and a filter shows those of one.
+- With two [projects](configuration.md) or more, or with [connected servers](configuration.md#connected-servers), a button on
+  top of the list, **All sessions** until you choose, opens a menu that shows those of one project, of one server, or both,
+  with a count for each. **X** shows all again, and a note says how many more need you while some are hidden. The choice is
+  kept in this browser.
+- A session belongs to the project whose folder holds its folder, the deepest such one, also from a git worktree of it
+  elsewhere. A group is where its lead is, and without a lead where its oldest session is. One of no project is only under
+  **All projects**. Projects of one name on several servers count as one. **New session** starts in the chosen project's folder.
+- With connected servers, each row names its server.
+- A server that is offline has an icon on that button and in its menu, and in the collapsed sidebar. Choose it to see why, with
+  **Try again**. The page of one of its sessions says the same. Overview and the Sessions page say it under their own filter.
 
 Use **Rename** in a session's menu to change its name. **Restart** is available from the menu and from **Session actions**
 once an agent has a conversation. It starts the idle agent again in the same conversation without sending a message.

@@ -189,7 +189,7 @@ test.describe('on a wide touchscreen', () => {
     const roster = page.locator('[data-sidebar] [data-session-list]')
     const links = roster.locator('a[data-item]')
     await expect(links).toHaveCount(9)
-    await expect(roster.getByRole('region', { name: 'Starting or stopping' })).toHaveCount(0)
+    await expect(links.filter({ hasText: 'starting' })).toHaveCount(0)
     const touch = await page.context().newCDPSession(page)
     const pointOf = async (link: typeof links) => {
       const box = (await link.boundingBox())!

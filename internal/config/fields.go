@@ -51,7 +51,7 @@ var fields = []Field{
 	{Path: "actions.*.prompt.codex", Type: "text", Description: "The prompt for Codex."},
 	{Path: "actions.*.agent", Type: "text", Description: "By default the default agent."},
 	{Path: "actions.*.after_reboot", Type: "choice", Choices: recoveryChoices, Description: "What its sessions do after a reboot, where that differs from the others."},
-	{Path: "group_by", Type: "list", Choices: []string{"epic", "ticket", "parent_session", "folder"}, Description: "The first that applies to a session counts."},
+	{Path: "group_by", Type: "list", Choices: []string{"epic", "ticket", "parent_session"}, Description: "The first that applies to a session counts."},
 	{Path: "ticket_pattern", Type: "pattern", Description: "A regular expression that finds a ticket's key."},
 	{Path: "permissions", Type: "choice", Choices: []string{"ask", "accept_edits", "plan", "auto", "yolo"}, Description: "What new agents do without asking. In Auto the agent has its actions reviewed instead of asking. Bypass permissions lets them do everything. Codex has other names for the modes."},
 	{Path: "recovery", Type: "group", Description: "What happens to sessions after a reboot."},

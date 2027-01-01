@@ -28,7 +28,7 @@ interface Terminals {
 interface Setup {
   /** Tasks and the editor are available. */
   isRich: boolean
-  /** The connected server cannot be reached, which every page says. */
+  /** The connected server cannot be reached. */
   isAway?: boolean
   mode: DisplayMode
   isTouch: boolean
@@ -38,7 +38,6 @@ const SEARCH: Control = ['button', 'Search or start anything']
 const BELL: Control = ['button', /^Notifications/]
 const THEME: Control = ['button', /^Switch to (light|dark) mode$/]
 const NEW: Control = ['button', 'New session']
-const NEW_TAB: Control = ['button', 'New tab']
 const TAB_BAR: Control = ['button', 'New tab', 'in the tab bar']
 const SPLIT: Control = ['button', 'Split this view']
 const RESUME: Control = ['button', 'Resume a conversation']
@@ -56,8 +55,13 @@ const SECTIONS = ['General', 'Agents', 'Projects', 'Notifications', 'Servers', '
 
 const isSession = (path: string) => path.startsWith('/sessions/')
 
-/** How a page says that a server is away: over a terminal of another one, only in a word. */
-const awayNotice = (path: string, { own }: Terminals): Control => (path === own ? ['button', 'my-vm is away', 'in the page'] : ['button', 'Try my-vm again'])
+/** Where a page says that the connected server is away and offers to try again: only where that server
+ *  is in question, which is Overview and a session of it. */
+const awayNotice = (path: string, { far }: Terminals): Control[] => only(path === '/' || path === far, ['button', 'Try my-vm again', 'in the page'])
+
+/** On every page the list's filter or the rail says so besides. */
+const AWAY_FILTER: Control = ['button', /^Filter: .*a server is offline$/]
+const AWAY_RAIL: Control = ['button', 'Cannot be reached: my-vm']
 
 /** What is on the screen of that layout with nothing opened. */
 function expected({ isRich, isAway, isTouch }: Setup, width: number, path: string): Control[] {
@@ -65,8 +69,8 @@ function expected({ isRich, isAway, isTouch }: Setup, width: number, path: strin
   const hasSidebar = width >= (isTouch ? 1024 : PHONE_BELOW)
   const tabBar = only((hasSidebar || !isTouch) && width >= PHONE_BELOW, TAB_BAR)
   if (hasSidebar && width >= SIDEBAR_OPEN_FROM)
-    return [SEARCH, BELL, ['button', 'Collapse the sidebar'], NEW, RESUME, NEW_TAB, SPLIT, ...tabBar, ...pagesOf(isRich, 'Overview'), THEME, ['button', 'More']]
-  if (hasSidebar) return [['button', 'Open the sidebar'], NEW, SEARCH, BELL, NEW_TAB, SPLIT, ...tabBar, ['button', 'More']]
+    return [SEARCH, BELL, ['button', 'Collapse the sidebar'], NEW, RESUME, SPLIT, ...tabBar, ...pagesOf(isRich, 'Overview'), THEME, ['button', 'More'], ...only(!!isAway, AWAY_FILTER)]
+  if (hasSidebar) return [['button', 'Open the sidebar'], NEW, SEARCH, BELL, SPLIT, ...tabBar, ['button', 'More'], ...only(!!isAway, AWAY_RAIL)]
 
   // An open session has the whole screen, but for the way out. One of a server that is away does not open.
   if (isSession(path) && !(isAway && path.includes('~'))) return [['button', 'Back', 'in the page'], ['button', /^All sessions/, 'in the page']]
@@ -80,7 +84,7 @@ interface Opening {
 }
 
 /** The controls that open the rest, and what is in each. */
-function openings({ isRich, mode, isTouch }: Setup, width: number): Opening[] {
+function openings({ isRich, isAway, mode, isTouch }: Setup, width: number): Opening[] {
   const isPhone = isTouch || width < PHONE_BELOW
   if (width >= (isTouch ? 1024 : PHONE_BELOW)) {
     const items = [
@@ -91,7 +95,7 @@ function openings({ isRich, mode, isTouch }: Setup, width: number): Opening[] {
       'Log out',
     ]
     const menu: Opening = { opener: ['button', 'More'], inside: items.map((name) => ['menuitem', name]) }
-    const over: Opening = { opener: ['button', 'Open the sidebar'], inside: [SEARCH, NEW, RESUME, NEW_TAB, SPLIT, ...pagesOf(isRich, 'Overview'), THEME, ['button', 'More'], ['button', 'Close']] }
+    const over: Opening = { opener: ['button', 'Open the sidebar'], inside: [SEARCH, NEW, RESUME, SPLIT, ...pagesOf(isRich, 'Overview'), THEME, ['button', 'More'], ['button', 'Close'], ...only(!!isAway, AWAY_FILTER)] }
     return width < SIDEBAR_OPEN_FROM ? [menu, over] : [menu]
   }
   if (!isPhone) return []
@@ -104,7 +108,7 @@ function openings({ isRich, mode, isTouch }: Setup, width: number): Opening[] {
       ['button', 'Log out'],
     ],
   }
-  return [sheet, { opener: ['button', 'Sessions'], inside: [['button', 'New session'], ['button', 'Close']] }]
+  return [sheet, { opener: ['button', 'Sessions'], inside: [['button', 'New session'], ['button', 'Close'], ...only(!!isAway, AWAY_FILTER)] }]
 }
 
 /** Why a control cannot be used, '' if it can. */
@@ -188,7 +192,7 @@ async function look(browser: Browser, options: BrowserContextOptions, baseURL: s
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
       const where = `${setup.mode}, ${setup.isTouch ? 'touch' : 'mouse'}, ${path}, ${width}:`
-      wrong.push(...(await troubles(page, [...expected(setup, width, path), ...only(setup.isAway === true, awayNotice(path, terminals))])).map((why) => `${where} ${why}`))
+      wrong.push(...(await troubles(page, [...expected(setup, width, path), ...(setup.isAway ? awayNotice(path, terminals) : [])])).map((why) => `${where} ${why}`))
       if (path === '/settings') wrong.push(...(await troubles(page, SECTIONS, true)).map((why) => `${where} ${why}`))
       if (setup.isTouch && (await page.getByRole('banner').getByRole('button', { name: 'New window' }).count()) > 0) wrong.push(`${where} New window is in the header`)
       for (const { opener, inside } of path === '/' ? openings(setup, width) : []) {
