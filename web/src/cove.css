@@ -26,8 +26,25 @@
         );
 }
 
-.cove > svg {
+.cove-art {
     position: absolute;
+    inset: 0;
+}
+
+.cove-art > svg {
+    position: absolute;
+}
+
+/* On the Overview the art leaves two places free: behind the line under the greeting and behind the heading
+   of what waits. The sky and the water stay. */
+:root .atmosphere:has(.overview-welcome) > .cove > .cove-art {
+    --calm-x: 9rem;
+    --calm-line: 11.6rem;
+    --calm-heading: 19.25rem;
+    mask-image:
+        radial-gradient(16rem 2.8rem at var(--calm-x) var(--calm-line), transparent 62%, black),
+        radial-gradient(16rem 3rem at var(--calm-x) var(--calm-heading), transparent 62%, black);
+    mask-composite: intersect;
 }
 
 /* The sidebar is opaque, so the scene begins beside it. */
@@ -115,6 +132,12 @@
 
     .cove-left {
         left: -13.5rem;
+    }
+
+    :root .atmosphere:has(.overview-welcome) > .cove > .cove-art {
+        --calm-x: 4rem;
+        --calm-line: 10.6rem;
+        --calm-heading: 17.5rem;
     }
 
     /* The greeting of a phone is where the moon would stand: it hangs low and to the side. */

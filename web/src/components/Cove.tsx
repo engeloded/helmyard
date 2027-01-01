@@ -151,23 +151,26 @@ export const Cove = memo(function Cove({ boats, running }: Fleet) {
   if (isPlain(palette)) return null
   return (
     <div aria-hidden="true" data-cove data-season={season ? palette : undefined} className="cove">
-      <svg className="cove-stars">
-        <pattern id={`${id}-sky`} width="720" height="170" patternUnits="userSpaceOnUse">
-          {STARS.map(([x, y, r]) => <circle key={x} cx={x} cy={y} r={r} fill={ink('star')} />)}
-        </pattern>
-        <rect width="100%" height="100%" fill={`url(#${id}-sky)`} />
-      </svg>
-      <LeftShore season={season} />
-      <RightShore boats={boats} running={running} season={season} />
-      <svg className="cove-glints">
-        <pattern id={`${id}-water`} width="860" height="60" patternUnits="userSpaceOnUse">
-          {GLINTS.map(([x, y, half]) => (
-            <ellipse key={`${x} ${y}`} cx={x} cy={y} rx={half} ry={0.5 + y / 60} fill={ink('glint')} opacity={0.5 - y / 120} />
-          ))}
-        </pattern>
-        <rect width="100%" height="60" fill={`url(#${id}-water)`} />
-      </svg>
-      {season?.over}
+      {/* The drawings, apart from the sky behind them, so that they can leave room for what is read. */}
+      <div className="cove-art">
+        <svg className="cove-stars">
+          <pattern id={`${id}-sky`} width="720" height="170" patternUnits="userSpaceOnUse">
+            {STARS.map(([x, y, r]) => <circle key={x} cx={x} cy={y} r={r} fill={ink('star')} />)}
+          </pattern>
+          <rect width="100%" height="100%" fill={`url(#${id}-sky)`} />
+        </svg>
+        <LeftShore season={season} />
+        <RightShore boats={boats} running={running} season={season} />
+        <svg className="cove-glints">
+          <pattern id={`${id}-water`} width="860" height="60" patternUnits="userSpaceOnUse">
+            {GLINTS.map(([x, y, half]) => (
+              <ellipse key={`${x} ${y}`} cx={x} cy={y} rx={half} ry={0.5 + y / 60} fill={ink('glint')} opacity={0.5 - y / 120} />
+            ))}
+          </pattern>
+          <rect width="100%" height="60" fill={`url(#${id}-water)`} />
+        </svg>
+        {season?.over}
+      </div>
     </div>
   )
 })
