@@ -29,6 +29,7 @@ import { PaneBar } from '@/components/workspace/PaneBar'
 import { TabBar } from '@/components/workspace/TabBar'
 import { Workspace } from '@/components/workspace/Workspace'
 import { Toaster } from '@/components/Toaster'
+import { useKeysPage } from '@/hooks/useKeysPage'
 import { usePaletteKey } from '@/hooks/usePaletteKey'
 import { useDaemonLiveness } from '@/hooks/useDaemonLiveness'
 import { useSessionsDerived } from '@/hooks/useSessionsDerived'
@@ -50,7 +51,8 @@ import { SIDEBAR_PX, SidebarWidth, useSidebar } from '@/lib/sidebar'
 import { useSidebarLayout } from '@/lib/view'
 import { serverOf } from '@/lib/serverRef'
 import { cn } from '@/lib/utils'
-import { SHORTCUT } from '@/lib/shortcut'
+import { useLabel } from '@/lib/keys/store'
+import { loadKeys } from '@/lib/keys/sync'
 import { followHashLink } from '@/lib/hashLink'
 import { setPalette } from '@/lib/palette'
 import { IN_PANE } from '@/lib/workspace/pane'
@@ -108,6 +110,10 @@ function Shell() {
   const launch = (server = '', returnFocus?: string) => setLaunchOn({ server, returnFocus })
   const [resumeOpen, setResumeOpen] = useState(false)
   const palette = usePaletteKey()
+  const label = useLabel()
+  useKeysPage()
+  // A pane has them from its window, by what this browser keeps.
+  useEffect(() => void loadKeys(), [])
   // With tabs and panes the pages are in frames beside the sidebar.
   const workspace = useWorkspace({ toast, openPalette: palette.open, openResume: () => setResumeOpen(true) })
   useSystemBack()
@@ -245,7 +251,7 @@ function Shell() {
                 </div>
                 {!showMobileShell && (fillsPage ? <Dock place="header" onNew={() => launch()} onResume={shell.openResume} /> : <span />)}
                 <div className={cn('flex items-center justify-end', showMobileShell ? 'gap-1' : 'lg:gap-1')}>
-                  <Tip label={`Search or start anything (${SHORTCUT})`}>
+                  <Tip label={label('Search or start anything', 'palette')}>
                     <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Search or start anything" onClick={palette.open}>
                       <Search aria-hidden="true" className="h-5 w-5" />
                     </Button>

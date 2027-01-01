@@ -29,11 +29,17 @@ export interface Jump {
 export function useJumpWiring() {
   const [changed, setChanged] = useState(0)
   const go = useRef<((direction: -1 | 1) => boolean) | null>(null)
+  const canGo = useRef<(() => boolean) | null>(null)
   const marks = useRef<ShellMarks | null>(null)
   const stable = useMemo(
     () => ({
       go,
-      onKey: (direction: -1 | 1) => go.current?.(direction) ?? false,
+      canGo,
+      /** The jumps for the keys. */
+      keys: {
+        canGo: () => canGo.current?.() ?? false,
+        go: (direction: -1 | 1): void => void go.current?.(direction),
+      },
       list: () => marks.current?.list() ?? [],
       /** The marks of a shell in this terminal, until they are disposed of. */
       attach: (term: Terminal) => {
@@ -144,12 +150,14 @@ export function useJump({ wiring, files, xtermRef, terminalKey, load, loadHistor
   // A jump that waits for older text, which comes with a later render.
   const pending = useRef<{ above: number } | null>(null)
 
+  /** Whether there is anything to jump to, also in what is not loaded yet. */
+  const canGo = () => xtermRef.current?.buffer.active.type === 'normal' && ((isAgent && messages.length > 0) || findRef.current().length > 0)
+
   const go = (direction: -1 | 0 | 1): boolean => {
     const term = xtermRef.current
-    if (!term || term.buffer.active.type !== 'normal') return false
+    if (!term || !canGo()) return false
     const all = findRef.current()
     found.current = all
-    if (all.length === 0 && !(isAgent && messages.length > 0)) return false
     const top = term.buffer.active.viewportY
     const at = jumped.current?.top === top ? all.findIndex((mark) => mark.row === jumped.current!.row) : -1
     if (direction === 0) {
@@ -201,6 +209,7 @@ export function useJump({ wiring, files, xtermRef, terminalKey, load, loadHistor
   }, [messages])
 
   wiring.go.current = terminalKey ? go : null
+  wiring.canGo.current = terminalKey ? canGo : null
 
   return {
     isThere: isAgent || marks.length > 0,

@@ -2,6 +2,9 @@ import type { EditorUpdateStatus } from './editor'
 // The shapes of the daemon's API (internal/api), field by field.
 
 import type { UpdateStatus } from './update'
+import type { ModelChosen, ModelQuestion } from './modelChoice'
+
+export type { ModelChosen, ModelQuestion }
 
 export type SessionState = 'pending' | 'running' | 'stopping' | 'dead'
 export type Harness = 'claude' | 'codex'
@@ -42,6 +45,8 @@ export interface Session {
   parent_id?: string
   action?: string
   recovery?: Recovery
+  /** It is stopped once its work is finished and it was idle for a while. */
+  temporary?: boolean
   created_at: string
   updated_at: string
 }
@@ -896,14 +901,6 @@ export interface AgentModel {
   restart?: boolean
 }
 
-export interface ModelChosen {
-  outcome: 'changed' | 'kept' | 'unconfirmed' | 'open' | 'refused'
-  /** Why nothing was typed. */
-  reason?: ChatRefusal
-  /** What the agent has after the change, absent when that is not known. */
-  effort?: string
-}
-
 export interface ChatModesOffered {
   modes: PermissionMode[]
   /** The one that the agent was started with. */
@@ -917,7 +914,7 @@ export interface ModeChosen {
   /** `unsure`: it asks less than now, which the user has to confirm. `missing`: the agent went
    *  through its modes, and this one is not among them. `looser`: it was left in one on the way,
    *  which asks less than both. */
-  outcome: ModelChosen['outcome'] | 'unsure' | 'missing' | 'looser' | 'after-turn'
+  outcome: Exclude<ModelChosen['outcome'], 'asks' | 'gone'> | 'unsure' | 'missing' | 'looser' | 'after-turn'
   reason?: ChatRefusal
   /** The one that the agent showed last, absent when it did not tell. */
   mode?: PermissionMode
@@ -1067,6 +1064,8 @@ type Letter = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j' | 'k' | 
 export type AgentHold = '' | 'request' | 'message' | 'plan' | 'menu' | 'page' | 'low' | 'unknown'
 
 export interface AgentScreen {
+  /** It is shown with the models, and is no dialog: nothing holds the agent then. */
+  model_question?: ModelQuestion
   hold: AgentHold
   /** The screen, when something holds the agent. */
   text: string

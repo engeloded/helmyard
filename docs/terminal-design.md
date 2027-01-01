@@ -32,6 +32,7 @@ as before, and 500,000 lines took 1.2 s instead of 0.6 s.
 - **Ctrl+F or Cmd+F searches** all of the history, with match case and regular expressions, and marks on the scrollbar.
 - **Jump between messages.** The bar over the terminal says which of the user's messages the visible text belongs to, with
   buttons and Ctrl/Cmd+Up and Down.
+- **The keys of search, jumps and full screen** are shortcuts of the app, which the user can change. Copy and paste stay.
 - **File names are links** to the editor, where there is one. Web addresses are links as before. A name is not checked for a
   file.
 - **A reload, another device or a lost connection** brings the whole history back.

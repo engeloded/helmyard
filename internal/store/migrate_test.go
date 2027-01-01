@@ -124,7 +124,7 @@ func TestSessionsOfBeforeHaveNoEffort(t *testing.T) {
 	if z, err := s.GetSession("z"); err != nil || z.Effort != "" {
 		t.Errorf("%+v %v", z, err)
 	}
-	if z, err := s.SetModel("z", "m", "high"); err != nil || z.Model != "m" || z.Effort != "high" {
+	if z, err := s.SetSettings("z", Settings{Model: "m", Effort: "high", PermissionMode: PermissionAsk}); err != nil || z.Model != "m" || z.Effort != "high" {
 		t.Errorf("%+v %v", z, err)
 	}
 	one := session("new")

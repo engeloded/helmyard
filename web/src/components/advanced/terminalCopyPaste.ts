@@ -1,5 +1,6 @@
 import type { Terminal } from "@xterm/xterm";
 import { pasteContent, readClipboard, writeClipboardText, type PasteContent } from "@/lib/clipboard";
+import { letterOf } from "@/lib/keys/chord";
 import { isMac } from "@/lib/platform";
 import type { SelectionShape } from "./selectionLayout";
 import { attachMouseSelection, isRightPress, watchPointer } from "./terminalSelection";
@@ -63,12 +64,6 @@ export interface TerminalCopyPaste {
   /** For the handles and the buttons of a selection made by touch. */
   touch: TouchSelection;
   dispose: () => void;
-}
-
-/** The letter key of a shortcut, also where the keyboard types another alphabet. */
-function letterOf(event: KeyboardEvent): string {
-  const key = event.key.toLowerCase();
-  return /^[a-z]$/.test(key) ? key : event.code.replace(/^Key/, "").toLowerCase();
 }
 
 function isCopyKey(event: KeyboardEvent): boolean {

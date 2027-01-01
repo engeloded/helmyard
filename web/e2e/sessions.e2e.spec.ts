@@ -333,3 +333,22 @@ test('reconnects an open terminal after Restart', async ({ page, isMobile }) => 
   expect(after.session_id).toBe(before.session_id)
   await kill(session.id)
 })
+
+test('a temporary session says so, and can be kept', async ({ page }) => {
+  const session = await launch('claude', 'Helper for a moment')
+  try {
+    await daemonApi().patch(`/sessions/${session.id}`, { temporary: true })
+    await page.goto(`${loadState().baseURL}/sessions/${session.id}?view=terminal`)
+    const keep = page.getByRole('button', { name: 'Keep this session' })
+    const actions = page.getByRole('button', { name: 'Session actions' })
+    await expect(keep.or(actions).first()).toBeVisible()
+    if (!(await keep.isVisible())) await actions.click()
+    await expect(page.getByText('Temporary', { exact: true }).first()).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await keep.click()
+    await expect(page.getByText('Temporary', { exact: true })).toHaveCount(0)
+    expect((await daemonApi().get<{ session: { temporary?: boolean } }>(`/sessions/${session.id}`)).session.temporary).toBeUndefined()
+  } finally {
+    await kill(session.id)
+  }
+})

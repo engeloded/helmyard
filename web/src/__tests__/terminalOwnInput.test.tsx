@@ -127,7 +127,7 @@ async function connect() {
     onShowText: nothing,
     onNotice: notices,
     toggleFullscreenRef: { current: null },
-    jumps: { go: { current: null }, changed: 0, onKey: () => false, list: () => [], attach: () => ({ list: () => [], keep: () => () => {}, dispose: nothing }) },
+    jumps: { go: { current: null }, changed: 0, canGo: { current: null }, keys: { canGo: () => false, go: () => {} }, list: () => [], attach: () => ({ list: () => [], keep: () => () => {}, dispose: nothing }) },
     search: { queryRef: { current: '' }, preferencesRef: { current: { caseSensitive: false, regex: false, wholeWord: false } }, inputRef: { current: null }, onMatches: nothing },
   }
   const hook = renderHook(() => useTerminalConnection(options), { wrapper })

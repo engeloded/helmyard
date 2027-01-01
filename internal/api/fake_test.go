@@ -105,6 +105,9 @@ func (f *fakeSupervisor) ResumeConversation(ctx context.Context, id string, req 
 	f.mu.Lock()
 	f.usual = usual
 	f.mu.Unlock()
+	if had, err := f.store.FindByConversation(id); err == nil {
+		return supervisor.ResumeResult{Session: had}, f.fail()
+	}
 	row, err := f.Launch(ctx, req)
 	row.ConversationID = id
 	return supervisor.ResumeResult{Session: row}, err

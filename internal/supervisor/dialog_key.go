@@ -67,6 +67,9 @@ type AgentScreen struct {
 	StartupOptions *harness.StartupOptions
 	// Unread says that the agent asks something that is not recognised. It is answered in Terminal.
 	Unread bool
+	// ModelQuestion is what the agent asks about a model chosen in Chat. Only the list of models
+	// shows it, so it is no dialog: nothing else here is set with it, and no key goes to it.
+	ModelQuestion *AskedModel
 }
 
 // Seen is what a person saw of a dialog when they pressed a key: the end of the screen, in that
@@ -105,6 +108,9 @@ func (s *Supervisor) agentScreen(ctx context.Context, id string) (AgentScreen, e
 	// and whoever presses a key leaves that mode first.
 	asShown := shown // who reads there is not disturbed for a plan
 	shown.Scrolled = false
+	if asked := s.askedOnScreen(id, to, shown); asked != nil {
+		return AgentScreen{ModelQuestion: asked}, nil
+	}
 	to = to.withScreenChoice(shown)
 	rows, no := s.dialogOf(ctx, to, shown, now)
 	if no != "" {

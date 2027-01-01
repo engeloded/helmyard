@@ -6,6 +6,8 @@ import { useState, type ReactNode, type RefObject } from "react";
 import { ArrowDown, ChevronDown, ChevronUp, ClipboardPaste, Copy, Ellipsis, Maximize, Minimize, Search, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tip";
+import { usePanePlace } from "@/hooks/usePane";
+import { useLabel } from "@/lib/keys/store";
 import { isMac } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import type { TerminalNotice } from "../terminalCopyPaste";
@@ -162,6 +164,9 @@ export function OwnTerminalBar(props: OwnTerminalBarProps) {
   const { search, notice, reading, font, isFullscreen, isOutputPaused } = props;
   const modifier = isMac() ? "Cmd" : "Ctrl";
   const fullscreenLabel = isFullscreen ? "Exit full screen" : "Enter full screen";
+  // With other panes beside it, the keys that enlarge one are not those of the full screen.
+  const isBeside = usePanePlace().many;
+  const fullscreenTip = useLabel()(fullscreenLabel, "full screen", isBeside ? "enlarge" : undefined);
   return (
     // A pane can be narrower than the row. What does not fit is reached by scrolling.
     <div data-terminal-bar className="flex h-10 shrink-0 items-center gap-0.5 px-1 pb-1 no-scrollbar in-data-pane:overflow-x-auto">
@@ -203,7 +208,7 @@ export function OwnTerminalBar(props: OwnTerminalBarProps) {
       <IconButton label="Paste into the terminal" tip={`Paste (${modifier}+V)`} onClick={props.onPaste}>
         <ClipboardPaste className="h-4 w-4" />
       </IconButton>
-      <IconButton label={fullscreenLabel} tip={`${fullscreenLabel} (F11 or ${modifier}+Shift+Enter)`} onClick={props.onToggleFullscreen}>
+      <IconButton label={fullscreenLabel} tip={fullscreenTip} onClick={props.onToggleFullscreen}>
         {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
       </IconButton>
       <DropdownMenu>

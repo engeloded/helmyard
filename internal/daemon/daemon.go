@@ -116,17 +116,18 @@ type Daemon struct {
 
 	editorReleases *editor.Releases
 	// seen is what was last read of the turns that the user has seen.
-	seen      map[string]store.SeenTurn
-	asked     asked
-	startups  startups
-	pauses    pauses
-	signals   signals
-	activity  *activities
-	open      opener
-	has       func(net.IP) bool // whether this machine has the address now
-	missing   string            // the address asked for, when this machine did not have it at the start
-	came      atomic.Bool       // the missing address is served since
-	listeners []net.Listener    // the address asked for, then the other loopback
+	seen        map[string]store.SeenTurn
+	asked       asked
+	temporaries temporaries
+	startups    startups
+	pauses      pauses
+	signals     signals
+	activity    *activities
+	open        opener
+	has         func(net.IP) bool // whether this machine has the address now
+	missing     string            // the address asked for, when this machine did not have it at the start
+	came        atomic.Bool       // the missing address is served since
+	listeners   []net.Listener    // the address asked for, then the other loopback
 }
 
 // Waits is what waits for the user now.

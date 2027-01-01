@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { markUnread } from '@/api/seen'
 import type { Session } from '@/api/types'
+import { KeepButton } from '@/components/TemporaryBadge'
 import { OpenInItems } from '@/components/workspace/OpenIn'
 import { useAway } from '@/hooks/useAway'
 import { editorPagePath } from '@/lib/editor'
@@ -25,7 +26,7 @@ export interface SessionActionHandlers {
 export const hasLiveTerminal = (s: Pick<Session, 'tmux_session' | 'state'>) => Boolean(s.tmux_session) && s.state === 'running'
 
 /** SessionActions is the row of buttons of one session. */
-export function SessionActions({ session, onResume, onAttach, onEnd, onDelete, onRestart }: Omit<SessionActionHandlers, 'onRename'> & { session: Session }) {
+export function SessionActions({ session, onResume, onAttach, onEnd, onDelete, onRestart, onKept }: Omit<SessionActionHandlers, 'onRename'> & { session: Session; onKept: () => void }) {
   if (session.state === 'stopping') return null
   const isDead = session.state === 'dead'
   return (
@@ -50,6 +51,9 @@ export function SessionActions({ session, onResume, onAttach, onEnd, onDelete, o
         <Button size="sm" variant="ghost" className="min-tap-44 h-8 px-3 text-xs" onClick={onEnd} title="End session">
           End session
         </Button>
+      )}
+      {session.temporary && !isDead && (
+        <KeepButton id={session.id} onKept={onKept} />
       )}
       {hasLiveTerminal(session) && (
         <Button size="sm" variant="ghost" className="min-tap-44 h-8 px-3 text-xs" onClick={onAttach} title="Get the command to attach from your own terminal">

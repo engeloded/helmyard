@@ -402,7 +402,7 @@ export function useTerminalConnection({
     const marks = isOwn ? jumps.attach(term) : null;
 
     const detachShortcuts = attachTerminalShortcuts({
-      onJump: jumps.onKey,
+      jumps: jumps.keys,
       onFind: () => {
         search.inputRef.current?.focus();
         search.inputRef.current?.select();

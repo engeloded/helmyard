@@ -142,6 +142,7 @@ func (s *Supervisor) sendAsUser(ctx context.Context, sessionID, messageID string
 	if err != nil {
 		return Sent{}, err
 	}
+	s.keepForUser(sessionID)
 	if refusal := s.beforeMessage(ctx, sessionID, message); refusal != "" {
 		return Sent{SessionMessage: s.settleMessage(m, refused(refusal))}, nil
 	}

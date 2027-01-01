@@ -8,7 +8,8 @@ import type { WorkspaceDesk } from '@/lib/workspace/desk'
 import { useSessionSource } from '@/hooks/useSessionSource'
 import { attendToNone } from '@/lib/workspace/frames'
 import { pageOf, tabWaits } from '@/lib/workspace/names'
-import { keysOf } from '@/lib/workspace/shortcuts'
+import { useShortcut } from '@/lib/keys/hear'
+import { useLabel, useShownKeys } from '@/lib/keys/store'
 import { moveTab, renameTab, type Tab } from '@/lib/workspace/state'
 import { getWorkspace, setWorkspace, useWorkspaceState } from '@/lib/workspace/store'
 import { leavesOf } from '@/lib/workspace/tree'
@@ -76,6 +77,8 @@ function TabItem({ tab, name, href, waits, isCurrent, canClose, desk, at, of, ma
     attendToNone()
     setNaming(true)
   }
+  useShortcut({ command: 'rename tab', act: rename, at: (target) => target !== null && target === button.current })
+  const renameKeys = useShownKeys()('rename tab')
   // The box comes once the menu has gone, which would take the focus from it.
   const isRenaming = useRef(false)
   const point = usePointMenu(
@@ -83,7 +86,7 @@ function TabItem({ tab, name, href, waits, isCurrent, canClose, desk, at, of, ma
       <DropdownMenuItem className="min-tap-44" onSelect={() => (isRenaming.current = true)}>
         Rename
         <span aria-hidden="true" className="ml-auto pl-4 text-xs text-muted-foreground">
-          F2
+          {renameKeys}
         </span>
       </DropdownMenuItem>
       {at > 0 && (
@@ -141,15 +144,10 @@ function TabItem({ tab, name, href, waits, isCurrent, canClose, desk, at, of, ma
         <button
           type="button"
           aria-current={isCurrent ? 'true' : undefined}
-          title={`${name}. Double-click or F2 to rename.`}
+          title={`${name}. Double-click${renameKeys && ` or ${renameKeys}`} to rename.`}
           onClick={() => desk.selectTab(tab.id)}
           ref={button}
           onDoubleClick={rename}
-          onKeyDown={(event) => {
-            if (event.key !== 'F2') return
-            event.preventDefault()
-            rename()
-          }}
           className="flex h-full min-w-0 flex-1 select-none items-center gap-2 rounded-xl pl-3 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {waits ? <StateDot tone="waiting" label="needs you" /> : <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
@@ -179,6 +177,7 @@ export function TabBar({ desk }: { desk: WorkspaceDesk }) {
   const ws = useWorkspaceState()
   const { sessions } = useSessionSource()
   const drop = useTabDrop(ws, desk)
+  const withKeys = useLabel()
   return (
     <div data-tab-bar {...drop.handlers} className="flex h-[2.875rem] shrink-0 items-center gap-1 px-2 md:[@media(max-height:360px)_and_(pointer:fine)]:h-9">
       <ul aria-label="Tabs" className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto">
@@ -188,7 +187,7 @@ export function TabBar({ desk }: { desk: WorkspaceDesk }) {
           return <TabItem key={tab.id} tab={tab} name={name} href={href} waits={tabWaits(ws, tab, sessions)} isCurrent={tab.id === ws.current} canClose={ws.tabs.length > 1} desk={desk} at={index} of={ws.tabs.length} mark={drop.markOf(index)} />
         })}
       </ul>
-      <Tip label={`New tab (${keysOf('T')})`}>
+      <Tip label={withKeys('New tab', 'new tab')}>
         <Button variant="ghost" size="sm" className={cn('min-tap-44 h-9 w-9 shrink-0 p-0 text-muted-foreground', drop.isNew && 'border border-primary bg-primary/15')} aria-label="New tab" onClick={() => desk.command('new tab')}>
           <Plus aria-hidden="true" className="h-4 w-4" />
         </Button>

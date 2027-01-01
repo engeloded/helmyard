@@ -3,14 +3,14 @@
 
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { Tip } from '@/components/ui/tip'
-import { isMac } from '@/lib/platform'
+import { useLabel } from '@/lib/keys/store'
 import { cn } from '@/lib/utils'
 import type { Jump } from './useJump'
 
 export function JumpBar({ jump, isPhone }: { jump: Jump; isPhone?: boolean }) {
-  const modifier = isMac() ? 'Cmd' : 'Ctrl'
-  const button = (direction: -1 | 1, label: string, key: string, isOn: boolean) => (
-    <Tip label={isPhone ? undefined : `${label} (${modifier}+${key})`}>
+  const labelled = useLabel()
+  const button = (direction: -1 | 1, label: string, command: 'previous message' | 'next message', isOn: boolean) => (
+    <Tip label={isPhone ? undefined : labelled(label, command)}>
       <button
         type="button"
         aria-label={label}
@@ -42,8 +42,8 @@ export function JumpBar({ jump, isPhone }: { jump: Jump; isPhone?: boolean }) {
           </button>
         ) : null}
       </div>
-      {button(-1, 'Previous message', '↑', jump.canUp)}
-      {button(1, 'Next message', '↓', jump.canDown)}
+      {button(-1, 'Previous message', 'previous message', jump.canUp)}
+      {button(1, 'Next message', 'next message', jump.canDown)}
     </div>
   )
 }

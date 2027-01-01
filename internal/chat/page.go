@@ -554,7 +554,8 @@ type Asked struct {
 	Result *Result
 	// Interrupted says that the user stopped the agent instead of answering.
 	Interrupted bool
-	// Over says that the conversation went on without an answer.
+	// Over says that nobody waits for an answer any more: the conversation went on without one, or
+	// the agent was started again.
 	Over bool
 }
 
@@ -571,6 +572,9 @@ func ReadAsked(file File, conversation, id string) (Asked, error) {
 		return Asked{}, ErrNoEntry
 	}
 	out := Asked{Tool: *e.Tool}
+	// A process that is gone took its dialog with it, and left no result. One that the agent did
+	// not wait for is answered with a message, which a new process takes too.
+	out.Over = !e.Tool.Async && e.At != nil && e.At.Before(file.Started)
 	line, _, _ := strings.Cut(id, ".")
 	after := false
 	for next := conversation + "~" + line; ; {

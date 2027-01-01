@@ -65,7 +65,9 @@ const usageText = `usage:
   helmyard show [ID]                       one session, by default the calling one
   helmyard launch [--agent NAME] [--model M] [--effort E] [--permissions ask|accept_edits|plan|auto|yolo]
       [--cwd DIR] [--label L] [--ticket KEY] [--action NAME] [--group G] [--recovery R] [--no-parent]
-      [--prompt-file F] [-- PROMPT]        launch --help lists the agents' models and efforts
+      [--temporary] [--prompt-file F] [-- PROMPT]
+                                           launch --help lists the agents' models and efforts;
+                                           --temporary stops it once its work is finished
   helmyard launch --shell [--cwd DIR] [--label L] [--ticket KEY] [--group G] [--recovery R] [--no-parent]
                                            a session that is only a shell
   helmyard stop ID
@@ -79,6 +81,7 @@ const usageText = `usage:
                                            goes on with the conversation of that id
   helmyard group NAME | label NAME | recovery resume|continue|ask|off|default
       [--session ID]                       of the calling session, or of that one
+  helmyard keep [--session ID]             do not stop a --temporary session by itself
   helmyard events [--after ID] [--session ID] [--group KEY] [--kind K,...] [--follow]
                                            what happened: started, finished (its turn), needs_you,
                                            crashed, stopped, recovered; a line each, the id first
@@ -154,6 +157,7 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"label":            labelCommand(),
 
 	"recovery": recoveryCommand(),
+	"keep":     keepCommand(),
 	"events":   eventsCommand(),
 	"wait":     waitCommand(),
 	"progress": progressCommand(),

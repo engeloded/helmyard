@@ -91,6 +91,7 @@ func (v *View) send(ctx context.Context, guard *CommandGuard, cmd Command) {
 		if p.cancelNavigation != nil {
 			p.cancelNavigation()
 		}
+		p.cancelInputStillLocked()
 		p.navigationEpoch++
 		c.navigation = p.navigationEpoch
 	}
@@ -393,6 +394,7 @@ func (c *paneCommand) resizeLocked(width, height int) error {
 	p.resizeEpoch++
 	epoch := p.resizeEpoch
 	p.resizing = true
+	p.cancelInputStillLocked()
 	hadRefresh := p.cancelResizeRefreshLocked()
 	err := c.setWindowSizeLocked(epoch, width, height)
 	if p.resizeEpoch == epoch {
@@ -426,6 +428,14 @@ func (c *paneCommand) setWindowSizeLocked(epoch uint64, width, height int) error
 }
 
 func (m *pane) sendInputLocked(ctx context.Context, session string, cmd Command) (func(any) error, error) {
+	response, err := m.dispatchInputLocked(ctx, session, cmd)
+	if response != nil && inputArmsStill(cmd) {
+		m.armInputStillLocked(session)
+	}
+	return response, err
+}
+
+func (m *pane) dispatchInputLocked(ctx context.Context, session string, cmd Command) (func(any) error, error) {
 	if cmd.Modifiers < 0 || cmd.Modifiers > 15 || len(cmd.Text) > 16384 {
 		return nil, nil
 	}

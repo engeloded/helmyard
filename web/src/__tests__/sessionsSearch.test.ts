@@ -3,7 +3,6 @@ import { parseHistorySearch } from '../lib/historySearch'
 import { movedToHistory, SEARCH_MAX_LENGTH } from '../lib/sessionsSearch'
 import { splitMatches } from '../lib/marks'
 import { byDay, dayName } from '../lib/days'
-import { opensPalette } from '../lib/shortcut'
 import { paletteSections, type PaletteItem } from '../lib/paletteItems'
 
 describe('the address of the history', () => {
@@ -43,18 +42,6 @@ describe('the days', () => {
   it('hold their items in order', () => {
     const days = byDay(['2020-01-02T12:00:00', '2020-01-02T11:00:00', '2020-01-01T12:00:00'], (iso) => iso)
     expect(days.map((d) => d.items.length)).toEqual([2, 1])
-  })
-})
-
-describe('opensPalette', () => {
-  const key = (more: object) => ({ key: 'k', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...more })
-  it('leaves the Ctrl+K of a shell and of a Mac alone', () => {
-    expect(opensPalette(key({ ctrlKey: true }), false, false)).toBe(true)
-    expect(opensPalette(key({ ctrlKey: true }), true, false)).toBe(false)
-    expect(opensPalette(key({ ctrlKey: true, shiftKey: true, key: 'K' }), true, false)).toBe(true)
-    expect(opensPalette(key({ metaKey: true }), true, true)).toBe(true)
-    expect(opensPalette(key({ ctrlKey: true }), false, true)).toBe(false)
-    expect(opensPalette(key({}), false, false)).toBe(false)
   })
 })
 

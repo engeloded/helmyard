@@ -27,6 +27,8 @@ import { EditorFolderMenu } from '@/components/session/EditorFolderMenu'
 import { QuotaUsed } from '@/components/QuotaUsed'
 import { StateDot } from '@/components/StateDot'
 import { SessionBadge } from '@/components/SessionBadge'
+import { lifeOf } from '@/lib/sessionLife'
+import { TemporaryBadge } from '@/components/TemporaryBadge'
 import { WaitingMail, useWaitingMail } from '@/components/WaitingMail'
 import { SessionMetadata } from '@/components/SessionMetadata'
 import { ChangesCount } from '@/components/session/Changes'
@@ -64,10 +66,6 @@ import { Tip } from '@/components/ui/tip'
 // connected only while it is shown. Chat is the conversation, read from the agent's transcript; a
 // session without one stays with the terminal.
 const TERMINAL_SUBPROTOCOLS = [terminalSubprotocol]
-
-/** What of a session makes its page read the row again when it changes. */
-const lifeOf = (row: Pick<Session, 'state' | 'agent_exited' | 'exit_code' | 'label' | 'restart_run_id'>) =>
-  `${row.state} ${row.agent_exited} ${row.exit_code} ${row.label ?? ''} ${row.restart_run_id ?? ''}`
 
 const STATE_BADGES: Partial<Record<StateView, BadgeProps['variant']>> = { needs_you: 'warning', finished: 'news', running: 'success', idle: 'muted', open: 'muted', ended: 'muted' }
 
@@ -406,6 +404,7 @@ export function SessionDetailPage() {
       )}
       {currentSession && isShell(currentSession) && <Badge variant="secondary" className="text-xs">Plain terminal</Badge>}
       {currentSession && !isAway && <SessionBadge view={currentSession.agent_exited ? stands : undefined} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
+      {currentSession && <TemporaryBadge session={currentSession} />}
       {currentSession && !isShell(currentSession) && (
         <span data-session-setup className="text-xs font-normal text-muted-foreground">
           {setupLine(runsWith, currentSession.harness, currentSession.agent)}
@@ -425,6 +424,7 @@ export function SessionDetailPage() {
         setSheetForId(null)
       }}
       onDelete={() => openDialog(setDeleteOpen)}
+      onKept={rereadSession}
     />
   )
   const details = currentSession && (

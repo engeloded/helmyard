@@ -135,6 +135,7 @@ func parseClaudeLine(raw []byte, isSubagent bool) parsed {
 		}
 	}
 	out.setup = claudeSetup(l)
+	out.command = claudeModelCommand(l)
 	out.at = parseTime(l.Timestamp)
 	for i := range out.entries {
 		out.entries[i].At = out.at
@@ -195,9 +196,17 @@ func claudeSetup(l claudeLine) Setup {
 				return Setup{Setup: set}
 			}
 		}
-		return Setup{Setup: runtime.Setup{Mode: runtime.ClaudeMode(l.PermissionMode)}}
+		return claudeModeSetup(l)
+	case l.Type == "permission-mode": // also as Claude ends, for a mode that no message was sent in
+		return claudeModeSetup(l)
 	}
 	return Setup{}
+}
+
+// claudeModeSetup has a mode that is not known by the name Claude gives it: an older one must not
+// stand for it.
+func claudeModeSetup(l claudeLine) Setup {
+	return Setup{Setup: runtime.Setup{Mode: cmp.Or(runtime.ClaudeMode(l.PermissionMode), l.PermissionMode)}}
 }
 
 // claudeCommandSetup is what a command of the user changed, by what Claude answered to it.
@@ -205,9 +214,14 @@ func claudeCommandSetup(text string) runtime.Setup {
 	if !transcript.ClaudeCommandOutput(text) {
 		return runtime.Setup{}
 	}
+	return runtime.ClaudeCommandSetup(claudePrintedText(text))
+}
+
+// claudePrintedText is what a command printed, without the marks around it.
+func claudePrintedText(text string) string {
 	_, text, _ = strings.Cut(text, ">")
 	text, _, _ = strings.Cut(text, "</")
-	return runtime.ClaudeCommandSetup(text)
+	return text
 }
 
 func claudeAnswer(l claudeLine) parsed {

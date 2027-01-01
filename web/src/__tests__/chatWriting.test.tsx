@@ -130,7 +130,7 @@ describe('waiting to send', () => {
       api.askChatAgent.mockResolvedValue({ outcome: 'done', returned: [{ text: 'a', photos: [] }, { text: 'b', photos: [] }] })
       await show('running', {}, { queued: [{ text: 'a' }, { text: 'b' }] })
       expect(queue()).toHaveTextContent('aQueuedbQueued')
-      await key({ metaKey: true })
+      await key({ ctrlKey: true })
       expect(api.askChatAgent).toHaveBeenCalledExactlyOnceWith(`w${n}`, expect.any(String), 'send', [])
       write('')
       await press('Take all back')

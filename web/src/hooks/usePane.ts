@@ -31,7 +31,7 @@ export function usePane() {
         if (message.kind === 'go' && history.location.href !== message.href) history[message.replace ? 'replace' : 'push'](message.href, undefined, { ignoreBlocker: true })
       }),
       watchPaneHistory(history),
-      hearKeys(window),
+      hearKeys(),
       hearClicks(false),
       hearDrags((what) => tell({ kind: 'drag', what: what?.kind === 'page' ? { href: what.href } : what && 'pane' })),
       history.block({

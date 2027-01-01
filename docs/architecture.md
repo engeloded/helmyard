@@ -169,6 +169,13 @@ again, because it would lose what it has not saved.
   dialogs.
 - The pages may be framed by Helmyard itself and by nobody else (`frame-ancestors 'self'`).
 
+## Keys
+
+`web/src/lib/keys` has the one list of commands that have keys, with their defaults. Every tooltip and menu reads from it, and one
+listener in each page hears it. A command that would change nothing leaves its key to the page or the browser. The daemon keeps
+only what the user changed (`GET`, `PATCH /api/shortcuts`, one preference for each kind of keyboard); the browser keeps a copy in
+`localStorage`, so the keys work before the daemon has answered, and its `storage` event tells every window and pane of a change.
+
 ## Browser
 
 The Helmyard daemon owns the native headless Chromium process and talks to it on inherited private pipes. The desktop pane

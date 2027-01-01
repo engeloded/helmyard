@@ -12,6 +12,7 @@ import signal
 import subprocess
 import sys
 import termios
+import textwrap
 import time
 import tty
 
@@ -293,21 +294,29 @@ class Claude(Agent):
         return rows, (2, 4 + self.cursor)
 
     def switch(self, width):
-        return ["● ok", "▔" * width, "  Switch model?", "", f"  ❯ 1. Yes, switch to {CLAUDE[self.picked][0]}", "    2. No, go back", "", "  enter to confirm · esc to cancel"], (2, 4)
+        name = CLAUDE[self.picked][0]
+        rows = ["● ok", "▔" * width, "  Switch model?", "  Your next response will be slower and use more tokens", "",
+                *textwrap.wrap(f"This conversation is cached for the current model. Switching to {name} means the full history gets re-read.",
+                               max(width - 4, 20), initial_indent="  ", subsequent_indent="  "), ""]
+        return rows + [f"  ❯ 1. Yes, switch to {name}", "    2. No, go back", "", "  enter to confirm · esc to cancel"], (2, len(rows))
+
+    def take(self):
+        """The choice holds, for this session only."""
+        self.model, self.effort, self.page = self.picked, self.pick_effort, "box"
+        model, effort = CLAUDE[self.model][0], EFFORTS[self.effort]
+        notice = f"Set model to {model} for this session only with {effort} effort"
+        if self.until:
+            self.live_model_notice = notice
+        else:
+            self.said = f"❯ /model\n  ⎿  {notice}"
+            write({"type": "system", "subtype": "local_command", "content": f"<local-command-stdout>Set model to `{model}` for this session only with `{effort}` effort</local-command-stdout>"})
 
     def press(self, key):
         lines = len(self.lines())
         on = self.lines()[self.cursor % lines]
         if self.page == "switch":
             if key == "\r":
-                self.model, self.effort, self.page = self.picked, self.pick_effort, "box"
-                model, effort = CLAUDE[self.model][0], EFFORTS[self.effort]
-                notice = f"Set model to {model} for this session only with {effort} effort"
-                if self.until:
-                    self.live_model_notice = notice
-                else:
-                    self.said = f"❯ /model\n  ⎿  {notice}"
-                    write({"type": "system", "subtype": "local_command", "content": f"<local-command-stdout>Set model to `{model}` for this session only with `{effort}` effort</local-command-stdout>"})
+                self.take()
             elif key == "\x1b":
                 self.page = "menu"
         elif key == "\x1b":
@@ -319,7 +328,12 @@ class Claude(Agent):
         elif key == "\r" and on is None:
             self.unfolded = not self.unfolded
         elif key == "s" and on is not None:
-            self.picked, self.page = on, "switch"
+            self.picked = on
+            # Only another model costs more: Claude asks nothing about an effort.
+            if on == self.model:
+                self.take()
+            else:
+                self.page = "switch"
         elif key == "\r" or key.isdigit():
             open(transcript + ".default", "w").close()
 
