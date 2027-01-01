@@ -6,9 +6,10 @@
 #
 # Without a terminal: ... | sh -s -- --yes. With --force it also runs while agents are in the middle of a turn.
 #
-# It downloads and verifies SessionBay, stops Helmyard but not its sessions, copies the configuration and
-# data, and installs SessionBay. Only when that answers does Helmyard's own uninstaller remove the old
-# program, which ends the old terminals, and the sessions are reopened. Before that, every failure puts
+# It downloads and verifies SessionBay, notes the open sessions, stops Helmyard but not its sessions, copies
+# the configuration and data, and installs SessionBay on a trial copy without the sessions. When that
+# answers, the sessions are copied, the old terminals are closed and every session is reopened. Then
+# Helmyard's own uninstaller removes the old program. Every failure before the terminals are closed puts
 # Helmyard back. The old configuration and data stay: they are the backup.
 set -eu
 
@@ -124,7 +125,7 @@ busy() {
 
 check_busy() {
     [ "$force" = no ] || return 0
-    count=$(busy) || unchanged "Helmyard does not say what its agents do. Is it running? --force migrates anyway."
+    count=$(busy) || unchanged "Helmyard does not say what its agents do. Is it running?"
     [ "$count" = 0 ] || unchanged "$count agents are in the middle of a turn or wait for an answer." \
         "Run this again when they are done, or with --force, which cuts the work off."
 }
@@ -141,7 +142,7 @@ check() {
         say "There is no Helmyard at $old_bin: nothing to migrate."
         exit 0
     fi
-    for program in curl tmux awk sed; do
+    for program in curl tmux awk sed ps; do
         command -v "$program" >/dev/null 2>&1 || unchanged "$program is needed."
     done
     names=$(variables)
@@ -152,9 +153,10 @@ check() {
         if [ "$name" = XDG_DATA_HOME ]; then here=$data_base; else here=$config_base; fi
         [ -z "$value" ] || [ "$value" = "$here" ] || unchanged "Helmyard's service uses another $name than this shell: set it here too."
     done
+    [ -f "$old_unit" ] || unchanged "Helmyard runs without its service here, which this script does not handle."
     [ -f "$old_data/install.json" ] || unchanged "There is no $old_data/install.json: this is no install that can be migrated."
     if [ ! -f "$mark" ]; then
-        for path in "$new_data" "$new_config" "$new_bin" "$units/${new_units%% *}$suffix"; do
+        for path in "$new_data" "$new_config" "$new_bin" "$units/${new_units%% *}$suffix" "$units"/sessionbay*.service.d; do
             if [ -e "$path" ] && { [ ! -d "$path" ] || [ -n "$(ls -A "$path")" ]; }; then
                 unchanged "SessionBay is here already: $path. If it works and you only want Helmyard gone, run: $old_bin uninstall --stop-sessions."
             fi
@@ -168,15 +170,106 @@ check() {
     [ "$free" -gt "$((need + 204800))" ] || unchanged "Not enough free disk space for a copy of the data ($need KB)."
 }
 
+# ---- the sessions ----
+
+# note_sessions writes the open sessions to $work/sessions: id, state, agent, terminal and name.
+note_sessions() {
+    "$old_bin" list >"$work/list" || return 1
+    : >"$work/sessions"
+    awk 'NR > 1 && ($2 == "running" || $2 == "pending" || $2 == "exited") { print $1, $2 }' "$work/list" >"$work/open"
+    while read -r id state; do
+        "$old_bin" show "$id" >"$work/show" </dev/null || return 1
+        agent=$(sed -n 's/^agent: *//p' "$work/show")
+        terminal=$(sed -n "s/^attach: .*-t '=\(.*\)'.*/\1/p" "$work/show")
+        name=$(sed -n 's/^name: *//p' "$work/show")
+        printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$state" "${agent:--}" "${terminal:--}" "${name:-$id}" >>"$work/sessions"
+    done <"$work/open"
+}
+
+# programs prints each session that has programs running inside, which closing its terminal stops. What an
+# agent started counts, also its own helpers such as MCP servers, and in a shell session all that runs.
+# shellcheck disable=SC2016 # the program is awk's
+programs() {
+    tmux -S "$old_socket" list-panes -a -F '#{session_name} #{pane_pid}' >"$work/panes" 2>/dev/null || return 0
+    ps -A -o pid=,ppid=,comm= >"$work/processes"
+    while IFS="$tab" read -r id state agent terminal name; do
+        inside=$(awk -v terminal="$terminal" -v agent="$agent" '
+            FNR == NR { if ($1 == terminal) root[$2] = 1; next }
+            { pid = $1; parent = $2; $1 = $2 = ""; sub(/^ +/, ""); sub(/.*\//, ""); sub(/^-/, "")
+              comm[pid] = $0; child[parent] = child[parent] " " pid }
+            function walk(pid, deeper,    list, n, i, own) {
+                own = comm[pid] ~ /^(sh|bash|zsh|dash|fish|helmyard|claude|codex)$/
+                if (!own && deeper) found[comm[pid]] = 1
+                if (!own) deeper = 1
+                n = split(child[pid], list, " ")
+                for (i = 1; i <= n; i++) walk(list[i], deeper)
+            }
+            END { for (pid in root) walk(pid, agent == "shell")
+                  for (name in found) printf "%s%s", (some++ ? ", " : ""), name }
+        ' "$work/panes" "$work/processes")
+        if [ -n "$inside" ]; then say "    $name: $inside"; fi
+    done <"$work/sessions"
+}
+
+# shellcheck disable=SC2016 # the conditions are awk's
+count() { awk -F '\t' "$1 { n++ } END { print n + 0 }" "$2"; }
+
+# running says that the session $2 of the program $1 runs, with its agent.
+running() { "$1" list 2>/dev/null | awk -v id="$2" '$1 == id && $2 == "running" { found = 1 } END { exit !found }'; }
+
+# reopen resumes with the program $1 every session of the file $2 that was open and does not run, and says
+# how many are back. It sends no prompt and changes no setting. A few are started at a time.
+reopen() {
+    program=$1 list=$2 total=0 back=0 batch=0
+    while IFS="$tab" read -r id state agent terminal name; do
+        [ "$state" != exited ] || continue
+        running "$program" "$id" && continue
+        "$program" resume "$id" </dev/null >/dev/null 2>"$work/resume.$id" &
+        batch=$((batch + 1))
+        if [ "$batch" -ge 5 ]; then
+            wait
+            batch=0
+        fi
+    done <"$list"
+    wait
+    sleep 5 # an agent that cannot continue its conversation ends at once
+    while IFS="$tab" read -r id state agent terminal name; do
+        [ "$state" != exited ] || continue
+        total=$((total + 1))
+        if running "$program" "$id"; then
+            back=$((back + 1))
+        else
+            say "  not back: $name: $(cat "$work/resume.$id" 2>/dev/null)"
+            say "    resume it with: ${program##*/} resume $id"
+        fi
+    done <"$list"
+    say "$back of $total sessions are back."
+    # shellcheck disable=SC2016
+    exited=$(count '$2 == "exited"' "$list")
+    [ "$exited" = 0 ] || say "$exited more had an agent that had ended already: not restarted, resume them from History."
+}
+
+# ---- asking ----
+
 explain() {
     say "Helmyard is installed here. This moves it to SessionBay:"
     say "  1. downloads SessionBay and verifies it"
     say "  2. stops Helmyard's service; the sessions stay open"
     say "  3. copies $old_config and $old_data to the sessionbay folders; the old ones stay as the backup"
     say "  4. installs SessionBay: service, hooks, and the SSH key lines of linked servers"
-    say "  5. removes Helmyard with its own uninstaller, which ends the old terminals"
-    say "  6. reopens the sessions that were open, each in its conversation"
-    say "Agents are stopped in step 5 and start again in step 6. Until step 5 every failure puts Helmyard back."
+    say "  5. closes the old terminals and reopens every open session, each in its conversation"
+    say "  6. removes Helmyard with its own uninstaller"
+    say "Until step 5 every failure puts Helmyard back, with the sessions still running."
+    say ""
+    # shellcheck disable=SC2016
+    say "Open sessions: $(count '$2 != "exited"' "$work/sessions"). In step 5 every agent RESTARTS and every program that runs"
+    say "inside a session, such as a dev server or a build, STOPS. What the terminals show is lost."
+    inside=$(programs)
+    if [ -n "$inside" ]; then
+        say "  These sessions have programs running now:"
+        say "$inside"
+    fi
+    say "Browsers log in again, and forget what only they hold: tabs and splits, unsent drafts and the look."
     [ "$yes" = yes ] && return 0
     (: </dev/tty) 2>/dev/null || unchanged "Nobody can be asked here: give --yes to go on."
     printf 'Go on? [y/N] ' >/dev/tty
@@ -230,8 +323,7 @@ rewrite() {
     done
 }
 
-copy() {
-    say "Copying the configuration and the data ..."
+path_script() {
     {
         path_changes "$old_data" "$new_data"
         path_changes "$old_config" "$new_config"
@@ -241,21 +333,29 @@ copy() {
             path_changes "$runtime/helmyard-editor" "$runtime/sessionbay-editor"
         fi
     } >"$work/paths.sed"
+}
 
-    mkdir -p "$new_data" "$new_config"
-    chmod 700 "$new_data"
-    : >"$mark"
-    if [ -d "$old_config" ]; then cp -Rp "$old_config/." "$new_config/"; fi
+# copy_data takes the data to the new folder, in place of what is there under the same names. With "trial"
+# it leaves out the ledger, which has the sessions.
+copy_data() {
     for entry in "$old_data"/* "$old_data"/.[!.]*; do
-        case ${entry##*/} in
-        # Of the running daemon, or made anew by the installer.
-        run | update | daemon.json | token | processes.json | elsewhere.json | install.json) continue ;;
+        name=${entry##*/}
+        case $name in
+        # Of the running daemon, or written by the installer.
+        run | update | daemon.json | processes.json | elsewhere.json | install.json | ledger.db.lock) continue ;;
+        ledger.db*) [ "$1" != trial ] || continue ;;
         esac
-        if [ -e "$entry" ] || [ -L "$entry" ]; then cp -Rp "$entry" "$new_data/"; fi
+        if [ -e "$entry" ] || [ -L "$entry" ]; then
+            rm -rf "${new_data:?}/${name:?}"
+            cp -Rp "$entry" "$new_data/"
+        fi
     done
-    rm -rf "${new_data:?}/tasks/engine" "${new_data:?}/tasks/mcp"
+    # Made for the old paths, and installed anew.
+    rm -rf "${new_data:?}/tasks/engine" "${new_data:?}/tasks/mcp" "${new_data:?}/tasks/installed"
+}
 
-    # Paths in settings are corrected. What sessions and agents wrote stays as it is.
+# correct_paths changes the old paths in settings. What sessions and agents wrote stays as it is.
+correct_paths() {
     find "$new_config" -type f -size -2048 >"$work/files"
     find "$new_data" \( -path "$new_data/chat-results" -o -path "$new_data/photos" -o -path "$new_data/tasks/boards" \
         -o -path "$new_data/browser" \) -prune -o -type f -size -2048 \( -name '*.json' -o -name '*.yaml' -o -name '*.yml' \
@@ -277,6 +377,51 @@ copy() {
     fi
 }
 
+copy() {
+    say "Copying the configuration and the data ..."
+    path_script
+    mkdir -p "$new_data" "$new_config"
+    chmod 700 "$new_data"
+    : >"$mark"
+    cp "$work/sessions" "$new_data/.sessions"
+    if [ -d "$old_config" ]; then cp -Rp "$old_config/." "$new_config/"; fi
+    copy_data trial
+    correct_paths
+}
+
+# copy_dropins takes along what the user added to the units with systemctl edit.
+copy_dropins() {
+    [ "$os" = linux ] || return 0
+    for dir in "$units"/helmyard*.service.d; do
+        [ -d "$dir" ] || continue
+        unit=${dir##*/}
+        to=$units/sessionbay${unit#helmyard}
+        mkdir -p "$to"
+        cp -Rp "$dir/." "$to/"
+        find "$to" -type f >"$work/dropins"
+        rewrite <"$work/dropins"
+        say "  ${dir##*/} was copied to ${to##*/}" >>"$work/notes"
+    done
+}
+
+# unit_changes names what the old units set that the new ones do not, never a value.
+unit_changes() {
+    for unit in $old_units; do
+        new=$units/$(printf '%s' "$unit" | sed 's/helmyard/sessionbay/')$suffix
+        if [ "$os" != linux ] || [ ! -f "$units/$unit$suffix" ] || [ ! -f "$new" ]; then continue; fi
+        sed -E -f "$work/paths.sed" "$units/$unit$suffix" | sed 's/helmyard/sessionbay/g; s/Helmyard/SessionBay/g' >"$work/unit"
+        grep -Fvx -f "$new" "$work/unit" | grep -v '^#' | grep '=' |
+            sed 's/^Environment="\{0,1\}\([A-Za-z0-9_]*\)=.*/Environment \1/; s/^\([A-Za-z]*\)=.*/\1/' |
+            while IFS= read -r what; do say "  $unit$suffix set $what otherwise: check it with systemctl --user edit" >>"$work/notes"; done
+    done
+}
+
+# old_mentions names the places in the settings that still say the old name, never what they hold.
+old_mentions() {
+    find "$new_config" -type f -size -2048 -exec grep -Iin helmyard /dev/null {} + 2>/dev/null | cut -d : -f 1,2 |
+        while IFS= read -r where; do say "  still says helmyard, change it if it names a program or path: $where" >>"$work/notes"; done
+}
+
 install_new() {
     set --
     if grep -qs '# helmyard-hook' "$claude_hooks" "$codex_hooks"; then set -- "$@" --hooks; else set -- "$@" --no-hooks; fi
@@ -286,6 +431,22 @@ install_new() {
         set -- "$@" --no-vscode
     fi
     "$work/release/install.sh" "$@" </dev/null
+    answers "$new_bin"
+}
+
+# take_sessions gives the installed SessionBay the data as it is now, with the sessions.
+take_sessions() {
+    running_new=
+    for unit in $new_units; do
+        if active "$unit"; then
+            running_new="$running_new $unit"
+            stop_unit "$unit"
+        fi
+    done
+    rm -f "${new_data:?}"/ledger.db*
+    copy_data all
+    correct_paths
+    for unit in $running_new; do start_unit "$unit"; done
     answers "$new_bin"
 }
 
@@ -335,6 +496,9 @@ drop_new() {
     fi
     if [ -f "$new_data/.keys-before" ]; then cat "$new_data/.keys-before" >"$keys"; fi
     tmux -S "$new_socket" kill-server >/dev/null 2>&1
+    if [ "$os" = linux ]; then
+        rm -rf "${units:?}/sessionbay.service.d" "${units:?}/sessionbay-editor.service.d" "${units:?}/sessionbay-tunnel.service.d"
+    fi
     rm -f "${new_bin:?}" "${new_bin:?}.previous"
     rm -rf "${new_data:?}" "${new_config:?}"
     [ "$os" = mac ] || systemctl --user daemon-reload
@@ -343,10 +507,12 @@ drop_new() {
 go_back() {
     set +e
     say "The move did not work. Putting Helmyard back ..." >&2
+    if [ -f "$new_data/.sessions" ]; then cp "$new_data/.sessions" "$work/sessions"; fi
     drop_new
     for unit in $stopped; do start_unit "$unit"; done
     if answers "$old_bin"; then
-        say "Helmyard runs again, with its hooks, settings, data and sessions as they were." >&2
+        say "Helmyard runs again, with its hooks, settings and data as they were." >&2
+        reopen "$old_bin" "$work/sessions" >&2
     else
         say "Helmyard's service was started but does not answer yet. Look with: $old_bin doctor" >&2
     fi
@@ -362,41 +528,64 @@ leave() {
 
 # ---- the whole ----
 
+remove_old() {
+    [ -x "$old_bin" ] || return 0
+    say "Removing Helmyard ..."
+    if ! "$old_bin" uninstall --stop-sessions </dev/null >"$work/uninstall" 2>&1; then
+        cat "$work/uninstall" >&2
+        say "warning: Helmyard was not removed completely. Run: $old_bin uninstall --stop-sessions" >&2
+    fi
+}
+
+# close_terminals ends the old terminals and waits for what ran in them: a conversation that is still open
+# cannot be resumed.
+close_terminals() {
+    panes=$(tmux -S "$old_socket" list-panes -a -F '#{pane_pid}' 2>/dev/null)
+    tmux -S "$old_socket" kill-server >/dev/null 2>&1
+    tries=0
+    for pid in $panes; do
+        while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 15 ]; do
+            tries=$((tries + 1))
+            sleep 1
+        done
+    done
+}
+
+# finish closes the old terminals and reopens the sessions. It can be run again after it was cut off.
 finish() {
     # From here on SessionBay is the install, and nothing ends this halfway.
     phase=moved
     set +e
     trap '' INT TERM HUP PIPE
+    if [ -f "$new_data/.sessions" ]; then mv "$new_data/.sessions" "$new_data/.reopen"; fi
     rm -f "${mark:?}" "${new_data:?}/.keys-before" "${new_data:?}/.hooks-kept" "${new_data:?}/.claude-before" "${new_data:?}/.codex-before"
-    say "SessionBay answers. Removing Helmyard ..."
-    if ! "$old_bin" uninstall --stop-sessions </dev/null >"$work/uninstall" 2>&1; then
-        cat "$work/uninstall" >&2
-        say "warning: Helmyard was not removed completely. Run: $old_bin uninstall --stop-sessions" >&2
-    fi
-    tmux -S "$old_socket" kill-server >/dev/null 2>&1
+    tasks=no mcp=
+    if [ -n "$(ls "$old_data/tasks/installed" 2>/dev/null)" ]; then tasks=yes; fi
+    if [ -n "$(ls "$old_data/tasks/mcp" 2>/dev/null)" ]; then mcp=--mcp; fi
+    close_terminals
 
     say "Reopening the sessions ..."
-    reopened=0 failed=
-    for id in $open; do
-        if "$new_bin" resume "$id" >/dev/null 2>"$work/resume"; then
-            reopened=$((reopened + 1))
-        else
-            failed="$failed $id"
-            say "  not reopened: $id: $(cat "$work/resume")" >&2
-        fi
-    done
+    reopen "$new_bin" "$new_data/.reopen"
+    rm -f "${new_data:?}/.reopen"
+    remove_old
+    if [ "$tasks" = yes ]; then
+        # shellcheck disable=SC2086 # no word without MCP
+        "$new_bin" tasks install $mcp </dev/null >"$work/tasks" 2>&1 ||
+            say "warning: the tasks were not installed: run sessionbay tasks install $mcp"
+    fi
+
     say ""
-    say "Moved to SessionBay. Sessions reopened: $reopened.${failed:+ Not reopened, resume them from History:$failed}"
+    say "Moved to SessionBay."
     say "  - Log your browsers in again: sessionbay login"
     say "  - Codex: approve the hooks again with: sessionbay hooks approve. A Codex session that asks about them waits for you."
     say "  - Update SessionBay on linked servers too: the old and the new version do not talk to each other."
     say "  - Change scripts and MCP entries of your own that run helmyard to run sessionbay."
-    if [ -d "$old_data/tasks/mcp" ]; then say "  - For the MCP server of the tasks: sessionbay tasks install --mcp"; fi
+    if [ -s "$work/notes" ]; then cat "$work/notes"; fi
     say "  - The backup is $old_config and $old_data. Delete it when all is well."
 }
 
 main() {
-    yes=no force=no phase=checking stopped='' open=''
+    yes=no force=no phase=checking stopped='' tab=$(printf '\t')
     for argument in "$@"; do
         case $argument in
         --yes) yes=yes ;;
@@ -405,30 +594,36 @@ main() {
         esac
     done
     places
-    check
     work=$(mktemp -d)
     trap leave EXIT
     trap 'exit 1' INT TERM HUP
+    : >"$work/notes"
+    : >"$work/sessions"
+    # A run that was cut off after SessionBay took over only has to reopen what is left.
+    if [ -f "$new_data/.reopen" ] && [ "$(id -u)" != 0 ]; then
+        say "An earlier run was cut off while it reopened the sessions. Going on."
+        answers "$new_bin" || die "SessionBay does not answer. Look with: $new_bin doctor"
+        finish
+        return
+    fi
+    check
     if [ -f "$mark" ]; then
-        say "An earlier run was cut off. Removing what it made first."
+        say "An earlier run was cut off. Putting Helmyard back first."
+        if [ -f "$new_data/.sessions" ]; then cp "$new_data/.sessions" "$work/sessions"; fi
         drop_new
         for unit in $old_units; do
             if [ -f "$units/$unit$suffix" ] && ! active "$unit"; then start_unit "$unit"; fi
         done
-        answers "$old_bin" || true
+        if answers "$old_bin"; then reopen "$old_bin" "$work/sessions"; fi
     fi
     check_busy
+    note_sessions || unchanged "Helmyard does not list its sessions. Is it running?"
     explain
     download
 
     # Looked at again: the download and the question took a while.
     check_busy
-    if "$old_bin" list >"$work/list"; then
-        open=$(awk 'NR > 1 && ($2 == "running" || $2 == "pending") { print $1 }' "$work/list")
-    else
-        [ "$force" = yes ] || unchanged "Helmyard does not list its sessions. Is it running?"
-        say "warning: Helmyard does not list its sessions: resume them from History afterwards."
-    fi
+    note_sessions || unchanged "Helmyard does not list its sessions. Is it running?"
 
     phase=moving
     for unit in $old_units; do
@@ -439,8 +634,12 @@ main() {
     done
     copy
     keep_hooks
+    copy_dropins
     say "Installing SessionBay ..."
     install_new
+    unit_changes
+    old_mentions
+    take_sessions
     adopt_keys
     finish
 }

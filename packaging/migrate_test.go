@@ -21,6 +21,7 @@ list)
 	[ -f "$STATE/old-helmyard" ] || exit 1
 	printf 'ID  STATE  AGENT  GROUP  NAME\n'
 	/bin/cat "$STATE/sessions" ;;
+show) /bin/cat "$STATE/show.$2" ;;
 uninstall)
 	echo "$*" >>"$STATE/old-calls"
 	/bin/rm -f "$HOME/.config/systemd/user/helmyard.service"
@@ -46,6 +47,8 @@ case "$*" in
 is-system-running) # of the host, which the daemon asks before it calls a session ended
 	echo running
 	exit ;;
+"--user start sessionbay.service") # the usual stand-in knows only restart
+	exec "${0%/*}/../state/systemctl" --user restart sessionbay.service ;;
 "--user restart"*) [ ! -f "$STATE/fail-restart" ] || exit 1 ;;
 esac
 # Also for the daemon, which gives it few variables.
@@ -97,7 +100,7 @@ func newOldInstall(t *testing.T, web *releases, address string) *oldInstall {
 		data: filepath.Join(s.home, ".local", "share", "helmyard"), config: filepath.Join(s.home, ".config", "helmyard")}
 	for _, name := range []string{"curl", "mktemp", "grep", "head", "cut", "tar", "gzip", "sha256sum", "rm", "ssh-keygen", "sed",
 		"sort", "tail", "awk", "cat", "cp", "mv", "mkdir", "chmod", "find", "readlink", "ln", "ls", "du", "df", "tr", "wc",
-		"cmp", "sleep"} {
+		"cmp", "sleep", "ps"} {
 		at, err := exec.LookPath(name)
 		if err != nil {
 			t.Skipf("no %s: %v", name, err)
@@ -197,7 +200,12 @@ func (o *oldInstall) seed(web *releases, addr string) {
 		id, _, _ := strings.Cut(o.run(program, "launch", "--cwd", o.home), "\n")
 		o.ids = append(o.ids, id)
 		list.WriteString(id + "  running  claude  g  n\n")
+		write(t, filepath.Join(o.state, "show."+id), o.run(program, "show", id), 0o600)
 	}
+	// A message that waits, as one does for an agent that is busy.
+	write(t, filepath.Join(o.root, "message"), "do this next", 0o600)
+	o.run(program, "send", o.ids[0], filepath.Join(o.root, "message"))
+	write(t, filepath.Join(o.state, "show.ended-one"), "name:  ended\nagent:  claude\n", 0o600)
 	list.WriteString("ended-one  exited  claude  g  n\n")
 	write(t, filepath.Join(o.state, "sessions"), list.String(), 0o600)
 }
@@ -271,6 +279,9 @@ func TestMigration(t *testing.T) {
 		// The new service does not start, after the old one was stopped.
 		write(t, filepath.Join(o.state, "fail-restart"), "", 0o600)
 		unchanged(t, o, files(t, o.home), "Helmyard runs again", "--yes")
+		if out, _ := o.migrate("--yes"); !strings.Contains(out, "2 of 2 sessions are back.") {
+			t.Errorf("going back does not count the sessions:\n%s", out)
+		}
 		calls, err := os.ReadFile(filepath.Join(o.state, "calls"))
 		check(t, err)
 		if !strings.Contains(string(calls), "--user stop helmyard.service") {
@@ -290,13 +301,16 @@ func TestMigration(t *testing.T) {
 			said, _ := os.ReadFile(filepath.Join(o.state, "log"))
 			t.Logf("CALLS\n%s\nLOG\n%s", calls, said)
 		}
-		if err != nil || !strings.Contains(out, "Sessions reopened: 2.") || !strings.Contains(out, "/login#code=") {
+		if err != nil || !strings.Contains(out, "2 of 2 sessions are back.") || !strings.Contains(out, "1 more had an agent that had ended") || !strings.Contains(out, "/login#code=") {
 			said, _ := os.ReadFile(filepath.Join(o.state, "log"))
 			t.Logf("LOG\n%s", said)
 			t.Fatalf("%v\n%s", err, out)
 		}
 		t.Log(out)
 		program := o.path(".local", "bin", "sessionbay")
+		if got := o.run(program, "message", "list"); !strings.Contains(got, "waiting") && !strings.Contains(got, "do this next") {
+			t.Errorf("the queued message: %s", got)
+		}
 		list := o.run(program, "list")
 		for _, id := range o.ids {
 			if !strings.Contains(list, id+"  running") && !strings.Contains(strings.Join(strings.Fields(list), " "), id+" running") {
