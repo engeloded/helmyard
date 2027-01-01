@@ -22,6 +22,8 @@ type startedBody struct {
 type startedMove struct {
 	Moved  bool   `json:"moved"`
 	Status string `json:"status,omitempty"`
+	// Unsure says that no answer came: it may have been moved.
+	Unsure bool `json:"unsure,omitempty"`
 	// Why is what the user should know about a ticket that could not be moved.
 	Why string `json:"why,omitempty"`
 }
@@ -63,7 +65,7 @@ func moveToDoing(ctx context.Context, tickets tracker.Source, board, key string)
 		case o.Conflict != nil:
 			return startedMove{Why: "Somebody else changed its status meanwhile."}, nil
 		case o.Error != "":
-			return startedMove{Why: o.Error}, nil
+			return startedMove{Unsure: o.Unsure, Why: o.Error}, nil
 		}
 	}
 	return startedMove{Why: "Its status was not changed."}, nil

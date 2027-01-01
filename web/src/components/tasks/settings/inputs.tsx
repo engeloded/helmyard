@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { inputClass } from '@/components/settings/inputClass'
 import type { Json } from '@/lib/tasks/boardSettings'
+import { joinCommand, splitCommand } from '@/lib/commandLine'
 import { cn } from '@/lib/utils'
 
 export const plainInput = { spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off', autoComplete: 'off' } as const
@@ -36,6 +37,35 @@ export function LinesInput({ value, onSet, ...props }: InputProps) {
       {...plainInput}
       {...props}
     />
+  )
+}
+
+/** A program with its arguments, as one line. Nothing is changed while a quote is open. */
+export function CommandInput({ value, onSet, onBroken, ...props }: InputProps & { onBroken: (isBroken: boolean) => void }) {
+  const words = Array.isArray(value) ? value.map(String) : []
+  const [draft, setDraft] = useState<string | null>(null)
+  const typed = draft === null ? null : splitCommand(draft)
+  const isBroken = typed?.open === true
+  const text = draft !== null && (isBroken || same(typed?.words, words)) ? draft : joinCommand(words)
+  useEffect(() => () => onBroken(false), []) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="space-y-1">
+      <textarea
+        className={mono}
+        rows={Math.max(2, text.split('\n').length)}
+        value={text}
+        onChange={(event) => {
+          const next = splitCommand(event.target.value)
+          setDraft(event.target.value)
+          onBroken(next.open)
+          if (!next.open && !same(next.words, words)) onSet(next.words.length > 0 ? next.words : undefined)
+        }}
+        {...plainInput}
+        {...props}
+        aria-invalid={isBroken || props['aria-invalid']}
+      />
+      {isBroken && <p className="text-xs text-destructive-text">A quote is not closed yet.</p>}
+    </div>
   )
 }
 

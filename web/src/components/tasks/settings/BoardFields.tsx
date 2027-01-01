@@ -6,7 +6,7 @@ import type { SettingsFault } from '@/api/tasks'
 import { CARDS, isAt, isObject, keptIn, settingAt, type Json, type JsonObject, type SettingField } from '@/lib/tasks/boardSettings'
 import { cn } from '@/lib/utils'
 import { AxesField } from './AxesField'
-import { JsonInput, LinesInput, plainInput, type InputProps } from './inputs'
+import { CommandInput, JsonInput, LinesInput, plainInput, type InputProps } from './inputs'
 
 interface Props {
   name: string
@@ -24,15 +24,17 @@ const textOf = (value: Json | undefined) => (value === undefined || value === nu
 /** What is no whole number goes to the daemon as it is, which says so. */
 const numberOf = (text: string): Json | undefined => (text.trim() === '' ? undefined : /^-?\d{1,15}$/.test(text.trim()) ? Number(text) : text)
 
-function Input({ field, onBroken, ...props }: InputProps & { field: SettingField; onBroken: (isBroken: boolean) => void }) {
+function Input({ field, fault, onBroken, ...props }: InputProps & { field: SettingField; fault: SettingsFault | null; onBroken: (isBroken: boolean) => void }) {
   const { value, onSet, ...rest } = props
   switch (field.kind) {
     case 'lines':
       return <LinesInput {...props} />
+    case 'command':
+      return <CommandInput {...props} onBroken={onBroken} />
     case 'json':
       return <JsonInput {...props} onBroken={onBroken} />
     case 'axes':
-      return <AxesField id={props.id} value={value} onSet={onSet} />
+      return <AxesField id={props.id} value={value} faultKey={fault?.key} faultId={`${props.id}-wrong`} onSet={onSet} />
     case 'choice':
       return <Segmented id={rest.id} aria-labelledby={`${rest.id}-label`} aria-describedby={rest['aria-describedby']} options={field.choices ?? []} value={textOf(value) || (field.fallback ?? '')} onChange={onSet} />
     default:
@@ -75,7 +77,7 @@ function Row({ field, settings, fixed, fault, onSet, onBroken }: Omit<Props, 'na
             <Lock aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           </div>
         ) : (
-          <Input field={field} id={id} aria-describedby={wrong ? `${about} ${id}-wrong` : about} aria-invalid={Boolean(wrong)} value={value} onSet={(next) => onSet(field.path, next)} onBroken={(isBroken) => onBroken(field.path, isBroken)} />
+          <Input field={field} fault={wrong} id={id} aria-describedby={wrong ? `${about} ${id}-wrong` : about} aria-invalid={Boolean(wrong)} value={value} onSet={(next) => onSet(field.path, next)} onBroken={(isBroken) => onBroken(field.path, isBroken)} />
         )}
         {wrong && (
           <p id={`${id}-wrong`} className="break-words text-xs text-destructive-text">
@@ -106,7 +108,7 @@ function Published({ name, settings, onSet }: Pick<Props, 'name' | 'settings' | 
         Every change is sent to <code className="break-all font-mono text-[13px]">{textOf(publish.remote)}</code>, branch{' '}
         <code className="break-all font-mono text-[13px]">{textOf(publish.branch) || 'main'}</code>.
       </p>
-      <Button id={fieldId('publish')} variant="outline" size="sm" className="min-tap-44" onClick={() => onSet('publish', undefined)}>
+      <Button type="button" id={fieldId('publish')} variant="outline" size="sm" className="min-tap-44" onClick={() => onSet('publish', undefined)}>
         Stop publishing
       </Button>
     </div>

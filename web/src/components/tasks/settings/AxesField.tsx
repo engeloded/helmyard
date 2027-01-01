@@ -1,16 +1,25 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Tip } from '@/components/ui/tip'
 import { inputClass } from '@/components/settings/inputClass'
-import { isObject, withSetting, type Json, type JsonObject } from '@/lib/tasks/boardSettings'
+import { isAt, isObject, withSetting, type Json, type JsonObject } from '@/lib/tasks/boardSettings'
 import { LinesInput, plainInput } from './inputs'
 
 const words = (value: Json | undefined) => (typeof value === 'string' ? value : '')
 
-function Axis({ axis, at, onSet, onRemove }: { axis: JsonObject; at: number; onSet: (next: JsonObject) => void; onRemove: () => void }) {
-  const id = useId()
+interface Wrong {
+  /** The key that is refused, and the element that says why. */
+  faultKey?: string
+  faultId: string
+}
+
+function Axis({ axis, at, faultKey, faultId, onSet, onRemove }: Wrong & { axis: JsonObject; at: number; onSet: (next: JsonObject) => void; onRemove: () => void }) {
+  // By its key in the file, so that what is refused can be gone to.
+  const path = `labels.axes[${at}]`
+  const idOf = (key: string) => `setting-${path}.${key}`
+  const refused = (key: string) => (isAt(faultKey, `${path}.${key}`) ? { 'aria-invalid': true, 'aria-describedby': faultId } : {})
   const name = words(axis.name)
   const set = (key: string, value: Json | undefined) => onSet(withSetting(axis, key, value))
   const title = name || `Axis ${at + 1}`
@@ -18,42 +27,42 @@ function Axis({ axis, at, onSet, onRemove }: { axis: JsonObject; at: number; onS
     <li className="space-y-3 rounded-xl border border-border p-3" aria-label={title}>
       <div className="flex items-end gap-2">
         <div className="min-w-0 flex-1 space-y-1">
-          <label htmlFor={`${id} name`} className="text-xs text-muted-foreground">
+          <label htmlFor={idOf('name')} className="text-xs text-muted-foreground">
             Name
           </label>
           {/* Empty text stays, so that the daemon says what is missing. */}
-          <input id={`${id} name`} className={inputClass} value={name} onChange={(event) => set('name', event.target.value)} {...plainInput} />
+          <input id={idOf('name')} {...refused('name')} className={inputClass} value={name} onChange={(event) => set('name', event.target.value)} {...plainInput} />
         </div>
         <Tip label={`Remove ${title}`}>
-          <Button variant="ghost" size="sm" className="min-tap-44 h-9 w-9 p-0" aria-label={`Remove ${title}`} onClick={onRemove}>
+          <Button type="button" variant="ghost" size="sm" className="min-tap-44 h-9 w-9 p-0" aria-label={`Remove ${title}`} onClick={onRemove}>
             <Trash2 aria-hidden="true" className="h-4 w-4" />
           </Button>
         </Tip>
       </div>
       <div className="space-y-1">
-        <label htmlFor={`${id} values`} className="text-xs text-muted-foreground">
+        <label htmlFor={idOf('values')} className="text-xs text-muted-foreground">
           Values, one on each line
         </label>
-        <LinesInput id={`${id} values`} value={axis.values} onSet={(next) => set('values', next)} />
+        <LinesInput id={idOf('values')} {...refused('values')} value={axis.values} onSet={(next) => set('values', next)} />
       </div>
       <div className="space-y-1">
-        <label htmlFor={`${id} key`} className="text-xs text-muted-foreground">
+        <label htmlFor={idOf('contract_key')} className="text-xs text-muted-foreground">
           Or the name of a list in the file with values
         </label>
-        <input id={`${id} key`} className={inputClass} value={words(axis.contract_key)} onChange={(event) => set('contract_key', event.target.value || undefined)} {...plainInput} />
+        <input id={idOf('contract_key')} {...refused('contract_key')} className={inputClass} value={words(axis.contract_key)} onChange={(event) => set('contract_key', event.target.value || undefined)} {...plainInput} />
       </div>
       <div className="flex items-center justify-between gap-3">
-        <label htmlFor={`${id} required`} className="text-sm">
+        <label htmlFor={idOf('required')} className="text-sm">
           Every new ticket needs one
         </label>
-        <Switch id={`${id} required`} checked={axis.required === true} onChange={(next) => onSet(next ? { ...axis, required: true } : withSetting(withSetting(axis, 'required', undefined), 'fallback', undefined))} />
+        <Switch id={idOf('required')} checked={axis.required === true} onChange={(next) => onSet(next ? { ...axis, required: true } : withSetting(withSetting(axis, 'required', undefined), 'fallback', undefined))} />
       </div>
       {(axis.required === true || axis.fallback !== undefined) && (
         <div className="space-y-1">
-          <label htmlFor={`${id} fallback`} className="text-xs text-muted-foreground">
+          <label htmlFor={idOf('fallback')} className="text-xs text-muted-foreground">
             Value for old tickets without one
           </label>
-          <input id={`${id} fallback`} className={inputClass} value={words(axis.fallback)} onChange={(event) => set('fallback', event.target.value || undefined)} {...plainInput} />
+          <input id={idOf('fallback')} {...refused('fallback')} className={inputClass} value={words(axis.fallback)} onChange={(event) => set('fallback', event.target.value || undefined)} {...plainInput} />
         </div>
       )}
     </li>
@@ -61,7 +70,7 @@ function Axis({ axis, at, onSet, onRemove }: { axis: JsonObject; at: number; onS
 }
 
 /** The axes of the labels, each with its values. */
-export function AxesField({ id, value, onSet }: { id: string; value: Json | undefined; onSet: (next: Json | undefined) => void }) {
+export function AxesField({ id, value, faultKey, faultId, onSet }: Wrong & { id: string; value: Json | undefined; onSet: (next: Json | undefined) => void }) {
   const axes = Array.isArray(value) ? value : []
   // A name of its own for each row, so that removing one leaves what was typed in the others.
   const [keys, setKeys] = useState<number[]>([])
@@ -81,6 +90,8 @@ export function AxesField({ id, value, onSet }: { id: string; value: Json | unde
                 key={rows[at]}
                 axis={axis}
                 at={at}
+                faultKey={faultKey}
+                faultId={faultId}
                 onSet={(changed) => put(axes.map((one, i) => (i === at ? changed : one)), rows)}
                 onRemove={() => put(axes.filter((_, i) => i !== at), rows.filter((_, i) => i !== at))}
               />
@@ -93,6 +104,7 @@ export function AxesField({ id, value, onSet }: { id: string; value: Json | unde
         </ul>
       )}
       <Button
+        type="button"
         id={id}
         aria-label="Add an axis"
         variant="outline"

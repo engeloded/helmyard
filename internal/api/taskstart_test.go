@@ -55,6 +55,8 @@ func TestStartingMovesATicket(t *testing.T) {
 	readOnly.board.Fields[0].Change, readOnly.board.WhyNot = false, "Turn it on."
 	conflict := waiting(tracker.Todo, progress)
 	conflict.outcome = tracker.Outcome{Key: "AB-2", Conflict: &tracker.Conflict{Field: tracker.FieldStatus}}
+	unsure := waiting(tracker.Todo, progress)
+	unsure.outcome = tracker.Outcome{Key: "AB-2", Error: "No answer.", Unsure: true}
 	cut := waiting(tracker.Todo, progress)
 	cut.ticket.Seen = map[string]string{tracker.FieldStatus: "sha256:1"}
 	for name, one := range map[string]struct {
@@ -69,6 +71,7 @@ func TestStartingMovesATicket(t *testing.T) {
 		"under way":         {waiting(tracker.Doing, progress), `{"moved":false}`, "", ""},
 		"closed":            {waiting(tracker.Done, progress), `{"moved":false}`, "", ""},
 		"read only":         {readOnly, `{"moved":false,"why":"Turn it on."}`, "", ""},
+		"no answer":         {unsure, `{"moved":false,"unsure":true,"why":"No answer."}`, "Ready", "In progress"},
 		"changed meanwhile": {conflict, `{"moved":false,"why":"Somebody else changed its status meanwhile."}`, "Ready", "In progress"},
 	} {
 		t.Run(name, func(t *testing.T) {

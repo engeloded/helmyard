@@ -193,3 +193,60 @@ def test_publishing_is_turned_off_here_and_never_on_or_elsewhere(published, chan
     # The database still knows the address, so it is not enough to write it again.
     assert change("shop", on)[1]["key"] == "publish"
     assert json.loads(file.read_text()) == off
+
+
+def test_a_refused_file_with_a_login_says_nothing_of_it(home, board):  # noqa: F811
+    good = json.loads(board.read_text())
+    axes = [{"name": "area", "values": ["https://me:planted-word@host.example/a b"]}]
+    board.write_text(json.dumps({**good, "labels": {"axes": axes}}))
+    told = home.data_of("project", "settings", "shop")
+    assert told["text"] is None and told["error"] and "planted-word" not in json.dumps(told)
+    assert "planted-word" not in json.dumps(home.data_of("project", "list"))
+
+
+def test_a_file_that_says_twice_where_the_board_is_is_not_repaired_here(home, board, change):  # noqa: F811
+    good = board.read_text()
+    board.write_text(good.replace('"ids": {', '"ids": {"prefix": "OTHER", ', 1))
+    twice = board.read_bytes()
+    assert twice.count(b'"prefix"') == 2
+    code, answer = change("shop", good.encode())
+    assert code == 1 and "on the machine" in answer["reason"]
+    assert board.read_bytes() == twice
+
+
+def test_an_empty_board_goes_only_to_a_folder_with_a_board(home, shop, change):  # noqa: F811
+    home.data_of("project", "add", "shop", "--root", shop)
+    now = json.loads(home.places.file("shop").read_text())
+    (shop / "elsewhere").mkdir()
+    there = {**now, "files": {"folder": "elsewhere"}}
+    assert change("shop", there)[1]["key"] == "files.folder"
+    (shop / "elsewhere").rmdir()
+    git(shop, "mv", "tasks", "elsewhere")
+    git(shop, "commit", "-qm", "move")
+    assert change("shop", there)[0] == 0
+    assert home.data_of("create", "--title", "First", *NEW, at=shop)["id"]
+
+
+def test_unchanged_settings_that_are_refused_are_not_right(home, board, change):  # noqa: F811
+    board.write_text(json.dumps({**json.loads(board.read_text()), "nonsense": 1}))
+    assert change("shop", board.read_bytes(), "--check")[1]["key"] == "nonsense"
+
+
+@pytest.mark.parametrize("branch, right", [("feature..one", False), ("a b", False), ("x.lock", False), ("a/", False), ("feat/one-2.x", True)])
+def test_a_branch_has_a_name_that_git_takes(home, board, change, branch, right):  # noqa: F811
+    now = json.loads(board.read_text())
+    assert (change("shop", {**now, "files": {"branch": branch}}, "--check")[0] == 0) is right
+
+
+def test_a_list_of_values_that_is_a_pipe_does_not_hang(home, shop, board, change):  # noqa: F811
+    os.mkfifo(shop / "values.json")
+    labels = {"axes": [{"name": "area", "contract_key": "areas"}], "contract": "values.json"}
+    assert change("shop", {**json.loads(board.read_text()), "labels": labels}, "--check")[1]["key"] == "labels.contract"
+
+
+def test_a_published_board_is_repaired_with_its_address(published, change):  # noqa: F811
+    published.ticket()
+    published.on()
+    on = json.loads(published.file.read_text())
+    published.file.write_text(json.dumps({**on, "backup": {"keep": -1}}))
+    assert change("shop", {**on, "backup": {"keep": 2}})[0] == 0

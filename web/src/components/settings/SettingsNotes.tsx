@@ -153,7 +153,7 @@ export function PowerDialog({ powers, about = 'This changes what Helmyard runs a
           {powers.map(({ what, is }) => (
             <li key={what + is}>
               <span className="text-muted-foreground">{what}</span>
-              <code className="mt-0.5 block break-all rounded-lg bg-muted px-3 py-2 font-mono text-[13px]">{is}</code>
+              <code className="mt-0.5 block whitespace-pre-wrap break-all rounded-lg bg-muted px-3 py-2 font-mono text-[13px]">{is}</code>
             </li>
           ))}
         </ul>

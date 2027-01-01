@@ -138,11 +138,11 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
   /** The session runs already, so a ticket that stays where it is stops nothing. */
   const moveTicket = ({ board, ticket: { key } }: TicketStart) =>
     startedTask(board, key).then(
-      ({ moved, status, why }) => {
+      ({ moved, status, unsure, why }) => {
         if (moved) toast({ title: `${key} is now ${status}` })
-        else if (why) toast({ title: `${key} was not moved`, description: why, variant: 'warning' })
+        else if (why) toast({ title: unsure ? `${key} may not have been moved` : `${key} was not moved`, description: why, variant: 'warning' })
       },
-      (failure: unknown) => toast({ title: `${key} was not moved`, description: errorMessage(failure), variant: 'warning' }),
+      (failure: unknown) => toast({ title: `${key} may not have been moved`, description: errorMessage(failure), variant: 'warning' }),
     )
 
   const launch = () =>

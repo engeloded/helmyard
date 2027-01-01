@@ -1,3 +1,4 @@
+import { createMemoryHistory } from '@tanstack/react-router'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -30,7 +31,7 @@ beforeEach(() => {
   api.boards.mockResolvedValue(boardsOf(boardOf({ id: 'shop', name: 'shop', settings: true }), boardOf({ id: 'plain', name: 'plain' })))
   api.read.mockResolvedValue(fileOf(START))
   api.check.mockResolvedValue(undefined)
-  api.save.mockResolvedValue(undefined)
+  api.save.mockResolvedValue({ revision: 'r9' })
 })
 
 const open = async () => {
@@ -100,13 +101,14 @@ describe('the settings of a board', () => {
 
   it('asks before a new command may run', async () => {
     await open()
-    await userEvent.type(screen.getByRole('textbox', { name: 'Command that knows them' }), './names{Enter}--all tests')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Command that knows them' }), './names "--all  tests" ""')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     const dialog = await screen.findByRole('dialog')
-    expect(dialog).toHaveTextContent('./names "--all tests"')
+    expect(dialog).toHaveTextContent('./names "--all  tests" ""', { normalizeWhitespace: false })
     expect(api.save).not.toHaveBeenCalled()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1))
+    expect(saved()).toMatchObject({ test_labels: { command: ['./names', '--all  tests', ''] } })
   })
 
   it('only stops publishing', async () => {
@@ -151,5 +153,70 @@ describe('the settings of a board', () => {
     await act(async () => {})
     expect(await screen.findByText('No board here has settings of its own.')).toBeInTheDocument()
     expect(api.read).not.toHaveBeenCalled()
+  })
+
+  it('saves only by Save, also while something else is changed', async () => {
+    api.read.mockResolvedValue(fileOf({ ...START, publish: { remote: 'git@host.example:a.git' } }))
+    await open()
+    await userEvent.type(screen.getByRole('textbox', { name: 'Daily backups' }), '3')
+    await userEvent.click(screen.getByRole('button', { name: 'Add an axis' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Axis 1' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Stop publishing' }))
+    expect(api.save).not.toHaveBeenCalled()
+  })
+
+  it('goes to the part of an axis that is refused', async () => {
+    api.check.mockRejectedValue(refusal('settings_invalid', 'labels.axes[0].name', 'must not be empty'))
+    await open()
+    await userEvent.click(screen.getByRole('button', { name: 'Add an axis' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Go to it' }))
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus()
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription(/must not be empty/)
+  })
+
+  it('can be saved after a check that got no answer', async () => {
+    api.check.mockRejectedValue(new APIError('gone for a moment', 503, {}))
+    await open()
+    await userEvent.type(screen.getByRole('textbox', { name: 'Daily backups' }), '3')
+    expect(await screen.findByRole('alert')).toHaveTextContent('gone for a moment')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
+  it('has nothing unsaved after a save, even if the file cannot be read again', async () => {
+    await open()
+    await userEvent.type(screen.getByRole('textbox', { name: 'Daily backups' }), '3')
+    api.read.mockRejectedValue(new Error('gone'))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull())
+    expect(settings().backup).toEqual({ keep: 3 })
+  })
+
+  it('leaves a late answer about a conflict after Discard', async () => {
+    await open()
+    let answer = (_: BoardSettings) => {}
+    api.check.mockRejectedValue(new APIError('changed', 409, { reason: 'settings_changed' }))
+    api.read.mockImplementation(() => new Promise<BoardSettings>((done) => (answer = done)))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Daily backups' }), '3')
+    await waitFor(() => expect(api.read).toHaveBeenCalledTimes(2))
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    await act(async () => answer(fileOf(START, { revision: 'r2' })))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('keeps what is half typed in a field while the text is broken', async () => {
+    await open()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Report' }), { target: { value: '{"axis":' } })
+    const before = text().value
+    fireEvent.change(text(), { target: { value: '{' } })
+    expect(screen.getByRole('textbox', { name: 'Report' })).toBeDisabled()
+    fireEvent.change(text(), { target: { value: before } })
+    expect(screen.getByRole('textbox', { name: 'Report' })).toHaveValue('{"axis":')
+  })
+
+  it('stays with its board when another comes first in the list', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/tasks/settings'] })
+    renderInRouter(TaskSettingsPage, '/tasks/settings', undefined, history)
+    await screen.findByRole('textbox', { name: 'Settings as text' })
+    expect(history.location.search).toBe('?board=shop')
   })
 })

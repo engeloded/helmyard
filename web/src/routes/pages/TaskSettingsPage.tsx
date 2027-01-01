@@ -21,12 +21,23 @@ const note = 'py-10 text-center text-sm text-muted-foreground'
 const link = 'min-tap-44 underline underline-offset-2'
 const banner = 'space-y-2 break-words px-4 py-3 text-sm'
 
+/** The input for what is refused, as near to it as there is one. */
+function goToSetting(key: string, field: string) {
+  const at = [key, key.replace(/\[\d+\]$/, ''), field].map((path) => document.getElementById(fieldId(path))).find(Boolean)
+  const input = at?.getAttribute('role') === 'radiogroup' ? (at.querySelector<HTMLElement>('input:checked') ?? at.querySelector<HTMLElement>('input')) : at
+  input?.focus()
+}
+
 /** The settings of one board. Each board has its own, so that nothing typed moves to another. */
 function Settings({ board }: { board: string }) {
   const { toast } = useShell()
   const state = useBoardSettings(board)
   const { file, text, dirty, fault, theirs, saving } = state
   const settings = useMemo(() => readSettings(text), [text])
+  // While the text cannot be read, the fields stay as they were, with what was typed in them.
+  const [last, setLast] = useState(settings)
+  if (settings && settings !== last) setLast(settings)
+  const shown = settings ?? last
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set())
   const [asksForCommand, setAsksForCommand] = useState(false)
   // A form begins anew after Discard, without what was only half typed in it.
@@ -99,7 +110,7 @@ function Settings({ board }: { board: string }) {
           >
             Discard
           </Button>
-          <Button type="submit" disabled={!dirty || saving || broken.size > 0 || theirs !== null || fault !== null}>
+          <Button type="submit" disabled={!dirty || saving || broken.size > 0 || theirs !== null || (fault !== null && !fault.again)}>
             {saving ? 'Saving…' : 'Save'}
           </Button>
         </div>
@@ -124,12 +135,12 @@ function Settings({ board }: { board: string }) {
         {fault && !theirs && (
           <Alert variant="destructive" className={cn(banner, 'text-destructive-text')}>
             <p>
-              {dirty ? 'This cannot be saved yet. ' : 'The board cannot be used with these settings. '}
+              {fault.again ? 'The daemon could not take this just now. You can save again. ' : dirty ? 'This cannot be saved yet. ' : 'The board cannot be used with these settings. '}
               {fault.key && <code className="font-mono text-[13px]">{fault.key}: </code>}
               {fault.message}
             </p>
             {goTo && (
-              <button type="button" className={link} onClick={() => document.getElementById(fieldId(goTo))?.focus()}>
+              <button type="button" className={link} onClick={() => goToSetting(fault.key, goTo)}>
                 Go to it
               </button>
             )}
@@ -137,10 +148,11 @@ function Settings({ board }: { board: string }) {
         )}
       </div>
       <fieldset key={round} disabled={saving} className="min-w-0 space-y-6">
-        {settings ? (
-          <BoardFields name={board} settings={settings} fixed={file.fixed} fault={fault} onSet={(path, next) => state.change(writeSettings(withSetting(settings, path, next)))} onBroken={mark} />
-        ) : (
-          <p className={note}>The fields cannot read the text as it stands. Correct it below.</p>
+        {!settings && <p className={note}>The fields cannot read the text as it stands. Correct it below.</p>}
+        {shown && (
+          <fieldset disabled={!settings} className="min-w-0 space-y-6 disabled:opacity-60">
+            <BoardFields name={board} settings={shown} fixed={file.fixed} fault={fault} onSet={(path, next) => state.change(writeSettings(withSetting(shown, path, next)))} onBroken={mark} />
+          </fieldset>
         )}
         <section aria-label="As text" className="space-y-2">
           <div className="px-1.5">
@@ -166,7 +178,12 @@ export function TaskSettingsPage() {
   const wanted = parseTasksSearch(address).board
   const { told, error, again } = useTaskBoards(String(snapshot?.tickets_updated_at))
   const boards = told?.boards.filter((one) => one.settings) ?? []
-  const board = wanted ? boards.find((one) => one.id === wanted) : boards[0]
+  const board = wanted ? boards.find((one) => one.id === wanted) : undefined
+  // The address names the board from the start, so that a new one in the list never takes its place.
+  const first = boards[0]?.id
+  useEffect(() => {
+    if (!wanted && first) void navigate({ to: '/tasks/settings', search: { board: first }, replace: true })
+  }, [wanted, first, navigate])
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus({ preventScroll: true }), [])
   usePageTitle(board ? `${board.name} · Board settings` : 'Board settings')
@@ -212,7 +229,7 @@ export function TaskSettingsPage() {
       )}
       {!told && !error && <p className={note}>Loading…</p>}
       {told && boards.length === 0 && <p className={note}>No board here has settings of its own.</p>}
-      {told && boards.length > 0 && !board && <p className={note}>There is no board of that name.</p>}
+      {told && boards.length > 0 && wanted && !board && <p className={note}>There is no board of that name.</p>}
       {board && <Settings key={board.id} board={board.id} />}
     </div>
   )

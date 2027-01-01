@@ -450,7 +450,7 @@ describe('starting a ticket action', () => {
   it.each([
     ['moved', () => Promise.resolve({ moved: true, status: 'In Progress' }), { title: 'PROJ-2 is now In Progress' }],
     ['left, with the reason', () => Promise.resolve({ moved: false, why: 'Turn it on.' }), { title: 'PROJ-2 was not moved', description: 'Turn it on.', variant: 'warning' }],
-    ['left, as the source failed', () => Promise.reject(new Error('No answer.')), { title: 'PROJ-2 was not moved', description: 'No answer.', variant: 'warning' }],
+    ['left, as the source failed', () => Promise.reject(new Error('No answer.')), { title: 'PROJ-2 may not have been moved', description: 'No answer.', variant: 'warning' }],
     ['left without a word, with the setting off', () => Promise.resolve({ moved: false }), null],
   ])('tells once the session runs, and the ticket is %s', async (_what, done, told) => {
     taskApi.prompt.mockResolvedValue(answer())

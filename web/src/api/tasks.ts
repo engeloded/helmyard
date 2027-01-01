@@ -231,5 +231,7 @@ export interface BoardSettings {
 export interface StartedMove {
   moved: boolean
   status?: string
+  /** No answer came, so it may have been moved. */
+  unsure?: boolean
   why?: string
 }

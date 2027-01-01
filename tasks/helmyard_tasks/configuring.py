@@ -15,7 +15,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-from helmyard_tasks import projects, publish_process
+from helmyard_tasks import index_file, projects, publish_process
 from helmyard_tasks.contract import load_contract, load_mapping
 from helmyard_tasks.errors import SettingsError, SettingsRefused, TaskCoreError
 from helmyard_tasks.files_backend import FilesBackend
@@ -39,6 +39,8 @@ FIXED_WITH_TICKETS = {
 }
 #: A password in an address, or any login in one of the web.
 _LOGIN = re.compile(r"[a-z][a-z0-9+.-]*://[^/\s\"@]*:[^/\s\"@]*@|https?://[^/\s\"@]+@", re.IGNORECASE)
+#: What Git takes in no name of a branch.
+_NO_BRANCH = re.compile(r"\.\.|@\{|//|/\.|[\x00-\x20\x7f~^:?*\[\\]|^[/.-]|[/.]$|\.lock(/|$)|^@$")
 _WITHHELD = "the file has an address with a login in it, so it is not shown. Take the login out on the machine itself"
 
 
@@ -66,6 +68,11 @@ def holds_login(text: str) -> bool:
     return any(_LOGIN.search(form) for form in forms)
 
 
+def without_login(said: str) -> str:
+    """What is said about a file can quote it."""
+    return "the settings are refused, and the file has an address with a login in it" if holds_login(said) else said
+
+
 def read(places: Places, name: str) -> dict[str, Any]:
     """The file's text, its revision, what is wrong with it, and which keys are fixed."""
     found = _file(places, name)
@@ -76,7 +83,7 @@ def read(places: Places, name: str) -> dict[str, Any]:
         "file": str(found.path),
         "text": None if withheld else found.text,
         "revision": found.revision,
-        "error": None if error is None else {"key": error.key, "message": error.reason},
+        "error": None if error is None else {"key": "" if withheld else error.key, "message": _WITHHELD if withheld else error.reason},
         "withheld": _WITHHELD if withheld else None,
         "fixed": _fixed(found.project, name),
     }
@@ -109,7 +116,7 @@ def _configure(places: Places, name: str, data: bytes, revision: str, *, check: 
         before = _file(places, name)
         if before.revision != revision:
             raise SettingsRefused("changed", "", "the settings were changed since you read them. Nothing was saved")
-        if data == before.data:
+        if data == before.data and before.error is None:
             return {"name": name, "revision": revision, "saved": False}
         changed = parse_project(name, text, file=str(before.path))
         with _no_first_ticket(before.project, changed):
@@ -189,14 +196,15 @@ def _refuse_moves(before: _File, changed: Project, places: Places) -> None:
     if any(was[key] != now[key] for key in FIXED_WITH_TICKETS):
         if not changed.tasks_dir.is_dir():
             raise SettingsRefused("invalid", "files.folder", "there is no such folder in the project")
+        if was["files.folder"] != now["files.folder"] and not (changed.tasks_dir / index_file.FILE_NAME).is_file():
+            raise SettingsRefused("invalid", "files.folder", "there is no board in that folder. Move the whole folder there first")
         projects.check_new_board(changed, places)
 
 
 def _refuse_new_address(before: _File, changed: Project) -> None:
     """Publishing is only turned off here. Where tickets are sent needs the owner's word, after a
     look at what is there, and the database remembers an address that was accepted once."""
-    was = None if before.project is None else before.project.publish
-    if changed.publish is not None and changed.publish != was:
+    if changed.publish is not None and _address(changed) != _publish_of(before.text or ""):
         raise SettingsRefused(
             "invalid", "publish", "where the board is published is not chosen here, as you first have to look at what is "
             f"there. Run: helmyard taskctl project publish {before.name} --remote ADDRESS"
@@ -214,12 +222,24 @@ def _values(project: Project) -> dict[str, Any]:
     }
 
 
+#: The keys that say where a board is, at any depth.
+_PLACE_KEYS = {"root", "backend", "ids", "sqlite", "files", "prefix", "width", "path", "folder"}
+
+
+def _once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Of two places nobody can tell which one has the tickets."""
+    names = [key for key, _ in pairs]
+    if any(names.count(key) > 1 for key in _PLACE_KEYS):
+        raise ValueError("a place is there twice")
+    return dict(pairs)
+
+
 def _places_of(before: _File) -> dict[str, Any]:
     """Where the board is by a file that can be refused for something else."""
     if before.project is not None:
         return _values(before.project)
     try:
-        raw = json.loads(before.text or "")
+        raw = json.loads(before.text or "", object_pairs_hook=_once)
         kept: dict[str, Any] = {key: raw[key] for key in ("root", "backend") if key in raw}
         for table, keys in (("ids", ("prefix", "width")), ("sqlite", ("path",)), ("files", ("folder",))):
             values = {key: raw[table][key] for key in keys if key in raw.get(table, {})}
@@ -244,6 +264,14 @@ def _refuse_unusable(project: Project, places: Places) -> None:
     )
     registry.refuse_twins(project, publishes=project.publish is not None)
     projects.check_places(project, places)
+    for key, path in (
+        ("labels.contract", project.labels.contract),
+        ("release.mapping", project.release.mapping if project.release else None),
+    ):
+        if path is not None and path.exists() and not path.is_file():
+            raise SettingsRefused("invalid", key, "is not a file")
+    if project.files.branch and _NO_BRANCH.search(project.files.branch):
+        raise SettingsRefused("invalid", "files.branch", "is not a branch name")
     if project.labels.contract is not None:
         with _named("labels.contract"):
             load_contract(project.labels.contract, project.labels, project.release, project.ids)

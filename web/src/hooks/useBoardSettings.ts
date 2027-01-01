@@ -7,7 +7,14 @@ import { errorMessage } from '@/lib/errorMessage'
 /** How long after the last change the daemon is asked whether it is right. */
 const CHECK_MS = 500
 
-const faultOf = (failure: unknown): SettingsFault => ({ key: failure instanceof APIError ? (failure.body.key ?? '') : '', message: errorMessage(failure) })
+/** `again` says that the settings may be right: they could not be asked about, or not saved just now. */
+export type Fault = SettingsFault & { again?: boolean }
+
+const isRefusal = (failure: unknown) => failure instanceof APIError && ['settings_invalid', 'settings_missing'].includes(failure.body.reason ?? '')
+const faultOf = (failure: unknown): Fault => ({
+  again: !isRefusal(failure), key: failure instanceof APIError ? (failure.body.key ?? '') : '',
+  message: errorMessage(failure),
+})
 const reasonOf = (failure: unknown) => (failure instanceof APIError ? failure.body.reason : undefined)
 
 /** The settings of one board: what the file has, what was typed, and what is wrong with that. */
@@ -15,17 +22,20 @@ export function useBoardSettings(board: string) {
   const [file, setFile] = useState<BoardSettings | null>(null)
   const [text, setText] = useState('')
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [fault, setFault] = useState<SettingsFault | null>(null)
+  const [fault, setFault] = useState<Fault | null>(null)
   const [theirs, setTheirs] = useState<BoardSettings | null>(null)
   const [saving, setSaving] = useState(false)
   const dirty = file?.text != null && text !== file.text
   const gone = useRef(false)
+  // Counts what was taken from the file, so that a late answer about an earlier state is left.
+  const taken = useRef(0)
   useEffect(() => {
     gone.current = false
     return () => void (gone.current = true)
   }, [])
 
   const take = useCallback((next: BoardSettings) => {
+    taken.current++
     setFile(next)
     setText(next.text ?? '')
     setFault(next.error)
@@ -44,11 +54,13 @@ export function useBoardSettings(board: string) {
   useEffect(() => void load(), [load])
 
   const conflict = useCallback(async () => {
+    const before = taken.current
+    const isOld = () => gone.current || taken.current !== before
     try {
       const now = await getTaskSettings(board)
-      if (!gone.current) setTheirs(now)
+      if (!isOld()) setTheirs(now)
     } catch (failure) {
-      if (!gone.current) setFault(faultOf(failure))
+      if (!isOld()) setFault(faultOf(failure))
     }
   }, [board])
 
@@ -83,7 +95,8 @@ export function useBoardSettings(board: string) {
     if (!file || saving) return false
     setSaving(true)
     try {
-      await saveTaskSettings(board, text, file.revision)
+      const { revision: next } = await saveTaskSettings(board, text, file.revision)
+      if (!gone.current) take({ ...file, text, revision: next, error: null })
     } catch (failure) {
       if (!gone.current) {
         if (reasonOf(failure) === 'settings_changed') await conflict()

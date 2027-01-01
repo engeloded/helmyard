@@ -426,8 +426,9 @@ export async function checkTaskSettings(id: string, text: string, revision: stri
   await change('POST', '/tasks/settings/check', { board: id, text, revision })
 }
 
-export async function saveTaskSettings(id: string, text: string, revision: string): Promise<void> {
-  await change('PUT', '/tasks/settings', { board: id, text, revision })
+/** Gives the new revision. */
+export function saveTaskSettings(id: string, text: string, revision: string): Promise<{ revision: string }> {
+  return change('PUT', '/tasks/settings', { board: id, text, revision })
 }
 
 export function getActionPrompt(action: string, ticket: { key: string; board: string }, agent?: string): Promise<ActionPrompt> {

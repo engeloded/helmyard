@@ -38,7 +38,7 @@ export interface SettingField {
   label: string
   about: string
   /** `lines` is a list with one on each line, and `json` a part that is edited as text. */
-  kind: 'text' | 'number' | 'choice' | 'lines' | 'json' | 'axes'
+  kind: 'text' | 'number' | 'choice' | 'lines' | 'command' | 'json' | 'axes'
   /** What holds without the key, as it is shown. */
   fallback?: string
   choices?: { value: string; label: string }[]
@@ -99,7 +99,7 @@ export const CARDS: SettingCard[] = [
     about: 'Labels that name tests, for a project whose tests can be looked up by a command.',
     fields: [
       { path: 'test_labels.axis', label: 'Axis of the tests', about: 'Such as test, for labels like test:checkout.', kind: 'text' },
-      { path: 'test_labels.command', label: 'Command that knows them', about: 'It runs on this machine, as you, in the project’s folder. The program and each argument stand on a line of their own.', kind: 'lines' },
+      { path: 'test_labels.command', label: 'Command that knows them', about: 'It runs on this machine, as you, in the project’s folder. Put an argument with spaces in quotes.', kind: 'command' },
     ],
   },
   {
