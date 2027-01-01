@@ -1,7 +1,10 @@
 package store
 
 import (
+	"errors"
 	"maps"
+	"strings"
+	"sync"
 	"testing"
 )
 
@@ -40,5 +43,34 @@ func TestPreferencesOfAClosedLedger(t *testing.T) {
 	}
 	if err := s.SetPreference("alert.plan", "off"); err == nil {
 		t.Error("written")
+	}
+	if _, err := s.ChangePreference("alert.plan", func(old string) (string, error) { return old, nil }); err == nil {
+		t.Error("changed")
+	}
+}
+
+func TestAPreferenceIsChangedInOneStep(t *testing.T) {
+	s, _ := newStore(t)
+	add := func(letter string) func(string) (string, error) {
+		return func(old string) (string, error) { return old + letter, nil }
+	}
+	if got, err := s.ChangePreference("keys.mac", add("a")); err != nil || got != "a" {
+		t.Fatalf("%q %v", got, err)
+	}
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() {
+			if _, err := s.ChangePreference("keys.mac", add("b")); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	refused := errors.New("refused")
+	if _, err := s.ChangePreference("keys.mac", func(string) (string, error) { return "lost", refused }); !errors.Is(err, refused) {
+		t.Errorf("%v", err)
+	}
+	if got, err := s.Preferences("keys."); err != nil || got["keys.mac"] != "a"+strings.Repeat("b", 20) {
+		t.Errorf("%v %v", got, err)
 	}
 }

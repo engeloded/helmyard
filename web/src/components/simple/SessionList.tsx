@@ -12,13 +12,14 @@ import { useStill } from '@/hooks/useStill'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
 import { plural } from '@/lib/plural'
 import { formatElapsed } from '@/lib/relativeTime'
-import { ARRIVALS, onServer, type Block, type ListGroup } from '@/lib/sessionOrder'
+import { ARRIVALS, inOrder, onServer, type Block, type ListGroup } from '@/lib/sessionOrder'
 import { LOOKS } from '@/lib/sessionState'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 import { AMBER, ListRow, rowLook } from './ListRow'
 import { ServerFilter, ServerNotes } from './ServerFilter'
 import { ServerName } from './ServerName'
+import { useRowMenu } from './useRowMenu'
 
 /** How many helpers hang under a session before the others are folded, as on the home page. */
 const HELPERS_SHOWN = 3
@@ -65,11 +66,12 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
   const items = groups.flatMap((group) => group.blocks.flatMap(keysOf))
   const { keys, tabIndexOf } = useListKeys(list, items, open)
   useOpenInView(list, items, open, source.isWhole)
+  const rowMenu = useRowMenu(list, inOrder(groups), actionsOf)
 
   const serverOf = (key: string) => (servers.length > 1 ? servers.find((server) => server.key === key) : undefined)
   const toggle = (fold: string) => setUnfolded((was) => new Set(was.has(fold) ? [...was].filter((one) => one !== fold) : [...was, fold]))
   const rowOf = (item: Block['item'], isHelper = false) => (
-    <ListRow key={item.ref} item={item} server={serverOf(item.server)} isOpen={item.ref === open} isHelper={isHelper} isPhone={isPhone} tabIndex={tabIndexOf(item.ref)} actions={actionsOf(item.session)} />
+    <ListRow key={item.ref} item={item} server={serverOf(item.server)} isOpen={item.ref === open} isHelper={isHelper} isPhone={isPhone} tabIndex={tabIndexOf(item.ref)} menuFrom={rowMenu.openedBy(item.ref)} onMenu={(from, anchor) => rowMenu.show(item.ref, from, anchor)} onMenuClose={rowMenu.close} />
   )
   const foldRow = (block: Block) => {
     const fold = foldOf(block)
@@ -159,6 +161,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
           </div>
         )}
         {!snapshot && <p className="px-2.5 py-4 text-sm text-muted-foreground">Loading…</p>}
+        {rowMenu.menu}
       </div>
     </div>
   )

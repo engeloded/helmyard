@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/engeloded/sessionbay/internal/guard"
 )
 
 const (
@@ -78,6 +80,14 @@ type response struct {
 		Nodes []*node `json:"nodes"`
 	} `json:"data"`
 	Errors []gqlError `json:"errors"`
+}
+
+// guardedRead is read, and a panic in it is an answer that cannot be read.
+func (c *Client) guardedRead(ctx context.Context) (found answer, failed *Error) {
+	if guard.Do("reading the pull requests", func() error { found, failed = c.read(ctx); return nil }) != nil {
+		return answer{}, failure(ReasonBadAnswer)
+	}
+	return found, failed
 }
 
 // read asks GitHub for all that is shown. It counts only as a whole: when one request fails, so does

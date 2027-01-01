@@ -14,7 +14,6 @@ import { LogoutButton } from '@/components/LogoutButton'
 import { InstallAppButton } from '@/components/InstallAppButton'
 import { InstallNudge } from '@/components/InstallNudge'
 import { NewWindowButton } from '@/components/NewWindowButton'
-import { NewWindowMenu } from '@/components/NewWindowMenu'
 import { CommandPalette } from '@/components/palette/CommandPalette'
 import { NotificationBell } from '@/components/advanced/NotificationBell'
 import { ModeToggle } from '@/components/ui/mode-toggle'
@@ -24,11 +23,11 @@ import { PhoneSessions } from '@/components/simple/PhoneSessions'
 import { WaitNews } from '@/components/simple/WaitNews'
 import { ToastProvider } from '@/components/ui/toast'
 import { DropLayer } from '@/components/workspace/DropLayer'
-import { HeaderSplitMenu } from '@/components/workspace/TabButtons'
 import { PaneBar } from '@/components/workspace/PaneBar'
 import { TabBar } from '@/components/workspace/TabBar'
 import { Workspace } from '@/components/workspace/Workspace'
 import { Toaster } from '@/components/Toaster'
+import { useKeysPage } from '@/hooks/useKeysPage'
 import { usePaletteKey } from '@/hooks/usePaletteKey'
 import { useDaemonLiveness } from '@/hooks/useDaemonLiveness'
 import { useSessionsDerived } from '@/hooks/useSessionsDerived'
@@ -49,14 +48,15 @@ import { SW_UPDATE_OFFER, useSwUpdatePrompt } from '@/lib/useSwUpdatePrompt'
 import { SIDEBAR_PX, SidebarWidth, useSidebar } from '@/lib/sidebar'
 import { useSidebarLayout } from '@/lib/view'
 import { cn } from '@/lib/utils'
-import { SHORTCUT } from '@/lib/shortcut'
+import { useLabel } from '@/lib/keys/store'
+import { loadKeys } from '@/lib/keys/sync'
 import { followHashLink } from '@/lib/hashLink'
 import { SeasonNote } from '@/components/SeasonNote'
 import { setPalette } from '@/lib/palette'
 import { IN_PANE } from '@/lib/workspace/pane'
 import { BackButton, useSystemBack } from './BackButton'
 import { Dock } from './Dock'
-import { Brand, FEW_PAGES, navItems } from './Nav'
+import { Brand } from './Nav'
 import { moorings } from '@/lib/moorings'
 import { isAsked } from '@/lib/isAsked'
 import { PaneShell } from './PaneShell'
@@ -109,6 +109,10 @@ function Shell() {
   const launch = (server = '', returnFocus?: string) => setLaunchOn({ server, returnFocus })
   const [resumeOpen, setResumeOpen] = useState(false)
   const palette = usePaletteKey()
+  const label = useLabel()
+  useKeysPage()
+  // A pane has them from its window, by what this browser keeps.
+  useEffect(() => void loadKeys(), [])
   // With tabs and panes the pages are in frames beside the sidebar.
   const workspace = useWorkspace({ toast, openPalette: palette.open, openResume: () => setResumeOpen(true) })
   useSystemBack()
@@ -116,20 +120,12 @@ function Shell() {
 
   useSetupOffer(healthz?.setup === true)
 
-  // Canonical touch-shell predicate: mobile-width viewport OR a coarse primary
-  // pointer (useCoarsePointer = isMobile || pointer-coarse — see
-  // src/lib/useCoarsePointer.ts). This is the ONE check the shell performs to
-  // decide whether the dock is in the reach of a thumb and the header keeps an overflow sheet —
-  // a touch-first device at md+ width (tablet, touch laptop) gets the touch
-  // shell too, not just a narrow phone (a CSS-only `md:` breakpoint would miss
-  // that case). Do NOT also check useIsMobile directly here — useCoarsePointer
-  // already composes it, so `useCoarsePointer() || useIsMobile()` would be
-  // redundant.
+  // Without the sidebar this is the shell of a phone or a tablet: a header with a More sheet, and a dock in
+  // the reach of a thumb. A window with a mouse is either wide enough for the sidebar, or as narrow as a phone.
   const sidebarLayout = useSidebarLayout()
   const hasSidebar = workspace.isActive || sidebarLayout
   const sidebar = useSidebar()
   const touchShell = useCoarsePointer()
-  const showMobileShell = touchShell && !hasSidebar
   const browser = useBrowserRuntime(touchShell)
   const editorUpdating = healthz?.editor_update?.job?.running === true
   const offerChromium = !touchShell && daemonStatus === 'up' && !isUpdating && !editorUpdating &&
@@ -141,33 +137,28 @@ function Shell() {
   const heightAboveKeyboard = useHeightAboveKeyboard(TYPED_INTO)
   const typingInTerminal = heightAboveKeyboard !== null
   const isShort = useShortTouchScreen()
-  const aroundTerminal = isShort || typingInTerminal ? 'nothing' : showMobileShell ? 'name' : 'page'
+  const aroundTerminal = isShort || typingInTerminal ? 'nothing' : hasSidebar ? 'page' : 'name'
   const compact = aroundTerminal !== 'page'
   const shellStyle: CSSProperties & Record<'--visible-height', string | undefined> = {
     '--visible-height': typingInTerminal ? `${heightAboveKeyboard}px` : undefined,
   }
 
-  // Full-height pages have the dock in the header. On a phone the editor also takes the header's place.
+  // On a phone the editor takes the header's place.
   const routeId = useRouterState({ select: (s) => s.matches.at(-1)?.routeId })
   const isSession = routeId === '/sessions/$sessionId'
   const isBrowser = routeId === '/browser'
   const fillsPage = isSession || routeId === '/editor' || isBrowser
   const editorOpen = routeId === '/editor' && !!healthz?.editor?.running
-  const showHeader = !hasSidebar && !(showMobileShell && editorOpen)
+  const showHeader = !hasSidebar && !editorOpen
 
-  // Shared PWA install-prompt state. Called ONCE here so the desktop inline
-  // button and the mobile overflow Sheet row read the same deferred prompt —
-  // neither mounts its own listener. Without sharing, the Sheet's lazy-mounted
-  // content would miss the beforeinstallprompt event entirely (it fires once,
-  // typically before the user opens the overflow), and a dismissal on one
-  // instance would not clear the other's state.
+  // Once for all that show it: the browser offers it a single time, mostly before the More sheet opens.
   const installPrompt = useInstallPrompt(toast)
 
   // Secondary controls share the More sheet in the touch header. Close it when the layout changes.
   const [overflowOpen, setOverflowOpen] = useState(false)
   useEffect(() => {
-    if (!showMobileShell) setOverflowOpen(false)
-  }, [showMobileShell])
+    if (hasSidebar) setOverflowOpen(false)
+  }, [hasSidebar])
 
   const isAnyAway = awayServers(servers).length > 0
   const shell: ShellState = {
@@ -218,7 +209,7 @@ function Shell() {
           {hasSidebar && <Sidebar bell={bell} install={installPrompt} onNew={launch} phone={touchShell} />}
           {!hasSidebar && <WaitNews />}
           <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-            {showMobileShell && editorOpen && (
+            {!hasSidebar && editorOpen && (
               <header className="shrink-0 border-b border-border bg-background px-3 pt-[env(safe-area-inset-top)]">
                 <div className="flex h-11 items-center gap-2">
                   <BackButton iconOnly />
@@ -229,99 +220,73 @@ function Shell() {
             {showHeader && (
               <header
                 className={cn(
-                  'relative z-10 grid h-14 shrink-0 items-center',
-                  showMobileShell ? 'grid-cols-[minmax(0,1fr)_auto] gap-1' : fillsPage
-                    ? 'grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] gap-1 xl:gap-3'
-                    : 'grid-cols-[1fr_auto_1fr] gap-3',
-                  showMobileShell ? 'px-3' : 'px-3 xl:px-6',
+                  'relative z-10 grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 px-3',
                   compact && 'group-has-[[data-terminal],[data-chat-header]]/shell:hidden',
                 )}
               >
                 <div className="group/header-start flex min-w-0 items-center gap-2">
                   <BackButton />
-                  {showMobileShell && <PhoneSessions onNew={(server) => launch(server, '[data-phone-sessions]')} />}
-                  <span className={cn(showMobileShell && (pathname === '/' ? 'hidden min-[380px]:inline group-has-[button[aria-label=Back]]/header-start:hidden' : 'hidden'), !showMobileShell && fillsPage && (navItems(healthz, browser.canBrowse).length > FEW_PAGES ? 'max-2xl:sr-only' : 'max-xl:sr-only'))}>
+                  <PhoneSessions onNew={(server) => launch(server, '[data-phone-sessions]')} />
+                  <span className={pathname === '/' ? 'hidden min-[380px]:inline group-has-[button[aria-label=Back]]/header-start:hidden' : 'hidden'}>
                     <Brand />
                   </span>
                 </div>
-                {!showMobileShell && (fillsPage ? <Dock place="header" onNew={() => launch()} onResume={shell.openResume} /> : <span />)}
-                <div className={cn('flex items-center justify-end', showMobileShell ? 'gap-1' : 'lg:gap-1')}>
-                  <Tip label={`Search or start anything (${SHORTCUT})`}>
+                <div className="flex items-center justify-end gap-1">
+                  <Tip label={label('Search or start anything', 'palette')}>
                     <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Search or start anything" onClick={palette.open}>
                       <Search aria-hidden="true" className="h-5 w-5" />
                     </Button>
                   </Tip>
                   {bell}
-                  {!showMobileShell && (
-                    <>
-                      {!isSession && <HeaderSplitMenu />}
-                      <NewWindowMenu />
-                      <ModeToggle />
-                      <LogoutButton toast={toast} />
-                      <InstallAppButton {...installPrompt} />
-                      <span className="px-2">
-                        <DaemonBadge status={daemonStatus} polling={usingPoll} />
-                      </span>
-                    </>
-                  )}
-                  {showMobileShell && (
-                    <div className="flex items-center gap-2">
-                      <Sheet open={overflowOpen} onOpenChange={setOverflowOpen}>
-                        <Tip label="More controls">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="min-tap-44 h-8 w-8 shrink-0 p-0"
-                            aria-label="More controls"
-                            aria-pressed={overflowOpen}
-                            onClick={() => setOverflowOpen(true)}
-                          >
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </Tip>
-                        <SheetContent side="bottom" className="flex flex-col gap-0 p-0 pb-safe">
-                          <SheetTitle className="px-4 pt-4 text-base font-semibold text-foreground">
-                            More
-                          </SheetTitle>
-                          <SheetDescription className="sr-only">
-                            Secondary controls: theme, daemon status, install.
-                          </SheetDescription>
-                          <div className="flex flex-col divide-y divide-border">
-                            <div className="flex items-center justify-between gap-3 px-4 py-3">
-                              <span className="text-sm text-muted-foreground">Theme</span>
-                              <ModeToggle />
-                            </div>
-                            <div className="flex items-center justify-between gap-3 px-4 py-3">
-                              <span className="text-sm text-muted-foreground">Daemon</span>
-                              <DaemonBadge status={daemonStatus} />
-                            </div>
-                            {usingPoll && (
-                              <div className="flex items-center justify-between gap-3 px-4 py-3">
-                                <span className="text-sm text-muted-foreground">Status</span>
-                                <Badge variant="muted" className="gap-1 text-xs">
-                                  <span className="inline-block h-2 w-2 rounded-full bg-muted-foreground" />
-                                  polling
-                                </Badge>
-                              </div>
-                            )}
-                            {/* variant="row" makes InstallAppButton own the entire row
-                                (label + button) and return null for the whole row when
-                                install is unavailable — so unsupported browsers
-                                (iOS Safari, desktop FF) never paint an empty row or a
-                                stray divider. Shares the same installPrompt state as
-                                the desktop button so the Sheet shows install exactly
-                                when the desktop would. */}
-                            <InstallAppButton variant="row" {...installPrompt} />
-                            <NewWindowButton look="row" label="Open in new window" />
-                            <div className="flex items-center justify-between gap-3 px-4 py-3">
-                              <span className="text-sm text-muted-foreground">This browser</span>
-                              <LogoutButton toast={toast} />
-                            </div>
+                  <div className="flex items-center gap-2">
+                    <Sheet open={overflowOpen} onOpenChange={setOverflowOpen}>
+                      <Tip label="More controls">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="min-tap-44 h-8 w-8 shrink-0 p-0"
+                          aria-label="More controls"
+                          aria-pressed={overflowOpen}
+                          onClick={() => setOverflowOpen(true)}
+                        >
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </Tip>
+                      <SheetContent side="bottom" className="flex flex-col gap-0 p-0 pb-safe">
+                        <SheetTitle className="px-4 pt-4 text-base font-semibold text-foreground">
+                          More
+                        </SheetTitle>
+                        <SheetDescription className="sr-only">
+                          Secondary controls: theme, daemon status, install.
+                        </SheetDescription>
+                        <div className="flex flex-col divide-y divide-border">
+                          <div className="flex items-center justify-between gap-3 px-4 py-3">
+                            <span className="text-sm text-muted-foreground">Theme</span>
+                            <ModeToggle />
                           </div>
-                        </SheetContent>
-                      </Sheet>
-                    </div>
-                  )}
+                          <div className="flex items-center justify-between gap-3 px-4 py-3">
+                            <span className="text-sm text-muted-foreground">Daemon</span>
+                            <DaemonBadge status={daemonStatus} />
+                          </div>
+                          {usingPoll && (
+                            <div className="flex items-center justify-between gap-3 px-4 py-3">
+                              <span className="text-sm text-muted-foreground">Status</span>
+                              <Badge variant="muted" className="gap-1 text-xs">
+                                <span className="inline-block h-2 w-2 rounded-full bg-muted-foreground" />
+                                polling
+                              </Badge>
+                            </div>
+                          )}
+                          <InstallAppButton {...installPrompt} />
+                          <NewWindowButton look="row" label="Open in new window" />
+                          <div className="flex items-center justify-between gap-3 px-4 py-3">
+                            <span className="text-sm text-muted-foreground">This browser</span>
+                            <LogoutButton toast={toast} />
+                          </div>
+                        </div>
+                      </SheetContent>
+                    </Sheet>
+                  </div>
                 </div>
               </header>
             )}
@@ -340,7 +305,7 @@ function Shell() {
 
             {workspace.question}
             {workspace.canSplit && <DropLayer desk={workspace.desk} />}
-            {(workspace.isActive || (workspace.canSplit && !showMobileShell)) && <TabBar desk={workspace.desk} />}
+            {(workspace.isActive || (workspace.canSplit && hasSidebar)) && <TabBar desk={workspace.desk} />}
             {workspace.isActive && <Workspace desk={workspace.desk} onNew={() => launch()} />}
             {!workspace.isActive && <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {hasSidebar && !isSession && !isBrowser && !editorOpen && <PaneBar back={<BackButton iconOnly />} />}
@@ -350,12 +315,12 @@ function Shell() {
                 className={cn(
                   // Positioned, so that the hidden labels inside scroll along and do not lengthen the page.
                   'relative min-w-0 flex-1 outline-none overflow-y-auto overflow-x-hidden overscroll-none',
-                  !editorOpen && (showMobileShell ? 'px-3 pt-2' : hasSidebar ? (fillsPage ? 'px-4 pb-4 pt-3' : 'px-6 pb-8 pt-6') : fillsPage ? 'px-4 pb-4 pt-1' : 'px-6 pb-[var(--dock-space)] pt-4'),
+                  !editorOpen && (!hasSidebar ? 'px-3 pt-2' : fillsPage ? 'px-4 pb-4 pt-3' : 'px-6 pb-8 pt-6'),
                   // The end of a page clears the dock, and the editor ends above it.
-                  showMobileShell && pathname !== '/setup' && 'pb-[var(--dock-space)]',
+                  !hasSidebar && pathname !== '/setup' && 'pb-[var(--dock-space)]',
                   // A chat goes to the edges.
                   !compact && 'group-has-[[data-chat]]/shell:px-0',
-                  !showMobileShell && 'group-has-[[data-chat]]/shell:pb-0',
+                  hasSidebar && 'group-has-[[data-chat]]/shell:pb-0',
                   hasSidebar && !compact && 'group-has-[[data-chat]]/shell:pt-0',
                   compact && isAnyAway && 'group-has-[[data-chat]]/shell:!pt-0',
                   compact && 'group-has-[[data-terminal],[data-chat]]/shell:p-[env(safe-area-inset-top)_env(safe-area-inset-right)_0px_env(safe-area-inset-left)]',
@@ -375,9 +340,8 @@ function Shell() {
 
         {/* The floating dock. It is at the root of the shell, so that no transformed ancestor holds it. */}
         {/* The setup of a new install has its own ways on and out, which the dock would cover. */}
-        {!hasSidebar && (showMobileShell || !fillsPage) && pathname !== '/setup' && (
+        {!hasSidebar && pathname !== '/setup' && (
           <Dock
-            place={showMobileShell ? 'thumb' : 'page'}
             onNew={() => launch()}
             onResume={shell.openResume}
             className={compact ? 'peer-has-[[data-terminal],[data-chat]]/shell:hidden' : undefined}

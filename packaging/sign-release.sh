@@ -1,5 +1,6 @@
 #!/bin/sh
-# Signs the draft that the release workflow made, and publishes it:
+# Signs the draft that the release workflow made, publishes it, and moves the branch release to the latest
+# release:
 #
 #   packaging/sign-release.sh [--no-rebuild] v1.2.0 [KEYFILE]
 #
@@ -176,3 +177,15 @@ fi
 gh release upload "$tag" "$work/files/SHA256SUMS.sig" --clobber
 gh release edit "$tag" --draft=false --prerelease="$prerelease" --latest="$latest"
 echo "$tag is signed and published."
+
+# The branch release is the latest release. This login moves it, since the token of a workflow may not
+# bring changes of .github/workflows to a branch. Never with force. The release is out by now, so a
+# failure here is only told.
+if [ "$latest" = true ]; then
+    if gh api --silent --method PATCH "repos/$GH_REPO/git/refs/heads/release" -f sha="$commit" -F force=false; then
+        echo "The branch release is at $tag."
+    else
+        echo "sign-release: WARNING: the branch release did not move to $tag. Move it yourself, in a clone:" >&2
+        echo "  git fetch origin && git push origin $commit:refs/heads/release" >&2
+    fi
+fi

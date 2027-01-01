@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/engeloded/sessionbay/internal/transcript"
 )
 
 // TurnEnd is when the transcript's last turn finished. ok is false while a turn runs,
@@ -282,10 +284,16 @@ func lineWake(line []byte, at time.Time) (due time.Time, ok bool) {
 	return due, ok
 }
 
+// Input is a text that the agent was given, and when it wrote that down: zero if it did not say.
+type Input struct {
+	Text string
+	At   time.Time
+}
+
 // InputAfter returns every message the agent was given after the first offset bytes of a
 // transcript, as written there and, where Claude wrapped it, also as it was typed. A line
 // still being written is left out.
-func InputAfter(path string, offset int64) ([]string, error) {
+func InputAfter(path string, offset int64) ([]Input, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -294,17 +302,29 @@ func InputAfter(path string, offset int64) ([]string, error) {
 	if _, err := f.Seek(offset, io.SeekStart); err != nil {
 		return nil, err
 	}
-	var texts []string
+	var input []Input
 	reader := bufio.NewReaderSize(f, 1<<16)
 	for {
 		line, err := reader.ReadBytes('\n')
 		if errors.Is(err, io.EOF) {
-			return texts, nil
+			return input, nil
 		}
 		if err != nil {
 			return nil, err
 		}
-		texts = append(texts, lineInput(line)...)
+		texts := lineInput(line)
+		if len(texts) == 0 {
+			continue
+		}
+		var wrote struct {
+			Timestamp time.Time `json:"timestamp"`
+		}
+		if json.Unmarshal(line, &wrote) != nil {
+			wrote.Timestamp = time.Time{}
+		}
+		for _, text := range texts {
+			input = append(input, Input{Text: text, At: wrote.Timestamp})
+		}
 	}
 }
 
@@ -354,25 +374,14 @@ func lineInput(line []byte) []string {
 
 // asTyped is a text of Claude's transcript and, where Claude wrapped it, also as it was typed.
 func asTyped(text string) []string {
-	if typed, ok := claudeTyped(text); ok {
+	typed := text
+	if m := commandLine.FindStringSubmatch(text); m != nil {
+		typed = m[1] + " " + m[2] // the name and the arguments of a slash command, joined again
+	}
+	if typed = transcript.WithoutPastes(typed); typed != text {
 		return []string{text, typed}
 	}
 	return []string{text}
 }
 
-var (
-	pastedText  = regexp.MustCompile(`(?s)^\s*<pasted_content(?: id="[^"]*")?>(.*)</pasted_content(?: id="[^"]*")?>\s*$`)
-	commandLine = regexp.MustCompile(`(?s)^\s*(?:<command-message>[^<]*</command-message>\s*)?<command-name>([^<]*)</command-name>\s*(?:<command-message>[^<]*</command-message>\s*)?<command-args>(.*)</command-args>\s*$`)
-)
-
-// claudeTyped takes away what Claude puts around a whole long paste, or joins the name and
-// the arguments of a slash command again. ok is false for text without such a wrapper.
-func claudeTyped(text string) (typed string, ok bool) {
-	if m := commandLine.FindStringSubmatch(text); m != nil {
-		return m[1] + " " + m[2], true
-	}
-	if m := pastedText.FindStringSubmatch(text); m != nil {
-		return m[1], true
-	}
-	return "", false
-}
+var commandLine = regexp.MustCompile(`(?s)^\s*(?:<command-message>[^<]*</command-message>\s*)?<command-name>([^<]*)</command-name>\s*(?:<command-message>[^<]*</command-message>\s*)?<command-args>(.*)</command-args>\s*$`)

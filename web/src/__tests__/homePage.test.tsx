@@ -11,7 +11,6 @@ vi.mock('../api/client', async () => {
   const { world } = await import('./homeWorld')
   const { calls } = await import('./homeWorld')
   return {
-    listSessions: () => Promise.resolve(world.history({})),
     getHome: () => overviewErrors.home ? Promise.reject(new Error(overviewErrors.home)) : Promise.resolve(world.home),
     getRemote: () => Promise.reject(new Error('no remote access')),
     getFolderChoices: () => world.choices(),

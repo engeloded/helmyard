@@ -11,9 +11,15 @@ any      internal/hooks TestApproveOnlyOursWithTheRealCodex
 any      internal/chat TestInstalledCodexStillLogsItsText
 # These two need neither a login nor a model: they answer the agents themselves.
 #   SESSIONBAY_REAL_CLAUDE=$(command -v claude) SESSIONBAY_REAL_CODEX=$(command -v codex) \
-#     go test ./internal/supervisor -run 'TestReal.*Names'
+#     go test ./internal/supervisor -run 'TestReal.*(Names|Settings)'
 any      internal/supervisor TestRealClaudeNames
 any      internal/supervisor TestRealCodexNames
+any      internal/supervisor TestRealClaudeSettings
+any      internal/supervisor TestRealClaudeReportedSettings
+any      internal/supervisor TestRealClaudeTwoModelSettings
+any      internal/supervisor TestRealClaudeMenuDefaultSettings
+any      internal/supervisor TestRealClaudeSettingsInTheNextConversation
+any      internal/supervisor TestRealCodexSettings
 # Uses Codex's real TUI with an unwritable private temp directory and a local model API.
 any      internal/supervisor TestRealCodexInputFailure
 

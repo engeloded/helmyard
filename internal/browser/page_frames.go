@@ -99,9 +99,23 @@ func (m *Manager) presentFrame(child *chromium, event cdpEvent) {
 	defer m.mu.Unlock()
 	if p.child == child && p.targetEpoch == epoch && p.frameCutoff.accept(epoch, event.capture) {
 		p.captureRevision++
+		p.postponeInputStillLocked()
 		if p.keepImageLocked(data, config.Width, config.Height, event.image.width, event.image.height) {
 			p.notifyLocked()
 		}
+	}
+}
+
+// Publish a still of the current target. Frames the compositor captured before
+// it began may arrive later and must not replace it.
+func (p *pane) keepStillLocked(started time.Time, data []byte, config image.Config, width, height float64) {
+	p.captureRevision++
+	if p.frameCutoff.epoch != p.targetEpoch {
+		p.frameCutoff = frameCutoff{epoch: p.targetEpoch}
+	}
+	p.frameCutoff.started = started
+	if p.keepImageLocked(data, config.Width, config.Height, width, height) {
+		p.notifyLocked()
 	}
 }
 

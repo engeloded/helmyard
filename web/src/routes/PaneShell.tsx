@@ -9,32 +9,25 @@ import { useDaemonLiveness } from '@/hooks/useDaemonLiveness'
 import { useBrowserRuntime } from '@/hooks/useBrowserRuntime'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
 import { useFleet } from '@/hooks/useFleet'
+import { useKeysPage } from '@/hooks/useKeysPage'
 import { usePane } from '@/hooks/usePane'
+import { leftToBrowser } from '@/hooks/useSidebarKey'
 import { useSessionsDerived } from '@/hooks/useSessionsDerived'
 import { useToast } from '@/hooks/useToast'
 import { moorings } from '@/lib/moorings'
 import { isAsked } from '@/lib/isAsked'
 import { setPalette } from '@/lib/palette'
-import { opensPalette } from '@/lib/shortcut'
+import { useShortcut } from '@/lib/keys/hear'
 import { askWindow } from '@/lib/workspace/ask'
 import { cn } from '@/lib/utils'
 import { BackButton, useSystemBack } from './BackButton'
 import { ShellContext, type ShellState } from './shellContext'
 
-/** Has the keys for the window work in the pane too: its palette, and F6 to its sidebar. */
+/** Has the keys for the window work in the pane too: its palette, and the way to its sidebar. */
 function useWindowKeys() {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const inTerminal = event.target instanceof Element && event.target.closest('[data-terminal]') !== null
-      const isSidebar = event.key === 'F6' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !inTerminal
-      if ((!isSidebar && !opensPalette(event, inTerminal)) || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
-      event.preventDefault()
-      event.stopPropagation()
-      if (!event.repeat) askWindow(isSidebar ? 'sidebar' : 'palette')
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [])
+  useShortcut({ command: 'palette', act: () => askWindow('palette') })
+  useShortcut({ command: 'sidebar', act: () => askWindow('sidebar'), at: leftToBrowser })
+  useKeysPage()
 }
 
 /** PaneShell is what stands around a page in a pane: next to nothing. The header, the sidebar, the

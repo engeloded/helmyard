@@ -42,7 +42,8 @@ const snapshotNow = (snapshot: Snapshot) => act(() => { world.snapshot = snapsho
 const names = (list: HTMLElement) => [...list.querySelectorAll(':scope > section')].map((group) => [group.getAttribute('aria-label'), ...[...group.querySelectorAll('[data-item]')].map((row) => row.getAttribute('data-name'))])
 const row = (list: HTMLElement, name: string) => list.querySelector<HTMLElement>(`[data-name="${name}"]`)!
 
-const session = (id: string, minute: number, extra = {}) => ({ ...make({ id, name: id, created_at: `2026-06-27T12:${String(minute).padStart(2, '0')}:00Z` }), ...extra })
+// The lower the minute, the more lately it was active, so the list shows them in that order.
+const session = (id: string, minute: number, extra = {}) => ({ ...make({ id, name: id, created_at: `2026-06-27T12:${String(minute).padStart(2, '0')}:00Z` }), last_activity: `2026-06-27T13:${String(59 - minute).padStart(2, '0')}:00Z`, ...extra })
 const usual = () =>
   snapshotOf([session('alpha', 1), session('beta', 2, { latest: { verb: 'edit', text: 'queue.py' } }), session('gamma', 3), session('delta', 4, { paused: { since: '' } })], {
     groups: [groupOf('photos', ['alpha', 'beta']), groupOf('one', ['gamma']), groupOf('two', ['delta'])],
@@ -113,6 +114,43 @@ describe('the list of sessions', () => {
     fireEvent.keyDown(within(list).getByRole('button', { name: 'Actions for alpha' }), { key: 'Enter' })
     fireEvent.click(await screen.findByRole('menuitem', { name: 'End session' }))
     expect(await screen.findByRole('dialog')).toHaveTextContent('alpha')
+  })
+
+  const paused = () => {
+    const next = usual()
+    return { ...next, sessions: next.sessions.map((one) => (one.id === 'alpha' ? { ...one, paused: { since: '' } } : one)) }
+  }
+  const opened = {
+    'its button': (list: HTMLElement) => fireEvent.keyDown(within(list).getByRole('button', { name: 'Actions for alpha' }), { key: 'Enter' }),
+    'a right-click': (list: HTMLElement) => fireEvent.contextMenu(row(list, 'alpha'), { clientX: 10, clientY: 20 }),
+  }
+
+  it.each(Object.entries(opened))('keeps the menu of a row that was opened by %s while the row moves to another group', async (by, openMenu) => {
+    const { list } = await show()
+    openMenu(list)
+    await screen.findByRole('menu')
+    const before = row(list, 'alpha')
+    snapshotNow(paused())
+    expect(names(list)).toContainEqual(['Paused', 'alpha', 'delta'])
+    expect(row(list, 'alpha')).not.toBe(before)
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    const target = by === 'its button' ? within(list).getByRole('button', { name: 'Actions for alpha' }) : row(list, 'alpha')
+    await waitFor(() => expect(target).toHaveFocus())
+
+    openMenu(list)
+    snapshotNow(usual())
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'End session' }))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('alpha')
+  })
+
+  it('closes the menu when its session leaves the list', async () => {
+    const { list } = await show()
+    opened['its button'](list)
+    await screen.findByRole('menu')
+    snapshotNow(snapshotOf([session('beta', 2)]))
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    snapshotNow(usual())
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 })
 
@@ -414,4 +452,13 @@ it('leaves quota out of session rows', async () => {
   const { list } = await show()
   expect(row(list, 'alpha')).toHaveTextContent('Edit queue.py')
   expect(row(list, 'alpha').querySelector('[data-quota]')).toBeNull()
+})
+
+describe('a temporary session in the list', () => {
+  it('is marked, and an ended one is not', async () => {
+    world.snapshot = snapshotOf([session('alpha', 1, { temporary: true }), session('beta', 2), session('gamma', 3, { temporary: true, state: 'dead' })])
+    const { list } = await show()
+    expect(within(row(list, 'alpha')).getByText('Temporary')).toBeInTheDocument()
+    expect(within(list).getAllByText('Temporary')).toHaveLength(1)
+  })
 })

@@ -8,7 +8,7 @@ import { addSetup, contextOf, currentSetup, provenWrong, setupLine, setupParts }
 
 const api = vi.hoisted(() => ({
   getChat: vi.fn(), getChatEntry: vi.fn(), getAgentScreen: vi.fn(), sendChatMessage: vi.fn(), getChatCommands: vi.fn(async () => ({ commands: [] })),
-  getChatModels: vi.fn(), getContextLimit: vi.fn(), chooseChatModel: vi.fn(),
+  getChatModels: vi.fn(), getContextLimit: vi.fn(), chooseChatModel: vi.fn(), answerChatModel: vi.fn(),
   getChatModes: vi.fn(), chooseChatMode: vi.fn(),
 }))
 vi.mock('@/api/client', () => api)
@@ -315,6 +315,119 @@ describe('the model button', () => {
     })
   })
 
+  describe('when the agent asks before it changes the model', () => {
+    const question = { title: 'Switch model?', text: ['Your next response will be slower.', 'The full history gets re-read.'] }
+    const ask = async () => {
+      api.chooseChatModel.mockResolvedValueOnce({ outcome: 'asks', question })
+      await show()
+      await openList()
+      await click(screen.getByRole('radio', { name: /Haiku/ }))
+    }
+
+    it('shows its words, and answers yes on that question', async () => {
+      api.answerChatModel.mockResolvedValue({ outcome: 'changed' })
+      await ask()
+      const alert = screen.getByRole('alert')
+      for (const words of [question.title, ...question.text]) expect(alert).toHaveTextContent(words)
+      expect(screen.queryByRole('radio', { name: /Opus 5.6/ })).toBeNull()
+      expect(screen.queryByText('Haiku 5.5, in this session only.')).toBeNull()
+      expect(document.querySelector('[data-model-now]')).toHaveTextContent('Current: Opus 5.6')
+      expect(api.answerChatModel).not.toHaveBeenCalled()
+      await click(screen.getByRole('radio', { name: 'Yes, switch to Haiku 5.5' }))
+      expect(api.answerChatModel).toHaveBeenCalledExactlyOnceWith(`m${n}`, 'haiku', undefined, 'yes')
+      expect(api.chooseChatModel).toHaveBeenCalledOnce()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByText('Haiku 5.5, in this session only.')).toBeInTheDocument()
+    })
+
+    it('answers no only with its button', async () => {
+      api.answerChatModel.mockResolvedValue({ outcome: 'kept' })
+      await ask()
+      await click(screen.getByRole('radio', { name: 'No, go back' }))
+      expect(api.answerChatModel).toHaveBeenCalledExactlyOnceWith(`m${n}`, 'haiku', undefined, 'no')
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.queryByText(/nothing was/)).toBeNull()
+    })
+
+    it('takes no other choice until the no has arrived, though the screen has no question any more', async () => {
+      let arrive = (_: { outcome: string }) => {}
+      api.answerChatModel.mockReturnValue(new Promise((done) => (arrive = done)))
+      await ask()
+      await click(screen.getByRole('radio', { name: 'No, go back' }))
+      api.getAgentScreen.mockResolvedValue({ hold: '', text: '', now: {}, began: {} })
+      await act(() => vi.advanceTimersByTimeAsync(6000))
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByRole('radio', { name: /Haiku/ })).toBeDisabled()
+      await act(async () => arrive({ outcome: 'kept' }))
+      expect(screen.getByRole('radio', { name: /Haiku/ })).toBeEnabled()
+    })
+
+    it('answers nothing when the list is closed, and shows it again', async () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+      await ask()
+      await click(screen.getByRole('button', { name: 'Close' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(api.answerChatModel).not.toHaveBeenCalled()
+      await openList()
+      expect(screen.getByRole('alert')).toHaveTextContent(question.title)
+    })
+
+    it('stays open on a desktop when the window loses the focus', async () => {
+      mockTouch = false
+      vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+      api.chooseChatModel.mockResolvedValueOnce({ outcome: 'asks', question })
+      await show()
+      await act(async () => void fireEvent.keyDown(screen.getByRole('button', { name: /^Model: / }), { key: 'Enter' }))
+      await click(screen.getByRole('menuitemradio', { name: /Haiku/ }))
+      await act(async () => void fireEvent.blur(window))
+      expect(screen.getByRole('alert')).toHaveTextContent(question.title)
+      expect(api.answerChatModel).not.toHaveBeenCalled()
+    })
+
+    it('says so when the question is not there any more', async () => {
+      api.answerChatModel.mockResolvedValue({ outcome: 'gone' })
+      await ask()
+      await click(screen.getByRole('radio', { name: 'Yes, switch to Haiku 5.5' }))
+      expect(screen.getByRole('status')).toHaveTextContent('no longer there')
+    })
+
+    it('opens the list again when it was closed before the question came', async () => {
+      let done: (value: unknown) => void = () => {}
+      api.chooseChatModel.mockReturnValue(new Promise((resolve) => (done = resolve)))
+      await show()
+      await openList()
+      await click(screen.getByRole('radio', { name: /Haiku/ }))
+      await click(screen.getByRole('button', { name: 'Close' }))
+      await act(async () => done({ outcome: 'asks', question }))
+      expect(screen.getByRole('dialog', { name: 'Model' })).toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent(question.title)
+      expect(api.answerChatModel).not.toHaveBeenCalled()
+    })
+
+    it('stays in the list while the screen has it, and never as a card of the chat', async () => {
+      const onScreen = { hold: '', text: '', now: {}, began: {}, model_question: { model: 'haiku', ...question } }
+      await show()
+      api.getAgentScreen.mockResolvedValue(onScreen)
+      await act(() => vi.advanceTimersByTimeAsync(6000))
+      expect(screen.getByRole('button', { name: /^Model: / })).toHaveAttribute('data-asks')
+      expect(screen.queryByRole('dialog')).toBeNull()
+      await openList()
+      expect(screen.getByRole('radio', { name: 'Yes, switch to Haiku 5.5' })).toBeEnabled()
+      // Answered in Terminal: it goes with the next look.
+      api.getAgentScreen.mockResolvedValue({ hold: '', text: '', now: {}, began: {} })
+      await act(() => vi.advanceTimersByTimeAsync(6000))
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(api.answerChatModel).not.toHaveBeenCalled()
+    })
+
+    it('keeps the question when the answer was not given', async () => {
+      api.answerChatModel.mockResolvedValue({ outcome: 'refused', reason: 'busy' })
+      await ask()
+      await click(screen.getByRole('radio', { name: 'No, go back' }))
+      expect(screen.getByRole('alert')).toHaveTextContent(question.title)
+    })
+  })
+
   it('goes by the conversation again when it tells something else than the choice', async () => {
     await show()
     await openList()
@@ -435,7 +548,9 @@ describe('the model button', () => {
     ['refused', 'draft', /holds text that was not sent/],
     ['refused', 'subagent', /shows a subagent/],
     ['refused', 'side-pane', /pane beside the conversation/],
-    ['kept', undefined, /nothing was changed/],
+    ['kept', undefined, /the choice was not found in it, so nothing was changed/],
+    ['unopened', undefined, /did not open, so nothing was changed\. Try again/],
+    ['typed', undefined, /may still be in the message box/],
     ['unconfirmed', undefined, /not known whether/],
     ['open', undefined, /may still be open in Terminal/],
   ])('says why nothing came of it: %s %s', async (outcome, reason, says) => {

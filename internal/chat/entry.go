@@ -46,6 +46,9 @@ type Entry struct {
 	From string `json:"from,omitempty"`
 	// Shell says that a message is a shell line of the user, "! …". A message can begin so too.
 	Shell bool `json:"shell,omitempty"`
+	// Beside says that words of the user stand with the result of a call. They are no message that
+	// the agent can go back to.
+	Beside bool `json:"beside,omitempty"`
 	// Cut says that a text of the entry is longer than what is here. See ReadEntry.
 	Cut bool `json:"cut,omitempty"`
 	// Photos is how many photos ReadPhoto has for it.
@@ -216,6 +219,7 @@ type parsed struct {
 	cwd             string // where the agent was, "" when the line does not say
 	at              *time.Time
 	setup           Setup // what it says about how the agent runs
+	command         modelCommand
 	codexPhotos     *codexPhotoEntry
 	codexToolOutput bool
 }

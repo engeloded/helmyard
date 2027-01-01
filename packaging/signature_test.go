@@ -150,6 +150,8 @@ case "$1 $2" in
 "release list") cat "$STATE/list" ;;
 "release upload") cp "$4" "$STATE/assets/" ;;
 "release edit") ;;
+"api --silent")
+	[ ! -f "$STATE/refused" ] || { echo "gh: Update is not a fast forward (HTTP 422)" >&2; exit 1; } ;;
 "api -H")
 	file=$STATE/keys/${4##*ref=}
 	[ -f "$file" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
@@ -158,6 +160,11 @@ api*) cat "$STATE/commit" ;;
 *) exit 1 ;;
 esac
 `
+
+// moveRelease is how the branch release is moved to a commit: without force.
+func moveRelease(commit string) string {
+	return "api --silent --method PATCH repos/engeloded/sessionbay/git/refs/heads/release -f sha=" + commit + " -F force=false"
+}
 
 // signClone is a clone with the script and a build that takes its files from $STATE/built.
 func signClone(t *testing.T, tag string) (dir, commit string) {
@@ -309,14 +316,43 @@ func TestSignRelease(t *testing.T) {
 				t.Errorf("%v: %s", err, raw)
 			}
 			calls, _ := os.ReadFile(filepath.Join(state, "calls")) // none when it ended before
+			// Only what becomes the latest release moves the branch, and only once it is published.
+			last := c.edit
+			if strings.Contains(c.edit, "--latest=true") {
+				last = moveRelease(commit)
+			} else if strings.Contains(string(calls), "git/refs") {
+				t.Errorf("it moved the branch release: %s", calls)
+			}
 			_, unsigned := os.Stat(filepath.Join(assets, "SHA256SUMS.sig"))
 			if c.edit == "" {
 				if strings.Contains(string(calls), "release edit") || unsigned == nil {
 					t.Errorf("it published: %s", calls)
 				}
-			} else if !strings.HasSuffix(string(calls), c.edit+"\n") || unsigned != nil {
+			} else if !strings.Contains(string(calls), c.edit+"\n") || !strings.HasSuffix(string(calls), last+"\n") || unsigned != nil {
 				t.Errorf("it called %s", calls)
 			}
 		})
+	}
+}
+
+// The release is out by then, so a branch that does not move is no failure of the script.
+func TestSignReleaseSaysHowToMoveTheBranch(t *testing.T) {
+	key := newKey(t)
+	clone, commit := signClone(t, "v1.2.0")
+	state, stub := signState(t, "v1.2.0", commit)
+	write(t, filepath.Join(state, "list"), "v1.1.0\n", 0o600)
+	write(t, filepath.Join(state, "keys", "v1.1.0"), key.public, 0o600)
+	write(t, filepath.Join(state, "keys", "v1.2.0"), key.public, 0o600)
+	write(t, filepath.Join(state, "refused"), "", 0o600)
+	raw, err := runSign(clone, state, stub, "", "v1.2.0", key.file)
+	published := strings.Index(raw, "v1.2.0 is signed and published.")
+	byHand := strings.Index(raw, "git fetch origin && git push origin "+commit+":refs/heads/release")
+	if err != nil || published < 0 || byHand < published {
+		t.Errorf("%v: %s", err, raw)
+	}
+	calls, _ := os.ReadFile(filepath.Join(state, "calls"))
+	if !strings.Contains(string(calls), "--draft=false") || strings.Contains(string(calls), "--draft=true") ||
+		strings.Contains(string(calls), "release delete") {
+		t.Errorf("it called %s", calls)
 	}
 }

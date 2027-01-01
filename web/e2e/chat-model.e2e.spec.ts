@@ -117,6 +117,25 @@ for (const engine of ['webkit', 'chromium'] as const) {
           // A choice, below what the menu shows at first.
           await press(modelButton(page, first))
           await press(choice(new RegExp(`^${hidden ?? second}`)))
+          if (agent === 'claude') {
+            // What the agent asks is the user's to answer. Going back changes nothing.
+            const asked = page.getByRole('alert').filter({ hasText: 'Switch model?' })
+            await expect(asked).toContainText('slower and use more tokens')
+            await expect(asked).toContainText('the full history gets re-read')
+            await expect(choice(`Yes, switch to ${hidden ?? second}`)).toBeInViewport({ ratio: 1 })
+            // It stays in the list over several looks at the screen, which keeps it meanwhile.
+            await page.waitForTimeout(6000)
+            await expect(asked).toBeVisible()
+            await expect(page.locator('[data-anchor="dialog"]')).toHaveCount(0)
+            await expect(page.locator('textarea[aria-label="Message"]')).toHaveCount(1)
+            await shot('asks')
+            expect(onScreen(talk)).toContain('Switch model?')
+            await press(choice('No, go back'))
+            await expect(asked).toHaveCount(0)
+            await expect(choice(new RegExp(`^${first}`)).first()).toHaveAttribute('aria-checked', 'true')
+            await press(choice(new RegExp(`^${hidden ?? second}`)))
+            await press(choice(`Yes, switch to ${hidden ?? second}`))
+          }
           // It stays open for the next choice. Escape closes it.
           await expect(page.getByText('Applied.')).toBeVisible()
           await expect(choice(new RegExp(`^${hidden ?? second}`)).first()).toHaveAttribute('aria-checked', 'true')
@@ -125,6 +144,11 @@ for (const engine of ['webkit', 'chromium'] as const) {
           await expect(line(page)).toContainText(hidden ?? second)
           // Of another model than the last answer was with, the limit is not known yet.
           await expect(context(page)).toHaveText('84K')
+
+          // The page reads the switch from the conversation too. Loaded again it has done so, which the
+          // choice of an effort goes by: without that, it would not tell a later answer of another model.
+          await page.reload()
+          await expect(line(page)).toContainText(hidden ?? second)
 
           // /model opens the same list. An effort goes with the model that runs.
           await box(page).fill('/model')
@@ -167,18 +191,29 @@ for (const engine of ['webkit', 'chromium'] as const) {
             expect(onScreen(talk)).toContain('auto mode on')
           }
 
-          // Text in the terminal is in the way, and the page says so.
+          // Text in the terminal is in the way of Codex's command, and the page says so. Claude has a key.
           keys(talk, '-l', 'half a word')
           await expect.poll(() => capturePane(talk.tmux)).toContain('half a word')
           await press(modelButton(page, hidden ?? second))
           await press(choice(new RegExp(`^${second}`)))
-          await expect(page.getByText(/holds text that was not sent/)).toBeVisible()
+          await expect(page.getByText(agent === 'claude' ? 'Applied.' : /holds text that was not sent/)).toBeVisible()
           await shot('not-now')
-          expect(capturePane(talk.tmux)).toContain('half a word')
-          await page.keyboard.press('Escape')
+          expect(onScreen(talk)).toContain('half a word')
+          await close()
+          if (agent === 'claude') {
+            // The key leaves no note in the conversation: loaded again, the page goes by the screen.
+            await page.reload()
+            await expect(line(page)).toContainText(second)
+          }
           keys(talk, 'C-u')
 
           if (agent === 'claude') {
+            await expect.poll(() => onScreen(talk)).not.toContain('half a word')
+            await press(modelButton(page, second))
+            await press(choice(new RegExp(`^${hidden ?? second}`)))
+            await press(choice(`Yes, switch to ${hidden ?? second}`))
+            await expect(page.getByText('Applied.')).toBeVisible()
+            await close()
             keys(talk, 'Tab') // the mode changes in Terminal
             await expect(line(page)).toContainText('Plan')
           }
@@ -218,6 +253,7 @@ for (const agent of ['claude', 'codex'] as const) {
       await modelButton(page, first).click()
       const choice = (name: string | RegExp) => page.getByRole(phone ? 'radio' : 'menuitemradio', { name })
       await choice(new RegExp(`^${second}`)).click()
+      if (agent === 'claude') await choice(`Yes, switch to ${second}`).click()
       await expect(choice(new RegExp(`^${second}`)).first()).toHaveAttribute('aria-checked', 'true')
       await choice('high').click()
       await expect(choice('high')).toHaveAttribute('aria-checked', 'true')
@@ -353,5 +389,44 @@ test('a model that only the gateway has restarts the agent, after a yes', async 
     await run.teardown()
     process.env[STATE_ENV] = shared
     gateway.close()
+  }
+})
+
+/** Reports as the plugin in Claude does, with what the agent's process was given for that. */
+function reporter(talk: ModelTalk) {
+  const pid = tmux('display-message', '-p', '-t', `=${talk.tmux}:`, '#{pane_pid}').trim()
+  const children = fs.readFileSync(`/proc/${pid}/task/${pid}/children`, 'utf8').trim().split(' ').filter(Boolean)
+  const env = [pid, ...children].map((p) => Object.fromEntries(fs.readFileSync(`/proc/${p}/environ`, 'utf8').split('\0').map((kv) => [kv.split('=')[0], kv.slice(kv.indexOf('=') + 1)]))).find((e) => e.SESSIONBAY_REPORT_URL)!
+  return async (model: string, mode: string) => {
+    const body = JSON.stringify({ run: env.SESSIONBAY_RUN_ID, conversation: path.basename(talk.file, '.jsonl'), model, mode })
+    const res = await fetch(env.SESSIONBAY_REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SessionBay-Report': env.SESSIONBAY_REPORT_SECRET }, body })
+    expect(res.status).toBe(204)
+  }
+}
+
+test('a model and a mode changed in the terminal are in Chat at once', async ({ playwright }) => {
+  test.setTimeout(90_000)
+  for (const [engine, options] of [['webkit', SCREENS.phone], ['chromium', SCREENS.desktop]] as const) {
+    const talk = await start('claude')
+    const browser = await playwright[engine].launch()
+    try {
+      const reports = reporter(talk)
+      const page = await (await browser.newContext({ ...options, serviceWorkers: 'block', storageState: process.env[STORAGE_ENV] })).newPage()
+      await page.goto(`${sessionURL(talk.id)}?view=chat`)
+      await expect(modelButton(page, 'Opus 5.6')).toBeVisible()
+      await reports('claude-fable-5-2', 'plan')
+      await expect(modelButton(page, 'Fable 5.2')).toBeVisible()
+      await expect(line(page)).toContainText('Plan')
+      // The answer that was on its way is of the model before, and does not bring it back.
+      talk.answers(85_000)
+      await expect(context(page)).toContainText('85K')
+      await expect(modelButton(page, 'Fable 5.2')).toBeVisible()
+      await expect(line(page)).toBeInViewport()
+      expect(await chipClash(page)).toEqual([])
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `model-reported-${engine}.png`) })
+    } finally {
+      await browser.close()
+      await kill(talk.id)
+    }
   }
 })

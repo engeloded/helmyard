@@ -46,7 +46,7 @@ func (s *Server) View(ctx context.Context, pane Pane) (harness.Screen, error) {
 	}
 	view.Scrolled, view.Cramped, view.Roomy = modes > 0, cramped > 0, roomy > 0
 	view.CursorHidden, view.History, view.Alternate = cursor == 0, history > 0, alternate > 0
-	return harness.WithoutSidePane(view), nil
+	return harness.WithoutIdleBox(harness.WithoutSidePane(view)), nil
 }
 
 // Paste pastes text into the exact pane as a user does, and never presses Enter. A

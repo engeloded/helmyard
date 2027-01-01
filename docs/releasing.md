@@ -54,6 +54,11 @@ checks that the tag on GitHub is the one of your clone, builds that commit again
 unless its `SHA256SUMS` is equal to that of the draft. Then it asks for the passphrase, signs, uploads `SHA256SUMS.sig` and publishes. If it stops, nothing was published, and you can run it again.
 Do not publish the draft on the website: without a signature nobody can install it.
 
+**The branch `release`** is the latest release. After it has published one, the script moves the branch to its commit with your
+login of `gh`, only forward and never with force. A prerelease and a fix of an older version leave it. If GitHub refuses, the
+release is published all the same, and the script prints the `git push` that moves the branch. A `gh` that may not change
+workflow files needs `gh auth refresh -s workflow` once. A release published by hand needs that push too.
+
 **What the rebuild proves, and what not.** The draft is what the tagged commit gives, so nobody changed the files on GitHub.
 It does not prove that the commit is good, nor the npm packages and Go modules that it names: both builds take the same ones,
 with the checksums in the lock files. The build runs code of npm packages on your computer. The passphrase
@@ -61,8 +66,8 @@ protects the key file meanwhile, and the script looks for the key only after the
 asks for it.
 
 **If the files differ**, nothing is signed. Check that `node --version` says 22. If it does, take it seriously: do not publish
-the draft before you know why. The same commit gives the same bytes on Linux in any folder, and CI builds each change on
-Linux and on a Mac and fails if they differ.
+the draft before you know why. The same commit gives the same bytes on Linux in any folder, and CI builds it on Linux
+and on a Mac every night, for each release and for a change of what builds it, and fails if they differ.
 
 **Without a rebuild.** With `--no-rebuild`, or without the tools or the clone, the script needs only `gh` and `ssh-keygen`. It
 warns, and you have to type `unchecked`. Your signature then says no more than that these files were on GitHub.
@@ -126,5 +131,6 @@ matching Chromium DevTools frontend, then build its bundled `devtools_frontend_r
 `packaging/browser-devtools.sh`, verify the archive with `packaging/verify_browser_devtools.py`, and update the embedded
 archive and checksum in `internal/browser`. The archive includes the upstream license inventory.
 
-Run the native Browser matrix on Linux x64 and arm64 and macOS Intel and Apple Silicon. Confirm the normal renderer
+Run the native Browser matrix on Linux x64 and arm64 and macOS Intel and Apple Silicon: CI does that for a pull request that
+changes Browser. Confirm the normal renderer
 sandbox, platform signing checks, TLS verification, proxy restrictions, and the hosted inspector with the pinned pair.

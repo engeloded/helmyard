@@ -1,9 +1,11 @@
 import type { SessionView } from '@/components/chat/sessionView'
+import { hearInEditor, hearShortcuts } from '@/lib/keys/hear'
+import { SHORTCUTS, type KeyCommand } from '@/lib/keys/registry'
 import { openInNewWindow } from '@/lib/newWindow'
 import { CHOOSING_HASH, sessionHref, sessionOf } from './address'
 import type { OpenRequest, WindowAction } from './messages'
 import { IN_PANE, panePlace, tell } from './pane'
-import { commandOf, type Command, type KeyPlace } from './shortcuts'
+import { COMMANDS, type Command } from './shortcuts'
 
 // How anything on a page asks for tabs and panes, wherever it stands: in a pane it asks the window, and
 // in the window itself whoever has the tabs (useWorkspace).
@@ -12,6 +14,8 @@ export interface Desk {
   open: (request: OpenRequest) => void
   command: (command: Command) => void
   action: (action: WindowAction) => void
+  /** Closes the panes of a session that the user ended. False where there are no panes. */
+  ended: (href: string) => boolean
   /** Whether it would change nothing now. */
   isIdle: (command: Command) => boolean
 }
@@ -33,27 +37,31 @@ export function openPageAt(request: OpenRequest) {
 export const askCommand = (command: Command) => (IN_PANE ? tell({ kind: 'command', command }) : desk?.command(command))
 export const askWindow = (action: WindowAction) => (IN_PANE ? tell({ kind: 'action', action }) : desk?.action(action))
 
+/** Closes the panes that show a session which the user has ended. False where the page has to leave by itself. */
+export function closeEnded(ref: string): boolean {
+  const href = `/sessions/${encodeURIComponent(ref)}`
+  if (!IN_PANE) return desk?.ended(href) ?? false
+  tell({ kind: 'ended', href })
+  return true
+}
+
 const isIdle = (command: Command) => (IN_PANE ? panePlace().idle.includes(command) : (desk?.isIdle(command) ?? true))
 
-/** Has the shortcuts work in a page, before anything in it takes the keys. A dialog keeps the page
- *  below it as it is, and a key that would change nothing is the page's. */
-export function hearKeys(page: Window, place: KeyPlace = 'page'): () => void {
-  const onKey = (event: KeyboardEvent) => {
-    const command = commandOf(event, place)
-    if (!command || isIdle(command) || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
-    event.preventDefault()
-    event.stopPropagation()
-    if (!event.repeat) askCommand(command)
-  }
-  page.addEventListener('keydown', onKey, true)
-  return () => page.removeEventListener('keydown', onKey, true)
-}
+/** Has the shortcuts of tabs and panes work in a page. A window is opened by the page that got the key, never
+ *  after a message to another one: a browser lets only the page do it in which the user just acted. */
+export const hearKeys = (): (() => void) =>
+  hearShortcuts([
+    ...SHORTCUTS.flatMap(({ id }) => (isCommand(id) ? [{ command: id, act: () => askCommand(id), isIdle: () => isIdle(id) }] : [])),
+    { command: 'new window', act: () => openInNewWindow('/') },
+  ])
+
+const isCommand = (id: KeyCommand): id is KeyCommand & Command => (COMMANDS as readonly string[]).includes(id)
 
 /** The same for VS Code, which is a frame of its own inside a page. A click there is one in the pane. */
 export function hearEditor(frame: HTMLIFrameElement) {
   const editor = frame.contentWindow
   if (!editor) return
-  hearKeys(editor, 'editor')
+  hearInEditor(editor)
   for (const event of ['focus', 'pointerdown']) editor.addEventListener(event, () => tell({ kind: 'focus' }), true)
 }
 

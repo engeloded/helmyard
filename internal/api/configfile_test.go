@@ -184,7 +184,8 @@ func TestTheConfigurationNeedsTheAppsOwnPage(t *testing.T) {
 
 func TestLaunchAShell(t *testing.T) {
 	r := newRig(t)
-	r.golden("POST", "/api/sessions", `{"shell":true,"prompt":"x","cwd":"/w"}`, 400, `{"error":"a shell takes no agent, model, effort, permission_mode, prompt or action"}`)
+	r.golden("POST", "/api/sessions", `{"shell":true,"prompt":"x","cwd":"/w"}`, 400, `{"error":"a shell takes no agent, model, effort, permission_mode, prompt, action or temporary"}`)
+	r.golden("POST", "/api/sessions", `{"shell":true,"temporary":true,"cwd":"/w"}`, 400, `{"error":"a shell takes no agent, model, effort, permission_mode, prompt, action or temporary"}`)
 	if status, raw := r.call("POST", "/api/sessions", `{"shell":true,"cwd":"/w","label":"l","group":"g","recovery":"ask","ticket_key":"AB-1"}`); status != 201 || !strings.Contains(raw, `"harness":"shell"`) {
 		t.Fatalf("%d %s", status, raw)
 	}
@@ -198,6 +199,7 @@ func TestLaunchAShell(t *testing.T) {
 	}
 	r.add("a", shell)
 	r.sup.exited["a"] = false
+	r.golden("PATCH", "/api/sessions/a", `{"temporary":true}`, 400, `{"error":"a shell cannot be temporary"}`)
 	for route := range r.server.chatRoutes() {
 		method, path, _ := strings.Cut(strings.NewReplacer("{id}", "a", "{message}", "x", "{photo}", "x").Replace(route), " ")
 		if status, raw := r.call(method, path, `{}`); status != 409 || !strings.Contains(raw, `"reason":"shell"`) {

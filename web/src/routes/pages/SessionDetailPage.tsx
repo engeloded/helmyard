@@ -27,6 +27,8 @@ import { EditorFolderMenu } from '@/components/session/EditorFolderMenu'
 import { QuotaUsed } from '@/components/QuotaUsed'
 import { StateDot } from '@/components/StateDot'
 import { SessionBadge } from '@/components/SessionBadge'
+import { lifeOf } from '@/lib/sessionLife'
+import { TemporaryBadge } from '@/components/TemporaryBadge'
 import { WaitingMail, useWaitingMail } from '@/components/WaitingMail'
 import { SessionMetadata } from '@/components/SessionMetadata'
 import { ChangesCount } from '@/components/session/Changes'
@@ -65,11 +67,6 @@ import { Alert } from '@/components/ui/alert'
 // connected only while it is shown. Chat is the conversation, read from the agent's transcript; a
 // session without one stays with the terminal.
 const TERMINAL_SUBPROTOCOLS = [terminalSubprotocol]
-
-/** What of a session makes its page read the row again when it changes. */
-const lifeOf = (row: Pick<Session, 'state' | 'agent_exited' | 'exit_code' | 'label' | 'restart_run_id'>) =>
-  `${row.state} ${row.agent_exited} ${row.exit_code} ${row.label ?? ''} ${row.restart_run_id ?? ''}`
-
 
 export function SessionDetailPage() {
   // Typed by the router registration's params.parse: { sessionId: string }.
@@ -332,7 +329,7 @@ export function SessionDetailPage() {
     <Tip label="Git">
       <Button
         size="sm"
-        variant="ghost"
+        variant={side.beside && sideOpen ? 'secondary' : 'ghost'}
         className="relative min-tap-44 h-9 shrink-0 gap-1.5 px-2 max-md:w-9 max-md:p-0"
         aria-label={changedFiles > 0 ? `Git, ${changedFiles} not committed` : 'Git'}
         aria-expanded={sideOpen}
@@ -406,6 +403,7 @@ export function SessionDetailPage() {
       )}
       {currentSession && isShell(currentSession) && <Badge variant="secondary" className="text-xs">Plain terminal</Badge>}
       {currentSession && !isAway && <SessionBadge view={currentSession.agent_exited ? stands : undefined} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
+      {currentSession && <TemporaryBadge session={currentSession} />}
       {currentSession && !isShell(currentSession) && (
         <span data-session-setup className="text-xs font-normal text-muted-foreground">
           {setupLine(runsWith, currentSession.harness, currentSession.agent)}
@@ -425,6 +423,7 @@ export function SessionDetailPage() {
         setSheetForId(null)
       }}
       onDelete={() => openDialog(setDeleteOpen)}
+      onKept={rereadSession}
     />
   )
   const details = currentSession && (
@@ -442,7 +441,6 @@ export function SessionDetailPage() {
       )}
       {hasEditor && <EditorFolderMenu editor={editor} />}
       {hasEditor && editorFolder && <NewWindowButton look="word" label="Editor in new window" path={editorPagePath(editorFolder.folder, editorFolder.session)} />}
-      <NewWindowButton look="word" label="Open in new window" path={`/sessions/${encodeURIComponent(currentSession.id)}`} />
       <OpenShell folders={[currentSession.cwd]} server={serverKey} place="this folder" ticket_key={currentSession.ticket_key} group={currentSession.group_name} />
       {!inChat && <WaitingMail key={`mail ${currentSession.id}`} messages={mail} />}
       <SessionMetadata key={currentSession.id} session={currentSession} />
@@ -511,10 +509,10 @@ export function SessionDetailPage() {
             {inChat && currentSession && <ChatTextSize />}
             {viewSwitch}
             {splitMenu}
-            {/* Beside the terminal the actions are in view. The switch stays in its place. */}
+            {/* The switch stays in its place. Chat opens the side panel with the Git button only. */}
             <span className="flex items-center">
               {inChat ? sheetButton('icon') : viewSwitch && <span className="hidden w-9 md:block" />}
-              {sideButton}
+              {!inChat && sideButton}
               {endButton}
             </span>
           </div>

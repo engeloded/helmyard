@@ -19,6 +19,8 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { usePanePlace } from "@/hooks/usePane";
+import { useLabel } from "@/lib/keys/store";
 import { isMac } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import type { SearchPreferences } from "./terminalSearch";
@@ -80,6 +82,9 @@ export function TerminalToolbar({
   onToggleFullscreen,
 }: TerminalToolbarProps) {
   const [isFocused, setIsFocused] = useState(false);
+  // With other panes beside it, the keys that enlarge one are not those of the full screen.
+  const isBeside = usePanePlace().many;
+  const fullscreenLabel = useLabel()(isFullscreen ? "Exit full screen" : "Full screen", "full screen", isBeside ? "enlarge" : undefined);
   const modifier = isMac() ? "Cmd" : "Ctrl";
   const hasActiveSearch = isFocused || search.query.trim().length > 0;
   return (
@@ -263,7 +268,7 @@ export function TerminalToolbar({
             <Eraser className="h-4 w-4" />
           </button>
         </Tip>
-        <Tip label={isFullscreen ? "Exit full screen (F11 or Ctrl/Cmd+Shift+Enter)" : "Full screen (F11 or Ctrl/Cmd+Shift+Enter)"}>
+        <Tip label={fullscreenLabel}>
           <button
             type="button"
             aria-label={isFullscreen ? "Exit full screen" : "Enter full screen"}

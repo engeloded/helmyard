@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/engeloded/sessionbay/internal/guard"
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/marker"
 	"github.com/engeloded/sessionbay/internal/store"
@@ -46,6 +47,12 @@ type startups struct {
 
 type startReader func(ctx context.Context, sessionID string) (screen harness.StartScreen, known bool, err error)
 
+// guarded makes a panic over one screen an error of that session.
+func (read startReader) guarded(ctx context.Context, sessionID string) (screen harness.StartScreen, known bool, err error) {
+	err = guard.Do("reading the screen of a start", func() (err error) { screen, known, err = read(ctx, sessionID); return err })
+	return screen, known, err
+}
+
 // look returns what the starting agents wait for. rows and runs belong together. What a hook
 // tells of a session goes before its screen. A shell asks nothing.
 func (s *startups) look(ctx context.Context, read startReader, rows []store.Session, runs []store.Run, snap watcher.Snapshot) ([]watcher.Ask, error) {
@@ -63,7 +70,7 @@ func (s *startups) look(ctx context.Context, read startReader, rows []store.Sess
 		one := s.runs[run.ID]
 		begun := one.over
 		if row.State == store.StateRunning && !row.Harness.IsShell() && !one.over && !snap.Ended[row.ID] {
-			screen, known, err := read(ctx, row.ID)
+			screen, known, err := read.guarded(ctx, row.ID)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("the screen of session %s: %w", row.ID, err))
 			} else if known {
@@ -78,7 +85,7 @@ func (s *startups) look(ctx context.Context, read startReader, rows []store.Sess
 		}
 		if row.State == store.StateRunning && row.Harness == store.HarnessClaude && begun && !snap.Ended[row.ID] {
 			if snap.At.Sub(one.looked) >= heldEvery {
-				screen, known, err := read(ctx, row.ID)
+				screen, known, err := read.guarded(ctx, row.ID)
 				if one.looked = snap.At; err != nil {
 					errs = append(errs, fmt.Errorf("the screen of session %s: %w", row.ID, err))
 				} else if known {

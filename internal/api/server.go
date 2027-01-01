@@ -23,6 +23,7 @@ import (
 
 	nativebrowser "github.com/engeloded/sessionbay/internal/browser"
 	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/claudemod"
 	"github.com/engeloded/sessionbay/internal/cloudflared"
 	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/editor"
@@ -48,6 +49,9 @@ const (
 type Supervisor interface {
 	// Reports says in which format the agent of a session that runs reports what it writes.
 	Reports(id string) (harness.TranscriptFormat, bool)
+	// TakeReport takes what the agent of a session says that it runs with, and SetupReported has it.
+	TakeReport(ctx context.Context, id string, said claudemod.Report) error
+	SetupReported(id string, file chat.File) *harness.Setup
 	Launch(ctx context.Context, req supervisor.LaunchRequest) (store.Session, error)
 	ResumeWith(ctx context.Context, id, prompt string, choice supervisor.Choice) (supervisor.ResumeResult, error)
 	Restart(ctx context.Context, id, runID string) (store.Session, error)
@@ -302,8 +306,6 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/notifications/ws":               s.bellStream,
 		"POST /api/notifications/{id}/dismiss":    s.dismissBell,
 		"POST /api/notifications/clear":           s.clearBells,
-		"GET /api/notifications/kinds":            s.listAlertKinds,
-		"PATCH /api/notifications/kinds":          s.setAlertKind,
 		"GET /api/pulls":                          s.listPulls,
 		"POST /api/pulls/refresh":                 s.refreshPulls,
 		"PUT /api/pulls/connection":               s.connectPulls,
@@ -323,6 +325,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"POST /api/editor/theme":                  s.editorTheme,
 	}
 	maps.Copy(table, s.chatTable())
+	maps.Copy(table, s.preferenceTable())
 	maps.Copy(table, s.sessionGitTable())
 	maps.Copy(table, s.configTable())
 	maps.Copy(table, s.remoteTable())

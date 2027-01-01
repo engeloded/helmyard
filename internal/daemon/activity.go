@@ -8,6 +8,7 @@ import (
 
 	"github.com/engeloded/sessionbay/internal/api"
 	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/guard"
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/marker"
 	"github.com/engeloded/sessionbay/internal/notifier"
@@ -128,15 +129,19 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 		_, in.paused = snap.Paused[row.ID]
 		// The agent is asked only when nothing above what it says settles it.
 		if activityOf(in) == "" && row.State == store.StateRunning && !row.Harness.IsShell() && !in.ended {
-			if row.Harness == store.HarnessCodex {
-				in.agent = a.codexSays(row, runs[i], codex)
-			} else if row.ConversationID != "" {
-				dir := a.configDir(row)
-				if _, ok := claude[dir]; !ok {
-					claude[dir] = a.claudeNow(dir)
+			// After a panic it does not tell.
+			_ = guard.Do("looking at how a session stands", func() error {
+				if row.Harness == store.HarnessCodex {
+					in.agent = a.codexSays(row, runs[i], codex)
+				} else if row.ConversationID != "" {
+					dir := a.configDir(row)
+					if _, ok := claude[dir]; !ok {
+						claude[dir] = a.claudeNow(dir)
+					}
+					in.agent = claudeSays(claude[dir][row.ConversationID])
 				}
-				in.agent = claudeSays(claude[dir][row.ConversationID])
-			}
+				return nil
+			})
 			if in.agent == "" {
 				since, ok := a.held[row.ID]
 				if !ok {

@@ -68,6 +68,7 @@ type pane struct {
 	captureRevision                          uint64
 	frameViewportWidth, frameViewportHeight  float64
 	resizeRefresh                            *resizeRefresh
+	inputStill                               *inputStill
 	resizeEpoch, documentEpoch               uint64
 	resizing                                 bool
 	sequence                                 uint64

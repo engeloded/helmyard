@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	"github.com/google/uuid"
+	"time"
 
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/store"
@@ -22,6 +21,7 @@ type ResumeResult struct {
 
 // Resume reopens the conversation of a session whose agent ended, with an optional prompt. For
 // a shell it starts a fresh one in the same folder.
+// It goes on with the model, effort and permission mode that it had last.
 // However many callers ask at once, the conversation is opened once. An error along with a
 // session means what it does for Launch.
 func (s *Supervisor) Resume(ctx context.Context, id, prompt string) (ResumeResult, error) {
@@ -31,14 +31,14 @@ func (s *Supervisor) Resume(ctx context.Context, id, prompt string) (ResumeResul
 // ResumeWith is Resume that also changes what the session runs with, now and later. Nothing is
 // changed when its agent runs already.
 func (s *Supervisor) ResumeWith(ctx context.Context, id, prompt string, choice Choice) (ResumeResult, error) {
-	return s.resume(ctx, id, prompt, choice, func() error { return nil })
+	return s.resume(ctx, id, prompt, choice, func(store.Session) error { return nil })
 }
 
 // Reopen is Resume for a caller that decided on what it saw of the run runID. It refuses with
 // store.ErrRunChanged when the session was started again since, and with ErrStopped when that
 // run was stopped on request.
 func (s *Supervisor) Reopen(ctx context.Context, id, runID, prompt string) (ResumeResult, error) {
-	return s.resume(ctx, id, prompt, Choice{}, func() error {
+	return s.resume(ctx, id, prompt, Choice{}, func(store.Session) error {
 		run, err := s.cfg.Store.LatestRun(id)
 		if err != nil {
 			return err
@@ -64,8 +64,9 @@ func (s *Supervisor) Settle(ctx context.Context, id string) (store.Session, erro
 	return s.settle(ctx, id)
 }
 
-// resume calls allow last, while nobody else can start or stop the session.
-func (s *Supervisor) resume(ctx context.Context, id, prompt string, choice Choice, allow func() error) (ResumeResult, error) {
+// resume calls allow last, with the settings that the session goes on with, while nobody else can
+// start or stop it.
+func (s *Supervisor) resume(ctx context.Context, id, prompt string, choice Choice, allow func(store.Session) error) (ResumeResult, error) {
 	release, err := s.runs.acquire(ctx, id)
 	if err != nil {
 		return ResumeResult{}, err
@@ -89,7 +90,8 @@ func (s *Supervisor) resume(ctx context.Context, id, prompt string, choice Choic
 			return ResumeResult{Session: row, AlreadyRunning: err == nil}, err
 		}
 	}
-	if err := allow(); err != nil {
+	last := s.withLastSettings(ctx, row).Settings()
+	if err := allow(row.With(last)); err != nil {
 		return ResumeResult{Session: row}, err
 	}
 	// A rename from outside is in the label before the agent starts.
@@ -97,7 +99,7 @@ func (s *Supervisor) resume(ctx context.Context, id, prompt string, choice Choic
 	if err != nil {
 		return ResumeResult{Session: row}, err
 	}
-	row, runID, err := s.reopen(ctx, row, prompt, name, choice)
+	row, runID, err := s.reopen(ctx, row, last, prompt, name, choice)
 	return ResumeResult{Session: row, RunID: runID}, err
 }
 
@@ -150,8 +152,8 @@ func (s *Supervisor) continuing(row store.Session) (func(store.Harness, harness.
 	return harness.ResumeArgv, nil
 }
 
-// reopen starts a new run of a session whose agent ended, and names it.
-func (s *Supervisor) reopen(ctx context.Context, row store.Session, prompt, name string, choice Choice) (store.Session, string, error) {
+// reopen starts a new run of a session whose agent ended, with its last settings, and names it.
+func (s *Supervisor) reopen(ctx context.Context, row store.Session, last store.Settings, prompt, name string, choice Choice) (store.Session, string, error) {
 	if row.Harness.IsShell() && prompt != "" {
 		return row, "", invalid{errors.New("supervisor: a shell takes no prompt")}
 	}
@@ -165,40 +167,45 @@ func (s *Supervisor) reopen(ctx context.Context, row store.Session, prompt, name
 	if spec.Harness != row.Harness {
 		return row, "", fmt.Errorf("supervisor: agent %q now runs %s, but this conversation is of %s", row.Agent, spec.Harness, row.Harness)
 	}
-	row = choice.apply(row)
+	next := nextStart{known: last}
+	if choice != (Choice{}) {
+		next.chosenAt = time.Now()
+	}
+	row = choice.apply(row.With(last))
 	if choice.Effort != "" {
 		if row, err = s.withLastModel(row); err != nil {
 			return row, "", err
 		}
 	}
-	told := row
-	if choice.Effort == "" {
-		told = asItWas(row)
-	}
+	next.set = row.Settings()
 	build, err := s.continuing(row)
 	if err != nil {
 		return row, "", err
 	}
-	argv, err := s.argv(ctx, build, spec, told, prompt, name)
+	old, err := s.cfg.Store.LatestRun(row.ID)
+	if err != nil {
+		return row, "", err
+	}
+	hasOwnModels := s.hasOwnModels(spec, row)
+	cmd, err := newCommand(next.set, func(set store.Settings) store.Settings {
+		told := row.With(set)
+		if choice.Effort == "" {
+			told = asItWas(told)
+		}
+		told.Model = s.modelToStart(spec, told, old, hasOwnModels)
+		return told.Settings()
+	}, func(told store.Settings) ([]string, error) {
+		return s.argv(ctx, keepingBypass(build, old), spec, row.With(told), prompt, name)
+	})
 	if err != nil {
 		return row, "", err
 	}
 	// Only now that nothing speaks against the new run: until then the old terminal can
 	// still be read.
-	old, err := s.cfg.Store.LatestRun(row.ID)
-	if err != nil {
-		return row, "", err
-	}
 	if err := s.endRun(ctx, row, old.ID); err != nil {
 		return row, "", err
 	}
-	run := store.Run{ID: uuid.NewString(), SessionID: row.ID, Kind: store.RunResume, Argv: argv, ConversationID: row.ConversationID}
-	if choice != (Choice{}) {
-		if _, err := s.cfg.Store.SetModel(row.ID, row.Model, row.Effort); err != nil {
-			return row, "", err
-		}
-	}
-	claimed, err := s.cfg.Store.BeginResume(row.State, run)
+	claimed, run, err := s.beginResume(ctx, row, old.ID, next, cmd)
 	if err != nil {
 		return row, "", err
 	}

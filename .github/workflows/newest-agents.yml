@@ -1,12 +1,12 @@
 name: Newest agents
 
-# Once a week, and by hand: does SessionBay still know the newest Claude Code and Codex? Nobody is logged
+# Every night, and by hand: does SessionBay still know the newest Claude Code and Codex? Nobody is logged
 # in, and a made-up model on the same machine answers them, so it needs no key and costs nothing. It is
 # no part of CI: what somebody else releases must not hold up a pull request here.
 on:
   workflow_dispatch:
   schedule:
-    - cron: '47 5 * * 1'
+    - cron: '47 5 * * *'
 
 permissions:
   contents: read

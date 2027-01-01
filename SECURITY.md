@@ -68,8 +68,9 @@ their token. The token of the command line, the agents' hook and other SessionBa
 - Browsers use a random name of your install (`<random>.sessionbay.localhost`), because a cookie for `localhost` would be
   sent to every program on every local port.
 - Every request is checked for its `Host` and `Origin`, against other sites and DNS rebinding. Apart from the web app's
-  static files, the login and a bare health check, a request needs a login or the token. The one
-  exception is the hook by which Claude reports what it writes: it has a secret of its session, good for nothing else.
+  static files, the login and a bare health check, a request needs a login or the token. The two
+  exceptions are how Claude reports what it writes, and its model, effort and permission mode. Each has a secret of its session,
+  good for nothing else. Commands that Claude runs do not inherit the second one, since the next start goes by what it reports.
 - The command line uses a token that the daemon makes anew at each start, in its private data folder.
 - Secrets such as API keys are read from `env`, a file or a command. They are not stored in the database or logs.
 

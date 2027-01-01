@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/engeloded/sessionbay/internal/claudemod"
 	"github.com/engeloded/sessionbay/internal/store"
 )
 
@@ -35,6 +36,8 @@ type Options struct {
 	Name string
 	// NameHook is the program that hands Claude its next name with a message, "" for none.
 	NameHook string
+	// PluginDir is the folder of a plugin that Claude loads for this start only, "" for none.
+	PluginDir string
 	// OwnSubagents leaves the subagents of Codex as the user configured them.
 	OwnSubagents bool
 	// MayBypass lets Claude change to its most permissive mode later, whatever it begins with.
@@ -152,6 +155,9 @@ func claudeArgv(o Options, idOption string) ([]string, error) {
 	}
 	if o.Name != "" {
 		argv = append(argv, NamingOf(store.HarnessClaude).AtStart(o.Name)...)
+	}
+	if o.PluginDir != "" {
+		argv = append(argv, claudemod.PluginOption, o.PluginDir)
 	}
 	argv = append(argv, o.settingsFlags()...)
 	return o.withPrompt(argv), nil
