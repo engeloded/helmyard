@@ -1,3 +1,5 @@
+# Worktrees and scratch files: docs/agents.md.
+/.dev/
 /bin/
 /dist/
 node_modules/

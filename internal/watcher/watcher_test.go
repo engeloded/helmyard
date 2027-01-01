@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -306,6 +307,7 @@ func TestOnlyNewLinesAreRead(t *testing.T) {
 	// A shorter file is another one.
 	r.file("t.jsonl", asked(-time.Second, "q1"))
 	r.one()
+	r.sessions = nil
 	r.mark(marker.Marker{Transcript: path})
 	r.asks()
 	if len(r.w.cache) != 0 {
@@ -367,4 +369,54 @@ func TestCodexWaitEndsWhenTheUserGoesBack(t *testing.T) {
 	r.one()
 	r.file(day+"rollout-2026-12-26T15-05-15-"+talk+"_"+part+".jsonl", `{"type":"session_meta","payload":{}}`)
 	r.none("the user went back")
+}
+
+func TestASessionThatBreaksALookLeavesTheOthers(t *testing.T) {
+	r := newRig(t)
+	r.sessions = append(r.sessions, Session{ID: "broken", Conversation: "a-broken", RunStarted: t0.Add(-time.Hour)})
+	r.w.cfg.Screen = func(id, _ string) harness.Held {
+		if id == "broken" {
+			panic("the words on the screen")
+		}
+		return harness.HeldTaken
+	}
+	r.mark(marker.Marker{Conversation: "a-broken", SessionID: "broken", Asks: marker.Dialog})
+	r.mark(marker.Marker{SessionID: "row", Asks: marker.Dialog})
+	for range 2 { // also at the next look
+		snap := r.w.Refresh(r.sessions)
+		if len(snap.Asks) != 1 || snap.Asks[0].SessionID != "row" {
+			t.Fatalf("asks = %+v", snap.Asks)
+		}
+		// It may ask something, so nothing is typed into it.
+		if !snap.PendingDialogs["a-broken"] || snap.PendingDialogs["conv"] || snap.Unparseable != 1 {
+			t.Errorf("held %v, %d not understood", snap.PendingDialogs, snap.Unparseable)
+		}
+	}
+}
+
+// What cannot be found out about a session's background work hides no question of it.
+func TestAPanicOverBackgroundWorkHidesNoQuestion(t *testing.T) {
+	r := newRig(t)
+	path := r.file("t.jsonl", asked(-time.Second, "q1"))
+	if err := os.MkdirAll(filepath.Join(r.dir, "t", "subagents"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	helper := filepath.Join("t", "subagents", "agent-a1.jsonl")
+	r.file(helper, `{"type":"user","isSidechain":true,"timestamp":"`+at(-time.Second)+`","message":{"content":"<task-notification></task-notification>"}}`)
+	r.recent(helper)
+	defer func(was *regexp.Regexp) { notificationBlock = was }(notificationBlock)
+	notificationBlock = nil // reading the subagent's file panics from now on
+
+	r.mark(question(path, "q1"))
+	snap := r.w.Refresh(r.sessions)
+	if len(snap.Asks) != 1 || snap.Asks[0].ID != "q1" || snap.PendingDialogs["conv"] || snap.Unparseable != 1 {
+		t.Errorf("a question: %+v", snap)
+	}
+	// Whether the turn is over is not known then.
+	r.mark(marker.Marker{Transcript: path, Asks: marker.Message, WrittenAt: t0.Add(time.Second)})
+	r.file("t.jsonl", said(-time.Second, "done"))
+	snap = r.w.Refresh(r.sessions)
+	if len(snap.Asks) != 0 || !snap.PendingDialogs["conv"] || snap.Unparseable != 1 {
+		t.Errorf("the end of a turn: %+v", snap)
+	}
 }

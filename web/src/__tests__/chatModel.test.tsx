@@ -349,6 +349,19 @@ describe('the model button', () => {
       expect(screen.queryByText(/nothing was/)).toBeNull()
     })
 
+    it('takes no other choice until the no has arrived, though the screen has no question any more', async () => {
+      let arrive = (_: { outcome: string }) => {}
+      api.answerChatModel.mockReturnValue(new Promise((done) => (arrive = done)))
+      await ask()
+      await click(screen.getByRole('radio', { name: 'No, go back' }))
+      api.getAgentScreen.mockResolvedValue({ hold: '', text: '', now: {}, began: {} })
+      await act(() => vi.advanceTimersByTimeAsync(6000))
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByRole('radio', { name: /Haiku/ })).toBeDisabled()
+      await act(async () => arrive({ outcome: 'kept' }))
+      expect(screen.getByRole('radio', { name: /Haiku/ })).toBeEnabled()
+    })
+
     it('answers nothing when the list is closed, and shows it again', async () => {
       vi.spyOn(document, 'hasFocus').mockReturnValue(true)
       await ask()

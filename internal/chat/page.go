@@ -611,7 +611,7 @@ func MessagesFrom(file File, conversation, id string) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	if first.Kind != KindUser || first.From != "" {
+	if first.Kind != KindUser || first.From != "" || first.Beside {
 		return nil, ErrNoEntry
 	}
 	r, err := open(file, pageLimits)

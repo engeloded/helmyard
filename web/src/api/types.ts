@@ -815,6 +815,8 @@ export interface ChatEntry {
   from?: string
   /** A message that is a shell line of the user, "! …". */
   shell?: boolean
+  /** Words that stand with the result of a call. They cannot be edited. */
+  beside?: true
   /** Its texts are longer than what is here: see getChatEntry. */
   cut?: boolean
   photos?: number
