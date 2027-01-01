@@ -135,11 +135,11 @@ has a tool for it; in Codex read `.agents/skills/NAME/SKILL.md`. A person types 
 | `fix-failing-ci` | Any other check or a nightly is red, a test fails at random, or you are about to run a job again |
 | `run-isolated-app` | You changed a page or how an agent is started, read or typed into, and want to see it work; screenshots; the real Claude Code or Codex |
 
-Claude Code finds them through links in `.claude/skills/`, which are committed too, so a clone or a worktree has them with
-nothing to install. After you add, rename or remove one:
+The text of a skill is in `.agents/skills/NAME/SKILL.md`, where Codex looks. Claude Code looks in `.claude/skills/`, where each
+skill has a link to it. Both are committed, so every clone and worktree has them and there is nothing to install. For a new one:
 
 ```sh
-scripts/skills.sh      # makes the links and removes those of skills that are gone; leaves the skills of others alone
+mkdir -p .claude/skills && ln -s ../../.agents/skills/NAME .claude/skills/ && git add -f .claude/skills/NAME
 ```
 
 Codex lists only the names of skills, so a name has to say what the skill is for, and each one needs a line in this table. Add one

@@ -1,6 +1,7 @@
 package scripts_test
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,9 +36,14 @@ fails) exit 3 ;;
 esac
 `
 
-func newInstanceRig(t *testing.T, program string) skillsRig {
+// instanceRig is a repository with a copy of instance.py.
+type instanceRig struct {
+	rig
+}
+
+func newInstanceRig(t *testing.T, program string) instanceRig {
 	t.Helper()
-	r := newSkillsRig(t)
+	r := instanceRig{newRig(t)}
 	for _, name := range []string{"dev.sh", "instance.py"} {
 		text, err := os.ReadFile(name)
 		if err != nil {
@@ -56,7 +62,38 @@ func newInstanceRig(t *testing.T, program string) skillsRig {
 	return r
 }
 
-func (r skillsRig) start(args ...string) string {
+func (r instanceRig) path(name string) string { return filepath.Join(r.main, name) }
+
+func (r instanceRig) put(name, text string) {
+	r.t.Helper()
+	if err := os.MkdirAll(filepath.Dir(r.path(name)), 0o700); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := os.WriteFile(r.path(name), []byte(text), 0o600); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func readJSON[T any](t *testing.T, path string) (value T) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(raw, &value)
+	}
+	if err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	return value
+}
+
+func (r instanceRig) reads(name, want string) {
+	r.t.Helper()
+	if got, err := os.ReadFile(r.path(name)); err != nil || string(got) != want {
+		r.t.Errorf("%s: %q, %v; want %q", name, got, err, want)
+	}
+}
+
+func (r instanceRig) start(args ...string) string {
 	r.t.Helper()
 	out := r.must(r.main, r.path("scripts/instance.py"), append([]string{"start", "bin/bay"}, args...)...)
 	dir, _, _ := strings.Cut(out, "\n")
@@ -64,7 +101,7 @@ func (r skillsRig) start(args ...string) string {
 	return dir
 }
 
-func (r skillsRig) pid(dir string) int {
+func (r instanceRig) pid(dir string) int {
 	r.t.Helper()
 	return int(readJSON[struct{ PID float64 }](r.t, filepath.Join(dir, "instance.json")).PID)
 }
@@ -165,7 +202,7 @@ func TestStopTouchesOnlyAnInstance(t *testing.T) {
 	}
 }
 
-func (r skillsRig) nothingLeft() {
+func (r instanceRig) nothingLeft() {
 	r.t.Helper()
 	if left, _ := filepath.Glob(r.path(".dev/tmp/*")); len(left) > 0 {
 		r.t.Errorf("left %v", left)
