@@ -45,6 +45,7 @@ A wide window keeps the full session list in the sidebar beside the page:
 - `F6` goes from the page to the list and back. There, the arrows and the first letters of a name find a session, and
   `Escape` returns to the open one. In a terminal, `F6` belongs to the program that runs there.
 - The sidebar collapses to a narrow column of initials. In a narrow window it opens over the page.
+  Drag the right edge of the open sidebar to change its width; a double-click there goes back to the default.
 - On a phone, open **Live sessions** from Overview. The way back from a session leads to that list and says how many others wait.
 - With [connected servers](configuration.md#connected-servers), each row names its server, and a filter shows those of one.
 

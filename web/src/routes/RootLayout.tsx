@@ -46,7 +46,7 @@ import { useShortTouchScreen } from '@/lib/useShortTouchScreen'
 import { useInstallPrompt } from '@/lib/useInstallPrompt'
 import { useSetupOffer } from '@/hooks/useSetupOffer'
 import { SW_UPDATE_OFFER, useSwUpdatePrompt } from '@/lib/useSwUpdatePrompt'
-import { SIDEBAR_PX, SidebarWidth, useSidebar } from '@/lib/sidebar'
+import { SIDEBAR_PX, SidebarWidth, useSidebar, useSidebarWidth } from '@/lib/sidebar'
 import { useSidebarLayout } from '@/lib/view'
 import { cn } from '@/lib/utils'
 import { SHORTCUT } from '@/lib/shortcut'
@@ -128,6 +128,7 @@ function Shell() {
   const sidebarLayout = useSidebarLayout()
   const hasSidebar = workspace.isActive || sidebarLayout
   const sidebar = useSidebar()
+  const { custom: sidebarWidth } = useSidebarWidth()
   const touchShell = useCoarsePointer()
   const showMobileShell = touchShell && !hasSidebar
   const browser = useBrowserRuntime(touchShell)
@@ -143,8 +144,9 @@ function Shell() {
   const isShort = useShortTouchScreen()
   const aroundTerminal = isShort || typingInTerminal ? 'nothing' : showMobileShell ? 'name' : 'page'
   const compact = aroundTerminal !== 'page'
-  const shellStyle: CSSProperties & Record<'--visible-height', string | undefined> = {
+  const shellStyle: CSSProperties & Record<'--visible-height' | '--sidebar-width', string | undefined> = {
     '--visible-height': typingInTerminal ? `${heightAboveKeyboard}px` : undefined,
+    '--sidebar-width': sidebarWidth === null ? undefined : `${sidebarWidth}px`,
   }
 
   // Full-height pages have the dock in the header. On a phone the editor also takes the header's place.
@@ -364,7 +366,7 @@ function Shell() {
               >
                 {/* A page marked data-fill-page gets the whole area and lays out its own height. */}
                 <div className="mx-auto w-full max-w-7xl has-[>[data-fill-page]]:h-full has-[>[data-fill-page]]:max-w-none">
-                  <SidebarWidth.Provider value={hasSidebar ? SIDEBAR_PX[sidebar.isOpen ? 'open' : 'collapsed'] : null}>
+                  <SidebarWidth.Provider value={hasSidebar ? sidebar.isOpen ? (sidebarWidth ?? SIDEBAR_PX.open) : SIDEBAR_PX.collapsed : null}>
                     <Outlet />
                   </SidebarWidth.Provider>
                 </div>

@@ -18,6 +18,7 @@ import { SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
 import { Rail } from './Rail'
 import { SessionList } from './SessionList'
+import { SidebarEdge } from './SidebarEdge'
 import { SHORT_SCROLL, SidebarSheet } from './SidebarSheet'
 import { WaitNews } from './WaitNews'
 
@@ -44,30 +45,33 @@ export function Sidebar({ bell, install, onNew, phone }: SidebarProps) {
   // Opening the first tab can keep the same address, but still replaces the page below.
   useEffect(() => setOver(false), [href, fits, hasTabs])
   return (
-    <aside
-      data-sidebar
-      data-open={isOpen || undefined}
-      aria-label="Sidebar"
-      // Nothing moves on the way: a terminal beside it gets its new size once.
-      className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? cn('w-[16.5rem] xl:w-72', SHORT_SCROLL) : 'no-scrollbar w-16 overflow-y-auto overscroll-contain py-2')}
-    >
-      <WaitNews />
-      {isOpen ? (
-        <Open bell={bell} install={install} onNew={onNew} onCollapse={() => choose('collapsed')} />
-      ) : (
-        <Rail bell={bell} install={install} phone={phone && !fits} onNew={() => onNew()} onExpand={() => (fits ? choose('open') : setOver(true))} />
-      )}
-      <SidebarSheet open={isOver && !fits} onOpenChange={setOver} phone={phone}>
-        <Open
-          install={install}
-          phone={phone}
-          onNew={(server) => {
-            setOver(false)
-            onNew(server, '[data-sidebar-toggle]')
-          }}
-        />
-      </SidebarSheet>
-    </aside>
+    <>
+      <aside
+        data-sidebar
+        data-open={isOpen || undefined}
+        aria-label="Sidebar"
+        // Nothing moves on the way: a terminal beside it gets its new size once.
+        className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? cn('w-[var(--sidebar-width,16.5rem)] xl:w-[var(--sidebar-width,18rem)]', SHORT_SCROLL) : 'no-scrollbar w-16 overflow-y-auto overscroll-contain py-2')}
+      >
+        <WaitNews />
+        {isOpen ? (
+          <Open bell={bell} install={install} onNew={onNew} onCollapse={() => choose('collapsed')} />
+        ) : (
+          <Rail bell={bell} install={install} phone={phone && !fits} onNew={() => onNew()} onExpand={() => (fits ? choose('open') : setOver(true))} />
+        )}
+        <SidebarSheet open={isOver && !fits} onOpenChange={setOver} phone={phone}>
+          <Open
+            install={install}
+            phone={phone}
+            onNew={(server) => {
+              setOver(false)
+              onNew(server, '[data-sidebar-toggle]')
+            }}
+          />
+        </SidebarSheet>
+      </aside>
+      {isOpen && <SidebarEdge />}
+    </>
   )
 }
 

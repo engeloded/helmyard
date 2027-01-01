@@ -53,12 +53,12 @@
 }
 
 :root .atmosphere:has(> [data-sidebar][data-open]) > .cove {
-    left: 16.5rem;
+    left: var(--sidebar-width, 16.5rem);
 }
 
 @media (min-width: 80rem) {
     :root .atmosphere:has(> [data-sidebar][data-open]) > .cove {
-        left: 18rem;
+        left: var(--sidebar-width, 18rem);
     }
 }
 
