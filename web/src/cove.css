@@ -1,0 +1,178 @@
+/* The scene behind the app in the Bay palette (Cove.tsx). Its colours are the --cove tokens of index.css. */
+.cove {
+    display: none;
+}
+
+:root[data-palette='bay'] .cove {
+    --cove-horizon: 15.5rem;
+    --cove-scale: 1;
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    background:
+        radial-gradient(46rem 9rem at 62% var(--cove-horizon), hsl(var(--cove-glow) / 0.9), transparent 72%),
+        linear-gradient(
+            hsl(var(--cove-sky)) 0,
+            hsl(var(--cove-dusk)) calc(var(--cove-horizon) * 0.62),
+            hsl(var(--cove-glow)) var(--cove-horizon),
+            hsl(var(--cove-shallow)) var(--cove-horizon),
+            hsl(var(--background)) calc(var(--cove-horizon) + 15rem)
+        );
+}
+
+.cove > svg {
+    position: absolute;
+}
+
+/* The drawings have their horizon at half their height. */
+.cove-left,
+.cove-right {
+    top: calc(var(--cove-horizon) - 260px * var(--cove-scale));
+    height: calc(520px * var(--cove-scale));
+}
+
+.cove-left {
+    left: -6.5rem;
+    width: calc(760px * var(--cove-scale));
+}
+
+.cove-right {
+    right: var(--cove-right, 0);
+    width: calc(900px * var(--cove-scale));
+}
+
+.cove-stars {
+    inset: 0 0 auto;
+    width: 100%;
+    height: calc(var(--cove-horizon) * 0.7);
+    opacity: var(--cove-stars);
+}
+
+.cove-glints {
+    top: var(--cove-horizon);
+    left: 0;
+    width: 100%;
+    height: 60px;
+}
+
+/* The lamp is lit while something needs the user, and lights up once. */
+.cove-lit {
+    opacity: 0;
+    transition: opacity 0.9s ease-out;
+}
+
+[data-needs-you] .cove-lit {
+    opacity: 1;
+}
+
+/* The login page has room for more of it. What is read there lies on a closer pane. */
+:root[data-palette='bay'] .cove-arrival .cove {
+    --cove-horizon: 40%;
+}
+
+:root[data-palette='bay'] .cove-arrival .glass {
+    background-color: hsl(var(--card) / 0.8);
+}
+
+@media (max-width: 47.99rem) {
+    :root[data-palette='bay'] .cove {
+        --cove-horizon: 13.75rem;
+        --cove-scale: 0.66;
+        --cove-right: -5.5rem;
+    }
+
+    :root[data-palette='bay'] .cove-arrival .cove {
+        --cove-horizon: 24%;
+    }
+
+    .cove-left {
+        left: -13.5rem;
+    }
+}
+
+/* Only the overview and the login show the cove in full. On other pages it stands back behind the work. */
+:root[data-palette='bay'] .atmosphere:not(.cove-arrival, :has(.overview-welcome)) .cove {
+    opacity: 0.5;
+}
+
+/* The bar of a page is part of the sky. In a chat and over a terminal there is no sky behind it. */
+:root[data-palette='bay'] [data-pane-bar] {
+    border-color: transparent;
+    background: none;
+}
+
+/* What is read for long has still water behind it. */
+:root[data-palette='bay'] .atmosphere:has([data-chat], [data-terminal]) .cove {
+    display: none;
+}
+
+/* The welcome stands in the sky, and the view stays open beside it. */
+:root[data-palette='bay'] .overview-welcome {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 0.5rem;
+    min-height: 12.5rem;
+    padding: 0.25rem 0 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    overflow: visible;
+}
+
+:root[data-palette='bay'] .overview-welcome::before,
+:root[data-palette='bay'] .overview-welcome::after,
+:root[data-palette='bay'] [data-overview-clock] > svg {
+    display: none;
+}
+
+:root[data-palette='bay'] .overview-welcome-title {
+    font-family: 'Young Serif', Georgia, serif;
+    font-size: clamp(2.25rem, 5.4cqw, 3.75rem);
+    font-weight: 400;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+}
+
+:root[data-palette='bay'] [data-overview-clock] {
+    order: -1;
+}
+
+:root[data-palette='bay'] [data-overview-clock] > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.75rem;
+}
+
+:root[data-palette='bay'] [data-clock] {
+    font-family: 'Young Serif', Georgia, serif;
+    font-size: clamp(1.375rem, 2.6cqw, 1.75rem);
+    font-weight: 400;
+    letter-spacing: -0.01em;
+}
+
+:root[data-palette='bay'] [data-clock] > span {
+    font-family: 'Geist', system-ui, sans-serif;
+    font-size: 0.5em;
+}
+
+:root[data-palette='bay'] [data-overview-clock] p {
+    margin: 0;
+    font-size: 0.875rem;
+}
+
+/* Amber lies over the pane here: under it, the navy would turn it grey. */
+:root[data-palette='bay'] [data-urgent-card] {
+    background:
+        linear-gradient(155deg, hsl(var(--signal) / var(--amber-pane)), hsl(var(--signal) / 0.04) 70%),
+        hsl(var(--card) / 0.88);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    :root[data-palette='bay'] .cove {
+        display: none;
+    }
+}

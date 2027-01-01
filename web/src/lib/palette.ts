@@ -1,7 +1,7 @@
 /** The palettes of theme.palette in the configuration, each with its background by night and by day.
  *  The browser's own bars take that colour, and they cannot read the tokens of index.css. */
 export const PALETTES = {
-  bay: { dark: '#161618', light: '#f5f3ef' },
+  bay: { dark: '#10192d', light: '#dee8f2' },
   fern: { dark: '#07130b', light: '#e2f3e8' },
   lichen: { dark: '#0c1307', light: '#eaf3e2' },
   lagoon: { dark: '#071311', light: '#e2f3f1' },

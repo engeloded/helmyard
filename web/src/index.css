@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-/* The app's own copies of its fonts, both under the SIL Open Font License: see public/licences. */
+@import "./cove.css";
+/* The app's own copies of its fonts, all under the SIL Open Font License: see public/licences. */
 @font-face {
     font-family: 'JetBrains Mono';
     font-style: normal;
@@ -32,6 +33,22 @@
     font-display: swap;
     src: url('./assets/fonts/geist-latin.woff2') format('woff2');
     unicode-range: U+20-7E, U+A0-AC, U+AE-FF, U+131, U+152-153, U+2BC, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308-309, U+323, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212;
+}
+@font-face {
+    font-family: 'Young Serif';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('./assets/fonts/young-serif-latin-ext.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+    font-family: 'Young Serif';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('./assets/fonts/young-serif-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 @config "../tailwind.config.ts";
@@ -200,66 +217,129 @@
         --glow-strength: 0.65;
     }
 
-    /* Bay uses warm work surfaces and one accent for actions and focus. */
+    /* Bay is a sheltered cove: misty by day, the blue hour by night. The --cove tokens are the scene behind
+       the app (Cove.tsx). --leaf-1 and --leaf-2 repeat its lightest and darkest part, which the contrast
+       lint holds the text against. */
     :root[data-palette='bay'] {
-        --hue: 227;
-        --background: 42 22% 95%;
-        --foreground: 235 14% 13%;
-        --card: 42 30% 99%;
-        --card-foreground: 235 14% 13%;
-        --popover: 42 30% 99%;
-        --popover-foreground: 235 14% 13%;
-        --primary: 227 72% 44%;
+        --hue: 212;
+        --leaves: none;
+        --background: 210 44% 91%;
+        --foreground: 217 52% 14%;
+        --card: 208 50% 97%;
+        --card-foreground: 217 52% 14%;
+        --popover: 208 55% 98%;
+        --popover-foreground: 217 52% 14%;
+        --primary: 203 78% 24%;
         --primary-foreground: 0 0% 100%;
-        --secondary: 42 16% 90%;
-        --secondary-foreground: 235 14% 13%;
-        --muted: 42 19% 92%;
-        --muted-foreground: 240 6% 34%;
-        --accent: 228 53% 93%;
-        --accent-foreground: 227 66% 30%;
-        --border: 39 13% 85%;
-        --input: 42 8% 56%;
-        --ring: 227 72% 44%;
-        --telemetry: 227 72% 44%;
-        --telemetry-foreground: 0 0% 100%;
-        --telemetry-soft: 228 53% 93%;
-        --telemetry-border: 227 38% 62%;
-        --overlay: 235 9% 45%;
-        --shaft: 0;
-        --amber-shaft: 0;
-        --glass: 42 30% 99%;
-        --glass-lit: 1;
-        --glass-thin: 1;
-        --glow: 227 72% 44%;
-        --glow-strength: 0.14;
-        --terminal-night: #141418;
+        --secondary: 210 36% 86%;
+        --secondary-foreground: 217 52% 14%;
+        --muted: 210 38% 89%;
+        --muted-foreground: 216 36% 23%;
+        --accent: 205 46% 84%;
+        --accent-foreground: 212 62% 16%;
+        --border: 211 26% 78%;
+        --input: 212 20% 56%;
+        --ring: 203 78% 28%;
+        --destructive-text: 0 78% 26%;
+        --warning-foreground: 22 95% 18%;
+        --telemetry: 203 78% 24%;
+        --telemetry-soft: 203 48% 86%;
+        --telemetry-border: 205 34% 60%;
+        --overlay: 213 30% 58%;
+        --leaf-1: 14 62% 88%;
+        --leaf-2: 213 28% 72%;
+        --shaft: 1;
+        --amber-shaft: 0.2;
+        --glass: 206 70% 99%;
+        --glass-lit: 0.9;
+        --glass-thin: 0.72;
+        --amber-pane: 0.34;
+        --rim: 0 0% 100% / 0.9;
+        --hairline: 214 40% 30% / 0.14;
+        --pane-shadow: 0 18px 36px -22px hsl(214 50% 24% / 0.4);
+        --glow: 203 78% 36%;
+        --glow-strength: 0.35;
+        --terminal-night: #0c1526;
+
+        --cove-sky: 208 56% 84%;
+        --cove-dusk: 220 48% 90%;
+        --cove-glow: 14 62% 88%;
+        --cove-shallow: 8 46% 90%;
+        --cove-star: 0 0% 100%;
+        --cove-stars: 0;
+        --cove-far: 216 36% 84%;
+        --cove-mid: 214 30% 78%;
+        --cove-near: 213 28% 72%;
+        --cove-tower: 200 40% 98%;
+        --cove-tower-shade: 212 28% 88%;
+        --cove-band: 203 50% 42%;
+        --cove-glass: 206 30% 78%;
+        --cove-house: 208 40% 94%;
+        --cove-lamp: 200 40% 99%;
+        --cove-hull: 205 50% 40%;
+        --cove-mast: 212 26% 48%;
+        --cove-sail: 200 40% 99%;
+        --cove-glint: 0 0% 100%;
     }
 
     :root.dark[data-palette='bay'] {
-        --background: 240 6% 9%;
-        --foreground: 45 14% 93%;
-        --card: 240 5% 12%;
-        --card-foreground: 45 14% 93%;
-        --popover: 240 5% 14%;
-        --popover-foreground: 45 14% 93%;
-        --primary: 222 90% 70%;
-        --primary-foreground: 228 48% 13%;
-        --secondary: 240 5% 17%;
-        --secondary-foreground: 45 14% 93%;
-        --muted: 240 4% 15%;
-        --muted-foreground: 44 6% 70%;
-        --accent: 229 22% 22%;
-        --accent-foreground: 226 78% 88%;
-        --border: 240 5% 21%;
-        --input: 240 4% 38%;
-        --ring: 222 90% 70%;
-        --telemetry: 222 90% 70%;
-        --telemetry-foreground: 228 48% 13%;
-        --telemetry-soft: 229 22% 22%;
-        --telemetry-border: 228 25% 40%;
-        --overlay: 240 7% 4%;
-        --glass: 240 5% 12%;
-        --glow: 222 90% 70%;
+        --background: 221 48% 12%;
+        --foreground: 212 48% 95%;
+        --card: 221 42% 16%;
+        --card-foreground: 212 48% 95%;
+        --popover: 221 40% 18%;
+        --popover-foreground: 212 48% 95%;
+        --primary: 163 46% 76%;
+        --primary-foreground: 218 58% 13%;
+        --secondary: 221 34% 23%;
+        --secondary-foreground: 212 48% 95%;
+        --muted: 221 36% 19%;
+        --muted-foreground: 214 34% 82%;
+        --accent: 216 36% 27%;
+        --accent-foreground: 165 48% 88%;
+        --border: 219 30% 28%;
+        --input: 217 24% 44%;
+        --ring: 163 46% 76%;
+        --destructive-text: 0 95% 87%;
+        --warning-foreground: 38 100% 76%;
+        --telemetry: 163 46% 76%;
+        --telemetry-foreground: 218 58% 13%;
+        --telemetry-soft: 200 34% 22%;
+        --telemetry-border: 185 26% 42%;
+        --overlay: 222 56% 6%;
+        --leaf-1: 338 27% 34%;
+        --leaf-2: 224 46% 11%;
+        --shaft: 1;
+        --amber-shaft: 0.08;
+        --glass: 220 42% 19%;
+        --glass-lit: 0.88;
+        --glass-thin: 0.72;
+        --amber-pane: 0.15;
+        --rim: 205 60% 88% / 0.16;
+        --hairline: 208 60% 86% / 0.12;
+        --pane-shadow: 0 20px 40px -24px hsl(224 60% 4% / 0.9);
+        --glow: 163 60% 66%;
+        --glow-strength: 0.55;
+
+        --cove-sky: 223 50% 15%;
+        --cove-dusk: 248 27% 27%;
+        --cove-glow: 338 27% 34%;
+        --cove-shallow: 300 20% 29%;
+        --cove-star: 214 60% 92%;
+        --cove-stars: 0.6;
+        --cove-far: 238 27% 26%;
+        --cove-mid: 229 36% 19%;
+        --cove-near: 224 46% 11%;
+        --cove-tower: 218 30% 74%;
+        --cove-tower-shade: 222 24% 52%;
+        --cove-band: 223 42% 24%;
+        --cove-glass: 218 26% 40%;
+        --cove-house: 224 28% 30%;
+        --cove-lamp: 165 50% 88%;
+        --cove-hull: 222 46% 10%;
+        --cove-mast: 220 26% 60%;
+        --cove-sail: 214 28% 72%;
+        --cove-glint: 300 24% 80%;
     }
 
     /* Bay is the default. The original palettes keep their own atmosphere. */
@@ -566,16 +646,11 @@
         radial-gradient(55rem 32rem at 82% 108%, hsl(var(--leaf-1) / var(--shaft)), transparent 70%);
 }
 
-/* Chat, Overview and the compact session list sit on the page surface. Bay extends that
-   treatment throughout the workspace. */
+/* Chat, Overview and the compact session list sit on the page surface. Bay has a scene of its own (cove.css). */
 .atmosphere:has([data-chat], [data-plain])::before,
 .atmosphere:has([data-chat], [data-plain]) .canopy-leaves,
 :root[data-palette='bay'] .atmosphere::before {
     display: none;
-}
-
-:root[data-palette='bay'] .atmosphere::before {
-    background-image: none;
 }
 
 /* A pane of glass, lit from its upper left. It blurs nothing: what lies behind it is soft already,
@@ -601,76 +676,6 @@
 
 .dock-floating {
     backdrop-filter: blur(16px);
-}
-
-/* Keep the shell and working surfaces opaque in Bay. The amber edge belongs to the item
-   that needs attention, where it can be read alongside its label. */
-:root[data-palette='bay'] :is(.glass, .dock) {
-    background: hsl(var(--card));
-    box-shadow: inset 0 0 0 1px hsl(var(--border));
-}
-
-:root[data-palette='bay'] .glass-amber {
-    background: hsl(var(--warning-soft));
-    box-shadow: inset 0 0 0 1px hsl(var(--warning-border) / 0.5);
-}
-
-:root[data-palette='bay'] :is(.glow-waiting, .glow-live) {
-    box-shadow: none;
-}
-
-:root[data-palette='bay'] [data-sidebar] {
-    background-color: hsl(var(--card));
-}
-
-:root[data-palette='bay'] [data-urgent-card] {
-    background-color: hsl(var(--card));
-    border-color: hsl(var(--border));
-    border-inline-start-color: hsl(var(--warning-border));
-    border-inline-start-width: 2px;
-}
-
-:root[data-palette='bay'] .overview-welcome {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: clamp(0.625rem, 3cqw, 2rem);
-    min-height: 0;
-    padding: clamp(0.65rem, 2cqw, 1.375rem) 0 clamp(0.85rem, 2.5cqw, 1.625rem);
-    border: 0;
-    border-bottom: 1px solid hsl(var(--border));
-    border-radius: 0;
-    background: none;
-}
-
-:root[data-palette='bay'] .overview-welcome::before,
-:root[data-palette='bay'] .overview-welcome::after,
-:root[data-palette='bay'] [data-overview-clock] > svg {
-    display: none;
-}
-
-:root[data-palette='bay'] .overview-welcome-title {
-    max-width: 19ch;
-    font-size: clamp(1.625rem, 4.2cqw, 2.625rem);
-    line-height: 1.1;
-    letter-spacing: -0.045em;
-    text-wrap: balance;
-}
-
-:root[data-palette='bay'] [data-overview-clock] {
-    padding-inline-start: clamp(0.65rem, 2cqw, 1.25rem);
-    border-inline-start: 1px solid hsl(var(--border));
-}
-
-:root[data-palette='bay'] [data-clock] {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: clamp(1.1rem, 3.4cqw, 2.05rem);
-    font-weight: 500;
-    letter-spacing: -0.07em;
-    white-space: nowrap;
-}
-
-:root[data-palette='bay'] [data-overview-clock] p {
-    max-width: 16ch;
-    line-height: 1.4;
 }
 
 /* A list that goes on below its end says so with a shade there. One in the list's own colour scrolls with the

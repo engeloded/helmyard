@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ChromiumUpdateDialog } from '@/components/browser/ChromiumUpdateDialog'
 import { Canopy } from '@/components/Canopy'
+import { Cove } from '@/components/Cove'
 import { DaemonBadge } from '@/components/DaemonBadge'
 import { DaemonDownOverlay } from '@/components/DaemonDownOverlay'
 import { LaunchDialog } from '@/components/LaunchDialog'
@@ -47,7 +48,6 @@ import { useSetupOffer } from '@/hooks/useSetupOffer'
 import { SW_UPDATE_OFFER, useSwUpdatePrompt } from '@/lib/useSwUpdatePrompt'
 import { SIDEBAR_PX, SidebarWidth, useSidebar } from '@/lib/sidebar'
 import { useSidebarLayout } from '@/lib/view'
-import { serverOf } from '@/lib/serverRef'
 import { cn } from '@/lib/utils'
 import { SHORTCUT } from '@/lib/shortcut'
 import { followHashLink } from '@/lib/hashLink'
@@ -56,7 +56,7 @@ import { IN_PANE } from '@/lib/workspace/pane'
 import { BackButton, useSystemBack } from './BackButton'
 import { Dock } from './Dock'
 import { Brand, FEW_PAGES, navItems } from './Nav'
-import { isQuestion } from '@/lib/sessionState'
+import { isAsked } from '@/lib/isAsked'
 import { PaneShell } from './PaneShell'
 import { ShellContext, type ShellState } from './shellContext'
 import { Tip } from '@/components/ui/tip'
@@ -209,10 +209,11 @@ function Shell() {
         </a>
         <div
           className="group/shell peer/shell flex h-[var(--visible-height,100%)] w-full max-w-[100vw] atmosphere overflow-hidden text-foreground"
-          data-needs-you={snapshot?.needs_you?.some((wait) => isQuestion(wait) && (servers?.find(({ key }) => key === serverOf(wait.key))?.state ?? 'online') === 'online') || undefined}
+          data-needs-you={isAsked(snapshot, servers) || undefined}
           style={shellStyle}
         >
           <Canopy />
+          <Cove />
           {hasSidebar && <Sidebar bell={bell} install={installPrompt} onNew={launch} phone={touchShell} />}
           {!hasSidebar && <WaitNews />}
           <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">

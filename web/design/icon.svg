@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- A prompt that is a sailing boat in a cove: > is the sail, _ is the hull. npm run icons makes the PNG files of public/icons. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16244a"/>
+      <stop offset="0.38" stop-color="#4b4170"/>
+      <stop offset="0.64" stop-color="#b0718a"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3f4a78"/>
+      <stop offset="1" stop-color="#121d3a"/>
+    </linearGradient>
+  </defs>
+  <g id="scene">
+    <rect width="512" height="512" fill="url(#sky)"/>
+    <path d="M0 268C60 262 96 296 176 330H0ZM512 236C440 246 410 292 318 330H512Z" fill="#1d2850"/>
+    <rect y="328" width="512" height="184" fill="url(#water)"/>
+  </g>
+  <g id="boat" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M172 92L330 206L172 320Z" fill="#fdf8f4" fill-opacity="0.24"/>
+    <path d="M172 92L330 206L172 320" stroke="#fdf8f4" stroke-width="52"/>
+    <path d="M124 388H388Q374 424 336 424H176Q138 424 124 388Z" fill="#a5e6d3" stroke="#a5e6d3" stroke-width="28"/>
+  </g>
+</svg>

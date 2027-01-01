@@ -1,6 +1,7 @@
 import { Outlet, useRouterState } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { Canopy } from '@/components/Canopy'
+import { Cove } from '@/components/Cove'
 import { DaemonDownOverlay } from '@/components/DaemonDownOverlay'
 import { Toaster } from '@/components/Toaster'
 import { ToastProvider } from '@/components/ui/toast'
@@ -12,6 +13,7 @@ import { useFleet } from '@/hooks/useFleet'
 import { usePane } from '@/hooks/usePane'
 import { useSessionsDerived } from '@/hooks/useSessionsDerived'
 import { useToast } from '@/hooks/useToast'
+import { isAsked } from '@/lib/isAsked'
 import { setPalette } from '@/lib/palette'
 import { opensPalette } from '@/lib/shortcut'
 import { askWindow } from '@/lib/workspace/ask'
@@ -73,8 +75,8 @@ export function PaneShell() {
   return (
     <ShellContext.Provider value={shell}>
       <ToastProvider>
-        <div className="group/shell flex h-full w-full flex-col atmosphere overflow-hidden text-foreground">
-          {!fillsPage && <Canopy />}
+        <div className="group/shell flex h-full w-full flex-col atmosphere overflow-hidden text-foreground" data-needs-you={isAsked(snapshot, servers) || undefined}>
+          {!fillsPage && <><Canopy /><Cove /></>}
           {!isSession && <PaneBar back={<BackButton />} />}
           {daemonStatus === 'down' && !healthz?.update?.job?.running && (
             <div className="group-has-[[data-terminal],[data-chat],[data-restarting]]/shell:hidden">
