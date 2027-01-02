@@ -57,6 +57,16 @@ describe('SessionBay Tasks in the Settings', () => {
     expect(screen.queryByText(/cannot be chosen yet/)).toBeNull()
   })
 
+  it('cannot be chosen while its install still goes on, which would refuse the restart', async () => {
+    // The boards can start before the packages for agents are there.
+    api.engine.mockResolvedValue(engine({ ...there, mcp: false, job: { action: 'install', running: true, steps: ['Downloading'] } }))
+    await openShop()
+    expect(await screen.findByText(/cannot be chosen yet: it is being installed/)).toBeInTheDocument()
+    expect(builtin()).toBeDisabled()
+    api.engine.mockResolvedValue(engine({ ...there, job: { action: 'install', running: false, steps: [] } }))
+    await waitFor(() => expect(builtin()).toBeEnabled(), { timeout: 4000 })
+  })
+
   it('has a text checked again once the install is there', async () => {
     renderSettings('/settings/projects')
     fireEvent.change(await screen.findByLabelText('Name of a new project'), { target: { value: 'two' } })

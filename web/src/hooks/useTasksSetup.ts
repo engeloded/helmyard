@@ -11,6 +11,8 @@ const MOST_FAILURES = 3
 function whyNot(setup: TasksSetup | null, failure: string | null): string {
   if (!setup) return failure ?? 'looking whether it is installed…'
   if (!setup.supported) return 'it cannot be installed here.'
+  // Nothing can restart meanwhile, so the choice could not be applied.
+  if (setup.job?.running) return setup.job.action === 'uninstall' ? 'it is being removed.' : 'it is being installed.'
   if (setup.usable) return ''
   // The card has the details, which are in brackets.
   return (setup.problem && `${setup.problem.split(' (')[0]}.`) || (setup.installed ? 'its install is not complete.' : 'it is not installed.')
