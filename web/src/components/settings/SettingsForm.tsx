@@ -78,6 +78,8 @@ function FieldRow({ field, path, isIdle, root, saved, problems, edit, openText, 
   const blocked = notReady?.field === field.path && valueAt(saved, path) !== notReady.choice ? notReady : undefined
   const isFlag = field.type === 'flag' && canShow(field, value)
   const login = loginKey(path)
+  // Before the first key as well: the login can come from the file's own editor.
+  const bind = login === 'site' ? () => bindLogin(root, String(path[1]), logins) : undefined
   const left = login === 'site' ? leftLogin(ticketsOf(root, String(path[1]), logins)) : ''
   return (
     <div
@@ -95,7 +97,7 @@ function FieldRow({ field, path, isIdle, root, saved, problems, edit, openText, 
           {field.type === 'command' && ' As on a command line: quotes keep blanks in one argument.'}
         </p>
       </div>
-      <div className="min-w-0 space-y-1" onBlur={login === 'site' ? () => bindLogin(root, String(path[1]), logins) : undefined}>
+      <div className="min-w-0 space-y-1" onFocus={bind} onBlur={bind}>
         {canShow(field, value) ? (
           <Control
             id={id}
@@ -134,7 +136,7 @@ function brief(entry: Value): string {
 }
 
 function Entry({ group, name, at, count, fields, ...context }: FormContext & { group: Named; name: string; at: number; count: number; fields: ConfigField[] }) {
-  const { root, problems, edit, hasHooks } = context
+  const { root, problems, edit, hasHooks, logins } = context
   const path = [group, name]
   const wrong = problems.some((p) => isUnder(p, path.join('.')))
   const [toggled, setToggled] = useState(false)
@@ -173,7 +175,10 @@ function Entry({ group, name, at, count, fields, ...context }: FormContext & { g
           </>
         )}
         <Tip label={`Remove ${name}`}>
-          <Button variant="ghost" size="sm" className={icon} aria-label={`Remove ${name}`} onClick={() => edit((text) => removeEntry(text, group, name))}>
+          <Button variant="ghost" size="sm" className={icon} aria-label={`Remove ${name}`} onClick={() => {
+            if (group === 'projects') logins.delete(name)
+            edit((text) => removeEntry(text, group, name))
+          }}>
             <Trash2 aria-hidden="true" className="h-4 w-4" />
           </Button>
         </Tip>

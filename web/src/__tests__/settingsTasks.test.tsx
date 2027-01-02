@@ -69,6 +69,21 @@ describe('SessionBay Tasks in the Settings', () => {
     await waitFor(() => expect(api.validate).toHaveBeenCalledTimes(2))
   })
 
+  it('leaves a token behind that only the editor of the file had', async () => {
+    const typed = 'projects:\n  shop:\n    folder: /w\n    tasks: { mode: jira, site: "https://one.example", token: { env: ONE } }\n'
+    const file = fileOf(typed, ['off', 'jira', 'builtin'])
+    api.get.mockResolvedValue({ ...file, text: SHOP, fields: [...file.fields, { path: 'projects.*.tasks.site', type: 'text', description: 'The site.' }] })
+    await openShop()
+    fireEvent.click(screen.getByRole('link', { name: 'Config file' }))
+    fireEvent.change(await screen.findByRole('textbox', { name: /config/i }), { target: { value: typed } })
+    fireEvent.click(screen.getByRole('link', { name: /^Projects/ }))
+    const site = await screen.findByLabelText(/site/i)
+    fireEvent.focus(site)
+    fireEvent.change(site, { target: { value: 'https://two.example' } })
+    expect(await screen.findByText(/were for https:\/\/one.example/)).toBeInTheDocument()
+    await waitFor(() => expect(api.validate).toHaveBeenLastCalledWith(expect.not.stringContaining('ONE')))
+  })
+
   it('names an old Python as the reason', async () => {
     api.engine.mockResolvedValue(engine({ python: '', problem: 'Python 3.11 or later is needed (/usr/bin/python3 is Python 3.9): install it' }))
     const at = await openShop()
