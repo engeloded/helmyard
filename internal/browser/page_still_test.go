@@ -234,13 +234,30 @@ func TestInputStillArmsOnlyForInputThatActs(t *testing.T) {
 	}
 }
 
-// Back without a history and a resize leave the page where it is, so its last picture is still owed.
+// None of these has to load a page, which would bring its own picture. So the last one is still owed.
 func TestInputStillOutlivesACommandThatKeepsThePage(t *testing.T) {
 	t.Run("back", func(t *testing.T) {
 		s := newStillTest(t)
 		s.wheel()
 		go s.view.Send(s.t.Context(), Command{Kind: "back"})
 		s.answer("Page.getNavigationHistory", `{"currentIndex":0,"entries":[{"id":1}]}`)
+		s.shows(s.capture(200, nil))
+		s.silent()
+	})
+	t.Run("step within the page", func(t *testing.T) {
+		s := newStillTest(t)
+		s.wheel()
+		go s.view.Send(s.t.Context(), Command{Kind: "back"})
+		s.answer("Page.getNavigationHistory", `{"currentIndex":1,"entries":[{"id":1},{"id":2}]}`)
+		s.answer("Page.navigateToHistoryEntry", `{}`)
+		s.shows(s.capture(200, nil))
+		s.silent()
+	})
+	t.Run("reload", func(t *testing.T) {
+		s := newStillTest(t)
+		s.wheel()
+		go s.view.Send(s.t.Context(), Command{Kind: "reload"})
+		s.answer("Page.reload", `{}`)
 		s.shows(s.capture(200, nil))
 		s.silent()
 	})
@@ -277,9 +294,6 @@ func TestInputStillIsCanceled(t *testing.T) {
 		name, method string
 		interrupt    func(*stillTest)
 	}{
-		{"navigation", "Page.reload", func(s *stillTest) {
-			go s.view.Send(s.t.Context(), Command{Kind: "reload"})
-		}},
 		{"close", "Target.closeTarget", func(s *stillTest) {
 			if err := s.m.ClosePane(s.view.p.login, s.view.p.id); err != nil {
 				s.t.Fatal(err)

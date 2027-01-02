@@ -130,7 +130,6 @@ type paneCommand struct {
 	child                    *chromium
 	target                   *pageTarget
 	owner, epoch, navigation uint64
-	leaves                   bool // Chromium was asked for another page, which brings its own picture
 }
 
 // Pending CDP writes share this context. Transfer or target replacement
@@ -211,10 +210,10 @@ func (c *paneCommand) runLocked(cmd Command) error {
 		if err != nil || h.CurrentIndex <= 0 || h.CurrentIndex >= len(h.Entries) {
 			return err
 		}
-		p.state.Error, c.leaves = "", true
+		p.state.Error = ""
 		return c.callLocked(session, "Page.navigateToHistoryEntry", map[string]int{"entryId": h.Entries[h.CurrentIndex-1].ID}, nil)
 	case "reload":
-		p.state.Error, c.leaves = "", true
+		p.state.Error = ""
 		return c.callLocked(session, "Page.reload", nil, nil)
 	case "return":
 		if p.secondary == nil {
@@ -366,7 +365,7 @@ func (c *paneCommand) navigateLocked(raw string) error {
 
 func (c *paneCommand) awaitNavigationLocked(response func(any) error, err error) error {
 	p := c.v.p
-	p.state.Loading, c.leaves = true, true
+	p.state.Loading = true
 	p.state.Error = ""
 	p.notifyLocked()
 	var result struct{ ErrorText string }

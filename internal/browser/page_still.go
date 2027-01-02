@@ -43,14 +43,15 @@ func (p *pane) cancelInputStillLocked() {
 }
 
 // keepInputStillLocked ends the waiting still before a command that changes the page, and gives what
-// has the page owe another one after it, unless it brings another page. Back without a history changes
-// nothing, and the picture of a resize can be left out for a frame that is behind.
+// has the page owe another one after it. Only a page that loads brings its own picture: Back without a
+// history, a step within a page and a download do not, and that of a resize can be left out for a frame
+// that is behind.
 func (c *paneCommand) keepInputStillLocked() func() {
 	p := c.v.p
 	owed := p.inputStill != nil
 	p.cancelInputStillLocked()
 	return func() {
-		if owed && !c.leaves && p.child != nil && p.child == c.child && p.targetEpoch == c.epoch {
+		if owed && p.child != nil && p.child == c.child && p.targetEpoch == c.epoch {
 			p.armInputStillLocked(p.activeTargetLocked().Session)
 		}
 	}
