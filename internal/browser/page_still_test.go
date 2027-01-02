@@ -234,6 +234,44 @@ func TestInputStillArmsOnlyForInputThatActs(t *testing.T) {
 	}
 }
 
+// Back without a history and a resize leave the page where it is, so its last picture is still owed.
+func TestInputStillOutlivesACommandThatKeepsThePage(t *testing.T) {
+	t.Run("back", func(t *testing.T) {
+		s := newStillTest(t)
+		s.wheel()
+		go s.view.Send(s.t.Context(), Command{Kind: "back"})
+		s.answer("Page.getNavigationHistory", `{"currentIndex":0,"entries":[{"id":1}]}`)
+		s.shows(s.capture(200, nil))
+		s.silent()
+	})
+	t.Run("resize", func(t *testing.T) {
+		s := newStillTest(t)
+		s.wheel()
+		go s.view.Send(s.t.Context(), Command{Kind: "resize", Width: 300, Height: 200})
+		s.answer("Browser.getWindowForTarget", `{"windowId":1}`)
+		s.answer("Browser.setWindowBounds", `{}`)
+		// A frame of the new size with the old position: the refresh of the resize takes no picture.
+		s.frame(90)
+		s.answer("Page.getLayoutMetrics", stillTestMetrics)
+		s.shows(s.capture(200, nil))
+		s.silent()
+	})
+}
+
+// The picture of before the load must not pass for the one of the loaded page.
+func TestInputStillOfBeforeTheLoadIsTakenAgain(t *testing.T) {
+	s := newStillTest(t)
+	s.wheel()
+	s.answer("Page.getLayoutMetrics", stillTestMetrics)
+	s.read("Page.captureScreenshot")
+	s.m.mu.Lock()
+	s.view.p.refreshing = true // the refresh of the load itself is another test
+	s.view.p.refreshPageLocked(true)
+	s.m.mu.Unlock()
+	s.shows(s.capture(200, nil))
+	s.silent()
+}
+
 func TestInputStillIsCanceled(t *testing.T) {
 	for _, test := range []struct {
 		name, method string
