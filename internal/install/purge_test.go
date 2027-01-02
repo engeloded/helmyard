@@ -2,6 +2,7 @@ package install
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/engeloded/sessionbay/internal/agentname"
+	"github.com/engeloded/sessionbay/internal/agentskill"
 	"github.com/engeloded/sessionbay/internal/remote"
 )
 
@@ -259,6 +261,236 @@ func TestUninstallInsideASessionIsRefused(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "inside a SessionBay session") || len(r.calls) != 0 || !maps.Equal(before, r.tree()) {
 		t.Errorf("%v %q", err, r.calls)
 	}
+}
+
+// A test with a HOME of its own can still have the data folder of the session that it runs in.
+func TestTheDataOfAnotherHomeIsRefused(t *testing.T) {
+	for name, do := range map[string]func(*rig) error{
+		"install":   (*rig).install,
+		"uninstall": func(r *rig) error { return r.uninstall(Removal{}) },
+		"purge":     func(r *rig) error { return r.uninstall(Removal{Purge: true}) },
+		// As when an older version was installed from the private home before.
+		"purge, and both are listed": func(r *rig) error {
+			m, err := readManifest(r.paths().manifest())
+			r.check(err)
+			m.Files[r.paths().program] = "x"
+			r.check(m.save(r.paths().manifest()))
+			r.write(r.paths().program, "program one")
+			return r.uninstall(Removal{Purge: true})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			r.check(r.install())
+			token := filepath.Join(r.paths().data, "token")
+			r.write(token, "x")
+			r.host.Env["SESSIONBAY_DATA_DIR"] = r.paths().data
+			installed := r.home
+			r.host.Home = filepath.Join(filepath.Dir(r.home), "private")
+			r.check(os.MkdirAll(r.host.Home, 0o700))
+			before := r.tree(filepath.Join(".local", "share"))
+			r.host.In = strings.NewReader("delete\n")
+			err := do(r)
+			if err == nil || !strings.Contains(err.Error(), "belongs to the SessionBay at "+installed) || len(r.calls) != 0 ||
+				!r.exists(token) || !maps.Equal(before, r.tree(filepath.Join(".local", "share"))) {
+				t.Errorf("%v %q", err, r.calls)
+			}
+		})
+	}
+}
+
+// twoHomes is an install with a service and hooks, whose data a second home without a service uses too. The
+// host is that of the second.
+func twoHomes(t *testing.T) (r *rig, first, second string) {
+	t.Helper()
+	r = newRig(t)
+	r.check(r.install())
+	first, second = r.home, filepath.Join(filepath.Dir(r.home), "second")
+	r.write(filepath.Join(r.paths().data, "token"), "x")
+	r.host.Env["SESSIONBAY_DATA_DIR"] = r.paths().data
+	r.host.Home = second
+	r.check(os.MkdirAll(second, 0o700))
+	service := false
+	r.options.Service, r.options.OtherHome = &service, true
+	r.check(r.install())
+	if !strings.Contains(r.out.String(), "belongs to the SessionBay at "+filepath.Join(first, ".local", "bin", "sessionbay")+" too") {
+		t.Errorf("it does not say whose data it is:\n%s", r.out)
+	}
+	r.options.Service, r.options.OtherHome = nil, false
+	return r, first, second
+}
+
+// An update cannot give the flag again, and each home keeps its own answer about the service.
+func TestTwoHomesWithOneDataFolderCanBothBeUpgraded(t *testing.T) {
+	r, first, second := twoHomes(t)
+	for home, service := range map[string]bool{first: true, second: false} {
+		r.host.Home = home
+		r.check(r.install())
+		if got := slices.ContainsFunc(r.calls, func(call string) bool { return strings.HasPrefix(call, "systemctl --user restart") }); got != service {
+			t.Errorf("%s: restarted the service: %v, want %v", home, got, service)
+		}
+	}
+}
+
+func TestAnUninstallLeavesTheOtherHomeWithTheSameData(t *testing.T) {
+	r, first, second := twoHomes(t)
+	r.host.Home = first
+	hooks := r.tree(filepath.Join(".local", "share"))
+	// The usual folder of the first home is not its own alone any more.
+	for _, home := range []string{first, second} {
+		r.host.Home = home
+		if err := r.uninstall(Removal{}); err == nil || !strings.Contains(err.Error(), "sessionbay uninstall --other-home") {
+			t.Errorf("%s: without the flag: %v", home, err)
+		}
+	}
+	r.check(r.uninstall(Removal{OtherHome: true}))
+	if r.exists(filepath.Join(second, ".local", "bin", "sessionbay")) {
+		t.Error("the program of the second home stays")
+	}
+	if after := r.tree(filepath.Join(".local", "share")); !maps.Equal(hooks, after) {
+		t.Errorf("the first home was changed:\n%v\n%v", hooks, after)
+	}
+	// It goes on as before the second one came, without a flag.
+	r.host.Home = first
+	r.write(r.source, "program two")
+	r.check(r.install())
+	if !slices.ContainsFunc(r.calls, func(call string) bool { return strings.HasPrefix(call, "systemctl --user restart") }) {
+		t.Errorf("its service was not restarted: %q", r.calls)
+	}
+	r.check(r.uninstall(Removal{}))
+	if r.exists(filepath.Join(first, ".local", "bin", "sessionbay")) || r.exists(r.paths().unit) {
+		t.Error("the first home cannot be uninstalled")
+	}
+}
+
+// Its settings can be anywhere, also in the home that is uninstalled.
+func TestTheHooksOfTheOtherProgramStay(t *testing.T) {
+	r, first, second := twoHomes(t)
+	r.host.Home = first
+	r.options.Hooks = nil
+	settings := filepath.Join(filepath.Dir(first), "settings", "settings.json")
+	hook := fmt.Sprintf(`{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"'%s' hook# sessionbay-hook"}]}]}}`, filepath.Join(first, ".local", "bin", "sessionbay"))
+	r.write(settings, hook)
+	r.host.Env["CLAUDE_CONFIG_DIR"] = filepath.Dir(settings)
+	r.host.Home = second
+	r.check(r.uninstall(Removal{OtherHome: true}))
+	if got, err := os.ReadFile(settings); err != nil || string(got) != hook {
+		t.Errorf("%v, %s", err, got)
+	}
+}
+
+// The skill does not say whose it is, so one outside the usual folders of this home stays and is named.
+func TestTheSkillThatCanBeOfTheOtherHomeStays(t *testing.T) {
+	r, first, second := twoHomes(t)
+	shared := filepath.Join(filepath.Dir(first), "settings")
+	r.host.Env["CLAUDE_CONFIG_DIR"] = shared
+	none := func(string) string { return "" }
+	named := agentskill.DefaultFiles(second, func(string) string { return shared })[0]
+	stay := append(agentskill.DefaultFiles(first, none), named)
+	gone := agentskill.DefaultFiles(second, none)
+	for _, file := range slices.Concat(stay, gone) {
+		r.check(agentskill.Install(file))
+	}
+	r.host.Home = second
+	r.check(r.uninstall(Removal{OtherHome: true}))
+	for _, file := range stay {
+		if !r.exists(file.Path) {
+			t.Errorf("%s is gone", file.Path)
+		}
+	}
+	for _, file := range gone {
+		if r.exists(file.Path) {
+			t.Errorf("%s stays", file.Path)
+		}
+	}
+	if !strings.Contains(r.out.String(), named.Path+" stays") {
+		t.Errorf("it does not name the skill that stays:\n%s", r.out)
+	}
+}
+
+func TestTheHooksOfTheHomeThatWasCopiedStay(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	from, to := r.home, filepath.Join(filepath.Dir(r.home), "new home")
+	r.check(os.CopyFS(to, os.DirFS(from)))
+	before := r.tree()
+	r.host.Home = to
+	r.check(r.uninstall(Removal{}))
+	if after := r.tree(); !maps.Equal(before, after) {
+		t.Errorf("the old home was changed:\n%v\n%v", before, after)
+	}
+}
+
+// A copy of a home lists the program of the old one, and has its own answer all the same.
+func TestACopiedHomeKeepsItsAnswerAboutTheService(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	to := filepath.Join(filepath.Dir(r.home), "new home")
+	r.check(os.CopyFS(to, os.DirFS(r.home)))
+	r.check(os.Remove(filepath.Join(to, ".config", "systemd", "user", "sessionbay.service")))
+	r.host.Home = to
+	r.check(r.install())
+	service := false
+	r.options.Service = &service
+	r.check(r.install())
+	r.options.Service = nil
+	r.check(r.install())
+	if slices.ContainsFunc(r.calls, func(call string) bool { return strings.HasPrefix(call, "systemctl --user restart") }) {
+		t.Errorf("--no-service was forgotten: %q", r.calls)
+	}
+}
+
+func TestAPurgeOfSharedDataStillAsks(t *testing.T) {
+	r, first, _ := twoHomes(t)
+	token := filepath.Join(r.paths().data, "token")
+	r.host.In = strings.NewReader("no\ndelete\n") // the host reads all its answers from one reader
+	if err := r.uninstall(Removal{Purge: true, OtherHome: true}); err == nil || !r.exists(token) {
+		t.Errorf("the flag answers the question: %v", err)
+	}
+	if !strings.Contains(r.out.String(), "only be removed by hand") {
+		t.Error("it does not say what the other install loses")
+	}
+	r.check(r.uninstall(Removal{Purge: true, OtherHome: true}))
+	if r.exists(token) || !r.exists(filepath.Join(first, ".local", "bin", "sessionbay")) {
+		t.Error("the purge left the data, or took the program of the other home")
+	}
+}
+
+// The same home by another name, one that was moved, and a copy with data of its own are no other home.
+func TestUninstallFromAHomeThatWasLinkedMovedOrCopied(t *testing.T) {
+	for name, change := range map[string]func(from, to string) error{
+		"link": os.Symlink, "moved": os.Rename, "copied": func(from, to string) error { return os.CopyFS(to, os.DirFS(from)) },
+	} {
+		for _, custom := range []bool{false, true} {
+			if custom && name == "copied" {
+				continue // both would use the one folder
+			}
+			t.Run(fmt.Sprintf("%s, custom %v", name, custom), func(t *testing.T) {
+				r := newRig(t)
+				if custom {
+					r.host.Env["SESSIONBAY_DATA_DIR"] = filepath.Join(filepath.Dir(r.home), "data")
+				}
+				r.check(r.install())
+				to := filepath.Join(filepath.Dir(r.home), "new home")
+				r.check(change(r.home, to))
+				r.host.Home = to
+				r.check(r.uninstall(Removal{}))
+			})
+		}
+	}
+}
+
+// A copied home lists the program of the old one, which says nothing about a new data folder.
+func TestACopiedHomeCanTakeANewDataFolder(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	to := filepath.Join(filepath.Dir(r.home), "new home")
+	r.check(os.CopyFS(to, os.DirFS(r.home)))
+	r.host.Home = to
+	r.host.Env["SESSIONBAY_DATA_DIR"] = filepath.Join(to, "new data")
+	service := false // the copied unit names the folders of the old home, and is refused for that
+	r.options.Service = &service
+	r.check(r.install())
 }
 
 // The folders of an install stay known to a shell that lacks the variables, also after it.

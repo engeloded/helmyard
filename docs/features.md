@@ -32,7 +32,7 @@ ask an agent to start another session, send it a message or report progress. The
 | State | When | Its mark |
 |---|---|---|
 | needs you | The agent asks a question, a permission or for a plan to be approved | amber diamond |
-| finished | Its turn ended and you have not looked since | orchid square |
+| finished | Its turn ended and you have not looked since, or you marked it unread | orchid square |
 | running | It works, or will be called again by its own work in the background | lit disc |
 | idle | None of these | empty ring |
 
@@ -41,7 +41,12 @@ after you looked at it. A finished turn is seen once the page of its session is 
 recently used (you typed, clicked, touched or scrolled there within
 [`alerts.seen_within_minutes`](configuration.md), 5 by default; 0 asks for a visible page only): it then counts as idle on every
 device, it sends no alert if none has gone yet, and its pop-up on the device where you look closes. What was sent through ntfy
-stays. A background command of Claude Code or of its subagents that goes on after a turn counts as running for up to an hour.
+stays.
+
+**Mark unread** in the menu of an idle session puts it back in finished, as your own reminder: however its last turn ended, and
+also after a restart. It sends no alert. It stays until you open the session or the agent works again, and does not show while the agent asks.
+
+A background command of Claude Code or of its subagents that goes on after a turn counts as running for up to an hour.
 
 ## Overview and Sessions
 

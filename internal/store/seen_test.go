@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -44,5 +45,41 @@ func TestSeenTurns(t *testing.T) {
 	all, err := s.SeenTurns()
 	if err != nil || len(all) != 0 {
 		t.Fatalf("after its session was deleted: %+v, %v", all, err)
+	}
+}
+
+func TestMarkUnread(t *testing.T) {
+	s, _ := newStore(t)
+	row := session("a")
+	row.ConversationID = "c1"
+	running(t, s, row)
+	at := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
+	want := func(unread bool, ended time.Time) {
+		t.Helper()
+		all, err := s.SeenTurns()
+		if err != nil || all["a"].Unread != unread || !all["a"].TurnEndedAt.Equal(ended) || all["a"].ConversationID != "c1" {
+			t.Fatalf("%+v, %v; want unread %t at %s", all, err, unread, ended)
+		}
+	}
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(s.MarkUnread("a", "c1", at)) // nothing was seen before
+	want(true, at)
+	check(s.SeeTurn("a", "c1", at.Add(-time.Second))) // an older look does not clear it
+	want(true, at)
+	check(s.SeeTurn("a", "c1", at))
+	want(false, at)
+	check(s.MarkUnread("a", "c1", at.Add(-time.Minute))) // the time never goes back
+	want(true, at)
+	check(s.MarkUnread("a", "c1", at.Add(time.Minute)))
+	want(true, at.Add(time.Minute))
+	for _, err := range []error{s.MarkUnread("a", "c2", at), s.MarkUnread("nobody", "c1", at)} {
+		if !errors.Is(err, ErrStateChanged) {
+			t.Fatal(err)
+		}
 	}
 }

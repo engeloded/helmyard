@@ -170,8 +170,15 @@ setup or the Settings, or set `updates: { codex: true }`.
 sessionbay uninstall
 ```
 
-This stops all open sessions, so it asks first. It keeps your configuration and data unless you add `--purge`. It takes
-away what SessionBay had [Tailscale serve](remote-access.md#tailscale), and names what it could not.
+This stops all open sessions, so it asks first. It keeps your configuration and data unless you add `--purge`. It takes away
+what SessionBay had [Tailscale serve](remote-access.md#tailscale), and names what it could not. It refuses inside a
+SessionBay session. Both `install` and `uninstall` refuse a data folder that belongs to a SessionBay in another home, as
+`HOME` or `SESSIONBAY_DATA_DIR` is mostly set wrong then. If you do mean it, add `--other-home`. After such an install,
+updates need no flag, and each uninstall does, from either home. An uninstall ends the sessions and removes the remote
+access, VS Code, Chromium and the ticket engine for both homes. It leaves the files and hooks of the other one, and a skill
+for agents outside the usual folders of this home, but can stop its service: `sessionbay install` there starts it again.
+`--purge` also deletes the shared data and the record of the other install, whose program, service and hooks you then have
+to remove by hand.
 
 If other SessionBays use this one, their lines in `~/.ssh/authorized_keys` go with `--purge`. Only lines go that are as this SessionBay
 made them and that run its program; it names every other line with its mark, and says why it stays. Without `--purge` all of them

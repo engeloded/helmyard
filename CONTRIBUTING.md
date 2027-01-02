@@ -51,7 +51,9 @@ afterwards. It is no part of CI, since GitHub has no such host. Tailscale, Cloud
 
 The tests use their own folders, their own tmux server and fake agents. They do not touch an installed SessionBay and do not
 call a model. If you run your own build beside an installed one, give it other folders and another port through
-`SESSIONBAY_CONFIG`, `SESSIONBAY_DATA_DIR`, `SESSIONBAY_TMUX_DIR` and `SESSIONBAY_ADDR`.
+`SESSIONBAY_CONFIG`, `SESSIONBAY_DATA_DIR`, `SESSIONBAY_TMUX_DIR` and `SESSIONBAY_ADDR`, and start it with `env -i`: a terminal in a
+SessionBay session has the variables of the installed one. `scripts/instance.py`, below, does all that. Do not try `install` or
+`uninstall` this way, since the service has the same name in every home.
 
 CI balances desktop Playwright spec files using job timings. Add each new desktop spec to one group in
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml). The merged report checks that every listed test ran exactly

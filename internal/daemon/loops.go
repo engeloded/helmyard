@@ -176,12 +176,13 @@ func (d *Daemon) observe(ctx context.Context) error {
 		d.seen = seen
 	}
 	snapshot = d.activity.look(rows, runs, snapshot, d.seen)
+	unmarked := d.unmarkWorking(rows)
 	if d.claudes.left(rows) {
 		signal(d.wake.settle) // which finds the conversation that it is in now
 	}
 	d.wake.want(d.watchedPaths(rows))
 	d.notifier.Observe(snapshot, rows)
-	if err := errors.Join(noted, unseen); err != nil {
+	if err := errors.Join(noted, unseen, unmarked); err != nil {
 		return err
 	}
 	if err := d.api.Refresh(snapshot.Unparseable); err != nil {
@@ -197,6 +198,20 @@ func (d *Daemon) observe(ctx context.Context) error {
 		d.pruned = now
 	}
 	return unread
+}
+
+// unmarkWorking takes the mark "unread" from the sessions whose agent is seen to work: the user has used
+// them since. A standing that is only held from before says nothing of that.
+func (d *Daemon) unmarkWorking(rows []store.Session) error {
+	now, held := d.activity.now(), d.activity.heldNow()
+	var failed []error
+	for _, row := range rows {
+		mark := d.seen[row.ID]
+		if mark.Unread && mark.ConversationID == row.ConversationID && now[row.ID] == watcher.Working && !held[row.ID] {
+			failed = append(failed, d.store.ClearUnread(row.ID, row.ConversationID))
+		}
+	}
+	return errors.Join(failed...)
 }
 
 // withoutEnds drops that a turn ended in a session whose terminal asks something now, and a dialog of which

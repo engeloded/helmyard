@@ -15,7 +15,9 @@ import (
 // manifest, and those of the login shell, of this terminal and the usual ones, where the app,
 // "sessionbay hooks install" or an install whose manifest is lost can have put them. The skill for the
 // agents goes with them.
-func (h *Host) removeHooks(ctx context.Context, m *manifest) error {
+// Hooks that run the program of another home, which the manifest of a shared folder or a copied home lists, are left.
+func (h *Host) removeHooks(ctx context.Context, m *manifest, p paths) error {
+	other, _ := m.other(p)
 	files := slices.Clone(m.Hooks)
 	login := map[string]string{}
 	if h.LoginEnv != nil {
@@ -37,21 +39,36 @@ func (h *Host) removeHooks(ctx context.Context, m *manifest) error {
 			}
 		}
 		for _, file := range agentskill.LinksLast(agentskill.DefaultFiles(h.Home, getenv)) {
-			if slices.Contains(looked, file.Path) {
-				continue
-			}
-			looked = append(looked, file.Path)
-			if err := agentskill.Remove(file); err != nil {
-				h.say("warning: %s stays: %v", file.Path, err)
+			if !slices.Contains(looked, file.Path) {
+				looked = append(looked, file.Path)
+				h.removeSkill(file, other)
 			}
 		}
 	}
 	for _, file := range files {
+		if other != "" && runs(file.Path, other) {
+			continue
+		}
 		if err := h.removeHooksOf(file); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// removeSkill takes out the skill for the agents. It names no program, so beside the program of another
+// home only the one in the usual folders of this home goes.
+func (h *Host) removeSkill(file agentskill.File, other string) {
+	usual := agentskill.DefaultFiles(h.Home, func(string) string { return "" })
+	if other != "" && !slices.Contains(usual, file) {
+		if state := agentskill.Of(file).State; state != agentskill.StateMissing && state != agentskill.StateBlocked {
+			h.say("warning: %s stays: it can be for the SessionBay at %s", file.Path, other)
+		}
+		return
+	}
+	if err := agentskill.Remove(file); err != nil {
+		h.say("warning: %s stays: %v", file.Path, err)
+	}
 }
 
 // removeHooksOf takes them out of one file. A file that the install made and that is empty
