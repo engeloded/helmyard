@@ -79,6 +79,7 @@ func (s *Server) chatRoutes() map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
 		"GET /api/sessions/{id}/chat":                       s.chat,
 		"POST /api/sessions/{id}/chat/draft":                s.chatDraft,
+		"POST /api/sessions/{id}/chat/reported":             s.chatReported,
 		"GET /api/sessions/{id}/chat/entry":                 s.chatEntry,
 		"GET /api/sessions/{id}/chat/photo":                 s.chatPhoto,
 		"POST /api/sessions/{id}/chat/messages":             s.chatSend,
@@ -175,6 +176,9 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	page.Queued = queued
 	if before == "" && !page.More {
 		page.Draft = draft
+	}
+	if isMain && before == "" {
+		page.Reported = s.cfg.Supervisor.SetupReported(r.PathValue("id"), file)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, page)
@@ -343,7 +347,10 @@ func (s *Server) chatScreen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	response := map[string]any{"hold": screen.Hold, "text": screen.Text, "reading": screen.Reading, "answered": screen.Answered, "now": screen.Now, "began": screen.Began, "fresh": screen.Fresh, "said": screen.Said, "servers": screen.Servers, "waits": screen.Waits, "works": screen.Works, "idle": screen.Idle, "start": screen.Start, "cut": screen.Cut, "unread": screen.Unread, "line": screen.Line}
+	response := map[string]any{"hold": screen.Hold, "text": screen.Text, "reading": screen.Reading, "answered": screen.Answered, "now": screen.Now, "began": screen.Began, "fresh": screen.Fresh, "said": screen.Said, "servers": screen.Servers, "waits": screen.Waits, "works": screen.Works, "idle": screen.Idle, "start": screen.Start, "cut": screen.Cut, "unread": screen.Unread, "line": screen.Line, "time_left": screen.TimeLeft}
+	if screen.ModelQuestion != nil {
+		response["model_question"] = screen.ModelQuestion
+	}
 	if screen.StartupOptions != nil {
 		response["startup_options"] = screen.StartupOptions
 	}

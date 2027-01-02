@@ -85,6 +85,9 @@ func TestChooseModeNotInADialog(t *testing.T) {
 	if got, err := k.ChooseMode(ctx, k.row.ID, auto, true); err != nil || got != (ModeResult{Outcome: ModelUnconfirmed, Mode: edits}) || len(k.keys) != 1 {
 		t.Errorf("on the way: %+v, %v; pressed %q", got, err, k.keys)
 	}
+	if got := k.rig.row(k.row.ID).PermissionMode; got != edits {
+		t.Errorf("a resume would have %q, not what the agent has", got)
+	}
 	k.fresh(t)
 	k.view = claudeIn(asks)
 	k.onKey = func(string) error { k.view = permissionShown; return nil }

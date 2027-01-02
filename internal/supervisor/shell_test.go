@@ -66,6 +66,20 @@ func TestAShellIsASession(t *testing.T) {
 	}
 }
 
+func TestTemporaryIsKeptWithTheSession(t *testing.T) {
+	r := newRig(t)
+	for _, on := range []bool{false, true} {
+		row, err := newRow(LaunchRequest{Agent: r.cfg.Shell(), Cwd: r.dir, Temporary: on})
+		if on != errors.Is(err, ErrInvalid) || row.Temporary {
+			t.Errorf("shell, temporary %v: %+v %v", on, row, err)
+		}
+		row, err = newRow(LaunchRequest{Agent: AgentSpec{Name: "a", Harness: store.HarnessClaude}, Cwd: r.dir, Temporary: on})
+		if err != nil || row.Temporary != on {
+			t.Errorf("agent, temporary %v: %+v %v", on, row, err)
+		}
+	}
+}
+
 // A shell reacts to no request to end, so waiting for that would make every stop slow.
 func TestAnIdleShellStopsAtOnce(t *testing.T) {
 	r := newRig(t)
@@ -99,6 +113,7 @@ func TestAShellTakesNothingOfAnAgent(t *testing.T) {
 		"prompt":      func(q *LaunchRequest) { q.Prompt = "x" },
 		"model":       func(q *LaunchRequest) { q.Model = "x" },
 		"permissions": func(q *LaunchRequest) { q.PermissionMode = store.PermissionAsk },
+		"temporary":   func(q *LaunchRequest) { q.Temporary = true },
 		"no program":  func(q *LaunchRequest) { q.Agent.Command = []string{"no-such-shell"} },
 	} {
 		req := r.shell()

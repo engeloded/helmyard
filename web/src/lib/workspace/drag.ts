@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { appHref } from './clicks'
+import { showDragCard } from './dragCard'
 import type { DraggedInPane } from './messages'
 
 // What is dragged now. The window holds it, and it is the truth: the data of the event only has to be there.
@@ -30,17 +31,17 @@ export const useDragged = () => useSyncExternalStore(subscribe, getDragged)
 export const draggedFrom = (pane: number, what: DraggedInPane): Dragged | null =>
   what === null ? null : what === 'pane' ? { kind: 'pane', id: pane } : { kind: 'page', href: what.href }
 
-/** What a drag from that element is of: a link of the app, the header of a pane or a tab. */
-function draggedAt(element: Element): Dragged | null {
+/** What a drag from that element is of, and what stands for it: a link of the app, the header of a pane or a tab. */
+function draggedAt(element: Element): { what: Dragged; source: HTMLElement } | null {
   const link = element.closest<HTMLAnchorElement>('a[href]')
   if (link) {
     const href = appHref(link)
-    return href === null ? null : { kind: 'page', href }
+    return href === null ? null : { what: { kind: 'page', href }, source: link }
   }
   const pane = element.closest<HTMLElement>('[data-drag-pane]')
-  if (pane) return { kind: 'pane', id: Number(pane.dataset.dragPane) }
+  if (pane) return { what: { kind: 'pane', id: Number(pane.dataset.dragPane) }, source: pane }
   const tab = element.closest<HTMLElement>('[data-drag-tab]')
-  return tab ? { kind: 'tab', id: Number(tab.dataset.dragTab) } : null
+  return tab && { what: { kind: 'tab', id: Number(tab.dataset.dragTab) }, source: tab }
 }
 
 /** Says what is dragged from this document, and with null that it is over. */
@@ -57,10 +58,12 @@ export function hearDrags(say: (what: Dragged | null) => void): () => void {
   const start = (event: DragEvent) => {
     const { target, dataTransfer } = event
     const element = target instanceof Element ? target : target instanceof Node ? target.parentElement : null
-    const what = !event.defaultPrevented && element && draggedAt(element)
-    if (!what || !target) return
+    const found = !event.defaultPrevented && element && draggedAt(element)
+    if (!found || !target) return
+    const { what } = found
     end()
     dataTransfer?.setData(TYPE, what.kind)
+    if (dataTransfer) showDragCard(dataTransfer, found.source)
     // A link keeps what it allows by itself, such as a drop on another window.
     if (dataTransfer && what.kind !== 'page') dataTransfer.effectAllowed = 'move'
     source = target

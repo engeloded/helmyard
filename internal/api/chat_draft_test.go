@@ -26,6 +26,22 @@ func batch(conversation string, index int, text string) string {
 	return fmt.Sprintf(`{"hook_event_name":"MessageDisplay","session_id":%q,"message_id":"m1","index":%d,"delta":%q}`, conversation, index, text)
 }
 
+// notTheAgent are requests that do not come from the agent of a session.
+func notTheAgent(header, ofAnother string) map[string]func(*http.Request) {
+	return map[string]func(*http.Request){
+		"another computer": func(r *http.Request) { r.RemoteAddr = "192.0.2.1:40000" },
+		"a web page":       func(r *http.Request) { r.Header.Set("Origin", "http://127.0.0.1:7070") },
+		"a tunnel":         func(r *http.Request) { r.Header.Set("X-Forwarded-For", "192.0.2.1") },
+		// A tunnel's requests come from the loopback, and not every tunnel says that it is one.
+		"a silent tunnel":   func(r *http.Request) { r.Header.Del(header) },
+		"a guess":           func(r *http.Request) { r.Header.Set(header, strings.Repeat("0", 64)) },
+		"another session":   func(r *http.Request) { r.Header.Set(header, ofAnother) },
+		"the private name":  func(r *http.Request) { r.Host = testHost },
+		"an allowed origin": func(r *http.Request) { r.Host = "tunnel.example" },
+		"a rebound name":    func(r *http.Request) { r.Host = "example.com" },
+	}
+}
+
 func TestChatHasWhatIsWrittenNow(t *testing.T) {
 	r, _, _ := newChat(t)
 	post := func(target, body string, change func(*http.Request)) *httptest.ResponseRecorder {
@@ -47,18 +63,7 @@ func TestChatHasWhatIsWrittenNow(t *testing.T) {
 		r.server.Handler().ServeHTTP(res, req)
 		return res.Body.String()
 	}
-	for name, change := range map[string]func(*http.Request){
-		"another computer": func(r *http.Request) { r.RemoteAddr = "192.0.2.1:40000" },
-		"a web page":       func(r *http.Request) { r.Header.Set("Origin", "http://127.0.0.1:7070") },
-		"a tunnel":         func(r *http.Request) { r.Header.Set("X-Forwarded-For", "192.0.2.1") },
-		// A tunnel's requests come from the loopback, and not every tunnel says that it is one.
-		"a silent tunnel":   func(r *http.Request) { r.Header.Del(chat.DraftHeader) },
-		"a guess":           func(r *http.Request) { r.Header.Set(chat.DraftHeader, strings.Repeat("0", 64)) },
-		"another session":   func(r *http.Request) { r.Header.Set(chat.DraftHeader, testDraftKey.Secret("s2")) },
-		"the private name":  func(r *http.Request) { r.Host = testHost },
-		"an allowed origin": func(r *http.Request) { r.Host = "tunnel.example" },
-		"a rebound name":    func(r *http.Request) { r.Host = "example.com" },
-	} {
+	for name, change := range notTheAgent(chat.DraftHeader, testDraftKey.Secret("s2")) {
 		// Who is not the hook needs a credential, and is refused with one too.
 		if res := post(draftPath, batch("a", 0, "forged"), change); res.Code != http.StatusUnauthorized && res.Code != http.StatusForbidden {
 			t.Errorf("%s: %d", name, res.Code)

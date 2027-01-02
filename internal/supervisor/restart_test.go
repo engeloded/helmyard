@@ -14,7 +14,7 @@ import (
 
 func TestRestartKeepsConversationAndCurrentSettings(t *testing.T) {
 	r, row, view := gatewayTalk(t, store.PermissionYolo)
-	if _, err := r.store.SetModel(row.ID, "sonnet", "low"); err != nil {
+	if err := setModel(r.store, row.ID, "sonnet", "low"); err != nil {
 		t.Fatal(err)
 	}
 	view.view = harness.Screen{Styled: "◐ high · /effort\n" + inMode("plan mode").Styled, CursorX: 2, CursorY: 2}
@@ -60,7 +60,7 @@ func TestRestartRefusesPendingShellCommand(t *testing.T) {
 
 func TestRestartKeepsTheModelChosenInTheTerminal(t *testing.T) {
 	r, row, view := gatewayTalk(t, store.PermissionAsk)
-	if _, err := r.store.SetModel(row.ID, "sonnet", ""); err != nil {
+	if err := setModel(r.store, row.ID, "sonnet", ""); err != nil {
 		t.Fatal(err)
 	}
 	file, err := r.Conversation(ctx, row.ID)

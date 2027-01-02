@@ -59,14 +59,14 @@ test('the groups stand in the order of the daemon, and a helper under its sessio
 
   const served = async () =>
     (await api.get<{ groups: { title: string }[] }>('/sessions/derived')).groups.map((g) => g.title)
-  await expect.poll(served).toEqual(expect.arrayContaining(['PROJ-1', 'second batch']))
+  await expect.poll(served).toEqual(expect.arrayContaining(['first batch', 'second batch']))
   await openSessionList(page)
   const shown = () =>
     page.getByRole('main').locator('section[aria-label="Live"] section').evaluateAll((all) => all.map((s) => s.getAttribute('aria-label')))
   // Both are read again each time: activity can reorder the groups.
   if (!isMobile) await expect.poll(async () => JSON.stringify(await shown()) === JSON.stringify(await served())).toBe(true)
 
-  const group = page.getByRole('main').getByRole('region', { name: 'PROJ-1' })
+  const group = page.getByRole('main').getByRole('region', { name: 'first batch' })
   await expect(group.locator(`[data-session="${first.id}"]`)).toBeVisible()
   await expect(group.locator(`[data-session="${helper.id}"]`)).toBeVisible()
   for (const id of ids.reverse()) await kill(id)
@@ -175,20 +175,22 @@ test('the live sidebar and phone drawer use status order across projects', async
   const panel = isMobile ? page.getByRole('dialog', { name: 'Sessions' }) : page.getByRole('complementary', { name: 'Sidebar' })
   const list = panel.getByRole('navigation', { name: 'Sessions' })
   const states = list.locator(':scope > section')
-  await expect(states).toHaveCount(8)
+  await expect(states).toHaveCount(4)
   expect(await states.evaluateAll((regions) => regions.map((el) => el.getAttribute('aria-label')))).toEqual([
-    'Needs you', 'Finished', 'Live', 'Paused', 'Idle', 'Starting or stopping', 'Open', 'Agent exited',
+    'Needs you', 'Finished', 'Live', 'Idle',
   ])
   for (const [name, row] of [
-    ['Needs you', sample.plan], ['Finished', sample.done], ['Live', sample.live], ['Paused', sample.paused], ['Idle', sample.idle],
-    ['Starting or stopping', sample.starting], ['Starting or stopping', sample.stopping], ['Open', sample.open], ['Agent exited', sample.exited],
+    ['Needs you', sample.plan], ['Finished', sample.done], ['Live', sample.live], ['Live', sample.starting], ['Live', sample.stopping],
+    ['Idle', sample.paused], ['Idle', sample.idle], ['Idle', sample.open], ['Idle', sample.exited],
   ] as const) {
     await expect(list.getByRole('region', { name, exact: true }).locator(`[data-item="${row.id}"]`)).toBeVisible()
   }
   const working = list.locator(`[data-item="${sample.live.id}"]`)
   await working.focus()
+  // The title of the next section is a stop on the way.
   await page.keyboard.press('ArrowDown')
-  await expect(list.locator(`[data-item="${sample.paused.id}"]`)).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(list.locator(`[data-item="${sample.open.id}"]`)).toBeFocused()
   await page.screenshot({ path: info.outputPath('roster.png'), animations: 'disabled' })
 })
 

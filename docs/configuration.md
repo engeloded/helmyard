@@ -53,6 +53,29 @@ from your phone. Returning to the page, or any input on it, marks it at once.
 
 The Settings page describes every key. Data is in `~/.local/share/sessionbay`.
 
+## Terminal
+
+```yaml
+terminal:
+  view: own                     # own | tmux
+  history_limit: 50000          # 2000 to 1000000
+  agent_screen: normal          # normal | agent
+```
+
+These are the defaults, also in Settings, General.
+
+- `view` is what shows a session in the browser: SessionBay's own [terminal](features.md#terminal), or `tmux` for the view of a
+  tmux client as before.
+- `history_limit` is the lines of history that each session keeps. It counts for new sessions only: one that runs already keeps
+  its old limit. A higher `history-limit` of your own `tmux.conf` stays.
+- `agent_screen: normal` starts Claude Code and Codex on the normal screen, so that the terminal can scroll, select and search
+  what they wrote. `agent` leaves the screen to them; a full-screen agent gets the wheel and keeps its history to itself. It
+  counts for agents started from then on. What you set for an agent yourself, in its own settings, the environment or its
+  `command`, wins.
+
+On the normal screen neither Claude Code nor Codex offers its side pane. So what SessionBay reads from the side pane is there only
+with `agent_screen: agent`.
+
 ## Pull requests
 
 There is nothing about them in the configuration file. Turning them on or off is a button in Settings, General, kept with
@@ -111,8 +134,9 @@ When one of the two SessionBays is too old for the other, the page says which on
 server and get its alerts, but cannot open or start sessions there. If the connected one is older, Settings, Servers can update it.
 Two different releases that still fit each other work as usual.
 
-When a server cannot be reached, such as while your VPN is off, a line at the top of every page says which one and why, with "Try
-again". Over a terminal of another server it is only a word in the corner, which opens with a click:
+When a server cannot be reached, such as while your VPN is off, the filter of the session list shows an icon. Which one and why,
+with "Try again", is said on Overview and the Sessions page, on the page of each of its sessions, and in the list once you choose
+that server:
 
 - A connection that dies without a word is noticed within about 20 seconds. Until then, what you do there waits. After that it is
   refused at once.

@@ -690,6 +690,23 @@ describe('SettingsPage: what a choice decides', () => {
     expect(screen.getByLabelText('Hide details in pop-ups')).toBeInTheDocument()
   })
 
+  it('has the terminal’s settings in a card of their own, under General', async () => {
+    const terminal: ConfigField[] = [
+      { path: 'terminal', type: 'group', description: 'Terminals.' },
+      { path: 'terminal.view', type: 'choice', choices: ['own', 'tmux'], default: 'own', description: 'Which view.' },
+      { path: 'terminal.history_limit', type: 'number', default: 50000, description: 'For new sessions.' },
+      { path: 'terminal.agent_screen', type: 'choice', choices: ['normal', 'agent'], default: 'normal', description: 'Which screen.' },
+    ]
+    await start('', 'general', { fields: [...fields, ...terminal] })
+    const card = within(screen.getByRole('region', { name: 'Terminal' }))
+    expect(card.getByText('SessionBay’s own')).toBeInTheDocument()
+    expect(card.getByText('Agent’s choice')).toBeInTheDocument()
+    expect(card.getByLabelText('Lines of history')).toHaveAttribute('placeholder', '50000')
+    type('Lines of history', '80000')
+    await showFile()
+    expect(area()).toHaveValue('terminal:\n  history_limit: 80000\n')
+  })
+
   it('takes a number of minutes, and writes it as a number', async () => {
     const seen: ConfigField[] = [{ path: 'alerts.seen_within_minutes', type: 'number', default: 5, description: 'Minutes without input.' }]
     await start('alerts:\n  seen_within_minutes: 3\n', 'notifications', { fields: [...fields, ...seen] })

@@ -49,6 +49,9 @@ const LABELS: Record<string, string> = {
   public_url: 'Address in links',
   'updates.check': 'Look for new releases',
   'updates.codex': 'Codex update check',
+  'terminal.view': 'Terminal in the browser',
+  'terminal.history_limit': 'Lines of history',
+  'terminal.agent_screen': 'Screen of the agents',
 }
 
 export function labelOf(path: string): string {

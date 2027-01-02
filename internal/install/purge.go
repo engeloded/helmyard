@@ -12,6 +12,7 @@ import (
 
 	"github.com/engeloded/sessionbay/internal/agentname"
 	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/claudemod"
 	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/remote"
 	"github.com/engeloded/sessionbay/internal/store"
@@ -24,7 +25,7 @@ var (
 	dataEntries = []string{
 		"ledger.db", "ledger.db-wal", "ledger.db-shm", "ledger.db-journal", "ledger.db.lock",
 		"token", "browser-host", "draft-key", "server-id", remote.RecordFile, remote.UndoFile, remote.TunnelFolder, "daemon.json", "hooks.json", "attention.json", "webpush.json", "jira-cache.json", "setup.json", "setup-open.json", "processes.json",
-		"markers", "exits", "photos", "context-limits.json", "builtin-commands.json", "builtin-commands.json.home", "pulls-cache.json", "chat-results", "editor", "servers", update.FolderName, manifestName, appdir.PointerFile,
+		claudemod.Folder, "markers", "exits", "photos", "context-limits.json", "builtin-commands.json", "builtin-commands.json.home", "pulls-cache.json", "chat-results", "editor", "servers", update.FolderName, manifestName, appdir.PointerFile,
 	}
 	// temporaryEntries begin the names of files that a write which was cut off leaves.
 	temporaryEntries = []string{

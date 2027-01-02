@@ -24,6 +24,11 @@ type conversation struct {
 	// size and written are of the transcript when its last turn was seen to have ended.
 	size    int64
 	written time.Time
+	// since, unless zero, is set for a conversation that was first seen after a message was typed.
+	// It is read from its start, so only what was written after this counts as that message.
+	since time.Time
+	// until, unless zero, is the latest that a receipt can be written, for a late look.
+	until time.Time
 }
 
 // Conversation finds the transcript of the conversation a session is in: of a live one what its
@@ -67,7 +72,7 @@ func (s *Supervisor) Conversation(ctx context.Context, id string) (chat.File, er
 	if file.IdleSince, err = idleSince(talk); err != nil {
 		return chat.File{}, err
 	}
-	file.Started = s.agentStarted(row.ID, agent, talk)
+	file.Started, file.ByHand = s.agentStarted(row.ID, agent, talk), agent.byHand()
 	file.Launched = s.launchedWith(row, file)
 	// Without it the conversation is there all the same, in complete messages.
 	file.Live, file.LiveProblem = s.liveLog(row.Harness, s.configDir(row), agent.PID, talk.path)
@@ -164,7 +169,7 @@ const startedByUs = time.Minute
 func (s *Supervisor) launchedWith(row store.Session, file chat.File) harness.Setup {
 	launched := harness.ModelsOf(row.Harness).Launched
 	run, err := s.cfg.Store.LatestRun(row.ID)
-	if launched == nil || err != nil || file.Started.Sub(run.StartedAt).Abs() > startedByUs {
+	if launched == nil || err != nil || file.ByHand || file.Started.Sub(run.StartedAt).Abs() > startedByUs {
 		return harness.Setup{}
 	}
 	return launched(run.Argv, file.ID)
@@ -350,7 +355,14 @@ func grew(talks []conversation) bool {
 func received(talks []conversation, text string, photos int) bool {
 	return slices.ContainsFunc(talks, func(c conversation) bool {
 		input, err := harness.InputAfter(c.path, c.size)
-		return err == nil && slices.ContainsFunc(input, func(in string) bool {
+		return err == nil && slices.ContainsFunc(input, func(wrote harness.Input) bool {
+			if !c.since.IsZero() && wrote.At.Before(c.since) {
+				return false // as in an old conversation that was resumed
+			}
+			if !c.until.IsZero() && wrote.At.After(c.until) {
+				return false
+			}
+			in := wrote.Text
 			if photos > 0 {
 				in = photoTags.ReplaceAllString(in, "")
 			}

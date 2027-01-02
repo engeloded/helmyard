@@ -110,10 +110,10 @@ func TestNextModelKey(t *testing.T) {
 		key    string
 	}{
 		{"claude-models", ModelChoice{Model: haiku}, "s"},
-		{"claude-models", ModelChoice{haiku, "medium"}, "s"},
-		{"claude-models", ModelChoice{haiku, "max"}, "Right"},
-		{"claude-models", ModelChoice{haiku, "low"}, "Left"},
-		{"claude-models", ModelChoice{haiku, "ultra"}, ""},
+		{"claude-models", ModelChoice{Model: haiku, Effort: "medium"}, "s"},
+		{"claude-models", ModelChoice{Model: haiku, Effort: "max"}, "Right"},
+		{"claude-models", ModelChoice{Model: haiku, Effort: "low"}, "Left"},
+		{"claude-models", ModelChoice{Model: haiku, Effort: "ultra"}, ""},
 		{"claude-models", ModelChoice{Model: sonnet}, "Up"},
 		{"claude-models", ModelChoice{Model: claude("Default (recommended)", "Opus 5.6 · For complex work and everyday tasks")}, "Up"},
 		{"claude-models", ModelChoice{Model: claude("Opus 5", "For complex work and everyday tasks")}, "Down"},
@@ -122,7 +122,7 @@ func TestNextModelKey(t *testing.T) {
 		{"claude-more-open", ModelChoice{Model: claude("Opus 5", "For complex work and everyday tasks")}, "Down"},
 		{"claude-more-open", ModelChoice{Model: haiku}, "Up"},
 		{"claude-models-45x20", ModelChoice{Model: haiku}, "s"},
-		{"claude-models-45x20", ModelChoice{haiku, "high"}, "Right"},
+		{"claude-models-45x20", ModelChoice{Model: haiku, Effort: "high"}, "Right"},
 		{"claude-models-45x20", ModelChoice{Model: sonnet}, "Up"},
 		{"claude-more-45x20", ModelChoice{Model: claude("Fable 5.1", "For your toughest challenges")}, "s"},
 		{"claude-glm", ModelChoice{Model: claude("glm-5-air", "Custom Haiku model")}, "s"},
@@ -138,14 +138,14 @@ func TestNextModelKey(t *testing.T) {
 		{"codex-models-45x20", ModelChoice{Model: sol}, "Enter"},
 		{"codex-models-scrolled", ModelChoice{Model: sol}, "Down"},
 		{"codex-efforts", ModelChoice{Model: sol}, "s"},
-		{"codex-efforts", ModelChoice{sol, "xhigh"}, "s"},
-		{"codex-efforts", ModelChoice{sol, "low"}, "Up"},
-		{"codex-efforts", ModelChoice{sol, "ultra"}, "Down"},
+		{"codex-efforts", ModelChoice{Model: sol, Effort: "xhigh"}, "s"},
+		{"codex-efforts", ModelChoice{Model: sol, Effort: "low"}, "Up"},
+		{"codex-efforts", ModelChoice{Model: sol, Effort: "ultra"}, "Down"},
 		{"codex-efforts", ModelChoice{Model: terra}, ""},
 		{"codex-efforts-again", ModelChoice{Model: sol}, "Enter"},
-		{"codex-efforts-again", ModelChoice{sol, "medium"}, "Down"},
-		{"codex-most", ModelChoice{sol, "max"}, "s"},
-		{"codex-most", ModelChoice{sol, "ultra"}, "Down"},
+		{"codex-efforts-again", ModelChoice{Model: sol, Effort: "medium"}, "Down"},
+		{"codex-most", ModelChoice{Model: sol, Effort: "max"}, "s"},
+		{"codex-most", ModelChoice{Model: sol, Effort: "ultra"}, "Down"},
 		{"codex-box", ModelChoice{Model: sol}, ""},
 
 		// From the tenth on Codex gives the lines no number.
@@ -156,15 +156,15 @@ func TestNextModelKey(t *testing.T) {
 		{"codex-models-end-45x20", ModelChoice{Model: luna}, "Up"},
 		{"codex-models-100x10", ModelChoice{Model: luna}, "Enter"},
 		{"codex-models-25x12", ModelChoice{Model: sol}, "Enter"},
-		{"codex-efforts-30x15", ModelChoice{astra, "low"}, "s"},
-		{"codex-efforts-30x15", ModelChoice{astra, "xhigh"}, "Down"},
+		{"codex-efforts-30x15", ModelChoice{Model: astra, Effort: "low"}, "s"},
+		{"codex-efforts-30x15", ModelChoice{Model: astra, Effort: "xhigh"}, "Down"},
 		{"codex-efforts-30x15", ModelChoice{Model: sol}, ""},
 		{"codex-efforts-25x12", ModelChoice{Model: terra}, "s"},
-		{"claude-max-45x20", ModelChoice{latest, "max"}, "s"},
+		{"claude-max-45x20", ModelChoice{Model: latest, Effort: "max"}, "s"},
 		{"claude-default-45x20", ModelChoice{Model: byDefault}, "s"},
 		{"claude-default-45x20", ModelChoice{Model: latest}, "Down"},
 		// Nothing says which key is for this session only.
-		{"claude-models-100x10", ModelChoice{latest, "max"}, ""},
+		{"claude-models-100x10", ModelChoice{Model: latest, Effort: "max"}, ""},
 		{"claude-models-30x15", ModelChoice{Model: latest}, ""},
 	} {
 		models := ModelsOf(store.HarnessClaude)
@@ -251,12 +251,12 @@ func TestChosenModelOnTheScreen(t *testing.T) {
 		want ModelChoice
 		is   bool
 	}{
-		{"live confirmation", strings.Split("✶ Working…\n              Set model to Haiku 5.5 for this session only with low effort\n────────\n❯ \n────────", "\n"), ModelChoice{haiku, "low"}, true},
-		{"wrapped live confirmation", strings.Split("✶ Working…\n  Set model to Haiku 5.5 for this\n    session only with low effort\n────────\n❯ \n────────", "\n"), ModelChoice{haiku, "low"}, true},
-		{"live confirmation without requested effort", strings.Split("✶ Working…\n  Set model to Haiku 5.5 for this session only\n────────\n❯ \n────────", "\n"), ModelChoice{haiku, "low"}, false},
+		{"live confirmation", strings.Split("✶ Working…\n              Set model to Haiku 5.5 for this session only with low effort\n────────\n❯ \n────────", "\n"), ModelChoice{Model: haiku, Effort: "low"}, true},
+		{"wrapped live confirmation", strings.Split("✶ Working…\n  Set model to Haiku 5.5 for this\n    session only with low effort\n────────\n❯ \n────────", "\n"), ModelChoice{Model: haiku, Effort: "low"}, true},
+		{"live confirmation without requested effort", strings.Split("✶ Working…\n  Set model to Haiku 5.5 for this session only\n────────\n❯ \n────────", "\n"), ModelChoice{Model: haiku, Effort: "low"}, false},
 		{"chosen", screen("Set model to Sonnet 5.6 for this session only"), ModelChoice{Model: sonnet}, true},
-		{"in a narrow pane", screen("Set model to Sonnet 5.6 for this\n     session only with max effort"), ModelChoice{sonnet, "max"}, true},
-		{"another effort", screen("Set model to Sonnet 5.6 for this session only with max effort"), ModelChoice{sonnet, "low"}, false},
+		{"in a narrow pane", screen("Set model to Sonnet 5.6 for this\n     session only with max effort"), ModelChoice{Model: sonnet, Effort: "max"}, true},
+		{"another effort", screen("Set model to Sonnet 5.6 for this session only with max effort"), ModelChoice{Model: sonnet, Effort: "low"}, false},
 		{"the default", screen("Set model to Opus 5.6 (default) for this session only"), ModelChoice{Model: Model{Runs: "Opus 5.6"}}, true},
 		{"for all sessions", screen("Set model to Sonnet 5.6 and saved as your default for new sessions"), ModelChoice{Model: sonnet}, false},
 		{"another model", screen("Set model to Sonnet 5.6 for this session only"), ModelChoice{Model: haiku}, false},
@@ -272,7 +272,7 @@ func TestChosenModelOnTheScreen(t *testing.T) {
 	}
 	box := modelScreens(t)["codex-box"]
 	sol := Model{Runs: "GPT-6.2 Sol"}
-	if !codexChosen(box, ModelChoice{sol, "xhigh"}) || !codexChosen(box, ModelChoice{Model: sol}) || codexChosen(box, ModelChoice{sol, "low"}) {
+	if !codexChosen(box, ModelChoice{Model: sol, Effort: "xhigh"}) || !codexChosen(box, ModelChoice{Model: sol}) || codexChosen(box, ModelChoice{Model: sol, Effort: "low"}) {
 		t.Error("codex")
 	}
 	began := claudeShown(append(strings.Split("  ▐▛███▛█   Claude Code v2.1.358\n▝▜██████▀  Opus 5.6 with max effort · Claude Ultra", "\n"), screen("Set model to Sonnet 5.6 for this session only")...)).Began

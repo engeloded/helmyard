@@ -225,7 +225,14 @@ func TestSetters(t *testing.T) {
 	if _, err := s.SetRecovery("a", "sometimes"); err == nil {
 		t.Fatal("accepted an unknown recovery setting")
 	}
-	_, err := s.Rename("missing", "x", nil)
+	for _, on := range []bool{true, false} {
+		if row, err := s.SetTemporary("a", on); err != nil || row.Temporary != on {
+			t.Fatalf("temporary %v: %+v %v", on, row, err)
+		}
+	}
+	_, err := s.SetTemporary("missing", true)
+	wantErr(t, err, ErrNotFound)
+	_, err = s.Rename("missing", "x", nil)
 	wantErr(t, err, ErrNotFound)
 }
 

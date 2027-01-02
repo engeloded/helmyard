@@ -150,7 +150,7 @@ func TestTextReturnsAScrolledPaneToItsPrompt(t *testing.T) {
 	if n := strings.Count(r.run("list-clients", "-F", "#{client_control_mode}"), "1"); n != 1 {
 		t.Fatalf("%d control clients", n)
 	}
-	r.until(name, "#{window_width}x#{window_height}", "80x10")
+	r.until(name, "#{window_width}x#{window_height}", "80x11")
 	_ = c.Close()
 	r.wait("no client outlives the viewer", func() bool { return r.run("list-clients") == "" })
 }
@@ -247,15 +247,15 @@ func TestTheWindowFollowsTheViewerUsedLast(t *testing.T) {
 		t.Fatal(err)
 	}
 	desktop := r.attach("a", 140, 40)
-	size("140x39")
+	size("140x40")
 	phone := r.attach("a", 40, 12)
-	size("40x11")
+	size("40x12")
 	resize(desktop, 140, 40)
-	size("140x39")
+	size("140x40")
 	resize(phone, 40, 12)
-	size("40x11")
+	size("40x12")
 	_ = phone.Close()
-	size("140x39")
+	size("140x40")
 	if err := r.FollowLatestClient(ctx, "gone"); err != nil {
 		t.Fatal(err)
 	}
@@ -283,8 +283,8 @@ func TestGiveRoom(t *testing.T) {
 	give("left small and scrolled up", true, roomy)
 	give("once", false, roomy)
 	phone := r.attach("a", 40, 12)
-	r.until("a", size, "40x11")
-	give("open in a terminal", false, "40x11")
+	r.until("a", size, "40x12")
+	give("open in a terminal", false, "40x12")
 	_ = phone.Close()
 	r.until("a", "#{session_attached}", "0")
 	give("after it", true, roomy)

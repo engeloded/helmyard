@@ -115,11 +115,19 @@ made_for_remote_access() {
     fi
 }
 
+# ask calls the path $3 of the daemon whose data is in $1, with its token in the header $2. Further
+# arguments go to curl. The token is not on curl's command line.
+ask() {
+    address=$(sed -n 's/.*"address": *"\([^"]*\)".*/\1/p' "$1/daemon.json" | sed 's/^0\.0\.0\.0:/127.0.0.1:/; s/^\[::\]:/[::1]:/')
+    header=$2 token=$1/token path=$3
+    shift 3
+    printf 'header = "%s: %s"\n' "$header" "$(cat "$token")" |
+        curl -fsS -g --noproxy '*' --max-time 30 -K - "$@" "http://$address$path"
+}
+
 # busy prints how many agents work or wait for an answer.
 busy() {
-    address=$(sed -n 's/.*"address": *"\([^"]*\)".*/\1/p' "$old_data/daemon.json" | sed 's/^0\.0\.0\.0:/127.0.0.1:/; s/^\[::\]:/[::1]:/')
-    said=$(printf 'header = "X-Helmyard-Token: %s"\n' "$(cat "$old_data/token")" |
-        curl -fsS -g --noproxy '*' --max-time 30 -K - "http://$address/api/sessions/derived") || return 1
+    said=$(ask "$old_data" X-Helmyard-Token /api/sessions/derived) || return 1
     printf '%s' "$said" | grep -Eo '"activity": *"(working|needs_you)"' | wc -l | tr -d ' '
 }
 
@@ -172,7 +180,8 @@ check() {
 
 # ---- the sessions ----
 
-# note_sessions writes the open sessions to $work/sessions: id, state, agent, terminal and name.
+# note_sessions writes the open sessions to $work/sessions: id, state, agent, terminal, whether it is
+# temporary, and name.
 note_sessions() {
     "$old_bin" list >"$work/list" || return 1
     : >"$work/sessions"
@@ -181,8 +190,9 @@ note_sessions() {
         "$old_bin" show "$id" >"$work/show" </dev/null || return 1
         agent=$(sed -n 's/^agent: *//p' "$work/show")
         terminal=$(sed -n "s/^attach: .*-t '=\(.*\)'.*/\1/p" "$work/show")
+        temporary=$(sed -n 's/^temporary: *//p' "$work/show")
         name=$(sed -n 's/^name: *//p' "$work/show")
-        printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$state" "${agent:--}" "${terminal:--}" "${name:-$id}" >>"$work/sessions"
+        printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$state" "${agent:--}" "${terminal:--}" "${temporary:--}" "${name:-$id}" >>"$work/sessions"
     done <"$work/open"
 }
 
@@ -192,7 +202,7 @@ note_sessions() {
 programs() {
     tmux -S "$old_socket" list-panes -a -F '#{session_name} #{pane_pid}' >"$work/panes" 2>/dev/null || return 0
     ps -A -o pid=,ppid=,comm= >"$work/processes"
-    while IFS="$tab" read -r id state agent terminal name; do
+    while IFS="$tab" read -r id state agent terminal temporary name; do
         inside=$(awk -v terminal="$terminal" -v agent="$agent" '
             FNR == NR { if ($1 == terminal) root[$2] = 1; next }
             { pid = $1; parent = $2; $1 = $2 = ""; sub(/^ +/, ""); sub(/.*\//, ""); sub(/^-/, "")
@@ -217,11 +227,18 @@ count() { awk -F '\t' "$1 { n++ } END { print n + 0 }" "$2"; }
 # running says that the session $2 of the program $1 runs, with its agent.
 running() { "$1" list 2>/dev/null | awk -v id="$2" '$1 == id && $2 == "running" { found = 1 } END { exit !found }'; }
 
+# keep_temporary has the session $2 of the program $1 be temporary again: a resume by hand makes it one
+# that stays.
+keep_temporary() {
+    if [ "$1" = "$new_bin" ]; then data=$new_data name_of_header=X-SessionBay-Token; else data=$old_data name_of_header=X-Helmyard-Token; fi
+    ask "$data" "$name_of_header" "/api/sessions/$2" -X PATCH -H 'Content-Type: application/json' -d '{"temporary":true}' >/dev/null
+}
+
 # reopen resumes with the program $1 every session of the file $2 that was open and does not run, and says
 # how many are back. It sends no prompt and changes no setting. A few are started at a time.
 reopen() {
     program=$1 list=$2 total=0 back=0 batch=0
-    while IFS="$tab" read -r id state agent terminal name; do
+    while IFS="$tab" read -r id state agent terminal temporary name; do
         [ "$state" != exited ] || continue
         running "$program" "$id" && continue
         "$program" resume "$id" </dev/null >/dev/null 2>"$work/resume.$id" &
@@ -233,11 +250,14 @@ reopen() {
     done <"$list"
     wait
     sleep 5 # an agent that cannot continue its conversation ends at once
-    while IFS="$tab" read -r id state agent terminal name; do
+    while IFS="$tab" read -r id state agent terminal temporary name; do
         [ "$state" != exited ] || continue
         total=$((total + 1))
         if running "$program" "$id"; then
             back=$((back + 1))
+            [ "$temporary" = - ] || keep_temporary "$program" "$id" ||
+                say "  $name is no longer temporary: it stays until you end it."
+
         else
             say "  not back: $name: $(cat "$work/resume.$id" 2>/dev/null)"
             say "    resume it with: ${program##*/} resume $id"
@@ -362,6 +382,8 @@ copy_data() {
         case $name in
         # Of the running daemon, or written by the installer.
         run | update | daemon.json | processes.json | elsewhere.json | install.json | ledger.db.lock) continue ;;
+        # The plugin that has Claude tell its settings: the new program writes its own when a Claude starts.
+        claude-mod) continue ;;
         ledger.db*) [ "$1" != trial ] || continue ;;
         esac
         if [ -e "$entry" ] || [ -L "$entry" ]; then

@@ -111,7 +111,10 @@ func TestSendFromChat(t *testing.T) {
 					k.ends(t)
 					k.viewErr = errors.New("no such pane")
 				}
-				if tc.transcript+tc.answers != "" {
+				switch {
+				case tc.transcript == "" && tc.answers != "": // this begins the conversation
+					k.write(t, string(writtenNow(tc.answers)))
+				case tc.transcript+tc.answers != "":
 					k.write(t, tc.transcript+tc.answers)
 				}
 				return nil
@@ -449,7 +452,7 @@ func TestSendFromChatInANewConversation(t *testing.T) {
 	const next = "0d3e007d-d3ed-4f6e-b998-8e568e684da8"
 	k.onSubmit = func() error {
 		k.in(t, next, "", time.Time{})
-		return os.WriteFile(filepath.Join(filepath.Dir(k.path), next+".jsonl"), []byte(claudeStarted), 0o600)
+		return os.WriteFile(filepath.Join(filepath.Dir(k.path), next+".jsonl"), writtenNow(claudeStarted), 0o600)
 	}
 	if sent := k.send(t, UserMessage{Text: "hello"}); sent.Outcome != store.MessageDelivered {
 		t.Fatalf("sent = %+v", sent)

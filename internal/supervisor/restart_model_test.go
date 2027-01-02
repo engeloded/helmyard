@@ -136,17 +136,17 @@ func TestRestartWithAModelOfTheGateway(t *testing.T) {
 		t.Errorf("on the screen: %+v, %v", got, err)
 	}
 	now := r.row(row.ID)
-	if now.State != store.StateRunning || now.Model != "team/fast-1" || now.Effort != "high" || now.ConversationID != row.ConversationID || now.Label != "mine" || now.PermissionMode != store.PermissionYolo || r.run(row.ID).ID == was.ID {
+	if now.State != store.StateRunning || now.Model != "team/fast-1" || now.Effort != "high" || now.ConversationID != row.ConversationID || now.Label != "mine" || now.PermissionMode != store.PermissionPlan || r.run(row.ID).ID == was.ID {
 		t.Errorf("%+v", now)
 	}
 	if modes, err := r.Modes(ctx, row.ID); err != nil || modes.Began != store.PermissionPlan || !slices.Contains(modes.Offered, store.PermissionYolo) {
 		t.Errorf("%+v, %v", modes, err)
 	}
 
-	// It stays with the session, in its own mode, when that is resumed later.
+	// It stays with the session, in the mode it had last, when that is resumed later.
 	r.killed(row.ID)
 	r.resumed(row.ID)
-	if args := r.started(n + 2).Args; after(args, "--model") != "team/fast-1" || after(args, "--effort") != "high" || !slices.Contains(args, "--dangerously-skip-permissions") {
+	if args := r.started(n + 2).Args; after(args, "--model") != "team/fast-1" || after(args, "--effort") != "high" || after(args, "--permission-mode") != "plan" || !slices.Contains(args, "--allow-dangerously-skip-permissions") {
 		t.Errorf("resumed with %q", args)
 	}
 	// No other session gets it.
@@ -224,7 +224,7 @@ func TestRestartWithAModelNotNow(t *testing.T) {
 func TestRestartKeepsTheEffortItWasGiven(t *testing.T) {
 	r, row, view := gatewayTalk(t, store.PermissionAsk)
 	view.view = inMode("plan mode")
-	if _, err := r.store.SetModel(row.ID, "", "max"); err != nil {
+	if err := setModel(r.store, row.ID, "", "max"); err != nil {
 		t.Fatal(err)
 	}
 	n := len(r.starts())

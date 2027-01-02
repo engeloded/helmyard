@@ -40,23 +40,35 @@ const (
 // ClaudeGatewayNames are the variables that ClaudeGateway looks up.
 var ClaudeGatewayNames = []string{claudeBaseURL, claudeToken, claudeKey, claudeHeaders}
 
-// ClaudeGateway is the endpoint of a Claude with these variables and the settings in this folder,
-// which count more. It is nil when that is the maker's.
-func ClaudeGateway(configDir string, env func(string) string) *Gateway {
-	var settings struct {
-		Env       map[string]any `json:"env"`
-		KeyHelper string         `json:"apiKeyHelper"`
-	}
+// claudeUserSettings is what the user's settings of Claude say about its variables.
+type claudeUserSettings struct {
+	Env       map[string]any `json:"env"`
+	KeyHelper string         `json:"apiKeyHelper"`
+}
+
+func claudeSettings(configDir string) (settings claudeUserSettings) {
 	if raw, err := os.ReadFile(filepath.Join(configDir, "settings.json")); err == nil {
 		// Claude itself complains about a file that it cannot read.
 		_ = json.Unmarshal(raw, &settings)
 	}
-	get := func(name string) string {
-		if value := settings.Env[name]; value != nil {
+	return settings
+}
+
+// variable looks one up as Claude has it, given those of its environment.
+func (s claudeUserSettings) variable(env func(string) string) func(string) string {
+	return func(name string) string {
+		if value := s.Env[name]; value != nil {
 			return fmt.Sprint(value)
 		}
 		return env(name)
 	}
+}
+
+// ClaudeGateway is the endpoint of a Claude with these variables and the settings in this folder,
+// which count more. It is nil when that is the maker's.
+func ClaudeGateway(configDir string, env func(string) string) *Gateway {
+	settings := claudeSettings(configDir)
+	get := settings.variable(env)
 	base := strings.TrimRight(get(claudeBaseURL), "/")
 	if at, err := url.Parse(base); base == "" || err == nil && (at.Hostname() == claudeMakerHost || strings.HasSuffix(at.Hostname(), "."+claudeMakerHost)) {
 		return nil

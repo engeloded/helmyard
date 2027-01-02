@@ -67,6 +67,7 @@ type Config struct {
 	Alerts        Alerts
 	Theme         Theme
 	Updates       Updates
+	Terminal      Terminal
 	// HookFolders are folders whose sessions report also when the app did not start them.
 	HookFolders []string
 	// Listen is the IP address and the port that the daemon serves, where neither its flag nor its
@@ -182,16 +183,17 @@ func defaults() *Config {
 		Agents:        []Agent{{Name: "claude", Harness: store.HarnessClaude}, {Name: "codex", Harness: store.HarnessCodex}},
 		DefaultAgent:  "claude",
 		Shell:         defaultShell(),
-		GroupBy:       []string{"epic", "ticket", "parent_session", "folder"},
+		GroupBy:       []string{"epic", "ticket", "parent_session"},
 		TicketPattern: regexp.MustCompile(defaultTicketPattern),
 		Permissions:   store.PermissionAsk,
 		Recovery:      Recovery{Default: store.RecoveryResume, Helpers: recovery.HelpersWithParent, Prompt: recovery.DefaultPrompt},
 		Alerts: Alerts{Browser: true, HideTitles: true, SeenWithinMinutes: 5, Ntfy: Ntfy{
 			Server: defaultNtfyServer, IncludeText: true, Priority: NtfyPriority{"high", "high", "high"},
 		}},
-		Theme:   Theme{Palette: Palettes[0], Clock: true},
-		Updates: Updates{Check: true},
-		Listen:  DefaultListen,
+		Theme:    Theme{Palette: Palettes[0], Clock: true},
+		Updates:  Updates{Check: true},
+		Terminal: Terminal{View: TerminalViewOwn, HistoryLimit: DefaultHistoryLimit, AgentScreen: AgentScreenNormal},
+		Listen:   DefaultListen,
 	}
 }
 

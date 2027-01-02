@@ -12,6 +12,15 @@ import (
 // new version of an agent brings. What is left out on purpose is named where it is read.
 func unknownEntry(why UnknownWhy) Entry { return Entry{Kind: KindUnknown, Why: why} }
 
+// withTargets adds that something cannot be shown where a call lacks what it works on, which a
+// row of it would not tell.
+func withTargets(entries []Entry) []Entry {
+	if slices.ContainsFunc(entries, func(e Entry) bool { return e.Tool != nil && e.Tool.Target == "" && e.Tool.Verb != VerbAsk }) {
+		return append(entries, unknownEntry(UnknownShape))
+	}
+	return entries
+}
+
 // UnknownWhy says what about a KindUnknown is not known.
 type UnknownWhy string
 
@@ -32,6 +41,14 @@ var (
 		session-owner summary system tools-used user`)
 	codexLineTypes = strings.Fields(`compacted event_msg inter_agent_communication_metadata response_item
 		session_meta token_usage_record turn_context world_state`)
+	// The events that are for Codex itself, or say again what an item says.
+	codexEventTypes = strings.Fields(`agent_message agent_message_content_delta agent_reasoning
+		agent_reasoning_raw_content agent_reasoning_section_break collab_agent_interaction_end
+		collab_agent_spawn_end collab_close_end collab_resume_end collab_waiting_end context_compacted
+		entered_review_mode exec_command_end exited_review_mode image_generation_end mcp_tool_call_end
+		patch_apply_end raw_response_completed sub_agent_activity thread_goal_updated thread_name_updated thread_queue_changed
+		thread_rolled_back thread_settings_applied token_count turn_diff undo_completed user_message
+		view_image_tool_call web_search_end`)
 )
 
 var typeName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,40}$`)

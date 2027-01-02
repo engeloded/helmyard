@@ -27,16 +27,18 @@ import { EditorFolderMenu } from '@/components/session/EditorFolderMenu'
 import { QuotaUsed } from '@/components/QuotaUsed'
 import { StateDot } from '@/components/StateDot'
 import { SessionBadge } from '@/components/SessionBadge'
+import { lifeOf } from '@/lib/sessionLife'
+import { TemporaryBadge } from '@/components/TemporaryBadge'
 import { WaitingMail, useWaitingMail } from '@/components/WaitingMail'
 import { SessionMetadata } from '@/components/SessionMetadata'
 import { ChangesCount } from '@/components/session/Changes'
 import { SessionSide } from '@/components/session/SessionSide'
-import { checkTerminal, getSession, getTerminalText, terminalUrl, sendTerminalPhoto, terminalSubprotocol } from '@/api/client'
+import { checkTerminal, getTerminalViews, getSession, getTerminalText, terminalUrl, sendTerminalPhoto, terminalSubprotocol, getChat } from '@/api/client'
 import type { AgentSetup, Session } from '@/api/types'
 import { ToList } from '@/components/simple/ToList'
 import { useSidebarLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
-import { LOOKS, viewOf, waitFor } from '@/lib/sessionState'
+import { LOOKS, terminalAgent, viewOf, waitFor } from '@/lib/sessionState'
 import { PaneControls, PaneHandle } from '@/components/workspace/PaneControls'
 import { SplitMenu } from '@/components/workspace/SplitMenu'
 import { askCommand, showsView } from '@/lib/workspace/ask'
@@ -52,24 +54,18 @@ import { agentEndWords } from '@/lib/agentEnd'
 import { errorMessage } from '@/lib/errorMessage'
 import { isShell } from '@/lib/sessionKind'
 import { useWideScreen } from '@/lib/useWideScreen'
-import { ServersAwayOver } from '@/components/ServersAway'
-import { ServerLabel, serverTrouble } from '@/components/ServerLabel'
+import { ServersAwayOver, SessionServerNote } from '@/components/ServersAway'
+import { ServerLabel } from '@/components/ServerLabel'
 import { tellBack } from '@/lib/networkBack'
 import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { shownAs } from '@/lib/permissionModes'
 import { Tip } from '@/components/ui/tip'
-import { Alert } from '@/components/ui/alert'
 
 // One session: its name, state, actions and details, and one of two views of it. The terminal is
 // connected only while it is shown. Chat is the conversation, read from the agent's transcript; a
 // session without one stays with the terminal.
 const TERMINAL_SUBPROTOCOLS = [terminalSubprotocol]
-
-/** What of a session makes its page read the row again when it changes. */
-const lifeOf = (row: Pick<Session, 'state' | 'agent_exited' | 'exit_code' | 'label' | 'restart_run_id'>) =>
-  `${row.state} ${row.agent_exited} ${row.exit_code} ${row.label ?? ''} ${row.restart_run_id ?? ''}`
-
 
 export function SessionDetailPage() {
   // Typed by the router registration's params.parse: { sessionId: string }.
@@ -332,7 +328,7 @@ export function SessionDetailPage() {
     <Tip label="Git">
       <Button
         size="sm"
-        variant="ghost"
+        variant={side.beside && sideOpen ? 'secondary' : 'ghost'}
         className="relative min-tap-44 h-9 shrink-0 gap-1.5 px-2 max-md:w-9 max-md:p-0"
         aria-label={changedFiles > 0 ? `Git, ${changedFiles} not committed` : 'Git'}
         aria-expanded={sideOpen}
@@ -406,6 +402,7 @@ export function SessionDetailPage() {
       )}
       {currentSession && isShell(currentSession) && <Badge variant="secondary" className="text-xs">Plain terminal</Badge>}
       {currentSession && !isAway && <SessionBadge view={currentSession.agent_exited ? stands : undefined} agentExited={currentSession.agent_exited} exitCode={currentSession.exit_code} paused={liveRow?.paused} />}
+      {currentSession && <TemporaryBadge session={currentSession} />}
       {currentSession && !isShell(currentSession) && (
         <span data-session-setup className="text-xs font-normal text-muted-foreground">
           {setupLine(runsWith, currentSession.harness, currentSession.agent)}
@@ -425,6 +422,7 @@ export function SessionDetailPage() {
         setSheetForId(null)
       }}
       onDelete={() => openDialog(setDeleteOpen)}
+      onKept={rereadSession}
     />
   )
   const details = currentSession && (
@@ -442,7 +440,6 @@ export function SessionDetailPage() {
       )}
       {hasEditor && <EditorFolderMenu editor={editor} />}
       {hasEditor && editorFolder && <NewWindowButton look="word" label="Editor in new window" path={editorPagePath(editorFolder.folder, editorFolder.session)} />}
-      <NewWindowButton look="word" label="Open in new window" path={`/sessions/${encodeURIComponent(currentSession.id)}`} />
       <OpenShell folders={[currentSession.cwd]} server={serverKey} place="this folder" ticket_key={currentSession.ticket_key} group={currentSession.group_name} />
       {!inChat && <WaitingMail key={`mail ${currentSession.id}`} messages={mail} />}
       <SessionMetadata key={currentSession.id} session={currentSession} />
@@ -511,10 +508,10 @@ export function SessionDetailPage() {
             {inChat && currentSession && <ChatTextSize />}
             {viewSwitch}
             {splitMenu}
-            {/* Beside the terminal the actions are in view. The switch stays in its place. */}
+            {/* The switch stays in its place. Chat opens the side panel with the Git button only. */}
             <span className="flex items-center">
               {inChat ? sheetButton('icon') : viewSwitch && <span className="hidden w-9 md:block" />}
-              {sideButton}
+              {!inChat && sideButton}
               {endButton}
             </span>
           </div>
@@ -572,7 +569,7 @@ export function SessionDetailPage() {
           {sidePanel}
         </SheetContent>
       </Sheet>
-      {server?.state === 'online' && serverTrouble(server) && <Alert variant="warning" size="compact" role="status" className="shrink-0 rounded-none border-x-0 border-t-0 py-1.5 text-xs">{serverTrouble(server)}</Alert>}
+      <SessionServerNote server={server} isOverTerminal={view === 'terminal' && terminalWire !== null} isFlush={inChat} />
       {(loading || navigating) && !currentSession && (
         <div className="text-sm text-muted-foreground">Loading session…</div>
       )}
@@ -621,15 +618,14 @@ export function SessionDetailPage() {
           {view === 'terminal' && (
             <div className={cn('flex flex-1 flex-col overflow-hidden border-border bg-card', titleHidden ? 'min-h-0 border-t' : 'min-h-0 rounded-lg border md:p-1')}>
               {/* Without a live terminal the page says why, and opens no connection. */}
-              {currentSession && !hasLiveTmuxSession && <NoTerminalState reason={noTerminalReason(currentSession)} />}
+              {currentSession && !hasLiveTmuxSession && <NoTerminalState reason={noTerminalReason(currentSession)} isEnded={currentSession.state === 'dead'} />}
               {terminalWire && (
                 <WebTerminal
                   key={`${sessionId}:${terminalGeneration}`}
                   connectUrl={terminalWire.connectUrl}
                   subprotocols={terminalWire.subprotocols}
-                  checkTerminal={() => checkTerminal(sessionId)}
-                  onNoTerminal={rereadSession}
-                  loadText={() => getTerminalText(sessionId)}
+                  checkTerminal={() => checkTerminal(sessionId)} getViews={() => getTerminalViews(sessionId)} agent={terminalAgent(currentSession, liveRow?.activity, wait, isAway, liveRow?.activity_held)}
+                  onNoTerminal={rereadSession} loadText={() => getTerminalText(sessionId)}
                   sendPhoto={(photo) => sendTerminalPhoto(sessionId, photo)}
                   onLateNotice={({ text, failed }) =>
                     toast({
@@ -639,6 +635,7 @@ export function SessionDetailPage() {
                     })
                   }
                   className={cn('min-h-0 flex-1', titleHidden && 'rounded-none border-0')}
+                  loadConversation={hasChat ? (cursor) => getChat(sessionId, cursor) : undefined} files={hasEditor && currentSession ? { folder: currentSession.cwd, open: (file, line) => void navigate({ to: '/editor', search: { folder: editorFolder?.folder, file, line } }) } : undefined}
                   overlay={<ServersAwayOver of={serverKey} />}
                   touchBack={titleHidden && !IN_PANE && backButton}
                   touchControl={

@@ -18,13 +18,12 @@ export function rigTmux(_session: AgentSession, ...args: string[]): string {
   return tmux(...args).trim()
 }
 
-/** A shell as it runs on a real host: tmux takes the mouse, the usual `mouse on` of a user's
- *  tmux.conf, which the run's clean HOME lacks. */
+/** A shell as it runs on a real host: tmux takes the mouse. SessionBay sets that on its own
+ *  sessions, so the run's clean HOME, without a tmux.conf, has it too. */
 export async function launchMouseShell(): Promise<AgentSession> {
   const row = await launch('shell')
   const log = path.join(loadState().home, `agent-${row.id}.jsonl`)
   const session: AgentSession = { id: row.id, tmuxName: row.tmux_session, log }
-  rigTmux(session, 'set-option', '-g', 'mouse', 'on')
   await expect.poll(() => rigTmux(session, 'capture-pane', '-p', '-t', session.tmuxName)).toContain('$')
   return session
 }
@@ -52,6 +51,22 @@ export function agentSizes(session: AgentSession): string[] {
     .filter((size) => size !== undefined)
 }
 
+/** As with `terminal.view: tmux`, or a server that has no view of its own: a touch screen then has
+ *  tmux's view, with its row of keys and its command line. */
+export const onlyTmuxView = (context: BrowserContext) =>
+  context.route(/\/terminal\/check/, async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: {} })
+  })
+
+/** For the specs of tmux's view on a touch screen: a viewer with a finger gets that view. The own
+ *  view's phone is tested in terminal-phone.e2e.spec.ts. */
+export const tmuxOnTouch = (options: BrowserContextOptions, prepare?: (context: BrowserContext) => Promise<unknown>) =>
+  async (context: BrowserContext) => {
+    if (options.hasTouch) await onlyTmuxView(context)
+    await prepare?.(context)
+  }
+
 /** Opens the session as a viewer of its own: another browser window, or another device. */
 export async function openViewer(
   browser: Browser,
@@ -73,9 +88,8 @@ export interface ViewerScreen {
   grid: string
   rows: number
   firstRow: string
-  /** The row above tmux's status line. */
   lastRow: string
-  /** Whether every terminal row, the status line included, and the keys below are on screen. */
+  /** Whether every terminal row and the keys below are on screen. */
   uncovered: boolean
 }
 
@@ -87,17 +101,18 @@ export function viewerScreen(page: Page): Promise<ViewerScreen> {
     const row = (n: number): string => (buffer.getLine(buffer.viewportY + n)?.translateToString(false, 0, term.cols) ?? '').trimEnd()
     const { left, top, bottom, height } = document.querySelector('.xterm-screen')!.getBoundingClientRect()
     const onScreen = (y: number) => Boolean(document.elementFromPoint(left + 5, y)?.closest('.xterm'))
-    const keys = document.querySelector('[data-testid="mobile-terminal-chrome"]')?.getBoundingClientRect()
+    const chrome = '[data-testid="mobile-terminal-chrome"], [data-testid="phone-input"]'
+    const keys = document.querySelector(chrome)?.getBoundingClientRect()
     const inHost = bottom <= document.querySelector('.terminal-shell')!.getBoundingClientRect().bottom + 0.5
     // The input and the special keys below the terminal, where a phone has them.
     const visibleBottom = window.visualViewport!.offsetTop + window.visualViewport!.height
     const keysUncovered = !keys || (keys.bottom <= visibleBottom + 0.5 &&
-      Boolean(document.elementFromPoint(keys.left + keys.width / 2, keys.bottom - 12)?.closest('[data-testid="mobile-terminal-chrome"]')))
+      Boolean(document.elementFromPoint(keys.left + keys.width / 2, keys.bottom - 12)?.closest(chrome)))
     return {
       grid: `${term.cols}x${term.rows}`,
       rows: term.rows,
       firstRow: row(0),
-      lastRow: row(term.rows - 2),
+      lastRow: row(term.rows - 1),
       uncovered: inHost && keysUncovered && onScreen(top + 2) && onScreen(top + height - 2),
     }
   })
@@ -131,7 +146,7 @@ export async function expectWholeScreen(page: Page): Promise<ViewerScreen> {
     const cols = seen.grid.split('x')[0]
     expect(seen).toMatchObject({
       firstRow: expect.stringContaining('FIRST-ROW'),
-      lastRow: `LAST-ROW ${cols}x${seen.rows - 1}`,
+      lastRow: `LAST-ROW ${cols}x${seen.rows}`,
       uncovered: true,
     })
   }).toPass({ timeout: 10_000 })

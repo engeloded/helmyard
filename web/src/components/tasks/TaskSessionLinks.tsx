@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import { Tip } from '@/components/ui/tip'
-import { linkSession } from '@/api/client'
+import { linkSession } from '@/api/tasks'
 import type { BoardAt, Task, TicketAt } from '@/api/tasks'
 import { errorMessage } from '@/lib/errorMessage'
 import { serverOf } from '@/lib/serverRef'
@@ -22,7 +22,7 @@ export function TaskSessionLinks({ board, task, sessions, snapshot, onLinked }: 
   const [error, setError] = useState('')
   // The tickets are of this server, and so are the sessions that can have one. The daemon refuses a ticket
   // of a project that the session is not in.
-  const free = [...sessions.values()].filter((session) => !serverOf(session.id) && session.project === board.project && !session.ticket_key && !session.helper_of)
+  const free = [...sessions.values()].filter((session) => !serverOf(session.id) && session.board_project === board.project && !session.ticket_key && !session.helper_of)
   const link = async (session: string, ticket: TicketAt | null) => {
     setBusy(true)
     setError('')

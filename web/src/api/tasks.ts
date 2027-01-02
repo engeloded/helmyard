@@ -1,4 +1,5 @@
-import { change, get } from './client'
+import { change, get, sessionPath } from './client'
+import type { Session } from './types'
 
 // The contract for tickets as the page sees it: the types of internal/tracker, which
 // docs/tasks-contract.md describes. The pages know no source by name. What a board can do is in it.
@@ -353,4 +354,9 @@ export async function checkTaskSettings(board: BoardAt, text: string, revision: 
 /** Gives the new revision. */
 export function saveTaskSettings(board: BoardAt, text: string, revision: string): Promise<{ revision: string }> {
   return change('PUT', '/tasks/settings', { ...inBoard(board), text, revision })
+}
+
+/** Says which ticket the session is about, or that it is about none. */
+export async function linkSession(id: string, ticket: TicketAt | null): Promise<Session> {
+  return (await change<{ session: Session }>('PATCH', sessionPath(id), { ticket: ticket ?? { key: '' } })).session
 }

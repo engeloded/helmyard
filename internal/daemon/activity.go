@@ -8,6 +8,7 @@ import (
 
 	"github.com/engeloded/sessionbay/internal/api"
 	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/guard"
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/marker"
 	"github.com/engeloded/sessionbay/internal/notifier"
@@ -89,6 +90,14 @@ type activities struct {
 	mu       sync.Mutex
 	last     map[string]watcher.Activity // never changed once it is here
 	seenEnds map[string]api.SeenEnd
+	carried  map[string]bool // never changed once it is here
+}
+
+// heldNow are the sessions of now whose standing is the one of before, as nothing tells it.
+func (a *activities) heldNow() map[string]bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.carried
 }
 
 func newActivities(configDir func(store.Session) string, transcript func(store.Session) (string, error)) *activities {
@@ -120,6 +129,7 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 	now := map[string]watcher.Activity{}
 	codex := map[string]codexFile{}
 	held := map[string]time.Time{}
+	carried := map[string]bool{}
 	claude := map[string]map[string]harness.ClaudeProcess{} // by config directory
 	last := a.now()
 	for i, row := range rows {
@@ -128,15 +138,19 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 		_, in.paused = snap.Paused[row.ID]
 		// The agent is asked only when nothing above what it says settles it.
 		if activityOf(in) == "" && row.State == store.StateRunning && !row.Harness.IsShell() && !in.ended {
-			if row.Harness == store.HarnessCodex {
-				in.agent = a.codexSays(row, runs[i], codex)
-			} else if row.ConversationID != "" {
-				dir := a.configDir(row)
-				if _, ok := claude[dir]; !ok {
-					claude[dir] = a.claudeNow(dir)
+			// After a panic it does not tell.
+			_ = guard.Do("looking at how a session stands", func() error {
+				if row.Harness == store.HarnessCodex {
+					in.agent = a.codexSays(row, runs[i], codex)
+				} else if row.ConversationID != "" {
+					dir := a.configDir(row)
+					if _, ok := claude[dir]; !ok {
+						claude[dir] = a.claudeNow(dir)
+					}
+					in.agent = claudeSays(claude[dir][row.ConversationID])
 				}
-				in.agent = claudeSays(claude[dir][row.ConversationID])
-			}
+				return nil
+			})
 			if in.agent == "" {
 				since, ok := a.held[row.ID]
 				if !ok {
@@ -149,6 +163,7 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 						previous = watcher.Working
 					}
 					in.agent = previous
+					carried[row.ID] = true
 				}
 			}
 		}
@@ -162,7 +177,7 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 	a.codex, a.held = codex, held
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.seenEnds = readEnds
+	a.seenEnds, a.carried = readEnds, carried
 	if !maps.Equal(a.last, now) {
 		a.last = now
 	}

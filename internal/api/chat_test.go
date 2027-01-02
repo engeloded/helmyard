@@ -16,14 +16,17 @@ import (
 	"time"
 
 	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/claudemod"
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/store"
 )
 
 type fakeChats struct {
-	files   map[string]chat.File
-	findErr error
-	asked   int
+	told      map[string]claudemod.Report
+	reportErr error
+	files     map[string]chat.File
+	findErr   error
+	asked     int
 
 	idleSince time.Time
 	beside    chat.SideFiles
@@ -51,6 +54,22 @@ func (f *fakeChats) Running(_ context.Context, _ string, _ chat.File, withOutput
 
 func (f *fakeChats) Reports(id string) (harness.TranscriptFormat, bool) {
 	return f.files[id].Format, id == "s1"
+}
+
+func (f *fakeChats) TakeReport(_ context.Context, id string, said claudemod.Report) error {
+	if f.reportErr == nil {
+		f.told = map[string]claudemod.Report{id: said}
+	}
+	return f.reportErr
+}
+
+func (f *fakeChats) SetupReported(id string, _ chat.File) *harness.Setup {
+	said, ok := f.told[id]
+	if !ok {
+		return nil
+	}
+	set := harness.ClaudeReported(said.Model, said.Mode, "")
+	return &set
 }
 
 func (f *fakeChats) Conversation(_ context.Context, id string) (chat.File, error) {

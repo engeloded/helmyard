@@ -46,7 +46,7 @@ const SESSION: Record<string, Check> = {
   id, name: text, label: maybe(text), agent: text, harness: HARNESS, model: text, effort: maybe(text),
   permission_mode: oneOf(...WORDS.mode), cwd: text, tmux_session: text, attach_command: text,
   session_id: text, state: STATE, agent_exited: flag, exit_code: maybe(number), resumable: flag, restart_run_id: maybe(id), ticket_key: maybe(text), group_name: maybe(text),
-  group_key: text, parent_id: maybe(id), action: maybe(text), recovery: maybe(text), created_at: time, updated_at: time,
+  group_key: text, parent_id: maybe(id), action: maybe(text), recovery: maybe(text), temporary: maybe(flag), created_at: time, updated_at: time,
 }
 
 const message = shape({
@@ -56,10 +56,10 @@ const message = shape({
 
 const live = shape({
   ...SESSION,
-  helper_of: maybe(id), last_activity: maybe(time), mail: maybe(list(message)),
+  project: maybe(text), board_project: maybe(text), helper_of: maybe(id), last_activity: maybe(time), mail: maybe(list(message)),
   latest: maybe(shape({ verb: maybe(oneOf(...WORDS.verb)), text })),
   paused: maybe(shape({ rate: maybe(flag), window: maybe(oneOf(...WORDS.window)), until: maybe(time), since: time })),
-  activity: maybe(oneOf(...WORDS.activity)), seen_end_key: maybe(text),
+  activity: maybe(oneOf(...WORDS.activity)), activity_held: maybe(flag), seen_end_key: maybe(text),
   quota: maybe(list(shape({ window: maybe(oneOf(...WORDS.window)), used_percent: number, until: maybe(time) }))),
 })
 
@@ -80,6 +80,7 @@ const progress = shape({
 
 const snapshot = shape({
   sessions: list(live), needs_you: list(wait), groups: list(group), progress: list(progress), recovery_count: number, unparseable_count: number, updated_at: time,
+  projects: maybe(list(shape({ name: text, folder: text }))),
 })
 
 const related = shape({

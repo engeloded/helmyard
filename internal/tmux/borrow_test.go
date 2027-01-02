@@ -27,20 +27,20 @@ func TestBorrowRows(t *testing.T) {
 		if err := giveBack(); err != nil {
 			t.Fatal(err)
 		}
-		r.until("a", size, "45x11")
+		r.until("a", size, "45x12")
 	}
 	if borrow("nobody has it open", nil, r.run("display-message", "-p", "-t", pane.ID, size)) != nil {
 		t.Fatal("borrowed without a terminal")
 	}
 	r.attach("a", 45, 12)
-	r.until("a", size, "45x11")
-	borrow("it was only just used", ErrInUse, "45x11")
+	r.until("a", size, "45x12")
+	borrow("it was only just used", ErrInUse, "45x12")
 	quiet, long := terminalQuiet, borrowedFor
 	t.Cleanup(func() { terminalQuiet, borrowedFor = quiet, long })
 	terminalQuiet, borrowedFor = 0, time.Second
 	back(borrow("a quiet one", nil, "45x24"))
 	borrow("the daemon is gone then", nil, "45x24")
-	r.until("a", size, "45x11")
+	r.until("a", size, "45x12")
 	back(borrow("another loan", nil, "45x24"))
 	last := borrow("right after it", nil, "45x24")
 	time.Sleep(500 * time.Millisecond)
@@ -54,7 +54,7 @@ func TestBorrowRows(t *testing.T) {
 	end()
 	back(giveBack)
 	r.run("copy-mode", "-t", pane.ID)
-	if borrow("scrolled back", nil, "45x11") != nil {
+	if borrow("scrolled back", nil, "45x12") != nil {
 		t.Fatal("borrowed from a reader")
 	}
 }

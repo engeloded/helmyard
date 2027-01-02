@@ -89,7 +89,7 @@ export function useWorkspace(shell: Shell): { canSplit: boolean; isActive: boole
 
   useEffect(() => {
     if (!canSplit && !isActive) return
-    const stops = [takeDesk(desk), hearKeys(window), hearClicks(isActive), ...(canSplit ? [hearDrags(setDragged)] : [])]
+    const stops = [takeDesk(desk), hearKeys(), hearClicks(isActive), ...(canSplit ? [hearDrags(setDragged)] : [])]
     return () => stops.forEach((stop) => stop())
   }, [canSplit, isActive, desk])
 

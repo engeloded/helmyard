@@ -46,7 +46,16 @@ type Server struct {
 	useSystemd bool
 	startMu    sync.Mutex
 	without    []string
-	pause      func(time.Duration) <-chan time.Time // time.After, but for a test
+	// historyLimit is the history-limit of new panes, 0 to leave it to tmux.
+	historyLimit int
+	// streams are the viewers of each session that get the pane's output, see Stream.
+	streamsMu sync.Mutex
+	streams   map[string][]*Stream
+	pins      map[string]*pin // the sessions whose window has a pinned size, under streamsMu
+
+	loansMu sync.Mutex
+	loans   []*hiding                            // the windows whose rows are borrowed, under loansMu
+	pause   func(time.Duration) <-chan time.Time // time.After, but for a test
 }
 
 // Options configures a Server.
@@ -57,6 +66,9 @@ type Options struct {
 	NoSystemd bool
 	// Without are variables of the daemon that tmux must not get.
 	Without []string
+	// HistoryLimit is the least history-limit of new panes; a higher one of the user's
+	// tmux.conf stays. 0 leaves it to tmux.
+	HistoryLimit int
 }
 
 // DefaultDir is where the socket is unless configured otherwise.
@@ -77,7 +89,7 @@ func New(o Options) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("tmux: %w", err)
 	}
-	s := &Server{bin: bin, dir: filepath.Clean(o.Dir), useSystemd: !o.NoSystemd && systemdAvailable(), without: o.Without, pause: time.After}
+	s := &Server{bin: bin, dir: filepath.Clean(o.Dir), useSystemd: !o.NoSystemd && systemdAvailable(), without: o.Without, historyLimit: o.HistoryLimit, pause: time.After}
 	if n := len(s.Socket()); n > maxSocketPath {
 		return nil, fmt.Errorf("tmux: socket path of %d bytes is too long, the limit is %d", n, maxSocketPath)
 	}

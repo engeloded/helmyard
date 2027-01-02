@@ -142,6 +142,7 @@ recovery: {default: ask}
 alerts: {phone: true, ntfy: {enabled: true, include_text: true, server: "https://n.example", topic: t, token_env: N, priority: {needs_you: high, finished: low, limit: min}}}
 public_url: https://x.example
 theme: {palette: iris}
+terminal: {view: tmux, history_limit: 2000, agent_screen: agent}
 updates: {check: false, codex: true}
 shell: [~/bin/fish, -l]
 servers: [{name: a, url: https://a.example}]

@@ -163,3 +163,34 @@ func TestACodexTurnRunsOnlyInThisRun(t *testing.T) {
 		t.Fatalf("no conversation yet: %q", got)
 	}
 }
+
+// What is kept for a while is not known, and the page is told so: it then lets every key
+// through.
+func TestWhatIsHeldIsMarked(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rollout.jsonl")
+	r := newActivityRig(path)
+	row := runningClaude
+	row.Harness = store.HarnessCodex
+	write := func() {
+		t.Helper()
+		line := `{"timestamp":"2030-01-02T03:00:00Z","type":"event_msg","payload":{"type":"task_complete"}}` + "\n"
+		if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	look := func(want watcher.Activity, held bool) {
+		t.Helper()
+		if _, got := r.look(row, store.Run{}, nil, nil); got != want || r.a.heldNow()[row.ID] != held {
+			t.Errorf("%q, held %t", got, r.a.heldNow()[row.ID])
+		}
+	}
+	write()
+	look(watcher.Idle, false)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	look(watcher.Idle, true)
+	look(watcher.Idle, true)
+	write()
+	look(watcher.Idle, false)
+}

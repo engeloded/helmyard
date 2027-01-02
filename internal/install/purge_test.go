@@ -30,7 +30,7 @@ func TestPurgeLeavesWhatIsNotSessionBays(t *testing.T) {
 	r := newRig(t)
 	r.check(r.install())
 	p := r.paths()
-	for _, name := range []string{"ledger.db", "ledger.db-wal", "ledger.db.lock", "token", ".token-123", "photos/a.png", "markers/m.json"} {
+	for _, name := range []string{"ledger.db", "ledger.db-wal", "ledger.db.lock", "token", ".token-123", "photos/a.png", "claude-mod/0123/hooks/report.ts", "markers/m.json"} {
 		r.write(filepath.Join(p.data, name), "x")
 	}
 	r.write(p.config, "")

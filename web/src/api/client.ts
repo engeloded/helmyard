@@ -10,7 +10,7 @@ import type { EditorSetup } from './editor'
 import type { CloudflareStatus, LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus, TailscaleStatus } from './remote'
 import type { HookStatus, SetupInfo, TasksSetup } from './setup'
 import type { ServerList } from './servers'
-import type { BoardAt, TicketAt } from './tasks'
+import type { BoardAt } from './tasks'
 import type { UpdateStatus } from './update'
 import { APIError } from './types'
 import type {
@@ -65,7 +65,6 @@ import type {
   RecoveryItem,
   ResumeResponse,
   Session,
-  SessionList,
   SessionMessage,
   SessionListQuery,
   SessionResponse,
@@ -261,12 +260,7 @@ function listParams(query: SessionListQuery): URLSearchParams {
   return params
 }
 
-export function listSessions(query: SessionListQuery = {}): Promise<SessionList> {
-  const search = listParams(query).toString()
-  return get<SessionList>(search ? `/sessions?${search}` : '/sessions')
-}
-
-/** The same list, where each session has how it ended and what its agent said last. */
+/** The sessions, each with how it ended and what its agent said last. */
 export async function getHistory(query: SessionListQuery, server = ''): Promise<History> {
   const params = listParams(query)
   params.set('history', 'true')
@@ -372,9 +366,14 @@ export async function updateSessionLabel(id: string, label: string): Promise<Ses
   return (await ofServer(id, change<{ session: Session }>('PATCH', sessionPath(id), { label }))).session
 }
 
-/** Says which ticket the session is about, or that it is about none. */
-export async function linkSession(id: string, ticket: TicketAt | null): Promise<Session> {
-  return (await change<{ session: Session }>('PATCH', sessionPath(id), { ticket: ticket ?? { key: '' } })).session
+/** A temporary session stays from now on. */
+export async function keepSession(id: string): Promise<Session> {
+  return (await ofServer(id, change<{ session: Session }>('PATCH', sessionPath(id), { temporary: false }))).session
+}
+
+/** Puts a session in a group, see `join` of LaunchRequest. '' leaves it to the server again. */
+export async function moveSession(id: string, join: string): Promise<Session> {
+  return (await ofServer(id, change<{ session: Session }>('PATCH', sessionPath(id), { join }))).session
 }
 
 // --- The conversations that the agents keep ---
@@ -593,13 +592,15 @@ export function getTerminalScreen(id: string): Promise<TerminalText> {
   return get<TerminalText>(`${sessionPath(id)}/terminal/text?screen=1`)
 }
 
-const TERMINAL_CHECK_TIMEOUT_MS = 10_000
+export const TERMINAL_CHECK_TIMEOUT_MS = 10_000
 
 /** Rejects with the daemon's answer if it would not admit a viewer now. The browser does not
  *  tell a page why its WebSocket was refused. */
 export async function checkTerminal(id: string): Promise<void> {
   await call(`${sessionPath(id)}/terminal/check?viewer=${PAGE_ID}`, { signal: AbortSignal.timeout(TERMINAL_CHECK_TIMEOUT_MS) })
 }
+
+export { getTerminalViews } from './terminalViews'
 
 /** Gives a live terminal one photo: the daemon stores it and pastes its path. */
 export async function sendTerminalPhoto(id: string, photo: Blob): Promise<void> {
@@ -747,6 +748,11 @@ export function chooseChatModel(id: string, model: string, effort = '', restart 
   return change('POST', chatPath(id, '/model'), { model, effort, ...(restart && { restart }) }, AbortSignal.timeout(CHAT_SEND_TIMEOUT_MS))
 }
 
+/** answerChatModel answers what the agent asks about that choice, on the question that it has open. */
+export function answerChatModel(id: string, model: string, effort = '', answer: 'yes' | 'no'): Promise<ModelChosen> {
+  return change('POST', chatPath(id, '/model'), { model, effort, answer }, AbortSignal.timeout(CHAT_SEND_TIMEOUT_MS))
+}
+
 /** getChatModes are the permission modes that the session can change to while it runs. */
 export function getChatModes(id: string): Promise<ChatModesOffered> {
   return get(chatPath(id, '/modes'), chatRead())
@@ -835,6 +841,14 @@ export async function getAlertSwitches(): Promise<AlertSwitch[]> {
 export async function setAlertSwitch(kind: AlertKind, on: boolean): Promise<AlertSwitch[]> {
   return (await change<{ items: AlertSwitch[] }>('PATCH', '/notifications/kinds', { kind, on })).items
 }
+
+/** The keys that the user gave to commands, for each kind of keyboard, as they are kept. */
+export const getShortcuts = (): Promise<unknown> => get('/shortcuts')
+
+/** Gives commands other keys, null for the ones they have by default; or resets a whole keyboard. Returns
+ *  what is kept then. */
+export const changeShortcuts = (keyboard: 'mac' | 'other', changes: Record<string, readonly string[] | null> | null): Promise<unknown> =>
+  change('PATCH', '/shortcuts', changes ? { keyboard, changes } : { keyboard, reset: true })
 
 export function getPushKey(): Promise<{ public_key: string }> {
   return get('/push/key')

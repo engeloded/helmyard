@@ -200,9 +200,9 @@ func (p *pullEvidence) claudeResult(l claudeLine, b claudeBlock, onlyResult bool
 		return
 	}
 	var bash claudeOutcome
-	if tool == pullCLI && onlyResult && json.Unmarshal(l.ToolUseResult, &bash) == nil && bash.Stdout != nil {
+	if tool == pullCLI && onlyResult && json.Unmarshal(l.ToolUseResult, &bash) == nil && bash.Stdout.found {
 		if bash.BackgroundTaskID == "" {
-			p.add(pullurl.Canonical(*bash.Stdout))
+			p.add(pullurl.Canonical(bash.Stdout.text))
 		}
 		return
 	}

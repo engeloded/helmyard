@@ -122,17 +122,18 @@ type Daemon struct {
 
 	editorReleases *editor.Releases
 	// seen is what was last read of the turns that the user has seen.
-	seen      map[string]store.SeenTurn
-	asked     asked
-	startups  startups
-	pauses    pauses
-	signals   signals
-	activity  *activities
-	open      opener
-	has       func(net.IP) bool // whether this machine has the address now
-	missing   string            // the address asked for, when this machine did not have it at the start
-	came      atomic.Bool       // the missing address is served since
-	listeners []net.Listener    // the address asked for, then the other loopback
+	seen        map[string]store.SeenTurn
+	asked       asked
+	temporaries temporaries
+	startups    startups
+	pauses      pauses
+	signals     signals
+	activity    *activities
+	open        opener
+	has         func(net.IP) bool // whether this machine has the address now
+	missing     string            // the address asked for, when this machine did not have it at the start
+	came        atomic.Bool       // the missing address is served since
+	listeners   []net.Listener    // the address asked for, then the other loopback
 }
 
 // Waits is what waits for the user now.
@@ -241,7 +242,8 @@ func (d *Daemon) start(ctx context.Context, opts Options) error {
 }
 
 func (d *Daemon) assemble(opts Options, token string) error {
-	server, err := tmux.New(tmux.Options{Dir: opts.TmuxDir, NoSystemd: opts.NoSystemd, Without: opts.Config.Withheld()})
+	server, err := tmux.New(tmux.Options{Dir: opts.TmuxDir, NoSystemd: opts.NoSystemd, Without: opts.Config.Withheld(),
+		HistoryLimit: opts.Config.Terminal.HistoryLimit})
 	if err != nil {
 		return err
 	}
@@ -257,7 +259,8 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	}
 	d.supervisor, err = supervisor.New(supervisor.Config{
 		Store: d.store, Tmux: server, DataDir: d.dataDir, Resolve: opts.Config.Resolve, Shell: opts.Config.ShellSpec,
-		Executable: executable, SessionPath: opts.SessionPath, HostStopping: opts.HostStopping,
+		NormalScreen: opts.Config.Terminal.AgentScreen == config.AgentScreenNormal,
+		Executable:   executable, SessionPath: opts.SessionPath, HostStopping: opts.HostStopping,
 		// Agents report on this computer, whatever address of the network the daemon serves too.
 		Addr: localAddr(d.listeners), DraftKey: draftKey,
 		// What an agent's own calls of this program need to find the daemon. No token.
@@ -357,7 +360,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	}
 	d.api, err = api.New(api.Config{
 		Token: token, DraftKey: draftKey, Config: opts.Config, Store: d.store, Supervisor: api.FromSupervisor(d.supervisor), Recovery: d.recovery,
-		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Activity: d.activity.now, SeenEnds: d.activity.readEnds, Bell: d.bell, AlertSwitches: d.switches, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
+		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Activity: d.activity.now, ActivityHeld: d.activity.heldNow, SeenEnds: d.activity.readEnds, Bell: d.bell, AlertSwitches: d.switches, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
 		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), WaitsFor: d.WaitsFor, ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
 		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets, Pulls: d.pulls,

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/engeloded/sessionbay/internal/claudemod"
 	"github.com/engeloded/sessionbay/internal/store"
 )
 
@@ -35,6 +36,8 @@ type Options struct {
 	Name string
 	// NameHook is the program that hands Claude its next name with a message, "" for none.
 	NameHook string
+	// PluginDir is the folder of a plugin that Claude loads for this start only, "" for none.
+	PluginDir string
 	// OwnSubagents leaves the subagents of Codex as the user configured them.
 	OwnSubagents bool
 	// MayBypass lets Claude change to its most permissive mode later, whatever it begins with.
@@ -42,6 +45,8 @@ type Options struct {
 	// UpdateCheck leaves Codex to look for a new version of itself, as the user set it up.
 	// Without it, it does not: accepting its question about one quits it.
 	UpdateCheck bool
+	// NormalScreen keeps Codex off the alternate screen. Claude is told in its environment.
+	NormalScreen bool
 }
 
 // ChoosesOwnID reports a harness that names a new conversation itself.
@@ -153,6 +158,9 @@ func claudeArgv(o Options, idOption string) ([]string, error) {
 	if o.Name != "" {
 		argv = append(argv, NamingOf(store.HarnessClaude).AtStart(o.Name)...)
 	}
+	if o.PluginDir != "" {
+		argv = append(argv, claudemod.PluginOption, o.PluginDir)
+	}
 	argv = append(argv, o.settingsFlags()...)
 	return o.withPrompt(argv), nil
 }
@@ -240,6 +248,9 @@ func codexArgv(o Options, subcommand []string) ([]string, error) {
 		argv = append(argv, "--dangerously-bypass-approvals-and-sandbox")
 	default:
 		return nil, fmt.Errorf("harness: unknown permission mode %q", o.PermissionMode)
+	}
+	if o.NormalScreen {
+		argv = append(argv, "-c", codexNormalScreen)
 	}
 	if !o.OwnSubagents {
 		argv = append(argv, codexSubagentsOff...)

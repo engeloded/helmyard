@@ -68,7 +68,7 @@ func TestExample(t *testing.T) {
 	if c.Projects["PROJ"].Folder != "/home/someone/code/main-app" || !slices.Equal(c.HookFolders, []string{"/home/someone/code"}) || !slices.Equal(c.ProjectOrder, []string{"PROJ"}) {
 		t.Errorf("folders %v %v", c.Projects, c.HookFolders)
 	}
-	if !slices.Equal(c.GroupBy, []string{"epic", "ticket", "parent_session", "folder"}) || c.Permissions != store.PermissionAsk {
+	if !slices.Equal(c.GroupBy, []string{"epic", "ticket", "parent_session"}) || c.Permissions != store.PermissionAsk {
 		t.Errorf("group %v %v", c.GroupBy, c.Permissions)
 	}
 	if c.Recovery.Default != store.RecoveryResume || c.Recovery.Helpers != recovery.HelpersWithParent ||
@@ -275,5 +275,13 @@ func TestNamesTellsAConfiguredAgentFromABuiltInOne(t *testing.T) {
 		if got := [2]bool{c.Names("claude"), c.Names("codex")}; got != want {
 			t.Errorf("%q: %v", content, got)
 		}
+	}
+}
+
+// A folder was once a group. A file that still says so loads, and it counts for nothing.
+func TestOldGroupByFolderIsIgnored(t *testing.T) {
+	c := loaded(t, "group_by: [folder, ticket, folder]\n")
+	if !slices.Equal(c.GroupBy, []string{"ticket"}) {
+		t.Errorf("group %v", c.GroupBy)
 	}
 }

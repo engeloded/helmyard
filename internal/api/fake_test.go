@@ -107,6 +107,9 @@ func (f *fakeSupervisor) ResumeConversation(ctx context.Context, id string, req 
 	f.mu.Lock()
 	f.usual = usual
 	f.mu.Unlock()
+	if had, err := f.store.FindByConversation(id); err == nil {
+		return supervisor.ResumeResult{Session: had}, f.fail()
+	}
 	row, err := f.Launch(ctx, req)
 	row.ConversationID = id
 	return supervisor.ResumeResult{Session: row}, err
@@ -239,6 +242,7 @@ type rig struct {
 	rec      *fakeRecovery
 	waits    []notifier.Wait
 	activity map[string]watcher.Activity
+	held     map[string]bool
 	bell     *notifier.InApp
 	mail     *mail.Room
 	server   *Server
@@ -360,8 +364,9 @@ func newRigFrom(t *testing.T, change func(string) string, other tracker.Source, 
 	r.server, err = New(Config{
 		Tickets: tracker.NewProjects(projects),
 		Token:   testToken, DraftKey: testDraftKey, Config: cfg, Store: r.store, Supervisor: r.sup, Recovery: r.rec,
-		Activity: func() map[string]watcher.Activity { return r.activity },
-		Waits:    func() []notifier.Wait { return r.waits }, Bell: r.bell, AlertSwitches: switches, Mail: r.mail, Home: "/home/user",
+		Activity:     func() map[string]watcher.Activity { return r.activity },
+		ActivityHeld: func() map[string]bool { return r.held },
+		Waits:        func() []notifier.Wait { return r.waits }, Bell: r.bell, AlertSwitches: switches, Mail: r.mail, Home: "/home/user",
 		Hooks:      func() map[string]bool { return map[string]bool{"claude": true, "codex": false} },
 		ConfigPath: path, Service: r.service,
 		Port: testPort, BrowserHost: testHost, DataDir: dir,

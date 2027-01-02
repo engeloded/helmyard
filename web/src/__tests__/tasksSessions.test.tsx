@@ -24,8 +24,8 @@ beforeEach(() => {
   resetWorld()
   Object.values(taskApi).forEach((call) => call.mockReset())
   const live: LiveSession[] = [
-    { ...make({ id: 's1', label: 'worker', ticket_key: 'T-2' }), project: 'P' }, { ...make({ id: 's2', label: 'free one' }), project: 'P' }, { ...make({ id: 's3', label: 'a helper' }), project: 'P', helper_of: 's2' },
-    { ...make({ id: 's4', label: 'of another project' }), project: 'Q' }, make({ id: 's5', label: 'of none' }),
+    { ...make({ id: 's1', label: 'worker', ticket_key: 'T-2' }), board_project: 'P' }, { ...make({ id: 's2', label: 'free one' }), board_project: 'P' }, { ...make({ id: 's3', label: 'a helper' }), board_project: 'P', helper_of: 's2' },
+    { ...make({ id: 's4', label: 'of another project' }), board_project: 'Q' }, make({ id: 's5', label: 'of none' }),
   ]
   world.snapshot = snapshotOf(live)
   onScreen(true)
@@ -50,7 +50,7 @@ describe('the sessions of a ticket', () => {
   })
 
   it('offers no session of another server, whose tickets are not these', async () => {
-    world.snapshot = snapshotOf([{ ...make({ id: 's2', label: 'free one' }), project: 'P' }, { ...make({ id: 'abcdef~s9', label: 'far one' }), project: 'P' }])
+    world.snapshot = snapshotOf([{ ...make({ id: 's2', label: 'free one' }), board_project: 'P' }, { ...make({ id: 'abcdef~s9', label: 'far one' }), board_project: 'P' }])
     openPage('?ticket=T-3')
     const choice = await screen.findByRole('combobox', { name: 'Link a session' })
     expect(within(choice).getAllByRole('option').map((one) => one.textContent)).toEqual(['Link a session…', 'free one'])

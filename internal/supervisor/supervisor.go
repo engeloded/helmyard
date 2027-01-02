@@ -55,6 +55,7 @@ var (
 	ErrNoTerminal = errors.New("supervisor: the session has no live terminal")
 	// ErrTooManyViewers means no more browsers can watch the session.
 	ErrTooManyViewers = errors.New("supervisor: too many viewers of this session")
+	ErrNoStream       = errors.New("supervisor: this tmux cannot stream a terminal")
 )
 
 // invalid marks an error as the request's own fault, so that a caller can tell it from a
@@ -107,6 +108,8 @@ type Config struct {
 	// DraftKey makes the secret that goes with it.
 	DraftKey chat.DraftKey
 	Resolve  Resolver
+	// NormalScreen starts the agents on the normal screen, where the user chose no other.
+	NormalScreen bool
 	// Shell is what a session without an agent runs, as it is configured; by default bash.
 	Shell func() AgentSpec
 	// Executable is the program whose ExecCommand is envelope.Exec; by default this one.
@@ -133,6 +136,11 @@ type Supervisor struct {
 	launch  string            // the folder of the launch envelopes
 	runs    sessionLocks
 	sending sessionLocks
+	// noting is held while the settings in the ledger are read and written anew.
+	noting sessionLocks
+	// heard is when the plugin in the agent of a session last reported, by its ID.
+	heard     sync.Map
+	startedAt time.Time
 	// answered keeps a second key from a dialog that has its answer.
 	answered answeredDialogs
 	steps    dialogSteps
@@ -140,6 +148,7 @@ type Supervisor struct {
 	ready    sync.Map
 	viewers  viewers
 	screens  terminals
+	streams  streamer
 	input    input
 	commands commandLists
 	// builtins, models and limits are what the agents' programs told about themselves, and said what a
@@ -150,6 +159,7 @@ type Supervisor struct {
 	said     commandAnswers
 	menus    openedMenus // that commands from Chat opened
 	lines    heldLines   // that wait until the agent is free
+	doubts   doubts      // messages that may still turn out to have arrived
 	// inServers has a serversOpen for each session whose menu of MCP servers may be open.
 	inServers sync.Map
 	// markKey is for pageMark.
@@ -161,6 +171,8 @@ type Supervisor struct {
 	// boxSeen has, for each session, the PID of the pane in which its message box was, and choosing
 	// the sessions whose model menu is open for a choice from Chat.
 	boxSeen, choosing sync.Map
+	// asked has, for each session, the choice that its agent asks about.
+	asked sync.Map
 	// resized is when each session was last given room.
 	resized sync.Map
 	// plansRead has, for each session, the borrowedPlan that was last read in borrowed room.
@@ -209,15 +221,17 @@ func New(cfg Config) (*Supervisor, error) {
 	}
 	cfg.SessionPath = cmp.Or(cfg.SessionPath, login[pathName])
 	s := &Supervisor{liveLog: findLiveLog, markKey: []byte(rand.Text()),
-		cfg:     cfg,
-		login:   login,
-		exits:   filepath.Join(cfg.DataDir, "exits"),
-		launch:  LaunchDir(cfg.Tmux.Dir()),
-		kin:     procfs.NewKin(tmux.RunEnv, filepath.Join(cfg.DataDir, "processes.json")),
-		screens: tmuxTerminals{cfg.Tmux},
-		input:   cfg.Tmux,
-		past:    conversations.New(),
-		names:   sessionNames{wake: make(chan struct{}, 1), sent: map[string]string{}, retries: map[string]nameRetry{}},
+		cfg:       cfg,
+		startedAt: time.Now(),
+		login:     login,
+		exits:     filepath.Join(cfg.DataDir, "exits"),
+		launch:    LaunchDir(cfg.Tmux.Dir()),
+		kin:       procfs.NewKin(tmux.RunEnv, filepath.Join(cfg.DataDir, "processes.json")),
+		screens:   tmuxTerminals{cfg.Tmux},
+		streams:   tmuxStreams{cfg.Tmux},
+		input:     cfg.Tmux,
+		past:      conversations.New(),
+		names:     sessionNames{wake: make(chan struct{}, 1), sent: map[string]string{}, retries: map[string]nameRetry{}},
 	}
 	s.versions.Env = s.ProgramEnv
 	if err := os.MkdirAll(s.exits, 0o700); err != nil {

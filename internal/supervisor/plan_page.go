@@ -48,14 +48,18 @@ var (
 	planFileName  = regexp.MustCompile(`([^\s/…]+\.md)(?:\s|$)`)
 	twoColumns    = regexp.MustCompile(` {2,}`)
 	codexWorked   = regexp.MustCompile(`^\s*Worked for `)
+	// planTop is above Claude's dialog on the normal screen, where the alternate one has blocks.
+	planTop = regexp.MustCompile(`^─{20,}$`)
 
+	planMore        = regexp.MustCompile(`^\s*[↑↓] \d+ more lines?\s*$`)
 	codexPlanStarts = regexp.MustCompile(`^• Proposed Plan\s*$`)
 )
 
 // readPlanPage reads the dialog of either agent. It reports false for any other screen. In a window
 // of few rows Claude leaves out choices, which clipped tells; without all of Codex's it is no dialog.
 func readPlanPage(v harness.Screen) (planPage, bool) {
-	rows := v.Rows()
+	// Without the line with a session's name: below the dialog there is nothing else.
+	rows := harness.AboveClosingRule(v.Rows())
 	for i := len(rows) - 1; i >= 0; i-- {
 		read := claudePlanPage
 		switch strings.TrimSpace(rows[i]) {
@@ -88,12 +92,9 @@ func claudePlanPage(above, below []string) (planPage, bool) {
 	}
 	// The cursor can stand where the arrow would. The line for the user's words is always the last.
 	p.clipped = p.clipped || p.own == 0
-	// Below the dialog there is nothing but the line with a session's name.
-	if end := slices.IndexFunc(footer, func(row string) bool { return strings.HasPrefix(row, harness.Rule) }); end >= 0 {
-		if plain(strings.Join(footer[end+1:], "")) != "" {
-			return planPage{}, false
-		}
-		footer = footer[:end]
+	// A rule below it is one of the message box: then the dialog is gone.
+	if slices.ContainsFunc(footer, func(row string) bool { return strings.HasPrefix(row, harness.Rule) }) {
+		return planPage{}, false
 	}
 	if !strings.HasPrefix(plain(strings.Join(footer, "")), "ctrl+gtoedit") {
 		return planPage{}, false
@@ -110,16 +111,22 @@ func claudePlanPage(above, below []string) (planPage, bool) {
 		}
 		rule--
 	}
+	if rule < 0 {
+		return planPage{}, false
+	}
 	for i := rule - 1; i >= 0; i-- {
 		switch text := strings.TrimSpace(strings.TrimRight(above[i], " ↑↓")); {
-		case strings.HasPrefix(text, "▔"):
+		case strings.HasPrefix(text, "▔") || planTop.MatchString(text):
 			return p, true
 		// Both scroll away with the plan.
 		case text != "Ready to code?" && text != "Here is Claude's plan:":
 			p.shown = append(p.shown, text)
 		}
 	}
-	return planPage{}, false
+	// On the normal screen the beginning of a long plan is in the scrollback. shows asks for the file
+	// that the footer names and for each word in sight, so the dialog is still known by those. With
+	// no top, nothing may follow the footer: that would be a dialog that is gone.
+	return p, p.file != "" && strings.HasSuffix(plain(strings.Join(footer, "")), "esctocancel")
 }
 
 func codexPlanPage(above, below []string) (planPage, bool) {
@@ -149,6 +156,13 @@ func codexPlanPage(above, below []string) (planPage, bool) {
 // readPlanChoices reads the numbered lines, each with the rows it takes, and returns what is
 // below them. An arrow in place of the cursor says that there are more of them that way.
 func readPlanChoices(rows []string) (p planPage, below []string, ok bool) {
+	// Claude can count what it could not draw of the plan, where the empty row below the choices is.
+	rows = slices.Clone(rows)
+	for i, row := range rows {
+		if planMore.MatchString(row) {
+			rows[i] = ""
+		}
+	}
 	list, below := untilBlank(rows)
 	for _, row := range list {
 		m := planChoiceRow.FindStringSubmatch(row)

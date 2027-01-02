@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { Bot, ChevronDown, ChevronUp, FileText } from 'lucide-react'
 import { getChatEntry } from '@/api/client'
-import type { AgentScreen, AgentSetup, ChatEntry, ChatSubagent, ScreenAnswer, UsageLimit, SessionState, Wait, WaitingLine } from '@/api/types'
+import type { AgentScreen, ModelQuestion, AgentSetup, ChatEntry, ChatSubagent, ScreenAnswer, UsageLimit, SessionState, Wait, WaitingLine } from '@/api/types'
 import { Button } from '@/components/ui/button'
-import { StateDot } from '@/components/StateDot'
 import { useBackLayer } from '@/lib/backLayers'
 import { errorMessage } from '@/lib/errorMessage'
 import { pausedText } from '@/lib/pause'
 import { cn } from '@/lib/utils'
-import { isAnswered, formatDuration, runningAgents, toBlocks, type ChatBlock, type ChatCall } from './chatBlocks'
+import { isAnswered, countOf, runningAgents, toBlocks, type ChatBlock, type ChatCall } from './chatBlocks'
 import { ChatCalls } from './ChatCalls'
 import { ChatGoBack } from './ChatGoBack'
 import type { ChangeViews } from './ChatChange'
@@ -39,11 +38,10 @@ import { withDraftBlock } from './chatDraft'
 import { useAgentReady } from './useAgentReady'
 import { useChat } from './useChat'
 import { useKeyboardCloses } from './useKeyboardCloses'
-import { useNow } from './useNow'
+import { ChatState, Spinner } from './ChatState'
 import { BeforeChange, READ_ON_PX, useReadingPosition } from './useReadingPosition'
 import { Tip } from '@/components/ui/tip'
 import { BayShore } from '@/components/scene/BayShore'
-import { LOOKS } from '@/lib/sessionState'
 
 const READ_ON_MS = 2000
 const NONE: string[] = []
@@ -113,7 +111,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   const content = useRef<HTMLDivElement>(null)
   const position = useReadingPosition(list, content, held?.atEnd ?? false, reader)
   const pin = usePinnedMessage(list)
-  const stored = useMemo(() => toBlocks(held?.entries ?? []), [held?.entries])
+  const stored = useMemo(() => toBlocks(held?.entries ?? [], held?.started), [held?.entries, held?.started])
   const live = state === 'running' && held !== null && held.atEnd
   const blocks = useMemo(() => withDraftBlock(stored, held && !live ? { ...held, draft: undefined } : held), [live, stored, held])
   const [openCalls, setOpenCalls] = useState<ReadonlySet<string>>(new Set())
@@ -162,7 +160,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   const announced = (live || unstarted) && wait && wait.asks !== 'message' && !holds ? wait : undefined
   const canHold = state === 'running' && !holds && (live || unstarted)
   const turn = held?.entries.findLast((e) => e.kind === 'user')?.id
-  const { setup, context, onScreen, onMode, onModel } = useAgentSetup(sessionId, { state, canWrite, told: held?.setup, turn })
+  const { setup, context, onScreen, onMode, onModel } = useAgentSetup(sessionId, { state, canWrite, told: held?.setup, reported: held?.reported, follows: held?.atEnd ?? false, turn })
   useEffect(() => {
     onSetup?.(setup)
     return () => onSetup?.(null)
@@ -174,9 +172,12 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   // Nor does it have the end of a turn that was stopped before its first word.
   const [idle, setIdle] = useState(false)
   const [lineShown, setLineShown] = useState<WaitingLine | null>(null)
+  const [modelQuestion, setModelQuestion] = useState<ModelQuestion | null>(null)
   const lookAt = useCallback((shown: AgentScreen) => {
     setWorks(Boolean(shown.works))
     setIdle(Boolean(shown.idle))
+    const asked = shown.model_question ?? null
+    setModelQuestion((was) => (JSON.stringify(was) === JSON.stringify(asked) ? was : asked))
     setLineShown((was) => (was?.id === shown.line?.id && was?.why === shown.line?.why ? was : (shown.line ?? null)))
     onScreen(shown)
   }, [onScreen])
@@ -222,11 +223,13 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   })
   const awaited = Boolean(wait && wait.asks !== 'message') || holds || dialog
   const ready = useAgentReady(sessionId, canWrite && state === 'running')
-  const starting = canWrite && !awaited && !working && (state === 'pending' || (state === 'running' && ready === false))
+  const starting = canWrite && !awaited && !modelQuestion && !working && (state === 'pending' || (state === 'running' && ready === false))
   const blocked = starting
     ? 'You can send this when the agent is ready.'
     : !writes
       ? 'You can send this when the session runs.'
+      : modelQuestion
+        ? 'First answer what the agent asks about the model, under Model.'
       : awaited
         ? screen.hold === 'low' ? 'The terminal is too low to show the agent’s message box. Make it larger or close it, then send.' : screen.isMenu ? `Close ${box.menu ?? 'what is open on the agent’s screen'} first.` : 'You can send this when the agent has your answer.'
         : box.editing && (working || runs || held?.queued?.length)
@@ -604,6 +607,8 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
                     open={modelsOpen}
                     onOpen={setModelsOpen}
                     blocked={starting ? 'You can change the model when the agent is ready.' : !writes ? 'You can change the model when the session runs.' : awaited ? `You can change the model when ${screen.hold === 'low' ? 'the terminal is larger or closed' : screen.hold === 'page' ? 'the page is closed' : 'the agent has your answer'}.` : box.outgoing ? 'A message is on its way.' : null}
+                    question={modelQuestion}
+                    onQuestion={setModelQuestion}
                     restartBlocked={working || runs}
                     onNotice={outbox.say}
                     onMode={onMode}
@@ -655,8 +660,6 @@ function ReadingAlong({ sessionId, state, opened, agents, asks, onOpen }: { sess
   return <ChatView key={agent.id} sessionId={sessionId} state={agent.state === 'running' ? state : 'dead'} canWrite={false} headless onTerminal={() => {}} reading={{ agent, agents: agents ?? NO_AGENTS, asks, onOpen }} />
 }
 
-const countOf = (agents: number) => `${agents} agent${agents === 1 ? '' : 's'}`
-
 /** Nothing of the message is outside the part that the page holds. */
 const isWhole = (message: ChatEntry[], { entries, older, atEnd }: ChatWindow) =>
   !(older && message[0] === entries[0]) && (atEnd || message.at(-1) !== entries.at(-1))
@@ -686,75 +689,6 @@ const startsPart = (block: ChatBlock) => block.type === 'entry' && block.entry.k
 function lastRequestAt(blocks: ChatBlock[]): number {
   const last = blocks.findLast((b) => b.type === 'entry' && b.entry.kind === 'user')
   return last?.type === 'entry' ? Date.parse(last.entry.at ?? '') : NaN
-}
-
-const Spinner = () => (
-  <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-current motion-reduce:animate-none" />
-)
-
-interface ChatStateProps {
-  problem: string | null
-  state: SessionState
-  ended?: string
-  starting: boolean
-  /** What the agent does is known. Without the end of the conversation it is not. */
-  known: boolean
-  loaded: boolean
-  waiting: boolean
-  forMessage: boolean
-  working: boolean
-  since: number
-  agents: number
-  /** A button tells how many they are. */
-  hasList: boolean
-  /** The box below says that the agent waits for a message. */
-  writes: boolean
-}
-
-/** ChatState says in one line what the agent does now. */
-function ChatState({ problem, state, ended, starting, known, loaded, waiting, forMessage, working, since, agents, hasList, writes }: ChatStateProps) {
-  const now = useNow(working)
-  const quiet = 'truncate text-muted-foreground'
-  const helpers = agents > 0 && countOf(agents)
-  if (problem) return <span className="truncate text-destructive-text" title={problem}>Not up to date. Trying again…</span>
-  if (state === 'dead') return <span className={quiet}>{ended ?? 'This session has ended'}</span>
-  if (starting) {
-    return (
-      <>
-        <Spinner />
-        <span className="truncate">Starting the agent…</span>
-      </>
-    )
-  }
-  if (state !== 'running') return <span className={quiet}>{state === 'pending' ? 'The session is starting' : 'The session is stopping'}</span>
-  if (!known) return loaded ? <span className={quiet}>The latest messages are not loaded</span> : null
-  if (working) {
-    return (
-      <>
-        <StateDot tone={LOOKS.running.tone} label="" />
-        <span>Working</span>
-        {Number.isFinite(since) && <span className="tabular-nums text-muted-foreground" aria-hidden="true">{formatDuration(Math.max(1000, now - since))}</span>}
-        {helpers && !hasList && <span className={quiet}>{helpers}</span>}
-      </>
-    )
-  }
-  if (waiting && !forMessage) {
-    return (
-      <>
-        <StateDot tone={LOOKS.needs_you.tone} label="" />
-        <span className="truncate">Waiting for your answer</span>
-      </>
-    )
-  }
-  if (helpers) {
-    return (
-      <>
-        <StateDot tone={LOOKS.running.tone} label="" />
-        <span className="truncate">{hasList ? 'Agents' : helpers} still working</span>
-      </>
-    )
-  }
-  return writes ? null : <span className={quiet}>Waiting for your next message</span>
 }
 
 /** The request being answered stays in sight, once no message of the user is. */

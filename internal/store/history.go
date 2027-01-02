@@ -51,7 +51,7 @@ type RunEnd struct {
 // RecentRuns are the runs that started or ended last, the newest first, up to limit of each.
 func (s *Store) RecentRuns(limit int) ([]PastRun, error) {
 	return s.pastRuns(`r.id IN (SELECT id FROM runs ORDER BY rowid DESC LIMIT ?) OR r.id IN
-		(SELECT run_id FROM (SELECT run_id FROM lifecycle_events ORDER BY rowid DESC LIMIT ?))`, 2*limit, limit, limit)
+		(SELECT run_id FROM (SELECT run_id FROM lifecycle_events WHERE kind NOT IN ('`+string(EventSettings)+`','`+string(EventModel)+`') ORDER BY rowid DESC LIMIT ?))`, 2*limit, limit, limit)
 }
 
 // SessionRuns are the runs of a session, the newest first.

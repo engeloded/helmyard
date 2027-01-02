@@ -40,7 +40,7 @@ func TestLendRows(t *testing.T) {
 		}
 	}
 	lend("nobody has it open", nil, false, "80x10")
-	first := r.attach("a", 45, 21)
+	first := r.attach("a", 45, 20)
 	r.until("a", size, "45x20")
 	lend("it was only just used", ErrInUse, false, "45x20")
 	terminalQuiet = 0
@@ -49,7 +49,7 @@ func TestLendRows(t *testing.T) {
 	r.send(first, "typed")
 	r.shows("a", "typed")
 	r.until("a", size, "45x255")
-	ok(first.SetSize(50, 25))
+	ok(first.SetSize(50, 24))
 	time.Sleep(200 * time.Millisecond)
 	r.until("a", size, "45x255") // its own size counts after the loan
 	ok(loan.GiveBack())
@@ -77,7 +77,7 @@ func TestLendRows(t *testing.T) {
 	borrowedFor = long
 	loan = lend("another terminal comes", nil, true, "50x250")
 	ok(r.FollowLatestClient(ctx, "a")) // as Supervisor.Attach does
-	second := r.attach("a", 40, 13)
+	second := r.attach("a", 40, 12)
 	r.until("a", size, "40x12")
 	keep(loan, true)
 	r.until("a", size, "40x260")
@@ -89,13 +89,13 @@ func TestLendRows(t *testing.T) {
 	if got := r.run("show-options", "-w", "-t", pane.ID); got != "" {
 		t.Errorf("the window keeps options: %s", got)
 	}
-	r.attach("a", 60, 31)
+	r.attach("a", 60, 30)
 	r.until("a", size, "60x30")
-	r.attach("a", 60, 42)
+	r.attach("a", 60, 41)
 	r.until("a", size, "60x41")
 	lend("it is high enough", nil, false, "60x41")
 
-	r.attach("a", 45, 21)
+	r.attach("a", 45, 20)
 	r.until("a", size, "45x20")
 	r.run("copy-mode", "-t", pane.ID)
 	lend("somebody reads back", nil, false, "45x20")
@@ -121,7 +121,7 @@ func TestLendRowsLeavesTheHistory(t *testing.T) {
 	r := newRig(t)
 	r.shell("a", "seq 1 600; exec cat")
 	pane := Pane{ID: r.run("display-message", "-p", "-t", exactPane("a"), "#{pane_id}")}
-	r.attach("a", 45, 21)
+	r.attach("a", 45, 20)
 	r.until("a", "#{window_height}", "20")
 	quiet := terminalQuiet
 	t.Cleanup(func() { terminalQuiet = quiet })
@@ -156,7 +156,7 @@ func TestLendRowsBesideAPaneBorder(t *testing.T) {
 			r.shell("a", "exec cat")
 			r.run("set-option", "-g", "pane-border-status", border)
 			pane := Pane{ID: r.run("display-message", "-p", "-t", exactPane("a"), "#{pane_id}")}
-			r.attach("a", 45, 21)
+			r.attach("a", 45, 20)
 			const sizes = "#{window_height} #{pane_height}"
 			r.until("a", sizes, "20 19")
 			lend := func(needed int) *RowLoan {
@@ -205,7 +205,7 @@ func TestLendRowsToAWindowThatIsSplitMeanwhile(t *testing.T) {
 	r := newRig(t)
 	r.shell("a", "exec cat")
 	pane := Pane{ID: r.run("display-message", "-p", "-t", exactPane("a"), "#{pane_id}")}
-	r.attach("a", 45, 21)
+	r.attach("a", 45, 20)
 	r.until("a", "#{window_height}", "20")
 	high := func(int) int { return 400 }
 	loan, err := r.LendRows(ctx, pane, high, high)
@@ -237,7 +237,7 @@ func TestKeepLeavesAZoomedPaneAlone(t *testing.T) {
 	r.shell("a", `exec bash -c 'n=0; trap "n=\$((n+1))" WINCH; echo ready; while read -r what; do echo "$what: $(stty size) $n"; done'`)
 	r.shows("a", "ready")
 	pane := Pane{ID: r.run("display-message", "-p", "-t", exactPane("a"), "#{pane_id}")}
-	r.attach("a", 45, 21)
+	r.attach("a", 45, 20)
 	r.until("a", "#{window_height}", "20")
 	r.run("split-window", "-v", "-t", pane.ID, "exec cat")
 	r.run("resize-pane", "-Z", "-t", pane.ID)

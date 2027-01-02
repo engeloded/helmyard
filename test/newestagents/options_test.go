@@ -2,7 +2,7 @@
 // without a model: the options that it starts them with, and the conversations that they write. A
 // made-up model on this machine answers them.
 //
-// What needs the real programs has the build tag "newestagents" and runs once a week, see
+// What needs the real programs has the build tag "newestagents" and runs every night, see
 // .github/workflows/newest-agents.yml. The rest tests the tools for that.
 package newestagents
 

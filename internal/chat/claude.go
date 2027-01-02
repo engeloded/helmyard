@@ -135,6 +135,7 @@ func parseClaudeLine(raw []byte, isSubagent bool) parsed {
 		}
 	}
 	out.setup = claudeSetup(l)
+	out.command = claudeModelCommand(l)
 	out.at = parseTime(l.Timestamp)
 	for i := range out.entries {
 		out.entries[i].At = out.at
@@ -195,9 +196,17 @@ func claudeSetup(l claudeLine) Setup {
 				return Setup{Setup: set}
 			}
 		}
-		return Setup{Setup: runtime.Setup{Mode: runtime.ClaudeMode(l.PermissionMode)}}
+		return claudeModeSetup(l)
+	case l.Type == "permission-mode": // also as Claude ends, for a mode that no message was sent in
+		return claudeModeSetup(l)
 	}
 	return Setup{}
+}
+
+// claudeModeSetup has a mode that is not known by the name Claude gives it: an older one must not
+// stand for it.
+func claudeModeSetup(l claudeLine) Setup {
+	return Setup{Setup: runtime.Setup{Mode: cmp.Or(runtime.ClaudeMode(l.PermissionMode), l.PermissionMode)}}
 }
 
 // claudeCommandSetup is what a command of the user changed, by what Claude answered to it.
@@ -205,9 +214,14 @@ func claudeCommandSetup(text string) runtime.Setup {
 	if !transcript.ClaudeCommandOutput(text) {
 		return runtime.Setup{}
 	}
+	return runtime.ClaudeCommandSetup(claudePrintedText(text))
+}
+
+// claudePrintedText is what a command printed, without the marks around it.
+func claudePrintedText(text string) string {
 	_, text, _ = strings.Cut(text, ">")
 	text, _, _ = strings.Cut(text, "</")
-	return runtime.ClaudeCommandSetup(text)
+	return text
 }
 
 func claudeAnswer(l claudeLine) parsed {
@@ -236,7 +250,7 @@ func claudeAnswer(l claudeLine) parsed {
 				out.entries = append(out.entries, unknownEntry(UnknownShape))
 				continue
 			}
-			out.entries = append(out.entries, Entry{Kind: KindTool, Tool: claudeTool(b, l.Cwd)})
+			out.entries = append(out.entries, withTargets([]Entry{{Kind: KindTool, Tool: claudeTool(b, l.Cwd)}})...)
 		case "thinking", "redacted_thinking":
 		default:
 			out.entries = append(out.entries, unknownBlock(claudeName, b.Type))
@@ -254,24 +268,42 @@ func claudeInput(l claudeLine) parsed {
 		return parsed{turn: TurnRunning, entries: news} // the agent is called again
 	}
 	var out parsed
+	var beside []claudeBlock
 	for _, b := range blocks {
-		if b.Type == "tool_result" {
-			out.turn = TurnRunning
-			out.entries = append(out.entries, claudeResult(b, l)...)
-			if said := claudeInstead(b); said != "" {
-				out.entries = append(out.entries, Entry{Kind: KindUser, Text: said})
+		if b.Type != "tool_result" {
+			if !isClaudesOwn(b) {
+				beside = append(beside, b)
 			}
+			continue
+		}
+		out.turn = TurnRunning
+		out.entries = append(out.entries, claudeResult(b, l)...)
+		if said := claudeInstead(b); said != "" {
+			out.entries = append(out.entries, Entry{Kind: KindUser, Text: said, Beside: true})
 		}
 	}
-	if out.turn != "" {
-		return out
+	if out.turn == "" {
+		return claudeMessage(blocks)
 	}
-	return claudeMessage(blocks)
+	if len(beside) > 0 { // what else the line has stands after the results
+		said := claudeMessage(beside)
+		for i := range said.entries {
+			said.entries[i].Beside = said.entries[i].Kind == KindUser
+		}
+		out.turn = cmp.Or(said.turn, out.turn)
+		out.entries = append(out.entries, said.entries...)
+	}
+	return out
+}
+
+// isClaudesOwn says that a text beside the result of a call is one that Claude wrote for itself,
+// as a fork begins or a tool that it looked up is there.
+func isClaudesOwn(b claudeBlock) bool {
+	return b.Type == "text" && (strings.HasPrefix(b.Text, "<fork-boilerplate>") || strings.TrimSpace(b.Text) == "Tool loaded.")
 }
 
 var (
 	reminder    = regexp.MustCompile(`(?s)<system-reminder>.*?</system-reminder>`)
-	pastedMark  = regexp.MustCompile(`</?pasted_content\b[^>]*>\n?`)
 	commandName = regexp.MustCompile(`(?s)<command-name>(.*?)</command-name>`)
 	shellLine   = regexp.MustCompile(`(?s)^<bash-input>(.*)</bash-input>\s*$`)
 	commandArgs = regexp.MustCompile(`(?s)<command-args>(.*?)</command-args>`)
@@ -346,7 +378,7 @@ func claudeMessage(blocks []claudeBlock) parsed {
 				texts = append(texts, strings.TrimSpace(text))
 			}
 		default:
-			text := pastedMark.ReplaceAllString(reminder.ReplaceAllString(b.Text, ""), "")
+			text := transcript.WithoutPastes(reminder.ReplaceAllString(b.Text, ""))
 			if text = strings.TrimSpace(text); text != "" {
 				texts = append(texts, text)
 			}
@@ -518,8 +550,8 @@ type claudeHunk struct {
 
 // claudeOutcome holds the fields of toolUseResult that any tool shown here gives.
 type claudeOutcome struct {
-	Stdout           *string         `json:"stdout"`
-	Stderr           string          `json:"stderr"`
+	Stdout           words           `json:"stdout"`
+	Stderr           words           `json:"stderr"`
 	BackgroundTaskID string          `json:"backgroundTaskId"`
 	Status           string          `json:"status"`
 	AgentID          string          `json:"agentId"`
@@ -563,8 +595,10 @@ func claudeResult(b claudeBlock, l claudeLine) []Entry {
 	entry := Entry{Kind: KindTool, Result: &r}
 	told := true // toolUseResult has the outcome
 	switch {
-	case structured && out.Stdout != nil:
-		r.Output = strings.TrimRight(joinOutput(*out.Stdout, out.Stderr), "\n")
+	case structured && (out.Stdout.found || out.Stdout.odd):
+		// With one of the two of another type, what Claude was told has the whole of the output.
+		told = !out.Stdout.odd && !out.Stderr.odd
+		r.Output = strings.TrimRight(joinOutput(out.Stdout.text, out.Stderr.text), "\n")
 		r.Lines = countLines(r.Output)
 		r.Changes, r.MoreChanges = claudeChanges(out, l.Cwd)
 		if out.BackgroundTaskID != "" {
@@ -591,31 +625,46 @@ func claudeResult(b claudeBlock, l claudeLine) []Entry {
 		told = false
 	}
 	saysNothing := r.Output == "" && r.Lines == 0 && r.Changes == nil && r.Answers == nil && r.Task == ""
-	isLost := false
+	var lost []Entry
 	if !told || odd && saysNothing {
-		blocks := claudeBlocks(b.Content)
-		isLost = blocks == nil && len(b.Content) > 0 && string(b.Content) != "null"
-		var texts []string
-		for _, c := range blocks {
-			switch {
-			case c.isLost:
-				isLost = true
-			case c.Type == "text":
-				texts = append(texts, c.Text)
-			case c.Type == "image" && c.Source.Type == "base64":
-				entry.photos = append(entry.photos, photo{c.Source.MediaType, c.Source.Data})
-			}
+		text, photos, unread := claudeContent(b.Content)
+		entry.photos, lost = photos, unread
+		// Where the content says nothing, the part of the output that could be read stays.
+		switch {
+		case text != "" || !out.Stdout.odd && !out.Stderr.odd:
+			r.Output = text
+			r.Lines = countLines(r.Output)
+		case lost == nil:
+			lost = []Entry{unknownEntry(UnknownShape)}
 		}
-		r.Output = strings.TrimSpace(reminder.ReplaceAllString(strings.Join(texts, "\n"), ""))
-		r.Lines = countLines(r.Output)
 	}
 	if r.For == "" && r.Task == "" { // nothing tells which call it is of
 		return []Entry{unknownEntry(UnknownShape)}
 	}
-	if isLost {
-		return []Entry{entry, unknownEntry(UnknownShape)}
+	return append([]Entry{entry}, lost...)
+}
+
+// claudeContent reads what Claude was told of a call, with an entry for what of it cannot be shown.
+func claudeContent(raw json.RawMessage) (text string, photos []photo, lost []Entry) {
+	blocks := claudeBlocks(raw)
+	if blocks == nil && len(raw) > 0 && string(raw) != "null" {
+		return "", nil, []Entry{unknownEntry(UnknownShape)}
 	}
-	return []Entry{entry}
+	var texts []string
+	for _, c := range blocks {
+		switch {
+		case c.Type == "text" && !c.isLost:
+			texts = append(texts, c.Text)
+		case c.Type == "image" && c.Source.Type == "base64":
+			photos = append(photos, photo{c.Source.MediaType, c.Source.Data})
+		case c.Type == "tool_reference": // names a tool that Claude looked up, for itself
+		case c.Type == "" || c.Type == "text" || c.Type == "image":
+			lost = []Entry{unknownEntry(UnknownShape)}
+		default:
+			lost = []Entry{unknownBlock(claudeName, c.Type)}
+		}
+	}
+	return strings.TrimSpace(reminder.ReplaceAllString(strings.Join(texts, "\n"), "")), photos, lost
 }
 
 // claudeChanges is what a command did to files, and how many more it changed than are named.

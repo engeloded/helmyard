@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/engeloded/sessionbay/internal/guard"
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/marker"
 	"github.com/engeloded/sessionbay/internal/store"
@@ -50,13 +51,14 @@ type Ask struct {
 // Snapshot is what waits at one time, the longest wait first.
 type Snapshot struct {
 	Asks []Ask
-	// PendingDialogs are Codex permission markers that may be automatic reviews. They still
+	// PendingDialogs are Codex permission markers that may be automatic reviews, and markers whose
+	// judging panicked, which may ask something. They still
 	// hold delivery, but are not user-facing waits. The map is keyed by conversation.
 	PendingDialogs map[string]bool
 	Unparseable    int // markers and transcripts that could not be understood
 	// Ended holds the app's sessions whose agent has ended, though their pane may run on.
 	Ended map[string]bool
-	// Background holds the app's sessions whose turn is over while work that it started runs on. Claude
+	// Background holds the app's sessions with work that Claude or a subagent started and that runs on. Claude
 	// is called again when that ends, so nothing waits for the user.
 	Background map[string]bool
 	// Paused holds the app's sessions that a usage limit stopped. The daemon fills it in.
@@ -116,9 +118,6 @@ func (w *Watcher) Refresh(sessions []Session) Snapshot {
 		}
 	}
 	for _, m := range markers {
-		if _, explicit := m.Explicit(); m.Asks == "" && !explicit {
-			continue
-		}
 		// A marker speaks for a session only if it is of the session's current conversation:
 		// an agent started inside a session inherits its id and must not speak for it, and
 		// what was started in a session that has ended is gone with it.
@@ -126,7 +125,9 @@ func (w *Watcher) Refresh(sessions []Session) Snapshot {
 		if own && (session.Ended || m.WrittenAt.Before(session.RunStarted)) || !own && m.SessionID != "" {
 			continue
 		}
-		w.recordWait(&snap, m, session, own)
+		if !w.readMarker(&snap, m, session, own) {
+			snap.Unparseable++
+		}
 	}
 	w.dialogs = w.seen
 	for _, f := range w.used {
@@ -141,12 +142,39 @@ func (w *Watcher) Refresh(sessions []Session) Snapshot {
 	return snap
 }
 
-// recordWait adds what a single marker says to the snapshot under construction.
-func (w *Watcher) recordWait(snap *Snapshot, m marker.Marker, session Session, own bool) {
-	ask, waits, busy := w.judge(m, snap.At)
-	if busy && own {
-		snap.Background[session.ID] = true
+func (s *Snapshot) hold(conversation string) {
+	if s.PendingDialogs == nil {
+		s.PendingDialogs = map[string]bool{}
 	}
+	s.PendingDialogs[conversation] = true
+}
+
+// readMarker adds what a single marker and its transcript say to the snapshot under construction. It is
+// false after a panic. One over the background work hides no question, so each part has its own guard.
+func (w *Watcher) readMarker(snap *Snapshot, m marker.Marker, session Session, own bool) bool {
+	understood := true
+	// Claude's Stop hook writes a marker that asks nothing: its notice that it waits comes a minute later.
+	if own && m.Harness == store.HarnessClaude {
+		understood = guard.Do("looking for background work", func() error {
+			if path, f := w.transcript(m); w.works(path, f, session.RunStarted, snap.At) {
+				snap.Background[session.ID] = true
+			}
+			return nil
+		}) == nil
+	}
+	if _, explicit := m.Explicit(); m.Asks == "" && !explicit {
+		return understood
+	}
+	if guard.Do("judging what a session waits for", func() error { w.recordWait(snap, m, session, own); return nil }) != nil {
+		snap.hold(m.Conversation)
+		return false
+	}
+	return understood
+}
+
+// recordWait adds what a marker that may ask something waits for.
+func (w *Watcher) recordWait(snap *Snapshot, m marker.Marker, session Session, own bool) {
+	ask, waits := w.judge(m, session.RunStarted, snap.At)
 	if !waits {
 		return
 	}
@@ -162,10 +190,7 @@ func (w *Watcher) recordWait(snap *Snapshot, m marker.Marker, session Session, o
 		ask.Asks, ask.Prompt, ask.TurnEnd = marker.Message, f.last, m.WrittenAt
 	}
 	if m.Harness == store.HarnessCodex && ask.Asks == marker.Dialog && w.permissionPending(m, snap.At) {
-		if snap.PendingDialogs == nil {
-			snap.PendingDialogs = map[string]bool{}
-		}
-		snap.PendingDialogs[m.Conversation] = true
+		snap.hold(m.Conversation)
 		return
 	}
 	snap.Asks = append(snap.Asks, ask)
@@ -185,45 +210,54 @@ func (w *Watcher) transcript(m marker.Marker) (string, *facts) {
 	if path == "" {
 		path, _ = harness.Transcript(m.Harness, m.ConfigDir, m.Conversation) // none then
 	}
-	if f, ok := w.used[path]; ok {
-		return path, f
-	}
-	f, err := readFacts(path, w.cache[path])
+	f, err := w.facts(path, false)
 	if err != nil {
 		return path, &facts{}
 	}
-	w.used[path] = f
 	return path, f
 }
 
+// facts reads a file at most once in a pass, and only what is new in it.
+func (w *Watcher) facts(path string, subagent bool) (*facts, error) {
+	if f, ok := w.used[path]; ok {
+		return f, nil
+	}
+	f, err := readFacts(path, w.cache[path], subagent)
+	if err != nil {
+		return nil, err
+	}
+	w.used[path] = f
+	return f, nil
+}
+
 // judge reads the marker's wait: an explicit question until its answer is in the transcript,
-// else a dialog that holds the agent or the end of its turn, until the session goes on. The third
-// result says that the turn is over and nothing waits yet, since work that it started still runs.
-func (w *Watcher) judge(m marker.Marker, now time.Time) (Ask, bool, bool) {
+// else a dialog that holds the agent or the end of its turn, until the session goes on. The
+// end of a turn is no wait while work runs that it started since then, when the agent did.
+func (w *Watcher) judge(m marker.Marker, since, now time.Time) (Ask, bool) {
 	ask := Ask{Conversation: m.Conversation, Cwd: m.Cwd, Asks: m.Asks, Since: m.WrittenAt}
 	path, f := w.transcript(m)
 	if q, ok := m.Explicit(); ok && !f.answered(q) {
 		ask.Asks, ask.Prompt, ask.Since = marker.Question, q.Prompt, q.At
 		ask.ID = cmp.Or(q.ID, q.At.UTC().Format(time.RFC3339Nano))
-		return ask, true, false
+		return ask, true
 	}
 	ask.ID, ask.Prompt = m.WrittenAt.UTC().Format(time.RFC3339Nano), m.Prompt
 	if m.Asks != marker.Dialog && m.Asks != marker.Message {
-		return ask, false, false
+		return ask, false
 	}
 	if m.Harness == store.HarnessCodex {
 		m.Transcript = path
 		if !codexWaits(m) {
-			return ask, false, false
+			return ask, false
 		}
 		if m.Asks == marker.Message {
 			if plan := codexPlan(m); plan.ID != "" {
 				ask.Asks, ask.Prompt, ask.PlanPreview = marker.Plan, "", previewOf(plan)
-				return ask, true, false
+				return ask, true
 			}
 		}
 	} else if f.activity.After(m.WrittenAt) {
-		return ask, false, false
+		return ask, false
 	} else if m.Asks == marker.Dialog && strings.Contains(m.Prompt, claudePlanNotice) {
 		ask.Asks, ask.Prompt = marker.Plan, ""
 		ask.PlanPreview = f.claudePlanPreview(m, path, now)
@@ -231,8 +265,8 @@ func (w *Watcher) judge(m marker.Marker, now time.Time) (Ask, bool, bool) {
 	if m.Asks == marker.Message {
 		ask.Prompt = f.last
 		// Claude is called again when its own background work ends; Codex is not.
-		if m.Harness == store.HarnessClaude && f.work.busy(now) {
-			return ask, false, true
+		if m.Harness == store.HarnessClaude && w.works(path, f, since, now) {
+			return ask, false
 		}
 		ask.TurnEnd, ask.Stopped = m.WrittenAt, false
 		if m.Harness == store.HarnessClaude {
@@ -242,7 +276,7 @@ func (w *Watcher) judge(m marker.Marker, now time.Time) (Ask, bool, bool) {
 			}
 		}
 	}
-	return ask, true, false
+	return ask, true
 }
 
 // Prune removes old markers of conversations that are neither a session's nor open.
