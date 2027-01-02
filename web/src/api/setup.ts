@@ -68,5 +68,5 @@ export type SetupSettings = Omit<ConfigSettings, 'agents' | 'alerts' | 'theme' |
   theme: { palette: string }
   updates: { check: boolean; codex: boolean }
   recovery: { default: Recovery; prompt: string }
-  projects: { name: string; folder: string; tasks: ProjectTasks }[]
+  projects: { name: string; folder: string; folders?: string[]; tasks: ProjectTasks }[]
 }

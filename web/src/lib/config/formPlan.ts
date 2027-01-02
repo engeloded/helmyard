@@ -12,6 +12,7 @@ const LABELS: Record<string, string> = {
   'agents.*.base_url': 'Provider address',
   'agents.*.api_key': 'Provider key',
   permissions: 'Permission mode',
+  'projects.*.folders': 'More folders',
   'projects.*.tasks.my_tickets': 'Your tickets',
   'projects.*.tasks.ticket_pattern': 'Ticket pattern',
   'projects.*.tasks.mode': 'Tickets from',

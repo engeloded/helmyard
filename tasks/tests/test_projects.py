@@ -93,6 +93,21 @@ def test_by_option_by_variable_and_by_the_deepest_folder(home, two, monkeypatch,
     assert _which(home, "--project", "shop", at=inner) == "TASK"
 
 
+def test_what_sessionbay_says_counts_only_in_a_folder_of_no_project(home, two, monkeypatch, tmp_path):
+    shop, inner = two
+    monkeypatch.setenv("SESSIONBAY_TASKS_DEFAULT", "stock")
+    assert _which(home, at=tmp_path) == "STOCK"
+    assert _which(home, at=inner) == "STOCK"
+    assert _which(home, at=shop) == "TASK"
+    assert _which(home, "--project", "shop", at=tmp_path) == "TASK"
+    monkeypatch.setenv("SESSIONBAY_TASKS_PROJECT", "shop")
+    assert _which(home, at=tmp_path) == "TASK"
+    monkeypatch.delenv("SESSIONBAY_TASKS_PROJECT")
+    # One that is gone is no reason for another error than without it.
+    monkeypatch.setenv("SESSIONBAY_TASKS_DEFAULT", "gone")
+    assert "Projects: shop, stock" in home.refusal("list", at=tmp_path)
+
+
 def test_none_and_unknown_are_errors_that_list_the_projects(home, two, tmp_path):
     for args in (("list",), ("--project", "nothing", "list")):
         assert "Projects: shop, stock" in home.refusal(*args, at=tmp_path)

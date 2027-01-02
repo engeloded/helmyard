@@ -6,15 +6,17 @@ import (
 	"time"
 )
 
-// Project is a folder of the configuration with the source of its tickets.
+// Project is the folders of one project of the configuration with the source of its tickets.
 type Project struct {
+	// Folder is the main one, Folders are the others.
 	Name, Folder string
+	Folders      []string
 	// Source is nil for a project without tickets.
 	Source Source
 	// Pattern finds the keys of its tickets in the names of its sessions.
 	Pattern *regexp.Regexp
 
-	real string
+	reals []string
 }
 
 // Replaceable is a source whose boards can be replaced by others of the same name.
@@ -56,9 +58,14 @@ type Projects struct {
 func NewProjects(all []Project) *Projects {
 	p := &Projects{all: make([]Project, len(all))}
 	for i, one := range all {
-		one.real = RealFolder(one.Folder)
+		one.reals = nil
+		for _, folder := range append([]string{one.Folder}, one.Folders...) {
+			if folder != "" {
+				one.reals = append(one.reals, RealFolder(folder))
+			}
+		}
 		p.all[i] = one
-		p.roots = append(p.roots, one.real)
+		p.roots = append(p.roots, one.reals...)
 	}
 	return p
 }
@@ -90,23 +97,30 @@ func (p *Projects) Named(name string) (Project, error) {
 	return Project{}, Fail(NotFound, "There is no such project with tickets.")
 }
 
-// Of is the project that a session in the folder belongs to, if it has tickets: the deepest whose
-// folder holds it. A linked worktree belongs where its main one does.
+// Of is the project that a session in the folder belongs to, if it has tickets: the one with the deepest
+// folder around it. Of two with the same folder, the one with tickets, else the first. A linked worktree
+// belongs where its main one does. internal/api's projectIn answers the same.
 func (p *Projects) Of(folder string) (Project, bool) {
 	if p == nil || folder == "" {
 		return Project{}, false
 	}
-	folder = InMain(resolved(folder), p.roots...)
-	var of Project
-	for _, one := range p.all {
-		if !Within(folder, one.real) {
-			continue
+	folder = resolved(folder)
+	// A worktree whose main one is in no project is where it lies.
+	for _, place := range []string{InMain(folder, p.roots...), folder} {
+		var of Project
+		depth := 0
+		for _, one := range p.all {
+			for _, real := range one.reals {
+				if Within(place, real) && (len(real) > depth || len(real) == depth && of.Source == nil && one.Source != nil) {
+					of, depth = one, len(real)
+				}
+			}
 		}
-		if deeper := len(one.real) - len(of.real); deeper > 0 || deeper == 0 && of.Source == nil {
-			of = one
+		if depth > 0 {
+			return of, of.Source != nil
 		}
 	}
-	return of, of.Source != nil
+	return Project{}, false
 }
 
 // Finder is Of for one look at many sessions: each folder is looked at once.

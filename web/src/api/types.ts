@@ -668,7 +668,7 @@ export interface ConfigSettings {
   theme?: { palette: string }
   agents: { name: string; command: string[]; base_url: string; api_key: ConfigSecret | null }[]
   shell: string[]
-  projects?: { name: string; folder: string; tasks: { mode: string; token: ConfigSecret | null; write: boolean } }[]
+  projects?: { name: string; folder: string; folders?: string[]; tasks: { mode: string; token: ConfigSecret | null; write: boolean } }[]
   permissions: PermissionMode
   allowed_origins: string[]
   listen?: string

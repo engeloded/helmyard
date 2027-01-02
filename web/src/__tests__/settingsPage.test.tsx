@@ -775,6 +775,31 @@ describe('SettingsPage: what a choice decides', () => {
     expect(await screen.findByText(/SessionBay waits for/)).toHaveTextContent('10.8.0.20:7171, an address that this machine does not have now (a VPN that is not up?), and will answer there once the address is there. Until then it is reached directly only from this machine, and from elsewhere through the remote access')
   })
 
+  it('adds, shows and removes the further folders of a project', async () => {
+    fields.push({ path: 'projects.*.folders', type: 'folders', description: 'More.' })
+    const text = 'projects:\n  AB:\n    folder: /w/ab # main\n'
+    await start(text, 'projects')
+    press(/^AB/)
+    expect(screen.getByRole('group', { name: 'More folders' })).toBeInTheDocument()
+    press('Add a folder')
+    type('Folder 2 of AB', '/w/api')
+    press('Add a folder')
+    type('Folder 3 of AB', '/w/ab')
+    expect(screen.getByText('This is in the list already.')).toBeInTheDocument()
+    type('Folder 3 of AB', '/w/lib')
+    press(/^AB/)
+    expect(screen.getByRole('button', { name: /^AB/ })).toHaveTextContent('/w/ab and 2 more')
+    press(/^AB/)
+    await showFile()
+    expect(area().value).toBe(`${text}    folders: [/w/api, /w/lib]\n`)
+    await go('Projects')
+    press('Remove /w/api')
+    press('Remove /w/lib')
+    await showFile()
+    expect(area().value).toBe(text)
+    fields.pop()
+  })
+
   it('always asks about helpers, and about folders only with hooks', async () => {
     await start('hook_folders: [~/x]\n', 'general')
     expect(screen.getByLabelText('Helpers after a reboot')).toBeInTheDocument()

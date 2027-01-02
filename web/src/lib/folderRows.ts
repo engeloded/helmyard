@@ -3,6 +3,9 @@ import { folderName } from '@/lib/folderName'
 
 export const isPath = (text: string) => text.startsWith('/') || text === '~' || text.startsWith('~/')
 
+/** Two ways to write one folder give the same. `home` is '' where it is not known. */
+export const placeOf = (folder: string, home: string) => folder.trim().replace(/^~(?=\/|$)/, home || '~').replace(/(.)\/+$/, '$1')
+
 export interface FolderRow {
   path: string
   name: string
@@ -19,7 +22,7 @@ export interface FolderSection {
   rows: FolderRow[]
 }
 
-const withTilde = (path: string, home: string) => (home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path)
+export const withTilde = (path: string, home: string) => (home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path)
 
 function shortParent(path: string, home: string): string {
   const parts = withTilde(path, home).split('/').slice(0, -1)
@@ -49,11 +52,14 @@ const used = (rows: FolderRow[]) => rows.filter((row) => row.choice!.last_used).
 const unused = (rows: FolderRow[]) => rows.filter((row) => !row.choice!.last_used).sort(byName)
 
 /** The known folders in the order of the list: those of the chosen project, other recent ones, then home. With words only
- *  those that have all of them in their name, path or project, and then also the unused ones of other projects. */
-export function folderSections(choices: FolderChoice[], project: string | null, words = ''): FolderSection[] {
+ *  those that have all of them in their name, path or project, and then also the unused ones of other projects. With
+ *  `only` just those of the project are listed, unless the server says of no folder which project it is of. */
+export function folderSections(choices: FolderChoice[], project: string | null, words = '', only = false): FolderSection[] {
   const home = choices.find((one) => one.home)?.path ?? ''
   const wanted = words.toLowerCase().split(/\s+/).filter(Boolean)
+  const narrowed = only && choices.some((one) => one.project)
   const fits = (row: FolderRow) => {
+    if (narrowed && row.choice!.project !== project) return false
     const text = [row.name, row.path, withTilde(row.path, home), row.choice?.project ?? ''].join('\n').toLowerCase()
     return wanted.every((word) => text.includes(word))
   }

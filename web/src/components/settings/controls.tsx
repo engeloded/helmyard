@@ -2,13 +2,14 @@ import { useState, useId } from 'react'
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import type { ConfigField } from '@/api/types'
 import { FolderField } from '@/components/FolderField'
-import { BrowseFolder } from '@/components/FolderPicker'
+import { FolderList } from '@/components/FolderList'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
 import { Switch } from '@/components/ui/switch'
 import { useFolderChoices } from '@/hooks/useFolderChoices'
 import type { Value } from '@/lib/config/configText'
 import { same } from '@/lib/config/configText'
+import { labelOf } from '@/lib/config/formPlan'
 import { wordOf } from '@/lib/config/words'
 import { joinCommand, splitCommand } from '@/lib/commandLine'
 import { useTheme, type Theme } from '@/components/ui/theme-provider'
@@ -32,6 +33,10 @@ export interface ControlProps {
   isSaved?: boolean
   /** Whether the daemon refuses what stands there. */
   isWrong?: boolean
+  /** The project that the key is of. */
+  entry?: string
+  /** Folders that a list of folders has besides its own. */
+  besides?: string[]
   onSet: (value: Value | undefined, below?: string) => void
 }
 
@@ -118,14 +123,21 @@ function FolderControl({ id, describedBy, field, value, onSet }: ControlProps) {
   )
 }
 
-/** Folders, one on each line. A browsed one is added at the end. */
-function FoldersControl(props: ControlProps) {
-  const items = listOf(props.value)
+function FoldersControl({ id, describedBy, field, value, entry, besides, onSet }: ControlProps) {
+  const choices = useFolderChoices()
   return (
-    <div className="flex items-start gap-2">
-      <LinesControl {...props} placeholder="One on each line" />
-      <BrowseFolder value={items[items.length - 1] ?? ''} onPick={(folder) => !items.includes(folder) && props.onSet([...items, folder])} />
-    </div>
+    <FolderList
+      id={id}
+      describedBy={describedBy}
+      labelledBy={`${id}-label`}
+      folders={listOf(value)}
+      besides={besides}
+      choices={choices}
+      project={entry}
+      // The main folder of a project is its first.
+      rowLabel={(at) => (entry ? `Folder ${at + 2} of ${entry}` : `${labelOf(field.path)} ${at + 1}`)}
+      onChange={(next) => onSet(next.length > 0 ? next : undefined)}
+    />
   )
 }
 

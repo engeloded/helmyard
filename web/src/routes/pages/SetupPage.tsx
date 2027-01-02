@@ -19,6 +19,7 @@ import { getFolders, getRemote } from '@/api/client'
 import { useAsked } from '@/components/remote/useAsked'
 import { APIError } from '@/api/types'
 import { useAgentHooks } from '@/hooks/useAgentHooks'
+import { useFolderChoices } from '@/hooks/useFolderChoices'
 import { useEditorSetup } from '@/hooks/useEditorSetup'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSetup, type Outcome } from '@/hooks/useSetup'
@@ -84,6 +85,7 @@ export function SetupPage() {
   const goHome = () => void navigate({ to: '/' })
   const setup = useSetup(() => (way ? void navigate({ to: '/settings/$section', params: { section: 'remote' }, state: { remoteWay: way } }) : goHome()), goHome)
   const hooks = useAgentHooks()
+  const home = useFolderChoices()?.find((one) => one.home)?.path
   const editor = useEditorSetup()
   const hasEditor = editor.setup?.supported ?? false
   const steps = ['Agents', 'Permissions', 'Projects', 'Tasks', 'Alerts', 'After a reboot', hasEditor ? 'Hooks and VS Code' : 'Hooks', 'This machine', 'Other devices', 'Finish']
@@ -101,7 +103,7 @@ export function SetupPage() {
     body = <p className="break-words">The configuration cannot be changed from here: {file.withheld ?? 'it is not valid'}. Its file is {file.path}. The Settings say more.</p>
     wrong = 'unusable'
   } else if (info && file && settings && draft) {
-    wrong = wrongDraft(draft, settings.agents.map((agent) => agent.name)) || (name === 'Tasks' || name === 'Finish' ? wrongTasks(draft) : '')
+    wrong = wrongDraft(draft, settings.agents.map((agent) => agent.name), home) || (name === 'Tasks' || name === 'Finish' ? wrongTasks(draft) : '')
     const fields = file.fields
     const hooksDone = hooks.items && hooks.items.length > 0 && hooks.items.every((item) => item.state === 'ok')
     if (name === 'Agents') {
@@ -180,7 +182,7 @@ export function SetupPage() {
   // A wrapper is checked where it is typed: the daemon takes no agent whose program it cannot find.
   const next = async () => {
     // One that was warned of is kept when the user goes on.
-    const folders = name === 'Projects' ? (draft?.projects ?? []).map(({ folder }) => folder).filter((folder) => folder !== '' && !badFolders[folder]) : []
+    const folders = name === 'Projects' ? (draft?.projects ?? []).flatMap(({ folder, folders }) => [folder, ...folders]).filter((folder) => folder !== '' && !badFolders[folder]) : []
     if (folders.length > 0) {
       setLooking(true)
       const found = await wrongFolders(folders)
