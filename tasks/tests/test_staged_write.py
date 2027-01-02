@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from sessionbay_tasks.model import Priority
 from sessionbay_tasks import git as engine_git, staged_write
 from sessionbay_tasks.errors import BoardError, CommitError, DirtyTreeError, MergeInProgressError, TaskCoreError, WrongBranchError
 from sessionbay_tasks.files_backend import FilesBackend
@@ -108,7 +109,7 @@ def test_a_list_of_members_keeps_its_further_keys_and_is_not_lost_with_them(file
 
 
 def test_an_index_that_would_be_wrong_refuses(files, monkeypatch):
-    monkeypatch.setattr("sessionbay_tasks.index_file.with_row", lambda _ids, text, _ticket, _before: text)
+    monkeypatch.setattr("sessionbay_tasks.index_file.with_row", lambda _ids, text, _ticket, _before, **_more: text)
     assert "INDEX.md lists archived ticket DEMO-007" in refused(files, merge(7, into=5))
 
 
@@ -554,29 +555,63 @@ def test_an_example_and_another_table_in_the_index_stay(files):
 
 
 @pytest.mark.parametrize("words, end", [("", " |"), (" (ours)", " |"), (" (ours)", "")])
-def test_an_index_with_a_copy_of_the_row_is_refused(files, words, end):
-    """Nothing says which is the ticket's own, also if somebody added words to one of them."""
+def test_two_rows_for_the_file_of_the_ticket_become_one(files, words, end):
+    """As a union merge can leave them, also if somebody added words to one of them."""
     index = files.project.tasks_dir / "INDEX.md"
     text = index.read_text()
     (row,) = (line for line in text.splitlines() if line.startswith("| [DEMO-001]"))
-    head = "| Ticket | Type | Pri | Component | Title | Effort | Depends On |\n|---|---|---|---|---|---|---|\n"
     own = row.replace("| Ticket 1 |", f"| Ticket 1{words} |").removesuffix(" |") + end
-    index.write_text(text.replace(row, own) + f"\n## References\n\n{head}{row}\n")
+    index.write_text(text.replace(row, f"{own}\n{row}"))
     git(files.project.root, "commit", "-qam", "a copy")
-    assert "INDEX.md has 2 rows with a link to DEMO-001" in refused(files, change(1, set={"priority": "P0"}))
+    assert files.validate()["errors"] == []
+    do(files, change(1, set={"priority": "P0"}))
+    assert index.read_text().count("[DEMO-001](") == 1
 
 
-def test_an_index_with_several_rows_and_none_as_written_is_refused(files):
-    """Somebody added words to the ticket's row, and another table has a row for it too."""
+def test_a_row_of_the_ticket_beside_one_in_another_table(files):
+    """Somebody added words to the ticket's row, and another table has a row for it too, which stays."""
     index, link = files.project.tasks_dir / "INDEX.md", "[DEMO-001](todo/DEMO-001-P2-ticket-1.md)"
     text = index.read_text().replace("| Ticket 1 |", "| Ticket 1 (ours) |")
     assert "(ours)" in text
-    index.write_text(text)
+    others = [f"| {link} | ask first |", f"| {link} | one | two | three | four | five | six |"]
+    index.write_text(text + "\n## Notes\n\n| Ticket | Note |\n|---|---|\n" + "\n".join(others) + "\n")
     git(files.project.root, "commit", "-qam", "words")
-    assert look(files, change(1, set={"priority": "P0"}))  # the only row is its own
-    index.write_text(text + f"\n## Notes\n\n| Ticket | Note |\n|---|---|\n| {link} | ask first |\n")
-    git(files.project.root, "commit", "-qam", "more words")
-    assert "INDEX.md has 2 rows with a link to DEMO-001" in refused(files, change(1, set={"priority": "P0"}))
+    do(files, change(1, set={"priority": "P0"}))
+    after = index.read_text()
+    assert all(f"{other}\n" in after for other in others) and "(ours)" not in after
+
+
+def test_an_index_with_a_row_that_leads_elsewhere_is_refused(files):
+    """Nothing says whose it is, and "validate" tells it before a write does."""
+    index = files.project.tasks_dir / "INDEX.md"
+    text = index.read_text()
+    (row,) = (line for line in text.splitlines() if line.startswith("| [DEMO-001]"))
+    other = row.replace("DEMO-001-P2-ticket-1.md", "DEMO-001-P1-another.md")
+    index.write_text(text.replace(row, f"{row}\n{other}"))
+    git(files.project.root, "commit", "-qam", "another file")
+    said = "INDEX.md has 2 rows with a link to DEMO-001"
+    (told,) = files.validate()["errors"]
+    assert said in told and "migrate --apply" in told
+    assert said in refused(files, change(1, set={"priority": "P0"}))
+    with pytest.raises(ValueError, match=said):
+        files.update("1", priority=Priority.P0)
+    files.migrate_corpus(dry_run=False)
+    assert files.validate()["errors"] == []
+    files.update("1", priority=Priority.P0)
+
+
+def test_a_file_with_another_name_than_its_title_gives(files):
+    """An archived ticket keeps the name of its file."""
+    folder = files.project.tasks_dir
+    index, path = folder / "INDEX.md", folder / "todo/DEMO-001-P2-ticket-1.md"
+    path.rename(path.with_name("DEMO-001-P2-by-hand.md"))
+    (row,) = (line for line in index.read_text().splitlines() if line.startswith("| [DEMO-001]"))
+    own = row.replace("ticket-1.md", "by-hand.md")
+    index.write_text(index.read_text().replace(row, f"{own}\n{row}"))
+    git(files.project.root, "add", "-A")
+    git(files.project.root, "commit", "-qm", "renamed")
+    files.update("1", priority=Priority.P0)
+    assert index.read_text().count("[DEMO-001](") == 1
 
 
 @pytest.mark.parametrize("hook, code", [("post-commit", 0), ("pre-commit", 1)])

@@ -550,7 +550,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
             path, _dir_name = self._find_path(ticket.id)
             plan.writes[path] = render(self.project.ids, ticket)
             if index is not None:
-                index = index_file.replace_row(self.project.ids, index, ticket.id, ticket, before=ticket)
+                index = index_file.replace_row(self.project.ids, index, ticket.id, ticket, before=ticket, file=self._name(path))
         if index is not None:
             plan.writes[self._index_path] = index
         return plan
@@ -782,7 +782,8 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         plan = Plan({new_path: rendered}, {old_path} - {new_path})
         if self._index_path.exists():
             plan.writes[self._index_path] = index_file.replace_row(
-                self.project.ids, read_own_file(self._index_path), current.id, new, before=current
+                self.project.ids, read_own_file(self._index_path), current.id, new, before=current,
+                file=self._name(old_path),
             )
         message = self._commit_message(verb, new) if commit else None
         self._write_plan(plan, message, undo_failed_commit=undo)

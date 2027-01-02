@@ -82,6 +82,8 @@ def _concurrent_update_worker(
 @pytest.fixture()
 def metadata_backend(tasks_dir, checkout):
     backend = files_backend(tasks_dir, checkout=checkout, today="2026-06-27")
+    index = tasks_dir / "INDEX.md"  # whose rows of the archive lead to files that are not there
+    index.write_text("".join(line for line in index.read_text().splitlines(True) if "](archived/" not in line))
     backend.create(make_ticket(number=900, status=TicketStatus.DONE))
     backend.create(make_ticket(number=901, status=TicketStatus.REJECTED))
     write_ticket_file(tasks_dir, make_ticket(number=902, title="existing active"))

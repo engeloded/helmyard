@@ -121,5 +121,9 @@ def _index(files: FilesBackend, result: Result) -> str:
     text = result.board.index
     for ticket_id, ticket in result.tickets.items():
         before = result.board.stored.get(ticket_id)
-        text = index_file.with_row(files.project.ids, text, ticket, before.ticket if before is not None else None)
+        path = result.board.paths.get(ticket_id)
+        text = index_file.with_row(
+            files.project.ids, text, ticket, before.ticket if before is not None else None,
+            file=f"{path.parent.name}/{path.name}" if path is not None else None,
+        )
     return text

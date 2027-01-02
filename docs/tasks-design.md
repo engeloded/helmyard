@@ -437,6 +437,9 @@ cut left is used by nobody and can be deleted.
 - A ticket that cannot be read keeps its number. A ticket whose id has other digits than `ids.width` gives is refused, not
   skipped. No part of the board may be a link, neither a folder nor a file in it nor `INDEX.md`: every write refuses it. Another program's database is recognized and left alone.
 - Git's state cannot be read: refused, not taken as clean. Inherited `GIT_*` repository variables are dropped.
+- A merge of two branches can leave several rows of one ticket in `INDEX.md`. The next write of the ticket makes one of those that
+  lead to its file or are the same. If one in the engine's form leads elsewhere, the write is refused, `validate` says so, and
+  `migrate --apply` writes the index anew. A row in a table of another form stays.
 - A missing board is an error that names `project init`, never an empty list. `project add` and `init` make a board of files
   only in an absent or empty folder. A folder without an index and without tickets is no board.
 - No board may lie in SessionBay's data or configuration folder, so that an uninstall cannot take one along. The exception are
