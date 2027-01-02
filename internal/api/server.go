@@ -264,6 +264,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		table["GET /api/actions"] = s.actions
 		table["POST /api/actions/{name}/prompt"] = s.actionPrompt
 		maps.Copy(table, s.tasksTable())
+		maps.Copy(table, s.settingsTable())
 	}
 	return table
 }

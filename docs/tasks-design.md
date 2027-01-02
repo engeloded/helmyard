@@ -87,6 +87,14 @@ file, the key and the reason. `taskctl project check` checks all files.
 | `release` | none | a report whether a release is ready, below |
 | `test_labels` | none | the label `axis` of tests, and a `command` that knows them |
 
+**On the page.** The gear of the Tasks page opens the settings of a board, with a field for each and the whole file as text. It uses two
+commands: `project settings NAME` tells the text, its revision and what is fixed, and `project configure NAME --if-revision R [--check]` takes a
+whole new file on standard input. All of it is checked first, and a refusal names the key and changes nothing. So that no ticket is left
+behind, `root`, `backend` and `sqlite.path` are never changed this way, nor are `ids` and `files.folder` once there is a ticket or a
+database: the answer names the command for it. `publish` can only be taken out, as where tickets go needs the owner's word. An address with a login
+in it is neither shown nor taken. A refused file can be corrected there as long as it still says where the board is. An MCP server that runs
+has to be started again after a change.
+
 **Labels.** `axis:value`. Labels of an axis that is not configured are free. Each axis becomes a filter of `list` and of
 the MCP tools. `required` holds for new tickets and for replaced labels; old tickets only get a warning, unless
 `validate --release-enforcement` asks for more. The `fallback` value is written only by `release-migrate`.

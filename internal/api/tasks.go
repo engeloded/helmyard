@@ -29,6 +29,7 @@ func (s *Server) tasksTable() map[string]http.HandlerFunc {
 		"POST /api/tasks/look":    s.taskLook,
 		"POST /api/tasks/apply":   s.taskApply,
 		"POST /api/tasks/comment": s.taskComment,
+		"POST /api/tasks/started": s.taskStarted,
 	}
 }
 

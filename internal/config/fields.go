@@ -41,6 +41,7 @@ var fields = []Field{
 	{Path: "projects.*.tasks.my_tickets", Type: "text", Description: "The JQL query that finds them. By default those assigned to you that are not done, in the boards named here if there are any."},
 	{Path: "projects.*.tasks.boards", Type: "list", Description: "What the page offers beside your own tickets: keys of Jira projects, such as AB, or repositories, such as owner/repo. GitHub needs at least one."},
 	{Path: "projects.*.tasks.write", Type: "flag", Description: "Lets you change tickets, write comments and make new ones in Jira or on GitHub. Off, they are only read. Helmyard Tasks does not need it."},
+	{Path: "projects.*.tasks.start_moves_ticket", Type: "flag", Description: "Moves a ticket to In Progress when you start a session from it. In Jira it needs write too. GitHub issues have no such status."},
 	{Path: "projects.*.tasks.ticket_pattern", Type: "pattern", Description: "A regular expression that finds a key of this project's tickets. By default owner/repo#12 for GitHub, else the ticket_pattern of the whole file."},
 	{Path: "actions", Type: "group", Description: "The buttons of a ticket, each under a name of your choice. The first that matches is the main one."},
 	{Path: "actions.*.label", Type: "text", Description: "The button's text. By default the action's name."},

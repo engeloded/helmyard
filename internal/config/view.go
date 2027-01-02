@@ -61,6 +61,8 @@ type TaskSettings struct {
 	MyTickets string          `json:"my_tickets"`
 	Boards    []string        `json:"boards"`
 	Write     bool            `json:"write"`
+	// StartMoves moves a ticket when a session is started from it.
+	StartMoves bool `json:"start_moves_ticket"`
 	// TicketPattern is null while the project has no tickets and the file names none.
 	TicketPattern *string `json:"ticket_pattern"`
 }
@@ -128,7 +130,7 @@ func (s SecretRef) settings() *SecretSettings {
 }
 
 func (t Tasks) settings() TaskSettings {
-	out := TaskSettings{Mode: t.Mode, Site: t.Site, CloudID: t.CloudID, Email: t.Email, Token: t.Token.settings(), MyTickets: t.MyTickets, Boards: some(t.Boards), Write: t.Write}
+	out := TaskSettings{Mode: t.Mode, Site: t.Site, CloudID: t.CloudID, Email: t.Email, Token: t.Token.settings(), MyTickets: t.MyTickets, Boards: some(t.Boards), Write: t.Write, StartMoves: t.StartMoves}
 	if t.Pattern != nil {
 		out.TicketPattern = new(t.Pattern.String())
 	}

@@ -5,7 +5,7 @@ import { readConfig } from '../lib/config/configText'
 import { renderSettings } from './renderSettings'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), validate: vi.fn(), save: vi.fn(), apply: vi.fn(), toast: vi.fn(), hooks: vi.fn(), agents: vi.fn(), offered: vi.fn(), preview: vi.fn(), saveAgents: vi.fn(), setup: vi.fn() }))
-const shell = vi.hoisted(() => ({ healthz: null as { alerts: { push: boolean } } | null }))
+const shell = vi.hoisted(() => ({ healthz: null as { alerts: { push: boolean }; tasks?: string } | null }))
 const looks = vi.hoisted(() => [] as unknown[])
 vi.mock('../components/PushPanel', () => ({
   PushPanel: ({ look }: { look?: unknown }) => {
@@ -546,6 +546,13 @@ describe('SettingsPage: what a choice decides', () => {
     expect(screen.queryByLabelText('Ticket pattern')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Ticket' }))
     expect(screen.getByLabelText('Ticket pattern')).toBeInTheDocument()
+  })
+
+  it.each([['builtin', true], ['jira', false]])('leads to the settings of the boards with %s: %s', async (mode, isThere) => {
+    shell.healthz = { alerts: { push: false }, tasks: 'on' }
+    await start(`projects:\n  AB: { folder: /w, tasks: { mode: ${mode} } }\n`, 'projects')
+    expect(screen.queryByRole('link', { name: 'Board settings' }) !== null).toBe(isThere)
+    shell.healthz = null
   })
 
   it('asks for it where a project has tickets', async () => {

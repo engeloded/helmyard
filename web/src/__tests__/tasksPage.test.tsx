@@ -507,6 +507,33 @@ describe('starting a ticket action', () => {
     })
   })
 
+  it.each([
+    ['moved', () => Promise.resolve({ moved: true, status: 'In Progress' }), { title: 'PROJ-2 is now In Progress' }],
+    ['left, with the reason', () => Promise.resolve({ moved: false, why: 'Turn it on.' }), { title: 'PROJ-2 was not moved', description: 'Turn it on.', variant: 'warning' }],
+    ['left, as the source failed', () => Promise.reject(new Error('No answer.')), { title: 'PROJ-2 may not have been moved', description: 'No answer.', variant: 'warning' }],
+    ['left without a word, with the setting off', () => Promise.resolve({ moved: false }), null],
+  ])('tells once the session runs, and the ticket is %s', async (_what, done, told) => {
+    taskApi.prompt.mockResolvedValue(answer())
+    taskApi.started.mockImplementation(done)
+    calls.launch.mockResolvedValue({ session: make({ id: 'new' }), attach_command: 'a' })
+    const { dialog } = await openStart()
+    expect(taskApi.started).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
+    await waitFor(() => expect(taskApi.started).toHaveBeenCalledWith('b', 'PROJ-2'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    if (told) await waitFor(() => expect(world.toast).toHaveBeenCalledWith(told))
+    else expect(world.toast).not.toHaveBeenCalled()
+  })
+
+  it('moves no ticket when the session did not start', async () => {
+    taskApi.prompt.mockResolvedValue(answer())
+    calls.launch.mockRejectedValue(new Error('no tmux'))
+    const { dialog } = await openStart()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
+    await waitFor(() => expect(dialog).toHaveTextContent('no tmux'))
+    expect(taskApi.started).not.toHaveBeenCalled()
+  })
+
   it('reads another prompt for another agent only while it is untouched', async () => {
     taskApi.prompt.mockImplementation((_a: string, _k: object, agent?: string) =>
       Promise.resolve(answer({ agent: agent ?? 'work', prompt: `for ${agent ?? 'work'}` })))
