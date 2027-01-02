@@ -1090,6 +1090,11 @@
         font-feature-settings: normal;
         font-variant-ligatures: none;
     }
+
+    /* The digits of Young Serif are old-style: a 4 hangs below the line. "lnum" gives those of one height. */
+    .font-display {
+        font-feature-settings: "rlig" 1, "calt" 1, "lnum" 1;
+    }
 }
 
 /* Safe area for notched phones */

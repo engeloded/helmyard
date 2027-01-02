@@ -3,7 +3,10 @@ package chat
 import (
 	"errors"
 	"os"
+	"slices"
+	"sync"
 	"syscall"
+	"time"
 
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/procfs"
@@ -16,18 +19,46 @@ func claudeTasksBelow(pane int) (func(pid int) string, error) {
 	if err != nil {
 		return nil, err
 	}
-	outputs, err := harness.StandardOutputs(tree)
-	if err != nil {
-		return nil, err
-	}
-	tasks := map[int]string{}
-	for _, one := range outputs {
-		if task := firstMatch(claudeOutputFile, one.Path); task != "" && tasks[one.PID] == "" {
-			tasks[one.PID] = task
+	claudeTaskLooks.Lock()
+	defer claudeTaskLooks.Unlock()
+	look, known := claudeTaskLooks.of[pane]
+	if !known || !slices.Equal(look.tree, tree) || time.Since(look.at) >= claudeTaskAge {
+		outputs, err := harness.StandardOutputs(tree)
+		if err != nil {
+			return nil, err
 		}
+		look = claudeTaskLook{tree: tree, at: time.Now(), tasks: map[int]string{}}
+		for _, one := range outputs {
+			if task := firstMatch(claudeOutputFile, one.Path); task != "" && look.tasks[one.PID] == "" {
+				look.tasks[one.PID] = task
+			}
+		}
+		if len(claudeTaskLooks.of) >= maxClaudeTaskLooks {
+			clear(claudeTaskLooks.of)
+		}
+		claudeTaskLooks.of[pane] = look
 	}
-	return func(pid int) string { return tasks[pid] }, nil
+	return func(pid int) string { return look.tasks[pid] }, nil
 }
+
+// claudeTaskAge is how long what lsof said stands while the same processes run: one can open its
+// output a moment after its start.
+const (
+	claudeTaskAge      = 10 * time.Second
+	maxClaudeTaskLooks = 1000
+)
+
+type claudeTaskLook struct {
+	tree  []procfs.Process
+	at    time.Time
+	tasks map[int]string
+}
+
+// claudeTaskLooks remembers them by pane: the daemon asks every second, and each lsof takes a while.
+var claudeTaskLooks = struct {
+	sync.Mutex
+	of map[int]claudeTaskLook
+}{of: map[int]claudeTaskLook{}}
 
 // claudeOutput opens the file that the process writes to, nil when it has ended. macOS has no link to
 // an open file, so it goes by the path, and takes only the same file: a link in its place could lead

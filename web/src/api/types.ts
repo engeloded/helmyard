@@ -56,8 +56,8 @@ export interface Session {
 /** A session in the snapshot. */
 export interface LiveSession extends Session {
   activity?: Activity
-  /** `activity` is how the session stood a moment ago, and nothing tells how it stands now. */
-  activity_held?: boolean
+  activity_held?: boolean // `activity` is from a moment ago: nothing tells how it stands now
+  left_running?: boolean // "working" only by what it left running: no turn runs
   /** There while the session can be marked unread, and what marking it names. */
   seen_end_key?: string
   /** The live session that looks after this one. */

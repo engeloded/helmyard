@@ -2,7 +2,7 @@ import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { LiveSession, Snapshot, Wait } from '@/api/types'
 import { StateDot, type DotTone } from '@/components/StateDot'
-import { finishedOf, isQuestion, LOOKS, questionsOf, viewOf, waitFor, type SessionView } from '@/lib/sessionState'
+import { finishedOf, isQuestion, LOOKS, questionsOf, shownOf, viewOf, waitFor, type SessionView } from '@/lib/sessionState'
 
 const session = (change: Partial<LiveSession> = {}) => ({ id: 'a', harness: 'claude', state: 'running', agent_exited: false, ...change }) as LiveSession
 const wait = (asks: Wait['asks'], id = 'a') => ({ key: `${id} ${asks}`, ledger_id: id, asks }) as Wait
@@ -21,7 +21,6 @@ describe('viewOf', () => {
     ['paused before finished', { paused }, finished, false, 'paused'],
     ['starting', { state: 'pending' }, finished, false, 'starting'],
     ['stopping', { state: 'stopping' }, undefined, false, 'stopping'],
-    ['finished before running', { activity: 'working' }, finished, false, 'finished'],
     ['running', { activity: 'working' }, undefined, false, 'running'],
     ['idle', { activity: 'idle' }, undefined, false, 'idle'],
     ['a shell, or nobody knows', {}, undefined, false, 'open'],
@@ -31,6 +30,18 @@ describe('viewOf', () => {
     ['said to be finished without a wait', { activity: 'finished' }, undefined, false, 'idle'],
   ])('%s', (_name, change, given, stale, view) => {
     expect(viewOf(session(change), given, stale)).toBe(view)
+  })
+})
+
+describe('shownOf', () => {
+  it('has a session that runs as running, whatever turn of it ended', () => {
+    const both = (activity: LiveSession['activity'], ...waits: Wait[]) => ({ sessions: [session({ activity })], needs_you: waits }) as Snapshot
+    const other = wait('message', 'b')
+    expect(shownOf(both('working', finished, other))?.needs_you).toEqual([other])
+    expect(shownOf(both('working', question))?.needs_you).toEqual([question])
+    const idle = both('finished', finished)
+    expect(shownOf(idle)).toBe(idle)
+    expect(shownOf(null)).toBeNull()
   })
 })
 

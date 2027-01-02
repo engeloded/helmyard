@@ -30,7 +30,11 @@ func TestActivityOf(t *testing.T) {
 		"a question":              {standing{row: runningClaude, asked: true, finished: true, agent: watcher.Working}, watcher.NeedsYou},
 		"a question while paused": {standing{row: runningClaude, asked: true, paused: true}, watcher.NeedsYou},
 		"paused":                  {standing{row: runningClaude, paused: true, agent: watcher.Working}, watcher.Idle},
-		"finished":                {standing{row: runningClaude, finished: true, background: true}, watcher.Finished},
+		"finished":                {standing{row: runningClaude, finished: true}, watcher.Finished},
+		"finished, work runs":     {standing{row: runningClaude, finished: true, background: true}, watcher.Working},
+		"seen, work runs":         {standing{row: runningClaude, finished: true, seen: true, background: true}, watcher.Working},
+		"paused, work runs":       {standing{row: runningClaude, paused: true, background: true}, watcher.Idle},
+		"a question, work runs":   {standing{row: runningClaude, asked: true, background: true}, watcher.NeedsYou},
 		"finished and seen":       {standing{row: runningClaude, finished: true, seen: true, agent: watcher.Working}, watcher.Idle},
 		"work in the background":  {standing{row: runningClaude, background: true, agent: watcher.Idle}, watcher.Working},
 		"what the agent says":     {standing{row: runningClaude, agent: watcher.Idle}, watcher.Idle},
@@ -38,6 +42,18 @@ func TestActivityOf(t *testing.T) {
 	} {
 		if got := activityOf(c.in); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// Beside what was left running, it is told whether a turn runs.
+func TestWhichSessionsWorkOnlyByWhatTheyLeft(t *testing.T) {
+	for status, want := range map[string]bool{"idle": true, "shell": true, "busy": false} {
+		r := newActivityRig("")
+		r.procs["c"] = harness.ClaudeProcess{Status: status}
+		r.a.look([]store.Session{runningClaude}, []store.Run{{}}, watcher.Snapshot{Background: map[string]time.Time{"s": {}}}, nil)
+		if now, left := r.a.now()["s"], r.a.leftNow()["s"]; now != watcher.Working || left != want {
+			t.Errorf("%s: %q, left running %v", status, now, left)
 		}
 	}
 }

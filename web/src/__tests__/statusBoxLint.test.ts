@@ -51,6 +51,15 @@ describe('status-box-lint', () => {
     expect(message).toMatch(/Bad\.tsx:1 pulses/)
   })
 
+  it('fails on a face that is not one of the three', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'face-'))
+    writeFileSync(path.join(dir, 'Bad.tsx'), `<p className="font-serif" />\n<p className="font-['Arial']" />\n<p style={{ fontFamily: 'Arial' }} />\n<p className="[font-family:Arial]" />\n<text fontFamily="Arial" />\n<p className="font-[inherit] font-sans font-[550]" />`)
+    writeFileSync(path.join(dir, 'bad.css'), "a { font-family: 'Geist', sans-serif; }\nb { font-family: Arial; }")
+    const found = lintStatusBoxes(dir)
+    rmSync(dir, { recursive: true })
+    expect(found.map((message) => message.slice(0, 9)).sort()).toEqual(['Bad.tsx:1', 'Bad.tsx:2', 'Bad.tsx:3', 'Bad.tsx:4', 'Bad.tsx:5', 'bad.css:2'])
+  })
+
   it('fails on a state that looks its own way', () => {
     const { looks } = findInSource('Example.tsx', '<><StateDot tone="live" label="" /><Badge variant="news">finished</Badge></>')
     expect(looks).toHaveLength(2)

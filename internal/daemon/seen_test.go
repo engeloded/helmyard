@@ -162,9 +162,10 @@ func TestAnIdleSessionCanBeMarkedUnreadAfterARestartOfItsAgent(t *testing.T) {
 	r.check(err)
 	says := func(status string) {
 		t.Helper()
-		d.activity.claudeNow = func(string) map[string]harness.ClaudeProcess {
+		d.claudes.read = func(string) map[string]harness.ClaudeProcess {
 			return map[string]harness.ClaudeProcess{row.ConversationID: {Status: status}}
 		}
+		d.activity.claudeNow = d.claudes.read
 		r.check(d.observe(ctx))
 	}
 	says("later")
@@ -174,6 +175,15 @@ func TestAnIdleSessionCanBeMarkedUnreadAfterARestartOfItsAgent(t *testing.T) {
 	says("idle")
 	if waits := d.Waits(); len(waits) != 1 || d.activity.now()[row.ID] != watcher.Finished {
 		t.Fatalf("after a held standing: %+v, %q", waits, d.activity.now()[row.ID])
+	}
+	// A command that was left running is no use of the session by the user.
+	says("shell")
+	if !d.activity.leftNow()[row.ID] || d.activity.now()[row.ID] != watcher.Working {
+		t.Fatalf("with a command: %q", d.activity.now()[row.ID])
+	}
+	says("idle")
+	if waits := d.Waits(); len(waits) != 1 {
+		t.Fatalf("after a command: %+v", waits)
 	}
 	// Work takes it away for good, also when no hook tells how the work ended.
 	says("busy")

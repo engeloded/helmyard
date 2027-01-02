@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { changeTasks } from '@/api/tasks'
 import type { BoardRead, TaskChange, TaskConflict, TaskOutcome } from '@/api/tasks'
 import { APIError } from '@/api/types'
@@ -51,7 +51,9 @@ export function useTaskChanges(board: BoardRead | undefined, onChanged: () => Pr
     /** What each open question comes to when the page goes on to another board: nothing is decided. */
     dropped: new Map<number, () => void>(),
   })
-  useEffect(() => {
+  // Before anybody can use what the page shows now: a change that was faster would count as one of the last board,
+  // and its question would be dropped.
+  useLayoutEffect(() => {
     const now = round.current
     now.visit++
     return () => {
