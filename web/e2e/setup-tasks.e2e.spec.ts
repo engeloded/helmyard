@@ -5,6 +5,7 @@ import * as path from 'node:path'
 import * as readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { startDaemon, stopDaemon } from './daemon'
+import { restartAsked } from './helpers'
 import { makeRun } from './setup'
 import { STATE_ENV } from './state'
 
@@ -90,10 +91,8 @@ async function openTasks(page: Page, isNew = true) {
 }
 
 /** Restarts as the service would, once the daemon wants it. */
-async function restartWanted() {
-  const wanted = inRoot('restart-wanted')
-  await expect.poll(() => fs.existsSync(wanted), { message: 'no restart was asked for' }).toBe(true)
-  fs.rmSync(wanted)
+async function restartWanted(page: Page) {
+  await restartAsked(page, run!.state.root)
   await stopDaemon(run!.state)
   await startDaemon(run!.state, new URL(run!.state.apiURL).host)
 }
@@ -105,7 +104,7 @@ async function finish(page: Page) {
     await expect(page.getByRole('region', { name })).toBeVisible()
   }
   await page.getByRole('button', { name: 'Finish' }).click()
-  await restartWanted()
+  await restartWanted(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached({ timeout: 20_000 })
 }
 
@@ -249,7 +248,7 @@ test('the Settings install it, offer it only then, and remove it again', async (
   }
   const apply = async () => {
     await page.getByRole('button', { name: 'Save and apply' }).click()
-    await restartWanted()
+    await restartWanted(page)
   }
   await open()
   await expect(source).toBeDisabled()

@@ -249,7 +249,7 @@ func TestPython(t *testing.T) {
 func TestServerPackages(t *testing.T) {
 	r := newRig(t)
 	for part, words := range map[string]string{
-		"-m venv": "python3-venv", "-m pip": "were not installed", askServer: "do not work",
+		"-m venv": "python3-venv", "-m ensurepip": "python3-venv", "-m pip": "were not installed", askServer: "do not work",
 	} {
 		r.fails = map[string]string{part: "one\nthe last line"}
 		err := r.install(true)
@@ -261,6 +261,14 @@ func TestServerPackages(t *testing.T) {
 		start, err := r.start("board") // the engine works without its server
 		if err != nil || start.Program != r.python() {
 			t.Errorf("%s: %q %v", part, start, err)
+		}
+	}
+	for _, part := range []string{"-m venv", "-m ensurepip", "-m pip"} {
+		r.fails = map[string]string{part: "OSError: [Errno 28] Kein Platz\n1\n2\n3\n4\nthe last line"}
+		err := r.install(true)
+		r.refused(err, "the disk is full")
+		if err != nil && strings.Contains(err.Error(), "python3-venv") || len(r.stages()) > 0 {
+			t.Errorf("%s: %v, left %q", part, err, r.stages())
 		}
 	}
 	r.fails = map[string]string{}

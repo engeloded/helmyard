@@ -10,7 +10,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -192,10 +194,15 @@ func (t *Tasks) installServer(ctx context.Context, at environment, with python, 
 	}
 	t.say("Downloading the packages of the MCP server ...")
 	return t.stage(mcpDir, string(at), func(stage string) error {
-		if out, err := t.Run(ctx, with.path, "-I", "-m", "venv", stage); err != nil {
-			return failed(ctx, "Python "+with.version+" cannot make a virtual environment (on Debian and Ubuntu it needs the package python3-venv)", out, err)
+		noVenv := "Python " + with.version + " cannot make a virtual environment (on Debian and Ubuntu it needs the package python3-venv)"
+		if out, err := t.Run(ctx, with.path, "-I", "-m", "venv", "--without-pip", stage); err != nil {
+			return failed(ctx, noVenv, out, err)
 		}
 		in := environment(stage).python()
+		// By itself, since venv keeps to itself why this fails.
+		if out, err := t.Run(ctx, in, "-I", "-m", "ensurepip", "--upgrade", "--default-pip"); err != nil {
+			return failed(ctx, noVenv, out, err)
+		}
 		if out, err := t.Run(ctx, in, "-I", "-m", "pip", "install", "--quiet", "--no-input", "--disable-pip-version-check",
 			"--require-hashes", "--only-binary", ":all:", "--no-deps", "--requirement", list); err != nil {
 			return failed(ctx, "the packages of the MCP server were not installed", out, err)
@@ -219,10 +226,20 @@ func (e *CommandError) Error() string { return fmt.Sprintf("%s: %v: %s", e.What,
 
 func (e *CommandError) Unwrap() error { return e.Err }
 
-// failed is an error with the last lines that the command printed.
+// isFull finds the error of Python for a full disk or quota by its number, as its words can be in another language.
+func isFull(out string) bool {
+	return slices.ContainsFunc([]syscall.Errno{syscall.ENOSPC, syscall.EDQUOT}, func(one syscall.Errno) bool {
+		return strings.Contains(out, fmt.Sprintf("[Errno %d]", int(one)))
+	})
+}
+
+// failed is an error with the last lines that the command printed. A full disk is said in place of what.
 func failed(ctx context.Context, what, out string, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if isFull(out) {
+		what = "the disk is full, or holds as many files as it can: make room and install again"
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	return &CommandError{What: what, Err: err, printed: strings.Join(lines[max(0, len(lines)-5):], "\n")}

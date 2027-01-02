@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { startDaemon, stopDaemon } from './daemon'
-import { daemonApi, launch, loadState } from './helpers'
+import { daemonApi, launch, loadState, restartAsked } from './helpers'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
 
@@ -71,10 +71,8 @@ const saveButton = (page: Page) => page.getByRole('button', { name: 'Save only',
 
 /** Plays the service: what `ask` wishes for is done, the daemon stops and starts again. */
 async function restarted(page: Page, ask: () => Promise<void>) {
-  const wanted = path.join(run.state.root, 'restart-wanted')
-  fs.rmSync(wanted, { force: true })
   await ask()
-  await expect.poll(() => fs.existsSync(wanted)).toBe(true)
+  await restartAsked(page, run.state.root)
   await stopDaemon(run.state)
   await expect(page.locator('[data-restarting]')).toBeVisible()
   await startDaemon(run.state, new URL(run.state.apiURL).host)
