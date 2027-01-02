@@ -26,6 +26,9 @@ type Options struct {
 	// ConversationID is the conversation to continue, or for a new Claude session the id it
 	// is to use. A new Codex session chooses its own.
 	ConversationID string
+	// Folder is where the session runs, "" to leave it to the agent. Only Codex is told, when it
+	// resumes: it goes by the folder it remembers, and asks about one that was renamed.
+	Folder string
 	// DraftURL is where the agent reports the text of a message while it writes it, empty for
 	// nowhere. Only Claude can.
 	DraftURL string
@@ -80,7 +83,11 @@ func ResumeArgv(h store.Harness, o Options) ([]string, error) {
 	case store.HarnessClaude:
 		return claudeArgv(o, "--resume")
 	case store.HarnessCodex:
-		return codexArgv(o, []string{"resume", o.ConversationID})
+		subcommand := []string{"resume", o.ConversationID}
+		if o.Folder != "" {
+			subcommand = append(subcommand, "--cd", o.Folder)
+		}
+		return codexArgv(o, subcommand)
 	}
 	return nil, fmt.Errorf("harness: unknown harness %q", h)
 }
