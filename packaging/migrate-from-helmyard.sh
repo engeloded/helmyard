@@ -573,17 +573,24 @@ close_terminals() {
 # late_projects copies the settings of ticket projects that were written since the first copy.
 late_projects() {
     [ -d "$old_config/tasks" ] || return 0
-    (cd "$old_config/tasks" && find . -type f -newer "$since") >"$work/late" || return 1
+    (cd "$old_config/tasks" && find . \( -type f -o -type l \) -newer "$since") >"$work/late" || return 1
     path_script
     while IFS= read -r file; do
-        mkdir -p "$(dirname "$new_config/tasks/$file")" && cp -p "$old_config/tasks/$file" "$new_config/tasks/$file" || return 1
-        printf '%s\n' "$new_config/tasks/$file" | rewrite
+        from=$old_config/tasks/$file into=$new_config/tasks/$file
+        mkdir -p "$(dirname "$into")" && rm -f "${into:?}" || return 1
+        if [ -L "$from" ]; then
+            ln -s "$(readlink "$from" | sed -E -f "$work/paths.sed")" "$into" || return 1
+        else
+            cp -p "$from" "$into" || return 1
+            printf '%s\n' "$into" | rewrite
+        fi
     done <"$work/late"
 }
 
-# late_boards takes the ticket boards once more, and the settings of their projects that changed since. The sessions ran on while the data was copied, and an agent can
-# have changed or published tickets since. Now nobody writes there any more, and SessionBay does not write in its
-# copy before its ticket engine is installed, which is the last step.
+# late_boards takes the ticket boards once more, and the settings of their projects that changed since. The
+# sessions ran on while the data was copied, and an agent can have changed or published tickets. Now nobody writes
+# there any more, and SessionBay does not write in its copy before its ticket engine is installed, which is the
+# last step.
 late_boards() {
     boards=$old_data/tasks/boards to=$new_data/tasks/boards
     # It is as old as the first copy.
@@ -595,15 +602,15 @@ late_boards() {
         fi
         return 0
     fi
-    [ -d "$boards" ] || return 0
     rm -rf "${to:?}.late"
-    if wait_published && late_projects && mkdir -p "$new_data/tasks" && cp -Rp "$boards" "$to.late"; then
-        rm -rf "${to:?}"
-        mv "$to.late" "$to"
-    else
-        rm -rf "${to:?}.late"
-        say "warning: tickets that were changed during the move are only in the backup, $boards"
-    fi
+    if wait_published && late_projects && copy_boards; then return 0; fi
+    rm -rf "${to:?}.late"
+    say "warning: tickets that were changed during the move are only in the backup, $boards and $old_config/tasks"
+}
+
+copy_boards() {
+    [ -d "$boards" ] || return 0
+    mkdir -p "$new_data/tasks" && cp -Rp "$boards" "$to.late" && rm -rf "${to:?}" && mv "$to.late" "$to"
 }
 
 # finish closes the old terminals and reopens the sessions. It can be run again after it was cut off.

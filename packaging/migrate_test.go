@@ -321,6 +321,7 @@ func TestMigration(t *testing.T) {
 					// With a project that is made meanwhile. The test writes no more once the board is there.
 					_ = os.MkdirAll(filepath.Join(o.config, "tasks"), 0o700)
 					_ = os.WriteFile(filepath.Join(o.config, "tasks", "late.yaml"), []byte("folder: "+o.data+"/notes\n"), 0o600)
+					_ = os.Symlink(filepath.Join(o.data, "notes", "linked.yaml"), filepath.Join(o.config, "tasks", "linked.yaml"))
 					_ = os.WriteFile(late, []byte("yes"), 0o600)
 					return
 				}
@@ -362,6 +363,9 @@ func TestMigration(t *testing.T) {
 		}
 		if got, want := read(".config", "sessionbay", "tasks", "late.yaml"), "folder: "+o.path(".local", "share", "sessionbay")+"/notes\n"; got != want {
 			t.Errorf("a project that was made during the move: %q", got)
+		}
+		if got, err := os.Readlink(o.path(".config", "sessionbay", "tasks", "linked.yaml")); err != nil || got != o.path(".local", "share", "sessionbay", "notes", "linked.yaml") {
+			t.Errorf("a linked project that was made during the move: %q %v", got, err)
 		}
 		settings := read(".config", "sessionbay", "config.yaml")
 		for _, want := range []string{o.data[:len(o.data)-len("helmyard")] + "sessionbay/notes", "~/.config/sessionbay,", o.data + "-mine"} {
