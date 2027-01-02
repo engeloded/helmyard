@@ -1,5 +1,6 @@
+import { renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { lostIn, setEdits, withinOf } from '@/lib/workspace/edits'
+import { hasEdits, lostIn, PAGE, setEdits, useUnsaved, withinOf } from '@/lib/workspace/edits'
 import type { Workspace } from '@/lib/workspace/state'
 
 const at = (href: string) => ({ panes: { 2: { href } } }) as unknown as Workspace
@@ -24,5 +25,20 @@ describe('changes of a page that is told apart by parameters', () => {
     setEdits(2, '/settings')
     expect(lostIn(at('/settings/file?x=1'))).toEqual([])
     expect(lostIn(at('/setup'))).toEqual([2])
+  })
+
+  it('of a page alone are lost in the pages below it', () => {
+    setEdits(2, '/tasks?')
+    expect(lostIn(at('/tasks?board=b&ticket=A-1'))).toEqual([])
+    expect(lostIn(at('/tasks/settings'))).toEqual([2])
+  })
+
+  it('stay while another part of the page still has some', () => {
+    const one = renderHook(() => useUnsaved(true, '/tasks?'))
+    const other = renderHook(() => useUnsaved(true, '/tasks?ticket=A-1'))
+    other.unmount()
+    expect(hasEdits(PAGE)).toBe(true)
+    one.unmount()
+    expect(hasEdits(PAGE)).toBe(false)
   })
 })

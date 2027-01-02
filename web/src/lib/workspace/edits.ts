@@ -32,7 +32,8 @@ export const useHasEdits = () => useSyncExternalStore(subscribe, () => edits.siz
 const isWithin = (href: string, within: string) => {
   const [path, named] = within.split('?')
   const has = new URLSearchParams(href.split('#')[0].split('?')[1])
-  return (pathOf(href || '/') === path || pathOf(href || '/').startsWith(`${path}/`)) && [...new URLSearchParams(named)].every(([name, value]) => (has.get(name) ?? '') === value)
+  // A path alone is that of a page with an address for each part.
+  return (pathOf(href || '/') === path || (named === undefined && pathOf(href || '/').startsWith(`${path}/`))) && [...new URLSearchParams(named)].every(([name, value]) => (has.get(name) ?? '') === value)
 }
 
 /** The page at this address, told apart by these parameters. */
@@ -46,12 +47,22 @@ export const lostIn = (next: Workspace): number[] =>
   [...edits].flatMap(([id, within]) => (id !== PAGE && !(next.panes[id] && isWithin(next.panes[id].href, within)) ? [id] : []))
 export const hasEdits = (id: number) => edits.has(id)
 
+/** What the parts of this page say. The window hears the narrowest: where that is kept, the others are. */
+const here = new Map<symbol, string>()
+function say(part: symbol, within: string | null) {
+  if (within === null) here.delete(part)
+  else here.set(part, within)
+  const narrowest = [...here.values()].sort((one, other) => other.length - one.length)[0] ?? null
+  if (IN_PANE) tell({ kind: 'edits', within: narrowest })
+  else setEdits(PAGE, narrowest)
+}
+
 /** Has the window know that this page has changes, for as long as it has them. */
 export function useUnsaved(isDirty: boolean, within: string) {
   useEffect(() => {
     if (!isDirty) return
-    const say = (path: string | null) => (IN_PANE ? tell({ kind: 'edits', within: path }) : setEdits(PAGE, path))
-    say(within)
-    return () => say(null)
+    const part = Symbol('changes')
+    say(part, within)
+    return () => say(part, null)
   }, [isDirty, within])
 }

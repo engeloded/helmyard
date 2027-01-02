@@ -272,6 +272,27 @@ describe('the text and the comments', () => {
     expect(hasEdits(PAGE)).toBe(false)
   })
 
+  it('has the window know of a line that was not saved, and of a new ticket that is not made', async () => {
+    const panel = await openTicket()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit title' }))
+    expect(hasEdits(PAGE)).toBe(false)
+    const title = within(panel).getByRole('textbox', { name: 'Title' })
+    fireEvent.change(title, { target: { value: 'Better' } })
+    expect(hasEdits(PAGE)).toBe(true)
+    answers([{ key: 'A-1', done: false, error: 'No answer.' }])
+    fireEvent.keyDown(title, { key: 'Enter' })
+    expect(await within(panel).findByText(/No answer/)).toBeInTheDocument()
+    expect(hasEdits(PAGE)).toBe(true)
+    fireEvent.keyDown(within(panel).getByRole('textbox', { name: 'Title' }), { key: 'Escape' })
+    expect(hasEdits(PAGE)).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'New ticket' }))
+    fireEvent.change(within(await screen.findByRole('dialog')).getByLabelText('Title'), { target: { value: 'Half a' } })
+    expect(hasEdits(PAGE)).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(hasEdits(PAGE)).toBe(false)
+  })
+
   it('leaves it when told to', async () => {
     const panel = await openTicket()
     fireEvent.change(within(panel).getByRole('textbox', { name: 'New comment' }), { target: { value: 'Half a' } })

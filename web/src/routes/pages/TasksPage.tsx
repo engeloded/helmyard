@@ -9,6 +9,7 @@ import { TaskHead } from '@/components/tasks/TaskHead'
 import { TaskNotes } from '@/components/tasks/TaskNotes'
 import { TaskPanel, type PanelWish } from '@/components/tasks/TaskPanel'
 import { TaskQuestions } from '@/components/tasks/TaskQuestions'
+import { UnsavedTasks } from '@/components/tasks/UnsavedTasks'
 import type { TaskMade } from '@/api/tasks'
 import type { TicketStart } from '@/hooks/useActionPrompt'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -360,6 +361,7 @@ export function TasksPage() {
         />
       )}
       <TaskQuestions asking={question} board={board} />
+      <UnsavedTasks lines={typed} draft={draft} />
       {board && dialog === 'new' && <NewTaskDialog board={board} tasks={items} draft={draft} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
       {dialog === 'keys' && <KeysDialog onClose={() => setDialog(null)} />}
       {start && <LaunchDialog start={start} onClose={() => setStart(null)} />}

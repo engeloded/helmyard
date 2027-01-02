@@ -67,14 +67,14 @@ export function TaskQuestions({ asking, board }: { asking: Asking | null; board?
 }
 
 /** Asked before a text that is not saved is lost. */
-export function LoseTextDialog({ onLeave, onStay }: { onLeave: () => void; onStay: () => void }) {
+export function LoseTextDialog({ what = 'What you wrote on this ticket', onLeave, onStay }: { what?: string; onLeave: () => void; onStay: () => void }) {
   // Not closed by Back: it comes up in the middle of one, which the router takes back itself.
   return (
     <Dialog open backCloses={false} onOpenChange={(open) => !open && onStay()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Leave without saving?</DialogTitle>
-          <DialogDescription>What you wrote on this ticket is not saved, and would be lost.</DialogDescription>
+          <DialogDescription>{what} is not saved, and would be lost.</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" className="min-tap-44" onClick={onStay}>
