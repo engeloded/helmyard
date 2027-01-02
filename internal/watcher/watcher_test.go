@@ -367,7 +367,11 @@ func TestCodexWaitEndsWhenTheUserGoesBack(t *testing.T) {
 	path := r.file(day+"rollout-2026-12-26T15-02-58-"+talk+".jsonl", `{"type":"event_msg","payload":{"type":"task_complete"}}`)
 	r.mark(marker.Marker{Harness: store.HarnessCodex, Transcript: path, Asks: marker.Message, SessionID: "row"})
 	r.one()
+	at := now
+	r.w.cfg.Now = func() time.Time { return at }
 	r.file(day+"rollout-2026-12-26T15-05-15-"+talk+"_"+part+".jsonl", `{"type":"session_meta","payload":{}}`)
+	r.one() // the folders are not looked through at every look
+	at = at.Add(time.Second)
 	r.none("the user went back")
 }
 

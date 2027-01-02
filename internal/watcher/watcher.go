@@ -21,6 +21,8 @@ const markerAge = 7 * 24 * time.Hour
 type Session struct {
 	ID           string
 	Conversation string // the current one, "" while unknown
+	Cwd          string
+	ConfigDir    string // where its agent keeps its files
 	RunStarted   time.Time
 	Ended        bool // its agent has ended
 }
@@ -44,6 +46,8 @@ type Ask struct {
 	TurnEnd time.Time
 	// Stopped marks the end of a turn that the user interrupted: no news to them.
 	Stopped bool
+	// Unexplained marks a dialog that only the agent's status tells of so far, and not what it is.
+	Unexplained bool
 	// ReadAgain marks a turn the user deliberately put back in Finished.
 	ReadAgain bool
 }
@@ -64,6 +68,8 @@ type Snapshot struct {
 	// Paused holds the app's sessions that a usage limit stopped. The daemon fills it in.
 	Paused map[string]harness.Limit
 	At     time.Time
+	// LookAgain is how soon to look again although nothing changes, zero for no such need.
+	LookAgain time.Duration
 }
 
 // Config is what a Watcher reads.
@@ -76,6 +82,9 @@ type Config struct {
 	// Screen reads the screen of a session's agent, while it is in that conversation. Without it
 	// only the transcript ends a dialog.
 	Screen func(sessionID, conversation string) harness.Held
+	// Process is what the Claude of a session says of itself, zero when none is in that conversation.
+	// Without it only the markers and transcripts tell.
+	Process func(sessionID, conversation string) harness.ClaudeProcess
 }
 
 // Watcher keeps what it read of the transcripts. It is not safe for concurrent use.
@@ -87,6 +96,14 @@ type Watcher struct {
 	lookup harness.Lookup
 	// dialogs is what the screens told about the open dialog of each conversation.
 	dialogs, seen map[string]dialogSight
+	// requests is what was seen of what Claude asks by its status, and notices what its hooks said about
+	// that in this pass, by conversation.
+	requests, requestsSeen map[string]statusSight
+	notices                map[string]string
+	// codex and backs are what was read of Codex's transcripts, by their paths.
+	codex, codexUsed map[string]*codexLook
+	backs, backsUsed map[string]codexBack
+	lookAgain        time.Duration
 }
 
 // New returns a Watcher.
@@ -105,7 +122,8 @@ func New(cfg Config) *Watcher {
 func (w *Watcher) Refresh(sessions []Session) Snapshot {
 	w.lookup = nil
 	snap := Snapshot{At: w.cfg.Now(), Ended: map[string]bool{}, Background: map[string]bool{}}
-	w.seen = map[string]dialogSight{}
+	w.seen, w.requestsSeen, w.notices = map[string]dialogSight{}, map[string]statusSight{}, map[string]string{}
+	w.codexUsed, w.backsUsed, w.lookAgain = map[string]*codexLook{}, map[string]codexBack{}, 0
 	markers, unparseable := marker.List(w.cfg.Markers)
 	snap.Unparseable = unparseable
 	byConversation := map[string]Session{}
@@ -129,7 +147,9 @@ func (w *Watcher) Refresh(sessions []Session) Snapshot {
 			snap.Unparseable++
 		}
 	}
-	w.dialogs = w.seen
+	w.addRequests(&snap, sessions)
+	w.dialogs, w.requests, w.codex, w.backs = w.seen, w.requestsSeen, w.codexUsed, w.backsUsed
+	snap.LookAgain = w.lookAgain
 	for _, f := range w.used {
 		if f.corrupt {
 			snap.Unparseable++
@@ -153,7 +173,6 @@ func (s *Snapshot) hold(conversation string) {
 // false after a panic. One over the background work hides no question, so each part has its own guard.
 func (w *Watcher) readMarker(snap *Snapshot, m marker.Marker, session Session, own bool) bool {
 	understood := true
-	// Claude's Stop hook writes a marker that asks nothing: its notice that it waits comes a minute later.
 	if own && m.Harness == store.HarnessClaude {
 		understood = guard.Do("looking for background work", func() error {
 			if path, f := w.transcript(m); w.works(path, f, session.RunStarted, snap.At) {
@@ -174,6 +193,15 @@ func (w *Watcher) readMarker(snap *Snapshot, m marker.Marker, session Session, o
 
 // recordWait adds what a marker that may ask something waits for.
 func (w *Watcher) recordWait(snap *Snapshot, m marker.Marker, session Session, own bool) {
+	if m.Harness == store.HarnessClaude {
+		if own && w.overruled(m, session) {
+			return
+		}
+		// One that the app did not start can be a run without a terminal, which waits for nobody.
+		if !own && m.Asks == marker.Message && !m.Noticed() {
+			return
+		}
+	}
 	ask, waits := w.judge(m, session.RunStarted, snap.At)
 	if !waits {
 		return
@@ -247,11 +275,11 @@ func (w *Watcher) judge(m marker.Marker, since, now time.Time) (Ask, bool) {
 	}
 	if m.Harness == store.HarnessCodex {
 		m.Transcript = path
-		if !codexWaits(m) {
+		if !w.codexWaits(m, now) {
 			return ask, false
 		}
 		if m.Asks == marker.Message {
-			if plan := codexPlan(m); plan.ID != "" {
+			if plan := w.codexPlan(m); plan.ID != "" {
 				ask.Asks, ask.Prompt, ask.PlanPreview = marker.Plan, "", previewOf(plan)
 				return ask, true
 			}
@@ -268,15 +296,31 @@ func (w *Watcher) judge(m marker.Marker, since, now time.Time) (Ask, bool) {
 		if m.Harness == store.HarnessClaude && w.works(path, f, since, now) {
 			return ask, false
 		}
-		ask.TurnEnd, ask.Stopped = m.WrittenAt, false
+		ask.TurnEnd = m.WrittenAt
 		if m.Harness == store.HarnessClaude {
-			ask.Stopped = f.stopped
-			if !f.spoke.IsZero() {
-				ask.TurnEnd = f.spoke
-			}
+			ask.claudeEnd(m, f)
 		}
 	}
 	return ask, true
+}
+
+// claudeEnd fills in which end of a turn it is. The Stop hook names one, which Claude's later notice is of
+// too. Without it, or once the user wrote something after it, the last answer tells.
+func (ask *Ask) claudeEnd(m marker.Marker, f *facts) {
+	if !m.Ended.IsZero() && !f.activity.After(m.Ended) {
+		ask.ID, ask.Since, ask.TurnEnd = m.Ended.UTC().Format(time.RFC3339Nano), m.Ended, m.Ended
+		if f.lastAt.Before(f.asked) {
+			ask.Prompt = "" // the answer is written a moment later: what is there was said before
+		}
+		return
+	}
+	ask.Stopped = f.stopped
+	switch {
+	case f.spoke.After(m.Ended):
+		ask.TurnEnd = f.spoke
+	case !m.Ended.IsZero():
+		ask.TurnEnd = m.Ended
+	}
 }
 
 // Prune removes old markers of conversations that are neither a session's nor open.

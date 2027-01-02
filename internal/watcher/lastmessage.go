@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 )
 
 // maxMessage bounds what is kept of a message: what an agent asks for stands at its end.
@@ -11,7 +12,7 @@ const maxMessage = 4 << 10
 
 // applyMessage keeps the last text the agent wrote to the user: that of Claude's assistant
 // line, or the answer in Codex's completion event.
-func (f *facts) applyMessage(l line) {
+func (f *facts) applyMessage(l line, at time.Time) {
 	var text string
 	switch {
 	case l.Type == "event_msg" && l.Payload.Type == "task_complete":
@@ -38,7 +39,7 @@ func (f *facts) applyMessage(l line) {
 	if len(text) > maxMessage {
 		text = strings.ToValidUTF8(text[len(text)-maxMessage:], "")
 	}
-	f.last = text
+	f.last, f.lastAt = text, at
 }
 
 // clone lets a later read add to the facts without changing what was handed out.

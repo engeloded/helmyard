@@ -18,8 +18,17 @@ const claudePlanNotice = "needs your approval for the plan"
 // planWindow is how much of a transcript's end is looked through for a plan. Little follows one.
 const planWindow = 256 << 10
 
-// codexPlan reads the plan the turn ended with. Codex asks about it without telling a hook.
-func codexPlan(m marker.Marker) chat.Proposal {
+// codexPlan is the plan the turn ended with. Codex asks about it without telling a hook.
+func (w *Watcher) codexPlan(m marker.Marker) chat.Proposal {
+	look := w.codexLook(m)
+	if look.plan == nil {
+		plan := readCodexPlan(m)
+		look.plan = &plan
+	}
+	return *look.plan
+}
+
+func readCodexPlan(m marker.Marker) chat.Proposal {
 	// Most turns end without one, which the end of the transcript tells at once.
 	if !bytes.Contains(transcriptEnd(m.Transcript), []byte(`"Plan"`)) {
 		return chat.Proposal{}

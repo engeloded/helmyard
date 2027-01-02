@@ -25,8 +25,11 @@ type facts struct {
 	activity time.Time // of the last message of the user or the agent
 	spoke    time.Time // of the last line of the agent
 	stopped  bool      // the user stopped it, and the agent has not answered since
+	asked    time.Time // of the last line of the user, a tool's result among them
 	asks     []askCall
-	last     string // the last text the agent wrote to the user
+	tool     toolCall  // the last call of a tool, while it has no result
+	last     string    // the last text the agent wrote to the user
+	lastAt   time.Time // of its line
 	plan     planLook
 	work     backgroundWork
 	corrupt  bool // a whole line was not JSON
@@ -79,11 +82,12 @@ func (f *facts) apply(raw []byte) {
 	case "assistant":
 		f.spoke, f.stopped = latest(f.spoke, at), false
 	case "user":
+		f.asked = latest(f.asked, at)
 		// A command such as /model writes such lines too, and only an answer shows a new turn.
 		f.stopped = f.stopped || harness.ClaudeStopped(raw)
 	}
 	f.applyQuestions(l, at)
-	f.applyMessage(l)
+	f.applyMessage(l, at)
 	f.work.apply(l, at)
 }
 
