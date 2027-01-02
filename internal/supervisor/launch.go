@@ -248,6 +248,9 @@ func (s *Supervisor) argv(ctx context.Context, build func(store.Harness, harness
 			options.Name, options.NameHook = name, s.cfg.Executable
 		}
 	}
+	if row.Harness == store.HarnessCodex && s.codexLostFolder(row) {
+		options.Folder = row.Cwd
+	}
 	argv, err := build(row.Harness, options)
 	if err != nil {
 		return nil, err
@@ -290,7 +293,7 @@ func (s *Supervisor) pathOf(spec AgentSpec) string {
 	if path := spec.Env["PATH"]; path != "" {
 		return path
 	}
-	return s.cfg.SessionPath
+	return cmp.Or(s.cfg.SessionPath, s.login.Load().env[pathName])
 }
 
 // chosenConfigDir is the folder the agent is told to keep its files in, "" for its usual one.
@@ -299,7 +302,7 @@ func (s *Supervisor) chosenConfigDir(spec AgentSpec) (string, error) {
 		return "", nil
 	}
 	key := harness.ConfigDirEnv(spec.Harness)
-	dir := cmp.Or(spec.Env[key], s.cfg.Env[key], s.login[key])
+	dir := cmp.Or(spec.Env[key], s.cfg.Env[key], s.login.Load().env[key])
 	if dir != "" && !filepath.IsAbs(dir) {
 		return "", fmt.Errorf("supervisor: %s=%q is not an absolute path", key, dir)
 	}
@@ -349,7 +352,7 @@ func (s *Supervisor) start(ctx context.Context, row store.Session, run store.Run
 		}
 		return s.cfg.Tmux.Start(ctx, tmux.NewSession{
 			Name: row.TmuxSession, RunID: run.ID, Cwd: row.Cwd, Title: row.Label,
-			Argv: paneArgv(row.Harness, s.exitFile(run.ID), run.ID, append([]string{s.cfg.Executable}, command...)),
+			Argv: paneArgv(row.Harness, s.login.Load().shell, s.exitFile(run.ID), run.ID, append([]string{s.cfg.Executable}, command...)),
 		})
 	})
 	if startErr == nil {

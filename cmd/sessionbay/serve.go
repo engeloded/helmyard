@@ -10,12 +10,15 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
+	"time"
 
 	"github.com/engeloded/sessionbay/internal/appdir"
 	"github.com/engeloded/sessionbay/internal/cloudflared"
 	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/daemon"
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/service"
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/tailscale"
@@ -42,6 +45,7 @@ func serve(args []string, _, stderr io.Writer) int {
 		fmt.Fprint(stderr, usage())
 		return exitUsage
 	}
+	login := askLogin(stderr)
 	// A daemon that was started from a session is not part of it.
 	for _, name := range []string{tmux.SessionEnv, tmux.RunEnv} {
 		if err := os.Unsetenv(name); err != nil {
@@ -54,7 +58,7 @@ func serve(args []string, _, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return final(service.ExitRefused)
 	}
-	if err := runDaemon(cfg, path, *addr); err != nil {
+	if err := runDaemon(cfg, path, *addr, login); err != nil {
 		switch {
 		case errors.Is(err, store.ErrInUse):
 			fmt.Fprintln(stderr, "sessionbay: a daemon runs already with this data folder")
@@ -69,8 +73,47 @@ func serve(args []string, _, stderr io.Writer) int {
 	return exitOK
 }
 
+// serviceProfileTimeout is for each way to ask the login shell at the start of the service. The installer waits
+// a minute for the daemon.
+const serviceProfileTimeout = 15 * time.Second
+
+// askLogin gives the process what a terminal of the user has, if the service asks for that. It returns what
+// supervisor.Config.Login takes. Without an answer the daemon goes on as it was started.
+func askLogin(stderr io.Writer) *loginshell.Shell {
+	if os.Getenv(service.AskLoginEnv) == "" {
+		return nil
+	}
+	_ = os.Unsetenv(service.AskLoginEnv) // what the daemon starts is not to ask
+	program, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(stderr, "sessionbay: warning:", err)
+		return nil
+	}
+	best := loginshell.Users()
+	var state loginshell.State
+	var shell loginshell.Shell
+	loginshell.UntilSignal(func(ctx context.Context) {
+		state, shell, err = loginshell.Ask(ctx, program, loginshell.Shell{}, serviceProfileTimeout)
+	})
+	if err == nil {
+		err = state.SetEnv()
+	}
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		fmt.Fprintf(stderr, "sessionbay: warning: your login shell gives no answer, so sessions start without its environment until it does: %v\n", err)
+		return &loginshell.Shell{}
+	case err != nil:
+		fmt.Fprintf(stderr, "sessionbay: warning: your login shell could not be asked for its environment: %v\n", err)
+		best.Silent = true
+		return &best // it may do better in the terminal of a session
+	case slices.Contains(best.Flags, "-i") && !slices.Contains(shell.Flags, "-i"):
+		fmt.Fprintf(stderr, "sessionbay: warning: %s gives no answer when it is interactive, so .zshrc is not read\n", shell.Path)
+	}
+	return &shell
+}
+
 // runDaemon runs until a signal asks it to end. A second signal ends it at once.
-func runDaemon(cfg *config.Config, configPath, addr string) error {
+func runDaemon(cfg *config.Config, configPath, addr string, login *loginshell.Shell) error {
 	_, named, err := appdir.ConfigFile()
 	if err != nil {
 		return err
@@ -104,7 +147,7 @@ func runDaemon(cfg *config.Config, configPath, addr string) error {
 		log.Printf("no updates of SessionBay are looked for: %v", err)
 	}
 	d, err := daemon.Start(ctx, daemon.Options{Config: cfg, DataDir: dataDir, Addr: addr, AddrBy: by, TmuxDir: tmuxDir,
-		Version: version, Commit: commit, ConfigPath: configPath, ConfigNamed: named, Service: service.Run, Tailscale: tailscale.Installed(),
+		Version: version, Commit: commit, ConfigPath: configPath, ConfigNamed: named, Login: login, Service: service.Run, Tailscale: tailscale.Installed(),
 		Cloudflared: cloudflared.Installed(home), Tunnel: func(folder string) *cloudflared.Service { return cloudflared.ServiceFor(home, folder) }, Updates: updates})
 	if err != nil {
 		return err

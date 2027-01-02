@@ -96,7 +96,7 @@ func TestAnAddressThatCannotBeOpened(t *testing.T) {
 }
 
 func TestWhyTheDaemonFailed(t *testing.T) {
-	for _, name := range []string{"bash", "sessionbay"} {
+	for _, name := range []string{"bash", "sh", "sessionbay"} {
 		whyTheDaemonFailed(t, name)
 	}
 }

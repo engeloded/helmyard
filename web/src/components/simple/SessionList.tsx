@@ -13,7 +13,7 @@ import { useStill } from '@/hooks/useStill'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
 import { splitRef } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
-import { inOrder, isDimmed, onProject, onServer, sectionOf as stateOf, type Block, type ListSection } from '@/lib/sessionOrder'
+import { inOrder, isDimmed, NO_PROJECT, onProject, onServer, sectionOf as stateOf, type Block, type ListSection } from '@/lib/sessionOrder'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 import { FoldedLead, GroupHeading, LeadChevron, SectionHeading } from './GroupLines'
@@ -148,7 +148,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
     const isShut = isFolded(fold)
     const idle = section.key === 'idle' ? section.blocks.flatMap((block) => block.items).filter((item) => stateOf(item) === 'idle') : []
     return (
-      <section key={section.key} aria-label={section.title} {...sectionPin(section, fold, isShut)}>
+      <section key={section.key} aria-label={section.title} {...sectionPin(section, fold, isShut, idle.length > 0)}>
         <SectionHeading section={section} isFolded={isShut} isPhone={isPhone} tabIndex={tabIndexOf(fold)} onToggle={() => toggle(fold)} onEnd={idle.length > 0 ? () => setEnding({ from: 'idle', refs: idle.map(({ ref }) => ref) }) : undefined} />
         {!isShut && section.blocks.map((block) => blockOf(block, section))}
         {!isShut && section.outside.map((wait) => (
@@ -168,7 +168,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
     setProject(null)
     setFilter(null)
   }
-  const where = [project !== null && `in ${project}`, chosen && `on ${chosen.name}`].filter(Boolean).join(' ')
+  const where = [project !== null && (project === NO_PROJECT ? 'outside a project' : `in ${project}`), chosen && `on ${chosen.name}`].filter(Boolean).join(' ')
   // The page of a phone has its own words for that, with a way to start.
   const isEmpty = snapshot !== null && sections.length === 0 && (where !== '' || !isPhone || inDrawer)
   const scrolls = !isPhone || inDrawer

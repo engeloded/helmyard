@@ -38,7 +38,7 @@ func TestAgentsStartOnTheNormalScreen(t *testing.T) {
 				r := newRig(t)
 				r.cfg.NormalScreen = tc.normal
 				if tc.login != "" {
-					r.login = map[string]string{harness.ClaudeNormalScreen: tc.login}
+					r.login.Store(&loginState{env: map[string]string{harness.ClaudeNormalScreen: tc.login}})
 				}
 				spec := r.agents[name]
 				spec.Env, spec.Unset = tc.env, tc.unset

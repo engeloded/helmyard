@@ -3,7 +3,7 @@ import { getChat } from '@/api/client'
 import { APIError, type ChatPage } from '@/api/types'
 import { onBack } from '@/lib/networkBack'
 import { errorMessage } from '@/lib/errorMessage'
-import { addNewer, addOlder, openWindow, turnRuns, type ChatWindow, type Reader } from './chatWindow'
+import { addNewer, addOlder, openAt, openWindow, promptCursor, turnRuns, type ChatWindow, type Reader } from './chatWindow'
 import { withDraft } from './chatDraft'
 
 const FOLLOW_MS = 1000
@@ -31,6 +31,7 @@ type Action =
   // `from` is the cursor it was read from. The page may have moved on meanwhile.
   | { type: 'older'; from: string; page: ChatPage; reader: Reader | null }
   | { type: 'newer'; from: string; page: ChatPage; reader: Reader | null; keepFollowing?: boolean }
+  | { type: 'jumped'; from: ChatWindow; cursor: string; page: ChatPage }
   | { type: 'none'; reason: string }
   | { type: 'loading-older'; loading: boolean }
   | { type: 'failed'; problem: string }
@@ -48,6 +49,9 @@ function reduce(state: State, action: Action): State {
       if (action.from !== state.window?.newer) return state
       if (bringsNothing(state.window, action.page)) return state.problem ? { ...state, problem: null } : state
       return { ...state, window: withDraft(addNewer(state.window, action.page, action.reader, action.keepFollowing), action.page.draft), problem: null }
+    case 'jumped':
+      if (action.from.conversation !== state.window?.conversation) return state
+      return { ...state, window: withDraft(openAt(state.window, action.cursor, action.page), action.page.draft), problem: null }
     case 'loading-older':
       return { ...state, loadingOlder: action.loading }
     case 'failed':
@@ -76,6 +80,10 @@ export interface Chat extends State {
   /** Reads on from the last entry, when the end was let go. */
   loadNewer: () => void
   toLatest: () => void
+  /** Opens the conversation at a message that the page does not hold. */
+  openAtMessage: (id: string) => Promise<boolean>
+  /** The user went elsewhere: a message that is still being opened stays closed. */
+  stayHere: () => void
   /** Reads what is new now, without waiting for the next time. */
   refresh: () => void
 }
@@ -197,7 +205,26 @@ export function useChat(sessionId: string, reader: RefObject<Reader | null>, liv
     }
   }, [sessionId, reader, agent])
 
+  const jumps = useRef(0)
+  const stayHere = useCallback(() => void jumps.current++, [])
+  const openAtMessage = useCallback(async (id: string) => {
+    const { window } = latest.current
+    if (!window) return false
+    const jump = ++jumps.current
+    const cursor = promptCursor(window, id)
+    try {
+      const page = await getChat(sessionId, { after: cursor }, false, agent)
+      if (jump !== jumps.current) return false
+      dispatch({ type: 'jumped', from: window, cursor, page })
+      return true
+    } catch (error) {
+      if (reasonOf(error) === 'start_again') wake.current(true)
+      else if (jump === jumps.current) dispatch({ type: 'failed', problem: errorMessage(error) })
+      return false
+    }
+  }, [sessionId, agent])
+
   const toLatest = useCallback(() => wake.current(true), [])
   const refresh = useCallback(() => wake.current(), [])
-  return { ...state, loadOlder, loadNewer, toLatest, refresh }
+  return { ...state, loadOlder, loadNewer, toLatest, openAtMessage, stayHere, refresh }
 }

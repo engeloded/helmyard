@@ -107,6 +107,27 @@ describe('LoginPage', () => {
   })
 })
 
+describe('the scan button', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    Reflect.deleteProperty(navigator, 'mediaDevices')
+  })
+  const handheld = (coarse: boolean) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: coarse && query === '(pointer: coarse)', media: query, addEventListener() {}, removeEventListener() {} }))
+
+  it.each([
+    ['a phone with a camera', true, true, 1],
+    ['a computer', false, true, 0],
+    ['a phone over plain http, which gives no camera', true, false, 0],
+  ])('%s', async (_, coarse, camera, buttons) => {
+    handheld(coarse)
+    if (camera) Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn() }, configurable: true })
+    renderAt('/login')
+    await field()
+    expect(screen.queryAllByRole('button', { name: 'Scan QR code' })).toHaveLength(buttons)
+  })
+})
+
 describe('the login gate', () => {
   it('lets a logged-in browser in', async () => {
     renderAt('/sessions/s1')

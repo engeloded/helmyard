@@ -146,6 +146,12 @@ func TestCodexConversationIsTheOneItWrites(t *testing.T) {
 	if got, err := OpenIn(store.HarnessCodex, dir, chatA); err != nil || got != 0 {
 		t.Fatalf("a reader counts as open: %d, %v", got, err)
 	}
+	if got, err := CodexConversation(dir, os.Getpid(), "/renamed", chatB); err != nil || got != chatB {
+		t.Fatalf("its own, in a renamed folder: %q, %v", got, err)
+	}
+	if got, err := CodexConversation(dir, os.Getpid(), "/renamed", chatA); err != nil || got != "" {
+		t.Fatalf("another one of another folder: %q, %v", got, err)
+	}
 	hold(t, codexFile(dir, chatA), os.O_WRONLY|os.O_APPEND)
 	if got, err := CodexConversation(dir, os.Getpid(), "/w", ""); err == nil {
 		t.Fatalf("picked %q of two", got)
@@ -183,7 +189,7 @@ func TestCodexIDFromMeta(t *testing.T) {
 		"another file name": {line: good, path: codexFile("/h", chatB), fails: true},
 		"not JSON":          {line: "x", path: path, fails: true},
 	} {
-		got, err := codexIDFromMeta([]byte(tc.line), tc.path, "/w")
+		got, err := codexIDFromMeta([]byte(tc.line), tc.path, "/w", "")
 		if got != tc.want || (err != nil) != tc.fails {
 			t.Errorf("%s: %q, %v", name, got, err)
 		}

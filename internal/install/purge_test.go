@@ -378,6 +378,19 @@ func TestTheHooksOfTheOtherProgramStay(t *testing.T) {
 	}
 }
 
+func TestTheHooksOfTheHomeThatWasCopiedStay(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	from, to := r.home, filepath.Join(filepath.Dir(r.home), "new home")
+	r.check(os.CopyFS(to, os.DirFS(from)))
+	before := r.tree()
+	r.host.Home = to
+	r.check(r.uninstall(Removal{}))
+	if after := r.tree(); !maps.Equal(before, after) {
+		t.Errorf("the old home was changed:\n%v\n%v", before, after)
+	}
+}
+
 // A copy of a home lists the program of the old one, and has its own answer all the same.
 func TestACopiedHomeKeepsItsAnswerAboutTheService(t *testing.T) {
 	r := newRig(t)

@@ -34,6 +34,7 @@ import (
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/hooks"
 	"github.com/engeloded/sessionbay/internal/jira"
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/mail"
 	"github.com/engeloded/sessionbay/internal/marker"
 	"github.com/engeloded/sessionbay/internal/notifier"
@@ -75,6 +76,8 @@ type Options struct {
 	// Service runs systemctl or launchctl, with which the daemon restarts itself to apply a configuration. Without
 	// it the user is told to.
 	Service service.Runner
+	// Login is supervisor.Config.Login.
+	Login *loginshell.Shell
 	// Tailscale is the program of this machine. Without it that way of the remote access is not offered.
 	Tailscale *tailscale.Program
 	// Cloudflared is the program of this machine, and Tunnel makes the service that runs it for the files in a
@@ -123,6 +126,9 @@ type Daemon struct {
 	pauses      pauses
 	signals     signals
 	activity    *activities
+	claudes     *claudes
+	wake        *waker
+	lookAgain   time.Duration // how soon observe wants to look again, zero for no such need
 	open        opener
 	has         func(net.IP) bool // whether this machine has the address now
 	missing     string            // the address asked for, when this machine did not have it at the start
@@ -257,6 +263,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		// What an agent's own calls of this program need to find the daemon. No token.
 		Env:       map[string]string{appdir.DataEnv: d.dataDir, "SESSIONBAY_BIN": executable},
 		Questions: d.asked.waits,
+		Login:     opts.Login,
 	})
 	if err != nil {
 		return err
@@ -281,8 +288,11 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	d.mail = mail.New(mail.Config{
 		Store: d.store, Deliver: d.supervisor.Deliver, Ended: d.supervisor.AgentEnded, Alert: d.undelivered(opts.Config.Alerts.Browser),
 	})
-	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind})
+	d.claudes = &claudes{configDir: d.supervisor.ConfigDir, read: harness.ClaudeNow}
+	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind, Process: d.claudes.of})
 	d.activity = newActivities(d.supervisor.ConfigDir, d.supervisor.TranscriptPath)
+	d.activity.claudeNow = d.claudes.in
+	d.wake = newWaker(marker.Dir(d.dataDir), d.supervisor.ExitFolder())
 	record, err := remote.Load(d.dataDir)
 	if err != nil {
 		log.Printf("daemon: %v: its address is not used", err)
@@ -525,6 +535,9 @@ func (d *Daemon) Close() error {
 		if err := listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 			errs = append(errs, err)
 		}
+	}
+	if d.wake != nil {
+		errs = append(errs, d.wake.close())
 	}
 	return errors.Join(append(errs, d.store.Close())...)
 }

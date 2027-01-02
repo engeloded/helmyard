@@ -273,6 +273,6 @@ func (s *Supervisor) modelToStart(spec AgentSpec, row store.Session, last store.
 // hasOwnModels looks that up once, as the agent itself would.
 func (s *Supervisor) hasOwnModels(spec AgentSpec, row store.Session) func() bool {
 	return sync.OnceValue(func() bool {
-		return harness.ClaudeHasOwnModels(s.configDir(row), s.agentVariables(spec, harness.ClaudeServiceNames))
+		return harness.ClaudeHasOwnModels(s.configDir(row), s.agentVariables(context.Background(), spec, harness.ClaudeServiceNames))
 	})
 }

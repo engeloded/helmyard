@@ -48,10 +48,11 @@ func (p *pauses) look(transcript func(store.Session) (string, error), rows []sto
 		}
 	}
 	p.files = next
-	// An agent that a limit stopped, or may have, is not said to have finished its turn.
+	// An agent that a limit stopped, or may have, is not said to have finished its turn. What it asks without
+	// a word about it is what to do now.
 	snap.Asks = slices.DeleteFunc(slices.Clone(snap.Asks), func(ask watcher.Ask) bool {
 		_, paused := snap.Paused[ask.SessionID]
-		return (paused || unknown[ask.SessionID]) && ask.Asks == marker.Message
+		return (paused || unknown[ask.SessionID]) && ask.Asks == marker.Message || paused && ask.Unexplained
 	})
 	return snap
 }

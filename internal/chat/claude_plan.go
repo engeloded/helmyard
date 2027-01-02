@@ -244,8 +244,13 @@ func linesBack(path string, next func(offset int64, line []byte) bool) error {
 	if err != nil {
 		return err
 	}
+	return linesBefore(f, info.Size(), next)
+}
+
+// linesBefore is linesBack for what stands before end, as far as maxPlanSearch from there.
+func linesBefore(f io.ReaderAt, end int64, next func(offset int64, line []byte) bool) error {
 	var (
-		start = info.Size()
+		start = end
 		stop  = max(0, start-maxPlanSearch)
 		buf   []byte // from start on, up to the line that was given last
 		whole bool   // buf ends with a line's end

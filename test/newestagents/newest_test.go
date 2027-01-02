@@ -269,7 +269,7 @@ func TestTheHelpHasOurOptions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			o.ConversationID = conversationID
+			o.ConversationID, o.Folder = conversationID, r.work
 			later, err := harness.ResumeArgv(h, o)
 			if err != nil {
 				t.Fatal(err)
@@ -439,7 +439,7 @@ func TestChatReadsAConversation(t *testing.T) {
 					t.Fatalf("the name of the file does not tell the conversation: %s", filepath.Base(path))
 				}
 			}
-			o.Prompt = "Go on"
+			o.Prompt, o.Folder = "Go on", r.work
 			if argv, err = harness.ResumeArgv(h, o); err != nil {
 				t.Fatal(err)
 			}

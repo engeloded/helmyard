@@ -114,6 +114,9 @@ type Page struct {
 	Entries      []Entry `json:"entries"`
 	// Older is the cursor of the page before this one, "" at the start of the conversation.
 	Older string `json:"older,omitempty"`
+	// Prompt is the last message of the user before this page, see PromptBefore. It is not set
+	// after a cursor.
+	Prompt *Prompt `json:"prompt,omitempty"`
 	// Newer is the cursor of what comes after this page. It is not set on an older page.
 	Newer string `json:"newer,omitempty"`
 	// More says that there is already something after Newer.

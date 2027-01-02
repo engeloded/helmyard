@@ -34,7 +34,7 @@ func TestDaemonUnit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, line := range []string{
-		"[Unit]", "Description=SessionBay", "Type=exec", `ExecStart=/bin/bash -lc 'exec "$$0" serve' "%h/.local/bin/sessionbay"`,
+		"[Unit]", "Description=SessionBay", "Type=exec", `ExecStart=/bin/sh -c 'export SESSIONBAY_ASK_LOGIN=1; exec "$$0" serve' "%h/.local/bin/sessionbay"`,
 		"Restart=on-failure", "RestartSec=5", fmt.Sprintf("RestartPreventExitStatus=%d %d", ExitRefused, ExitInUse), "KillMode=process", "TimeoutStopSec=90",
 		"OOMPolicy=continue", "WantedBy=default.target", `Environment="SESSIONBAY_ADDR=127.0.0.1:7000"`,
 		`Environment="XDG_DATA_HOME=/a b/100%%/\"q\"\\"`,

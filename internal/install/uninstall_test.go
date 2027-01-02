@@ -1,6 +1,7 @@
 package install
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"os"
@@ -67,7 +68,7 @@ func TestUninstallFindsTheHooksOfTheProfilesFolders(t *testing.T) {
 				_, err := hooks.Install(hooks.File{Harness: harness, Path: path}, r.paths().program, false)
 				r.check(err)
 			}
-			r.host.LoginEnv = func() (map[string]string, error) {
+			r.host.LoginEnv = func(context.Context) (map[string]string, error) {
 				if fails != nil {
 					return map[string]string{"CLAUDE_CONFIG_DIR": ""}, fails
 				}

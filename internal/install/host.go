@@ -49,12 +49,11 @@ type Host struct {
 	Env map[string]string
 	// LoginEnv is what the user's login shell says of the agents' folders, as the sessions get it. A nil
 	// one is not asked.
-	LoginEnv func() (map[string]string, error)
+	LoginEnv func(context.Context) (map[string]string, error)
 	Run      service.Runner
 	LookPath func(string) (string, error)
-	// FindAgent looks for a program as the sessions of a daemon with this PATH would. Only
-	// macOS needs it.
-	FindAgent func(name, path string) error
+	// FindAgent looks for a program as the sessions of a daemon with this PATH would.
+	FindAgent func(ctx context.Context, name, path string) error
 	// OSRelease is the content of /etc/os-release, for the hint of how to install a program.
 	OSRelease string
 	// Interactive runs a command at the user's terminal, which it may ask at.
@@ -114,8 +113,8 @@ func (h *Host) RestartDaemon(ctx context.Context) error {
 }
 
 // ownLine is one of the daemon in the journal, after the time and the machine. The unit starts it through
-// bash, whose name it keeps there. The lines of systemd itself say less.
-var ownLine = regexp.MustCompile(`^\S+ \S+ \S+ \S+ (?:bash|` + appName + `)\[[0-9]+\]: (.*\S)`)
+// sh, and did through bash, whose name it keeps there. The lines of systemd itself say less.
+var ownLine = regexp.MustCompile(`^\S+ \S+ \S+ \S+ (?:bash|sh|` + appName + `)\[[0-9]+\]: (.*\S)`)
 
 // DaemonFailed is why the service ended instead of starting, "" while that is not certain. launchd does not
 // tell an earlier failure from one of now, so on a Mac it never is.

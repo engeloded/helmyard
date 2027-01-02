@@ -109,8 +109,28 @@ func TestNoticesCarryTheQuestionAndStopClearsIt(t *testing.T) {
 		t.Fatalf("idle = %+v", m)
 	}
 	r.report(store.HarnessClaude, claude("Stop", nil))
-	if m = r.one(); m.Asks != "" || m.Ask != nil {
+	if m = r.one(); m.Asks != Message || m.Ask != nil || !m.Ended.Equal(r.now) || m.Noticed() {
 		t.Fatalf("after stop = %+v", m)
+	}
+}
+
+// Claude says a minute after the end of its turn that it waits. That is the same end.
+func TestTheLaterNoticeKeepsWhenTheTurnEnded(t *testing.T) {
+	r := newHookRig(t)
+	r.report(store.HarnessClaude, notice("idle_prompt", "Claude is waiting"))
+	if m := r.one(); !m.Ended.IsZero() || !m.Noticed() {
+		t.Fatalf("a notice alone = %+v", m)
+	}
+	r.report(store.HarnessClaude, claude("Stop", nil))
+	ended := r.now
+	r.now = r.now.Add(time.Minute)
+	r.report(store.HarnessClaude, notice("idle_prompt", "Claude is waiting"))
+	if m := r.one(); m.Asks != Message || !m.Ended.Equal(ended) || !m.WrittenAt.Equal(r.now) || !m.Noticed() {
+		t.Fatalf("the notice after it = %+v", m)
+	}
+	r.report(store.HarnessClaude, notice("permission_prompt", "Claude needs your permission"))
+	if m := r.one(); !m.Ended.IsZero() {
+		t.Fatalf("a dialog has the end of a turn: %+v", m)
 	}
 }
 

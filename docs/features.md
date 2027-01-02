@@ -55,8 +55,10 @@ A wide window keeps the full session list in the sidebar beside the page:
   with a count for each. **X** shows all again, and a note says how many more need you while some are hidden. The choice is
   kept in this browser.
 - A session belongs to the project whose folder holds its folder, the deepest such one, also from a git worktree of it
-  elsewhere. A group is where its lead is, and without a lead where its oldest session is. One of no project is only under
-  **All projects**. Projects of one name on several servers count as one. **New session** starts in the chosen project's folder.
+  elsewhere. A group is where its lead is, and without a lead where its oldest session is. Those of no project are under
+  **No project**, which is there while there are any, also what waits from a session that SessionBay did not start.
+  A connected server with an older SessionBay does not tell projects, so all its sessions are there until you update it. Projects of one name on several servers count as one. **New session** starts in the chosen project's folder, and under
+  **No project** in a folder of none.
 - With connected servers, each row names its server.
 - A server that is offline has an icon on that button and in its menu, and in the collapsed sidebar. **Try again** is
   below it in the menu. Choose the server to see why it is away. The page of one of its sessions says the same. Overview and
@@ -233,14 +235,17 @@ once in ten seconds. The list has the 50 pull requests that changed last. Connec
 
 ## Alerts
 
-SessionBay tells you when an agent asks something, when it has finished and waits, when a usage limit has paused it, and when a
-new browser logs in. A request that was refused by a rate limit alone, which names no time, shows on the session at once and alerts only when the agent
-still stands there after five minutes. The alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is off
-by default and needs a page that the browser trusts: HTTPS, or localhost on the machine that runs SessionBay. ntfy needs
-neither, so it is the quickest way to reach a phone. The Settings and the setup show whether push works on the device you hold,
-and send a test. The bell speaks of push only when it needs you. By default a web push pop-up says only that a session needs
-you, has finished or is paused, what happened to a pull request, or that a new device logged in. Turn off
-"Hide details in pop-ups" to read the names, titles, questions and folders there.
+SessionBay tells you when an agent asks something, when it has finished and waits, when a usage limit has paused it, and when
+a new browser logs in. A question or a dialog alerts at once, and a finished turn two minutes after it ended, unless you have
+looked. An alert about a dialog of Claude Code can say only that it waits for your answer: Claude tells what it is about some
+seconds later. A request that was refused by a rate limit alone, which names no time, shows on the session at once and alerts
+only when the agent still stands there after five minutes. The alert can come as a browser notification, as web push to your
+phone, or through [ntfy](https://ntfy.sh). Web push is off by default and needs a page that the browser trusts: HTTPS, or
+localhost on the machine that runs SessionBay. ntfy needs neither, so it is the quickest way to reach a phone. The Settings
+and the setup show whether push works on the device you hold, and send a test. The bell speaks of push only when it needs
+you. By default a web push pop-up says only that a session needs you, has finished or is paused, what happened to a pull
+request, or that a new device logged in. Turn off "Hide details in pop-ups" to read the names, titles, questions and folders
+there.
 
 With [connected servers](configuration.md#connected-servers), the main one also tells you what waits on the others.
 

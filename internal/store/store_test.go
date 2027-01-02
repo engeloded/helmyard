@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -254,5 +255,36 @@ func TestBellKeepsItsLastID(t *testing.T) {
 	}
 	if last, err := s.LastBellID(); err != nil || last != 3 {
 		t.Fatalf("last id %d, %v", last, err)
+	}
+}
+
+func TestAWriteIsToldOnce(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "ledger.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	told := func() bool {
+		select {
+		case <-s.Changed():
+			return true
+		default:
+			return false
+		}
+	}
+	told() // opening it wrote
+	for _, value := range []string{"one", "two"} {
+		if err := s.SetPreference("x", value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !told() || told() {
+		t.Error("two writes are one change, until that is read")
+	}
+	if _, err := s.Preferences("x"); err != nil || told() {
+		t.Errorf("a read is no change: %v", err)
+	}
+	if err := s.write(func(*sql.Tx, string) error { return errors.New("no") }); err == nil || told() {
+		t.Error("a write that failed is no change")
 	}
 }

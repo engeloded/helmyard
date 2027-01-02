@@ -43,9 +43,8 @@ const (
 
 // Agent is what the property list of the daemon says.
 type Agent struct {
-	// Shell is the login shell that runs Program.
-	Shell, Program, Log string
-	Env                 map[string]string
+	Program, Log string
+	Env          map[string]string
 }
 
 // LaunchAgent is the property list. AbandonProcessGroup keeps launchd from killing what is left
@@ -53,7 +52,7 @@ type Agent struct {
 // restarts a daemon that failed, and "serve --launchd" ends well where a restart is of no use.
 func LaunchAgent(a Agent) ([]byte, error) {
 	return Job{
-		Label: Label, By: "sessionbay install", Args: []string{a.Shell, "-lc", `exec "$0" serve --launchd`, a.Program},
+		Label: Label, By: "sessionbay install", Args: []string{"/bin/sh", "-c", "export " + AskLoginEnv + `=1; exec "$0" serve --launchd`, a.Program},
 		Log: a.Log, Env: a.Env, KeepGroup: true, ExitTimeout: exitTimeout,
 	}.Plist()
 }
