@@ -93,6 +93,7 @@ One window can hold several sessions, on a computer and in any window at least 7
   also moves to a tab or a window of its own.
 - The menu of a session, also with the right mouse button, says where it opens. Ctrl or Cmd with a click opens a tab, and Shift
   with a click a window.
+- New window, beside New session in the open sidebar, opens another SessionBay with tabs of its own.
 - A session is in a window once, so opening it again goes to it. Closing a pane or a tab never stops a session.
   A session that you end takes its panes with it.
 - Changes in the settings that you did not save are asked about before their page closes or loads again.

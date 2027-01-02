@@ -67,6 +67,22 @@ describe('open in a new window', () => {
     expect(screen.queryByRole('button', { name: 'Open in new window' })).toBeNull()
   })
 
+  it('has a button for the sidebar, which opens a fresh SessionBay', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    window.history.pushState({}, '', '/history?q=x')
+    render(<NewWindowButton look="sidebar" label="New window" path="/" />)
+    fireEvent.click(screen.getByRole('button', { name: 'New window' }))
+    // Not the page in view, and without an opener, so that the tabs of this window are not copied.
+    expect(open).toHaveBeenCalledWith('/', '_blank', 'noopener')
+    window.history.pushState({}, '', '/')
+  })
+
+  it('has none in the sidebar of a phone held sideways', () => {
+    media('pointer: coarse', 'max-height')
+    render(<NewWindowButton look="sidebar" label="New window" path="/" />)
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
   it('opens the page in view', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     window.history.pushState({}, '', '/history?q=x')
