@@ -40,7 +40,10 @@ func (p Project) Home(board, key, folder string) (Home, bool) {
 
 // Projects are all projects of the configuration, also those without tickets: one of them can be
 // inside another, whose tickets are not its own. A nil one has no project.
-type Projects struct{ all []Project }
+type Projects struct {
+	all   []Project
+	roots []string
+}
 
 // NewProjects takes them in the order of the file.
 func NewProjects(all []Project) *Projects {
@@ -48,6 +51,7 @@ func NewProjects(all []Project) *Projects {
 	for i, one := range all {
 		one.real = RealFolder(one.Folder)
 		p.all[i] = one
+		p.roots = append(p.roots, one.real)
 	}
 	return p
 }
@@ -85,7 +89,7 @@ func (p *Projects) Of(folder string) (Project, bool) {
 	if p == nil || folder == "" {
 		return Project{}, false
 	}
-	folder = RealFolder(folder)
+	folder = InMain(resolved(folder), p.roots...)
 	var of Project
 	for _, one := range p.all {
 		if !Within(folder, one.real) {

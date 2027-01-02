@@ -27,9 +27,11 @@ func TestTheProjectOfAFolder(t *testing.T) {
 	dir := RealFolder(t.TempDir())
 	in := func(parts ...string) string { return filepath.Join(append([]string{dir}, parts...)...) }
 	for _, err := range []error{
-		os.MkdirAll(in("a", "off", "b"), 0o700), os.MkdirAll(in("a", ".git", "worktrees", "w"), 0o700), os.MkdirAll(in("a", "off", "tree"), 0o700), os.MkdirAll(in("w", "sub"), 0o700),
+		os.MkdirAll(in("a", "off", "b"), 0o700), os.MkdirAll(in("a", ".git", "worktrees", "w"), 0o700), os.MkdirAll(in("a", ".git", "worktrees", "t"), 0o700), os.MkdirAll(in("a", "off", "tree"), 0o700), os.MkdirAll(in("w", "sub"), 0o700),
 		os.WriteFile(in("w", ".git"), []byte("gitdir: "+in("a", ".git", "worktrees", "w")+"\n"), 0o600),
-		os.WriteFile(in("a", "off", "tree", ".git"), []byte("gitdir: ../../.git/worktrees/w\n"), 0o600),
+		os.WriteFile(in("a", "off", "tree", ".git"), []byte("gitdir: ../../.git/worktrees/t\n"), 0o600),
+		os.WriteFile(in("a", ".git", "worktrees", "w", "gitdir"), []byte(in("w", ".git")+"\n"), 0o600),
+		os.WriteFile(in("a", ".git", "worktrees", "t", "gitdir"), []byte("../../../off/tree/.git\n"), 0o600),
 		os.Symlink(in("a"), in("link")), os.Symlink(in("a", "off", "b"), in("w", "sub", "to")),
 	} {
 		if err != nil {
