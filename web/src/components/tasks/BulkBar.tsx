@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Segmented } from '@/components/ui/segmented'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { Task, TaskBoard, TaskChange, TaskField, TaskOutcome } from '@/api/tasks'
@@ -8,6 +9,7 @@ import { outcomeText } from '@/hooks/useTaskChanges'
 import { plural } from '@/lib/plural'
 import { bulkChanges, isBarred, isListed, MAX_CHANGES, meantBy, offersOf } from '@/lib/tasks/fields'
 import { fieldLook } from '@/lib/tasks/look'
+import type { PlanWish } from './PlanDialogs'
 
 interface BulkProps {
   board: TaskBoard
@@ -152,9 +154,30 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
   )
 }
 
+/** So many fields have a button of their own. The others are behind "More". */
+const BUTTONS = 3
+/** What is changed most in many tickets comes first. */
+const FIRST = ['status', 'priority', 'labels', 'people']
+const placeOf = ({ id }: TaskField) => (FIRST.includes(id) ? FIRST.indexOf(id) : FIRST.length)
+
+interface BarProps extends BulkProps {
+  onAll: () => void
+  onNone: () => void
+  onPlan: (wish: PlanWish) => void
+  /** Makes what will hold them. Not there where no such ticket can be made. */
+  onGather?: () => void
+}
+
 /** What can be done with the selected tickets. */
-export function BulkBar({ onAll, onNone, ...props }: BulkProps & { onAll: () => void; onNone: () => void }) {
+export function BulkBar({ onAll, onNone, onPlan, onGather, ...props }: BarProps) {
   const { board, tasks, all } = props
+  const fields = board.fields.filter((one) => one.bulk).sort((a, b) => placeOf(a) - placeOf(b))
+  const holder = board.parent.toLowerCase()
+  const more = [
+    ...fields.slice(BUTTONS).map((one) => ({ name: `${one.name}…`, run: () => setField(one) })),
+    ...(board.can.order ? [{ name: `Move to ${holder}…`, run: () => onPlan({ kind: 'move', tasks }) }] : []),
+    ...(board.can.order && onGather ? [{ name: `New ${holder} of these…`, run: onGather }] : []),
+  ]
   const [field, setField] = useState<TaskField | null>(null)
   return (
     <>
@@ -167,13 +190,32 @@ export function BulkBar({ onAll, onNone, ...props }: BulkProps & { onAll: () => 
           <span aria-live="polite" className="px-1.5 text-sm font-medium tabular-nums">
             {tasks.length} selected
           </span>
-          {board.fields
-            .filter((one) => one.bulk)
-            .map((one) => (
-              <Button key={one.id} size="sm" variant="secondary" className="min-tap-44" onClick={() => setField(one)}>
-                {one.name}
-              </Button>
-            ))}
+          {fields.slice(0, BUTTONS).map((one) => (
+            <Button key={one.id} size="sm" variant="secondary" className="min-tap-44" onClick={() => setField(one)}>
+              {one.name}
+            </Button>
+          ))}
+          {board.can.merge && tasks.length > 1 && (
+            <Button size="sm" variant="secondary" className="min-tap-44" onClick={() => onPlan({ kind: 'merge', tasks })}>
+              Merge
+            </Button>
+          )}
+          {more.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="secondary" className="min-tap-44">
+                  More…
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {more.map(({ name, run }) => (
+                  <DropdownMenuItem key={name} className="min-tap-44" onSelect={run}>
+                    {name}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           {tasks.length < all.length && (
             <Button size="sm" variant="ghost" className="min-tap-44" onClick={onAll}>
               All {all.length} shown

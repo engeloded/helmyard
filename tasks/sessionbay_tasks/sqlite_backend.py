@@ -21,7 +21,7 @@ from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional, Sequence
 
-from sessionbay_tasks import publication_state
+from sessionbay_tasks import change_log, publication_state
 from sessionbay_tasks.database import Database, Transaction
 from sessionbay_tasks.errors import (
     BoardError,
@@ -171,6 +171,7 @@ class SqliteBackend(ReleaseReports):
         """Write a changed ticket with the next revision, or a *new* one, which never replaces
         one that is there. Returns it as it is stored. With *exact* its document and fields are
         written as they are."""
+        self._note(tx, ticket.id, new=new)
         if not exact:
             ticket = as_stored(self.project, ticket, body_is_document=body_is_document)
         number = 1
@@ -179,6 +180,11 @@ class SqliteBackend(ReleaseReports):
             number = last + 1
         self._write_row(tx, ticket, number, new=new)
         return dataclasses.replace(ticket, revision=tx.revision(number))
+
+    def _note(self, tx: Transaction, ticket_id: str, *, new: bool = False) -> None:
+        """Keep a ticket as it is before its first change in here, for the log."""
+        if ticket_id not in tx.before:
+            tx.before[ticket_id] = None if new else next(iter(self.stored(tx, [ticket_id])), None)
 
     @staticmethod
     def _write_row(tx: Transaction, ticket: Ticket, revision: int, *, new: bool) -> None:
@@ -224,10 +230,12 @@ class SqliteBackend(ReleaseReports):
                 publication_state.catch_up(tx, self.project)
                 settings = publication_state.settings_only_in_board(tx, self.project)
             yield tx
+            written = self.stored(tx, tx.changed) if tx.changed and not unnamed else []
+            change_log.add(tx, self.project.ids, action, tx.before, written)
             if tx.changed and queues:
                 if settings:
                     publication_state.tell_settings(tx, settings)
-                publication_state.add_tickets(tx, action, self.stored(tx, tx.changed))
+                publication_state.add_tickets(tx, action, written)
             elif tx.changed:
                 publication_state.note_gap(tx)
             if queues:
@@ -281,6 +289,11 @@ class SqliteBackend(ReleaseReports):
             ticket = self._one(tx, ticket_id)
             row = tx.execute("SELECT text FROM ticket_details WHERE ticket_id = ?", (ticket.id,)).fetchone()
             return ticket, row[0] if row is not None else None
+
+    def log(self, ticket_id: str) -> dict:
+        """What changed in a ticket since the board notes it."""
+        with self._database.read() as tx:
+            return change_log.read(tx, self._one(tx, ticket_id).id)
 
     def next_number(self) -> int:
         with self._database.read() as tx:
@@ -414,7 +427,7 @@ class SqliteBackend(ReleaseReports):
             members = self._members(tx, member_ids)
             epic = self._numbered(tx, epic)
             epic = self._store(tx, dataclasses.replace(epic, body=chunk_body(epic, members)), new=True)
-            self._store_members(tx, epic, members)
+            self._store_members(tx, epic.id, [member.id for member in members])
             return epic
 
     def attach_chunk_members(
@@ -425,7 +438,7 @@ class SqliteBackend(ReleaseReports):
             if epic.type is not TicketType.EPIC:
                 raise NotAnEpicError(epic.id, epic.type.value)
             self._expect(epic, if_revision)
-            self._store_members(tx, epic, self._members(tx, member_ids))
+            self._store_members(tx, epic.id, [member.id for member in self._members(tx, member_ids)])
             return self._raise_revision(tx, epic.id)
 
     def _members(self, tx: Transaction, member_ids: list[str]) -> list[Ticket]:
@@ -433,11 +446,9 @@ class SqliteBackend(ReleaseReports):
             raise ValueError("chunk membership requires at least one member id")
         return [self._one(tx, member) for member in member_ids]
 
-    @staticmethod
-    def _store_members(tx: Transaction, epic: Ticket, members: Iterable[Ticket]) -> None:
-        _replace_list(
-            tx, "chunk_members", "epic_id", "member_id", epic.id, [member.id for member in members]
-        )
+    def _store_members(self, tx: Transaction, epic_id: str, members: Iterable[str]) -> None:
+        self._note(tx, epic_id)
+        _replace_list(tx, "chunk_members", "epic_id", "member_id", epic_id, members)
 
     def update(
         self,
@@ -532,7 +543,7 @@ class SqliteBackend(ReleaseReports):
                 for ticket_id, ticket in result.tickets.items():
                     self._store(tx, ticket, new=ticket_id in result.made, exact=True)
                 for epic_id, members in result.members.items():
-                    _replace_list(tx, "chunk_members", "epic_id", "member_id", epic_id, members)
+                    self._store_members(tx, epic_id, members)
                     if epic_id not in result.tickets:
                         self._raise_revision(tx, epic_id)
         except Exception as exc:
@@ -548,11 +559,12 @@ class SqliteBackend(ReleaseReports):
 
     def fill(
         self, tickets: Iterable[Ticket], members: Mapping[str, Sequence[str]], details: Mapping[str, str],
-        *, revisions: Mapping[str, int] | None = None, changes: int = 0,
+        *, revisions: Mapping[str, int] | None = None, changes: int = 0, log: change_log.Log | None = None,
     ) -> None:
         """Write a whole board into this empty one, all or nothing, with ids, dates, order and
         documents exactly as they are given. *members*, *details* and *revisions* are by ticket
-        id. A ticket's revision is 1 unless it is given. *changes* is how many there were before."""
+        id. A ticket's revision is 1 unless it is given. *changes* is how many there were before, and *log* what was
+        noted of them."""
         ids = self.project.ids
         with self._write("imported", unnamed=True) as tx:
             if tx.execute("SELECT 1 FROM tickets").fetchone():
@@ -574,6 +586,8 @@ class SqliteBackend(ReleaseReports):
                 tx.execute("INSERT INTO ticket_details (ticket_id, text) VALUES (?, ?)", (ticket_id, text))
             if changes:
                 publication_state.change(tx, changes=changes)
+            if log is not None:
+                change_log.take(tx, log)
 
 
 def _verified_status(ticket: Ticket) -> TicketStatus | None:

@@ -75,7 +75,7 @@ export function TaskQuestions({ asking, board, isLeaving = false }: QuestionsPro
 }
 
 /** Asked before a text that is not saved is lost. */
-export function LoseTextDialog({ what = 'What you wrote on this ticket', onLeave, onStay }: { what?: string; onLeave: () => void; onStay: () => void }) {
+export function LoseTextDialog({ what = 'What you wrote', onLeave, onStay }: { what?: string; onLeave: () => void; onStay: () => void }) {
   // Not closed by Back: it comes up in the middle of one, which the router takes back itself.
   return (
     <Dialog open backCloses={false} onOpenChange={(open) => !open && onStay()}>

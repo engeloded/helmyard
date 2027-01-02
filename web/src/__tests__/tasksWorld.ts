@@ -5,7 +5,7 @@ import type { Task, TaskBoard, TaskBoards, TaskDetail, TaskField, TaskListing } 
 // The mocks import this file, so it imports no code of the app.
 
 export const taskApi = {
-  boards: vi.fn(), list: vi.fn(), ticket: vi.fn(), history: vi.fn(), create: vi.fn(), change: vi.fn(), comment: vi.fn(), prompt: vi.fn(), link: vi.fn(), started: vi.fn(),
+  boards: vi.fn(), list: vi.fn(), ticket: vi.fn(), history: vi.fn(), create: vi.fn(), change: vi.fn(), comment: vi.fn(), prompt: vi.fn(), link: vi.fn(), look: vi.fn(), apply: vi.fn(), started: vi.fn(),
 }
 
 export const taskClient = {
@@ -15,6 +15,8 @@ export const taskClient = {
   getTaskHistory: (...args: unknown[]) => taskApi.history(...args),
   createTask: (...args: unknown[]) => taskApi.create(...args),
   changeTasks: (...args: unknown[]) => taskApi.change(...args),
+  lookTasks: (...args: unknown[]) => taskApi.look(...args),
+  applyTasks: (...args: unknown[]) => taskApi.apply(...args),
   commentTask: (...args: unknown[]) => taskApi.comment(...args),
   linkSession: (...args: unknown[]) => taskApi.link(...args),
   startedTask: (...args: unknown[]) => taskApi.started(...args),

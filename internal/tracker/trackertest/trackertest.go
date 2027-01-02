@@ -81,7 +81,7 @@ func Run(t *testing.T, world func(t *testing.T) World) {
 		{"boards", (*suite).boards}, {"list", (*suite).list}, {"search", (*suite).search}, {"read", (*suite).read}, {"exact", (*suite).exact},
 		{"change", (*suite).change}, {"conflict", (*suite).conflict}, {"bulk", (*suite).bulk}, {"moves", (*suite).moves}, {"create", (*suite).create},
 		{"comment", (*suite).comment}, {"history", (*suite).history}, {"refused", (*suite).refused}, {"read only", (*suite).readOnly}, {"lost writes", (*suite).lost},
-		{"home", (*suite).home},
+		{"home", (*suite).home}, {"merge", (*suite).merge}, {"split", (*suite).split}, {"order", (*suite).order},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -102,7 +102,7 @@ func Run(t *testing.T, world func(t *testing.T) World) {
 }
 
 // tried are the abilities that have a case here. A new one needs one.
-var tried = []string{"Create", "Comment", "Comments", "History", "Closed", "Search", "Bulk"}
+var tried = []string{"Create", "Comment", "Comments", "History", "Closed", "Search", "Bulk", "Merge", "Split", "Order"}
 
 func (s *suite) boards(t *testing.T) {
 	about := s.Source.About()

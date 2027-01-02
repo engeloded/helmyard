@@ -131,6 +131,22 @@ STEPS: tuple[tuple[str, ...], ...] = (
             PRIMARY KEY (ticket_id, position)
         )""",
     ),
+    (
+        # What changed in each ticket, and since when that is noted. See change_log.py.
+        """CREATE TABLE ticket_changes (
+            ticket_id TEXT NOT NULL REFERENCES tickets(id),
+            revision  INTEGER NOT NULL,  -- the one that the write left
+            position  INTEGER NOT NULL,
+            at        TEXT NOT NULL,
+            action    TEXT NOT NULL,
+            field     TEXT NOT NULL,
+            old       TEXT NOT NULL,
+            new       TEXT NOT NULL,
+            PRIMARY KEY (ticket_id, revision, position)
+        )""",
+        "CREATE TABLE change_log_start (at TEXT NOT NULL)",
+        "INSERT INTO change_log_start VALUES (CURRENT_TIMESTAMP)",
+    ),
 )
 
 #: A board that is older than this must have no tickets. Version 1 kept some texts as the author

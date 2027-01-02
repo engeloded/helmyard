@@ -4,7 +4,7 @@ import type { TaskChange } from '@/api/tasks'
 export interface LineDraft {
   change: TaskChange
   text: string
-  /** What it was before. */
+  /** What stood there when the writing began. */
   first: string
   error: string
   /** It is on its way: nothing else is written in it until the answer is there. */
@@ -43,28 +43,26 @@ export class LineStore {
   private leavings = 0
   /** Whether the page waits for the lines before it is left. */
   isLeaving = () => this.leavings > 0
-  /** Waits until no line is on its way, at most this long after the last moment that *isAsking*. */
-  settled = async (limit: number, isAsking: () => boolean) => {
-    this.leavings++
-    this.tell()
-    do await this.quiet(limit)
-    while (isAsking())
-    this.leavings--
-    this.tell()
-  }
-
-  private quiet = (limit: number) =>
+  /** Waits until no line is on its way. It gives up after *limit* in which no question *isAsking*. */
+  settled = (limit: number, isAsking: () => boolean) =>
     new Promise<void>((resolve) => {
+      let timer: ReturnType<typeof setTimeout>
       const end = () => {
         clearTimeout(timer)
-        leave()
+        stop()
+        this.leavings--
+        this.tell()
         resolve()
       }
-      const look = () => [...this.drafts.values()].some(({ busy }) => busy) || end()
-      const timer = setTimeout(end, limit)
-      const leave = this.subscribe(look)
-      look()
+      const wait = () => void (timer = setTimeout(() => (isAsking() ? wait() : end()), limit))
+      this.leavings++
+      this.tell()
+      const stop = this.subscribe(() => this.isBusy() || end())
+      wait()
+      if (!this.isBusy()) end()
     })
+
+  private isBusy = () => [...this.drafts.values()].some(({ busy }) => busy)
 
   private tell() {
     this.listeners.forEach((told) => told())

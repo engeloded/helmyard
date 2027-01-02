@@ -147,7 +147,7 @@ export function TaskTalk(props: TalkProps) {
       )}
       {history && (
         <TabsContent value="history">
-          <History board={board.id} taskKey={task.key} stamp={`${task.updated} ${task.status} ${task.title}`} />
+          <History board={board.id} taskKey={task.key} stamp={JSON.stringify({ ...task, session_ids: [], actions: [] })} />
         </TabsContent>
       )}
     </Tabs>

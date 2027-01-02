@@ -1,9 +1,10 @@
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useBlocker, useRouterState } from '@tanstack/react-router'
-import { ChevronLeft, ChevronRight, ExternalLink, Lock, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ExternalLink, Lock, MoreHorizontal, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
 import type { Task, TaskBoard, TaskDetail, TaskRef } from '@/api/tasks'
 import type { SaveTask } from '@/hooks/useTaskChanges'
@@ -13,6 +14,8 @@ import { isClosed } from '@/lib/tasks/groups'
 import { holdersOf, isBlocked, type Relations } from '@/lib/tasks/relations'
 import { cn } from '@/lib/utils'
 import { useUnsaved, withinOf } from '@/lib/workspace/edits'
+import { EpicOrder } from './EpicOrder'
+import type { PlanWish } from './PlanDialogs'
 import { FieldEdit, LineEdit } from './TaskFields'
 import { LoseTextDialog } from './TaskQuestions'
 import { nameOfRef, Progress, StateMark, TaskActions, type TaskContext } from './TaskRow'
@@ -41,6 +44,8 @@ interface Props extends TaskContext {
   lines: LineStore
   save: SaveTask
   onReread: () => Promise<unknown>
+  onPlan: (wish: PlanWish) => void
+  onCopyLink: () => void
   onClose: () => void
 }
 
@@ -119,7 +124,7 @@ function Way({ task, relations }: { task: TaskDetail; relations: Relations }) {
 const dayOf = (at: string) => at.slice(0, 10)
 
 /** Everything about one ticket that is not in its head. */
-function Body({ board, task, tasks, relations, alone, wish, lines: allLines, save, onReread, ...context }: Omit<Props, 'task' | 'error' | 'taskKey' | 'onClose'> & { task: TaskDetail }) {
+function Body({ board, task, tasks, relations, alone, wish, lines: allLines, save, onReread, onPlan, ...context }: Omit<Props, 'task' | 'error' | 'taskKey' | 'onClose' | 'onCopyLink'> & { task: TaskDetail }) {
   const [draft, setDraft] = useState<TextDraft | null>(null)
   const comment = useComment(board.id, task.key, onReread)
   const lines = useMemo(() => allLines.of(board.id, task.key), [allLines, board.id, task.key])
@@ -156,6 +161,11 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
     <h2 tabIndex={-1} data-task-title="" className="break-words text-xl font-semibold leading-snug tracking-[-0.02em] outline-none">
       {text || task.key}
     </h2>
+  )
+  const progress = (
+    <p className="text-xs text-muted-foreground">
+      <Progress task={{ ...task, parts: task.parts ?? { total: task.members.length, closed: task.members.filter((one) => isClosed(one.state)).length } }} relations={relations} />
+    </p>
   )
   const waitsFor = new Map(task.depends_on.map((ref) => [ref.entry ?? ref.key, ref]))
   return (
@@ -195,11 +205,17 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
             ))}
         </div>
         <TaskText task={task} field={board.fields.find((field) => field.id === 'text')} save={save} draft={draft} onDraft={setDraft} />
-        <Refs title="Tickets in it" refs={task.members}>
-          <p className="text-xs text-muted-foreground">
-            <Progress task={{ ...task, parts: task.parts ?? { total: task.members.length, closed: task.members.filter((one) => isClosed(one.state)).length } }} relations={relations} />
-          </p>
-        </Refs>
+        {board.can.order && task.is_epic && !isClosed(task.state) ? (
+          <section aria-label="Tickets in it" className="min-w-0 space-y-1">
+            <h3 className="text-sm font-semibold">Tickets in it</h3>
+            {task.members.length > 0 && progress}
+            <EpicOrder board={board.id} epic={task} draw={(ref) => <RefLink to={ref} />} onReread={onReread} onAdd={() => onPlan({ kind: 'fill', epic: task })} />
+          </section>
+        ) : (
+          <Refs title="Tickets in it" refs={task.members}>
+            {progress}
+          </Refs>
+        )}
         {!board.fields.some((field) => field.id === 'depends_on') && <Refs title="Waits for" refs={task.depends_on} />}
         <Refs title="Others wait for it" refs={task.blocks} />
         {(task.blocked_by.length > 0 || task.blocks.some((one) => !isClosed(one.state))) && (
@@ -222,8 +238,39 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
   )
 }
 
+/** What can be done with the whole ticket. */
+function PanelMenu({ board, task, onPlan, onCopyLink }: Pick<Props, 'board' | 'onPlan' | 'onCopyLink'> & { task: TaskDetail }) {
+  const { merge, split, order } = board.can
+  const isOpen = !isClosed(task.state)
+  const choices = [
+    isOpen && split && !task.is_epic && { name: 'Split…', run: () => onPlan({ kind: 'split', task, text: task.text }) },
+    isOpen && merge && { name: 'Merge with…', run: () => onPlan({ kind: 'merge', tasks: [task], isOpen: true }) },
+    isOpen && order && !task.is_epic && { name: `Move to ${board.parent.toLowerCase()}…`, run: () => onPlan({ kind: 'move', tasks: [task] }) },
+    { name: 'Copy the link', run: onCopyLink },
+  ].filter((one) => one !== false)
+  const label = `More for ${task.key}`
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Tip label={label}>
+          <Button variant="ghost" size="sm" className="min-tap-44 h-8 w-8 p-0" aria-label={label}>
+            <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
+          </Button>
+        </Tip>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {choices.map(({ name, run }) => (
+          <DropdownMenuItem key={name} className="min-tap-44" onSelect={run}>
+            {name}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 /** The open ticket: beside the list, or in place of it where there is no room. */
-export function TaskPanel({ task, taskKey, error, alone, onClose, ...rest }: Props) {
+export function TaskPanel({ task, taskKey, error, alone, onCopyLink, onClose, ...rest }: Props) {
   const panel = useRef<HTMLElement>(null)
   useEffect(() => {
     if (alone) panel.current?.focus()
@@ -251,9 +298,11 @@ export function TaskPanel({ task, taskKey, error, alone, onClose, ...rest }: Pro
         ) : (
           <span className="min-w-0 break-all font-mono text-xs text-muted-foreground">{taskKey}</span>
         )}
+        <span className="ml-auto" />
+        {task && <PanelMenu board={rest.board} task={task} onPlan={rest.onPlan} onCopyLink={onCopyLink} />}
         {!alone && (
           <Tip label="Close the ticket">
-            <Button variant="ghost" size="sm" className="min-tap-44 ml-auto h-8 w-8 p-0" aria-label="Close the ticket" onClick={onClose}>
+            <Button variant="ghost" size="sm" className="min-tap-44 h-8 w-8 p-0" aria-label="Close the ticket" onClick={onClose}>
               <X aria-hidden="true" className="h-4 w-4" />
             </Button>
           </Tip>

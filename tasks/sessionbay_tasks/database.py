@@ -44,6 +44,8 @@ class Transaction:
     board: str
     #: The tickets that were changed in here, in that order.
     changed: list[str] = field(default_factory=list)
+    #: Each of them as it was before, by id, None for a new one.
+    before: dict[str, Any] = field(default_factory=dict)
 
     def execute(self, sql: str, values: Any = ()) -> sqlite3.Cursor:
         return self.connection.execute(sql, values)

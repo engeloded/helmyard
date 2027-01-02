@@ -28,7 +28,9 @@ func (s *suite) change(t *testing.T) {
 			}
 			return
 		}
-		has := func() []string { return strings.Split(s.Has(t, s.Keys.Plain, f.ID), ",") }
+		has := func() []string {
+			return strings.FieldsFunc(s.Has(t, s.Keys.Plain, f.ID), func(r rune) bool { return r == ',' })
+		}
 		old := has()
 		if o := s.do(t, tracker.Change{Key: s.Keys.Plain, Field: f.ID, Add: sample.Add})[0]; !o.Done || !slices.Contains(has(), sample.Add) {
 			t.Fatalf("adding: %+v, now %q", o, has())

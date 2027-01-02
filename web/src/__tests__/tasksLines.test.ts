@@ -22,9 +22,19 @@ describe('the wait for lines that are being saved', () => {
     expect(store.isLeaving()).toBe(false)
   })
 
-  it('ends at once where nothing is on its way', async () => {
+  it('ends when the line is saved while another question is open', async () => {
+    const store = new LineStore()
+    store.of('b', 'A-1').set('title', busy)
+    const over = store.settled(60_000, () => true)
+    store.of('b', 'A-1').set('title', null)
+    await over
+    expect(store.isLeaving()).toBe(false)
+  })
+
+  it('ends at once where nothing is on its way, whatever is asked', async () => {
     const store = new LineStore()
     await store.settled(60_000, () => false)
+    await store.settled(60_000, () => true)
     expect(store.isLeaving()).toBe(false)
   })
 })

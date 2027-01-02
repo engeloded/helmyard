@@ -25,6 +25,8 @@ func (s *Server) tasksTable() map[string]http.HandlerFunc {
 		"GET /api/tasks/history":  s.taskHistory,
 		"POST /api/tasks/create":  s.taskCreate,
 		"POST /api/tasks/change":  s.taskChange,
+		"POST /api/tasks/look":    s.taskLook,
+		"POST /api/tasks/apply":   s.taskApply,
 		"POST /api/tasks/comment": s.taskComment,
 		"POST /api/tasks/started": s.taskStarted,
 	}
@@ -201,6 +203,33 @@ func (s *Server) taskChange(w http.ResponseWriter, r *http.Request) {
 		}
 		outcomes, err := s.cfg.Tickets.Change(ctx, b.Board, changes, b.Confirmed)
 		return map[string]any{"outcomes": outcomes}, err
+	})
+}
+
+// restructures is what the Guard adds to every source.
+func (s *Server) restructures() tracker.Restructurer { return tracker.Guard{Source: s.cfg.Tickets} }
+
+type lookBody struct {
+	Board string `json:"board"`
+	tracker.Plan
+}
+
+// taskLook tells what a plan would do, and changes nothing.
+func (s *Server) taskLook(w http.ResponseWriter, r *http.Request) {
+	var b lookBody
+	if readBody(w, r, &b) {
+		answer(w, r, func(ctx context.Context) (tracker.Look, error) { return s.restructures().Look(ctx, b.Board, b.Plan) })
+	}
+}
+
+type applyBody struct {
+	lookBody
+	Code string `json:"code"`
+}
+
+func (s *Server) taskApply(w http.ResponseWriter, r *http.Request) {
+	changeTickets(s, w, r, func(ctx context.Context, b applyBody) (any, error) {
+		return s.restructures().Apply(ctx, b.Board, b.Plan, b.Code)
 	})
 }
 

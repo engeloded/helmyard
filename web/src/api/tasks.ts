@@ -211,6 +211,33 @@ export interface TaskMade {
   unread?: boolean
 }
 
+/** Changes how tickets hang together: one of the three. */
+export interface TaskPlan {
+  merge?: { keys: string[]; into: string }
+  /** Closed it leads to the parts, kept it goes on beside them, and as a holder it holds them. */
+  split?: { key: string; original: 'close' | 'keep' | 'hold'; parts: { title: string; text?: string }[] }
+  /** Into an epic in this order, before another ticket there or at the end. To '' takes them out. */
+  move?: { keys: string[]; /** The only one that they leave. The same as `to` it is a new order. */ from?: string; to: string; before?: string }
+}
+
+/** What a plan would do, or did. */
+export interface TaskLook {
+  /** Needed to have it done, and not there while a problem is in the way. */
+  code?: string
+  done: boolean
+  created: TaskRef[]
+  closed: (TaskRef & { by: string[] })[]
+  changed: (TaskRef & { fields: string[] })[]
+  /** The epics whose list changes, with what they hold then. */
+  holders: (TaskRef & { holds: string[] })[]
+  /** Somebody works on these: they have to be confirmed. */
+  active: TaskRef[]
+  notes: string[]
+  problems: string[]
+  /** The source keeps a copy of the whole board from before. */
+  copy?: boolean
+}
+
 /** What is wrong with settings, at which key; "" for the whole. */
 export interface SettingsFault {
   key: string
@@ -267,6 +294,16 @@ export function createTask(id: string, fields: Record<string, string[]>): Promis
 /** `confirmed` are the keys that may be changed although somebody works on them. */
 export async function changeTasks(id: string, changes: TaskChange[], confirmed: string[] = []): Promise<TaskOutcome[]> {
   return (await change<{ outcomes: TaskOutcome[] }>('POST', '/tasks/change', { board: id, changes, confirmed })).outcomes
+}
+
+/** What the plan would do. Nothing changes. */
+export function lookTasks(id: string, plan: TaskPlan): Promise<TaskLook> {
+  return change('POST', '/tasks/look', { board: id, ...plan })
+}
+
+/** Does what the look with this code told. If the board has changed since, it only looks again. */
+export function applyTasks(id: string, plan: TaskPlan, code: string, confirmed: string[] = []): Promise<TaskLook> {
+  return change('POST', '/tasks/apply', { board: id, ...plan, code, confirmed })
 }
 
 export async function commentTask(id: string, key: string, text: string): Promise<void> {

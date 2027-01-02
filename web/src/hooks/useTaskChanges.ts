@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { changeTasks } from '@/api/tasks'
 import type { TaskChange, TaskConflict, TaskOutcome } from '@/api/tasks'
 import { APIError } from '@/api/types'
@@ -46,11 +46,26 @@ export function useTaskChanges(board: string | undefined, onChanged: () => Promi
   const changed = useRef(onChanged)
   changed.current = onChanged
 
-  /** Puts a question behind those that are open, and takes it away with its answer. */
-  const ask = useCallback(<A,>(question: (n: number, answer: (what: A) => void) => Asking) => {
+  /** What leaves each open question undecided. Null once the page is gone, which can ask nothing. */
+  const undecided = useRef<Map<number, () => void> | null>(new Map())
+  useEffect(() => {
+    undecided.current ??= new Map()
+    return () => {
+      const open = [...(undecided.current?.values() ?? [])]
+      undecided.current = null
+      open.forEach((leave) => leave())
+    }
+  }, [])
+
+  /** Puts a question behind those that are open, and takes it away with its answer. Nobody decides it
+   *  if the page goes: then the answer is *none*, so that the change is not dropped without a word. */
+  const ask = useCallback(<A,>(none: A, question: (n: number, answer: (what: A) => void) => Asking) => {
     const n = ++asked.current
     return new Promise<A>((resolve) => {
+      if (!undecided.current) return resolve(none)
+      undecided.current.set(n, () => resolve(none))
       const answer = (what: A) => {
+        undecided.current?.delete(n)
         setQuestions((open) => open.filter((one) => one.n !== n))
         resolve(what)
       }
@@ -58,7 +73,7 @@ export function useTaskChanges(board: string | undefined, onChanged: () => Promi
       setQuestions((open) => [...open, next])
     })
   }, [])
-  const askActive = useCallback((keys: string[]) => ask<boolean>((n, answer) => ({ kind: 'active', n, keys, answer })), [ask])
+  const askActive = useCallback((keys: string[]) => ask<boolean>(false, (n, answer) => ({ kind: 'active', n, keys, answer })), [ask])
 
   /** Changes one ticket. The promise settles when the page shows how it is now. */
   const save = useCallback(
@@ -82,7 +97,7 @@ export function useTaskChanges(board: string | undefined, onChanged: () => Promi
             return { done: false, error: wordsOf(outcome) }
           }
           const conflict = outcome.conflict
-          const answer = await ask<ConflictAnswer>((n, answer) => ({ kind: 'conflict', n, key: outcome.key, conflict, answer }))
+          const answer = await ask<ConflictAnswer>('later', (n, answer) => ({ kind: 'conflict', n, key: outcome.key, conflict, answer }))
           if (answer !== 'mine') {
             await changed.current()
             return answer === 'theirs' ? { done: false, kept: true } : { done: false, error: 'Not saved: somebody else changed it.' }

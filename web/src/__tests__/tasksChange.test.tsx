@@ -534,6 +534,17 @@ describe('leaving Tasks', () => {
     window.history.pushState(null, '', start)
   })
 
+  it('says so when a question comes too late to be answered', async () => {
+    const panel = await openTicket()
+    let arrive: (outcomes: TaskOutcome[]) => void = () => {}
+    taskApi.change.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)))
+    fireEvent.change(within(panel).getByRole('combobox', { name: 'Status' }), { target: { value: 'Doing' } })
+    leave()
+    await isGone()
+    await act(async () => arrive([{ key: 'A-1', done: false, confirm: true }]))
+    await waitFor(() => expect(world.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'A-1 was not changed', description: 'Not changed: it is being worked on.' })))
+  })
+
   it('asks for a new ticket that is begun while a line is saved', async () => {
     const panel = await openTicket()
     typeTitle(panel)
@@ -579,5 +590,62 @@ describe('leaving Tasks', () => {
     act(() => history.push('/tasks?board=b'))
     await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ board: 'b' }), expect.anything()))
     expect(await title()).toHaveValue('Half a')
+  })
+})
+
+describe('leaving the page while a title is on its way', () => {
+  async function leave() {
+    const history = openPage('?ticket=A-1').history
+    const panel = await screen.findByRole('region', { name: 'Ticket A-1' })
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Edit title' }))
+    const input = within(panel).getByRole('textbox', { name: 'Title' })
+    fireEvent.change(input, { target: { value: 'Better' } })
+    fireEvent.blur(input)
+    act(() => history.push('/elsewhere'))
+    return history
+  }
+
+  it('waits for the question and its answer, and then goes on', async () => {
+    answers([{ key: 'A-1', done: false, confirm: true }], [done('A-1')])
+    const history = await leave()
+    const goOn = await screen.findByRole('button', { name: 'Change it anyway' })
+    expect(document.querySelector('[data-task-panel]')!.closest('[inert]')).not.toBeNull()
+    expect(goOn.closest('[inert]')).toBeNull()
+    fireEvent.click(goOn)
+    await waitFor(() => expect(history.location.pathname).toBe('/elsewhere'))
+    expect(taskApi.change).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks before a title that was not saved is lost', async () => {
+    answers([{ key: 'A-1', done: false, error: 'No.' }])
+    const history = await leave()
+    fireEvent.click(await screen.findByRole('button', { name: 'Stay' }))
+    expect(history.location.pathname).toBe('/tasks')
+    expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue('Better')
+    expect(document.querySelector('[inert]')).toBeNull()
+  })
+
+  it('keeps a typed filter for Back while another title is not saved', async () => {
+    answers([{ key: 'A-1', done: false, error: 'No.' }])
+    window.history.replaceState(null, '', '/tasks?ticket=A-1')
+    const history = createBrowserHistory()
+    openPageIn(history)
+    const panel = await screen.findByRole('region', { name: 'Ticket A-1' })
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Edit title' }))
+    const input = within(panel).getByRole('textbox', { name: 'Title' })
+    fireEvent.change(input, { target: { value: 'Better' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await within(panel).findByRole('alert')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close the ticket' }))
+    await waitFor(() => expect(window.location.search).not.toContain('ticket'))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter tickets' }), { target: { value: 'second' } })
+    const row = document.querySelector<HTMLElement>('[data-row="A-2"]')!
+    act(() => row.focus())
+    fireEvent.keyDown(row, { key: 'e' })
+    await waitFor(() => expect(window.location.search).toContain('ticket=A-2'))
+    act(() => window.history.back())
+    await waitFor(() => expect(window.location.search).not.toContain('ticket'))
+    expect(window.location.search).toContain('filter=second')
+    history.destroy()
   })
 })

@@ -103,23 +103,36 @@ const (
 	fieldEffort         = "effort"
 	fieldClassification = "classification"
 	fieldModels         = "allowed_models"
+	fieldRelated        = "related"
 )
 
 func (s *snapshot) ticket(w *wireTicket) tracker.Ticket {
 	t := tracker.Ticket{
 		Key: w.ID, Title: tracker.Clean(w.Title, tracker.MaxTitle), Type: w.Type, IsEpic: w.Type == "Epic", Status: w.Status, State: stateOf(w.Status),
-		Priority: &tracker.Priority{Name: w.Priority, Rank: max(slices.Index(priorities, w.Priority), 0)}, Labels: tracker.Words(w.Labels),
+		Priority: &tracker.Priority{Name: w.Priority, Rank: max(slices.Index(priorities, w.Priority), 0)}, CanGo: []string{},
 		People: []string{}, Parent: s.parent[w.ID], BlockedBy: []tracker.Ref{}, Created: w.Created, Updated: w.Updated,
 		Extra: map[string][]string{fieldEffort: {w.Effort}, fieldClassification: {w.Classification}},
 	}
-	if seen := tracker.Seen(w.Title, t.Title); seen != t.Title {
-		t.Seen = map[string]string{tracker.FieldTitle: seen}
-	}
+	noteSeen(&t, tracker.FieldTitle, w.Title, t.Title)
 	if component := tracker.Clean(w.Component, tracker.MaxTitle); component != "" {
 		t.Extra[fieldComponent] = []string{component}
+		noteSeen(&t, fieldComponent, w.Component, component)
 	}
-	if models := tracker.Words(w.Models); len(models) > 0 {
+	t.Labelled(w.Labels)
+	if models, names, more := tracker.Entries(w.Models); len(models) > 0 {
 		t.Extra[fieldModels] = models
+		if names != nil {
+			if t.Names == nil {
+				t.Names = map[string]map[string]string{}
+			}
+			t.Names[fieldModels] = names
+		}
+		if more {
+			t.More = append(t.More, fieldModels)
+		}
+	}
+	for _, step := range moves(w.Status) {
+		t.CanGo = append(t.CanGo, step.Name)
 	}
 	if members := s.Members[w.ID]; t.IsEpic || len(members) > 0 {
 		t.Parts = &tracker.Parts{Total: len(members)}
@@ -135,6 +148,17 @@ func (s *snapshot) ticket(w *wireTicket) tracker.Ticket {
 		}
 	}
 	return t
+}
+
+func noteSeen(t *tracker.Ticket, field, exact, shown string) {
+	seen := tracker.Seen(exact, shown)
+	if seen == shown {
+		return
+	}
+	if t.Seen == nil {
+		t.Seen = map[string]string{}
+	}
+	t.Seen[field] = seen
 }
 
 func (s *snapshot) ref(key string) tracker.Ref {
@@ -188,9 +212,13 @@ func (s *snapshot) values(of func(*wireTicket) []string) []string {
 	return out
 }
 
-func (s *snapshot) fields(change bool) []tracker.Field {
+func (s *snapshot) field(id string) (tracker.Field, bool) {
+	return tracker.Board{Fields: s.fields()}.Field(id)
+}
+
+func (s *snapshot) fields() []tracker.Field {
 	choice := func(id, name string, values []string, fallback string) tracker.Field {
-		return tracker.Field{ID: id, Name: name, Kind: tracker.Choice, Values: values, Change: change, Bulk: change, New: change, Default: fallback}
+		return tracker.Field{ID: id, Name: name, Kind: tracker.Choice, Values: values, Change: true, Bulk: true, New: true, Required: true, Default: fallback}
 	}
 	var names []string
 	for _, status := range statuses {
@@ -199,17 +227,18 @@ func (s *snapshot) fields(change bool) []tracker.Field {
 	status := choice(tracker.FieldStatus, "Status", names, "")
 	status.New = false
 	return []tracker.Field{
-		{ID: tracker.FieldTitle, Name: "Title", Kind: tracker.Line, Values: []string{}, Change: change, New: change, Required: true},
+		{ID: tracker.FieldTitle, Name: "Title", Kind: tracker.Line, Values: []string{}, Change: true, New: true, Required: true},
 		choice(tracker.FieldType, "Type", []string{"Task", "Bug", "Feature", "Epic"}, "Task"),
 		status,
 		choice(tracker.FieldPriority, "Priority", priorities, "P2"),
-		{ID: fieldComponent, Name: "Component", Kind: tracker.Line, Values: s.values(func(w *wireTicket) []string { return []string{w.Component} }), Change: change, Bulk: change, New: change, Required: true},
+		{ID: fieldComponent, Name: "Component", Kind: tracker.Line, Values: s.values(func(w *wireTicket) []string { return []string{w.Component} }), Change: true, Bulk: true, New: true, Required: true},
 		choice(fieldEffort, "Effort", []string{"S", "M", "L"}, "M"),
 		choice(fieldClassification, "Classification", []string{"other", "tech_debt", "future_enhancement", "stability", "feature_fullness", "new_feature"}, "other"),
-		{ID: tracker.FieldLabels, Name: "Labels", Kind: tracker.List, Values: s.values(func(w *wireTicket) []string { return w.Labels }), Change: change, Bulk: change, New: change},
-		{ID: fieldModels, Name: "Models", Kind: tracker.List, Values: s.values(func(w *wireTicket) []string { return w.Models }), Change: change, Bulk: change, New: change},
-		{ID: tracker.FieldDepends, Name: "Depends on", Kind: tracker.Tickets, Values: []string{}, Change: change, New: change},
-		{ID: tracker.FieldText, Name: "Description", Kind: tracker.Text, Values: []string{}, Change: change, New: change},
+		{ID: tracker.FieldLabels, Name: "Labels", Kind: tracker.List, Values: s.values(func(w *wireTicket) []string { return w.Labels }), Change: true, Bulk: true, New: true},
+		{ID: fieldModels, Name: "Models", Kind: tracker.List, Values: s.values(func(w *wireTicket) []string { return w.Models }), Change: true, Bulk: true, New: true},
+		{ID: tracker.FieldDepends, Name: "Depends on", Kind: tracker.Tickets, Values: []string{}, Change: true, New: true},
+		{ID: fieldRelated, Name: "Related", Kind: tracker.Line, Values: []string{}, Change: true, New: true},
+		{ID: tracker.FieldText, Name: "Description", Kind: tracker.Text, Values: []string{}, Change: true, New: true},
 	}
 }
 
