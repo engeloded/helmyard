@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // The repositories are real ones, so that what is read is what git writes.
@@ -56,6 +57,10 @@ func TestWorktreesAreOfTheirRepository(t *testing.T) {
 	is(in("tree", "sub"), "")
 	git(in("code", "g", "r"), "worktree", "add", "-q", "--detach", in("deep"))
 	is(in("deep", "x"), "code")
+	// Also where the project's folder is a repository itself.
+	git(in("code"), "init", "-q")
+	clear(trees.roots)
+	is(in("deep", "x"), "code")
 	if got := RealFolder(in("foreign", "x")); got != in("other", "x") {
 		t.Error(got)
 	}
@@ -76,13 +81,13 @@ func TestAProjectInsideAWorktreeIsItsOwn(t *testing.T) {
 		}
 	}
 	p := NewProjects([]Project{{Name: "a", Folder: in("a"), Source: shop{name: "a"}}, {Name: "b", Folder: in("wt", "b"), Source: shop{name: "b"}}})
-	for range 2 {
-		for folder, want := range map[string]string{in("wt"): "a", in("wt", "x"): "a", in("wt", "b"): "b", in("wt", "b", "src"): "b", in("wt", "bb"): "a"} {
+	// Later the worktree is deleted and git has not noticed: what is at its place now is not of a.
+	for _, around := range []string{"a", ""} {
+		for folder, want := range map[string]string{in("wt"): around, in("wt", "x"): around, in("wt", "b"): "b", in("wt", "b", "src"): "b", in("wt", "bb"): around} {
 			if got, _ := p.Of(folder); got.Name != want {
 				t.Errorf("%s: %q, not %q", folder, got.Name, want)
 			}
 		}
-		// The worktree is deleted, and git has not noticed.
 		if err := os.Remove(in("wt", ".git")); err != nil && !os.IsNotExist(err) {
 			t.Fatal(err)
 		}
@@ -103,7 +108,9 @@ func TestAWorktreeThatIsBeingMadeIsNotMissed(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(own, "gitdir"), []byte(tree+"/.git\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := InMain(tree, root); got != root {
-		t.Error(got)
+	for end := time.Now().Add(3 * unfinished); InMain(tree, root) != root; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("it is still missed")
+		}
 	}
 }

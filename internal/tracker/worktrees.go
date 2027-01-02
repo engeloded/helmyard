@@ -15,17 +15,22 @@ import (
 const (
 	// listed is how long a list counts that looks unchanged: moving a worktree changes only a file in it.
 	listed = 10 * time.Second
-	// Repositories are looked for so deep in a folder that is in none itself, and in so many folders.
+	// unfinished is how long it counts while git seems to be making a worktree.
+	unfinished = time.Second
+	// Repositories are looked for so deep below a root, and in so many folders.
 	maxDepth, maxFolders = 4, 2000
 )
 
 // worktree is a linked one: own is its part of the main one's Git folder.
 type worktree struct{ at, main, own string }
 
-// there reports that no other repository has taken the place.
-func (w worktree) there() bool {
-	back, there := linkOf(filepath.Join(w.at, ".git"))
-	return !there || resolved(back) == resolved(w.own)
+// holds reports that nothing else has taken the place. One that is gone holds it for its old sessions.
+func (w worktree) holds() bool {
+	if back, there := linkOf(filepath.Join(w.at, ".git")); there {
+		return resolved(back) == resolved(w.own)
+	}
+	_, err := os.Lstat(w.at)
+	return os.IsNotExist(err)
 }
 
 type repoTrees struct {
@@ -67,7 +72,7 @@ func InMain(folder string, roots ...string) string {
 	}
 	slices.SortStableFunc(over, func(a, b worktree) int { return len(b.at) - len(a.at) })
 	for _, tree := range over {
-		if rel, err := filepath.Rel(tree.at, folder); err == nil && tree.there() {
+		if rel, err := filepath.Rel(tree.at, folder); err == nil && tree.holds() {
 			return filepath.Join(tree.main, rel)
 		}
 	}
@@ -86,16 +91,18 @@ func reposOf(root string) []string {
 	}
 	trees.Lock()
 	known, ok := trees.roots[root]
+	isNew := ok && time.Since(known.read) < listed
+	if ok && !isNew { // one looks again, and the others go on with what is known
+		trees.roots[root] = rootRepos{time.Now(), known.repos}
+	}
 	trees.Unlock()
-	if ok && time.Since(known.read) < listed {
+	if isNew {
 		return known.repos
 	}
 	var repos []string
-	depth := maxDepth
 	for dir := filepath.Clean(root); ; dir = filepath.Dir(dir) {
 		if isRepo(dir) {
 			repos = append(repos, dir)
-			depth = 1 // its folders are its own, and seldom hold others
 			break
 		}
 		if dir == filepath.Dir(dir) {
@@ -103,7 +110,7 @@ func reposOf(root string) []string {
 		}
 	}
 	// Level by level, so that the limit leaves out the deepest.
-	for level, seen := []string{root}, 0; depth > 0 && len(level) > 0; depth-- {
+	for level, depth, seen := []string{root}, 0, 0; depth < maxDepth && len(level) > 0; depth++ {
 		var next []string
 		for _, dir := range level {
 			if seen++; seen > maxFolders {
@@ -115,8 +122,11 @@ func reposOf(root string) []string {
 				case !entry.IsDir() || entry.Name() == ".git" || entry.Name() == "node_modules":
 				case isRepo(in):
 					repos = append(repos, in)
-				case !strings.HasPrefix(entry.Name(), "."):
-					next = append(next, in)
+				case strings.HasPrefix(entry.Name(), "."):
+				default:
+					if _, isLinked := linkOf(filepath.Join(in, ".git")); !isLinked {
+						next = append(next, in)
+					}
 				}
 			}
 		}
@@ -148,7 +158,7 @@ func treesOf(main string) []worktree {
 		raw, err := os.ReadFile(filepath.Join(own, "gitdir"))
 		git := strings.TrimSpace(string(raw))
 		if err != nil || git == "" {
-			out.read = time.Time{} // git may be making it right now
+			out.read = time.Now().Add(unfinished - listed) // git may be making it right now
 			continue
 		}
 		if filepath.Base(git) != ".git" {
