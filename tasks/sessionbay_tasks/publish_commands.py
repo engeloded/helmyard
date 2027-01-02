@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import argparse
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,7 @@ from sessionbay_tasks import export, git, projects, publication_check, publicati
 from sessionbay_tasks.errors import BoardError, TaskCoreError
 from sessionbay_tasks.projects import Places, Registry
 from sessionbay_tasks.publishing import Wish
-from sessionbay_tasks.settings import SQLITE
+from sessionbay_tasks.settings import SQLITE, Project
 from sessionbay_tasks.sqlite_backend import SqliteBackend
 
 Answer = tuple[int, Any]
@@ -35,13 +36,26 @@ def _folder(places: Places, name: str) -> Path:
     return publishing.folder_of(_open(places, name).project)
 
 
+@contextmanager
+def _turn(folder: Callable[[], Path], *, wait: bool) -> Iterator[bool]:
+    """A turn to publish the board that the settings name once the lock is held. While this waits,
+    a restore can give the project another database, whose lock is another one. It holds the
+    lock of the old one until then, so what is found here stays true."""
+    while True:
+        taken = folder()
+        with publish_process.turn(taken, wait=wait) as mine:
+            if not mine or folder() == taken:
+                yield mine
+                return
+
+
 def publish(places: Places, name: str, args: argparse.Namespace) -> Answer:
     """Make a pass now, after the one that runs. Under a keeper."""
     if args.background:
         return _in_background(places, name), None
     if args.verify:  # an export needs no repository
         return _verified(publication_check.check_folder(_open(places, name), Path(args.verify)))
-    with publish_process.turn(_folder(places, name), wait=True):
+    with _turn(lambda: _folder(places, name), wait=True):
         backend = _open(places, name)
         if backend.project.publish is None:
             raise BoardError(
@@ -62,7 +76,7 @@ def _verified(answer: dict[str, Any]) -> Answer:
 
 def _in_background(places: Places, name: str) -> int:
     """1 if this process tried and it did not work, which the daemon then logs."""
-    with publish_process.turn(_folder(places, name), wait=False) as mine:
+    with _turn(lambda: _folder(places, name), wait=False) as mine:
         if not mine:
             return 0
         backend = _open(places, name)
@@ -104,7 +118,7 @@ def project_publish(places: Places, args: argparse.Namespace) -> Answer:
         with _scratch(places, args.name) as folder:
             answer = publishing.rehearse(places, args.name, wish, Path(folder))
         return (0 if answer["ok"] else 1), {**answer, "applied": False}
-    with publish_process.turn(_folder(places, args.name), wait=True):
+    with _turn(lambda: _folder(places, args.name), wait=True):
         answer = publishing.accept(places, args.name, wish)
         backend = _open(places, args.name)
         publishing.run_pass(backend)
@@ -114,14 +128,19 @@ def project_publish(places: Places, args: argparse.Namespace) -> Answer:
     }
 
 
-def _off(places: Places, name: str, *, apply: bool) -> dict[str, Any]:
-    """After the pass that runs, so that none begins to send once this has answered."""
+def _in_database(places: Places, name: str) -> Project:
     project = Registry.read(places).choose(name, Path.cwd())
     if project.backend != SQLITE:
         raise BoardError(f"the board of {name} is in files, which are not published")
+    return project
+
+
+def _off(places: Places, name: str, *, apply: bool) -> dict[str, Any]:
+    """After the pass that runs, so that none begins to send once this has answered."""
+    project = _in_database(places, name)
     done = False
     if apply and project.publish is not None:
-        with publish_process.turn(publishing.folder_of(project), wait=True):
+        with _turn(lambda: publishing.folder_of(_in_database(places, name)), wait=True):
             done = publishing.switch_off(places, name)
     return {
         "name": name, "published": project.publish is not None and not done, "applied": done, "off": True,

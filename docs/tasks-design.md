@@ -388,7 +388,9 @@ cut left is used by nobody and can be deleted.
   with every file of the commit.
 - **Ids and revisions** go on as they were, but the board has a new id, so a revision that somebody read before fits no more.
 - **Publishing** starts anew. Nothing is sent until the owner accepts what is in the repository, with `project publish NAME`. Changes that still
-  wait to be published are only in the old database, so the restore is refused, unless `--leave-waiting` is given.
+  wait to be published are only in the old database, so the restore is refused, unless `--leave-waiting` is given. With `--apply` it first
+  waits up to 30 seconds for an attempt that runs, and holds off the next ones until the settings name the new database. So nothing that was left is sent
+  after it.
 - **With `--root`** the settings file is made too: ids, `components`, `labels`, `release` and `files`, from `board.json` or from the
   backup. A backup has them only if the board was published, and as they were last queued. They are shown, and may be old. Whatever is of one
   computer, such as the command for test labels, has to be written again.
