@@ -17,6 +17,9 @@ func TestPageHasTheMessageBeforeIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if page.Prompt, err = PromptBefore(file, page.Older); err != nil {
+		t.Fatal(err)
+	}
 	// Far more than one page may read stands between, and the page still has it.
 	if page.Prompt == nil || !strings.HasPrefix(page.Prompt.Text, "Build it é") || len(page.Prompt.Text) > maxPromptText {
 		t.Fatalf("prompt %+v", page.Prompt)
@@ -29,7 +32,13 @@ func TestPageHasTheMessageBeforeIt(t *testing.T) {
 		t.Fatalf("the page from the prompt does not begin with it: %v, %+v", err, from.Entries)
 	}
 	older, err := read(file, lim, func(r *reading) (Page, error) { return r.before(page.Older) })
-	if err != nil || older.Prompt == nil || older.Prompt.ID != page.Prompt.ID {
-		t.Fatalf("an older page: %v, %+v", err, older.Prompt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cursor := range []string{older.Older, page.Older + "w"} {
+		got, err := PromptBefore(file, cursor)
+		if err != nil || got == nil || got.ID != page.Prompt.ID {
+			t.Fatalf("before %s: %v, %+v", cursor, err, got)
+		}
 	}
 }

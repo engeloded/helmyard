@@ -303,5 +303,23 @@ test.describe('a turn longer than what the page reads at first', () => {
       await expect(log(page).getByText('Build all of it')).toBeInViewport()
       await expect(log(page).getByText('Step 0 is done.')).toBeInViewport()
     })
+
+    // Calls fold into one line, so what follows the message does not fill the screen by itself.
+    test(`on ${name} a turn of calls only has what follows the message`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      const talk = await claudeTalk()
+      talk.user('Build all of it')
+      for (let n = 0; n < 1600; n++) {
+        talk.line('assistant', [{ type: 'tool_use', id: `toolu_${n}`, name: 'Bash', input: { command: 'make' } }])
+        talk.line('user', [{ type: 'tool_result', tool_use_id: `toolu_${n}`, content: 'ok' }])
+      }
+      talk.line('assistant', [{ type: 'text', text: 'All done.' }])
+      await visit(page, talk)
+      await expect(log(page).getByText('All done.')).toBeVisible()
+      await page.getByRole('button', { name: 'Back to your message: Build all of it' }).click()
+      await expect(log(page).getByText('Build all of it')).toBeInViewport()
+      // Far more than the one page that begins with the message.
+      await expect(log(page).getByRole('button', { name: /Ran [\d,]{3,} commands/ })).toBeInViewport()
+    })
   }
 })

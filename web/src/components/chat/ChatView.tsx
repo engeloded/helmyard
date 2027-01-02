@@ -112,7 +112,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   const position = useReadingPosition(list, content, held?.atEnd ?? false, reader)
   const pin = usePinnedMessage(list, held?.older ? held.prompt : undefined, (id) => {
     position.hold()
-    chat.openAtMessage(id)
+    return chat.openAtMessage(id)
   })
   const stored = useMemo(() => toBlocks(held?.entries ?? [], held?.started), [held?.entries, held?.started])
   const live = state === 'running' && held !== null && held.atEnd
@@ -280,6 +280,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   const [asksFor, setAsksFor] = useState<Editing>()
   const send = (now: boolean) => {
     void outbox.send(Number.isFinite(lastAt) ? lastAt : undefined, now)
+    chat.stayHere()
     position.toEnd()
     if (held?.atEnd === false) chat.toLatest()
   }
@@ -332,6 +333,14 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
     const timer = setInterval(readOn, READ_ON_MS)
     return () => clearInterval(timer)
   }, [held, readOn])
+
+  // What follows a message can be calls only, which fold into less than the screen. Then nothing
+  // scrolls, so nothing would ask for the rest.
+  useEffect(() => {
+    const el = list.current
+    if (!el || !held || held.atEnd || held.entries.length >= MAX_FILL || el.scrollHeight > el.clientHeight + FILL_PX) return
+    void loadNewer()
+  }, [held, loadNewer])
 
   // The first pages can be shorter than the screen, or hold nothing to show. Without anything to
   // scroll nobody could ask for more. When pages brought nothing the user decides.
@@ -495,6 +504,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
                   type="button"
                   aria-label="Go to the latest message"
                   onClick={() => {
+                    chat.stayHere()
                     position.toEnd()
                     if (held?.atEnd === false) chat.toLatest()
                   }}
@@ -667,9 +677,9 @@ function ReadingAlong({ sessionId, state, opened, agents, asks, onOpen }: { sess
 const isWhole = (message: ChatEntry[], { entries, older, atEnd }: ChatWindow) =>
   !(older && message[0] === entries[0]) && (atEnd || message.at(-1) !== entries.at(-1))
 
-/** How many messages came after that one, 0 when the page does not have it. */
+/** How many messages came after that one, 0 when the page does not have it or all after it. */
 function messagesAfter(entry: string | undefined, held: ChatWindow | null): number {
-  const at = held?.entries.findIndex((e) => e.id === entry) ?? -1
+  const at = held?.atEnd ? held.entries.findIndex((e) => e.id === entry) : -1
   return at < 0 ? 0 : held!.entries.slice(at + 1).filter((e) => e.kind === 'user').length
 }
 
@@ -694,10 +704,10 @@ function lastRequestAt(blocks: ChatBlock[]): number {
   return last?.type === 'entry' ? Date.parse(last.entry.at ?? '') : NaN
 }
 
-/** The request being answered stays in sight, once no message of the user is. */
 /** usePinnedMessage has the message of the user that what is in sight answers, while that is out
- *  of sight. `earlier` is the one before all that the page holds, which `open` goes to. */
-function usePinnedMessage(list: React.RefObject<HTMLElement | null>, earlier: ChatPage['prompt'], open: (id: string) => void) {
+ *  of sight. `earlier` is the one before all that the page holds, which `open` goes to. It says
+ *  whether it did. */
+function usePinnedMessage(list: React.RefObject<HTMLElement | null>, earlier: ChatPage['prompt'], open: (id: string) => Promise<boolean>) {
   const [text, setText] = useState('')
   const target = useRef<HTMLElement | string | null>(null)
   const opening = useRef(open)
@@ -732,7 +742,10 @@ function usePinnedMessage(list: React.RefObject<HTMLElement | null>, earlier: Ch
         if (!el || !target.current) return
         if (typeof target.current === 'string') {
           sought.current = target.current
-          opening.current(target.current)
+          const id = target.current
+          void opening.current(id).then((opened) => {
+            if (!opened && sought.current === id) sought.current = null
+          })
           return
         }
         const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches

@@ -81,7 +81,9 @@ export interface Chat extends State {
   loadNewer: () => void
   toLatest: () => void
   /** Opens the conversation at a message that the page does not hold. */
-  openAtMessage: (id: string) => void
+  openAtMessage: (id: string) => Promise<boolean>
+  /** The user went elsewhere: a message that is still being opened stays closed. */
+  stayHere: () => void
   /** Reads what is new now, without waiting for the next time. */
   refresh: () => void
 }
@@ -203,20 +205,26 @@ export function useChat(sessionId: string, reader: RefObject<Reader | null>, liv
     }
   }, [sessionId, reader, agent])
 
+  const jumps = useRef(0)
+  const stayHere = useCallback(() => void jumps.current++, [])
   const openAtMessage = useCallback(async (id: string) => {
     const { window } = latest.current
-    if (!window) return
+    if (!window) return false
+    const jump = ++jumps.current
     const cursor = promptCursor(window, id)
     try {
       const page = await getChat(sessionId, { after: cursor }, false, agent)
+      if (jump !== jumps.current) return false
       dispatch({ type: 'jumped', from: window, cursor, page })
+      return true
     } catch (error) {
       if (reasonOf(error) === 'start_again') wake.current(true)
-      else dispatch({ type: 'failed', problem: errorMessage(error) })
+      else if (jump === jumps.current) dispatch({ type: 'failed', problem: errorMessage(error) })
+      return false
     }
   }, [sessionId, agent])
 
   const toLatest = useCallback(() => wake.current(true), [])
   const refresh = useCallback(() => wake.current(), [])
-  return { ...state, loadOlder, loadNewer, toLatest, openAtMessage, refresh }
+  return { ...state, loadOlder, loadNewer, toLatest, openAtMessage, stayHere, refresh }
 }

@@ -173,6 +173,11 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		writeChatError(w, err)
 		return
 	}
+	if after == "" {
+		if page.Prompt, err = chat.PromptBefore(file, page.Older); err != nil {
+			log.Printf("chat: session %s has no earlier message to show: %v", r.PathValue("id"), err)
+		}
+	}
 	page.Queued = queued
 	if before == "" && !page.More {
 		page.Draft = draft

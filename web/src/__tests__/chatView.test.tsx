@@ -109,6 +109,28 @@ describe('reading', () => {
     expect(log().queryByText('Still at it')).toBeNull()
   })
 
+  it('drops a message that it opens too late, after the user went to the end', async () => {
+    let answer = (_: ChatPage) => {}
+    api.getChat.mockImplementation(async (_: string, at?: { before?: string; after?: string }) => {
+      if (at?.after === 'c~1~5') return new Promise<ChatPage>((resolve) => { answer = resolve })
+      const more = { older: 'c~1~900', prompt: { id: '5.0', text: 'Build it' } }
+      if (at) return { ...nothing(), ...(at.before && more) }
+      return page([entry('text', { id: '900.0', text: 'Still at it' })], more)
+    })
+    const view = await show()
+    const place = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(5000)
+    fireEvent.click(screen.getByRole('button', { name: 'Back to your message: Build it' }))
+    fireEvent.scroll(screen.getByRole('log'))
+    view.container.querySelector<HTMLElement>('[role=log]')!.scrollTop = 0
+    fireEvent.scroll(screen.getByRole('log'))
+    await pass(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Go to the latest message' }))
+    await act(async () => answer(page([entry('user', { id: '5.0', text: 'Build it' })], { more: true })))
+    expect(log().getByText('Still at it')).toBeInTheDocument()
+    expect(log().queryByText('Build it')).toBeNull()
+    place.mockRestore()
+  })
+
   it('fills the screen by itself, up to a limit', async () => {
     let before = 100_000
     let asked = 0
