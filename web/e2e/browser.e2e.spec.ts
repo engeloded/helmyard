@@ -71,13 +71,13 @@ test('controls the desktop pixel viewer through the Browser stream', async ({ pa
   await page.getByRole('button', { name: 'DevTools' }).click()
   await expect(page.getByTitle('Chromium DevTools')).toHaveAttribute('src', /devtools_app\.html\?[^#]*[?&]?ws=.*view%3De2e$/)
   await expect(page).toHaveURL(/\/browser$/)
-  await input.locator('..').getByRole('button', { name: 'Back', exact: true }).click()
+  await page.locator('[data-browser-bar]').getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page).toHaveURL(loadState().baseURL + '/')
 
   await page.goto(loadState().baseURL + '/BROWSER/')
   const back = page.getByRole('button', { name: 'Back', exact: true })
   await expect(back).toHaveCount(1)
-  await expect(input.locator('..').getByRole('button', { name: 'Back', exact: true })).toBeVisible()
+  await expect(page.locator('[data-browser-bar]').getByRole('button', { name: 'Back', exact: true })).toBeVisible()
 })
 
 test('the bar wears each palette, with no scene behind it and an address that can be read', async ({ page }) => {
