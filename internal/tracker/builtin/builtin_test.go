@@ -359,6 +359,11 @@ func TestAnActiveTicketIsConfirmedOnce(t *testing.T) {
 	if out, err = s.Change(ctx, "shop", changes, []string{"TASK-001"}); err != nil || !out[0].Done || !out[1].Done {
 		t.Errorf("%+v, %v", out, err)
 	}
+	// Open pages read anew when this goes on.
+	before := s.Changed()
+	if _, err := s.Change(ctx, "shop", []tracker.Change{{Key: "TASK-002", Field: tracker.FieldPriority, From: "P0", To: "P1"}}, nil); err != nil || !s.Changed().After(before) {
+		t.Errorf("nobody is told of the change: %v", err)
+	}
 	merge := tracker.Plan{Merge: &tracker.Merge{Keys: []string{"TASK-002"}, Into: "TASK-001"}}
 	look, err := s.Look(ctx, "shop", merge)
 	if err != nil || look.Code == "" || len(look.Active) != 1 || look.Active[0].Key != "TASK-001" {
