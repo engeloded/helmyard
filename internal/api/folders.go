@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -17,6 +16,8 @@ const (
 	maxFolders = 500
 	// listWait is how long a folder is waited for.
 	listWait = 2 * time.Second
+	// childWait is how long the folders in it are waited for, so that one that hangs does not hide the others.
+	childWait = listWait / 4
 )
 
 // Folder is a folder inside the one that was asked for.
@@ -76,13 +77,14 @@ func expandHome(path string) (string, error) {
 
 var errNoAnswer = errors.New("no answer in time")
 
-// folderList is what was read of a folder: its entries, or the folders among them.
+// folderList is what was read of a folder.
 type folderList struct {
-	entries   []fs.DirEntry
-	folders   []Folder
-	truncated bool
-	err       error
+	entries []fs.DirEntry
+	err     error
 }
+
+// folderChild is what a look at an entry of a folder found.
+type folderChild struct{ dir, git bool }
 
 // listFolders are the folders in dir, those that links lead to included, sorted by name.
 func (s *Server) listFolders(ctx context.Context, dir string, hidden bool, prefix string) ([]Folder, bool, error) {
@@ -99,15 +101,56 @@ func (s *Server) listFolders(ctx context.Context, dir string, hidden bool, prefi
 		return nil, false, read.err
 	}
 	prefix = strings.ToLower(prefix)
-	// The separator is in no path.
-	found, ok := s.looks.lists.run(fmt.Sprintf("%s\x00%t\x00%s", dir, hidden, prefix), func() folderList {
-		folders, truncated := foldersAmong(dir, read.entries, hidden, prefix)
-		return folderList{folders: folders, truncated: truncated}
-	}).wait(ctx)
-	if !ok {
-		return nil, false, errNoAnswer
+	var wanted []fs.DirEntry
+	for _, entry := range read.entries {
+		name := entry.Name()
+		if (hidden || !strings.HasPrefix(name, ".")) && strings.HasPrefix(strings.ToLower(name), prefix) && (entry.IsDir() || entry.Type()&fs.ModeSymlink != 0) {
+			wanted = append(wanted, entry)
+		}
 	}
-	return found.folders, found.truncated, nil
+	found := []Folder{}
+	// As many at a time as there is room for, since links can lead to no folder. One more says that the list is cut.
+	for len(wanted) > 0 && len(found) <= maxFolders {
+		if ctx.Err() != nil {
+			return found, true, nil
+		}
+		some := wanted[:min(len(wanted), maxFolders+1-len(found))]
+		wanted = wanted[len(some):]
+		found = append(found, s.foldersAmong(ctx, dir, some)...)
+	}
+	if len(found) > maxFolders {
+		return found[:maxFolders], true, nil
+	}
+	return found, false, nil
+}
+
+// foldersAmong are the entries that are folders. One that does not answer in time is listed too: it
+// is a folder, or a link that may lead to one.
+func (s *Server) foldersAmong(ctx context.Context, dir string, entries []fs.DirEntry) []Folder {
+	ctx, cancel := context.WithTimeout(ctx, childWait)
+	defer cancel()
+	looks := make([]*job[folderChild], len(entries))
+	for i, entry := range entries {
+		full, isDir := filepath.Join(dir, entry.Name()), entry.IsDir()
+		looks[i] = s.looks.children.run(full, func() folderChild {
+			s.looks.touching(full)
+			if !isDir {
+				target, err := os.Stat(full)
+				if err != nil || !target.IsDir() {
+					return folderChild{}
+				}
+			}
+			_, err := os.Stat(filepath.Join(full, ".git"))
+			return folderChild{dir: true, git: err == nil}
+		})
+	}
+	var found []Folder
+	for i, entry := range entries {
+		if child, answered := looks[i].wait(ctx); child.dir || !answered {
+			found = append(found, Folder{Name: entry.Name(), Git: child.git})
+		}
+	}
+	return found
 }
 
 func readEntries(dir string) ([]fs.DirEntry, error) {
@@ -120,29 +163,4 @@ func readEntries(dir string) ([]fs.DirEntry, error) {
 		return nil, errors.New("not a folder")
 	}
 	return os.ReadDir(dir)
-}
-
-func foldersAmong(dir string, entries []fs.DirEntry, hidden bool, prefix string) ([]Folder, bool) {
-	found := []Folder{}
-	for _, entry := range entries {
-		name := entry.Name()
-		if !hidden && strings.HasPrefix(name, ".") || !strings.HasPrefix(strings.ToLower(name), prefix) {
-			continue
-		}
-		full := filepath.Join(dir, name)
-		isDir := entry.IsDir()
-		if entry.Type()&fs.ModeSymlink != 0 {
-			target, err := os.Stat(full)
-			isDir = err == nil && target.IsDir()
-		}
-		if !isDir {
-			continue
-		}
-		if len(found) == maxFolders {
-			return found, true
-		}
-		_, err := os.Stat(filepath.Join(full, ".git"))
-		found = append(found, Folder{Name: name, Git: err == nil})
-	}
-	return found, false
 }

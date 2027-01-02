@@ -193,13 +193,18 @@ describe('LaunchDialog', () => {
     projectChoice.set('*')
   })
 
-  it('takes the folder of the chosen project when the known ones are late', async () => {
+  it('takes the folder of the chosen project when the known ones are late, and keeps it when they come', async () => {
     world.snapshot = snapshotOf([], { projects: [{ name: 'shop', folder: '/w/shop' }, { name: 'site', folder: '/w/site' }] })
-    world.choices = () => new Promise(() => {})
+    let come = (_: { path: string }[]) => {}
+    world.choices = () => new Promise((resolve) => (come = resolve))
     projectChoice.set('shop')
     const { field, dialog } = await open()
     await waitFor(() => expect(field('Folder')).toHaveValue('/w/shop'), { timeout: 3000 })
     expect(within(dialog).getByRole('button', { name: 'Launch' })).toBeEnabled()
+    fireEvent.click(field('Folder'))
+    come([{ path: '/past/work' }])
+    await within(dialog).findByTitle('/past/work')
+    expect(field('Folder')).toHaveValue('/w/shop')
     projectChoice.set('*')
   })
 

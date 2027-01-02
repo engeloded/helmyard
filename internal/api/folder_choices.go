@@ -87,12 +87,13 @@ func (j *job[T]) wait(ctx context.Context) (T, bool) {
 // folderLooks are the looks at folders that run now.
 type folderLooks struct {
 	// touch is called before a folder is looked at. Only tests set it, to hang there.
-	touch  func(folder string)
-	there  shared[bool]
-	more   shared[folderMore]
-	places shared[string]
-	lists  shared[folderList]
-	scans  sync.Map // project folder -> *repoScan
+	touch    func(folder string)
+	there    shared[bool]
+	more     shared[folderMore]
+	places   shared[string]
+	lists    shared[folderList]
+	children shared[folderChild]
+	scans    sync.Map // project folder -> *repoScan
 }
 
 func (l *folderLooks) touching(folder string) {

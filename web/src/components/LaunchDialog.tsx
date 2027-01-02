@@ -75,14 +75,15 @@ function Field({ label, children }: { label: string; children: (id: string) => R
 
 const CHOICES_WAIT_MS = 1000
 
-/** Whether the folders of this server had their time to come. */
-function useLate(server: string) {
+/** Whether `place` was waited for too long. It stays so when the wait ends after that. */
+function useLate(place: string, waiting: boolean) {
   const [late, setLate] = useState<string | null>(null)
   useEffect(() => {
-    const timer = setTimeout(() => setLate(server), CHOICES_WAIT_MS)
+    if (!waiting) return
+    const timer = setTimeout(() => setLate(place), CHOICES_WAIT_MS)
     return () => clearTimeout(timer)
-  }, [server])
-  return late === server
+  }, [place, waiting])
+  return late === place
 }
 
 /** LaunchDialog starts a new session with one of the configured agents, or only a shell. With `start`
@@ -119,10 +120,11 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
   const { filter: project } = useProjectFilter(projectNames(snapshot?.projects))
   const projectFolder = snapshot?.projects?.find((one) => one.name === project && (one.server ?? '') === server)?.folder
   // A ticket's session opens in its project's folder, or in one that the user says.
-  // Not one that is gone or does not answer. Where the choices cannot be read, or not soon, nothing says so.
-  const late = useLate(server)
+  // Not one that is gone or does not answer. Where the choices cannot be read, or not soon, nothing says so. One that was
+  // offered because they were late stays, or it would change under the hand that launches.
+  const late = useLate(`${server} ${projectFolder}`, choices === null && Boolean(projectFolder))
   const answering = choices?.filter((one) => !one.unanswered)
-  const usable = projectFolder && (choices?.length ? answering?.some((one) => one.path === projectFolder) : choices || late)
+  const usable = projectFolder && (late || choices?.length === 0 || answering?.some((one) => one.path === projectFolder))
   const preselected = (usable ? projectFolder : choices && (answering?.[0]?.path ?? (server ? '' : healthz?.default_cwd))) || ''
   const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : preselected)
   /** The folder to preselect is still being read. */

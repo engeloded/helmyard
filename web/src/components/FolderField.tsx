@@ -47,6 +47,8 @@ function useCompletion(typed: string | null, server = '') {
   const key = `${server} ${hidden} ${dir}`
   const part = asked?.part ?? ''
   const [answer, setAnswer] = useState<{ of: string; part: string; data?: Folders } | null>(null)
+  // Once the list is closed folders can come and go.
+  if (typed === null && answer) setAnswer(null)
   // A whole list also has the folders for more letters.
   const known = answer?.of === key && (answer.part === part || (answer.data && !answer.data.truncated && part.startsWith(answer.part))) ? answer : null
   const wanted = dir !== undefined && !known
@@ -158,7 +160,8 @@ export function FolderField({ value, choices, server, project = null, showProjec
     if (!phone && (isPath(text) || (text === '' && (before === null || isPath(before))))) onPick(text)
   }
   const choose = (at: number) => {
-    if (at === browseAt) setBrowsing(completion ? typed : value)
+    // A name that is typed in part is no folder to start in.
+    if (at === browseAt) setBrowsing(completion ? (completion.names.includes(completion.part) ? typed : completion.dir) : value)
     else onPick(rows[at].path)
     close()
   }

@@ -82,8 +82,8 @@ func TestFolders(t *testing.T) {
 	}
 }
 
-// touched counts the looks at each folder, and lets those at hung wait until the test ends.
-func touched(t *testing.T, r *rig, hung string) func(folder string) int {
+// touched counts the looks at each folder, and lets those at the hung ones wait until the test ends.
+func touched(t *testing.T, r *rig, hung ...string) func(folder string) int {
 	t.Helper()
 	release := make(chan struct{})
 	var mu sync.Mutex
@@ -92,7 +92,7 @@ func touched(t *testing.T, r *rig, hung string) func(folder string) int {
 		mu.Lock()
 		counts[folder]++
 		mu.Unlock()
-		if folder == hung {
+		if slices.Contains(hung, folder) {
 			<-release
 		}
 	}
@@ -205,6 +205,31 @@ func TestFolderChoicesDoNotWaitForAHungMount(t *testing.T) {
 	}
 }
 
+// What hangs in a folder hides nothing else in it, and leaves one reader however much is typed.
+func TestFoldersBesideAHungOne(t *testing.T) {
+	r := newRig(t)
+	root := t.TempDir()
+	mkdirs(t, root, "nas", "new/.git")
+	if err := os.Symlink("/none/such", filepath.Join(root, "net")); err != nil {
+		t.Fatal(err)
+	}
+	nas, net := filepath.Join(root, "nas"), filepath.Join(root, "net")
+	looks := touched(t, r, nas, net)
+	for _, prefix := range []string{"", "n", "ne"} {
+		status, raw := r.call("GET", "/api/folders?path="+url.QueryEscape(root)+"&prefix="+prefix, "")
+		want := `{"name":"net"},{"name":"new","git":true}]`
+		if prefix != "ne" {
+			want = `{"name":"nas"},` + want
+		}
+		if status != 200 || !strings.Contains(raw, `"folders":[`+want) {
+			t.Error(prefix, status, raw)
+		}
+	}
+	if looks(nas) != 1 || looks(net) != 1 {
+		t.Error("looked", looks(nas), looks(net), "times")
+	}
+}
+
 // A project whose mount hangs says nothing about the folders of the others.
 func TestAHungProjectLeavesTheOthers(t *testing.T) {
 	r := newRig(t)
@@ -229,6 +254,14 @@ func TestAHungProjectLeavesTheOthers(t *testing.T) {
 	// One look for whether it is there, and one for where it is.
 	if n := looks(hung); n != 2 {
 		t.Error("looked", n, "times")
+	}
+	// Its own sessions stay with it, by the path of the configuration.
+	inside := filepath.Join(hung, "app")
+	if name := r.server.projectOf(inside); name != "HU" {
+		t.Errorf("project %q", name)
+	}
+	if _, kept := r.server.finder.byFolder.Load(inside); kept {
+		t.Error("kept what the hung project did not confirm")
 	}
 	if _, kept := r.server.finder.byFolder.Load(app); kept {
 		t.Error("kept an answer that the hung project had no part in")

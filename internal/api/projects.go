@@ -31,8 +31,8 @@ func (s *Server) projectFolders() []ProjectFolder {
 	return out
 }
 
-// projectPlaces are the projects with their folders free of links, without those whose file system
-// does not answer in time, and whether all did.
+// projectPlaces are the projects with their folders free of links, and whether all answered in time.
+// One that did not has its folder as configured.
 func (s *Server) projectPlaces() ([]ProjectFolder, bool) {
 	projects := s.projectFolders()
 	looks := make([]*job[string], len(projects))
@@ -42,17 +42,18 @@ func (s *Server) projectPlaces() ([]ProjectFolder, bool) {
 			return filepath.Join(gitview.RealPath(project.Folder))
 		})
 	}
-	var places []ProjectFolder
+	places, all := make([]ProjectFolder, len(projects)), true
 	for i, project := range projects {
 		// From its start: one that hangs is not waited for again.
 		ctx, cancel := context.WithDeadline(context.Background(), looks[i].since.Add(placeWait))
 		folder, ok := looks[i].wait(ctx)
 		cancel()
-		if ok {
-			places = append(places, ProjectFolder{Name: project.Name, Folder: folder})
+		if !ok {
+			folder, all = filepath.Clean(project.Folder), false
 		}
+		places[i] = ProjectFolder{Name: project.Name, Folder: folder}
 	}
-	return places, len(places) == len(projects)
+	return places, all
 }
 
 // projectOf is the name of the project that cwd belongs to, "" for none: the one whose folder holds
@@ -72,8 +73,8 @@ func (s *Server) projectIn(cwd string, projects func() ([]ProjectFolder, bool)) 
 		}
 	}
 	name, depth := "", 0
-	answered, all := projects()
-	for _, project := range answered {
+	folders, all := projects()
+	for _, project := range folders {
 		for _, place := range places {
 			below, err := filepath.Rel(project.Folder, place)
 			if err == nil && below != ".." && !strings.HasPrefix(below, ".."+string(filepath.Separator)) && len(project.Folder) > depth {
@@ -81,7 +82,7 @@ func (s *Server) projectIn(cwd string, projects func() ([]ProjectFolder, bool)) 
 			}
 		}
 	}
-	// One that did not answer may be the right one later.
+	// The folder of one that did not answer may lead elsewhere.
 	if all {
 		s.finder.byFolder.Store(cwd, name)
 	}

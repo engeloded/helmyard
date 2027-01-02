@@ -105,12 +105,18 @@ describe('typing a folder', () => {
     expect(onPick).toHaveBeenCalledWith('/new/one/')
   })
 
-  it('browses from the path that was typed on a phone', async () => {
+  it.each([
+    ['/new/one', '/new/one'],
+    ['/new/on', '/new/'],
+  ])('browses from %s, typed on a phone, in %s', async (typed, start) => {
+    getFolders.mockImplementation(has(['one']))
     const { search } = sheet()
-    fireEvent.change(search, { target: { value: '/new/one' } })
+    fireEvent.change(search, { target: { value: typed } })
+    await option(/^one/)
+    getFolders.mockClear()
     fireEvent.click(screen.getByRole('option', { name: 'Browse folders…' }))
-    expect(screen.getByRole('dialog', { name: 'Choose a folder' })).toHaveTextContent('/new/one')
     await act(async () => {})
+    expect(getFolders.mock.calls[0][0]).toBe(start)
   })
 
   it('takes a pasted path without the space before it', () => {
@@ -175,6 +181,19 @@ describe('typing a folder', () => {
     type('/a/zu')
     expect(screen.getByRole('option', { name: /^zulu/ })).toBeInTheDocument()
     expect(getFolders).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads the folders again once the list was closed', async () => {
+    getFolders.mockImplementation(has(['old']))
+    const { field, type } = setup()
+    type('/a/')
+    await option(/^old/)
+    fireEvent.blur(field)
+    getFolders.mockImplementation(has(['new']))
+    type('/a/n')
+    type('/a/')
+    await option(/^new/)
+    expect(screen.queryByRole('option', { name: /^old/ })).toBeNull()
   })
 
   it('completes ~ to the whole path for an older server, which would not know it', async () => {
