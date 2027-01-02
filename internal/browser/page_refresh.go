@@ -11,6 +11,11 @@ import (
 func (p *pane) refreshPageLocked(paint bool) {
 	p.refreshHistory = true
 	p.refreshPaint = p.refreshPaint || paint
+	// A still that is being taken shows the page before it was loaded. It must not count as the
+	// picture of the loaded one, so another follows.
+	if still := p.inputStill; paint && still != nil && still.capturing {
+		p.armInputStillLocked(still.session)
+	}
 	if !p.refreshing {
 		p.refreshing = true
 		go p.refreshPage()
