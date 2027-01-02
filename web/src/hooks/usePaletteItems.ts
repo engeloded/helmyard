@@ -1,4 +1,3 @@
-import { useAway } from '@/hooks/useAway'
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { CircleCheck, AppWindow, ArrowDown, History, MonitorDot, Moon, PanelLeft, Play, RotateCcw, Settings2, Sparkles, SquareTerminal, Sun, SunMoon, MessageCircleQuestion } from 'lucide-react'
@@ -13,14 +12,14 @@ import { isShell, kindOf } from '@/lib/sessionKind'
 import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { appWindows, openInNewWindow, useNewWindows } from '@/lib/newWindow'
-import { inOrder, arrange } from '@/lib/sessionOrder'
+import { arrange, inOrder, isBlocked, rosterView } from '@/lib/sessionOrder'
 import { sidebarChoice, useSidebar } from '@/lib/sidebar'
 import { useSidebarLayout } from '@/lib/view'
 import { navItems } from '@/routes/Nav'
-import { isQuestion, LOOKS, questionsOf, viewOf } from '@/lib/sessionState'
+import { isQuestion, LOOKS } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
 import { useOpenSession } from './useOpenSession'
-import { useSessionSource } from './useSessionSource'
+import { useSessionSource, type ListedSession } from './useSessionSource'
 import { startersOf, useAgents, useQuickStart } from './useQuickStart'
 
 /** How long typing must pause before the daemon is asked. */
@@ -68,7 +67,7 @@ function useProjects(): Home['projects'] {
 /** usePaletteItems is everything that the command palette offers. */
 export function usePaletteItems(query: string, onNew: () => void, onResume: () => void): PaletteItem[] {
   const navigate = useNavigate()
-  const { snapshot, browser, healthz, servers = [], selfName } = useShell()
+  const { browser, healthz, servers = [], selfName } = useShell()
   const serverName = (ref: string) => (servers.length === 0 ? '' : (servers.find((s) => s.key === serverOf(ref))?.name ?? selfName ?? ''))
   const { theme, mode, setTheme, flip } = useTheme()
   const ended = useEnded(query.trim())
@@ -79,13 +78,9 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
 
   const open = (sessionId: string, chat = false) => void navigate({ to: '/sessions/$sessionId', params: { sessionId }, search: chat ? { view: 'chat' } : {} })
   const iconOf = (s: Session) => (isShell(s) ? SquareTerminal : Sparkles)
-  const isAway = useAway()
-  const waits = (snapshot?.needs_you ?? []).filter((wait) => wait.ledger_id && !isAway(wait.key))
-  const waiting = new Set(waits.map((wait) => wait.ledger_id))
-  const waitItem = ({ key, ledger_id, name, message, in_terminal }: Wait, urgent: boolean): PaletteItem => ({
-    id: `wait ${key}`, section: urgent ? 'Needs you' : 'Finished', label: name, hint: [serverName(key), message].filter(Boolean).join(': '), icon: urgent ? MessageCircleQuestion : CircleCheck, ...(urgent && { urgent }), run: () => open(ledger_id!, !in_terminal),
+  const waitItem = ({ key, name, message, in_terminal }: Wait, ref: string, title: string, urgent: boolean): PaletteItem => ({
+    id: `wait ${key}`, section: title, label: name, hint: [serverName(key), message].filter(Boolean).join(': '), icon: urgent ? MessageCircleQuestion : CircleCheck, ...(urgent && { urgent }), run: () => open(ref, !in_terminal),
   })
-  const asking = questionsOf(snapshot)
   const dark = mode === 'dark'
 
   // The palette offers other sessions, leaving out the open one.
@@ -94,6 +89,8 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
   const source = useSessionSource()
   const here = useOpenSession()
   const order = inOrder(arrange(source))
+  // Each session under how it stands itself, not with its group: a search would scatter a group anyway.
+  const sections = arrange({ sessions: source.sessions.map((item) => ({ ...item, group: undefined })), outside: source.outside })
   const next = order[(order.findIndex((item) => item.ref === here) + 1) % order.length]
   const navigation: PaletteItem[] = [
     ...(next && next.ref !== here
@@ -105,12 +102,22 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
     { id: 'page /sessions', section: 'Go to', label: 'Live sessions', words: 'page list all', icon: MonitorDot, run: () => void navigate({ to: '/sessions' }) },
   ]
 
+  const sessionItem = (item: ListedSession, title: string, waits: boolean): PaletteItem => {
+    const { ref, session: s, wait } = item
+    const urgent = isBlocked(item)
+    if (waits && wait) return waitItem(wait, ref, title, urgent)
+    const view = rosterView(item)
+    // The heading says it already.
+    const state = view === 'running' || view === 'idle' || view === 'away' ? '' : LOOKS[view].label
+    return { id: `live ${ref}`, section: title, label: sessionLabel(s), hint: [state, kindOf(s), folderName(s.cwd), serverName(ref)].filter(Boolean).join(', '), words: `${wordsOf(s)} ${serverName(ref)}`, icon: iconOf(s), run: () => open(ref) }
+  }
+
   return [
-    ...waits.filter((wait) => wait.ledger_id !== here && isQuestion(wait)).map((wait) => waitItem(wait, true)),
-    ...waits.filter((wait) => wait.ledger_id !== here && !isQuestion(wait) && !asking.has(wait.ledger_id!)).map((wait) => waitItem(wait, false)),
-    ...(snapshot?.sessions ?? [])
-      .filter((s) => !waiting.has(s.id) && s.id !== here)
-      .map((s): PaletteItem => ({ id: `live ${s.id}`, section: 'Live', label: sessionLabel(s), hint: [LOOKS[viewOf(s, undefined, isAway(s.id))].label, kindOf(s), folderName(s.cwd), serverName(s.id)].filter(Boolean).join(', '), words: `${wordsOf(s)} ${serverName(s.id)}`, icon: iconOf(s), run: () => open(s.id) })),
+    ...sections.flatMap(({ title, waits, blocks, outside }) => [
+      ...blocks.flatMap(({ items }) => items).filter(({ ref }) => ref !== here).map((item) => sessionItem(item, title, waits)),
+      // One that is not in the list and has no page cannot be gone to.
+      ...outside.flatMap(({ wait }) => (wait.ledger_id && wait.ledger_id !== here ? [waitItem(wait, wait.ledger_id, title, isQuestion(wait))] : [])),
+    ]),
     { id: 'new', section: 'Actions', label: 'New session…', hint: 'Choose the agent, the folder and the first message', words: 'start launch', icon: Play, run: onNew },
     { id: 'resume', section: 'Actions', label: 'Resume a conversation…', hint: 'Any past one of Claude or Codex on this machine', words: 'continue past old', icon: RotateCcw, run: onResume },
     ...(windows ? appWindows(healthz) : []).map(({ name, path }): PaletteItem => ({
