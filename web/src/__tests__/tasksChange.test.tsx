@@ -5,7 +5,7 @@ import { APIError } from '../api/types'
 import { resetWorld, world } from './homeWorld'
 import { boardOf, detailOf, field, onScreen, serve, taskApi, taskOf } from './tasksWorld'
 import { openPage } from './tasksHarness'
-import { createMemoryHistory } from '@tanstack/react-router'
+import { createBrowserHistory, createMemoryHistory } from '@tanstack/react-router'
 import { TasksPage } from '../routes/pages/TasksPage'
 import { renderInRouter } from './renderInRouter'
 
@@ -450,7 +450,10 @@ describe('leaving the page while a title is on its way', () => {
   it('waits for the question and its answer, and then goes on', async () => {
     answers([{ key: 'A-1', done: false, confirm: true }], [done('A-1')])
     const history = await leave()
-    fireEvent.click(await screen.findByRole('button', { name: 'Change it anyway' }))
+    const goOn = await screen.findByRole('button', { name: 'Change it anyway' })
+    expect(document.querySelector('[data-task-panel]')!.closest('[inert]')).not.toBeNull()
+    expect(goOn.closest('[inert]')).toBeNull()
+    fireEvent.click(goOn)
     await waitFor(() => expect(history.location.pathname).toBe('/elsewhere'))
     expect(taskApi.change).toHaveBeenCalledTimes(2)
   })
@@ -461,5 +464,30 @@ describe('leaving the page while a title is on its way', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Stay' }))
     expect(history.location.pathname).toBe('/tasks')
     expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue('Better')
+    expect(document.querySelector('[inert]')).toBeNull()
+  })
+
+  it('keeps a typed filter for Back while another title is not saved', async () => {
+    answers([{ key: 'A-1', done: false, error: 'No.' }])
+    window.history.replaceState(null, '', '/tasks?ticket=A-1')
+    const history = createBrowserHistory()
+    renderInRouter(TasksPage, '/tasks', undefined, history)
+    const panel = await screen.findByRole('region', { name: 'Ticket A-1' })
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Edit title' }))
+    const input = within(panel).getByRole('textbox', { name: 'Title' })
+    fireEvent.change(input, { target: { value: 'Better' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await within(panel).findByRole('alert')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close the ticket' }))
+    await waitFor(() => expect(window.location.search).not.toContain('ticket'))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter tickets' }), { target: { value: 'second' } })
+    const row = document.querySelector<HTMLElement>('[data-row="A-2"]')!
+    act(() => row.focus())
+    fireEvent.keyDown(row, { key: 'e' })
+    await waitFor(() => expect(window.location.search).toContain('ticket=A-2'))
+    act(() => window.history.back())
+    await waitFor(() => expect(window.location.search).not.toContain('ticket'))
+    expect(window.location.search).toContain('filter=second')
+    history.destroy()
   })
 })

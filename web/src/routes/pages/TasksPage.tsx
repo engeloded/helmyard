@@ -140,7 +140,8 @@ export function TasksPage() {
     const next = words.trim()
     if (next === filtered.current) return
     filtered.current = next
-    void navigate({ to: '/tasks', search: (last: object) => parseTasksSearch({ ...last, filter: next }), replace: true })
+    // The place stays the same, so nothing has to be asked, and it happens at once.
+    void navigate({ to: '/tasks', search: (last: object) => parseTasksSearch({ ...last, filter: next }), replace: true, ignoreBlocker: true })
     // Else the browser makes one step of this and the ticket that opens next, and Back has no filter.
     router.history.flush()
   }
@@ -255,7 +256,8 @@ export function TasksPage() {
   }
   const isFirstLoad = list ? list.loading && !list.fetched_at && !list.problem && items.length === 0 : !error
   return (
-    <div className="space-y-5">
+    // What is written while the page waits to be left would be lost. The questions are outside of it.
+    <div className="space-y-5" inert={leaving.status === 'blocked' && unsaved === 'busy'}>
       <div hidden={alone} className="space-y-5">
         <TaskHead
           boards={boards}
