@@ -15,35 +15,55 @@ func (s *suite) change(t *testing.T) {
 		if !slices.Contains(before.Editable, f.ID) {
 			t.Fatalf("%s is not editable on the plain ticket: %q", f.ID, before.Editable)
 		}
-		if !isList(f) {
-			c := tracker.Change{Key: s.Keys.Plain, Field: f.ID, From: s.value(before, f.ID), To: sample.To}
-			if o := s.do(t, c)[0]; !o.Done || o.Key != s.Keys.Plain {
-				t.Fatalf("the change: %+v", o)
-			}
-			if got := s.Has(t, s.Keys.Plain, f.ID); got != sample.To {
-				t.Errorf("the source has %q", got)
-			}
-			if got := s.value(s.detail(t, s.Keys.Plain), f.ID); got != sample.To {
-				t.Errorf("read back as %q", got)
-			}
-			return
-		}
-		has := func() []string {
-			return strings.FieldsFunc(s.Has(t, s.Keys.Plain, f.ID), func(r rune) bool { return r == ',' })
-		}
-		old := has()
-		if o := s.do(t, tracker.Change{Key: s.Keys.Plain, Field: f.ID, Add: sample.Add})[0]; !o.Done || !slices.Contains(has(), sample.Add) {
-			t.Fatalf("adding: %+v, now %q", o, has())
-		}
-		for _, value := range old {
-			if !slices.Contains(has(), value) {
-				t.Errorf("%q was lost by adding another", value)
-			}
-		}
-		if o := s.do(t, tracker.Change{Key: s.Keys.Plain, Field: f.ID, Remove: sample.Add})[0]; !o.Done || !slices.Equal(has(), old) {
-			t.Errorf("removing: %+v, now %q, before %q", o, has(), old)
+		if isList(f) {
+			s.changeEntries(t, f, sample)
+		} else {
+			s.changeValue(t, f, sample, before)
 		}
 	})
+}
+
+func (s *suite) changeValue(t *testing.T, f tracker.Field, sample Sample, before tracker.Detail) {
+	t.Helper()
+	c := tracker.Change{Key: s.Keys.Plain, Field: f.ID, From: s.value(before, f.ID), To: sample.To}
+	if o := s.do(t, c)[0]; !o.Done || o.Key != s.Keys.Plain {
+		t.Fatalf("the change: %+v", o)
+	}
+	if got := s.Has(t, s.Keys.Plain, f.ID); got != sample.To {
+		t.Errorf("the source has %q", got)
+	}
+	after := s.detail(t, s.Keys.Plain)
+	if got := s.value(after, f.ID); got != sample.To {
+		t.Errorf("read back as %q", got)
+	}
+	if f.Required || f.Kind == tracker.Text || slices.Contains([]string{tracker.FieldTitle, tracker.FieldStatus, tracker.FieldType, tracker.FieldPriority}, f.ID) {
+		return
+	}
+	if o := s.do(t, tracker.Change{Key: s.Keys.Plain, Field: f.ID, From: s.value(after, f.ID)})[0]; !o.Done || s.Has(t, s.Keys.Plain, f.ID) != "" {
+		t.Errorf("taking it away: %+v", o)
+	}
+}
+
+func (s *suite) changeEntries(t *testing.T, f tracker.Field, sample Sample) {
+	t.Helper()
+	has := func() []string {
+		return strings.FieldsFunc(s.Has(t, s.Keys.Plain, f.ID), func(r rune) bool { return r == ',' })
+	}
+	old := has()
+	if o := s.do(t, tracker.Change{Key: s.Keys.Plain, Field: f.ID, Add: sample.Add})[0]; !o.Done || !slices.Contains(has(), sample.Add) {
+		t.Fatalf("adding: %+v, now %q", o, has())
+	}
+	if refs, ok := s.named(t, f.ID); ok && !slices.Contains(keys(refs), sample.Add) {
+		t.Errorf("read back as %+v", refs)
+	}
+	for _, value := range old {
+		if !slices.Contains(has(), value) {
+			t.Errorf("%q was lost by adding another", value)
+		}
+	}
+	if o := s.do(t, tracker.Change{Key: s.Keys.Plain, Field: f.ID, Remove: sample.Add})[0]; !o.Done || !slices.Equal(has(), old) {
+		t.Errorf("removing: %+v, now %q, before %q", o, has(), old)
+	}
 }
 
 func (s *suite) conflict(t *testing.T) {

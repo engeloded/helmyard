@@ -24,7 +24,14 @@ func (s *Source) change(ctx context.Context, board string, c tracker.Change) (*t
 	if err != nil {
 		return nil, err
 	}
-	id, err := s.named(ctx, k, c)
+	if isRelation(c.Field) {
+		return s.relate(ctx, k, c)
+	}
+	id, err := s.idOf(ctx, k, c)
+	if err != nil {
+		return nil, err
+	}
+	goal, err := s.goalOf(ctx, k, c)
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +40,7 @@ func (s *Source) change(ctx context.Context, board string, c tracker.Change) (*t
 		return nil, err
 	}
 	if !slices.Contains(editable(i), c.Field) {
-		return nil, tracker.Fail(tracker.Forbidden, "Your login may not change this on this issue.")
+		return nil, tracker.Fail(tracker.Forbidden, messageNotYours)
 	}
 	if unread(i, c.Field) {
 		return nil, broken()
@@ -59,46 +66,88 @@ func (s *Source) change(ctx context.Context, board string, c tracker.Change) (*t
 		if !slices.ContainsFunc(moves(i), func(m tracker.Status) bool { return m.Name == c.To }) {
 			return nil, tracker.Fail(tracker.Invalid, fmt.Sprintf("It cannot go from %s to %s.", now, tracker.Clean(c.To, tracker.MaxWord)))
 		}
-		if c.To == open {
-			after, err = s.Client.mutate(ctx, "reopenIssue", "ReopenIssueInput", "issue", map[string]any{"issueId": i.ID})
-		} else {
-			reason := map[string]string{completed: "COMPLETED", notPlanned: "NOT_PLANNED"}[c.To]
-			after, err = s.Client.mutate(ctx, "closeIssue", "CloseIssueInput", "issue", map[string]any{"issueId": i.ID, "stateReason": reason})
+		after, err = s.setStatus(ctx, i, c.To)
+	case fieldMilestone:
+		c.To = goal.Title
+		if conflict := tracker.Differs(c, i.planned(), tracker.Clean(i.planned(), tracker.MaxTitle)); conflict != nil || c.To == i.planned() {
+			return conflict, nil
 		}
-	case tracker.FieldLabels:
-		call, input := "addLabelsToLabelable", "AddLabelsToLabelableInput"
-		if c.Remove != "" {
-			at := slices.IndexFunc(i.Labels.Nodes, func(l label) bool { return strings.EqualFold(l.Name, c.Remove) })
-			if at < 0 {
-				return nil, nil // GitHub gives an issue no more labels than are read here
-			}
-			id = i.Labels.Nodes[at].ID
-			call, input = "removeLabelsFromLabelable", "RemoveLabelsFromLabelableInput"
+		after, err = s.setMilestone(ctx, i, goal)
+	case tracker.FieldLabels, tracker.FieldPeople:
+		if after, err = s.setEntry(ctx, i, c, id); after == nil && err == nil {
+			return nil, nil
 		}
-		after, err = s.Client.mutate(ctx, call, input, "labelable", map[string]any{"labelableId": i.ID, "labelIds": []string{id}})
-	case tracker.FieldPeople:
+	default:
+		return nil, tracker.Fail(tracker.Unsupported, "This cannot be changed here.")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return nil, proven(after, c)
+}
+
+// proven is nil if the issue has what the change wanted.
+func proven(after *issue, c tracker.Change) error {
+	switch {
+	case unread(after, c.Field):
+		return unconfirmed()
+	case !took(after, c):
+		return tracker.NotConfirmed(value(after, c.Field))
+	}
+	return nil
+}
+
+// setEntry adds a label or a person, or takes one away. It does nothing where the label is not there.
+func (s *Source) setEntry(ctx context.Context, i *issue, c tracker.Change, id string) (*issue, error) {
+	if c.Field == tracker.FieldPeople {
 		call, input := "addAssigneesToAssignable", "AddAssigneesToAssignableInput"
 		if c.Remove != "" {
 			call, input = "removeAssigneesFromAssignable", "RemoveAssigneesFromAssignableInput"
 		}
-		after, err = s.Client.mutate(ctx, call, input, "assignable", map[string]any{"assignableId": i.ID, "assigneeIds": []string{id}})
-	default:
-		return nil, tracker.Fail(tracker.Unsupported, "This cannot be changed here.")
+		return s.Client.mutate(ctx, call, input, "assignable", map[string]any{"assignableId": i.ID, "assigneeIds": []string{id}})
 	}
-	switch {
-	case err != nil:
-	case unread(after, c.Field):
-		err = &tracker.Error{Reason: tracker.Broken, Message: messageBroken, Unsure: true}
-	case !took(after, c):
-		err = tracker.NotConfirmed(value(after, c.Field))
+	call, input := "addLabelsToLabelable", "AddLabelsToLabelableInput"
+	if c.Remove != "" {
+		at := slices.IndexFunc(i.Labels.Nodes, func(l label) bool { return strings.EqualFold(l.Name, c.Remove) })
+		if at < 0 {
+			return nil, nil // GitHub gives an issue no more labels than are read here
+		}
+		id = i.Labels.Nodes[at].ID
+		call, input = "removeLabelsFromLabelable", "RemoveLabelsFromLabelableInput"
 	}
-	return nil, err
+	return s.Client.mutate(ctx, call, input, "labelable", map[string]any{"labelableId": i.ID, "labelIds": []string{id}})
 }
 
-// named is the id of the label or the person that a change adds, and of a person that it removes.
+// goalOf is the milestone that a change sets, none for any other change. It is looked up first too.
+func (s *Source) goalOf(ctx context.Context, k issueKey, c tracker.Change) (milestone, error) {
+	title := strings.TrimSpace(c.To)
+	if c.Field != fieldMilestone || title == "" {
+		return milestone{}, nil
+	}
+	return s.milestone(ctx, k.repo(), title)
+}
+
+func (s *Source) setStatus(ctx context.Context, i *issue, to string) (*issue, error) {
+	if to == open {
+		return s.Client.mutate(ctx, "reopenIssue", "ReopenIssueInput", "issue", map[string]any{"issueId": i.ID})
+	}
+	reason := map[string]string{completed: "COMPLETED", notPlanned: "NOT_PLANNED"}[to]
+	return s.Client.mutate(ctx, "closeIssue", "CloseIssueInput", "issue", map[string]any{"issueId": i.ID, "stateReason": reason})
+}
+
+// setMilestone gives the issue that one, or none.
+func (s *Source) setMilestone(ctx context.Context, i *issue, goal milestone) (*issue, error) {
+	input := map[string]any{"id": i.ID, "milestoneId": nil}
+	if goal.ID != "" {
+		input["milestoneId"] = goal.ID
+	}
+	return s.Client.mutate(ctx, "updateIssue", "UpdateIssueInput", "issue", input)
+}
+
+// idOf is the id of the label or the person that a change adds, and of a person that it removes.
 // It is looked up first, so that nothing comes between the look at the issue and the change. A label
 // that is removed is on the issue.
-func (s *Source) named(ctx context.Context, k issueKey, c tracker.Change) (string, error) {
+func (s *Source) idOf(ctx context.Context, k issueKey, c tracker.Change) (string, error) {
 	name := c.Add + c.Remove
 	if c.Add == "" && (c.Field != tracker.FieldPeople || name == "") {
 		return "", nil
@@ -112,8 +161,19 @@ func (s *Source) named(ctx context.Context, k issueKey, c tracker.Change) (strin
 
 // unread says that GitHub left the field out of its answer, so that nobody knows what is in it.
 func unread(i *issue, field string) bool {
-	return field == tracker.FieldLabels && i.Labels.unread() || field == tracker.FieldPeople &&
-		(i.Assignees.Nodes == nil || slices.ContainsFunc(i.Assignees.Nodes, func(a actor) bool { return a.Login == "" }))
+	switch field {
+	case tracker.FieldLabels:
+		return i.Labels.unread()
+	case tracker.FieldPeople:
+		return i.Assignees.Nodes == nil || slices.ContainsFunc(i.Assignees.Nodes, func(a actor) bool { return a.Login == "" })
+	case tracker.FieldMembers, tracker.FieldDepends:
+		return listed(i, field).Nodes == nil
+	case tracker.FieldParent:
+		return !i.Parent.told || slices.Contains(i.missed, "parent")
+	case fieldMilestone:
+		return !i.Milestone.told || slices.Contains(i.missed, "milestone")
+	}
+	return false
 }
 
 // value is what the issue has in a field, in words.
@@ -127,6 +187,14 @@ func value(i *issue, field string) string {
 		return strings.Join(i.Labels.raw(), ", ")
 	case tracker.FieldPeople:
 		return strings.Join(logins(i), ", ")
+	case fieldMilestone:
+		return i.planned()
+	case tracker.FieldMembers, tracker.FieldDepends:
+		var all []string
+		for _, one := range listed(i, field).refs() {
+			all = append(all, one.Key)
+		}
+		return strings.Join(all, ", ")
 	}
 	return statusOf(i.State, i.StateReason).Name
 }
@@ -155,6 +223,8 @@ func took(i *issue, c tracker.Change) bool {
 		return statusOf(i.State, i.StateReason).Name == c.To
 	case tracker.FieldLabels:
 		return has(i.Labels.raw(), c.Add+c.Remove) == (c.Add != "")
+	case fieldMilestone:
+		return i.planned() == c.To
 	}
 	return has(logins(i), c.Add+c.Remove) == (c.Add != "")
 }
@@ -200,12 +270,12 @@ func (s *Source) ids(ctx context.Context, repo string, labels, people []string) 
 	var in map[string]json.RawMessage
 	var out found
 	if json.Unmarshal(answer["repository"], &in) != nil || json.Unmarshal(in["id"], &out.repo) != nil {
-		return found{}, tracker.Fail(tracker.NotFound, "GitHub has no such repository, or your login may not see it.")
+		return found{}, tracker.Fail(tracker.NotFound, messageNoRepo)
 	}
 	read := func(raw json.RawMessage, what, name string) (string, error) {
 		var one *thing
 		if json.Unmarshal(raw, &one) != nil || one == nil || one.ID == "" {
-			return "", tracker.Fail(tracker.Invalid, fmt.Sprintf("GitHub has no %s %q here.", what, tracker.Clean(name, tracker.MaxWord)))
+			return "", tracker.Fail(tracker.Invalid, fmt.Sprintf("GitHub has no %s %q here. Choose another, or make it on GitHub first.", what, tracker.Clean(name, tracker.MaxWord)))
 		}
 		return one.ID, nil
 	}
@@ -243,30 +313,50 @@ func (s *Source) Create(ctx context.Context, board string, n tracker.New) (track
 	if len(ids.people) > 0 {
 		input["assigneeIds"] = ids.people
 	}
+	var parent *issue
+	if name := strings.TrimSpace(n.One(tracker.FieldParent)); name != "" {
+		if parent, err = s.other(ctx, board, name); err != nil {
+			return tracker.Made{}, err
+		}
+		input["parentIssueId"] = parent.ID
+	}
+	var goal milestone
+	if title := strings.TrimSpace(n.One(fieldMilestone)); title != "" {
+		if goal, err = s.milestone(ctx, board, title); err != nil {
+			return tracker.Made{}, err
+		}
+		input["milestoneId"] = goal.ID
+	}
 	defer s.shelf.Outdate()
 	i, err := s.Client.mutate(ctx, "createIssue", "CreateIssueInput", "issue", input)
 	if err != nil {
 		return tracker.Made{}, err
 	}
 	made := tracker.Made{Ticket: i.ticket(), Lost: []string{}}
-	if !took(i, tracker.Change{Field: tracker.FieldTitle, To: n.One(tracker.FieldTitle)}) {
-		made.Lost = append(made.Lost, "Title")
-	}
-	if !took(i, tracker.Change{Field: tracker.FieldText, To: n.One(tracker.FieldText)}) {
-		made.Lost = append(made.Lost, "Description")
-	}
-	for _, label := range labels {
-		if !took(i, tracker.Change{Field: tracker.FieldLabels, Add: label}) {
-			made.Lost = append(made.Lost, "Labels")
-			break
+	// What GitHub left out of its answer can be there all the same.
+	check := func(given bool, field, name string, has func() bool) {
+		switch {
+		case !given:
+		case unread(i, field):
+			made.Unread = true
+		case !has():
+			made.Lost = append(made.Lost, name)
 		}
 	}
-	for _, login := range people {
-		if !took(i, tracker.Change{Field: tracker.FieldPeople, Add: login}) {
-			made.Lost = append(made.Lost, "Assignees")
-			break
+	entries := func(field string, all ...string) func() bool {
+		return func() bool {
+			return !slices.ContainsFunc(all, func(entry string) bool { return !took(i, tracker.Change{Field: field, Add: entry}) })
 		}
 	}
+	line := func(field string) func() bool {
+		return func() bool { return took(i, tracker.Change{Field: field, To: n.One(field)}) }
+	}
+	check(true, tracker.FieldTitle, "Title", line(tracker.FieldTitle))
+	check(true, tracker.FieldText, "Description", line(tracker.FieldText))
+	check(len(labels) > 0, tracker.FieldLabels, "Labels", entries(tracker.FieldLabels, labels...))
+	check(len(people) > 0, tracker.FieldPeople, "Assignees", entries(tracker.FieldPeople, people...))
+	check(goal.ID != "", fieldMilestone, nameMilestone, func() bool { return i.planned() == goal.Title })
+	check(parent != nil, tracker.FieldParent, nameParent, func() bool { return i.held() == parent.key() })
 	return made, nil
 }
 

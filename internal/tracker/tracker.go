@@ -180,6 +180,8 @@ const (
 	FieldLabels   = "labels"
 	FieldPeople   = "people"
 	FieldDepends  = "depends_on"
+	FieldMembers  = "members" // the tickets that it holds: Detail.Members
+	FieldParent   = "parent"  // the one that holds it: Ticket.Parent
 	FieldText     = "text"
 )
 

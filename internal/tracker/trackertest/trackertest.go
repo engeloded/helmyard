@@ -287,8 +287,21 @@ func (s *suite) value(d tracker.Detail, field string) string {
 			return ""
 		}
 		return d.Priority.Name
+	case tracker.FieldParent:
+		return d.Parent
 	}
 	return seen(d.Ticket, field, strings.Join(d.Extra[field], ", "))
+}
+
+// named are the tickets that a relation of Plain shows, where the field is one.
+func (s *suite) named(t *testing.T, field string) ([]tracker.Ref, bool) {
+	switch field {
+	case tracker.FieldMembers:
+		return s.detail(t, s.Keys.Plain).Members, true
+	case tracker.FieldDepends:
+		return s.detail(t, s.Keys.Plain).DependsOn, true
+	}
+	return nil, false
 }
 
 func (s *suite) do(t *testing.T, changes ...tracker.Change) []tracker.Outcome {

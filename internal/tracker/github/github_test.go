@@ -59,7 +59,7 @@ func newWorld(t *testing.T) *world {
 	w := &world{file: filepath.Join(t.TempDir(), "world.json"), t: t}
 	w.update(func(g *ghtest.World) {
 		*g = ghtest.World{Login: "ann", Users: []string{"ann", "ben"}, Issues: issues(), Repos: []*ghtest.Repo{
-			{Name: repo, Permission: "WRITE", Labels: []string{"bug", "web"}}, {Name: "demo/other", Permission: "READ", Labels: []string{"bug"}},
+			{Name: repo, Permission: "WRITE", Labels: []string{"bug", "web"}, Milestones: []string{"v1.0", "v2.0"}}, {Name: "demo/other", Permission: "READ", Labels: []string{"bug"}},
 			{Name: "demo/old", Permission: "ADMIN", Archived: true}, {Name: "demo/none", Permission: "ADMIN", NoIssues: true},
 		}}
 	})
@@ -98,8 +98,10 @@ func TestContract(t *testing.T) {
 			Samples: map[string]trackertest.Sample{
 				tracker.FieldTitle: {To: "Mine", By: "Theirs"}, tracker.FieldText: {To: "My text", By: "Their text"}, tracker.FieldStatus: {To: completed, By: notPlanned},
 				tracker.FieldLabels: {Add: "bug"}, tracker.FieldPeople: {Add: "ben"},
+				fieldMilestone: {To: "v1.0", By: "v2.0"}, tracker.FieldParent: {To: key("5"), By: key("3")},
+				tracker.FieldMembers: {Add: key("5")}, tracker.FieldDepends: {Add: key("3")},
 			},
-			New: map[string][]string{tracker.FieldLabels: {"bug", "web"}, tracker.FieldPeople: {"ben"}},
+			New: map[string][]string{tracker.FieldLabels: {"bug", "web"}, tracker.FieldPeople: {"ben"}, fieldMilestone: {"v1.0"}, tracker.FieldParent: {key("1")}},
 			Set: func(t *testing.T, key, field, value string) {
 				w.update(func(g *ghtest.World) {
 					i := g.Issue(key)
@@ -110,13 +112,24 @@ func TestContract(t *testing.T) {
 						i.Body = value
 					case tracker.FieldStatus:
 						i.Closed = map[string]string{open: "", completed: "COMPLETED", notPlanned: "NOT_PLANNED"}[value]
+					case fieldMilestone:
+						i.Milestone = value
+					case tracker.FieldParent:
+						i.Parent = value
 					}
 				})
 			},
 			Has: func(t *testing.T, key, field string) (has string) {
 				w.update(func(g *ghtest.World) {
 					i := g.Issue(key)
+					var held []string
+					for _, other := range g.Issues {
+						if other.Parent == key {
+							held = append(held, other.Key())
+						}
+					}
 					has = map[string]string{tracker.FieldTitle: i.Title, tracker.FieldText: i.Body, tracker.FieldLabels: strings.Join(i.Labels, ","),
+						fieldMilestone: i.Milestone, tracker.FieldParent: i.Parent, tracker.FieldMembers: strings.Join(held, ","), tracker.FieldDepends: strings.Join(i.BlockedBy, ","),
 						tracker.FieldPeople: strings.Join(i.People, ","), tracker.FieldStatus: map[string]string{"": open, "COMPLETED": completed, "NOT_PLANNED": notPlanned}[i.Closed]}[field]
 				})
 				return has
@@ -452,7 +465,7 @@ func TestThreeLevelsAndManyBlockers(t *testing.T) {
 		g.Issue(key("5")).Parent, g.Issue(key("3")).Parent = key("2"), key("2")
 		g.Issues = append(g.Issues, &ghtest.Issue{Repo: "demo/other", Number: 1, Title: "Theirs"})
 		blockers := []string{"demo/other#1"}
-		for n := 100; n < 121; n++ {
+		for n := 100; n < 151; n++ {
 			g.Issues = append(g.Issues, &ghtest.Issue{Repo: repo, Number: n, Title: "One of many"})
 			blockers = append(blockers, key(strconv.Itoa(n)))
 		}
@@ -471,7 +484,7 @@ func TestThreeLevelsAndManyBlockers(t *testing.T) {
 	if middle := of(key("2")); middle.IsEpic || *middle.Parts != (tracker.Parts{Total: 2, Closed: 1}) || len(middle.More) != 0 {
 		t.Errorf("%+v, %+v", middle, middle.Parts)
 	}
-	if waits := of(key("4")); len(waits.BlockedBy) != 20 || !waits.BlockedBy[0].Away || waits.BlockedBy[1].Away || !slices.Equal(waits.More, []string{tracker.FieldDepends}) {
+	if waits := of(key("4")); len(waits.BlockedBy) != 50 || !waits.BlockedBy[0].Away || waits.BlockedBy[1].Away || !slices.Equal(waits.More, []string{tracker.FieldDepends}) {
 		t.Errorf("%+v, more %q", waits.BlockedBy, waits.More)
 	}
 }

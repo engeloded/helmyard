@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
@@ -36,6 +36,8 @@ interface Source {
   /** An epic with the first and the second, where tickets can be merged, split and ordered. */
   epic?: Ticket
   stop?: () => void
+  /** Where tickets hold each other and have milestones: puts more there, and one that has a parent already. */
+  relate?: () => Promise<Ticket>
   /** One that waits for the first, where the fake has such a ticket. */
   after?: Ticket
 }
@@ -88,7 +90,7 @@ function gitHub(): Source {
   const issue = (number: number, title: string, more: object = {}) => ({ repo, number, title, body: 'Some *text*', labels: [], people: [], updated: '2026-01-01T00:00:04Z', ...more })
   const issues = () => [issue(1, 'The total is wrong', { labels: ['urgent'] }), issue(2, 'Round the sum'), issue(3, EVIL)]
   const save = (of: object[]) =>
-    fs.writeFileSync(world, JSON.stringify({ login: 'ann', users: ['ann', 'ben'], repos: [{ name: repo, permission: 'WRITE', labels: ['urgent', 'later'] }], issues: of }), { mode: 0o600 })
+    fs.writeFileSync(world, JSON.stringify({ login: 'ann', users: ['ann', 'ben'], repos: [{ name: repo, permission: 'WRITE', labels: ['urgent', 'later'], milestones: ['Spring', 'Summer'] }], issues: of }), { mode: 0o600 })
   const of = (number: number, title: string) => ({ key: `${repo}#${number}`, title })
   return {
     name: 'GitHub Issues', board: repo, first: of(1, 'The total is wrong'), second: of(2, 'Round the sum'), evil: of(3, EVIL),
@@ -101,6 +103,10 @@ function gitHub(): Source {
       return { flag: 'github', tasks: `{ mode: github, boards: [${repo}], write: true }`, env: { GHTEST_WORLD: world }, programs }
     },
     reset: async () => save(issues()),
+    relate: async () => {
+      save([...issues(), issue(4, 'Money', {}), issue(5, 'Cents', { parent: `${repo}#4` })])
+      return of(5, 'Cents')
+    },
     write: {
       status: 'Completed', label: 'later', otherStatus: 'Not planned',
       byOther: async () => save([{ ...issues()[0], closed: 'NOT_PLANNED' }, ...issues().slice(1)]),
@@ -350,6 +356,88 @@ for (const source of [jira(), gitHub(), builtin()]) {
       await dialog(page).getByRole('button', { name: 'Create' }).click()
       await expect(page.locator('[data-task-panel]').getByRole('heading', { name: 'Made from the page' })).toBeVisible()
     })
+
+    const { relate } = source
+    if (relate) {
+      test('changes the milestone, what an issue holds, what blocks it and its parent', async ({ page }) => {
+        const held = await relate()
+        const name = source.board.replace('/', '-')
+        const ticket = await openFirst(page)
+        const narrow = () => page.locator('#main-content').evaluate((m) => m.scrollWidth - m.clientWidth)
+
+        const milestone = ticket.getByRole('combobox', { name: 'Milestone' })
+        await milestone.selectOption('Summer')
+        await expect(milestone).toBeEnabled()
+        await expect(milestone).toHaveValue('Summer')
+        await milestone.selectOption('')
+        await expect(milestone).toBeEnabled()
+        await expect(milestone).toHaveValue('')
+
+        const holds = ticket.getByRole('region', { name: 'Tickets in it' })
+        const sub = holds.getByRole('combobox', { name: 'Add to sub-issues' })
+        // GitHub moves no sub-issue by adding it.
+        await sub.fill(held.key)
+        await sub.press('Enter')
+        await expect(holds.getByRole('alert')).toContainText(`${held.key} is a part of`)
+        await expect(sub).toHaveValue(held.key)
+        const middle = (of: Locator) => of.evaluate((one) => one.scrollIntoView({ block: 'center' }))
+        await middle(holds)
+        await shot(page, `${name}-refused`)
+        await sub.fill(source.second.key)
+        await sub.press('Enter')
+        await expect(holds.getByRole('link', { name: new RegExp(source.second.title) })).toBeVisible()
+        await expect(holds).toContainText('0 of 1 closed')
+
+        const blockers = ticket.getByRole('combobox', { name: 'Add to blocked by' })
+        await blockers.fill(source.evil.key)
+        await blockers.press('Enter')
+        await expect(ticket.getByRole('button', { name: `Remove ${source.evil.key} from blocked by` })).toBeVisible()
+        await expect(ticket.getByText(/^Blocked by .*onerror/)).toBeVisible()
+        await expect(ticket.getByRole('region', { name: 'Waits for' })).toHaveCount(0)
+        // The list is read anew with the ticket.
+        if (await row(page, source.first).isVisible()) await expect(row(page, source.first)).toContainText('0 of 1 closed')
+        await middle(holds)
+        await shot(page, `${name}-relations`)
+        expect(await narrow()).toBeLessThanOrEqual(0)
+
+        await ticket.getByRole('button', { name: `Remove ${source.evil.key} from blocked by` }).click()
+        await expect(ticket.getByRole('button', { name: `Remove ${source.evil.key} from blocked by` })).toHaveCount(0)
+        await holds.getByRole('button', { name: `Remove ${source.second.key} from sub-issues` }).click()
+        await expect(holds.getByRole('link')).toHaveCount(0)
+
+        await ticket.getByRole('button', { name: 'Edit parent issue' }).click()
+        const parent = ticket.getByRole('combobox', { name: 'Parent issue' })
+        await parent.fill(source.second.key)
+        await parent.press('Enter')
+        const way = ticket.getByRole('navigation', { name: 'Part of' })
+        await expect(way).toContainText(source.second.key)
+        await expect(ticket.getByRole('link', { name: new RegExp(source.second.title) })).toHaveCount(2)
+        await middle(ticket.getByRole('button', { name: 'Edit parent issue' }))
+        await shot(page, `${name}-parent`)
+        await ticket.getByRole('button', { name: 'Edit parent issue' }).click()
+        await parent.fill('')
+        await parent.press('Enter')
+        await expect(way).toHaveCount(0)
+        await expect(ticket.getByRole('button', { name: 'Edit parent issue' })).toBeVisible()
+      })
+
+      test('makes an issue with a milestone and a parent', async ({ page }) => {
+        await open(page)
+        await page.getByRole('button', { name: 'New ticket' }).click()
+        await dialog(page).getByLabel('Title').fill('Made with both')
+        await dialog(page).getByLabel('Milestone').selectOption('Spring')
+        await dialog(page).getByRole('combobox', { name: /Parent issue/ }).fill(source.second.key)
+        // The dialog slides in.
+        await dialog(page).evaluate((one) => Promise.all(one.getAnimations().map((a) => a.finished)))
+        await dialog(page).getByRole('combobox', { name: /Parent issue/ }).scrollIntoViewIfNeeded()
+        await shot(page, `${source.board.replace('/', '-')}-new-both`)
+        await dialog(page).getByRole('button', { name: 'Create' }).click()
+        const made = page.locator('[data-task-panel]')
+        await expect(made.getByRole('heading', { name: 'Made with both' })).toBeVisible()
+        await expect(made.getByRole('combobox', { name: 'Milestone' })).toHaveValue('Spring')
+        await expect(made.getByRole('navigation', { name: 'Part of' })).toContainText(source.second.key)
+      })
+    }
 
     const { epic } = source
     if (!epic) {

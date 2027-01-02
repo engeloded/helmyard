@@ -2,6 +2,7 @@ package ghtest
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -36,7 +37,7 @@ func (w *World) mutations(drop, cut bool) object {
 		})
 	}
 	labels, people := func(i *Issue) *[]string { return &i.Labels }, func(i *Issue) *[]string { return &i.People }
-	return object{
+	out := object{
 		"__typename":  "Mutation",
 		"updateIssue": call("issue", func(input map[string]any) *Issue { return w.update(input, drop) }),
 		"createIssue": call("issue", w.create),
@@ -74,10 +75,74 @@ func (w *World) mutations(drop, cut bool) object {
 			return object{"__typename": "Payload", "subject": w.issue(i), "commentEdge": object{"__typename": "Edge", "node": node}}
 		}),
 	}
+	maps.Copy(out, w.relations(drop))
+	return out
+}
+
+// relations are the changes of what an issue holds and waits for.
+func (w *World) relations(drop bool) object {
+	// pair reads the two issues of a relation: the first is the one that is changed.
+	pair := func(args map[string]any, second string) (*Issue, *Issue, map[string]any) {
+		input := args["input"].(map[string]any)
+		return w.of(input, "issueId", "TRIAGE"), w.of(input, second, "READ"), input
+	}
+	related := func(node string, a, b *Issue) object {
+		a.Updated = w.now()
+		return object{"__typename": "Payload", "issue": w.issue(a), node: w.issue(b)}
+	}
+	return object{
+		"addSubIssue": resolver(func(args map[string]any) any {
+			a, b, input := pair(args, "subIssueId")
+			replace, _ := input["replaceParent"].(bool)
+			if b.Parent != "" && (!replace || b.Parent == a.Key()) {
+				panic(refused("VALIDATION"))
+			}
+			for up := a; up != nil; up = w.Issue(up.Parent) {
+				if up == b {
+					panic(refused("VALIDATION"))
+				}
+			}
+			if !drop {
+				b.Parent = a.Key()
+			}
+			return related("subIssue", a, b)
+		}),
+		"removeSubIssue": resolver(func(args map[string]any) any {
+			a, b, _ := pair(args, "subIssueId")
+			if b.Parent == a.Key() && !drop { // one that is not there is no error
+				b.Parent = ""
+			}
+			return related("subIssue", a, b)
+		}),
+		"addBlockedBy": resolver(func(args map[string]any) any {
+			a, b, _ := pair(args, "blockingIssueId")
+			if a == b || slices.Contains(a.BlockedBy, b.Key()) || slices.Contains(b.BlockedBy, a.Key()) {
+				panic(refused("VALIDATION"))
+			}
+			if !drop {
+				a.BlockedBy = append(a.BlockedBy, b.Key())
+			}
+			return related("blockingIssue", a, b)
+		}),
+		"removeBlockedBy": resolver(func(args map[string]any) any {
+			a, b, _ := pair(args, "blockingIssueId")
+			if !drop {
+				a.BlockedBy = without(a.BlockedBy, []string{b.Key()})
+			}
+			return related("blockingIssue", a, b)
+		}),
+	}
 }
 
 func (w *World) update(input map[string]any, drop bool) *Issue {
 	i := w.of(input, "id", "TRIAGE")
+	if id, ok := input["milestoneId"]; ok {
+		delete(input, "milestoneId")
+		title, _ := id.(string) // null takes it away
+		if !drop {
+			i.Milestone = strings.TrimPrefix(title, "M_")
+		}
+	}
 	for name := range input {
 		value := take(input, name)
 		switch {
@@ -102,6 +167,14 @@ func (w *World) create(input map[string]any) *Issue {
 		}
 	}
 	i.Number++
+	if id, ok := input["parentIssueId"]; ok {
+		i.Parent = strings.TrimPrefix(id.(string), "I_")
+		delete(input, "parentIssueId")
+	}
+	if id, ok := input["milestoneId"]; ok {
+		i.Milestone = strings.TrimPrefix(id.(string), "M_")
+		delete(input, "milestoneId")
+	}
 	given := [][]string{list(input, "labelIds", "L_"), list(input, "assigneeIds", "U_")}
 	if w.may(repo, "TRIAGE") {
 		i.Labels, i.People = given[0], given[1]

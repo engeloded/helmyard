@@ -18,6 +18,8 @@ const (
 	pageSize   = 100
 	maxPages   = 5
 	boardsKeep = 10 * time.Minute
+	// boardsWait is how long boards are not asked for again after that failed.
+	boardsWait = 30 * time.Second
 	// namesWait gathers the keys of sessions, so that they are asked for together.
 	namesWait  = 2 * time.Second
 	namesBatch = 50
@@ -70,133 +72,6 @@ func (s *Source) Changed() time.Time {
 
 const readOnly = "Issues can only be read here. To change them, set write: true in the tasks of this project in the configuration."
 
-// fields are those of a board where the login can change some issue, and where manage says that it
-// can change all of them, with their labels and people.
-func fields(labels, people []string, change, manage bool) []tracker.Field {
-	if labels == nil {
-		labels = []string{}
-	}
-	if people == nil {
-		people = []string{}
-	}
-	return []tracker.Field{
-		{ID: tracker.FieldTitle, Name: "Title", Kind: tracker.Line, Values: []string{}, Change: change, New: true, Required: true},
-		{ID: tracker.FieldStatus, Name: "Status", Kind: tracker.Choice, Values: []string{open, completed, notPlanned}, Change: change, Bulk: manage},
-		{ID: tracker.FieldLabels, Name: "Labels", Kind: tracker.List, Values: labels, Change: manage, Bulk: manage, New: manage},
-		{ID: tracker.FieldPeople, Name: "Assignees", Kind: tracker.List, Values: people, Change: manage, Bulk: manage, New: manage},
-		{ID: tracker.FieldText, Name: "Description", Kind: tracker.Text, Values: []string{}, Change: change, New: true},
-	}
-}
-
-// Boards are the user's own issues and the repositories of the configuration. What the login may do
-// in a repository is asked for now and then.
-func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
-	s.mu.Lock()
-	kept := s.boards
-	fresh := time.Since(s.since) < boardsKeep
-	s.mu.Unlock()
-	if kept != nil && fresh {
-		return kept, nil
-	}
-	out := []tracker.Board{s.board(mine, "My issues", nil, nil, true, true)}
-	sure := true
-	if len(s.Repos) > 0 {
-		var found []tracker.Board
-		var err error
-		found, sure, err = s.repositories(ctx, kept)
-		if err != nil {
-			if kept != nil {
-				return kept, nil // what was true a while ago is better than no page
-			}
-			for _, repo := range s.Repos {
-				b := s.board(repo, repo, nil, nil, false, false)
-				b.Problem = tracker.As(err).Message
-				out = append(out, b)
-			}
-			return out, nil // not kept: the next look asks again
-		}
-		out = append(out, found...)
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.boards, s.since = out, time.Now()
-	if !sure {
-		s.since = time.Time{} // the next look asks again
-	}
-	return out, nil
-}
-
-func (s *Source) board(id, name string, labels, people []string, change, manage bool) tracker.Board {
-	change, manage = s.Write && change, s.Write && manage
-	b := tracker.Board{ID: id, Name: name, Parent: "Parent issue", Statuses: statuses, Fields: fields(labels, people, change, manage),
-		Can: tracker.Can{Comments: true, History: true, Closed: true, Search: true, Comment: s.Write, Create: s.Write && id != mine}}
-	if manage {
-		b.Can.Bulk = tracker.Each
-	}
-	if !s.Write {
-		b.WhyNot = readOnly
-	}
-	return b
-}
-
-// repositories asks for the boards. One that GitHub failed to tell of is as it was before, and sure
-// is false then.
-func (s *Source) repositories(ctx context.Context, before []tracker.Board) (out []tracker.Board, sure bool, err error) {
-	type repository struct {
-		Name       string `json:"nameWithOwner"`
-		Permission string `json:"viewerPermission"`
-		HasIssues  bool   `json:"hasIssuesEnabled"`
-		Archived   bool   `json:"isArchived"`
-		Labels     names  `json:"labels"`
-		People     struct {
-			Nodes []actor `json:"nodes"`
-		} `json:"assignableUsers"`
-	}
-	query, variables := aliased(s.Repos, func(string) string {
-		return `nameWithOwner viewerPermission hasIssuesEnabled isArchived labels(first:100,orderBy:{field:NAME,direction:ASC}){nodes{name}} assignableUsers(first:100){nodes{login}}`
-	})
-	var found map[string]*repository
-	errs, err := s.Client.look(ctx, query, variables, &found)
-	if err != nil {
-		return nil, false, err
-	}
-	failed := failure(errs)
-	for i, repo := range s.Repos {
-		r := found[alias(i)]
-		if r == nil {
-			if at := slices.IndexFunc(before, func(b tracker.Board) bool { return b.ID == repo }); at >= 0 && failed != nil {
-				out = append(out, before[at])
-				continue
-			}
-			b := s.board(repo, repo, nil, nil, false, false)
-			if failed != nil {
-				b.Problem = messageOwn
-				out = append(out, b)
-				continue
-			}
-			b.Problem = "GitHub has no such repository, or your login may not see it."
-			out = append(out, b)
-			continue
-		}
-		var people []string
-		for _, who := range r.People.Nodes {
-			people = append(people, who.name())
-		}
-		may := slices.Contains([]string{"ADMIN", "MAINTAIN", "WRITE", "TRIAGE"}, r.Permission)
-		b := s.board(repo, repo, tracker.Plain(r.Labels.raw()), people, !r.Archived, may && !r.Archived)
-		switch {
-		case !r.HasIssues:
-			b.Problem = "Issues are turned off in this repository."
-		case r.Archived:
-			b.Can.Create, b.Can.Comment, b.WhyNot = false, false, "This repository is archived."
-		case s.Write && !may:
-			b.WhyNot = "Your login may read and comment here, and change only issues of its own."
-		}
-		out = append(out, b)
-	}
-	return out, failed == nil, nil
-}
-
 func alias(i int) string { return "r" + strconv.Itoa(i) }
 
 // aliased asks for several repositories in one request. Their names go as variables.
@@ -233,6 +108,11 @@ func (s *Source) List(ctx context.Context, board string, q tracker.Query) (track
 		words = append(words, `"`+text+`"`) // in quotes nothing in it is a filter
 	}
 	words = append(words, "sort:updated-desc")
+	if q.Fresh { // a label or a milestone can be new too
+		s.mu.Lock()
+		s.since = time.Time{}
+		s.mu.Unlock()
+	}
 	return s.shelf.Get(ctx, strings.Join(words, " "), q.Fresh, func(ctx context.Context) ([]tracker.Ticket, bool, error) {
 		return s.search(ctx, board, strings.Join(words, " "))
 	})
@@ -268,6 +148,7 @@ func (s *Source) search(ctx context.Context, board, words string) ([]tracker.Tic
 			}
 			t := i.ticket()
 			t.MarkAway(func(key string) bool { _, err := s.on(board, key); return err == nil })
+			s.bare(t.BlockedBy)
 			out = append(out, t)
 		}
 		if !page.Search.PageInfo.More {
@@ -281,6 +162,20 @@ func (s *Source) search(ctx context.Context, board, words string) ([]tracker.Tic
 // has reports that the issue is in a repository of the project. Without any named, all are.
 func (s *Source) has(k issueKey) bool {
 	return len(s.Repos) == 0 || slices.ContainsFunc(s.Repos, func(r string) bool { return strings.EqualFold(r, k.repo()) })
+}
+
+// named is another issue as the project may name it. Of one in none of its repositories only the key is told.
+func (s *Source) named(r tracker.Ref) tracker.Ref {
+	if k, err := parseKey(r.Key); err == nil && !s.has(k) {
+		return tracker.Ref{Key: r.Key, URL: r.URL, Away: r.Away}
+	}
+	return r
+}
+
+func (s *Source) bare(refs []tracker.Ref) {
+	for i := range refs {
+		refs[i] = s.named(refs[i])
+	}
 }
 
 // on returns the key, if the board can hold it.
@@ -310,9 +205,18 @@ func (s *Source) issue(ctx context.Context, k issueKey, fields string, into any)
 		if err := failure(errs); err != nil {
 			return err
 		}
-		return tracker.Fail(tracker.NotFound, "GitHub has no such issue, or your login may not see it.")
+		if err := s.Client.locked(errs); err != nil {
+			return err
+		}
+		return tracker.Fail(tracker.NotFound, messageNotFound)
 	}
-	return answer.Repository.Issue.read(into)
+	if err := answer.Repository.Issue.read(into); err != nil {
+		return err
+	}
+	if i, ok := into.(*issue); ok {
+		i.missed = missed(errs, "repository", "issue")
+	}
+	return nil
 }
 
 func (s *Source) read(ctx context.Context, board, key string) (issueKey, *issue, error) {
@@ -332,6 +236,12 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 	}
 	d := i.detail()
 	d.MarkAway(func(key string) bool { _, err := s.on(board, key); return err == nil })
+	for _, refs := range [][]tracker.Ref{d.BlockedBy, d.Members, d.DependsOn, d.Blocks, d.ReplacedBy} {
+		s.bare(refs)
+	}
+	if d.Epic != nil {
+		*d.Epic = s.named(*d.Epic)
+	}
 	if s.Write {
 		d.Moves, d.Editable = moves(i), editable(i)
 		writes := slices.Contains([]string{"ADMIN", "MAINTAIN", "WRITE"}, i.Repository.Permission)
@@ -373,6 +283,12 @@ func editable(i *issue) []string {
 	}
 	if i.CanAssign {
 		out = append(out, tracker.FieldPeople)
+	}
+	if i.CanPlan {
+		out = append(out, fieldMilestone)
+	}
+	if mayRelate(i) {
+		out = append(out, tracker.FieldParent, tracker.FieldMembers, tracker.FieldDepends)
 	}
 	return out
 }
@@ -467,6 +383,8 @@ func (s *Source) askNames() {
 		home := tracker.Home{Missing: true}
 		if r := found[alias(i)]; r != nil && r.Issue != nil && r.Issue.key() != "" {
 			home = r.Issue.home()
+			home.Epic = s.named(home.Epic)
+			s.bare(home.Ticket.BlockedBy)
 		}
 		next[wanted[i]] = named{home, now}
 	}
