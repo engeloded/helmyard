@@ -94,9 +94,7 @@ func (w *Watcher) overruled(m marker.Marker, session Session) bool {
 	later := p.StatusSince().After(m.WrittenAt)
 	switch m.Asks {
 	case marker.Message:
-		// It is busy while Stop hooks run, which can make it go on. Once it gave notice that it waits, only
-		// what came after that counts.
-		return p.Busy() && (later || !m.Noticed())
+		return p.Busy() // also while Stop hooks run, which can make it go on
 	case marker.Dialog:
 		since, asks := w.requestSince(session)
 		switch {

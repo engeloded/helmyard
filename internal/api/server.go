@@ -99,7 +99,9 @@ type Config struct {
 	// ActivityHeld are the sessions whose Activity is the one of before, as nothing tells it
 	// now; nil holds none.
 	ActivityHeld func() map[string]bool
-	Bell         *notifier.InApp
+	// LeftRunning are the sessions that work only by what they left running; nil has none.
+	LeftRunning func() map[string]bool
+	Bell        *notifier.InApp
 	// AlertSwitches are the kinds of alert that the user wants; nil has none to choose.
 	AlertSwitches *notifier.Switches
 	// Tell sends an alert that is about no session, once; nil tells nobody.

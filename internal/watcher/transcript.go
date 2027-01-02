@@ -32,9 +32,7 @@ type facts struct {
 	last     string     // the last text the agent wrote to the user
 	lastAt   time.Time  // of its line
 	plan     planLook
-	work     backgroundWork
 	corrupt  bool // a whole line was not JSON
-	subagent bool // the file is a subagent's own
 }
 
 // line holds the parts of a transcript line that any of the facts come from.
@@ -59,7 +57,7 @@ type line struct {
 	} `json:"payload"`
 }
 
-// apply folds one whole line in. What a subagent wrote counts in its own file only.
+// apply folds one whole line in. What a subagent wrote does not count.
 func (f *facts) apply(raw []byte) {
 	var l line
 	if err := json.Unmarshal(raw, &l); err != nil {
@@ -69,7 +67,7 @@ func (f *facts) apply(raw []byte) {
 			return
 		}
 	}
-	if l.IsSidechain && !f.subagent {
+	if l.IsSidechain {
 		return
 	}
 	at, err := time.Parse(time.RFC3339Nano, l.Timestamp)
@@ -92,7 +90,6 @@ func (f *facts) apply(raw []byte) {
 	}
 	f.applyQuestions(l, at)
 	f.applyMessage(l, at)
-	f.work.apply(l, at)
 }
 
 func latest(a, b time.Time) time.Time {
@@ -104,7 +101,7 @@ func latest(a, b time.Time) time.Time {
 
 // read brings the facts of a transcript up to date. old can be nil. A file that was replaced
 // or cut is read from the start.
-func readFacts(path string, old *facts, subagent bool) (*facts, error) {
+func readFacts(path string, old *facts) (*facts, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -118,7 +115,7 @@ func readFacts(path string, old *facts, subagent bool) (*facts, error) {
 	if old != nil && old.inode == inode && old.size == info.Size() && old.mtime.Equal(info.ModTime()) {
 		return old, nil
 	}
-	next := &facts{subagent: subagent}
+	next := &facts{}
 	if old != nil && old.inode == inode && info.Size() > old.size {
 		next = old.clone()
 	}

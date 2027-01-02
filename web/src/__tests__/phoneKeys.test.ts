@@ -97,6 +97,8 @@ describe('the guard', () => {
     expect(terminalAgent(session, undefined)).toEqual({ harness: 'codex', working: false, idle: false })
     expect(terminalAgent(session, 'needs_you').idle).toBe(false)
     expect(terminalAgent(session, 'working')).toEqual({ harness: 'codex', working: true, idle: false })
+    // Work that was left running is no turn: Ctrl+C is guarded, and there is nothing to stop.
+    expect(terminalAgent(session, 'working', undefined, false, false, true)).toEqual({ harness: 'codex', working: false, idle: true })
     expect(terminalAgent(session, 'idle', undefined, true).idle).toBe(false)
     expect(terminalAgent(session, 'idle', { asks: 'dialog' } as never).idle).toBe(false)
     expect(terminalAgent({ ...session, agent_exited: true }, 'idle').harness).toBe('shell')

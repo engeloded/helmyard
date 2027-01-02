@@ -41,7 +41,7 @@ function without(snapshot: Snapshot, seen: ReadonlySet<string>): Snapshot {
 
 /**
  * useSeen takes a finished turn out of the list once the user looks at the page of its session, and
- * tells the session's server, so that other devices agree. It gives the list that all pages get.
+ * tells the session's server, so that other devices agree. The pages get shownOf of what it gives.
  * A visible page is looked at where it had input within the last `minutes`, or always with 0.
  */
 export function useSeen(snapshot: Snapshot | null, servers?: ServerStatus[], minutes = 5): Snapshot | null {

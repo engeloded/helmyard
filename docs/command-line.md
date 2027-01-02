@@ -96,8 +96,8 @@ sessionbay send "$id" next-task.md
 
 A session launched with `--temporary` is stopped once its work is finished and it was idle for 10 minutes. It stays in
 the history and can be resumed. A new turn, a message or typing in its terminal starts the 10 minutes again. It is not
-stopped while it asks something, after a failed turn or a usage limit, while a session that it started works, or while a
-command that it left running goes on, which counts for up to an hour. Writing to it yourself in Chat, `sessionbay keep`
+stopped while it asks something, after a failed turn or a usage limit, while a session that it started or a subagent of it
+works, or while a command that it left running goes on. Such a command alone keeps it for an hour. Writing to it yourself in Chat, `sessionbay keep`
 (`--session ID` for another one) or resuming it makes it a normal session. The parent can still `sessionbay stop` it at once.
 A shell cannot be temporary.
 
