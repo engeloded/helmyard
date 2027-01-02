@@ -194,3 +194,43 @@ func TestWhatIsHeldIsMarked(t *testing.T) {
 	write()
 	look(watcher.Idle, false)
 }
+
+// Finding a conversation's file means to look through all days, so that is done only when it goes on in another.
+func TestTheFileOfACodexIsFoundOnce(t *testing.T) {
+	root, searched := t.TempDir(), 0
+	const id, part = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	write := func(day, name string) string {
+		path := filepath.Join(root, "2026", "12", day, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	a := activities{transcript: func(row store.Session) (string, error) {
+		searched++
+		return harness.CodexRollout(root, row.ConversationID)
+	}}
+	row, was := store.Session{ConversationID: id}, ""
+	finds := func(what, want string, searches int) {
+		t.Helper()
+		path, err := a.codexPath(row, was)
+		if err != nil || path != want || searched != searches {
+			t.Errorf("%s: %q after %d searches, %v", what, path, searched, err)
+		}
+		was = path
+	}
+	finds("before its first turn", "", 1)
+	first := write("01", "rollout-2026-12-01T10-00-00-"+id+".jsonl")
+	finds("at first", first, 2)
+	finds("again", first, 2)
+	next := write("02", "rollout-2026-12-02T10-00-00-"+id+"_"+part+".jsonl")
+	finds("after going back", next, 3)
+	finds("and again", next, 3)
+	if err := os.Remove(next); err != nil {
+		t.Fatal(err)
+	}
+	finds("when it is gone", first, 4)
+}

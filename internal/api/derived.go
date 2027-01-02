@@ -77,8 +77,9 @@ type feed struct {
 
 // transcript is a conversation's file. Looking for it reads folders, so its path is kept.
 type transcript struct {
-	path string
-	at   time.Time // of its last change
+	path   string
+	at     time.Time // of its last change, as it was at tookAt
+	tookAt time.Time
 	// latest was read when the file was last changed at readOf.
 	latest *chat.Glance
 	// quota was read with it, of a Codex's file.
@@ -90,8 +91,9 @@ type transcript struct {
 // latestEvery is how often the end of a conversation's file is read at most, while it grows.
 const latestEvery = 3 * time.Second
 
-// listenerRoom is how many messages a listener can be behind before it is dropped.
-const listenerRoom = 16
+// changedEvery is how often the time of a file's last change is taken at most. It is in the snapshot, so
+// each new one is a message to every page. It is a little less than the second between two looks.
+const changedEvery = 900 * time.Millisecond
 
 func (f *feed) current() Snapshot {
 	f.mu.Lock()
@@ -113,12 +115,13 @@ func (f *feed) publish(snapshot Snapshot) {
 	f.said = string(said)
 	message := derivedMessage(snapshot)
 	for listener := range f.listeners {
+		// Each message is all there is, so the newest takes the place of one that was not read yet. Only
+		// this sends, with the lock held, so there is room then.
 		select {
-		case listener <- message:
+		case <-listener:
 		default:
-			delete(f.listeners, listener)
-			close(listener)
 		}
+		listener <- message
 	}
 }
 
@@ -130,9 +133,10 @@ func derivedMessage(snapshot Snapshot) []byte {
 	return message
 }
 
-// subscribe gives the current snapshot at once and every later change.
+// subscribe gives the current snapshot at once and then the newest whenever it changed. Who is slow misses
+// those between.
 func (f *feed) subscribe() (<-chan []byte, func()) {
-	listener := make(chan []byte, listenerRoom)
+	listener := make(chan []byte, 1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	listener <- derivedMessage(f.snapshot)
@@ -272,8 +276,11 @@ func (s *Server) readTranscript(row store.Session) transcript {
 	if err != nil {
 		return transcript{}
 	}
-	file.at = info.ModTime().UTC()
-	if now := s.now(); !file.at.Equal(file.readOf) && now.Sub(file.readAt) >= latestEvery {
+	now := s.now()
+	if at := info.ModTime().UTC(); !at.Equal(file.at) && now.Sub(file.tookAt) >= changedEvery {
+		file.at, file.tookAt = at, now
+	}
+	if !file.at.Equal(file.readOf) && now.Sub(file.readAt) >= latestEvery {
 		file.readOf, file.readAt = file.at, now
 		// Without an answer, what was said before stands. An error is not logged: it comes back
 		// with every change, and Chat says it to whoever opens the conversation.

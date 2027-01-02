@@ -21,17 +21,21 @@ import (
 )
 
 const (
-	reconcileEvery = 10 * time.Second
-	watchEvery     = time.Second
-	namesEvery     = 5 * time.Second
-	pruneEvery     = time.Hour
-	headerTimeout  = 10 * time.Second
-	drainTimeout   = 5 * time.Second
+	namesEvery    = 5 * time.Second
+	pruneEvery    = time.Hour
+	headerTimeout = 10 * time.Second
+	drainTimeout  = 5 * time.Second
 	// joinTimeout outlasts an attempt of recovery, which is finished before the end.
 	joinTimeout = 70 * time.Second
 	// learnEvery is how long the first question of a new Codex can go unnoticed: it is told once the
 	// session's conversation is known.
 	learnEvery = 2 * time.Second
+)
+
+// Most of what these look for wakes them: see wake.go.
+var (
+	reconcileEvery = 10 * time.Second
+	watchEvery     = time.Second
 )
 
 var (
@@ -76,9 +80,10 @@ func (d *Daemon) Run(ctx context.Context) error {
 			log.Printf("recovery: %v", err)
 		}
 	})
-	work.Go(func() { every(ctx, reconcileEvery, "reconcile", d.supervisor.Reconcile) })
+	work.Go(func() { everyOr(ctx, reconcileEvery, d.wake.settle, "reconcile", d.supervisor.Reconcile) })
 	work.Go(func() { every(ctx, learnEvery, "conversations", d.supervisor.LearnConversations) })
-	work.Go(func() { every(ctx, watchEvery, "watcher", d.observe) })
+	work.Go(func() { guard.Keep(ctx, "watching files", d.wake.run) })
+	work.Go(func() { guard.Keep(ctx, "watcher", d.watchSessions) })
 	// A loop of its own: an agent's program that is slow to rename holds nothing else up.
 	work.Go(func() { everyOr(ctx, namesEvery, d.supervisor.NamesChanged(), "names", d.supervisor.SyncNames) })
 	work.Go(func() { every(ctx, temporaryEvery, "temporary sessions", d.stopTemporaries) })
@@ -128,6 +133,7 @@ func (d *Daemon) watchRemote(ctx context.Context) {
 // observe reads the markers and tells the notifier what waits, and now and then removes the
 // old ones. Only one goroutine calls it at a time.
 func (d *Daemon) observe(ctx context.Context) error {
+	d.lookAgain = 0
 	rows, err := d.store.ListSessions(store.Filter{States: []store.State{store.StatePending, store.StateRunning, store.StateStopping}}, 0, 0)
 	if err != nil {
 		return err
@@ -145,7 +151,7 @@ func (d *Daemon) observe(ctx context.Context) error {
 			log.Printf("session %s: whether its agent runs: %v", row.ID, err)
 		}
 		runs = append(runs, run)
-		sessions = append(sessions, watcher.Session{ID: row.ID, Conversation: row.ConversationID, RunStarted: run.StartedAt, Ended: ended})
+		sessions = append(sessions, watcher.Session{ID: row.ID, Conversation: row.ConversationID, Cwd: row.Cwd, ConfigDir: d.supervisor.ConfigDir(row), RunStarted: run.StartedAt, Ended: ended})
 	}
 	// The notifier names each wait's ticket, which a session can have without being started
 	// for one.
@@ -153,7 +159,9 @@ func (d *Daemon) observe(ctx context.Context) error {
 	for i := range rows {
 		rows[i].TicketKey = view.Ticket(rows[i])
 	}
+	d.claudes.begin(rows)
 	snapshot := d.watcher.Refresh(sessions)
+	d.lookAgain = snapshot.LookAgain
 	d.asked.set(snapshot)
 	starting, unread := d.startups.look(ctx, d.supervisor.StartScreen, rows, runs, snapshot)
 	snapshot.Asks = append(withoutEnds(snapshot.Asks, starting), starting...)
@@ -167,6 +175,10 @@ func (d *Daemon) observe(ctx context.Context) error {
 		d.seen = seen
 	}
 	snapshot = d.activity.look(rows, runs, snapshot, d.seen)
+	if d.claudes.left(rows) {
+		signal(d.wake.settle) // which finds the conversation that it is in now
+	}
+	d.wake.want(d.watchedPaths(rows))
 	d.notifier.Observe(snapshot, rows)
 	if err := errors.Join(noted, unseen); err != nil {
 		return err
@@ -186,10 +198,11 @@ func (d *Daemon) observe(ctx context.Context) error {
 	return unread
 }
 
-// withoutEnds drops that a turn ended in a session whose terminal asks something now.
+// withoutEnds drops that a turn ended in a session whose terminal asks something now, and a dialog of which
+// only the agent's status tells: it is the same.
 func withoutEnds(asks, inTerminal []watcher.Ask) []watcher.Ask {
 	return slices.DeleteFunc(slices.Clone(asks), func(ask watcher.Ask) bool {
-		return ask.Asks == marker.Message && ask.SessionID != "" &&
+		return (ask.Asks == marker.Message || ask.Unexplained) && ask.SessionID != "" &&
 			slices.ContainsFunc(inTerminal, func(now watcher.Ask) bool { return now.SessionID == ask.SessionID })
 	})
 }
@@ -236,13 +249,6 @@ func everyOr(ctx context.Context, pause time.Duration, wake <-chan struct{}, nam
 		if ctx.Err() != nil {
 			return // both were ready
 		}
-		said := ""
-		if err := guard.Do(name, func() error { return do(ctx) }); err != nil && ctx.Err() == nil {
-			said = err.Error()
-		}
-		if said != "" && said != last {
-			log.Printf("%s: %s", name, said)
-		}
-		last = said
+		last = logged(ctx, name, last, do)
 	}
 }

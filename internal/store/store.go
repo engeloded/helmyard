@@ -37,6 +37,7 @@ type Store struct {
 	// telling is closed when a write recorded a signal, which told says of the one under way.
 	telling chan struct{}
 	told    bool
+	changed chan struct{} // see Changed
 }
 
 // Open opens or creates the ledger at path and keeps it locked until Close.
@@ -103,7 +104,7 @@ func openLocked(path string, lock *os.File, clock Clock) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("store: open database: %w", err)
 	}
-	s := &Store{db: db, path: path, lock: lock, clock: clock}
+	s := &Store{db: db, path: path, lock: lock, clock: clock, changed: make(chan struct{}, 1)}
 	if err := errors.Join(s.migrate(), s.expireLeases()); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
@@ -130,6 +131,9 @@ func (s *Store) now() time.Time { return s.clock().UTC() }
 
 func formatTime(t time.Time) string { return t.UTC().Format(timeFormat) }
 
+// Changed has something after a write, once for all that were since it was last read. It is for one reader.
+func (s *Store) Changed() <-chan struct{} { return s.changed }
+
 // write runs do in one transaction that commits only when do returns nil.
 func (s *Store) write(do func(tx *sql.Tx, now string) error) error {
 	s.mu.Lock()
@@ -145,6 +149,10 @@ func (s *Store) write(do func(tx *sql.Tx, now string) error) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("store: commit: %w", err)
+	}
+	select {
+	case s.changed <- struct{}{}:
+	default: // nobody has read the one before
 	}
 	if s.told && s.telling != nil {
 		close(s.telling)
