@@ -92,13 +92,15 @@ type taskProject struct {
 	Name   string        `json:"name"`
 	Folder string        `json:"folder"`
 	Source tracker.About `json:"source"`
+	// Origin is what a write of one of its tickets sends back.
+	Origin string `json:"origin"`
 }
 
 // taskProjects are the projects with tickets. No source is asked.
 func (s *Server) taskProjects(w http.ResponseWriter, _ *http.Request) {
 	out := []taskProject{}
 	for _, p := range s.cfg.Tickets.WithTickets() {
-		out = append(out, taskProject{p.Name, p.Folder, p.Source.About()})
+		out = append(out, taskProject{p.Name, p.Folder, p.Source.About(), s.originOf(p.Name)})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"projects": out})
 }
@@ -117,7 +119,7 @@ func look[T any](s *Server, w http.ResponseWriter, r *http.Request, find func(co
 func (s *Server) taskBoards(w http.ResponseWriter, r *http.Request) {
 	look(s, w, r, func(ctx context.Context, p tracker.Project) (any, error) {
 		boards, err := p.Tickets().Boards(ctx)
-		return map[string]any{"source": p.Source.About(), "boards": boards}, err
+		return map[string]any{"source": p.Source.About(), "origin": s.originOf(p.Name), "boards": boards}, err
 	})
 }
 
@@ -166,13 +168,15 @@ func (s *Server) taskHistory(w http.ResponseWriter, r *http.Request) {
 // inProject is the part of a body that says whose tickets are meant.
 type inProject struct {
 	Project string `json:"project"`
+	// Origin is what the project had when its tickets were read.
+	Origin string `json:"origin"`
 }
 
-func (b inProject) project() string { return b.Project }
+func (b inProject) of() inProject { return b }
 
 // changeTickets reads the body, lets do change something in the project that it names, and answers
 // with what it says.
-func changeTickets[B interface{ project() string }](s *Server, w http.ResponseWriter, r *http.Request, do func(context.Context, tracker.Project, B) (any, error)) {
+func changeTickets[B interface{ of() inProject }](s *Server, w http.ResponseWriter, r *http.Request, do func(context.Context, tracker.Project, B) (any, error)) {
 	var body B
 	if !readBody(w, r, &body) {
 		return
@@ -183,7 +187,10 @@ func changeTickets[B interface{ project() string }](s *Server, w http.ResponseWr
 	}
 	defer done()
 	var out any
-	p, err := s.cfg.Tickets.Named(body.project())
+	p, err := s.cfg.Tickets.Named(body.of().Project)
+	if err == nil && body.of().Origin != s.originOf(p.Name) {
+		err = errElsewhere
+	}
 	if err == nil {
 		out, err = do(ctx, p, body)
 	}
@@ -197,12 +204,18 @@ func changeTickets[B interface{ project() string }](s *Server, w http.ResponseWr
 type createBody struct {
 	inProject
 	Board string `json:"board"`
+	// Operation tells a request that comes again from a second one.
+	Operation string `json:"operation"`
 	tracker.New
 }
 
 func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request) {
 	changeTickets(s, w, r, func(ctx context.Context, p tracker.Project, b createBody) (any, error) {
-		return p.Tickets().Create(ctx, b.Board, b.New)
+		act := func() (any, error) { return p.Tickets().Create(ctx, b.Board, b.New) }
+		if b.Operation == "" {
+			return act()
+		}
+		return s.operations.once(ctx, r.Pattern, b, act)
 	})
 }
 
@@ -285,11 +298,17 @@ type commentBody struct {
 	Board string `json:"board"`
 	Key   string `json:"key"`
 	Text  string `json:"text"`
+	// Operation tells a request that comes again from a second one.
+	Operation string `json:"operation"`
 }
 
 func (s *Server) taskComment(w http.ResponseWriter, r *http.Request) {
 	changeTickets(s, w, r, func(ctx context.Context, p tracker.Project, b commentBody) (any, error) {
-		return map[string]any{}, p.Tickets().Comment(ctx, b.Board, b.Key, b.Text)
+		act := func() (any, error) { return map[string]any{}, p.Tickets().Comment(ctx, b.Board, b.Key, b.Text) }
+		if b.Operation == "" {
+			return act()
+		}
+		return s.operations.once(ctx, r.Pattern, b, act)
 	})
 }
 

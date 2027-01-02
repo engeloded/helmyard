@@ -255,9 +255,11 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 // ticketLink names a ticket. Two boards can have the same key. A request without a key is a mistake,
 // and not the wish to unlink: that is an empty one.
 type ticketLink struct {
-	Project string  `json:"project"`
-	Board   string  `json:"board"`
-	Key     *string `json:"key"`
+	Project string `json:"project"`
+	// Origin is what the project had when the ticket was read.
+	Origin string  `json:"origin"`
+	Board  string  `json:"board"`
+	Key    *string `json:"key"`
 }
 
 // patchBody is what PATCH /sessions/{id} can change.

@@ -19,6 +19,8 @@ type oneTicket struct {
 	changes []tracker.Change
 }
 
+func (o *oneTicket) About() tracker.About { return tracker.About{ID: "one", Name: "One"} }
+
 func (o *oneTicket) Boards(context.Context) ([]tracker.Board, error) {
 	o.asked++
 	return []tracker.Board{o.board}, nil

@@ -406,7 +406,7 @@ func (r *rig) add(id string, change ...func(*store.Session)) store.Session {
 // call does a request with the token, changed as asked, and returns status and body.
 func (r *rig) call(method, path, body string, change ...func(*http.Request)) (int, string) {
 	r.t.Helper()
-	req, err := http.NewRequest(method, r.http.URL+path, strings.NewReader(body))
+	req, err := http.NewRequest(method, r.http.URL+path, strings.NewReader(r.asAPage(method, path, body)))
 	r.check(err)
 	req.Header.Set(tokenHeader, testToken)
 	for _, c := range change {
@@ -421,4 +421,18 @@ func (r *rig) call(method, path, body string, change ...func(*http.Request)) (in
 	raw, err := io.ReadAll(res.Body)
 	r.check(err)
 	return res.StatusCode, strings.TrimSpace(string(raw))
+}
+
+// asAPage gives a write of a ticket what a page sends with it: where the tickets of the project came from. A body
+// that names an origin stays as it is.
+func (r *rig) asAPage(method, path, body string) string {
+	ofTicket := strings.HasPrefix(path, "/api/tasks/") || strings.Contains(body, `"ticket":{`)
+	if method == "GET" || !ofTicket || strings.Contains(body, `"origin"`) {
+		return body
+	}
+	for name := range r.server.cfg.Config.Projects {
+		field := `"project":"` + name + `"`
+		body = strings.ReplaceAll(body, field, field+`,"origin":"`+r.server.originOf(name)+`"`)
+	}
+	return body
 }
