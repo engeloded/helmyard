@@ -70,7 +70,12 @@ not in each page **(checked)**.
 
 - Young Serif (`font-display`) is for the title of a page, the greeting, the clock and the name. Never for buttons, rows,
   numbers in tables or text to read.
-- All other text is the sans face. Code, paths and commands are JetBrains Mono.
+- All other text is Geist (`font-sans`, and the default). Code, paths and commands are JetBrains Mono (`font-mono`). There is
+  no fourth face **(checked)**; only the terminal has the one that the user chose.
+- Digits of one number have one height and stand on one line. Young Serif needs `lnum` for that, which `font-display` sets.
+  A number that changes in place has `tabular-nums`.
+- Words side by side in one line stand on one baseline, also when their face or size differs: `items-baseline`, with an icon
+  inside the text and not before it. A badge, a button or a row with a fixed height is centred instead.
 - Sizes: `text-sm` for the app, `text-xs` for side notes, `text-base` for reading and for fields on a phone.
 - Sentence case. No capitals-only labels, and no small label above a heading.
 - Corners: `rounded-md` for controls, `rounded-lg` for banners, `rounded-xl` or `2xl` for cards and dialogs, `rounded-full` for
@@ -107,5 +112,6 @@ colours (`npm run term-theme`, **checked**).
 - [ ] Shared components, no status box made by hand
 - [ ] Seen in Iris light and Bay dark at least, at desktop and phone size
 - [ ] Empty, loading, error and very long content look right
+- [ ] Words and numbers in one line stand on one baseline, in the right face
 - [ ] Works with the keyboard, and the focus is seen
 - [ ] `npm run design-system:contrast`, `npm run design-system:offtoken` and the tests pass
