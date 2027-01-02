@@ -48,6 +48,7 @@ A wide window keeps the full session list in the sidebar beside the page:
   `Escape` returns to the open one. In a terminal, `F6` belongs to the program that runs there.
 - The sidebar collapses to a narrow column of initials. In a narrow window it opens over the page.
   Drag the right edge of the open sidebar to change its width; a double-click there goes back to the default.
+- Once the title of a section or group in the list has scrolled away, it stays at the top. Press it to fold what is under it.
 - On a phone, open **Live sessions** from Overview. The way back from a session leads to that list and says how many others wait.
 - With two [projects](configuration.md) or more, or with [connected servers](configuration.md#connected-servers), a button on
   top of the list, **All sessions** until you choose, opens a menu that shows those of one project, of one server, or both,

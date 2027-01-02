@@ -73,15 +73,36 @@ only what it was asked for, and starts no reviews of its own. A typo or a few wo
    cheapest model that can do it: see "Which model" below.
 5. **Test it** as described under Workflow. CI runs the whole suites, so do not repeat them here. Run what CI cannot, such as
    tests with the real agents, when you touched what they cover.
-6. **Get it reviewed** by an agent that did not write it, before the pull request is ready:
+6. **Update what describes it**, in the same pull request and without being asked, when a user can see, type or set something
+   new, or something works in another way or is gone: see "README, docs and website" below.
+7. **Get it reviewed** by an agent that did not write it, before the pull request is ready:
    - Claude Code: the skill `code-review`, in a fresh subagent.
    - Codex: a fresh subagent with the message `$review-agent Review the diff of this branch to origin/develop.` Codex does not
      use this skill unless it is named.
 
-   Check each finding, fix the real ones, and have the fixes reviewed too if they are more than a few lines.
-7. **Finish it.** Keep related work in one pull request and push when it is ready, not after each step: every push starts a whole
+   Add to either: "Also check step 6 of docs/agents.md, and docs/design.md if something that is seen changed." Check each finding,
+   fix the real ones, and have the fixes reviewed too if they are more than a few lines.
+8. **Finish it.** Keep related work in one pull request and push when it is ready, not after each step: every push starts a whole
    run of CI. Stay with it until `ci` and `CodeQL` are green, and merge it if the next section lets you. Then say in plain
    words what changes for the user, what was not tested, and whether it is merged or waits for the maintainer.
+
+### README, docs and website
+
+Search them all for the part that you changed, by the words that a user has for it, such as
+`git grep -inE 'sidebar|session list' -- README.md SECURITY.md docs site`. Correct every place that is no longer true, and add what
+is new where it belongs:
+
+| Where | What belongs there |
+|---|---|
+| `docs/features.md` | What each part does. What now exists goes out of `docs/roadmap.md` |
+| `docs/command-line.md`, `configuration.md`, `install.md`, `remote-access.md` | Commands, settings with their defaults, install, access |
+| `SECURITY.md` | What is protected, what is not, and what goes to third parties |
+| `site/guide.html`, `site/phone.html` | How to use it: what there is to click, type or set up |
+| `README.md`, `site/index.html`, `site/llms.txt` | Only what somebody should know before they install it. Keep these short |
+| `site/img/`, `site/video/` | Only those that now look clearly different: `web/demo/make-media.sh -g 'NAME OF TEST'` after `make build`. Look at each before you commit it |
+
+A refactoring, a test, or a small fix that makes nothing there false needs nothing. Rather change a sentence than add one. Say in the
+pull request what you updated, or in a few words why nothing.
 
 ### Which model
 
@@ -108,7 +129,7 @@ The session that owns a pull request merges it into `develop` itself, without as
 
 1. `ci` and `CodeQL` are green on its last commit. Merge `develop` in and wait again only if there is a conflict, or `develop` has
    since changed the same files or something that yours uses.
-2. If it needed a review (step 6), it had one and the real findings are fixed. No comment is open.
+2. If it needed a review (step 7), it had one and the real findings are fixed. No comment is open.
 3. It is not a draft, and nobody asked to see it first.
 
 Merge with `gh pr merge N --merge --match-head-commit SHA`, one at a time. Then watch the run of CI on `develop`. If your change
@@ -119,7 +140,9 @@ that it waits, because a word such as "security" there would point everybody at 
 
 - releases, signing, the installer and the updater
 - login, remote access and fixes of security findings
-- `site/`, which a merge publishes at once
+- `site/`, which a merge publishes at once, unless the change is only to words in existing pages, or to pictures made by
+  `make-media.sh`, and describes what the same pull request changes. Install commands, scripts, styles, links to other websites,
+  and what it says about security, privacy or cost always wait
 - `.github/`, this file, `CONTRIBUTING.md` and the skills
 - database migrations
 - a feature that goes away, and a new design that the maintainer did not choose

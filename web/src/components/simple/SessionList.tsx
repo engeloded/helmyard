@@ -20,6 +20,7 @@ import { FoldedLead, GroupHeading, LeadChevron, SectionHeading } from './GroupLi
 import type { GroupActions } from './GroupMenu'
 import { ListRow } from './ListRow'
 import { OutsideRow } from './OutsideRow'
+import { PinnedTitle, pinData, sectionPin, usePinnedTitle } from './PinnedTitle'
 import { FilterNotes, ListFilter, projectPart, serverPart } from './ListFilter'
 import { useRowMenu } from './useRowMenu'
 
@@ -124,7 +125,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
     const line = { items: members, isFolded: isShut, open, isPhone, server: serverOf(members[0].server), actions }
     if (!head) {
       return (
-        <section key={id} aria-label={group.title}>
+        <section key={id} aria-label={group.title} {...pinData(fold, group.title, members.length, isShut, section.key, true)}>
           <GroupHeading id={id} title={group.title} tabIndex={tabIndexOf(`group ${id}`)} onToggle={() => toggle(fold)} {...line} />
           {!isShut && members.map(member)}
         </section>
@@ -132,7 +133,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
     }
     const name = sessionLabel(head.session)
     return (
-      <section key={id} aria-label={name}>
+      <section key={id} aria-label={name} {...pinData(fold, name, members.length, isShut, section.key, true)}>
         {isShut
           ? <FoldedLead lead={head} title={name} tabIndex={tabIndexOf(head.ref)} onToggle={() => toggleLead(name, fold)} {...line} />
           : <>
@@ -147,7 +148,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
     const isShut = isFolded(fold)
     const idle = section.key === 'idle' ? section.blocks.flatMap((block) => block.items).filter((item) => stateOf(item) === 'idle') : []
     return (
-      <section key={section.key} aria-label={section.title}>
+      <section key={section.key} aria-label={section.title} {...sectionPin(section, fold, isShut)}>
         <SectionHeading section={section} isFolded={isShut} isPhone={isPhone} tabIndex={tabIndexOf(fold)} onToggle={() => toggle(fold)} onEnd={idle.length > 0 ? () => setEnding({ from: 'idle', refs: idle.map(({ ref }) => ref) }) : undefined} />
         {!isShut && section.blocks.map((block) => blockOf(block, section))}
         {!isShut && section.outside.map((wait) => (
@@ -157,6 +158,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
     )
   }
 
+  const { pinned, look, minimize, style } = usePinnedTitle(list, isPhone, toggle)
   const chosen = servers.find((server) => server.key === filter)
   const parts = [
     ...(names.length > 0 ? [projectPart(source, names, project, setProject)] : []),
@@ -186,6 +188,8 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
       )}
       <div
         ref={list}
+        onScroll={look}
+        style={scrolls ? style : undefined}
         data-session-list
         role="navigation"
         aria-label="Sessions"
@@ -194,6 +198,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
         {...keys}
         {...holds}
       >
+        {pinned && <PinnedTitle pinned={pinned} isPhone={isPhone} onMinimize={minimize} />}
         {sections.map(sectionOf)}
         {isEmpty && (
           <div className="flex flex-col items-center gap-3 px-4 py-7 text-center text-sm text-muted-foreground">
