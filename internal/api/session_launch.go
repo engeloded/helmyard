@@ -36,6 +36,9 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 		// starts nothing again.
 		req.ParentSessionID = ""
 	}
+	if req.Cwd, err = expandHome(req.Cwd); err != nil {
+		return req, err
+	}
 	if req.Cwd == "" {
 		folder, err := s.launchFolder(ctx, body)
 		if err != nil {

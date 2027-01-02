@@ -1,9 +1,9 @@
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Bot, RotateCcw, SquareTerminal } from 'lucide-react'
 import { AgentModelSelect, OWN_CHOICE, type ModelChoice } from '@/components/AgentModelSelect'
 import { DialogError } from '@/components/DialogError'
-import { FolderField } from '@/components/FolderPicker'
+import { FolderField } from '@/components/FolderField'
 import { GroupField } from '@/components/GroupField'
 import { PromptNotes, RunningNote } from '@/components/TicketStartNotes'
 import { ServerSelect } from '@/components/ServerSelect'
@@ -77,6 +77,19 @@ function Field({ label, children }: { label: string; children: (id: string) => R
   )
 }
 
+const CHOICES_WAIT_MS = 1000
+
+/** Whether `place` was waited for too long. It stays so when the wait ends after that. */
+function useLate(place: string, waiting: boolean) {
+  const [late, setLate] = useState<string | null>(null)
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => setLate(place), CHOICES_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [place, waiting])
+  return late === place
+}
+
 /** LaunchDialog starts a new session with one of the configured agents, or only a shell. With `start`
  *  it starts an action of a ticket: the daemon fills the fields in and the user may change them. With
  *  `shell` it opens on the shell, in that place, and else on `server`, in `group` of it. */
@@ -118,11 +131,17 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
   const here = (snapshot?.projects ?? []).filter((one) => (one.server ?? '') === server)
   const projectFolder = here.find((one) => one.name === project)?.folder
   // With "No project" shown, only a folder that is in none.
-  const offered = project === NO_PROJECT ? choices?.filter((choice) => !here.some(({ folder }) => choice === folder || choice.startsWith(`${folder}/`))) : choices
+  const offered = project === NO_PROJECT ? choices?.filter((choice) => !here.some(({ folder }) => choice.path === folder || choice.path.startsWith(`${folder}/`))) : choices
   // A ticket's session opens in its project's folder, or in one that the user says.
-  const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : (projectFolder ?? (offered ? (offered[0] ?? (server ? '' : healthz?.default_cwd) ?? '') : '')))
+  // Not one that is gone or does not answer. Where the choices cannot be read, or not soon, nothing says so. One that was
+  // offered because they were late stays, or it would change under the hand that launches.
+  const late = useLate(`${server} ${projectFolder}`, choices === null && Boolean(projectFolder))
+  const answering = offered?.filter((one) => !one.unanswered)
+  const usable = projectFolder && (late || choices?.length === 0 || answering?.some((one) => one.path === projectFolder))
+  const preselected = (usable ? projectFolder : offered && (answering?.[0]?.path ?? (server ? '' : healthz?.default_cwd))) || ''
+  const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : preselected)
   /** The folder to preselect is still being read. */
-  const waitingForFolder = !start && choices === null && ownFolder === null && !shell?.cwd && !projectFolder
+  const waitingForFolder = !start && choices === null && !preselected && ownFolder === null && !shell?.cwd
   const name = ownName ?? filled.answer?.label ?? ''
   const prompt = edited?.text ?? filled.answer?.prompt ?? ''
   /** The answer whose text is shown: an edited one keeps its own, however late another comes. */
@@ -308,7 +327,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
             </>
           )}
           <Field label="Folder">
-            {(id) => <FolderField id={id} className={fieldClass} required={Boolean(start)} value={folder} choices={choices} server={server} onPick={pickFolder} />}
+            {(id) => <FolderField id={id} className={fieldClass} required={Boolean(start)} value={folder} choices={choices} server={server} project={project === NO_PROJECT ? null : project} showProject onPick={pickFolder} />}
           </Field>
           <Field label="Name">
             {(id) => <input id={id} className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="optional" />}
