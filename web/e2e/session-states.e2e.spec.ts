@@ -216,8 +216,8 @@ for (const agent of ['claude', 'codex'] as const) {
       }
       // Claude is called again when its command ends, Codex is not: its turn is news at once.
       await expect.poll(() => stands(talk.id), { timeout: 20_000 }).toBe(agent === 'claude' ? 'working' : 'working message')
-      // It counts as working before its command was found. Until then the turn can show as finished for a moment,
-      // and a page that is open on it would take it as read.
+      // Claude counts as working before its command was found. Until then the turn can show as finished for a
+      // moment, and a page that is open on it would take it as read.
       await expect.poll(async () => (await daemonApi().get<Derived>('/sessions/derived')).sessions.find((s) => s.id === talk.id)?.left_running).toBe(true)
       await expect(row(page, talk.id).getByText('running', { exact: true })).toBeAttached()
       await expect(group(page, 'Finished')).toHaveCount(0)
