@@ -6,7 +6,6 @@ import type { SaveTask } from '@/hooks/useTaskChanges'
 import { setTo } from '@/lib/tasks/fields'
 import { fieldLook } from '@/lib/tasks/look'
 import { cn } from '@/lib/utils'
-import { ReadAnew } from './ElsewhereNotes'
 import { useFieldSave } from './TaskFields'
 
 /** A text being written, and what was there when that began. */
@@ -68,7 +67,6 @@ export function TaskText({ task, field, save, draft, onDraft }: Props) {
               {error}
             </p>
           )}
-          {error && <ReadAnew />}
           <div className="flex justify-end gap-2">
             <Button variant="outline" size="sm" className="min-tap-44 aria-disabled:opacity-50" aria-disabled={busy} onClick={() => !busy && end()}>
               Cancel

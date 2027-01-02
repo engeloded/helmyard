@@ -7,11 +7,11 @@ import { Input } from '@/components/ui/input'
 import type { Task, TaskBoard, TaskMade, TicketAt } from '@/api/tasks'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { useTaskList } from '@/hooks/useTasks'
+import { typedIn } from '@/lib/tasks/fields'
 import { fitting } from '@/lib/tasks/groups'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
-import { isReloading, useTyped } from '@/lib/tasks/origins'
+import { useTyped } from '@/lib/tasks/origins'
 import { useUnsaved, withinOf } from '@/lib/workspace/edits'
-import { ReadAnew } from './ElsewhereNotes'
 import { NewTaskDialog, type NewTask } from './NewTaskDialog'
 import { TaskNotes } from './TaskNotes'
 import { LoseTextDialog } from './TaskQuestions'
@@ -67,7 +67,7 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
   }, [list, words, name])
   const link = (key: string, isWhole = true) =>
     run(async () => {
-      await onLink({ project: board!.project, board: board!.id, key })
+      await onLink({ project: board!.project, board: board!.id, origin: board!.origin, key })
       setLinked(true)
       if (isWhole) onClose()
     })
@@ -81,17 +81,14 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
   useUnsaved(isUnsaved, useRouterState({ select: (s) => withinOf(s.location.href, []) }))
   useEffect(() => {
     if (!isUnsaved) return
-    const hold = (event: BeforeUnloadEvent) => void (isReloading() || event.preventDefault())
+    const hold = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener('beforeunload', hold)
     return () => window.removeEventListener('beforeunload', hold)
   }, [isUnsaved])
-  useTyped(() =>
-    isUnsaved
-      ? boards.flatMap((one) =>
-          Object.entries(drafts[one.id] ?? {}).map(([field, values]) => ({ project: one.project, label: `New ticket, ${field}`, text: values.join(', ') })),
-        )
-      : [],
-  )
+  useTyped(() => {
+    if (made) return kept.map(({ id, name: called }) => ({ label: `${made.ticket.key}, ${called}`, text: draft[id].join(', ') }))
+    return isUnsaved ? Object.values(drafts).flatMap(typedIn) : []
+  })
   // A slip beside the dialog, or Escape, would lose the only copy of a text.
   const close = (open: boolean) => (!open && !pending && isUnsaved ? setLeaving(true) : onOpenChange(open))
   const leaving = isLeaving && <LoseTextDialog onLeave={onClose} onStay={() => setLeaving(false)} />
@@ -111,7 +108,6 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
                 {error}
               </p>
             )}
-            {error && !isThere && <ReadAnew />}
             {unread && <p>It could not be read back, so look whether all is there.</p>}
             {!unread && lost.length > 0 && <p>Not taken over: {lost.join(', ')}.</p>}
             {kept.length > 0 && (
@@ -182,7 +178,6 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
               {problem}
             </p>
           )}
-          {problem && <ReadAnew />}
           {list && <TaskNotes list={list} asking={asking} onTryAgain={() => void refresh()} />}
           <ul aria-label="Tickets" className="max-h-72 overflow-y-auto">
             {found.slice(0, count).map((task) => (

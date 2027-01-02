@@ -9,15 +9,15 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useBoardSettings } from '@/hooks/useBoardSettings'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import type { BoardAt } from '@/api/tasks'
+import type { BoardRead, TaskProject } from '@/api/tasks'
 import { useTaskBoards, useTaskProjects } from '@/hooks/useTasks'
 import { joinCommand } from '@/lib/commandLine'
 import { commandOf, fieldOfKey, readSettings, withSetting, writeSettings } from '@/lib/tasks/boardSettings'
 import { lastProject } from '@/lib/tasks/lastProject'
 import { parseTasksSearch } from '@/lib/tasks/search'
 import { fieldLook } from '@/lib/tasks/look'
-import { isReloading, useTyped } from '@/lib/tasks/origins'
-import { ReadAnew } from '@/components/tasks/ElsewhereNotes'
+import { useTyped } from '@/lib/tasks/origins'
+import { OfProject } from '@/components/tasks/OfProject'
 import { cn } from '@/lib/utils'
 import { useUnsaved, withinOf } from '@/lib/workspace/edits'
 import { useShell } from '../shellContext'
@@ -34,7 +34,7 @@ function goToSetting(key: string, field: string) {
 }
 
 /** The settings of one board. Each board has its own, so that nothing typed moves to another. */
-function Settings({ board }: { board: BoardAt }) {
+function Settings({ board }: { board: BoardRead }) {
   const { toast } = useShell()
   const state = useBoardSettings(board)
   const { file, text, dirty, fault, theirs, saving } = state
@@ -43,7 +43,7 @@ function Settings({ board }: { board: BoardAt }) {
   const [last, setLast] = useState(settings)
   if (settings && settings !== last) setLast(settings)
   const shown = settings ?? last
-  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set())
+  const [broken, setBroken] = useState<ReadonlyMap<string, string>>(new Map())
   const [asksForCommand, setAsksForCommand] = useState(false)
   // A form begins anew after Discard, without what was only half typed in it.
   const [round, setRound] = useState(0)
@@ -51,12 +51,16 @@ function Settings({ board }: { board: BoardAt }) {
   const hasDraft = dirty || broken.size > 0
   const leaving = useBlocker({
     shouldBlockFn: ({ next }) => hasDraft && next.pathname !== '/login',
-    enableBeforeUnload: () => hasDraft && !isReloading(),
+    enableBeforeUnload: () => hasDraft,
     withResolver: true,
   })
   useUnsaved(hasDraft, useRouterState({ select: (s) => withinOf(s.location.href, ['project', 'board']) }))
 
-  useTyped(() => (hasDraft ? [{ project: board.project, label: `Settings of ${board.id}`, text }] : []))
+  useTyped(() => [
+    ...(dirty ? [{ label: `Settings of ${board.id}`, text }] : []),
+    // Not in the text yet, as it cannot be read.
+    ...[...broken].map(([path, typed]) => ({ label: `Settings of ${board.id}, ${path}`, text: typed })),
+  ])
 
   const command = joinCommand(commandOf(settings))
   const isNewCommand = command !== '' && command !== joinCommand(commandOf(readSettings(file?.text ?? '')))
@@ -68,8 +72,14 @@ function Settings({ board }: { board: BoardAt }) {
   }
   const again = () => setRound((count) => count + 1)
   const goTo = fault && fieldOfKey(settings, fault.key)
-  const mark = (path: string, isBroken: boolean) =>
-    setBroken((last) => (last.has(path) === isBroken ? last : new Set(isBroken ? [...last, path] : [...last].filter((one) => one !== path))))
+  const mark = (path: string, typed: string | null) =>
+    setBroken((last) => {
+      if ((last.get(path) ?? null) === typed) return last
+      const next = new Map(last)
+      if (typed === null) next.delete(path)
+      else next.set(path, typed)
+      return next
+    })
 
   if (state.loadError && !file) {
     return (
@@ -147,7 +157,6 @@ function Settings({ board }: { board: BoardAt }) {
               {fault.key && <code className="font-mono text-[13px]">{fault.key}: </code>}
               {fault.message}
             </p>
-            <ReadAnew />
             {goTo && (
               <button type="button" className={link} onClick={() => goToSetting(fault.key, goTo)}>
                 Go to it
@@ -181,8 +190,6 @@ function Settings({ board }: { board: BoardAt }) {
 
 /** The settings of the boards that have some. The address has the project and the board. */
 export function TaskSettingsPage() {
-  const navigate = useNavigate()
-  const { snapshot } = useShell()
   const address = useSearch({ strict: false }) as Record<string, unknown>
   const { project: wantedProject, board: wanted } = parseTasksSearch(address)
   const all = useTaskProjects()
@@ -191,6 +198,27 @@ export function TaskSettingsPage() {
   // A board without its project can be in several, and is then not guessed.
   const isVague = !wantedProject && Boolean(wanted) && (projects?.length ?? 0) > 1
   const project = wantedProject ? projects?.find(({ name }) => name === wantedProject) : isVague ? undefined : (projects?.find(({ name }) => name === last) ?? projects?.[0])
+  return (
+    <OfProject name={project?.name}>
+      <Boards all={all} projects={projects} project={project} wantedProject={wantedProject} wanted={wanted} isVague={isVague} />
+    </OfProject>
+  )
+}
+
+interface BoardsProps {
+  all: ReturnType<typeof useTaskProjects>
+  /** Those with such boards. */
+  projects?: TaskProject[]
+  project?: TaskProject
+  /** What the address names. */
+  wantedProject?: string
+  wanted?: string
+  isVague: boolean
+}
+
+function Boards({ all, projects, project, wantedProject, wanted, isVague }: BoardsProps) {
+  const navigate = useNavigate()
+  const { snapshot } = useShell()
   const { told, error: boardsError, again: againBoards } = useTaskBoards(project?.name, String(snapshot?.tickets_updated_at))
   const error = projects ? boardsError : all.error
   const again = projects ? againBoards : all.again

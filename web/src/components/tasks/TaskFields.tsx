@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNod
 import { Pencil, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
-import { ReadAnew } from './ElsewhereNotes'
 import { useChoice } from './useChoice'
 import type { TaskChange, TaskDetail, TaskField } from '@/api/tasks'
 import type { Saved, SaveTask } from '@/hooks/useTaskChanges'
@@ -40,12 +39,9 @@ export function useFieldSave(save: SaveTask) {
 
 const Problem = ({ text }: { text: string }) =>
   text ? (
-    <>
-      <p role="alert" className="break-words text-xs text-destructive-text">
-        {text}
-      </p>
-      <ReadAnew />
-    </>
+    <p role="alert" className="break-words text-xs text-destructive-text">
+      {text}
+    </p>
   ) : null
 
 const Row = ({ label, id, wide, children }: { label?: string; id?: string; wide?: boolean; children: ReactNode }) => (

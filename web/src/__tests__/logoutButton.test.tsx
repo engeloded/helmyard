@@ -23,6 +23,7 @@ describe('LogoutButton', () => {
     logOut.mockResolvedValue(undefined)
     navigate.mockReset()
     sessionStorage.setItem('sessionbay-command-draft:old', JSON.stringify({ text: 'old', sending: [], returned: false }))
+    sessionStorage.setItem('sessionbay.kept-typed', JSON.stringify([{ label: 'A-1, comment', text: 'secret' }]))
     sessionStorage.setItem('another', 'kept')
     changeDraft('s1', (draft) => lineSent(draft, 7, 'secret'))
     render(<LogoutButton toast={toast} />)

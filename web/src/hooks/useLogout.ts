@@ -2,6 +2,7 @@ import { useRouter } from '@tanstack/react-router'
 import { clearDrafts } from '@/components/advanced/commandDraft'
 import { forgetOutboxes } from '@/components/chat/chatOutbox'
 import { logOut } from '@/api/client'
+import { dropKept } from '@/lib/tasks/origins'
 import { errorMessage } from '@/lib/errorMessage'
 import type { ToastFn } from '@/routes/shellContext'
 
@@ -17,6 +18,7 @@ export function useLogout(toast: ToastFn) {
     }
     clearDrafts()
     forgetOutboxes()
+    dropKept()
     await router.navigate({ to: '/login', replace: true })
   }
 }

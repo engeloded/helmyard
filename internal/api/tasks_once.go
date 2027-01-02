@@ -40,7 +40,8 @@ func (o *operations) once(ctx context.Context, kind string, body any, act func()
 	o.mu.Lock()
 	first, known := o.all[key]
 	if !known {
-		first = &operation{done: make(chan struct{}), err: tracker.Fail(tracker.Broken, "Nobody knows what became of it.")}
+		// What stays where act panics: it may have written by then.
+		first = &operation{done: make(chan struct{}), err: &tracker.Error{Reason: tracker.Broken, Message: "Nobody knows what became of it.", Unsure: true}}
 		if o.all == nil {
 			o.all = map[[sha256.Size]byte]*operation{}
 		}

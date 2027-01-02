@@ -3,14 +3,13 @@ import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
 import { applyTasks, lookTasks } from '@/api/tasks'
-import type { BoardAt, TaskDetail, TaskRef } from '@/api/tasks'
+import type { BoardRead, TaskDetail, TaskRef } from '@/api/tasks'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { failureText, isRefusal } from '@/hooks/useTaskChanges'
 import { orderPlan, shifted } from '@/lib/tasks/plans'
-import { ReadAnew } from './ElsewhereNotes'
 
 interface Props {
-  board: BoardAt
+  board: BoardRead
   epic: TaskDetail
   draw: (ref: TaskRef) => ReactNode
   onReread: () => Promise<unknown>
@@ -86,7 +85,6 @@ export function EpicOrder({ board, epic, draw, onReread, onAdd, onUnsaved }: Pro
           {error}
         </p>
       )}
-      {error && <ReadAnew />}
       <div className="flex flex-wrap items-center gap-2">
         {plan ? (
           <>

@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { getTask, getTaskBoards, getTaskHistory, getTaskProjects, getTasks } from '@/api/tasks'
 import type { BoardAt, TaskBoards, TaskDetail, TaskHistory, TaskListing, TaskProject, TaskQuery } from '@/api/tasks'
 import { errorMessage } from '@/lib/errorMessage'
-import { useOriginChanges } from '@/lib/tasks/origins'
+import { useAllEnds } from '@/lib/tasks/origins'
 
 /** How soon the tickets are read again while the source is still being asked. */
 export const LOADING_POLL_MS = 2000
+
+// What reads of one project is used inside an OfProject, so nothing that was read from another source stays.
 
 interface Answer<T> {
   of: string
@@ -47,24 +49,21 @@ function useAnswer<T>(of: string, stamp: string, read: (again: boolean) => Promi
 /** Names a board, and what is asked about it. */
 const idOf = ({ project, id }: BoardAt, ...more: unknown[]) => JSON.stringify([project, id, ...more])
 
-/** The projects that have tickets. They change only with a restart of the daemon. */
+/** The projects that have tickets. They change only with a restart of the daemon, as the source of one does. */
 export function useTaskProjects() {
-  const { data, error, ask } = useAnswer<TaskProject[]>('projects', '', getTaskProjects)
+  const { data, error, ask } = useAnswer<TaskProject[]>('projects', String(useAllEnds()), getTaskProjects)
   return { projects: data, error, again: ask }
 }
 
 /** The source of a project and its boards. Without a project nothing is asked. */
 export function useTaskBoards(project: string | undefined, stamp: string) {
-  // With another origin nothing that was read before is shown.
-  const origin = useOriginChanges(project)
-  const { data, error, ask } = useAnswer<TaskBoards>(project ? `${origin} ${project}` : '', stamp, () => getTaskBoards(project!))
+  const { data, error, ask } = useAnswer<TaskBoards>(project ?? '', stamp, () => getTaskBoards(project!))
   return { told: data, error, again: ask }
 }
 
 /** The tickets of a board, read again while the source has not answered yet. */
 export function useTaskList(query: TaskQuery | undefined, stamp: string) {
-  const origin = useOriginChanges(query?.board.project)
-  const { data: list, error, ask, answered } = useAnswer<TaskListing>(query ? idOf(query.board, origin, query.closed ?? false, query.q ?? '') : '', stamp, (fresh) => getTasks(query!, fresh))
+  const { data: list, error, ask, answered } = useAnswer<TaskListing>(query ? idOf(query.board, query.closed ?? false, query.q ?? '') : '', stamp, (fresh) => getTasks(query!, fresh))
   const [asking, setAsking] = useState(false)
   // After a failed reading too: else one of them would end the asking.
   useEffect(() => {
@@ -82,13 +81,11 @@ export function useTaskList(query: TaskQuery | undefined, stamp: string) {
 
 /** One ticket with all that its panel shows. */
 export function useTask(board: BoardAt | undefined, key: string | undefined, stamp: string) {
-  const origin = useOriginChanges(board?.project)
-  const { data, error, ask } = useAnswer<TaskDetail>(board && key ? idOf(board, origin, key) : '', stamp, () => getTask(board!, key!))
+  const { data, error, ask } = useAnswer<TaskDetail>(board && key ? idOf(board, key) : '', stamp, () => getTask(board!, key!))
   return { task: data, error, reread: ask }
 }
 
 export function useTaskHistory(board: BoardAt, key: string, stamp: string) {
-  const origin = useOriginChanges(board.project)
-  const { data, error, ask } = useAnswer<TaskHistory>(idOf(board, origin, key), stamp, () => getTaskHistory(board, key))
+  const { data, error, ask } = useAnswer<TaskHistory>(idOf(board, key), stamp, () => getTaskHistory(board, key))
   return { history: data, error, again: ask }
 }

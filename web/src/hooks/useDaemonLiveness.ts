@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { getHealthz } from '../api/client'
 import type { Healthz } from '../api/types'
+import { hasTasks } from '../lib/navigation'
+import { tellProjects } from '../lib/tasks/origins'
 
 export type DaemonStatus = 'checking' | 'up' | 'down'
 
@@ -30,6 +32,8 @@ export function useDaemonLiveness(): DaemonLivenessResult {
       const data = await getHealthz()
       // Fetch succeeded ⇒ daemon is up. Stamp local contact time.
       lastContactAtRef.current = Date.now()
+      // Before the pages about tickets go: what was typed there is put aside.
+      if (!hasTasks(data)) tellProjects([])
       setHealthz(data)
       setStatus('up')
       setLastContactAgo(0)

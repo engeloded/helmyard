@@ -1,125 +1,159 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from 'react'
 import { get } from '@/api/client'
 import { APIError } from '@/api/types'
+import { IN_PANE } from '@/lib/workspace/pane'
 
-// Where the tickets of each project come from. Every write sends back the one that the page holds, and the daemon
-// refuses another one. The page takes a new one only while nothing typed for the project is unsaved, and then
-// reads all of it anew: so what was typed for one source never goes to another one that the user did not see.
+// Where the tickets of each project come from. Two rules keep what was meant for one source from going to another:
+//
+// - A board has the origin with which it was read, and a write sends the one of its board (api/tasks). There is no
+//   other place to take one from.
+// - When a project gets another origin, all that is open for it ends at once (OfProject). What was typed is put
+//   aside before, and ElsewhereNotes shows it to the user.
 
-/** Something that was typed and is not saved. Without a project it can be of any. */
+/** Something that was typed and is not saved. */
 export interface Typed {
+  /** Left out, it is the project of the OfProject around it. */
   project?: string
   label: string
-  /** "" where there is no text to keep, such as for an order. */
   text: string
 }
 
-/** The one that writes send. */
-const held = new Map<string, string>()
-/** The one that the daemon told last. */
-const told = new Map<string, string>()
-/** How often a project got another one. */
-const changes = new Map<string, number>()
-/** Projects whose last write was refused for it. */
-const refused = new Set<string>()
-const holders = new Set<{ current: () => Typed[] }>()
+interface Holder {
+  typed: () => Typed[]
+  /** Forgets what is kept for the project, where that outlives its OfProject. */
+  drop?: (project: string) => void
+}
+
+/** What the daemon told last: the origin, and the boards that can be used, where they were read. */
+const known = new Map<string, { origin: string; boards?: string[] }>()
+/** How often all that was open for a project has ended. */
+const ends = new Map<string, number>()
+let allEnds = 0
+const holders = new Set<{ current: Holder }>()
 const listeners = new Set<() => void>()
-const takers = new Set<(project: string) => void>()
+const enders = new Set<(project: string, isKept: boolean) => void>()
 
 const emit = () => listeners.forEach((listener) => listener())
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
-  return () => void listeners.delete(listener)
-}
-const typedNow = () => [...holders].flatMap((holder) => holder.current())
-
-/** Takes the new ones of the projects that nothing typed holds. */
-function take() {
-  for (const [project, origin] of told) {
-    if (held.get(project) === origin || typedNow().some((one) => (one.project ?? project) === project)) continue
-    held.set(project, origin)
-    changes.set(project, (changes.get(project) ?? 0) + 1)
-    // Only after a refusal: then what the user did was not done, which is to be said.
-    if (refused.delete(project)) takers.forEach((taker) => taker(project))
-    emit()
+  // Another frame of this window put something aside, or the user closed it there.
+  window.addEventListener('storage', listener)
+  return () => {
+    listeners.delete(listener)
+    window.removeEventListener('storage', listener)
   }
 }
 
-export const originOf = (project: string) => held.get(project)
-
-/** What the daemon said with an answer. */
-export function tellOrigin(project: string, origin?: string) {
-  if (!origin) return
-  told.set(project, origin)
-  if (held.has(project)) return take()
-  held.set(project, origin)
+/** Ends all that is open for the project. What was typed is read first, while it is still there. */
+function end(project: string) {
+  const typed = [...holders].flatMap((holder) => holder.current.typed()).filter((one) => one.project === project && one.text.trim() !== '')
+  if (typed.length > 0) keep(typed)
+  holders.forEach((holder) => holder.current.drop?.(project))
+  ends.set(project, (ends.get(project) ?? 0) + 1)
+  allEnds++
+  emit()
+  enders.forEach((told) => told(project, typed.length > 0))
 }
 
-/** Waits for a write of the project. Refused because the tickets come from elsewhere now, the new origin is read. */
-export async function watched<T>(project: string, sent: Promise<T>): Promise<T> {
+/** What the daemon said of one project, with the boards that can be used if it named them. One that is gone ends
+ *  what is open as well: its tickets cannot be written any more. An origin that is not known yet says nothing. */
+export function tellOrigin(project: string, origin: string | undefined, boards?: string[]) {
+  if (!origin) return
+  const before = known.get(project)
+  const isSame = before?.origin === origin
+  known.set(project, { origin, boards: boards ?? (isSame ? before.boards : undefined) })
+  if (before && (!isSame || (boards && before.boards?.some((id) => !boards.includes(id))))) end(project)
+}
+
+/** All projects that have tickets now. */
+export function tellProjects(projects: { name: string; origin?: string }[]) {
+  for (const project of [...known.keys()]) {
+    if (projects.some(({ name }) => name === project)) continue
+    known.delete(project)
+    end(project)
+  }
+  projects.forEach(({ name, origin }) => tellOrigin(name, origin))
+}
+
+/** Waits for a write. Refused because the tickets come from elsewhere now, the page reads from where. */
+export async function watched<T>(sent: Promise<T>): Promise<T> {
   try {
     return await sent
   } catch (failure) {
     if (failure instanceof APIError && failure.body.reason === 'elsewhere') {
-      refused.add(project)
-      emit()
-      void get<{ projects: { name: string; origin?: string }[] }>('/tasks/projects').then(
-        ({ projects }) => projects.forEach(({ name, origin }) => tellOrigin(name, origin)),
-        () => {},
-      )
+      // Without an answer the next write is refused too, and asks again.
+      void get<{ projects: { name: string; origin?: string }[] }>('/tasks/projects').then(({ projects }) => tellProjects(projects), () => {})
     }
     throw failure
   }
 }
 
-/** Goes up when the project got another origin: what was read before is then not shown any more. */
-export const useOriginChanges = (project: string | undefined) => useSyncExternalStore(subscribe, () => changes.get(project ?? '') ?? 0)
-/** Whether a write was refused, and what was typed keeps the page from reading anew by itself. */
-export const useIsRefused = () => useSyncExternalStore(subscribe, () => refused.size > 0)
-/** Called when a refused page read the new tickets by itself. */
-export function onTaken(taker: (project: string) => void) {
-  takers.add(taker)
-  return () => void takers.delete(taker)
+/** Goes up when all that is open for the project is to end. */
+export const useEnds = (project: string | undefined) => useSyncExternalStore(subscribe, () => ends.get(project ?? '') ?? 0)
+/** Goes up when that happens to any project. */
+export const useAllEnds = () => useSyncExternalStore(subscribe, () => allEnds)
+/** Called after it happened, and whether something typed was put aside. */
+export function onEnd(told: (project: string, isKept: boolean) => void) {
+  enders.add(told)
+  return () => void enders.delete(told)
 }
 
-/** Has the page hold the origin of what is typed here, for as long as it is unsaved. */
-export function useTyped(typed: () => Typed[]) {
-  const now = useRef(typed)
-  now.current = typed
-  // Later: an effect that begins anew ends first, and its text is not gone for that moment.
-  const later = () => queueMicrotask(take)
+/** The project of what is inside, for useTyped. */
+export const ProjectOpen = createContext<string | undefined>(undefined)
+
+/** Names what is typed here and not saved, so that it can be put aside. */
+export function useTyped(typed: () => Typed[], drop?: Holder['drop']) {
+  const around = useContext(ProjectOpen)
+  const holder = { typed: () => typed().map((one) => ({ project: around, ...one })), drop }
+  const now = useRef<Holder>(holder)
+  now.current = holder
   useEffect(() => {
     holders.add(now)
-    return () => {
-      holders.delete(now)
-      later()
-    }
+    return () => void holders.delete(now)
   }, [])
-  useEffect(later)
 }
 
-// --- Reading anew with something typed: the page is loaded again, as an installed app has no button for it ---
+// --- What was put aside. The session of the browser has it, so that it also outlives a reload. ---
 
 const KEPT = 'sessionbay.kept-typed'
-let reloading = false
-/** While it loads anew the browser has nothing to ask: the text is kept. */
-export const isReloading = () => reloading
-
-export function keptTyped(): Typed[] {
+/** What the browser did not take. */
+let untaken = ''
+function stored(): string {
   try {
-    return JSON.parse(sessionStorage.getItem(KEPT) ?? '[]') as Typed[]
+    return untaken || (sessionStorage.getItem(KEPT) ?? '')
+  } catch {
+    return ''
+  }
+}
+/** The window shows what its panes put aside, once for all. A pane shows only what the window cannot see. */
+const shown = () => (IN_PANE ? untaken : stored())
+
+function parsed(raw: string): Typed[] {
+  try {
+    return raw ? (JSON.parse(raw) as Typed[]) : []
   } catch {
     return []
   }
 }
 
-export const dropKept = () => sessionStorage.removeItem(KEPT)
+function keep(typed: Typed[]) {
+  const next = JSON.stringify([...parsed(stored()), ...typed])
+  try {
+    sessionStorage.setItem(KEPT, next)
+    untaken = ''
+  } catch {
+    untaken = next
+  }
+}
 
-export function readAnew() {
-  // What an earlier time kept, and was not closed, stays with it.
-  const typed = [...keptTyped(), ...typedNow().filter(({ text }) => text.trim() !== '')]
-  // Where it cannot be kept this throws, and the page stays as it is.
-  sessionStorage.setItem(KEPT, JSON.stringify(typed))
-  reloading = true
-  window.location.reload()
+export const useKept = (): Typed[] => parsed(useSyncExternalStore(subscribe, shown))
+
+export function dropKept() {
+  untaken = ''
+  try {
+    sessionStorage.removeItem(KEPT)
+  } catch {
+    // Then it has nothing either.
+  }
+  emit()
 }
