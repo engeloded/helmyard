@@ -5,7 +5,7 @@ import { Tip } from '@/components/ui/tip'
 import type { TaskChange, TaskDetail, TaskField } from '@/api/tasks'
 import type { Saved, SaveTask } from '@/hooks/useTaskChanges'
 import { editedValue, setTo, shownValue, shownValues, type Offer } from '@/lib/tasks/fields'
-import type { LineKeeper } from '@/lib/tasks/lines'
+import type { LineDraft, LineKeeper } from '@/lib/tasks/lines'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { cn } from '@/lib/utils'
 
@@ -110,15 +110,17 @@ export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0, 
     if (document.activeElement === document.body) editButton.current?.focus()
   }, [draft])
   const isSame = (text: string) => text.trim() === editedValue(task, field.id).trim()
-  const now = useRef({ begin, isSame })
-  now.current = { begin, isSame }
+  // One that was only opened is no change, also when somebody else has made one meanwhile.
+  const isUnchanged = ({ text, first }: LineDraft) => text.trim() === first.trim() || isSame(text)
+  const now = useRef({ begin, isUnchanged })
+  now.current = { begin, isUnchanged }
   useEffect(() => {
     if (asked > 0 && canEdit) now.current.begin()
   }, [asked, canEdit])
   useEffect(
     () => () => {
       const left = lines.get(field.id)
-      if (left && !left.busy && !left.error && now.current.isSame(left.text)) lines.set(field.id, null)
+      if (left && !left.busy && !left.error && now.current.isUnchanged(left)) lines.set(field.id, null)
     },
     [lines, field.id],
   )
@@ -126,7 +128,7 @@ export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0, 
   const finish = async (isDeliberate: boolean) => {
     const last = lines.get(field.id)
     if (!last || last.busy || (last.error && !isDeliberate)) return
-    if (isSame(last.text)) return end()
+    if (isUnchanged(last)) return end()
     // The ticket can be left meanwhile. Opened again, it shows that this is on its way.
     lines.set(field.id, { ...last, error: '', busy: true })
     const error = failureOf(await save({ ...last.change, to: last.text.trim() }))

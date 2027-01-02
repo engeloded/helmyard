@@ -751,3 +751,26 @@ describe('the focus while a change is saved', () => {
     await waitFor(() => expect(within(panel).getByRole('button', { name: 'Edit title' })).toHaveFocus())
   })
 })
+
+describe('a line that was only opened', () => {
+  it.each(['leaving the field', 'closing the ticket'])('writes nothing over another person\'s change, by %s', async (how) => {
+    const panel = await openTicket()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit title' }))
+    taskApi.ticket.mockImplementation(() => Promise.resolve(detailOf({ ...one, title: 'Theirs' })))
+    world.snapshot = snapshotOf([], { tickets_updated_at: '2026-01-02T03:04:05Z' })
+    const read = taskApi.ticket.mock.calls.length
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter tickets' }), { target: { value: 'F' } })
+    await waitFor(() => expect(taskApi.ticket.mock.calls.length).toBeGreaterThan(read))
+    await act(async () => {})
+    if (how === 'leaving the field') fireEvent.blur(within(panel).getByRole('textbox', { name: 'Title' }))
+    else fireEvent.click(within(panel).getByRole('button', { name: 'Close the ticket' }))
+    await act(async () => {})
+    if (how === 'closing the ticket') {
+      // Nothing was typed, so no line is kept for it.
+      fireEvent.click(screen.getByRole('link', { name: 'First' }))
+      expect(await screen.findByRole('heading', { name: 'Theirs' })).toBeInTheDocument()
+    }
+    expect(taskApi.change).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
