@@ -126,6 +126,21 @@ def _is_fields_table(fields: dict[str, str]) -> bool:
     )
 
 
+def starts_with_fields_table(ids: TicketIds, text: str, ticket_id: str | None = None) -> bool:
+    """Whether the text, with or without a heading, begins with a table of a ticket's fields, of that id when one
+    is given."""
+    text = _trimmed(text)
+    if ids.heading.match(text):
+        text = _trimmed(text.partition("\n")[2])
+    text = text.lstrip()
+    if not text.startswith("|"):
+        return False
+    fields = table_fields(first_table(text))
+    if not _is_fields_table(fields):
+        return False
+    return fields["Ticket"] == ticket_id if ticket_id is not None else ids.parse(fields["Ticket"]) is not None
+
+
 def first_table(text: str) -> str:
     table_lines: list[str] = []
     for line in text.splitlines():

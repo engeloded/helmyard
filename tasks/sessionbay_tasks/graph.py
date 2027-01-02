@@ -124,6 +124,15 @@ def build_graph(
     return {"nodes": nodes, "edges": edge_list}
 
 
+def reaches(ids: TicketIds, tickets_by_id: dict[str, Ticket], starts: Iterable[str], target: str) -> bool:
+    """Whether one of *starts* is *target* or depends on it, over any number of steps."""
+    forward = _forward_adjacency(ids, tickets_by_id)
+    seen: set[str] = set()
+    for start in starts:
+        _bfs(start, forward, seen)
+    return target in seen
+
+
 def direct_edges(ids: TicketIds, tickets: Iterable[Ticket]) -> list[dict[str, str]]:
     """Each dependency on a ticket as ``{from, to, entry}``: *entry* is how the ticket has it, which
     can carry a note. Free text is left out, and an id without a ticket is not."""

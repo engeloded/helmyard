@@ -9,7 +9,8 @@ import pytest
 
 from sessionbay_tasks import projects
 from sessionbay_tasks.errors import BoardError
-from tests.support import git
+from sessionbay_tasks.projects import Registry
+from tests.support import git, make_ticket
 from tests.support_import import board, document, full  # noqa: F401  (fixtures)
 from tests.support_projects import NEW, home, shop  # noqa: F401  (fixtures)
 from tests.test_import import everything
@@ -161,7 +162,9 @@ def test_import_and_way_back_still_take_what_they_took(full):
     full.ticket(8, Depends_On="TASK-001")
     full.commit()
     full.moved()
-    full.run("create", "--title", "x", *NEW, "--depends-on", "TASK-001 (a note)")
+    # No command writes such a note any more; a board from before can hold one.
+    noted = make_ticket(depends_on=("TASK-001 (a note)",))
+    projects.open_backend(Registry.read(full.home.places).projects["shop"], full.home.places).create_next(noted)
     full.run("create", "--title", "long", *NEW, "--body", "x" * 13_000)
     assert full.move("--undo", "--write", "--apply")["applied"]
     assert full.run("read", "1006")["depends_on"] == ["TASK-001 (a note)"]
