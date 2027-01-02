@@ -93,7 +93,7 @@ func classify(err error) (int, apiError) {
 			return http.StatusConflict, apiError{Error: err.Error(), Reason: c.reason}
 		}
 	}
-	if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) {
+	if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) || store.IsFull(err) {
 		// Not 507: a page takes what is above 501 after a wish for a restart for a daemon that is away.
 		return http.StatusInternalServerError, apiError{Error: "the disk is full, or holds as many files as it can: make room and try again", Reason: "disk_full"}
 	}
