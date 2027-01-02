@@ -537,7 +537,7 @@ def render(ids: TicketIds, ticket: Ticket, *, body_is_document: bool = True) -> 
     head = _head(ticket)
     if ticket.body and ticket.body.strip():
         text = _trimmed(ticket.body)
-        if ids.heading.match(text):
+        if _is_own_heading(ids, ticket, text.partition("\n")[0].rstrip(), body_is_document):
             text = text.partition("\n")[2].lstrip()
         if re.search(r"^## Description\s*$", text, re.MULTILINE):
             return f"{head}\n\n{text}\n"
@@ -552,6 +552,16 @@ def render(ids: TicketIds, ticket: Ticket, *, body_is_document: bool = True) -> 
         f"## Implementation Notes\n\n{if_applicable}\n\n"
         f"## Test Plan\n\n{if_applicable}\n"
     )
+
+
+def _is_own_heading(ids: TicketIds, ticket: Ticket, line: str, in_document: bool) -> bool:
+    """Whether the line is this ticket's heading, which the new one takes the place of. In a text that the caller wrote
+    only the exact one is: every other first line is the author's. The heading of the ticket's own file can be in an
+    older form."""
+    if line in (f"# {ticket.id}: {escape_cell(ticket.title)}", f"# {ticket.id}: {ticket.title}"):
+        return True
+    named = ids.heading.match(line)
+    return in_document and named is not None and named.group(1) == ticket.id
 
 
 def _trimmed(text: str) -> str:
