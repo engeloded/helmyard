@@ -142,6 +142,20 @@ describe('tickets that come from somewhere else now', () => {
     expect(taskApi.change).toHaveBeenCalledTimes(1)
   })
 
+  it('do not drop the question of a change that is made as soon as the page shows the ticket', async () => {
+    taskApi.change.mockResolvedValue([{ key: 'A-1', done: false, confirm: true }])
+    // At once after the field is in the page, and before React runs the effects that can wait.
+    const shown = new MutationObserver(() => {
+      const status = screen.queryByRole('combobox', { name: 'Status' })
+      if (!status) return
+      shown.disconnect()
+      type(status, 'Doing')
+    })
+    shown.observe(document.body, { childList: true, subtree: true })
+    openSession(linkedTo)
+    expect(await screen.findByRole('dialog', { name: 'A-1 is being worked on' })).toBeInTheDocument()
+  })
+
   it('end the offer to link a ticket again that was made in the old source', async () => {
     taskApi.create.mockResolvedValue({ ticket: taskOf('A-9'), lost: [] })
     taskApi.link.mockRejectedValue(new Error('No line.'))

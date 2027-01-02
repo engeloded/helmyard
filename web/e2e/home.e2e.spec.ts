@@ -123,6 +123,9 @@ test('the overview has a clock with the date and keeps search in the shell', asy
   const clock = page.locator('time[data-clock]')
   await expect(clock).toHaveText(/\d{1,2}:\d{2}/)
   await expect(clock).toBeVisible()
+  // Without it the digits of the heading face stand at different heights.
+  await expect(clock).toHaveCSS('font-feature-settings', /"lnum"/)
+  for (const part of await clock.locator('.font-sans').all()) await expect(part).toHaveCSS('font-family', /^"?Geist/)
   await expect(page.getByRole('main').getByRole('button', { name: 'Search or start anything' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Search or start anything' })).toBeVisible()
 })

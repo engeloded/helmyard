@@ -53,7 +53,7 @@ describe('What the choice of tasks writes', () => {
 
   it('is the source of a new project, and no switch', () => {
     const settings = settingsWith()
-    const { text } = applyDraft('', settings, { ...draftOf(settings, []), projects: [{ name: 'AB', folder: '/w', tasks: { ...NO_TASKS, mode: 'builtin' } }] }, info)
+    const { text } = applyDraft('', settings, { ...draftOf(settings, []), projects: [{ name: 'AB', folder: '/w', folders: [], tasks: { ...NO_TASKS, mode: 'builtin' } }] }, info)
     expect(text).toBe('projects:\n  AB:\n    folder: /w\n    tasks:\n      mode: builtin\n')
   })
 

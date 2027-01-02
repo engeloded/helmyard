@@ -27,7 +27,7 @@ func ForeignTicket(c *config.Config, name, key string) string {
 		return ""
 	}
 	other := c.Projects[prefix].Folder
-	if other == "" || tracker.RealFolder(other) == tracker.RealFolder(own.Folder) {
+	if other == "" || slices.ContainsFunc(own.All(), func(folder string) bool { return tracker.RealFolder(folder) == tracker.RealFolder(other) }) {
 		return ""
 	}
 	return prefix
@@ -43,7 +43,7 @@ func (s *Server) launchFolder(ctx context.Context, body launchBody) (string, err
 		return "", invalidRequest(tracker.As(err).Message)
 	}
 	if other := ForeignTicket(s.cfg.Config, p.Name, body.TicketKey); other != "" {
-		return "", invalidRequest(body.TicketKey + " is of project " + other + ", which has its own folder: give that project its own tickets, as projects." +
+		return "", invalidRequest(body.TicketKey + " is of project " + other + ", which has folders of its own: give that project its own tickets, as projects." +
 			other + ".tasks with boards: [" + other + "]")
 	}
 	return ticketFolder(ctx, p, body.TicketBoard, body.TicketKey), nil
@@ -61,7 +61,7 @@ func (s *Server) projectOfTicket(ctx context.Context, body launchBody, cwd strin
 			return "", invalidRequest(tracker.As(err).Message)
 		}
 		if !ok || of.Name != body.TicketProject {
-			return "", invalidRequest("the folder is not one of the ticket's project")
+			return "", invalidRequest("the folder is not in project " + body.TicketProject + ": a session about this ticket has to be in one of its folders")
 		}
 	} else if body.TicketBoard != "" {
 		return "", invalidRequest("ticket_board needs ticket_project")
@@ -75,8 +75,8 @@ func (s *Server) projectOfTicket(ctx context.Context, body launchBody, cwd strin
 	if body.TicketBoard == "" {
 		return of.Name, nil
 	}
-	if !sameSpace(ctx, of, body.TicketBoard, body.TicketKey, cwd) {
-		return "", invalidRequest("the folder is one of another board, so this ticket is not one of its own")
+	if err := inSpace(ctx, of, body.TicketBoard, body.TicketKey, cwd, "a session there"); err != nil {
+		return "", err
 	}
 	return of.Name, nil
 }
@@ -92,11 +92,17 @@ func known(ctx context.Context, p tracker.Project, board, key string) tracker.Ho
 	return home
 }
 
-// sameSpace reports that the key on the board is what it is for a session in the folder.
-func sameSpace(ctx context.Context, p tracker.Project, board, key, folder string) bool {
+// inSpace refuses a key that is not on that board for a session in the folder, which who names.
+func inSpace(ctx context.Context, p tracker.Project, board, key, folder, who string) error {
 	on := known(ctx, p, board, key)
 	here, _ := p.Home("", key, folder)
-	return on.Board != "" && on.Space == here.Space
+	switch {
+	case on.Board != "" && on.Space == here.Space:
+		return nil
+	case here.Board == "":
+		return invalidRequest("nobody can tell which board " + key + " is of for " + who + ": several have such keys, or the settings of one cannot be read")
+	}
+	return invalidRequest(who + " is in a folder of another board, so this ticket is not one of its own")
 }
 
 // ticketFolder is where a session about the ticket opens, "" when its board is not known.
@@ -124,7 +130,7 @@ func (s *Server) linkable(ctx context.Context, row store.Session, to ticketLink)
 		return err
 	}
 	if of, ok := s.cfg.Tickets.Of(row.Cwd); !ok || of.Name != p.Name {
-		return invalidRequest("the session works in the folder of another project, so this ticket is not one of its own")
+		return invalidRequest("the session works in none of the folders of project " + p.Name + ", so this ticket is not one of its own")
 	}
 	// Asked first, so that the source knows its boards and can say where a key belongs.
 	boards, err := p.Tickets().Boards(ctx)
@@ -144,8 +150,5 @@ func (s *Server) linkable(ctx context.Context, row store.Session, to ticketLink)
 	if on.Board == "" || on.Missing {
 		return invalidRequest("there is no such ticket on that board")
 	}
-	if here, _ := p.Home("", *to.Key, row.Cwd); on.Space != here.Space {
-		return invalidRequest("the session works in the folder of another board, so this ticket is not one of its own")
-	}
-	return nil
+	return inSpace(ctx, p, to.Board, *to.Key, row.Cwd, "the session")
 }

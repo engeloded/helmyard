@@ -130,6 +130,9 @@ type Config struct {
 	HostStopping func(ctx context.Context) (bool, error)
 	// Questions is asked before anything is typed; without it nothing is.
 	Questions Questions
+	// TasksProject names the board of SessionBay Tasks for a run whose folder does not say it, "" for
+	// none; nil where there are no tickets. It is waited for only a short while.
+	TasksProject func(ctx context.Context, row store.Session) string
 }
 
 // Supervisor acts on sessions. It is safe for concurrent use.

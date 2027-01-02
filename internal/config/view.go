@@ -69,9 +69,10 @@ type TaskSettings struct {
 
 // ProjectSettings is a folder to work in, with the source of its tickets.
 type ProjectSettings struct {
-	Name   string       `json:"name"`
-	Folder string       `json:"folder"`
-	Tasks  TaskSettings `json:"tasks"`
+	Name    string       `json:"name"`
+	Folder  string       `json:"folder"`
+	Folders []string     `json:"folders"`
+	Tasks   TaskSettings `json:"tasks"`
 }
 
 // ActionSettings is one action.
@@ -165,7 +166,7 @@ func (c *Config) Settings() Settings {
 		out.Agents = append(out.Agents, one)
 	}
 	for _, name := range slices.Sorted(maps.Keys(c.Projects)) {
-		out.Projects = append(out.Projects, ProjectSettings{name, c.Projects[name].Folder, c.Projects[name].Tasks.settings()})
+		out.Projects = append(out.Projects, ProjectSettings{name, c.Projects[name].Folder, some(c.Projects[name].Folders), c.Projects[name].Tasks.settings()})
 	}
 	for _, a := range c.Actions {
 		out.Actions = append(out.Actions, ActionSettings{

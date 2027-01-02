@@ -90,7 +90,7 @@ type folderLooks struct {
 	touch    func(folder string)
 	there    shared[bool]
 	more     shared[folderMore]
-	places   shared[string]
+	places   shared[projectPlace]
 	lists    shared[folderList]
 	children shared[folderChild]
 	scans    sync.Map // project folder -> *repoScan
@@ -114,7 +114,7 @@ type folderMore struct {
 	worktree bool
 }
 
-func (s *Server) lookAtFolder(folder string, places func() ([]ProjectFolder, bool)) folderLook {
+func (s *Server) lookAtFolder(folder string, places func() ([]projectPlace, bool)) folderLook {
 	there := s.looks.there.run(folder, func() bool {
 		s.looks.touching(folder)
 		info, err := os.Stat(folder)
@@ -150,7 +150,7 @@ type repoScan struct {
 	found []FolderChoice
 }
 
-func (s *Server) scanRepos(root string, places func() ([]ProjectFolder, bool)) *repoScan {
+func (s *Server) scanRepos(root string, places func() ([]projectPlace, bool)) *repoScan {
 	scan := &repoScan{done: make(chan struct{})}
 	if running, ok := s.looks.scans.LoadOrStore(root, scan); ok {
 		return running.(*repoScan)
@@ -165,7 +165,7 @@ func (s *Server) scanRepos(root string, places func() ([]ProjectFolder, bool)) *
 
 // findRepos walks level by level, so that the limits cut off the deepest first. It follows no links
 // and does not look inside a repository that it has found.
-func (s *Server) findRepos(root string, places func() ([]ProjectFolder, bool), scan *repoScan, deadline time.Time) {
+func (s *Server) findRepos(root string, places func() ([]projectPlace, bool), scan *repoScan, deadline time.Time) {
 	// Without links, as the folders of sessions are kept, so that one is not listed twice.
 	root, err := filepath.EvalSymlinks(root)
 	if err != nil {
@@ -207,7 +207,7 @@ func (s *Server) findRepos(root string, places func() ([]ProjectFolder, bool), s
 }
 
 // folderChoices lists the folders to offer where one is asked for: those of the configured projects
-// in the file's order, then those of sessions, the latest first, then the home folder. Only folders
+// in the file's order, the main ones first, then those of sessions, the latest first, then the home folder. Only folders
 // that are there or do not answer, each once. "folders" are their paths. "details" says more about
 // them, and goes on with the repositories of the projects that are not among them.
 func (s *Server) folderChoices(w http.ResponseWriter, r *http.Request) {
@@ -219,10 +219,12 @@ func (s *Server) folderChoices(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), choiceWait)
 	defer cancel()
 
-	var projects []string
+	// The main folders first, then the others.
+	var projects, extras []string
 	for _, project := range s.projectFolders() {
-		projects = append(projects, project.Folder)
+		projects, extras = append(projects, project.Folder), append(extras, project.Folders...)
 	}
+	projects = append(projects, extras...)
 	// Once for all of them.
 	places := sync.OnceValues(s.projectPlaces)
 	looks := map[string]folderLook{}

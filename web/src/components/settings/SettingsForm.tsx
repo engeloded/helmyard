@@ -105,6 +105,8 @@ function FieldRow({ field, path, isIdle, root, saved, problems, edit, openText, 
             field={field}
             value={value}
             isWrong={wrong.length > 0}
+            entry={path[0] === 'projects' ? path[1] : undefined}
+            besides={field.path === 'projects.*.folders' ? [String(valueAt(root, ['projects', path[1], 'folder']) ?? '')] : undefined}
             blocked={blocked?.choice}
             isSaved={valueAt(saved, path) !== undefined}
             choices={NAMES_AN_AGENT.test(field.path) ? agentsOf(root, installed) : undefined}
@@ -132,7 +134,10 @@ function FieldRow({ field, path, isIdle, root, saved, problems, edit, openText, 
 function brief(entry: Value): string {
   if (!(entry instanceof Map)) return ''
   const told = entry.get('command') ?? entry.get('folder') ?? entry.get('label') ?? entry.get('harness')
-  return Array.isArray(told) ? told.join(' ') : String(told ?? '')
+  const text = Array.isArray(told) ? told.join(' ') : String(told ?? '')
+  const extra = entry.get('folders')
+  const more = Array.isArray(extra) ? extra.length : extra ? 1 : 0
+  return text && more > 0 && told === entry.get('folder') ? `${text} and ${more} more` : text
 }
 
 function Entry({ group, name, at, count, fields, ...context }: FormContext & { group: Named; name: string; at: number; count: number; fields: ConfigField[] }) {

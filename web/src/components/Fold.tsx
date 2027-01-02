@@ -27,8 +27,11 @@ export function Fold({ label, reveal = '', children }: FoldProps) {
         aria-expanded={open}
         onClick={() => setToggled(!open)}
       >
-        <Chevron className="mr-1 h-3 w-3" />
-        {label}
+        {/* One line of text, so that the button stands on its words in a row and not on the arrow. */}
+        <span>
+          <Chevron className="mr-1 inline h-3 w-3 align-[-0.125em]" />
+          {label}
+        </span>
       </Button>
       {open && children()}
     </div>

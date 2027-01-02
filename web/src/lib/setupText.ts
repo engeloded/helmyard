@@ -3,6 +3,7 @@ import type { ConfigField, ConfigSecret, Harness, Recovery } from '@/api/types'
 import { joinCommand } from './commandLine'
 import { readConfig, same, setValue, valueAt, type Value } from './config/configText'
 import { labelOf, wrongName } from './config/formPlan'
+import { placeOf } from './folderRows'
 import { wordOf } from './config/words'
 import { isPort, readListen, writeListen, type Listen } from './listen'
 
@@ -24,6 +25,8 @@ export const NO_TASKS: TasksChoice = { mode: 'off', site: '', cloudId: '', email
 export interface ProjectDraft {
   name: string
   folder: string
+  /** More folders of the project, beside the main one. */
+  folders: string[]
   tasks: TasksChoice
   /** The file has it under this key, which the setup therefore cannot change. */
   saved?: boolean
@@ -76,7 +79,7 @@ export const draftOf = (settings: SetupSettings, fields: ConfigField[], defaultA
   hideDetails: settings.alerts.hide_titles,
   updateCheck: settings.updates.check,
   palette: settings.theme.palette,
-  projects: settings.projects.map(({ name, folder, tasks }) => ({ name, folder, tasks: choiceOf(tasks), saved: true })),
+  projects: settings.projects.map(({ name, folder, folders = [], tasks }) => ({ name, folder, folders, tasks: choiceOf(tasks), saved: true })),
   listen: readListen(settings.listen),
   ntfy: ntfyOf(settings),
   publicUrl: settings.public_url,
@@ -87,13 +90,13 @@ export const draftOf = (settings: SetupSettings, fields: ConfigField[], defaultA
 })
 
 /** A secret's place as the file has it. */
-const placeOf = (secret: ConfigSecret | null): Value | undefined => {
+const secretPlace = (secret: ConfigSecret | null): Value | undefined => {
   const [entry] = Object.entries(secret ?? {})
   return entry && new Map<string, Value>([entry])
 }
 
 export const choiceOf = (tasks: ProjectTasks | undefined): TasksChoice =>
-  tasks ? { mode: tasks.mode, site: tasks.site, cloudId: tasks.cloud_id, email: tasks.email, token: placeOf(tasks.token) } : NO_TASKS
+  tasks ? { mode: tasks.mode, site: tasks.site, cloudId: tasks.cloud_id, email: tasks.email, token: secretPlace(tasks.token) } : NO_TASKS
 
 const inWords = (place: Value | undefined): string => {
   const [kind, where] = place instanceof Map ? ([...place][0] ?? []) : []
@@ -170,6 +173,11 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
     if (old?.folder !== folder) {
       next = setValue(next, ['projects', name, 'folder'], folder)
       changes.push({ what: `Tickets of ${name} open in`, is: folder })
+    }
+    const { folders } = project
+    if (!same(folders, old?.folders ?? [])) {
+      next = setValue(next, ['projects', name, 'folders'], folders.length > 0 ? folders : undefined)
+      changes.push({ what: `More folders of ${name}`, is: folders.join(', ') || 'none' })
     }
     const tickets = applyTasks(next, project, old?.tasks)
     next = tickets.text
@@ -274,8 +282,20 @@ export function wrongTasks({ projects }: Draft): string {
   return without ? `Jira for ${without.name} needs its site, your email and where the token is.` : ''
 }
 
-/** Why the draft cannot be used, "" when it can. The daemon checks the rest. */
-export function wrongDraft({ projects, listen, ntfy, wrapper }: Draft, agents: string[]): string {
+/** The first folder that a project has twice, as the daemon would say only at the end. */
+function twice(projects: ProjectDraft[], home: string): string {
+  for (const { name, folder, folders } of projects) {
+    const seen = new Set([placeOf(folder, home)])
+    for (const one of folders) {
+      if (seen.has(placeOf(one, home))) return `${one} is in the folders of ${name} twice. Remove one of them.`
+      seen.add(placeOf(one, home))
+    }
+  }
+  return ''
+}
+
+/** Why the draft cannot be used, "" when it can. The daemon checks the rest. `home` is the user's folder, '' where not known. */
+export function wrongDraft({ projects, listen, ntfy, wrapper }: Draft, agents: string[], home = ''): string {
   if (wrapper) {
     const wrong = wrongName('agents', wrapper.name, agents)
     if (wrong) return `The wrapper: ${wrong}`
@@ -286,6 +306,7 @@ export function wrongDraft({ projects, listen, ntfy, wrapper }: Draft, agents: s
   if (!isPort(listen.port)) return 'The port is a number from 1 to 65535.'
   if (listen.host === '') return 'Enter the address to listen at.'
   if (projects.some(({ name, folder }) => (name === '') !== (folder === ''))) return 'Each project needs its key and its folder.'
+  if (projects.some(({ folder, folders }) => folder === '' && folders.length > 0)) return 'A project with more folders needs its first one, the main folder.'
   const names = projects.map(({ name }) => name).filter(Boolean)
-  return new Set(names).size < names.length ? 'Two projects have the same key.' : ''
+  return new Set(names).size < names.length ? 'Two projects have the same key.' : twice(projects, home)
 }

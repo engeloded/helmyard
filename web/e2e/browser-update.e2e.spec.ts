@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { authenticate, loadState } from './helpers'
+import { authenticate, layersInHistory, loadState } from './helpers'
 import { inPane, pick, sidebar } from './tabs'
 
 // Synthetic catalog versions exercise the UI only. The production Chromium and DevTools
@@ -168,6 +168,7 @@ for (const outcome of ['success', 'job failure', 'request failure'] as const) {
         ? 'The fixture Chromium probe failed.'
         : 'The available Chromium version changed. Check Settings again.', { exact: true })).toBeVisible()
       await expect(sidebar(page).getByRole('link', { name: 'Browser', exact: true })).toBeVisible()
+      await layersInHistory(page, 0)
       await page.goto(loadState().baseURL + '/settings/general')
       await expect(page.getByRole('button', { name: `Update Chromium ${offered}` })).toBeEnabled()
       await expect(update(page)).toHaveCount(0)

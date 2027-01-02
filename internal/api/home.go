@@ -179,27 +179,26 @@ func (s *Server) projects() ([]Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	keys := map[string]string{}
-	configured := slices.Sorted(maps.Keys(s.cfg.Config.Projects))
-	for _, key := range configured {
-		if folder := s.cfg.Config.Projects[key].Folder; keys[folder] == "" {
-			keys[folder] = key
-		}
-	}
+	// Once for all of them.
+	places := sync.OnceValues(s.projectPlaces)
 	out := []Project{}
 	add := func(p Project) {
 		if info, err := os.Stat(p.Folder); len(out) == maxProjects || err != nil || !info.IsDir() {
 			return
 		}
-		p.Name, p.Key, p.Branch = filepath.Base(p.Folder), keys[p.Folder], gitview.Branch(p.Folder)
+		p.Name, p.Key, p.Branch = filepath.Base(p.Folder), s.projectIn(p.Folder, places), gitview.Branch(p.Folder)
 		out = append(out, p)
 	}
 	for _, f := range folders {
 		add(Project{Folder: f.Cwd, Sessions: f.Sessions, Live: f.Live, LastUsed: &f.LastUsed})
 	}
-	for _, key := range configured {
-		folder := s.cfg.Config.Projects[key].Folder
-		if keys[folder] == key && !slices.ContainsFunc(out, func(p Project) bool { return p.Folder == folder }) {
+	var mains, extras []string
+	for _, key := range slices.Sorted(maps.Keys(s.cfg.Config.Projects)) {
+		p := s.cfg.Config.Projects[key]
+		mains, extras = append(mains, p.Folder), append(extras, p.Folders...)
+	}
+	for _, folder := range append(mains, extras...) {
+		if folder != "" && !slices.ContainsFunc(out, func(p Project) bool { return p.Folder == folder }) {
 			add(Project{Folder: folder})
 		}
 	}
