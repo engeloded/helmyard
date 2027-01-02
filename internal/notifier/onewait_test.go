@@ -101,3 +101,26 @@ func TestARequestThatTurnsOutToBeAPlanIsOneWait(t *testing.T) {
 	r.see(time.Second, dialog)
 	r.want(1, "one wait")
 }
+
+// With one of the two kinds off, a first guess that was wrong must not swallow the alert of the other.
+func TestAMutedFirstGuessDoesNotSwallowTheOtherKind(t *testing.T) {
+	for off, c := range map[marker.Kind][2]marker.Kind{marker.Plan: {marker.Plan, marker.Dialog}, marker.Dialog: {marker.Dialog, marker.Plan}} {
+		t.Run(string(off)+" off", func(t *testing.T) {
+			r := newRig(t)
+			r.cfg.Switches = switchesOf(t, &keptPreferences{values: map[string]string{"alert." + string(off): "off"}})
+			r.n = New(r.cfg)
+			first := ask(c[0], "d1", "")
+			first.Request = true
+			then := first
+			then.Asks = c[1]
+			r.see(0, first)
+			r.want(0, "its kind is off")
+			r.n = New(r.cfg)
+			r.see(time.Second, then)
+			r.want(1, "the other kind is on")
+			r.see(time.Second, first)
+			r.see(time.Second, then)
+			r.want(1, "once")
+		})
+	}
+}
