@@ -16,18 +16,20 @@ const join = (path: string, name: string) => `${path === '/' ? '' : path}/${name
 const chip = 'min-tap-44 rounded-md px-1.5 py-1 font-mono text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /** The button beside a folder's input, and the picker that it opens. The input stays for typing. */
-export function BrowseFolder({ value, server = '', onPick, open: asked, onOpenChange }: { value: string; server?: string; onPick: (folder: string) => void; open?: boolean; onOpenChange?: (open: boolean) => void }) {
+export function BrowseFolder({ value, server = '', onPick, open: asked, onOpenChange, noButton }: { value: string; server?: string; onPick: (folder: string) => void; open?: boolean; onOpenChange?: (open: boolean) => void; noButton?: boolean }) {
   const [own, setOwn] = useState(false)
   const open = asked ?? own
   const setOpen = onOpenChange ?? setOwn
   return (
     <>
-      <Tip label="Browse folders">
-        <Button type="button" variant="outline" className="min-tap-44 shrink-0 gap-1.5" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-          <FolderOpen aria-hidden="true" className="h-4 w-4" />
-          <span className="sr-only sm:not-sr-only">Browse</span>
-        </Button>
-      </Tip>
+      {!noButton && (
+        <Tip label="Browse folders">
+          <Button type="button" variant="outline" className="min-tap-44 shrink-0 gap-1.5" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+            <FolderOpen aria-hidden="true" className="h-4 w-4" />
+            <span className="sr-only sm:not-sr-only">Browse</span>
+          </Button>
+        </Tip>
+      )}
       {open && (
         <FolderPicker
           server={server}

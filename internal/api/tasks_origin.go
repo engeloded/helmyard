@@ -35,7 +35,8 @@ func (s *Server) originOf(project tracker.Project) string {
 		slices.Sort(owners)
 		owners = slices.Compact(owners)
 	case config.TasksBuiltin:
-		// Its boards are the ones in this folder.
+		// Its boards are the ones in this folder. The main one alone: adding another folder must not
+		// make open pages and drafts invalid.
 		folder = p.Folder
 	}
 	// Strings only: it cannot fail.

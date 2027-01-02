@@ -44,6 +44,13 @@ describe('the live list of another server', () => {
   })
 })
 
+it('takes the further folders of a project, and a server that sends none', () => {
+  const place = (more: object) => ({ sessions: [], needs_you: [], groups: [], progress: [], recovery_count: 0, unparseable_count: 0, updated_at: at, projects: [{ name: 'p', folder: '/w', ...more }] })
+  expect(isSnapshot(place({}))).toBe(true)
+  expect(isSnapshot(place({ folders: ['/x'] }))).toBe(true)
+  expect(isSnapshot(place({ folders: [1] }))).toBe(false)
+})
+
 it('looks at a session, what is about it and its messages in the same way', () => {
   expect(isSession(make())).toBe(true)
   expect(isSession(make({ label: {} as never }))).toBe(false)

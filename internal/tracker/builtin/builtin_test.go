@@ -554,3 +554,45 @@ func TestASlipInTheSettingsMovesNoBoard(t *testing.T) {
 		t.Errorf("repaired %q, before %q", now, before)
 	}
 }
+
+// A project can have more folders than its boards are in, such as other repositories.
+func TestASessionBesideTheBoards(t *testing.T) {
+	t.Parallel() // each has its own folder, and waits for processes
+	b := newBoards(t)
+	shop := b.add("shop", true)
+	sibling := filepath.Join(b.folder, "sibling")
+	if err := os.Mkdir(sibling, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := b.source()
+	ctx := context.Background()
+	named := func(key, folder, want string) {
+		t.Helper()
+		if got := s.BoardFor(ctx, key, folder); got != want {
+			t.Errorf("%q in %s: %q, want %q", key, folder, got, want)
+		}
+	}
+	named("", sibling, "shop")
+	named("", filepath.Join(shop, "src"), "shop")
+	if home, _ := s.Home("", "TASK-001", sibling); home.Board != "shop" || home.Folder != shop {
+		t.Errorf("%+v", home)
+	}
+	if home, _ := s.Home("", "OTHER-1", sibling); home.Board != "" {
+		t.Errorf("%+v", home)
+	}
+	b.add("office", true)
+	// Two boards with keys of that form: never a guess.
+	named("TASK-001", sibling, "")
+	named("", sibling, "")
+	if home, _ := s.Home("", "TASK-001", sibling); home.Board != "" {
+		t.Errorf("%+v", home)
+	}
+	// A board whose settings cannot be read could be the one meant.
+	if err := os.Remove(filepath.Join(b.settings, "office.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(b.settings, "bad.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	named("TASK-001", sibling, "")
+}

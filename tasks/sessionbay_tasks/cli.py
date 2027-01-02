@@ -712,7 +712,8 @@ def _choose(name: str | None, rest: list[str]) -> Project | None:
     helping = not rest or rest[0].startswith("-") or any(arg in ("-h", "--help") for arg in rest)
     try:
         return Registry.read(Places.from_environment()).choose(
-            name, Path.cwd(), os.environ.get(projects.PROJECT_ENV) or None
+            name, Path.cwd(), os.environ.get(projects.PROJECT_ENV) or None,
+            os.environ.get(projects.DEFAULT_ENV) or None,
         )
     except TaskCoreError:
         if helping:

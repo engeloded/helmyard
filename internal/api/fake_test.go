@@ -348,7 +348,7 @@ func newRigFrom(t *testing.T, change func(string) string, other tracker.Source, 
 	var projects []tracker.Project
 	for _, name := range cfg.ProjectOrder {
 		p := cfg.Projects[name]
-		one := tracker.Project{Name: name, Folder: p.Folder, Pattern: p.Tasks.Pattern}
+		one := tracker.Project{Name: name, Folder: p.Folder, Folders: p.Folders, Pattern: p.Tasks.Pattern}
 		switch {
 		case p.Tasks.Mode == config.TasksOff:
 		case r.sources[name] != nil:

@@ -108,8 +108,16 @@ type Tasks struct {
 
 // Project is a folder to work in, and where its tickets come from, if it has any.
 type Project struct {
+	// Folder is the main one: sessions and tickets open there unless something else is chosen.
 	Folder string
-	Tasks  Tasks
+	// Folders are more folders of the same project, never with the main one in them.
+	Folders []string
+	Tasks   Tasks
+}
+
+// All are the folders of the project, the main one first.
+func (p Project) All() []string {
+	return slices.DeleteFunc(append([]string{p.Folder}, p.Folders...), func(folder string) bool { return folder == "" })
 }
 
 // HasTasks reports that some project has a source of tickets.

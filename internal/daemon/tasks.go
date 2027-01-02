@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -40,7 +41,7 @@ func taskEngine(engine *tasks.Tasks, uid int, program func(string) (string, erro
 func leftBoards(c *config.Config) func(root string) bool {
 	all := []tracker.Project{}
 	for _, name := range c.ProjectOrder {
-		one := tracker.Project{Name: name, Folder: c.Projects[name].Folder}
+		one := tracker.Project{Name: name, Folder: c.Projects[name].Folder, Folders: c.Projects[name].Folders}
 		if c.Projects[name].Tasks.Mode == config.TasksBuiltin {
 			one.Source = &builtin.Source{} // never asked: of two projects with one folder, this one counts
 		}
@@ -71,7 +72,7 @@ func (d *Daemon) tasks(opts Options) (*tracker.Projects, error) {
 	all, keep := []tracker.Project{}, []string{}
 	for _, name := range opts.Config.ProjectOrder {
 		p := opts.Config.Projects[name]
-		one := tracker.Project{Name: name, Folder: p.Folder, Pattern: p.Tasks.Pattern}
+		one := tracker.Project{Name: name, Folder: p.Folder, Folders: p.Folders, Pattern: p.Tasks.Pattern}
 		// Asked only once all projects are known.
 		owns := func(folder string) bool { of, ok := out.Of(folder); return ok && of.Name == name }
 		switch p.Tasks.Mode {
@@ -114,6 +115,23 @@ func (d *Daemon) tasks(opts Options) (*tracker.Projects, error) {
 		return nil, fmt.Errorf("daemon: %w", err)
 	}
 	return out, nil
+}
+
+// tasksProject is the board of SessionBay Tasks to name to a run of the session, "" for none.
+func (d *Daemon) tasksProject(ctx context.Context, row store.Session) string {
+	p, ok := d.tickets.Of(row.Cwd)
+	if !ok {
+		return ""
+	}
+	source, ok := p.Source.(*builtin.Source)
+	if !ok {
+		return ""
+	}
+	key := row.TicketKey
+	if row.LinkedElsewhere(p.Name) {
+		key = ""
+	}
+	return source.BoardFor(ctx, key, row.Cwd)
 }
 
 // renameGroups moves what was reported of a ticket's group to the key that the group has since each project has its own

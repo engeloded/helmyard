@@ -63,14 +63,14 @@ A wide window keeps the full session list in the sidebar beside the page:
   top of the list, **All sessions** until you choose, opens a menu that shows those of one project, of one server, or both,
   with a count for each. **X** shows all again, and a note says how many more need you while some are hidden. The choice is
   kept in this browser.
-- A session belongs to the project whose folder holds its folder, the deepest such one, also from a git worktree of it
-  elsewhere. A group is where its lead is, and without a lead where its oldest session is. Those of no project are under
+- A project can have [several folders](configuration.md#projects-and-folders), such as one for each repository. A session belongs to
+  the project with the deepest folder around its own, also from a git worktree of it elsewhere. A group is where its lead is, and without a lead where its oldest session is. Those of no project are under
   **No project**, which is there while there are any, also what waits from a session that SessionBay did not start.
   A connected server
-  with an older SessionBay does not tell projects, so all its sessions are there until you update it. Projects of one name on several servers count as one. **New session** starts in the chosen project's folder, and under
+  with an older SessionBay does not tell projects, so all its sessions are there until you update it. Projects of one name on several servers count as one. **New session** starts in the chosen project's main folder, and under
   **No project** in a folder of none.
-- The folder field of **New session** is one list: the folders of the chosen project by last use, its git repositories that
-  have no session yet (found up to three levels below its folder), other recent folders and home. Only folders that are there
+- The folder field of **New session** is one list: the folders of the chosen project by last use, its other folders and git repositories that
+  have no session yet (found up to three levels below its folders), other recent folders and home. Only folders that are there
   are listed, and a worktree is marked. Type words to search, or `/` or `~/` to complete a path with Tab. Any path can be typed,
   and **Browse folders…** walks the machine. On a phone the list fills the screen.
 - With connected servers, each row names its server.
@@ -246,7 +246,7 @@ A project can show its tickets on a Tasks page, from Jira Cloud, GitHub Issues o
 - open a ticket, change it, comment on it and make a new one, as far as its source and your login allow. Jira and GitHub need
   `write` for that
 - change many tickets at once, at most 100
-- start a session from a ticket with one of your [actions](configuration.md#actions), and link a session to a ticket by hand
+- start a session from a ticket with one of your [actions](configuration.md#actions), in any folder of its project, and link a session to a ticket by hand
 - use the keyboard: `?` lists the keys
 
 A change is only made if the field still has the value that you saw; else the page shows both and you decide. With Jira and GitHub,

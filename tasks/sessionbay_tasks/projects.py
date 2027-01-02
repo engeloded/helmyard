@@ -38,6 +38,8 @@ BOARDS_ENV = "SESSIONBAY_TASKS_BOARDS"
 SERVER_ENV = "SESSIONBAY_TASKS_SERVER"
 #: The user's choice of a project.
 PROJECT_ENV = "SESSIONBAY_TASKS_PROJECT"
+#: What SessionBay says in its sessions. It counts only in a folder of no project.
+DEFAULT_ENV = "SESSIONBAY_TASKS_DEFAULT"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -97,11 +99,14 @@ class Registry:
             return None
         return {project.sqlite_path.resolve() for project in self.projects.values() if project.sqlite_path is not None}
 
-    def choose(self, name: str | None, folder: Path, variable: str | None = None) -> Project:
+    def choose(
+        self, name: str | None, folder: Path, variable: str | None = None, default: str | None = None
+    ) -> Project:
         """The project of that *name*, else the one that *folder* belongs to. Never a guess.
 
         *variable* is a name that the caller may only have inherited. It counts, unless the
-        folder is in another project: that would send tickets to a wrong board."""
+        folder is in another project: that would send tickets to a wrong board. *default* counts
+        only if the folder is in none."""
         if name is not None:
             project = self._named(name)
         elif variable is not None:
@@ -113,7 +118,7 @@ class Registry:
                     "say which one with --project"
                 )
         else:
-            project = self._only_of_folder(folder)
+            project = self._only_of_folder(folder, default)
         self.refuse_twins(project)
         return project
 
@@ -124,11 +129,13 @@ class Registry:
             raise ProjectChoiceError(f"there is no project {name!r}. {self._known()}")
         return self.projects[name]
 
-    def _only_of_folder(self, folder: Path) -> Project:
+    def _only_of_folder(self, folder: Path, default: str | None = None) -> Project:
         for error in self.refused.values():
             # It could be the one that is meant.
             raise ProjectChoiceError(f"{error}\nCorrect the file, or name another project with --project")
         found = self._of_folder(folder)
+        if found is None and default in self.projects and self.projects[default].root.is_dir():
+            found = self.projects[default]
         if found is None:
             raise ProjectChoiceError(
                 f"{folder.resolve()} is in no project: name one with --project or {PROJECT_ENV}. {self._known()}"
