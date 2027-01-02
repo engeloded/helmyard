@@ -72,7 +72,10 @@ func word(field, value string) string {
 func newFake(broken string) *fake {
 	f := &fake{broken: broken, tickets: map[string]record{}, outside: map[string]record{"X-1": {"title": {"Elsewhere"}, "status": {"s1"}}}}
 	add := func(key, title, kind, priority, effort string, day int, more record) {
-		r := record{"title": {title}, "type": {kind}, "status": {"s1"}, "created": {fmt.Sprintf("2030-01-%02d", day)}, "updated": {fmt.Sprintf("2030-02-%02d", 20-day)}}
+		r := record{"title": {title}, "status": {"s1"}, "created": {fmt.Sprintf("2030-01-%02d", day)}, "updated": {fmt.Sprintf("2030-02-%02d", 20-day)}}
+		if kind != "" {
+			r["type"] = []string{kind}
+		}
 		if priority != "" {
 			r["priority"] = []string{priority}
 		}
@@ -85,13 +88,13 @@ func newFake(broken string) *fake {
 	add("F-1", "Accounts", "t-epic", "p2", "L", 5, nil)
 	add("F-2", PlainTitle, "t-bug", "p1", "M", 2, record{
 		"labels": {"web", "area: ui"}, "people": {"acc-1", "acc-2"}, "parent": {"F-1"}, "component": {"c1"}, "reviewer": {"acc-2"}, "text": {PlainText}, "sprint": {"9"}, "points": {"3"},
-		"own:team": {"red"}, "note": {"keep"}, "versions": {"v1"}, "due": {"2030-03-01"},
+		"own:team": {"red"}, "note": {"keep"}, "versions": {"v1"}, "due": {"2030-03-01"}, "released": {"2030-05-05"},
 	})
 	add("F-3", "Another one", "t-task", "", "S", 6, record{"points": {"10"}})
-	add("F-4", "Wait for it", "t-task", "p1", "", 1, record{"depends_on": {"F-2"}, "people": {"acc-1"}, "due": {"2030-04-01"}})
+	add("F-4", "Wait for it", "t-task", "p1", "", 1, record{"depends_on": {"F-2"}, "people": {"acc-1"}, "due": {"2030-04-01"}, "created": {"2030-01-01T10:00:00Z"}})
 	add("F-5", "Old", "t-task", "p2", "S", 3, record{"status": {"s3"}})
 	add("F-6", "Sixth", "t-bug", "", "M", 4, record{"component": {"c2"}, "labels": {"web"}})
-	add("F-7", "Seventh", "t-task", "p2", "S", 7, record{"people": {"acc-3"}, "parent": {"F-2"}})
+	add("F-7", "Seventh", "", "p2", "S", 7, record{"people": {"acc-3"}, "parent": {"F-2"}})
 	add("F-8", "A part", "t-sub", "", "", 8, record{"parent": {"F-6"}})
 	return f
 }
@@ -138,10 +141,15 @@ func (f *fake) Boards(context.Context) ([]tracker.Board, error) {
 			{ID: "state", Name: "State"}, {ID: "status", Name: "Status"}, {ID: "type", Name: "Type"}, {ID: "priority", Name: "Priority", None: true},
 			{ID: "people", Name: "People", None: true, Me: "acc-1", Kind: tracker.People, Main: true}, {ID: "labels", Name: "Labels", None: true, Every: true, Find: true}, {ID: "component", Name: "Component", None: true},
 			{ID: "step", Name: "Step"}, {ID: "due", Name: "Due", Kind: tracker.Date, None: true}, {ID: "points", Name: "Points", Kind: tracker.Number, None: true},
+			{ID: "created", Name: "Created", Kind: tracker.Date}, {ID: "released", Name: "Released", Kind: tracker.Date}, {ID: "note", Name: "Note", Find: true},
+			{ID: "parent", Name: "In", Find: true, None: true, Direct: !f.is("does not say that it finds direct ones")},
 		},
 	}
 	if later && f.is("declares more") {
 		lists.Filters = append(lists.Filters, tracker.Filter{ID: "nothing", Name: "Nothing"})
+	}
+	if f.is("declares a filter without values") {
+		lists.Filters = append(lists.Filters, tracker.Filter{ID: "empty", Name: "Empty"})
 	}
 	if f.is("groups by what is no filter") {
 		lists.Groups = append(lists.Groups, "effort")
@@ -196,6 +204,13 @@ func (f *fake) ticket(key string) tracker.Ticket {
 			t.BlockedBy = append(t.BlockedBy, tracker.Ref{Key: blocker, Title: other.one("title")})
 		}
 	}
+	// As a source can that goes by what a ticket holds.
+	for _, o := range f.tickets {
+		if o.one("parent") == key && !typeOf(o.one("type")).Hidden {
+			t.Level = max(t.Level, 1)
+			t.IsEpic = true
+		}
+	}
 	if f.is("gets a level wrong") {
 		t.Level++
 	}
@@ -217,6 +232,9 @@ func (f *fake) of(key, filter string) []string {
 		}
 		return []string{"ready"}
 	}
+	if (filter == "created" || filter == "updated") && !f.is("keeps the time of a date") {
+		return []string{day(r.one(filter))}
+	}
 	return r[filter]
 }
 
@@ -225,19 +243,29 @@ func (f *fake) matches(key string, q tracker.Query) bool {
 		return false
 	}
 	named := q.Text == key && !f.is("cannot find a hidden key")
-	if typeOf(f.tickets[key].one("type")).Hidden && !q.Hidden && !named && !slices.Contains(q.Only, key) && !f.is("lists what is hidden") {
+	only := slices.Contains(q.Only, key) && !f.is("does not find a hidden ticket by its key alone")
+	if typeOf(f.tickets[key].one("type")).Hidden && !q.Hidden && !named && !only && !f.is("lists what is hidden") {
 		return false
+	}
+	if f.is("joins a search without parentheses") {
+		if terms := strings.Split(q.Raw, " OR "); len(terms) > 1 && terms[len(terms)-1] == f.tickets[key].one("type") {
+			return true
+		}
+	}
+	if named && f.is("lets a key past the filters") {
+		return true
 	}
 	if !f.narrows(key, q) {
 		return false
 	}
-	if named {
-		return true
-	}
 	if f.is("takes words for a query") && strings.Contains(q.Text, "label:") {
 		return true
 	}
-	for _, text := range strings.Fields(strings.ToLower(q.Text)) {
+	words := strings.Fields(strings.ToLower(q.Text))
+	if named {
+		words = nil
+	}
+	for _, text := range words {
 		if !strings.Contains(strings.ToLower(f.tickets[key].one("title")+" "+f.tickets[key].one("text")), text) {
 			return false
 		}
@@ -273,11 +301,11 @@ func (f *fake) narrows(key string, q tracker.Query) bool {
 		}
 	}
 	for filter, ends := range q.Between {
-		if !f.within(f.tickets[key].one(filter), filter, ends) {
+		if !f.within(strings.Join(f.of(key, filter), ","), filter, ends) {
 			return false
 		}
 	}
-	return q.Raw == "" || f.is("ignores a search of its own") || f.tickets[key].one("type") == q.Raw
+	return q.Raw == "" || f.is("ignores a search of its own") || slices.Contains(strings.Split(q.Raw, " OR "), f.tickets[key].one("type"))
 }
 
 func (f *fake) within(value, filter string, ends tracker.Range) bool {
@@ -299,7 +327,7 @@ func (f *fake) within(value, filter string, ends tracker.Range) bool {
 }
 
 func (f *fake) FindFilters(_ context.Context, _, text string) (out []tracker.Filter, err error) {
-	sprint := tracker.Filter{ID: "sprint", Name: "Iteration"}
+	sprint := tracker.Filter{ID: "sprint", Name: "Iteration", Find: true}
 	if strings.Contains(strings.ToLower(sprint.Name), strings.ToLower(text)) || text == sprint.ID && !f.is("does not find a filter by its id") {
 		out = []tracker.Filter{sprint}
 	}
@@ -398,13 +426,18 @@ func (f *fake) found(q tracker.Query) []string {
 	return keys
 }
 
+// unsafe says whether the search is more than words joined by "or".
+func unsafe(raw string) bool {
+	return slices.ContainsFunc(strings.Split(raw, " OR "), func(term string) bool { return strings.ContainsAny(term, " ()") })
+}
+
 func (f *fake) List(_ context.Context, _ string, q tracker.Query) (tracker.Listing, error) {
 	now := time.Now()
-	if strings.Contains(q.Raw, " ") && !f.is("lets a search out") {
+	if unsafe(q.Raw) && !f.is("lets a search out") {
 		return tracker.Listing{}, tracker.Fail(tracker.Invalid, "That is no condition alone.")
 	}
 	keys := f.found(q)
-	if strings.Contains(q.Raw, " ") {
+	if unsafe(q.Raw) {
 		keys = []string{"X-1"}
 	}
 	out := tracker.Listing{Items: []tracker.Ticket{}, FetchedAt: &now}
@@ -821,8 +854,8 @@ func fakeWorld(broken string) func(t *testing.T) World {
 			Extras: Extras{
 				Large: &Large{Source: large, Board: "F", Made: func() int { return large.made }, Asked: func() int { return large.asked }, Change: func() {}},
 				Cut:   func(*testing.T) { f.cut = true },
-				Mine:  []string{"F-2", "F-4"}, Filtered: map[string]string{"step": "ready", "sprint": "9"}, Hidden: "F-8", Found: "sprint",
-				Raw: &Raw{Text: "t-bug", Want: []string{"F-2", "F-6"}, Widening: []string{"t-bug) OR (1", "ORDER BY key"}},
+				Mine:  []string{"F-2", "F-4"}, Filtered: map[string]string{"step": "ready", "sprint": "9", "note": "keep", "released": "2030-05-05", "parent": "F-1"}, Hidden: "F-8", Found: "sprint",
+				Raw: &Raw{Text: "t-bug", Want: []string{"F-2", "F-6"}, Either: "t-bug OR t-task", Where: map[string][]string{"people": {"acc-1"}}, Widening: []string{"t-bug) OR (1", "ORDER BY key"}},
 				Asking: &Asking{
 					To: "Done", With: map[string][]string{"resolution": {"r1"}, "versions": {}}, Field: "resolution", Other: "r2", Untouched: "note",
 					Lookup: "component", Withdraw: func(*testing.T) { f.withdrawn = true },

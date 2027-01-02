@@ -86,7 +86,7 @@ func TestTheGuardHoldsAQueryToTheLists(t *testing.T) {
 		q    Query
 		want Reason
 	}{
-		"all that is declared":  {Query{Text: "x", Sort: "urgent", Where: map[string][]string{"status": {"Todo"}, "labels:area": {"area: web", ""}}, Every: []string{"labels:area"}, Only: []string{"k"}, After: "x", Limit: MaxPage}, ""},
+		"all that is declared":  {Query{Text: "x", Sort: "urgent", Where: map[string][]string{"status": {"Todo"}, "labels:area": {"area: web"}}, Every: []string{"labels:area"}, Only: []string{"k"}, After: "x", Limit: MaxPage}, ""},
 		"the tree":              {Query{Under: &top, Sort: "urgent"}, ""},
 		"another filter":        {Query{Where: map[string][]string{"type": {"Bug"}}}, Unsupported},
 		"another sort":          {Query{Sort: "newest"}, Unsupported},

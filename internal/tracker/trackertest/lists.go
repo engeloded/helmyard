@@ -66,6 +66,9 @@ func (s *suite) refusedLists(t *testing.T) {
 	} {
 		queries[name] = tracker.Query{Where: map[string][]string{id: {"x"}}}
 	}
+	// A prefix is a way into the filter of the labels, and "none" is none of all labels.
+	none := map[string][]string{"labels:nothing": {""}}
+	queries["none of a prefix"], queries["any of a prefix"] = tracker.Query{Where: none}, tracker.Query{Not: none}
 	if !l.Tree {
 		queries["the tree"] = tracker.Query{Under: &top}
 	}
@@ -176,7 +179,7 @@ func (s *suite) filtered(t *testing.T, f tracker.Filter, all []tracker.Ticket) {
 	for _, v := range ask {
 		got := s.walk(t, tracker.Query{Where: map[string][]string{f.ID: {v}}}, 2)
 		var want []string
-		sure := true
+		sure := shows(all, f.ID)
 		for _, one := range all {
 			values, known := s.values(one, f.ID)
 			sure = sure && known

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/engeloded/sessionbay/internal/tracker"
 )
@@ -128,8 +129,28 @@ func has(one tracker.Ticket, filter string) (values []string, known bool) {
 			is = append(is, "blocked")
 		}
 		return is, false
+	case filter == "created" && one.Created != "":
+		return single(day(one.Created))
+	case filter == "updated" && one.Updated != "":
+		return single(day(one.Updated))
 	case filter == "parent" || filter == "session" || filter == "chain" || filter == "step":
 		return nil, false
 	}
 	return one.Extra[filter], true
+}
+
+// day is the date of a date, or of a date and time.
+func day(at string) string { return at[:min(len(time.DateOnly), len(at))] }
+
+// shows says whether the tickets show what the filter asks. Of a field that none of them has, nobody
+// knows which have a value.
+func shows(all []tracker.Ticket, filter string) bool {
+	switch filter {
+	case "state", "status", "type", "priority", "people", tracker.FieldLabels, "created", "updated":
+		return true
+	case "is", "parent", "session", "chain", "step":
+		return false
+	}
+	return strings.HasPrefix(filter, tracker.FieldLabels+":") ||
+		slices.ContainsFunc(all, func(one tracker.Ticket) bool { _, ok := one.Extra[filter]; return ok })
 }

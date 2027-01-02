@@ -24,6 +24,30 @@ func (s *suite) declared(t *testing.T) {
 			t.Errorf("the group %s is no filter, so its tickets cannot be listed", by)
 		}
 	}
+	for _, f := range s.board.Lists.Filters {
+		if !s.offered(f) {
+			t.Errorf("%s has no values to offer", f.ID)
+		}
+	}
+}
+
+// offered says whether the page can tell which values to offer for the filter.
+func (s *suite) offered(f tracker.Filter) bool {
+	if f.Find || f.Kind != "" && f.Kind != tracker.Choice && f.Kind != tracker.List {
+		return true
+	}
+	switch f.ID {
+	case "is", "step", "session", "chain": // the contract says which values there are
+		return true
+	case "state", tracker.FieldStatus:
+		return len(s.board.Statuses) > 0
+	case tracker.FieldType:
+		if len(s.board.Types) > 0 {
+			return true
+		}
+	}
+	field, ok := s.board.Field(f.ID)
+	return ok && len(field.Values)+len(field.Options) > 0
 }
 
 func (s *suite) every(t *testing.T) {

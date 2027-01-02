@@ -80,6 +80,8 @@ Limits that stay:
 - The origin is checked just before the source is asked. A change of the source in that instant is not noticed.
 - If several Jira transitions lead to the same status, the first one without required fields is taken.
 - After an answer that says `unsure`, sending again is the user's choice, and it can write twice.
+- On Jira and GitHub an entry that somebody else adds between our last look and our write cannot be told from ours, so "change back" would
+  remove it. SessionBay Tasks does not have this.
 
 ## Changes and conflicts
 
@@ -123,8 +125,9 @@ worked on is changed only after the user said so: the outcome says `confirm`, an
 ## Version 2: what a board can declare besides
 
 These are the types, what `Guard` holds to them, and the cases of the suite. **No source declares any of them yet, and no page uses them.**
-There are no new routes. The only change that a caller can see is that an error or an outcome can have `fields`, which no source gives yet.
-Every new JSON field is left out while it is empty.
+There are no new routes. What a caller of today can see: an error or an outcome can have `fields`, which no source gives yet; a change that
+GitHub did not take has a `conflict` beside its `error`, with what is there now; and the words of that error no longer name the value.
+A new JSON field is left out while it is empty.
 
 | Part | Declared by | Types | Not there yet |
 |---|---|---|---|
@@ -149,11 +152,14 @@ everything. Such a board is asked only for `closed`, words and `fresh`, as befor
 - `Board.Types` are the source's own. **A type is told apart by its `id`**, where it has one: that is what the filter `type`, `Ticket.Seen` and the
   type of a new ticket give, as with `options`. Else the name is. A board of several projects can give one type for each name and level, with an
   id that stands for several.
+- A ticket can have no type, as many GitHub issues have none.
 - `level` says what holds what, and the page knows no names: 0 is normal work (a story, a bug, or a type of the company's own), 1 holds that
-  (an epic), 2 and up holds epics (an initiative), and below 0 is a part of one (a sub-task). `Ticket.Level` comes with each ticket, and `is_epic`
-  means level 1 and up. Where a source has no level above epics, the page promises none: the tree starts at the highest level that there is.
+  (an epic), 2 and up holds epics (an initiative), and below 0 is a part of one (a sub-task). `Ticket.Level` comes with each ticket. It is that of
+  its type, except where the source goes by what a ticket holds: on GitHub an issue with sub-issues is level 1. `is_epic` means that the
+  ticket's level is 1 or more. Where a source has no level above epics, the page promises none: the tree starts at the highest level that there is.
 - A `hidden` type is left out of lists until `Query.Hidden` asks for it; by default those below 0 are. Such a ticket still shows inside the one
-  that holds it, and a key that is asked for, as the whole `Text` or in `Only`, finds it. While types are hidden, the page says so, with one
+  that holds it, and a key that is asked for, as the whole `Text` or in `Only`, finds it. **Such a key lifts only what is hidden, and no other
+  filter**: with "assignee: Ben", the key of somebody else's ticket is not found. While types are hidden, the page says so, with one
   click to show them. Which ones are hidden is chosen in the setup of the source, by name (`hide_types`, not there yet); a name that the source
   does not have is a `Board.Note` and no error.
 
@@ -171,12 +177,24 @@ names a type, a field or a value that is gone is shown as such, by name, and nev
 
 - A `Query` names only what `Board.Lists` declares, else it is refused. Each of `groups` is a declared filter, `state` too, as its tickets are
   listed by it. A filter with `direct` finds direct ones only, such as "in a parent" where what is further below is not found. The id of a
-  filter is one line of at most 200 characters, and a prefix is not empty. A filter `labels` also takes `labels:PREFIX`, and its values are whole
-  labels. `Under` works with words or filters only with `tree_filters`.
+  filter is one line of at most 100 characters (`MaxWord`), and a prefix is not empty. A filter `labels` also takes `labels:PREFIX`, and its values
+  are whole labels. Such a prefix never takes `""`: a source that can answer "has none of this prefix", as SessionBay Tasks can, declares that
+  prefix as a filter of its own with `none`. `Under` works with words or filters only with `tree_filters`.
 - **Any field can be a filter.** `kind` is the shape of its values. A filter with `main` stands on the page at once, and the others are added when
   wanted. A source with more fields than a board can name says `more_filters`: the others are looked up by name (`FilterFinder`).
   `FindFilters` returns those whose name holds the text, and first the one whose id the text is. For a query that names a filter which the
-  board does not declare, `Guard` asks for exactly that id, and refuses the query if none has it.
+  board does not declare, `Guard` asks for exactly that id, once for each query, and refuses the query if none has it. An exact id is answered
+  from the remembered scheme, without asking the source again.
+- A filter of kind `choice` or `list` has values to offer: it says `find`, or the board has a field of its id with values, or for `type`
+  and `status` its `types` and `statuses`. The values of these are fixed:
+
+| Filter | Finds |
+|---|---|
+| `is` | `ready`: waits to be started and nothing stands in the way. `blocked`: waits for another ticket. `loose`: in no other ticket. `holder`: holds others |
+| `step` | the place in the order of work: in progress, ready, after those, then later still, put off |
+| `parent` | what is in the ticket whose key is the value, at any depth unless `direct`. `""` is in none |
+| `session` | tickets that have a session. The daemon knows which, and gives their keys in `Busy` |
+| `chain` | the ticket whose key is the value, all that it waits for, and all that wait for it, over any number of steps |
 - `where` names values of which a ticket has one, and `""` is "has none". `not` names values of which it has none: **a ticket without a value
   stays**, so an adapter whose language drops those adds them, and `""` there is "has a value". Both need `none` for `""`. Every filter takes both.
 - `between` is for a filter of dates or numbers. Both ends are included, and either can be empty, not both. A date is a whole day in the time
@@ -282,12 +300,12 @@ to 22 that need something new run against no adapter yet: a small source inside 
 | 14 | Lookups, forms and relations stay inside the project's boards, also for a ticket that was moved | `borders` |
 | 15 | No text, title, login or reason of a field is in an error's words or in a log | `silent` |
 | 16 | A check only reads, sends a login only where it says, and never one that was refused | `check`, `refused login` (`RunCheck`) |
-| 17 | What `Lists` declares does something: `every`, `me`, the tree and the order of work | `declared`, `every`, `me`, `tree`, `order view` |
+| 17 | What `Lists` declares does something: `every`, `me`, the tree, the order of work, values to offer and how far down `parent` finds | `declared`, `every`, `me`, `tree`, `order view`, `direct` |
 | 18 | Each ticket has a type of the board and its level | `types` |
-| 19 | Hidden types are listed only when asked for, show in what holds them, and are found by their key | `hidden` |
+| 19 | Hidden types are listed only when asked for, show in what holds them, and are found by their key, which lifts no filter | `hidden` |
 | 20 | `not` keeps tickets without a value; `between` includes both ends and compares numbers as numbers | `not`, `between` |
 | 21 | A filter that is looked up is found by its id, and filters | `more filters` |
-| 22 | A flipped sort is another order of the same tickets, and a raw search stays inside the borders | `flip`, `raw` |
+| 22 | A flipped sort is another order of the same tickets; a raw search stays inside the borders, and filters hold for all of it | `flip`, `raw` |
 
 Where this does not hold today:
 

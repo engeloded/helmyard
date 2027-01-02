@@ -45,6 +45,9 @@ type Extras struct {
 type Raw struct {
 	Text string
 	Want []string // the open tickets that it finds
+	// Either is a condition with an "or" in it, and Where filters that leave some of what it finds.
+	Either string
+	Where  map[string][]string
 	// Widening are texts that try to get out of the board's borders, or bring an order of their own.
 	Widening []string
 }
@@ -121,6 +124,9 @@ var mores = []more{
 	{"declared", lists, never, (*suite).declared},
 	{"every", func(s *suite) bool { return s.filters(func(f tracker.Filter) bool { return f.Every }) }, never, (*suite).every},
 	{"me", func(s *suite) bool { return s.filters(func(f tracker.Filter) bool { return f.Me != "" }) }, never, (*suite).me},
+	{"direct", func(s *suite) bool {
+		return s.filters(func(f tracker.Filter) bool { return f.ID == tracker.FieldParent })
+	}, never, (*suite).direct},
 	{"types", func(s *suite) bool { return len(s.board.Types) > 0 }, never, (*suite).types},
 	{"hidden", func(s *suite) bool {
 		return slices.ContainsFunc(s.board.Types, func(t tracker.Type) bool { return t.Hidden })

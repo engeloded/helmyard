@@ -64,6 +64,8 @@ func TestStartingMovesATicket(t *testing.T) {
 	unsure.outcome = tracker.Outcome{Key: "AB-2", Error: "No answer.", Unsure: true}
 	unconfirmed := waiting(tracker.Todo, progress)
 	unconfirmed.outcome = tracker.Outcome{Key: "AB-2", Error: "Not confirmed.", Conflict: &tracker.Conflict{Field: tracker.FieldStatus, Now: "Ready"}}
+	ids := waiting(tracker.Todo, progress)
+	ids.board.Fields[0].Options = []tracker.Offer{{Value: "s1", Label: "Ready"}, {Value: "s3", Label: "In progress"}}
 	cut := waiting(tracker.Todo, progress)
 	cut.ticket.Seen = map[string]string{tracker.FieldStatus: "sha256:1"}
 	for name, one := range map[string]struct {
@@ -75,6 +77,7 @@ func TestStartingMovesATicket(t *testing.T) {
 		"one that does not":   {waiting(tracker.Todo, asking("In Progress", true), asking("Doing", false)), `{"moved":true,"status":"Doing"}`, "Ready", "Doing"},
 		"two ways there":      {waiting(tracker.Todo, progress, progress), `{"moved":true,"status":"In progress"}`, "Ready", "In progress"},
 		"not confirmed":       {unconfirmed, `{"moved":false,"why":"Not confirmed."}`, "Ready", "In progress"},
+		"with ids":            {ids, `{"moved":true,"status":"In progress"}`, "s1", "s3"},
 		"by its name":         {waiting(tracker.Todo, review, progress), `{"moved":true,"status":"In progress"}`, "Ready", "In progress"},
 		"the only one":        {waiting(tracker.Later, status("Done", tracker.Done), status("Doing", tracker.Doing)), `{"moved":true,"status":"Doing"}`, "Ready", "Doing"},
 		"its exact value":     {cut, `{"moved":true,"status":"In progress"}`, "sha256:1", "In progress"},

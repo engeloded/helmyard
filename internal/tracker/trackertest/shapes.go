@@ -86,10 +86,18 @@ func (s *suite) types(t *testing.T) {
 	}
 	for _, one := range s.open(t) {
 		kind, ok := typed[s.given(one, tracker.FieldType, one.Type)]
-		if !ok || one.Level != kind.Level || one.IsEpic != (kind.Level >= 1) {
+		// A source can have tickets of no type, and can go by what a ticket holds for its level.
+		level := ok && one.Level == kind.Level || !ok && one.Type == "" && one.Level == 0 || one.Level == 1 && s.holds(t, one)
+		if !ok && one.Type != "" || !level || one.IsEpic != (one.Level >= 1) {
 			t.Errorf("%s is a %q of level %d, epic %v: %+v", one.Key, one.Type, one.Level, one.IsEpic, kind)
 		}
 	}
+}
+
+// holds says whether other tickets are in this one.
+func (s *suite) holds(t *testing.T, one tracker.Ticket) bool {
+	t.Helper()
+	return one.Parts != nil && one.Parts.Total > 0 || slices.ContainsFunc(s.open(t), func(o tracker.Ticket) bool { return o.Parent == one.Key })
 }
 
 func (s *suite) hidden(t *testing.T) {
@@ -107,12 +115,60 @@ func (s *suite) hidden(t *testing.T) {
 	if got := keys(s.detail(t, all[i].Parent).Members); !slices.Contains(got, s.Hidden) {
 		t.Errorf("what holds %s shows %q", s.Hidden, got)
 	}
+	if s.board.Lists != nil {
+		if got := keysOf(s.walk(t, tracker.Query{Only: []string{s.Hidden}}, tracker.MaxPage)); !slices.Equal(got, []string{s.Hidden}) {
+			t.Errorf("asked for by its key alone, %s gives %q", s.Hidden, got)
+		}
+	}
 	if !s.board.Can.Search {
 		return
 	}
 	if got := keysOf(s.walk(t, tracker.Query{Text: s.Hidden}, tracker.MaxPage)); !slices.Contains(got, s.Hidden) {
 		t.Errorf("the key of %s does not find it: %q", s.Hidden, got)
 	}
+	s.keyFiltered(t, all[i])
+}
+
+// keyFiltered looks for the key of a hidden ticket with a filter that leaves it out: a key lifts
+// only what hides it.
+func (s *suite) keyFiltered(t *testing.T, one tracker.Ticket) {
+	t.Helper()
+	if s.board.Lists == nil {
+		return
+	}
+	for _, f := range s.board.Lists.Filters {
+		if values, _ := s.values(one, f.ID); len(values) > 0 {
+			q := tracker.Query{Text: one.Key, Not: map[string][]string{f.ID: values[:1]}}
+			if got := keysOf(s.walk(t, q, tracker.MaxPage)); slices.Contains(got, one.Key) {
+				t.Errorf("the key of %s gets past %s: %q", one.Key, f.ID, got)
+			}
+			return
+		}
+	}
+	t.Errorf("%s has no value of any filter", one.Key)
+}
+
+// direct holds the filter "parent" to what it says of how far down it finds, with a ticket in a
+// ticket in another one.
+func (s *suite) direct(t *testing.T) {
+	all := s.open(t)
+	i := slices.IndexFunc(s.board.Lists.Filters, func(f tracker.Filter) bool { return f.ID == tracker.FieldParent })
+	f, parents := s.board.Lists.Filters[i], map[string]string{}
+	for _, one := range all {
+		parents[one.Key] = one.Parent
+	}
+	for _, one := range all {
+		child, top := one.Parent, parents[one.Parent]
+		if top == "" {
+			continue
+		}
+		got := keysOf(s.walk(t, tracker.Query{Where: map[string][]string{f.ID: {top}}}, 2))
+		if !slices.Contains(got, child) || slices.Contains(got, one.Key) == f.Direct {
+			t.Errorf("in %s, direct %v, are %q: %s is in %s, which is in it", top, f.Direct, got, one.Key, child)
+		}
+		return
+	}
+	t.Fatal("the World needs a ticket in a ticket in another one")
 }
 
 // not leaves out one value of each filter, and then those without one: the others stay.
@@ -156,6 +212,10 @@ func (s *suite) between(t *testing.T) {
 		if !ranged(f) {
 			continue
 		}
+		if !shows(all, f.ID) {
+			s.betweenUnshown(t, f)
+			continue
+		}
 		var values []string
 		for _, one := range all {
 			has, _ := s.values(one, f.ID)
@@ -194,6 +254,17 @@ func (s *suite) between(t *testing.T) {
 	}
 }
 
+// betweenUnshown tries the ends of a field that no ticket shows, by the value in Filtered.
+func (s *suite) betweenUnshown(t *testing.T, f tracker.Filter) {
+	t.Helper()
+	value := s.Filtered[f.ID]
+	want := keysOf(s.walk(t, tracker.Query{Where: map[string][]string{f.ID: {value}}}, 2))
+	got := keysOf(s.walk(t, tracker.Query{Between: map[string]tracker.Range{f.ID: {From: value, To: value}}}, 2))
+	if value == "" || len(want) == 0 || !slices.Equal(sorted(got), sorted(want)) {
+		t.Errorf("%s between %q and itself gives %q, and that value %q", f.ID, value, got, want)
+	}
+}
+
 func (s *suite) moreFilters(t *testing.T) {
 	ctx := context.Background()
 	named := func(text string) []tracker.Filter {
@@ -210,6 +281,9 @@ func (s *suite) moreFilters(t *testing.T) {
 	f := named("")[i]
 	if slices.ContainsFunc(s.board.Lists.Filters, func(o tracker.Filter) bool { return o.ID == f.ID }) {
 		t.Errorf("%s is declared too", f.ID)
+	}
+	if !s.offered(f) {
+		t.Errorf("%s has no values to offer", f.ID)
 	}
 	for what, text := range map[string]string{"its name": f.Name, "its id": f.ID} {
 		if found := named(text); !slices.ContainsFunc(found, func(o tracker.Filter) bool { return o.ID == f.ID }) {
@@ -242,11 +316,31 @@ func (s *suite) flip(t *testing.T) {
 	}
 }
 
+// rawFiltered joins an "or" of the source's language with filters, which hold for both of its sides.
+func (s *suite) rawFiltered(t *testing.T) {
+	t.Helper()
+	found := func(q tracker.Query) []string { return sorted(keysOf(s.walk(t, q, 2))) }
+	either, where := found(tracker.Query{Raw: s.Raw.Either}), found(tracker.Query{Where: s.Raw.Where})
+	var want []string
+	for _, key := range either {
+		if slices.Contains(where, key) {
+			want = append(want, key)
+		}
+	}
+	if len(want) == 0 || len(want) == len(either) {
+		t.Fatalf("Raw.Where has to leave some of %q, and it leaves %q", either, want)
+	}
+	if got := found(tracker.Query{Raw: s.Raw.Either, Where: s.Raw.Where}); !slices.Equal(got, want) {
+		t.Errorf("%q with %v gives %q, want %q", s.Raw.Either, s.Raw.Where, got, want)
+	}
+}
+
 // raw holds the source's own language inside the board's borders.
 func (s *suite) raw(t *testing.T) {
-	if s.Raw == nil {
-		t.Fatal("the World needs Raw")
+	if s.Raw == nil || s.Raw.Either == "" || len(s.Raw.Where) == 0 || len(s.Raw.Widening) == 0 {
+		t.Fatal("the World needs Raw, with Either, Where and Widening")
 	}
+	s.rawFiltered(t)
 	all := keysOf(s.open(t))
 	got := keysOf(s.walk(t, tracker.Query{Raw: s.Raw.Text}, 2))
 	if !slices.Equal(sorted(got), sorted(s.Raw.Want)) {

@@ -106,9 +106,20 @@ func (l *Lists) flips(sort string) bool {
 
 // filters holds the filters of a query to those that the board has.
 func (g Guard) filters(ctx context.Context, b Board, q Query) error {
+	// A source is asked once for an id, however often the query names it.
+	known := map[string]Filter{}
+	of := func(id string) (f Filter, err error) {
+		f, ok := known[id]
+		if !ok {
+			if f, err = g.filterOf(ctx, b, id); err == nil {
+				known[id] = f
+			}
+		}
+		return f, err
+	}
 	for _, named := range []map[string][]string{q.Where, q.Not} {
 		for id, values := range named {
-			f, err := g.filterOf(ctx, b, id)
+			f, err := of(id)
 			if err == nil {
 				err = f.takes(values)
 			}
@@ -118,7 +129,7 @@ func (g Guard) filters(ctx context.Context, b Board, q Query) error {
 		}
 	}
 	for id, ends := range q.Between {
-		f, err := g.filterOf(ctx, b, id)
+		f, err := of(id)
 		if err == nil {
 			err = f.spans(ends)
 		}
@@ -127,7 +138,7 @@ func (g Guard) filters(ctx context.Context, b Board, q Query) error {
 		}
 	}
 	for _, id := range q.Every {
-		f, err := g.filterOf(ctx, b, id)
+		f, err := of(id)
 		if _, given := q.Where[id]; err != nil || !f.Every || !given {
 			return cmp.Or(err, noListing())
 		}
@@ -243,9 +254,12 @@ func (l *Lists) filter(id string) (Filter, bool) {
 	if id == FieldLabels+":" || utf8.RuneCountInString(id) > MaxWord || !line(id) {
 		return Filter{}, false
 	}
-	for {
+	for prefixed := false; ; prefixed = true {
 		if i := slices.IndexFunc(l.Filters, func(f Filter) bool { return f.ID == id }); i >= 0 {
-			return l.Filters[i], true
+			f := l.Filters[i]
+			// "Has none of this prefix" is a question of its own, for a prefix that is declared.
+			f.None = f.None && !prefixed
+			return f, true
 		}
 		if !strings.HasPrefix(id, FieldLabels+":") {
 			return Filter{}, false

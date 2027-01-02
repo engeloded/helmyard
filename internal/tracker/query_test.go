@@ -150,3 +150,41 @@ func TestWhatIsNewIsLeftOutWhileEmpty(t *testing.T) {
 		}
 	}
 }
+
+// anything has a filter of every id, and counts what it is asked.
+type anything struct {
+	*office
+	asked *int
+}
+
+func (a anything) FindFilters(_ context.Context, _, text string) ([]Filter, error) {
+	*a.asked++
+	return []Filter{{ID: text, Name: text, Every: true}}, nil
+}
+
+func TestTheGuardAsksForAFilterOnce(t *testing.T) {
+	o, asked := newOffice(), 0
+	o.board.Lists.MoreFilters = true
+	q := Query{Where: manyFilters(maxFilters)}
+	for id := range q.Where {
+		q.Every = append(q.Every, id)
+	}
+	if _, err := (Guard{anything{o, &asked}}).List(context.Background(), "a", q); err != nil || asked != maxFilters {
+		t.Errorf("%v, asked %d times for %d filters", err, asked, maxFilters)
+	}
+}
+
+// "Has none of this prefix" needs a filter of that prefix.
+func TestAPrefixOfLabelsTakesNoNone(t *testing.T) {
+	none := map[string][]string{"labels:area": {""}}
+	for name, q := range map[string]Query{"where": {Where: none}, "not": {Not: none}} {
+		o := newOffice()
+		if _, err := (Guard{o}).List(context.Background(), "a", q); err == nil || As(err).Reason != Unsupported || o.calls != 0 {
+			t.Errorf("%s: %v", name, err)
+		}
+		o.board.Lists.Filters = append(o.board.Lists.Filters, Filter{ID: "labels:area", Name: "Area", None: true})
+		if _, err := (Guard{o}).List(context.Background(), "a", q); err != nil {
+			t.Errorf("%s, declared: %v", name, err)
+		}
+	}
+}
