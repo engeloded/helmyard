@@ -54,6 +54,24 @@ test('nor does it in WebKit, on a phone', async ({ isMobile }) => {
   await browser.close()
 })
 
+test.describe('a page whose script the browser cancelled', () => {
+  // The worker would answer for the script, out of sight of the test.
+  test.use({ serviceWorkers: 'block' })
+
+  for (const [times, asked] of [[1, 2], [99, 2]]) {
+    test(times === 1 ? 'is loaded again' : 'is loaded again once, not for ever', async ({ page }) => {
+      const { baseURL } = await authenticate(page)
+      let seen = 0
+      await page.route('**/assets/index-*.js', (route) => (++seen <= times ? route.abort('aborted') : route.continue()))
+      await page.goto(baseURL + '/sessions').catch(() => {}) // the second load can cut the first short
+      if (times === 1) await expect(page.getByRole('main')).toBeVisible()
+      else await expect.poll(() => seen).toBe(asked)
+      await page.waitForTimeout(1000)
+      expect(seen).toBe(asked)
+    })
+  }
+})
+
 test('the Attach dialog survives resizing, fits at 320 px, and copies the command as one line', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const session = await launch('shell', 'attach me')
