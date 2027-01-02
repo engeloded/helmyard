@@ -5,7 +5,7 @@ import { PAGE_ID } from '@/lib/pageUse'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { HookStatus, SetupInfo } from './setup'
-import type { BoardSettings, StartedMove, TaskBoards, TaskChange, TaskDetail, TaskHistory, TaskListing, TaskMade, TaskOutcome, TaskQuery } from './tasks'
+import type { BoardSettings, StartedMove, TaskBoards, TaskChange, TaskDetail, TaskHistory, TaskListing, TaskLook, TaskMade, TaskOutcome, TaskPlan, TaskQuery } from './tasks'
 import type { UpdateStatus } from './update'
 import { APIError } from './types'
 import type {
@@ -406,6 +406,16 @@ export function createTask(id: string, fields: Record<string, string[]>): Promis
 /** `confirmed` are the keys that may be changed although somebody works on them. */
 export async function changeTasks(id: string, changes: TaskChange[], confirmed: string[] = []): Promise<TaskOutcome[]> {
   return (await change<{ outcomes: TaskOutcome[] }>('POST', '/tasks/change', { board: id, changes, confirmed })).outcomes
+}
+
+/** What the plan would do. Nothing changes. */
+export function lookTasks(id: string, plan: TaskPlan): Promise<TaskLook> {
+  return change('POST', '/tasks/look', { board: id, ...plan })
+}
+
+/** Does what the look with this code told. If the board has changed since, it only looks again. */
+export function applyTasks(id: string, plan: TaskPlan, code: string, confirmed: string[] = []): Promise<TaskLook> {
+  return change('POST', '/tasks/apply', { board: id, ...plan, code, confirmed })
 }
 
 export async function commentTask(id: string, key: string, text: string): Promise<void> {

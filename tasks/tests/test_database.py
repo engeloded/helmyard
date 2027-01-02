@@ -626,9 +626,12 @@ def test_what_this_engine_does_not_know_is_refused(tmp_path, statement, reason):
 def older_engine(patch, steps) -> None:
     """An earlier version's tables, and no writing into those that came later."""
     patch.setattr(schema, "STEPS", steps)
-    patch.setattr(sqlite_store, "_LISTS", sqlite_store._LISTS[:3])
+    patch.setattr(sqlite_store.change_log, "add", lambda *_args: None)
+    if len(steps) < 3:
+        patch.setattr(sqlite_store, "_LISTS", sqlite_store._LISTS[:3])
     if len(steps) < 2:
         patch.setattr(publication_state, "note_gap", lambda _tx: None)
+        patch.setattr(sqlite_store.SqliteBackend, "stored", lambda *_args: [])
 
 
 def first_engine(patch) -> None:

@@ -92,16 +92,6 @@ func (s *Source) kept(name string) *kept {
 	return s.boards[name]
 }
 
-const readOnly = "Boards of Helmyard Tasks can only be read here so far. Change them with \"helmyard taskctl\"."
-
-// whyNot says how a board could be changed here.
-func (p project) whyNot() string {
-	if p.Backend == "sqlite" {
-		return readOnly
-	}
-	return fmt.Sprintf("This board is in files, and can only be read here. \"helmyard taskctl project import %s\" moves it into a database.", p.Name)
-}
-
 // Boards are the projects.
 func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 	projects, err := s.known(ctx)
@@ -110,8 +100,10 @@ func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 	}
 	out := []tracker.Board{}
 	for _, p := range projects {
-		b := tracker.Board{ID: p.Name, Name: p.Name, Parent: "Epic", Statuses: statuses, WhyNot: p.whyNot(), Settings: true,
-			Can: tracker.Can{Closed: true, Search: true}}
+		b := tracker.Board{ID: p.Name, Name: p.Name, Parent: "Epic", Statuses: statuses, Settings: true, Can: tracker.Can{
+			Create: true, Closed: true, Search: true, Merge: true, Split: true, Order: true, Bulk: tracker.Together,
+			History: p.Backend == "sqlite", // that of files is in their repository
+		}}
 		if p.Error != nil {
 			b.Problem = tracker.Clean(*p.Error, tracker.MaxTitle)
 		}
@@ -119,7 +111,7 @@ func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 		s.mu.Lock()
 		board := k.board
 		s.mu.Unlock()
-		b.Fields = board.fields(false)
+		b.Fields = board.fields()
 		out = append(out, b)
 	}
 	return out, nil
@@ -217,12 +209,8 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 	if !p.has(key) {
 		return tracker.Detail{}, tracker.Fail(tracker.NotFound, "That ticket is not on this board.")
 	}
-	var full struct {
-		wireTicket
-		Text     string `json:"text"`
-		Editable bool   `json:"text_editable"`
-	}
-	if err := s.Engine.ask(ctx, p.Name, nil, &full, "read", "--parts", "--", key); err != nil {
+	full, err := s.readFull(ctx, p, key)
+	if err != nil {
 		return tracker.Detail{}, err
 	}
 	snap, _, err := s.look(ctx, p, false)
@@ -231,8 +219,9 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 	}
 	d := tracker.Detail{
 		Ticket: snap.ticket(&full.wireTicket), Text: tracker.Prose(full.Text), Members: []tracker.Ref{}, DependsOn: []tracker.Ref{}, Blocks: []tracker.Ref{},
-		ReplacedBy: []tracker.Ref{}, Moves: []tracker.Status{}, Editable: []string{}, Comments: []tracker.Comment{}, Related: snap.related(p, full.Related),
+		ReplacedBy: []tracker.Ref{}, Moves: moves(full.Status), Editable: []string{}, Comments: []tracker.Comment{}, Related: snap.related(p, full.Related),
 	}
+	edited(&d, &full)
 	if d.Parent != "" {
 		epic := snap.ref(d.Parent)
 		d.Epic = &epic
@@ -263,21 +252,32 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 	return d, nil
 }
 
-func notYet() error { return tracker.Fail(tracker.Unsupported, readOnly) }
-
-// History is not kept yet.
-func (s *Source) History(context.Context, string, string) (tracker.History, error) {
-	return tracker.History{}, notYet()
-}
-
-// Create is not offered yet.
-func (s *Source) Create(context.Context, string, tracker.New) (tracker.Made, error) {
-	return tracker.Made{}, notYet()
-}
-
-// Change is not offered yet.
-func (s *Source) Change(context.Context, string, []tracker.Change, []string) ([]tracker.Outcome, error) {
-	return nil, notYet()
+// edited says what can be changed on the ticket, and what an editor begins with.
+func edited(d *tracker.Detail, w *full) {
+	d.Exact = map[string]string{}
+	for _, f := range (*snapshot)(nil).fields() {
+		exact, shown := w.exact(f.ID), ""
+		switch {
+		case f.ID == tracker.FieldText:
+			if !w.Editable || d.Text != w.Text {
+				continue
+			}
+		case f.ID == tracker.FieldStatus && len(d.Moves) == 0:
+			continue
+		case f.Kind == tracker.Line:
+			if shown = tracker.Clean(exact, tracker.MaxTitle); !tracker.Editable(exact) {
+				continue
+			}
+			if exact != shown {
+				d.Exact[f.ID] = exact
+			}
+		}
+		d.Editable = append(d.Editable, f.ID)
+	}
+	if related := tracker.Clean(w.exact(fieldRelated), tracker.MaxTitle); related != "" {
+		d.Extra[fieldRelated] = []string{related}
+		noteSeen(&d.Ticket, fieldRelated, w.exact(fieldRelated), related)
+	}
 }
 
 // Comment is nothing that these boards have.

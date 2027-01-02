@@ -39,6 +39,15 @@ class Board:
 
 
 @dataclasses.dataclass(frozen=True)
+class Stale:
+    """A field that is no longer what the caller saw."""
+
+    id: str
+    field: str
+    now: str
+
+
+@dataclasses.dataclass(frozen=True)
 class Result:
     """What a plan makes of a board."""
 
@@ -56,6 +65,7 @@ class Result:
     needs_active: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
     problems: tuple[str, ...] = ()
+    stale: tuple[Stale, ...] = ()
 
     @property
     def only_one_changed(self) -> bool:
@@ -117,6 +127,7 @@ class Result:
             ],
             "members": {key: list(listed) for key, listed in self.members.items()},
             "needs_active": list(self.needs_active),
+            "stale": [dataclasses.asdict(one) for one in self.stale],
             "notes": list(self.notes),
             "problems": list(self.problems),
         }

@@ -151,8 +151,8 @@ What follows from the tickets is worked out once, in `backend.py` and `release_r
 them. The tests in `test_every_store*.py` run for each entry of `tests/stores.py`, so another store has to pass them too.
 `tests/compare_stores.py` compares both on a clone of a real board. Only these differ:
 
-- **Git.** A database makes no commits, asks for no branch, clean tree or finished merge, and ignores `--no-commit`. It has no
-  log of past changes; a ticket's `revision` counts them.
+- **Git.** A database makes no commits, asks for no branch, clean tree or finished merge, and ignores `--no-commit`. It keeps
+  a log of changes instead (`taskctl log ID`); files have theirs in Git.
 - `migrate` and `reconcile-index` are refused: a database has no index, no size limit, and no single unreadable ticket.
 - `revision` and `--if-revision` exist only in a database.
 - `restructure --apply` names the copy it made first (`copy_before`) in a database, and the commit before (`commit_before`) in files.
@@ -163,6 +163,12 @@ them. The tests in `test_every_store*.py` run for each entry of `tests/stores.py
 - A write answers with the ticket as it is stored. Files answers with the values as given.
 - Labels are checked before the status, so of two mistakes the other one may be named. An error may spell an id in full
   (`TASK-007`) where files repeats the caller's `7`.
+
+**The log.** Since version 5 a database notes each change of a field in the same step: when, what, from and to. A text is only noted as changed. Nobody is
+named, as the engine does not know who calls. Tickets from before have a log since the board came to version 5, which `since` says. An answer has the newest 200
+entries, and backups and `project restore` carry the log along. The private repository has none of it: its own history is that.
+
+**Tickets from a program.** `taskctl create-from FILE|-` makes a ticket from a JSON object with its fields, so that no text has to pass a command line.
 
 **Detail texts.** When `migrate` shortens a file, the long text goes to `_history/<number>.md`, and the ticket keeps a link with a
 digest. A database keeps such texts beside its tickets, and never shortens one itself. `taskctl history ID` prints the text after
@@ -190,7 +196,9 @@ nothing, in files and in a database. The plan is JSON, and its operations run in
   `keep` (it goes on, smaller), or `epic` (it holds the parts and waits for them).
 - **move** takes tickets out of every unfinished Epic, or only the one in `from`, and puts them into `to`, before `before` or at the
   end. `"to": null` only takes them out. Inside one Epic it gives the order. The board as a whole has none besides priority and number.
-- **change** sets fields of many tickets, and adds to and removes from `labels`, `allowed_models` and `depends_on`.
+- **change** sets fields of many tickets, and adds to and removes from `labels`, `allowed_models` and `depends_on`. It can also open a `Done` ticket
+  again. With `was`, the values that were seen, such as `"was": {"priority": "P2"}`, a field that has another value by now stops the plan, and the answer
+  names it in `stale`.
 - **Who waits goes on waiting for the same work.** A dependency on a ticket that goes becomes one on all that takes its place. A new
   cycle is refused. So is a dependency with a note, like `TASK-007 (a note)`, on a ticket that goes: set it right first.
 - **Old ids stay.** A ticket that is merged, or split with `close`, is closed as `Rejected` and gets the field `Replaced By`, a row of its table and the
@@ -454,7 +462,7 @@ and commits. Only these differ:
 - SQLite checks labels with the contract as well.
 - The MCP server refuses all calls once the project's settings have changed.
 - Variables: `HELMYARD_TASKS_PROJECT` instead of several that gave paths.
-- `history`, `project import`, `project publish`, `publish`, `publication`, `export`, `backup`, `project restore` and `restructure` are new, and so are `task_publication`
+- `history`, `project import`, `project publish`, `publish`, `publication`, `export`, `backup`, `project restore`, `restructure`, `log` and `create-from` are new, and so are `task_publication`
   and `task_restructure` over MCP.
 - A row `Replaced By` in a ticket's table is a field, and a new dependency on a ticket that has one is refused.
 - A ticket is found by the whole name of its file. A file like `TASK-007-notes.txt` beside it no longer hides it, and an id with
@@ -464,6 +472,5 @@ and commits. Only these differ:
 
 ## Not here yet
 
-A log of changes in a database itself, boards of files in a
-repository of their own, changes on the Tasks page, the setup wizard's question. The page and the contract behind it are in
+Boards of files in a repository of their own, the setup wizard's question. The page and the contract behind it are in
 [tasks-contract.md](tasks-contract.md).
