@@ -106,7 +106,8 @@ export function TaskHead({ projects, project, boards, board, search, onSearch, w
           </select>
         )}
         <span className="ml-auto flex items-center gap-1">
-          {read && <span className="hidden text-xs text-muted-foreground sm:inline">{read}</span>}
+          {/* On a surface of its own: the scene can stand behind it. */}
+          {read && <span className="glass hidden rounded-full px-2.5 py-1 text-xs text-muted-foreground sm:inline">{read}</span>}
           {board && (
             <Tip label="Read again">
               <Button variant="ghost" size="sm" className={icon} aria-label="Read again" disabled={busy} onClick={onRefresh}>

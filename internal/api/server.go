@@ -202,6 +202,7 @@ type Server struct {
 	worktreesFailed sync.Map
 	workFolders     workFolders
 	results         chatResults
+	operations      operations
 	drafts          chat.Drafts
 	themeMu         sync.Mutex // one writer of the editor's settings
 	// editorJob is the install or removal of the editor that a page asked for last.

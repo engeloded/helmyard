@@ -8,6 +8,7 @@ import { PlanDialogs, type PlanWish } from '@/components/tasks/PlanDialogs'
 import { TaskGroups } from '@/components/tasks/TaskGroups'
 import { TaskHead } from '@/components/tasks/TaskHead'
 import { TaskNotes } from '@/components/tasks/TaskNotes'
+import { WithCommands } from '@/components/tasks/WithCommands'
 import { TaskPanel, type PanelWish } from '@/components/tasks/TaskPanel'
 import { LoseTextDialog, TaskQuestions } from '@/components/tasks/TaskQuestions'
 import { UnsavedTasks } from '@/components/tasks/UnsavedTasks'
@@ -17,6 +18,7 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { useTask, useTaskBoards, useTaskList, useTaskProjects } from '@/hooks/useTasks'
 import { useTaskChanges } from '@/hooks/useTaskChanges'
 import { useTaskKeys } from '@/hooks/useTaskKeys'
+import { useListStep } from '@/hooks/useListStep'
 import { plural } from '@/lib/plural'
 import { MAX_CHANGES } from '@/lib/tasks/fields'
 import { formatRelative } from '@/lib/relativeTime'
@@ -170,14 +172,13 @@ export function TasksPage() {
   }
 
   // Where there is no room for both, Back leads to the list as it was left.
+  const toList = useListStep()
   const place = useRef<HTMLDivElement>(null)
-  const fromList = useRef<string>(undefined)
   const left = useRef(0)
   const wasOpen = useRef(open)
   useEffect(() => {
     if (wasOpen.current === open) return
     const main = document.getElementById('main-content')
-    if (open && !wasOpen.current) fromList.current = open
     if (main && !isWide) main.scrollTop = open ? 0 : left.current
     if (!open) rowsIn(place.current).find((row) => row.dataset.row === wasOpen.current)?.focus({ preventScroll: true })
     wasOpen.current = open
@@ -186,8 +187,7 @@ export function TasksPage() {
   }, [open, isWide])
   const close = () => {
     if (!open) return
-    if (!isWide && fromList.current === open) router.history.back()
-    else go({ ...search, ticket: undefined })
+    if (isWide || !toList()) go({ ...search, ticket: undefined })
   }
 
   const rows = () => rowsIn(place.current)
@@ -296,7 +296,7 @@ export function TasksPage() {
           choosing={choosing}
           onChoosing={setChoosing}
           read={list?.fetched_at && `Read ${formatRelative(list.fetched_at)}`}
-          busy={asking || Boolean(list?.loading)}
+          busy={asking || (Boolean(list?.loading) && !error)}
           onRefresh={() => void (board && !board.problem ? refresh() : again())}
           onNew={() => setDialog('new')}
           onKeys={() => setDialog('keys')}
@@ -338,7 +338,7 @@ export function TasksPage() {
           </p>
         )}
         {(project ? !told && !boardsError : !projects && !projectsError) && <p className={note}>Loading…</p>}
-        {told && boards.length === 0 && <p className={note}>There is no board yet. {told.source.none}</p>}
+        {told && boards.length === 0 && <p className={note}>There is no board yet. <WithCommands text={told.source.none} /></p>}
         {told && boards.length > 0 && !board && (
           <p className={note}>
             There is no board of that name.{' '}
@@ -365,7 +365,10 @@ export function TasksPage() {
             }}>
             {error && (
               <Alert>
-                The tickets could not be read: {error}
+                The tickets could not be read: {error}{' '}
+                <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => void refresh()}>
+                  Try again
+                </button>
               </Alert>
             )}
             {isFirstLoad && <p className={note}>Loading tickets…</p>}

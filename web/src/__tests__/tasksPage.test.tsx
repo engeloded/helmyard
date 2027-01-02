@@ -3,11 +3,12 @@ import { screen, fireEvent, within, waitFor, act } from '@testing-library/react'
 import type { ActionPrompt } from '../api/types'
 import { ROWS_DRAWN } from '../components/tasks/TaskGroups'
 import { calls, make, resetWorld, snapshotOf, world } from './homeWorld'
-import { boardOf, boardsOf, listOf, onScreen, projectOf, readOnly, serve, taskApi, taskOf } from './tasksWorld'
+import { boardOf, boardsOf, detailOf, listOf, onScreen, projectOf, readOnly, serve, taskApi, taskOf } from './tasksWorld'
 import { createBrowserHistory } from '@tanstack/react-router'
 import { TasksPage } from '../routes/pages/TasksPage'
 import { renderInRouter } from './renderInRouter'
 import { openPage } from './tasksHarness'
+import { LOADING_POLL_MS } from '../hooks/useTasks'
 
 vi.mock('../api/tasks', async () => (await import('./tasksWorld')).taskClient)
 vi.mock('../api/client', async () => {
@@ -179,6 +180,8 @@ describe('the list of tickets', () => {
     await screen.findByRole('region', { name: 'To do' })
     press('f')
     const choice = await screen.findByRole('dialog', { name: 'Filter' })
+    // Not lower than a finger needs, and no zoom of the browser on a phone.
+    expect(within(choice).getByRole('searchbox', { name: 'Find a value' })).toHaveClass('min-tap-44', 'text-base', 'md:text-sm')
     fireEvent.change(within(choice).getByRole('searchbox', { name: 'Find a value' }), { target: { value: 're' } })
     expect(within(choice).queryByRole('button', { name: /Open/ })).toBeNull()
     fireEvent.click(within(choice).getByRole('button', { name: /^red/ }))
@@ -335,7 +338,8 @@ describe('the list of tickets', () => {
     third.unmount()
     taskApi.boards.mockResolvedValue(boardsOf())
     openPage()
-    expect(await screen.findByText(/There is no board yet/)).toHaveTextContent('make-a-board')
+    expect(await screen.findByText('make-a-board')).toHaveClass('font-mono')
+    expect(screen.getByText(/There is no board yet/)).not.toHaveTextContent('`')
   })
 
   it('offers only what the board can do', async () => {
@@ -590,5 +594,53 @@ describe('starting a ticket action', () => {
     expect(dialog).toHaveTextContent('Nothing is known for {type}')
     expect(field('Folder')).toHaveValue('')
     expect(field('Folder')).toBeRequired()
+  })
+})
+
+describe('a reading of the list that failed', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('is asked again while the source is still being asked, and can be asked by hand', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    taskApi.list.mockResolvedValueOnce(listOf([loose], { loading: true })).mockRejectedValueOnce(new Error('no line')).mockResolvedValue(listOf([loose], { loading: true }))
+    openPage()
+    await screen.findByRole('link', { name: 'Loose end' })
+    await act(() => vi.advanceTimersByTimeAsync(LOADING_POLL_MS))
+    expect(await screen.findByRole('alert')).toHaveTextContent('no line')
+    expect(screen.getByRole('button', { name: 'Read again' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(LOADING_POLL_MS))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(taskApi.list).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('"Tickets" on a phone', () => {
+  it('goes back to the list itself after a linked ticket, so that Back does not open the first again', async () => {
+    onScreen(false)
+    taskApi.ticket.mockImplementation((_b: string, key: string) =>
+      Promise.resolve(detailOf(key === 'PROJ-3' ? loose : epic, key === 'PROJ-3' ? { related: [{ key: 'PROJ-1', title: 'Big thing' }] } : {})))
+    const history = createBrowserHistory()
+    window.history.replaceState(null, '', '/tasks')
+    renderInRouter(TasksPage, '/tasks', '/tasks', history)
+    const row = await screen.findByRole('link', { name: 'Loose end' })
+    const list = history.location.state.__TSR_index
+    fireEvent.click(row)
+    const related = await screen.findByRole('region', { name: 'Related' })
+    fireEvent.click(within(related).getByRole('link'))
+    await screen.findByRole('region', { name: 'Ticket PROJ-1' })
+    const steps = window.history.length
+    fireEvent.click(screen.getByRole('button', { name: 'Tickets' }))
+    await waitFor(() => expect(window.location.search).not.toContain('ticket='))
+    // Gone back, and no step added: what was opened is still ahead.
+    expect(window.history.length).toBe(steps)
+    expect(history.location.state.__TSR_index).toBe(list)
+  })
+})
+
+describe('the words on the scene', () => {
+  it('say when the tickets were read on a surface of their own', async () => {
+    openPage()
+    expect(await screen.findByText(/^Read 2h/)).toHaveClass('glass')
   })
 })

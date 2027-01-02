@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useRouterState } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -8,6 +9,7 @@ import { useDialogAction } from '@/hooks/useDialogAction'
 import { useTaskList } from '@/hooks/useTasks'
 import { fitting } from '@/lib/tasks/groups'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
+import { useUnsaved, withinOf } from '@/lib/workspace/edits'
 import { NewTaskDialog, type NewTask } from './NewTaskDialog'
 import { TaskNotes } from './TaskNotes'
 import { LoseTextDialog } from './TaskQuestions'
@@ -37,6 +39,10 @@ interface Props {
   onClose: () => void
 }
 
+/** Whether something was written for a new ticket. The title that it began with is not. */
+const isWritten = (draft: NewTask, name: string) =>
+  Object.entries(draft).some(([id, values]) => values.some((value) => value.trim() !== '' && !(id === 'title' && value === name)))
+
 /** Links a session to a ticket that is there, or to a new one. */
 export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Props) {
   const [id, setId] = useState(boards[0]?.id)
@@ -64,14 +70,25 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
   const draft = drafts[id] ?? {}
   const setDraft = (next: NewTask) => setDrafts((last) => ({ ...last, [id]: next }))
   const isWhole = ({ lost, unread }: TaskMade) => lost.length === 0 && !unread
+  // What the source dropped or may have dropped is nowhere else.
+  const kept = made && board ? board.fields.filter(({ id, name: called }) => (made.unread || made.lost.includes(called)) && draft[id]?.length) : []
+  /** There is text that would be lost with the dialog. Once a ticket is made, only what it did not take. */
+  const isUnsaved = made ? kept.length > 0 : Object.values(drafts).some((one) => isWritten(one, name))
+  useUnsaved(isUnsaved, useRouterState({ select: (s) => withinOf(s.location.href, []) }))
+  useEffect(() => {
+    if (!isUnsaved) return
+    const hold = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', hold)
+    return () => window.removeEventListener('beforeunload', hold)
+  }, [isUnsaved])
+  // A slip beside the dialog, or Escape, would lose the only copy of a text.
+  const close = (open: boolean) => (!open && !pending && isUnsaved ? setLeaving(true) : onOpenChange(open))
+  const leaving = isLeaving && <LoseTextDialog onLeave={onClose} onStay={() => setLeaving(false)} />
   if (board && made) {
     const { ticket, lost, unread } = made
-    // What the source dropped or may have dropped is nowhere else.
     const isThere = isLinked || linked === ticket.key
-    const kept = board.fields.filter(({ id, name: called }) => (unread || lost.includes(called)) && draft[id]?.length)
     return (
-      // A slip beside the dialog would lose the only copy of a text.
-      <Dialog open onOpenChange={(open) => (!open && !pending && kept.length > 0 ? setLeaving(true) : onOpenChange(open))}>
+      <Dialog open onOpenChange={close}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{ticket.key} is created</DialogTitle>
@@ -106,7 +123,7 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
               </Button>
             )}
           </DialogFooter>
-          {isLeaving && <LoseTextDialog onLeave={onClose} onStay={() => setLeaving(false)} />}
+          {leaving}
         </DialogContent>
       </Dialog>
     )
@@ -128,7 +145,7 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
   }
   const problem = error ?? listError
   return (
-    <Dialog open onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={close}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Link a ticket</DialogTitle>
@@ -144,7 +161,7 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
               ))}
             </select>
           )}
-          <Input type="search" aria-label="Find a ticket" placeholder="Find a ticket" value={words} onChange={(event) => {
+          <Input type="search" aria-label="Find a ticket" placeholder="Find a ticket" className="min-tap-44 text-base md:text-sm" value={words} onChange={(event) => {
             setWords(event.target.value)
             setCount(SHOWN)
           }} />
@@ -187,6 +204,7 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
             </Button>
           )}
         </div>
+        {leaving}
       </DialogContent>
     </Dialog>
   )

@@ -56,7 +56,7 @@ export const readOnly = (): TaskBoard => {
   }
 }
 
-export const boardsOf = (...boards: TaskBoard[]): TaskBoards => ({ source: { id: 's', name: 'A source', none: 'Make one with: make-a-board' }, boards })
+export const boardsOf = (...boards: TaskBoard[]): TaskBoards => ({ source: { id: 's', name: 'A source', none: 'Make one with: `make-a-board`' }, boards })
 
 export const projectOf = (name: string) => ({ name, folder: `/w/${name}`, source: { id: 's', name: 'A source' } })
 

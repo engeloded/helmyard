@@ -128,11 +128,12 @@ const dayOf = (at: string) => at.slice(0, 10)
 function Body({ board, task, tasks, relations, alone, wish, lines: allLines, save, onReread, onPlan, ...context }: Omit<Props, 'task' | 'error' | 'taskKey' | 'onClose' | 'onCopyLink'> & { task: TaskDetail }) {
   const [draft, setDraft] = useState<TextDraft | null>(null)
   const comment = useComment(board, task.key, onReread)
+  const [isOrdering, setOrdering] = useState(false)
   // By the names alone: each reading brings the board as another object, and a line that is open but
   // not written in yet would be taken for one of a ticket that was left.
   const { project, id } = board
   const lines = useMemo(() => allLines.of({ project, id }, task.key), [allLines, project, id, task.key])
-  const isDirty = (draft !== null && draft.text !== draft.first) || comment.text.trim() !== ''
+  const isDirty = (draft !== null && draft.text !== draft.first) || comment.text.trim() !== '' || isOrdering
   const leaving = useBlocker({
     shouldBlockFn: ({ current, next }) => {
       const at = (place: { pathname: string; search: object }) => JSON.stringify([place.pathname, 'ticket' in place.search && place.search.ticket, 'project' in place.search && place.search.project, 'board' in place.search && place.search.board])
@@ -221,7 +222,7 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
           <section aria-label="Tickets in it" className="min-w-0 space-y-1">
             <h3 className="text-sm font-semibold">Tickets in it</h3>
             {task.members.length > 0 && progress}
-            <EpicOrder board={board} epic={task} draw={(ref) => <RefLink to={ref} />} onReread={onReread} onAdd={() => onPlan({ kind: 'fill', epic: task })} />
+            <EpicOrder board={board} epic={task} draw={(ref) => <RefLink to={ref} />} onReread={onReread} onAdd={() => onPlan({ kind: 'fill', epic: task })} onUnsaved={setOrdering} />
           </section>
         ) : members && task.editable.includes(members.id) ? (
           <section aria-label="Tickets in it" className="min-w-0 space-y-1">

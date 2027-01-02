@@ -120,6 +120,9 @@ func (s *Server) linkable(ctx context.Context, row store.Session, to ticketLink)
 	if err != nil {
 		return invalidRequest(tracker.As(err).Message)
 	}
+	if to.Origin != s.originOf(p.Name) {
+		return errElsewhere
+	}
 	if of, ok := s.cfg.Tickets.Of(row.Cwd); !ok || of.Name != p.Name {
 		return invalidRequest("the session works in the folder of another project, so this ticket is not one of its own")
 	}
