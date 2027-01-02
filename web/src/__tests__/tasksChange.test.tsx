@@ -774,3 +774,29 @@ describe('a line that was only opened', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
+
+describe('a status chosen with the keys', () => {
+  it('is written on Enter or on leaving, not with each arrow, and Escape takes it back', async () => {
+    const panel = await openTicket()
+    const status = within(panel).getByRole('combobox', { name: 'Status' })
+    const arrow = () => {
+      fireEvent.keyDown(status, { key: 'ArrowDown' })
+      fireEvent.change(status, { target: { value: 'Doing' } })
+    }
+    arrow()
+    expect(status).toHaveValue('Doing')
+    expect(taskApi.change).not.toHaveBeenCalled()
+    fireEvent.keyDown(status, { key: 'Escape' })
+    expect(status).toHaveValue('Open')
+    expect(within(panel).getByRole('combobox', { name: 'Status' })).toBeInTheDocument()
+    answers([done('A-1')], [done('A-1')])
+    arrow()
+    fireEvent.keyDown(status, { key: 'Enter' })
+    await waitFor(() => expect(taskApi.change).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+    arrow()
+    expect(taskApi.change).toHaveBeenCalledTimes(1)
+    fireEvent.blur(status)
+    await waitFor(() => expect(taskApi.change).toHaveBeenCalledTimes(2))
+  })
+})
