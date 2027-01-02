@@ -228,7 +228,7 @@ func newSandbox(t *testing.T) *sandbox {
 	for _, agent := range []string{"claude", "codex"} {
 		write(t, filepath.Join(s.stub, agent), "#!/bin/sh\nexec /bin/sleep 300\n", 0o700)
 	}
-	for _, name := range []string{"tmux", "bash", "sh", "uname", "id", "dirname"} {
+	for _, name := range []string{"tmux", "sh", "uname", "id", "dirname"} {
 		path, err := exec.LookPath(name)
 		if err != nil {
 			t.Skipf("no %s: %v", name, err)

@@ -1,6 +1,7 @@
 package install
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,7 +15,7 @@ func newMac(t *testing.T) *rig {
 	r := newRig(t)
 	r.answers["tmux -V"] = "tmux 3.5a\n"
 	r.host.OS = "darwin"
-	r.host.FindAgent = func(string, string) error { return nil }
+	r.host.FindAgent = func(context.Context, string, string) error { return nil }
 	delete(r.host.Env, "XDG_RUNTIME_DIR")
 	r.host.Env["SHELL"] = "/bin/zsh"
 	r.host.Env["PATH"] = "/Users/x/.nvm/bin:relative:" + filepath.Join(r.home, ".local", "bin")
@@ -47,13 +48,13 @@ func TestMacInstallAndUninstall(t *testing.T) {
 	if env["LANG"] == "" || env["SESSIONBAY_ADDR"] == "" {
 		t.Errorf("environment %v", env)
 	}
-	if !strings.Contains(plist, "<string>/bin/zsh</string>") {
-		t.Error("not the login shell of the user")
+	if !strings.Contains(plist, "<string>/bin/sh</string>") || env["SHELL"] != r.host.Env["SHELL"] {
+		t.Error("it needs another shell than sh, or does not say which one is the user's")
 	}
 	if r.called("launchctl bootstrap gui/1000 "+r.agentFile()) != 1 {
 		t.Errorf("calls %q", r.calls)
 	}
-	r.none("systemctl", "loginctl", "journalctl", "bash -lc")
+	r.none("systemctl", "loginctl", "journalctl", "bash")
 
 	// An upgrade replaces the loaded job.
 	r.write(r.source, "program two")
@@ -109,7 +110,7 @@ func TestMacInstallIsRefused(t *testing.T) {
 
 func TestMacLooksForAgentsWhereSessionsDo(t *testing.T) {
 	r := newMac(t) // whose terminal has both
-	r.host.FindAgent = func(name, path string) error {
+	r.host.FindAgent = func(_ context.Context, name, path string) error {
 		if !strings.HasPrefix(path, "/Users/x/.nvm/bin:") || !strings.HasSuffix(path, ":/sbin") {
 			t.Errorf("not the PATH of the service: %q", path)
 		}

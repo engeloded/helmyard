@@ -60,6 +60,11 @@ side in `web/src/components/advanced`. The view of a tmux client in a pseudo-ter
 3. tmux opens a pane that runs `sessionbay` itself. It takes the file, removes it and becomes the agent. The file is also the
    permission to start: once it is gone, that run cannot start a second time.
 
+Before it becomes the agent, it asks the user's login shell for its environment, as the daemon does when it starts
+(`internal/loginshell`). That shell may be any, so it only starts our own program or `/bin/sh`, which runs all scripts of ours. It has 30 seconds
+and no terminal. Without an answer, or after Ctrl+C, the agent starts with what the daemon has. A shell that was too slow when the
+daemon started is asked again in the background.
+
 A conversation is never opened twice. The daemon checks the ledger and the running processes before it starts or resumes one.
 
 ## Knowing what an agent does
@@ -74,14 +79,25 @@ Neither agent offers one interface for all that SessionBay shows, so it combines
 - **The screen.** Some things appear only in the terminal, such as a permission dialog, the folder trust question or the
   current mode. The daemon reads the pane through tmux.
 
-From these the daemon also says how each session stands (`internal/daemon/activity.go`). An open question comes first, then an
-unseen finished turn. Else Claude Code's own file of its process tells whether it works, and Codex's rollout whether its last turn
-ended. What Codex cannot tell: a background terminal that outlives a turn (the session shows as finished or idle, and Codex is not
-called again for it), and a permission request while its hook is not installed or not approved (it shows as running). Without
-hooks neither agent ever shows needs you or finished.
+From these the daemon also says how each session stands (`internal/daemon/activity.go`). An open question comes first, then
+an unseen finished turn. Else Claude Code's own file of its process tells whether it works, and Codex's rollout whether its
+last turn ended. Claude's file also says at once that it asks something, seconds before its hook has the words for it, and
+that it is still busy after a turn's end, while other hooks run (`internal/watcher/status.go`). What Codex cannot tell: a
+background terminal that outlives a turn (the session shows as finished or idle, and Codex is not called again for it), and a
+permission request while its hook is not installed or not approved (it shows as running). Without hooks neither agent shows
+finished, and of Claude it shows that it asks something but not what.
 
-The ledger keeps, for each session, the last turn whose end you have seen. It is named by when the turn ended, not by the wait,
-since Claude's later notice writes the marker again. Signals for scripts say `finished` until the session goes on, whoever looked.
+One loop looks at all of this and tells the pages when something changed. It is woken by changes: of the markers, of the files that
+say how an agent stands or that its program ended, of the conversations of running sessions, and of the ledger
+(`internal/daemon/wake.go`). It looks at once after a rest, and then at most about six times a second, however much the agents
+write. It also looks once a second, for what only the screen or the time tells and for where files cannot be watched. So
+there is one way in which a state is found, and a new source of it only has to wake the loop. A page that reads slowly gets the
+newest state and misses those between.
+
+The ledger keeps, for each session, the last turn whose end you have seen. It is named by when the turn ended, not by the
+wait, since a marker can be written again. Claude's notice that it waits, a minute after the turn, keeps the end that its
+Stop hook wrote, and its notice of a dialog takes the time at which Claude began to ask. So both stay one wait, with one
+alert. Signals for scripts say `finished` until the session goes on, whoever looked.
 
 The session files and the screen can change with any release of an agent. What knows their formats is in `internal/harness`,
 `internal/chat` and `internal/watcher`, and the dialogs are handled in `internal/supervisor`. Look there first when an agent

@@ -429,7 +429,7 @@ func (in *installation) definition() ([]byte, error) {
 		return service.DaemonUnit(in.p.unitEnv)
 	}
 	return service.LaunchAgent(service.Agent{
-		Shell: service.LoginShell(in.h.Env["SHELL"]), Program: in.p.program, Log: in.p.log(), Env: agentEnv(in.h, in.p),
+		Program: in.p.program, Log: in.p.log(), Env: agentEnv(in.h, in.p),
 	})
 }
 
@@ -537,13 +537,19 @@ func (in *installation) finish(ctx context.Context) error {
 
 // sayPath says how the shell finds the program by its name.
 func (in *installation) sayPath() {
-	profile := "~/.profile"
-	if filepath.Base(in.h.Env["SHELL"]) == "zsh" {
-		profile = "~/.zshrc"
+	line := `echo 'export PATH="$HOME/.local/bin:$PATH"' >> `
+	switch filepath.Base(in.h.Env["SHELL"]) {
+	case "zsh":
+		line += "~/.zshrc"
+	case "fish":
+		line = "fish_add_path ~/.local/bin"
+	case "csh", "tcsh":
+		line = `echo 'setenv PATH "$HOME/.local/bin:$PATH"' >> ~/.login`
+	default:
+		line += "~/.profile"
 	}
 	in.h.say("\nYour shell does not find sessionbay by its name yet, since ~/.local/bin is not in your PATH. Run this once:\n"+
-		"  echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> %s\n"+
-		"It counts from your next login on. Until then, type %s", profile, shownProgram)
+		"  %s\nIt counts from your next login on. Until then, type %s", line, shownProgram)
 }
 
 func (in *installation) command() string { return Command(in.h.Home, in.h.Env["PATH"]) }

@@ -54,7 +54,7 @@ _Made-up projects and stand-in agents. The [website](https://engeloded.github.io
 You need:
 
 - Linux on x86_64 with a systemd user session, or a Mac with an Apple or Intel processor
-- tmux 3.2 or later, and bash
+- tmux 3.2 or later
 - Claude Code, Codex or both, installed and logged in. Plain shells work without them.
 
 <!-- before-release: remove this note with the first release of SessionBay -->

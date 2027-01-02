@@ -65,7 +65,7 @@ func Uninstall(ctx context.Context, h *Host, r Removal) error {
 		name string
 		do   func(context.Context) error
 	}{
-		{"sessions", u.stopSessions}, {"unit", u.removeUnit}, {"remote", u.undoRemote}, {"hooks", func(context.Context) error { return h.removeHooks(u.m) }},
+		{"sessions", u.stopSessions}, {"unit", u.removeUnit}, {"remote", u.undoRemote}, {"hooks", func(ctx context.Context) error { return h.removeHooks(ctx, u.m) }},
 		{"tmux", func(ctx context.Context) error { return h.endTmux(ctx, u.p) }}, {"editor", u.removeEditor},
 		{"browser", func(context.Context) error { return browserruntime.New(u.p.data).Remove() }},
 		{"tasks", u.removeTasks},

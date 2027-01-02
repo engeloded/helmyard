@@ -7,8 +7,10 @@ import (
 	"os"
 
 	"github.com/engeloded/sessionbay/internal/agentname"
+	"github.com/engeloded/sessionbay/internal/editor"
 	"github.com/engeloded/sessionbay/internal/envelope"
 	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/marker"
 	"github.com/engeloded/sessionbay/internal/servers"
 )
@@ -164,6 +166,18 @@ func main() {
 	// flags, the configuration or the ledger.
 	if len(os.Args) > 1 && os.Args[1] == envelope.ExecCommand {
 		fmt.Fprintln(os.Stderr, "sessionbay:", envelope.Exec(os.Args[2:]))
+		os.Exit(exitNoExec)
+	}
+	// What a login shell runs when it is asked for its environment.
+	if len(os.Args) > 1 && os.Args[1] == loginshell.ReportCommand {
+		if err := loginshell.Report(os.Stdout); err != nil {
+			os.Exit(exitFailed)
+		}
+		return
+	}
+	// The start of VS Code, by its service.
+	if len(os.Args) > 1 && os.Args[1] == editor.ExecCommand {
+		fmt.Fprintln(os.Stderr, "sessionbay:", editor.Exec(os.Args[2:]))
 		os.Exit(exitNoExec)
 	}
 	// Also before all else: an agent waits for its hook, which must say nothing and not fail.

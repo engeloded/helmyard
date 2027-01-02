@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -160,6 +161,11 @@ func (r *rig) starts() []agentStart {
 // started waits for the n-th start and returns it.
 func (r *rig) started(n int) agentStart {
 	r.t.Helper()
+	defer func() {
+		if r.t.Failed() && len(r.starts()) < n { // what the panes show tells why
+			r.t.Log(r.allPanes())
+		}
+	}()
 	waitFor(r.t, "the start of an agent", func() bool { return len(r.starts()) >= n })
 	return r.starts()[n-1]
 }
@@ -245,4 +251,20 @@ func (r *rig) processes() []procfs.Process {
 func alive(pid int) bool {
 	stat, err := procfs.ReadStat(pid)
 	return err == nil && !stat.Ended
+}
+
+// allPanes is what all panes show.
+func (r *rig) allPanes() string {
+	tmux := func(args ...string) string {
+		out, err := exec.Command("tmux", append([]string{"-S", r.cfg.Tmux.Socket()}, args...)...).CombinedOutput()
+		if err != nil {
+			return err.Error()
+		}
+		return string(out)
+	}
+	var all strings.Builder
+	for pane := range strings.Lines(tmux("list-panes", "-a", "-F", "#{pane_id}")) {
+		all.WriteString(pane + tmux("capture-pane", "-p", "-t", strings.TrimSpace(pane)))
+	}
+	return all.String()
 }

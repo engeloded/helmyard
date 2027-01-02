@@ -29,7 +29,7 @@ var fields = []Field{
 	{Path: "agents.*.base_url", Type: "text", Description: "The address of another provider. By default the program's own."},
 	{Path: "agents.*.api_key", Type: "secret", Description: "Where the provider's key is, never the key itself. It is read at each launch. A file needs chmod 600."},
 	{Path: "default_agent", Type: "text", Description: "Chosen when none is named. By default the first one."},
-	{Path: "shell", Type: "command", Description: "What a session without an agent runs. By default your $SHELL, else bash."},
+	{Path: "shell", Type: "command", Description: "What a session without an agent runs. By default your login shell."},
 	{Path: "projects", Type: "group", Description: "Folders to start in, each under a short name."},
 	{Path: "projects.*.folder", Type: "folder", Description: "Where its sessions open."},
 	{Path: "projects.*.tasks", Type: "group", Description: "Where the tickets of this project come from. Without it the project has none. It needs the folder, which says which sessions are of the project."},

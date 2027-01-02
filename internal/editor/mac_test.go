@@ -157,11 +157,11 @@ func TestTheJobOnAMac(t *testing.T) {
 	plist, err := r.e.plist(r.e.Env)
 	r.check(err)
 	args := argsOf(t, plist)
-	if args[0] != "/bin/zsh" || !strings.Contains(string(plist), "<key>AbandonProcessGroup</key>\n\t<false/>") {
+	if args[0] != "/bin/sh" || !strings.Contains(string(plist), "<key>AbandonProcessGroup</key>\n\t<false/>") {
 		t.Errorf("%s", plist)
 	}
 	// It starts the same as the unit on Linux.
-	text, err := unit(Dir(r.e.DataDir), r.e.Pin)
+	text, err := unitWith(unitStart, r.program(), Dir(r.e.DataDir), serverData(Dir(r.e.DataDir)), r.e.Pin)
 	r.check(err)
 	for _, arg := range args {
 		if strings.HasPrefix(arg, "--") && !strings.Contains(string(text), " "+arg) {
@@ -173,8 +173,8 @@ func TestTheJobOnAMac(t *testing.T) {
 	}
 
 	// The command line as launchd hands it on, with a program that prints what it gets.
-	r.check(os.MkdirAll(filepath.Dir(args[4]), 0o700))
-	r.check(os.WriteFile(args[4], []byte("#!/bin/sh\necho \"$SESSIONBAY_X|$OTHER|$TMPDIR|$1|$2|$3\"\n"), 0o700))
+	r.check(os.MkdirAll(filepath.Dir(args[5]), 0o700))
+	r.check(os.Rename(r.printer(), args[5]))
 	r.check(os.MkdirAll(r.e.socketDir(), 0o755))
 	r.check(os.WriteFile(filepath.Join(r.e.socketDir(), socketName), nil, 0o600)) // of an editor that was killed
 	shells := []string{"/bin/bash"}
@@ -182,10 +182,10 @@ func TestTheJobOnAMac(t *testing.T) {
 		shells = append(shells, zsh)
 	}
 	for _, shell := range shells {
-		cmd := exec.Command(shell, args[1:]...)
-		cmd.Env = []string{"HOME=" + r.home, "PATH=/usr/bin:/bin", "SESSIONBAY_X=secret", "OTHER=kept"}
-		want := "|kept|" + r.e.socketDir() + "|serve-web|--socket-path|" + filepath.Join(r.e.socketDir(), socketName) + "\n"
-		if out, err := cmd.CombinedOutput(); err != nil || string(out) != want {
+		cmd := exec.Command(args[0], args[1:]...)
+		cmd.Env = r.printEnv(shell)
+		want := "||kept|of the profile|" + r.e.socketDir() + "|serve-web|--socket-path\n"
+		if out, err := cmd.Output(); err != nil || string(out) != want {
 			t.Errorf("%s: %v %q", shell, err, out)
 		}
 		if entries, err := os.ReadDir(r.e.socketDir()); err != nil || len(entries) != 0 {

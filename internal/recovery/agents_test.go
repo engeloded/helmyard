@@ -17,7 +17,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/sessionbay/internal/envelope"
+	"github.com/engeloded/sessionbay/internal/envelope/envelopetest"
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/procfs"
 	"github.com/engeloded/sessionbay/internal/store"
@@ -32,10 +32,7 @@ const (
 
 // The test program also plays the daemon's launch-exec, a Claude, a Codex and a wrapper.
 func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && os.Args[1] == envelope.ExecCommand {
-		fmt.Fprintln(os.Stderr, envelope.Exec(os.Args[2:]))
-		os.Exit(75)
-	}
+	envelopetest.Main()
 	switch name := filepath.Base(os.Args[0]); name {
 	case "claude", "codex":
 		if err := fakeAgent(name, os.Args[1:]); err != nil {

@@ -25,10 +25,14 @@ const (
 	unitHead   = "# Written by sessionbay editor install, which replaces it."
 )
 
-// unitText starts the editor through a login shell, which gives its terminals what others have.
-// What belongs to the app alone is taken out again. VS Code makes a second socket, which asks
-// for no token, in the folder for temporary files: after the profile that becomes the private one.
-const unitText = unitHead + ` Changes belong in
+// These start the editor, between unitHeadText and unitTail. The app's own program does it, see Exec.
+const (
+	unitStart = `/bin/sh -c 'exec "$$0" "$$@"' "%[5]s" ` + ExecCommand + ` "%%t/` + runtimeDir + `" "%[1]s/cli/%[2]s/code"`
+	// unitStartBefore is how earlier versions did it.
+	unitStartBefore = `/bin/bash -lc 'unset $${!SESSIONBAY_@}; export TMPDIR="$$1"; shift; exec "$$0" "$$@"' "%[1]s/cli/%[2]s/code" "%%t/` + runtimeDir + `"`
+)
+
+const unitHeadText = unitHead + ` Changes belong in
 # systemctl --user edit sessionbay-editor
 [Unit]
 Description=VS Code for SessionBay
@@ -37,7 +41,9 @@ Description=VS Code for SessionBay
 Type=exec
 RuntimeDirectory=` + runtimeDir + `
 RuntimeDirectoryMode=0700
-ExecStart=/bin/bash -lc 'unset $${!SESSIONBAY_@}; export TMPDIR="$$1"; shift; exec "$$0" "$$@"' "%[1]s/cli/%[2]s/code" "%%t/` + runtimeDir + `" serve-web --socket-path "%%t/` + runtimeDir + "/" + socketName + `" --without-connection-token --accept-server-license-terms --server-base-path ` + BasePath + ` --default-folder "%%h" --commit-id %[3]s --cli-data-dir "%[1]s/server" --server-data-dir "%[4]s" --disable-telemetry
+ExecStart=`
+
+const unitTail = ` serve-web --socket-path "%%t/` + runtimeDir + "/" + socketName + `" --without-connection-token --accept-server-license-terms --server-base-path ` + BasePath + ` --default-folder "%%h" --commit-id %[3]s --cli-data-dir "%[1]s/server" --server-data-dir "%[4]s" --disable-telemetry
 Restart=on-failure
 RestartSec=5
 # A language server can grow without limit. One that is killed must not end the editor.
@@ -51,15 +57,13 @@ WantedBy=default.target
 
 var escape = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`, `$`, `$$`)
 
-func unit(dir string, pin Pin) ([]byte, error) {
-	return unitWithData(dir, serverData(dir), pin)
-}
-
-func unitWithData(dir, data string, pin Pin) ([]byte, error) {
-	if strings.ContainsAny(dir, "\r\n\x00") {
+func unitWith(start, program, dir, data string, pin Pin) ([]byte, error) {
+	if strings.ContainsAny(program+dir, "\r\n\x00") {
 		return nil, errors.New("editor: the data folder's name holds a line break")
 	}
-	return fmt.Appendf(nil, unitText, escape.Replace(dir), pin.Version, pin.Commit, escape.Replace(data)), nil
+	// The old form does not use the last argument, which Printf would complain of.
+	text := strings.ReplaceAll(unitHeadText+start+unitTail, "%[5]s", strings.ReplaceAll(escape.Replace(program), "%", "%%"))
+	return fmt.Appendf(nil, text, escape.Replace(dir), pin.Version, pin.Commit, escape.Replace(data)), nil
 }
 
 // wanted is the unit, on a Mac the property list, that starts the pinned version.
@@ -67,7 +71,23 @@ func (e *Editor) wanted() ([]byte, error) {
 	if e.mac() {
 		return e.wantedPlist()
 	}
-	return unitWithData(Dir(e.DataDir), e.serverData(), e.Pin)
+	program, err := e.program()
+	if err != nil {
+		return nil, err
+	}
+	wanted, err := unitWith(unitStart, program, Dir(e.DataDir), e.serverData(), e.Pin)
+	if err != nil {
+		return nil, err
+	}
+	before, err := unitWith(unitStartBefore, "", Dir(e.DataDir), e.serverData(), e.Pin)
+	if err != nil {
+		return nil, err
+	}
+	old, _, err := e.readUnit()
+	if err != nil {
+		return nil, err
+	}
+	return keep(old, before, wanted), nil
 }
 
 func (e *Editor) unitPath() string {

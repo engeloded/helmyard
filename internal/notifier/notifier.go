@@ -144,9 +144,14 @@ func what(kind marker.Kind) string {
 	return "Finished its turn"
 }
 
-// Key tells one wait from every other.
+// Key tells one wait from every other. What an agent asks can turn out to be about a plan only after it was
+// told, and stays one wait.
 func Key(ask watcher.Ask) string {
-	return ask.Conversation + "|" + string(ask.Asks) + "|" + ask.ID
+	kind := ask.Asks
+	if ask.Request {
+		kind = marker.Dialog
+	}
+	return ask.Conversation + "|" + string(kind) + "|" + ask.ID
 }
 
 // TurnKey identifies a completed turn independently of its marker.

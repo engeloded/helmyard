@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -22,6 +23,23 @@ func codexSessions(dir string) string {
 		dir = real
 	}
 	return filepath.Join(dir, "sessions")
+}
+
+// CodexDay is the folder in which a Codex begins its next conversation, or the nearest one above that is
+// there: Codex makes them with the first conversation of a day.
+func CodexDay(dir string, now time.Time) string {
+	root := codexSessions(dir)
+	for _, folder := range []string{now.Format("2006/01/02"), now.Format("2006/01"), now.Format("2006")} {
+		if path := filepath.Join(root, folder); isFolder(path) {
+			return path
+		}
+	}
+	return root
+}
+
+func isFolder(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 // maxCodexMeta bounds the first line of a Codex transcript, which holds its instructions.

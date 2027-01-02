@@ -21,7 +21,7 @@ func (s *Supervisor) normalScreen(spec AgentSpec, row store.Session) bool {
 					return true
 				}
 			}
-			return s.login[name] != "" && !slices.Contains(spec.Unset, name)
+			return s.login.Load().env[name] != "" && !slices.Contains(spec.Unset, name)
 		},
 	})
 }

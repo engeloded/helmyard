@@ -26,7 +26,7 @@ func TestPlacesOnAMac(t *testing.T) {
 		t.Errorf("unit file %q", unit)
 	}
 	// A shell without the variables of the install finds them in the property list.
-	plist, err := service.LaunchAgent(service.Agent{Shell: "/bin/zsh", Program: "/p", Log: "/l",
+	plist, err := service.LaunchAgent(service.Agent{Program: "/p", Log: "/l",
 		Env: map[string]string{"SESSIONBAY_DATA_DIR": "/elsewhere/data", "PATH": "/bin"}})
 	if err != nil {
 		t.Fatal(err)

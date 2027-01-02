@@ -56,7 +56,7 @@ func TestTmuxIsInstalledWithPermissionOnly(t *testing.T) {
 		if c.os == "darwin" {
 			no := false
 			r.options.Service = &no
-			r.host.FindAgent = func(string, string) error { return nil }
+			r.host.FindAgent = func(context.Context, string, string) error { return nil }
 		}
 		before := r.tree()
 
@@ -105,7 +105,7 @@ func TestTmuxThatCannotBeOffered(t *testing.T) {
 		}
 		no := false
 		r.options.Service = &no
-		r.host.FindAgent = func(string, string) error { return nil }
+		r.host.FindAgent = func(context.Context, string, string) error { return nil }
 		r.types("y\n")
 		if err := r.install(); err == nil || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("%s: %v", c.says, err)
