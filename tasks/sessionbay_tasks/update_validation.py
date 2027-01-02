@@ -28,29 +28,33 @@ def checked_dependencies(
     ids: TicketIds, given: Iterable[str], exists: Callable[[str], bool], *,
     ticket_id: str | None = None, already: Iterable[str] = (),
 ) -> tuple[str, ...]:
-    """The dependencies as they are written. Each new one has to be the id of a ticket that is there. Those that the
-    ticket has *already* stay as they are, whatever they say: ``validate`` reports what is wrong with them, and
-    another ticket's must not stop a change of this one."""
+    """The dependencies as they are written. Each new one has to be the id of a ticket that is there, and can carry a
+    note in parentheses. Those that the ticket has *already* stay as they are, whatever they say: ``validate`` reports
+    what is wrong with them, and another ticket's must not stop a change of this one."""
     kept = set(already)
+    known = {canonical_root(ids, entry) for entry in kept}
     found: list[str] = []
+    seen: set[str] = set()
     for dependency in given:
         if not isinstance(dependency, str):
             raise ValueError("depends_on entries must be ticket ids")
         if dependency in kept:
             found.append(dependency)
+            seen.add(canonical_root(ids, dependency))
             continue
-        number = ids.parse(dependency.strip().upper())
-        if number is None:
+        written, bracket, note = dependency.strip().partition("(")
+        number = ids.parse(written.strip().upper())
+        if number is None or (bracket and not note.endswith(")")):
             raise ValueError(f"invalid dependency id: {dependency!r}. Give ids like {ids.example}")
         canonical = ids.format(number)
-        if canonical not in kept:
-            if canonical == ticket_id:
-                raise ValueError("ticket cannot depend on itself")
-            if not exists(canonical):
-                raise ValueError(f"unknown dependency: {canonical}. There is no such ticket")
-        if canonical in found:
+        if canonical == ticket_id and canonical not in known:
+            raise ValueError("ticket cannot depend on itself")
+        if canonical not in known and not exists(canonical):
+            raise ValueError(f"unknown dependency: {canonical}. There is no such ticket")
+        if canonical in seen:
             raise ValueError(f"duplicate dependency: {canonical}")
-        found.append(canonical)
+        seen.add(canonical)
+        found.append(f"{canonical} ({note}" if bracket else canonical)
     return tuple(found)
 
 

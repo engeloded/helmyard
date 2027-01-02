@@ -125,6 +125,24 @@ def test_the_front_doors_refuse_a_bad_dependency(board, monkeypatch, capsys):
     assert board.read("2").depends_on == ("DEMO-001",)
 
 
+def test_a_dependency_keeps_its_note(board, monkeypatch, capsys):
+    use_opened(monkeypatch, board)
+    add(board)
+    wanted = ("--type", "Task", "--priority", "P2", "--component", "Testing", "--effort", "S", "--labels", "release:v1")
+    assert cli.main(["--json", "create", "--title", "x", *wanted, "--depends-on", "demo-001 (the page)"]) == cli.EXIT_OK
+    capsys.readouterr()
+    assert board.read("2").depends_on == ("DEMO-001 (the page)",)
+    board.update("2", depends_on=("DEMO-001 (the whole page)",))
+    assert board.read("2").depends_on == ("DEMO-001 (the whole page)",)
+    for given, said in (
+        (("DEMO-001", "DEMO-001 (again)"), "duplicate"), (("DEMO-001 (open",), "invalid"), (("DEMO-099 (gone)",), "unknown"),
+    ):
+        with pytest.raises(ValueError, match=said):
+            board.update("2", depends_on=given)
+    with pytest.raises(ValueError, match="cycle"):
+        board.update("1", depends_on=("DEMO-002 (round)",))
+
+
 # ---------------------------------------------------------------------- the text alone
 
 

@@ -247,9 +247,27 @@ func TestTheEngineRunsOnlyWhenTheBoardChanged(t *testing.T) {
 func TestDependenciesWithNotes(t *testing.T) {
 	t.Parallel() // each has its own folder, and waits for processes
 	b := newBoards(t)
-	b.add("shop", true)
+	root := b.add("shop", false)
 	b.fill("shop")
-	b.create("shop", "Two reasons", "--depends-on", "TASK-001 (the page), a decision")
+	b.create("shop", "Two reasons", "--depends-on", "TASK-001 (the page)")
+	// Words that are no ticket can only be there from before, or from a hand that wrote the file.
+	var file string
+	err := filepath.WalkDir(root, func(path string, _ os.DirEntry, err error) error {
+		if strings.HasPrefix(filepath.Base(path), "TASK-006-") {
+			file = path
+		}
+		return err
+	})
+	if err != nil || file == "" {
+		t.Fatal(file, err)
+	}
+	text, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, bytes.Replace(text, []byte("(the page)"), []byte("(the page), a decision"), 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	d, err := b.source().Read(context.Background(), "shop", "TASK-006")
 	if err != nil || len(d.DependsOn) != 2 {
 		t.Fatalf("%+v, %v", d.DependsOn, err)
