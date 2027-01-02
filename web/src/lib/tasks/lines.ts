@@ -36,16 +36,20 @@ export class LineStore {
   /** What was typed and is not saved, for lib/tasks/origins. */
   typed = (): Typed[] =>
     [...this.drafts].flatMap(([at, { text, first, error, busy }]) => {
-      const [project, , ticket, field] = JSON.parse(at) as string[]
-      return busy || error !== '' || text.trim() !== first.trim() ? [{ project, label: `${ticket}, ${field}`, text }] : []
+      const [project, board, ticket, field] = JSON.parse(at) as string[]
+      return busy || error !== '' || text.trim() !== first.trim() ? [{ project, board, label: `${ticket}, ${field}`, text }] : []
     })
 
-  /** How often the lines of a project were dropped. */
-  private drops = new Map<string, number>()
-  /** Forgets the lines of a project. One that is still on its way does not come back with its answer. */
-  drop = (project: string) => {
-    this.drops.set(project, (this.drops.get(project) ?? 0) + 1)
-    for (const at of [...this.drafts.keys()]) if ((JSON.parse(at) as string[])[0] === project) this.drafts.delete(at)
+  /** What was dropped: a project, or a board of one. */
+  private drops: { project: string; board?: string }[] = []
+  private dropsOf = ({ project, id }: BoardAt) => this.drops.filter((one) => one.project === project && (one.board ?? id) === id).length
+  /** Forgets the lines of a board, or of all of a project. One that is still on its way does not come back with its answer. */
+  drop = (project: string, board?: string) => {
+    this.drops.push({ project, board })
+    for (const at of [...this.drafts.keys()]) {
+      const [of, id] = JSON.parse(at) as string[]
+      if (of === project && (board ?? id) === id) this.drafts.delete(at)
+    }
     this.tell()
   }
 
@@ -87,11 +91,11 @@ export class LineStore {
 
   of({ project, id }: BoardAt, ticket: string): LineKeeper {
     const at = (field: string) => JSON.stringify([project, id, ticket, field])
-    const began = this.drops.get(project)
+    const began = this.dropsOf({ project, id })
     return {
       get: (field) => this.drafts.get(at(field)),
       set: (field, draft) => {
-        if (this.drops.get(project) !== began) return
+        if (this.dropsOf({ project, id }) !== began) return
         if (draft) this.drafts.set(at(field), draft)
         else this.drafts.delete(at(field))
         this.tell()

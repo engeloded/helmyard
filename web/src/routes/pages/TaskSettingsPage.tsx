@@ -199,7 +199,7 @@ export function TaskSettingsPage() {
   const isVague = !wantedProject && Boolean(wanted) && (projects?.length ?? 0) > 1
   const project = wantedProject ? projects?.find(({ name }) => name === wantedProject) : isVague ? undefined : (projects?.find(({ name }) => name === last) ?? projects?.[0])
   return (
-    <OfProject name={project?.name}>
+    <OfProject name={project?.name} board={wanted}>
       <Boards all={all} projects={projects} project={project} wantedProject={wantedProject} wanted={wanted} isVague={isVague} />
     </OfProject>
   )

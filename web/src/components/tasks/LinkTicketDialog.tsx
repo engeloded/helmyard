@@ -33,6 +33,9 @@ function likely(tasks: Task[], name: string): Task[] {
 
 interface Props {
   boards: TaskBoard[]
+  /** The one that is chosen. */
+  id: string
+  onBoard: (id: string) => void
   /** What the session is called. */
   name: string
   /** The ticket that it has by now. */
@@ -46,8 +49,7 @@ const isWritten = (draft: NewTask, name: string) =>
   Object.entries(draft).some(([id, values]) => values.some((value) => value.trim() !== '' && !(id === 'title' && value === name)))
 
 /** Links a session to a ticket that is there, or to a new one. */
-export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Props) {
-  const [id, setId] = useState(boards[0]?.id)
+export function LinkTicketDialog({ boards, id, onBoard, name, linked, onLink, onClose }: Props) {
   const [words, setWords] = useState('')
   const [count, setCount] = useState(SHOWN)
   const [isNew, setNew] = useState(false)
@@ -85,10 +87,14 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
     window.addEventListener('beforeunload', hold)
     return () => window.removeEventListener('beforeunload', hold)
   }, [isUnsaved])
+  /** Another board of this project can be a new one now, with this one still open. */
+  const dropDraft = (project: string, ended?: string) => {
+    if (project === boards[0]?.project) setDrafts((last) => Object.fromEntries(Object.entries(last).filter(([at]) => at !== (ended ?? at))))
+  }
   useTyped(() => {
     if (made) return kept.map(({ id, name: called }) => ({ label: `${made.ticket.key}, ${called}`, text: draft[id].join(', ') }))
-    return isUnsaved ? Object.values(drafts).flatMap(typedIn) : []
-  })
+    return isUnsaved ? Object.entries(drafts).flatMap(([at, one]) => typedIn(one).map((text) => ({ ...text, board: at }))) : []
+  }, dropDraft)
   // A slip beside the dialog, or Escape, would lose the only copy of a text.
   const close = (open: boolean) => (!open && !pending && isUnsaved ? setLeaving(true) : onOpenChange(open))
   const leaving = isLeaving && <LoseTextDialog onLeave={onClose} onStay={() => setLeaving(false)} />
@@ -161,7 +167,7 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
         </DialogHeader>
         <div className="min-w-0 space-y-3">
           {boards.length > 1 && (
-            <select aria-label="Board" className={fieldLook} value={id} disabled={pending} onChange={(event) => setId(event.target.value)}>
+            <select aria-label="Board" className={fieldLook} value={id} disabled={pending} onChange={(event) => onBoard(event.target.value)}>
               {boards.map((one) => (
                 <option key={one.id} value={one.id}>
                   {one.name}

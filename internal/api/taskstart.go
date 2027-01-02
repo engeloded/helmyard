@@ -15,8 +15,7 @@ const inProgress = "In Progress"
 
 type startedBody struct {
 	inProject
-	Board string `json:"board"`
-	Key   string `json:"key"`
+	Key string `json:"key"`
 }
 
 // startedMove says what became of a ticket when a session was started from it.

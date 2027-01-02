@@ -5,7 +5,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/engeloded/sessionbay/internal/tracker"
 )
@@ -14,9 +13,7 @@ func (r *rig) originOf(project string) string {
 	r.t.Helper()
 	p, err := r.server.cfg.Tickets.Named(project)
 	r.check(err)
-	origin, err := r.server.originOf(context.Background(), p)
-	r.check(err)
-	return origin
+	return r.server.originOf(p)
 }
 
 // Every write of a ticket says where the page had it from, and nothing reaches a source that is another one now.
@@ -146,52 +143,91 @@ func TestASessionFromAnotherSourceIsRefused(t *testing.T) {
 	}
 }
 
-// replaced has boards that another one can take the place of.
+// replaced has boards that others can take the place of.
 type replaced struct {
 	*oneTicket
-	places []string
+	places map[string]string
 }
 
-func (s *replaced) Places(context.Context) ([]string, error) { return s.places, nil }
+func (s *replaced) Places(context.Context) (map[string]string, error) { return s.places, nil }
 
-func TestTheOriginFollowsTheBoards(t *testing.T) {
-	source := &replaced{oneTicket: waiting(tracker.Todo), places: []string{"shop at a"}}
+// What happens to one board of a project refuses no write to another one.
+func TestTheOriginFollowsTheBoard(t *testing.T) {
+	source := &replaced{oneTicket: waiting(tracker.Todo), places: map[string]string{"shop": "a", "other": "b"}}
+	source.board.Can.Comment = true
+	source.ticket.CanComment = true
 	r := newRigOf(t, startMoves, source)
-	before := r.originOf("AB")
-	source.places = []string{"shop at b"}
-	status, raw := r.call("POST", "/api/tasks/comment", `{"project":"AB","board":"shop","key":"AB-2","text":"x","origin":"`+before+`"}`)
-	if status != 409 || !strings.Contains(raw, `"reason":"elsewhere"`) {
-		t.Errorf("%d %s", status, raw)
+	var told struct{ Boards []struct{ ID, Origin string } }
+	r.readInto("/api/tasks?project=AB", &told)
+	if len(told.Boards) != 1 || told.Boards[0].ID != "shop" || !strings.HasPrefix(told.Boards[0].Origin, r.originOf("AB")) {
+		t.Fatalf("%+v", told)
+	}
+	read := told.Boards[0].Origin
+	write := func() string {
+		_, raw := r.call("POST", "/api/tasks/change", `{"project":"AB","board":"shop","changes":[],"origin":"`+read+`"}`)
+		return raw
+	}
+	accepted := write()
+	for _, c := range []struct {
+		what   string
+		places map[string]string
+		reason string
+	}{
+		{"the other is replaced", map[string]string{"shop": "a", "other": "c"}, ""},
+		{"the other cannot be read", map[string]string{"shop": "a"}, ""},
+		{"one is added", map[string]string{"shop": "a", "other": "b", "new": "d"}, ""},
+		{"it is replaced", map[string]string{"shop": "c", "other": "b"}, "elsewhere"},
+		{"it cannot be read", map[string]string{"other": "b"}, "not_set_up"},
+	} {
+		source.places = c.places
+		raw := write()
+		if c.reason == "" && raw != accepted || c.reason != "" && !strings.Contains(raw, `"reason":"`+c.reason+`"`) {
+			t.Errorf("%s: %s", c.what, raw)
+		}
 	}
 }
 
-// hanging does not say where its boards are before it is let go, whatever its time is.
-type hanging struct {
-	*oneTicket
-	let chan struct{}
-}
+// panics ends with a panic when it is asked where its boards are.
+type panics struct{ *oneTicket }
 
-func (h hanging) Places(context.Context) ([]string, error) {
-	<-h.let
-	return nil, nil
-}
+func (panics) Places(context.Context) (map[string]string, error) { panic("a slip in the source") }
 
-// A source that hangs is listed without an origin, and holds up no other project.
-func TestTheProjectsDoNotWaitForASourceThatHangs(t *testing.T) {
-	stuck := hanging{waiting(tracker.Todo), make(chan struct{})}
-	t.Cleanup(func() { close(stuck.let) })
+// The list of the projects asks no source, so one that hangs or panics neither ends the daemon nor holds up another one.
+func TestTheProjectsAskNoSource(t *testing.T) {
+	source := panics{waiting(tracker.Todo)}
 	r := newRigFrom(t, func(string) string {
-		return testAgents + "projects:\n  AB: {folder: /w/ab, tasks: {mode: builtin}}\n  CD: {folder: /w/cd, tasks: {mode: builtin}}\n  EF: {folder: /w/ef, tasks: {mode: github, boards: [demo/one]}}\n"
-	}, nil, map[string]tracker.Source{"AB": stuck, "CD": stuck, "EF": waiting(tracker.Todo)})
+		return testAgents + "projects:\n  AB: {folder: /w/ab, tasks: {mode: builtin}}\n  CD: {folder: /w/cd, tasks: {mode: github, boards: [demo/one]}}\n"
+	}, nil, map[string]tracker.Source{"AB": source, "CD": waiting(tracker.Todo)})
 	var told struct {
 		Projects []struct{ Name, Origin string }
 	}
-	began := time.Now()
 	r.readInto("/api/tasks/projects", &told)
-	if took := time.Since(began); took >= 2*originTimeout {
-		t.Errorf("it took %s", took)
+	if len(told.Projects) != 2 || told.Projects[0].Origin != r.originOf("AB") || told.Projects[1].Origin != r.originOf("CD") || source.asked != 0 {
+		t.Errorf("%+v, asked %d times", told.Projects, source.asked)
 	}
-	if len(told.Projects) != 3 || told.Projects[0].Origin != "" || told.Projects[1].Origin != "" || told.Projects[2].Origin != r.originOf("EF") {
-		t.Errorf("%+v", told.Projects)
+}
+
+// keptAt is a board with settings of its own, at a place.
+type keptAt struct {
+	*keeps
+	places map[string]string
+}
+
+func (s *keptAt) Places(context.Context) (map[string]string, error) { return s.places, nil }
+
+// A board whose settings cannot be read is repaired with them, from a page that read it before.
+func TestSettingsOfABoardThatCannotBeReadAreSaved(t *testing.T) {
+	source := &keptAt{places: map[string]string{"shop": "a"}, keeps: &keeps{}}
+	r := newRigOf(t, startMoves, source)
+	p, err := r.server.cfg.Tickets.Named("AB")
+	r.check(err)
+	origins, err := r.server.boardOrigins(context.Background(), p)
+	r.check(err)
+	body := settingsBody{inProject: inProject{Project: "AB", Board: "shop", Origin: origins("shop")}}
+	for reason, places := range map[tracker.Reason]map[string]string{"": {}, tracker.Elsewhere: {"shop": "b"}} {
+		source.places = places
+		if _, err := r.server.writerOf(context.Background(), body); err == nil && reason != "" || err != nil && tracker.As(err).Reason != reason {
+			t.Errorf("at %q: %v", places, err)
+		}
 	}
 }

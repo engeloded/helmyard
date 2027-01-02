@@ -12,7 +12,7 @@ export function ElsewhereNotes() {
   useEffect(
     () =>
       onEnd((project, isKept) => {
-        if (!isKept) toast({ title: `The tickets of ${project} were read anew`, description: 'They come from somewhere else now, or a board of them cannot be used. What was open is closed.', variant: 'warning' })
+        if (!isKept) toast({ title: `The tickets of ${project} were read anew`, description: 'They come from somewhere else now, or their board is gone. What was open is closed.', variant: 'warning' })
       }),
     [toast],
   )
@@ -31,7 +31,7 @@ export function ElsewhereNotes() {
       <DialogContent noClose>
         <DialogHeader>
           <DialogTitle>What you had typed</DialogTitle>
-          <DialogDescription>The tickets come from somewhere else now, or their board cannot be used. None of this is known to be saved. Copy what you want to keep.</DialogDescription>
+          <DialogDescription>The tickets come from somewhere else now, or their board is gone. None of this is known to be saved. Copy what you want to keep.</DialogDescription>
         </DialogHeader>
         <dl className="max-h-[50vh] space-y-3 overflow-y-auto text-sm">
           {kept.map(({ label, text }, i) => (

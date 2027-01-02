@@ -27,7 +27,11 @@ func (s *Server) writerOf(ctx context.Context, body settingsBody) (tracker.Setti
 	}
 	p, err := s.cfg.Tickets.Named(body.Project)
 	if err == nil {
-		err = s.sameSource(ctx, p, body.Origin)
+		err = s.sameSource(ctx, p, body.Board, body.Origin)
+	}
+	if errors.Is(err, errNoBoard) {
+		// Saving the settings is what repairs such a board, and their revision says which file is meant.
+		err = nil
 	}
 	return keeper, err
 }
@@ -88,7 +92,6 @@ func (s *Server) taskSettings(w http.ResponseWriter, r *http.Request) {
 
 type settingsBody struct {
 	inProject
-	Board    string  `json:"board"`
 	Text     *string `json:"text"`
 	Revision *string `json:"revision"`
 }

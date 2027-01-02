@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { ElsewhereNotes } from '../components/tasks/ElsewhereNotes'
 import { SessionTicket } from '../components/tasks/SessionTicket'
-import { tellOrigin } from '../lib/tasks/origins'
+import { tellBoards, tellOrigin } from '../lib/tasks/origins'
 import { TasksPage } from '../routes/pages/TasksPage'
 import { make, resetWorld, snapshotOf, world } from './homeWorld'
 import { renderInRouter } from './renderInRouter'
-import { boardOf, onScreen, serve, taskApi, taskOf } from './tasksWorld'
+import { boardOf, boardsOf, onScreen, serve, taskApi, taskOf } from './tasksWorld'
 
 vi.mock('../api/tasks', async () => (await import('./tasksWorld')).taskClient)
 vi.mock('../api/client', async () => {
@@ -170,5 +170,74 @@ describe('tickets that come from somewhere else now', () => {
     sessionStorage.setItem('sessionbay.kept-typed', JSON.stringify([{ project: 'P', label: 'A-1, comment', text: 'From a pane' }]))
     act(() => void window.dispatchEvent(new StorageEvent('storage')))
     expect(await kept()).toHaveTextContent('From a pane')
+  })
+
+  /** The daemon tells these boards, and the page reads them: with another one here, as only an end is told at once. */
+  const tell = async (...boards: ReturnType<typeof boardOf>[]) => {
+    const told = boards.map(({ id, origin }) => ({ id, origin }))
+    const asked = taskApi.boards.mock.calls.length
+    taskApi.boards.mockResolvedValue(boardsOf(...boards))
+    await act(async () => {
+      tellBoards('P', 'of', [...told, { id: 'passing by', origin: 'of 0' }])
+      tellBoards('P', 'of', told)
+    })
+    await waitFor(() => expect(taskApi.boards.mock.calls.length).toBeGreaterThan(asked))
+  }
+  const begin = (...boards: ReturnType<typeof boardOf>[]) => {
+    serve([taskOf('A-1')])
+    taskApi.boards.mockResolvedValue(boardsOf(...boards))
+    tellBoards('P', 'of', boards)
+  }
+  const [mine, other] = [boardOf({ origin: 'of 1' }), boardOf({ id: 'other', name: 'Other', origin: 'of 2' })]
+
+  it.each(['?ticket=A-1', '?board=b&ticket=A-1'])('keep a typed comment in its field while their board has a problem that passes, at %s', async (address) => {
+    begin(mine)
+    openPage(address)
+    type(await screen.findByRole('textbox', { name: 'New comment' }), 'Half a thought')
+    // As after a restart: the source is slow, and so are its tickets.
+    taskApi.list.mockRejectedValue(new Error('Not yet.'))
+    taskApi.ticket.mockRejectedValue(new Error('Not yet.'))
+    await tell({ ...mine, fields: [], can: { ...mine.can, comment: false }, problem: 'Jira is being asked.' })
+    expect(await screen.findByText(/Jira is being asked/)).toBeVisible()
+    expect(screen.getByRole('textbox', { name: 'New comment' })).toHaveValue('Half a thought')
+    await tell(mine)
+    await waitFor(() => expect(screen.queryByText(/Jira is being asked/)).toBeNull())
+    expect(screen.getByRole('textbox', { name: 'New comment' })).toHaveValue('Half a thought')
+    expect(sessionStorage).toHaveLength(0)
+    expect(world.toast).not.toHaveBeenCalled()
+  })
+
+  it.each(['?ticket=A-1', '?board=b&ticket=A-1'])('stay open when another board is another one, is gone or is new, at %s', async (address) => {
+    begin(mine, other)
+    openPage(address)
+    type(await screen.findByRole('textbox', { name: 'New comment' }), 'Half a thought')
+    for (const boards of [[mine, { ...other, origin: 'of 3' }], [mine], [boardOf({ id: 'a', name: 'A new one', origin: 'of 4' }), mine]]) {
+      await tell(...boards)
+      expect(screen.getByRole('textbox', { name: 'New comment' })).toHaveValue('Half a thought')
+    }
+    expect(sessionStorage).toHaveLength(0)
+    await tell(boardOf({ origin: 'of 5' }))
+    expect(await kept()).toHaveTextContent('Half a thought')
+  })
+
+  it('keep the dialog that links one of this board when another board is another one, without what was written for that', async () => {
+    begin(mine, other)
+    openSession()
+    fireEvent.click(await screen.findByRole('button', { name: 'Link a ticket' }))
+    const write = async (text: string) => {
+      fireEvent.click(await screen.findByRole('button', { name: 'New ticket from this session' }))
+      type(await screen.findByLabelText('Text (optional)'), text)
+    }
+    type(await screen.findByRole('combobox', { name: 'Board' }), 'other')
+    await write('For the other')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByLabelText('Text (optional)')).toBeNull())
+    type(await screen.findByRole('combobox', { name: 'Board' }), 'b')
+    await write('For mine')
+    await tell(mine, { ...other, origin: 'of 3' })
+    expect(screen.getByLabelText('Text (optional)')).toHaveValue('For mine')
+    await tell(boardOf({ origin: 'of 5' }), { ...other, origin: 'of 3' })
+    await waitFor(() => expect(screen.queryByLabelText('Text (optional)')).toBeNull())
+    expect(await kept()).toHaveTextContent('For mine')
   })
 })

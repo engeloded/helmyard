@@ -115,7 +115,7 @@ func (s *Server) actionPrompt(w http.ResponseWriter, r *http.Request) {
 		writeTrackerError(w, r, err)
 		return
 	}
-	if err := s.startedFrom(r.Context(), p.Name, body.Origin); err != nil {
+	if err := s.startedFrom(r.Context(), p.Name, body.TicketBoard, body.Origin); err != nil {
 		writeTrackerError(w, r, err)
 		return
 	}

@@ -33,11 +33,14 @@ A source whose boards have settings of their own is also a `SettingsKeeper` (`se
 
 ## Where a write goes
 
-A project, a board and a key can mean another ticket once the configuration gives the project another source. So `GET /api/tasks/projects`
-gives each project an `origin`, and `GET /api/tasks` gives the project's beside its boards. It is a digest of the mode, the site and cloud id,
-the email of the login, the owners of GitHub's repositories and, with SessionBay Tasks, the project's folder and where each of its boards is: the
-database, or the folder of a board in files. A restore makes a new database beside the old one, so the origin changes with it. It shows none of them,
-and no token goes into it. Which account `gh` is logged in with is not part of it.
+A project, a board and a key can mean another ticket once the configuration gives the project another source. So `GET /api/tasks` gives
+each board an `origin`. It begins with the project's, which that answer and `GET /api/tasks/projects` have too: a digest of the mode, the site and cloud
+id, the email of the login, the owners of GitHub's repositories and, with SessionBay Tasks, the project's folder. There it goes on with a digest of where
+the board is: the database, or the folder of a board in files. A restore makes a new database beside the old one, so the origin of that board changes with it,
+and of no other. An origin shows none of this, and no token goes into it. Which account `gh` is logged in with is not part of it.
+
+A board whose settings cannot be read keeps the place that it had. If SessionBay was started only after that, nobody knows the place: the board then has the
+origin of its project alone, and a write with its longer one is refused with the reason `not_set_up`. Its settings can still be saved, which repairs it.
 
 Every write of a ticket sends it back as `origin`: `create`, `change`, `comment`, `started`, `apply`, both of the settings, and the `ticket` of
 `PATCH /api/sessions/{id}` unless its key is empty. With another one, or with none, it is refused with 409 and the reason `elsewhere`, and nothing is
@@ -46,15 +49,15 @@ written. So a script reads it before it writes.
 A start from a ticket sends it too: `POST /api/sessions` and `POST /api/actions/{name}/prompt` with `ticket_project` take an `origin`, and refuse
 another one in the same way. One that has none is accepted there, as scripts start sessions too.
 
-`GET /api/tasks/projects` asks all sources at the same time and waits at most two seconds. A project whose source has not said by then where its
-boards are is listed with an empty `origin`. That one is refused like any other wrong one, and `GET /api/tasks` of the project gives the real one.
+`GET /api/tasks/projects` asks no source, so one that hangs or fails holds up no other.
 
 In the page an origin belongs to the board that was read with it, and a write sends the one of its board. No write can take a newer one, so what was
-begun for one source is refused by another, also when the page does not know of the change yet. Once it does, all that is open for the project ends
-together: the ticket, questions, dialogs, selections and drafts (`OfProject`). The same happens when a board that could be used is gone or has a
-problem, and when the project has no tickets any more. What was typed is put aside before, and a dialog shows it to be copied, without a reload.
-It stays in the browser's session until the user closes that dialog or logs out. Whatever shows or writes the tickets of a project belongs inside
-an `OfProject`, and names what is typed in it with `useTyped`.
+begun for one source is refused by another, also when the page does not know of the change yet. Once it does, all that is open for the board ends
+together: the ticket, questions, dialogs, selections and drafts (`OfProject`). The same happens when the board is gone from the list, and when the
+project has no tickets any more. What is open for another board stays. So does everything when a board only has a `problem`, which can pass: the page
+keeps the board as it was read last, shows the problem above it, and leaves it to the daemon and the source to refuse a write. What was typed for something that
+ends is put aside before, and a dialog shows it to be copied, without a reload. It stays in the browser's session until the user closes that dialog or the
+login ends. Whatever shows or writes the tickets of a project belongs inside an `OfProject` with its board, and names what is typed in it with `useTyped`.
 
 `create` and `comment` take an `operation`, an id that the caller makes. The same request with the same id gets the first answer and writes nothing,
 also while the first still runs. A refusal that certainly wrote nothing, such as a 4xx or a 429, is not kept, so the same id can be tried
