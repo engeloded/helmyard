@@ -37,6 +37,9 @@ type Publisher struct {
 	Spawn func(start Start, done func(error)) error
 	// Skips says whether nothing is sent of a board with this root; nil sends all.
 	Skips func(root string) bool
+	// Env is the environment of the process, before the engine's own variables. git and what it starts get it too, so
+	// it has none of what the daemon keeps to itself.
+	Env func() []string
 
 	mu      sync.Mutex
 	running map[string]bool
@@ -96,7 +99,7 @@ func (p *Publisher) start(ctx context.Context, name string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, prepareTimeout)
 	defer cancel()
-	start, err := p.Tasks.Start(ctx, []string{"--project", name, "publish", "--background"}, os.Environ())
+	start, err := p.Tasks.Start(ctx, []string{"--project", name, "publish", "--background"}, p.Env())
 	if err != nil {
 		return err
 	}

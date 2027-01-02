@@ -187,7 +187,8 @@ func Start(ctx context.Context, opts Options) (*Daemon, error) {
 	}
 	d := &Daemon{dataDir: opts.DataDir, store: ledger, updates: opts.Updates}
 	if opts.Tasks != nil && opts.Config.Experimental.Tasks {
-		d.publisher = &tasks.Publisher{Tasks: opts.Tasks, Skips: leftBoards(opts.Config)}
+		d.publisher = &tasks.Publisher{Tasks: opts.Tasks, Skips: leftBoards(opts.Config),
+			Env: func() []string { return d.supervisor.ProgramEnv() }} // there is no supervisor yet
 	}
 	if err := d.start(ctx, opts); err != nil {
 		return nil, errors.Join(err, d.Close())

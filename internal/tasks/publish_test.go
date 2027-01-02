@@ -37,7 +37,7 @@ type boards struct {
 
 func newBoards(t *testing.T) *boards {
 	b := &boards{rig: newRig(t)}
-	b.Publisher = &Publisher{Tasks: b.rig.Tasks, Spawn: func(start Start, done func(error)) error {
+	b.Publisher = &Publisher{Tasks: b.rig.Tasks, Env: os.Environ, Spawn: func(start Start, done func(error)) error {
 		if b.refuse != nil {
 			return b.refuse
 		}
@@ -274,7 +274,7 @@ func newRealRig(t *testing.T) *realRig {
 	r.engine = &Tasks{DataDir: filepath.Join(home, "data"), ConfigDir: filepath.Join(home, "config"), Engine: engine.Files,
 		Run: service.Run, LookPath: exec.LookPath, Out: io.Discard}
 	r.ended = make(chan func() error, 1)
-	r.publisher = &Publisher{Tasks: r.engine, Spawn: func(start Start, done func(error)) error {
+	r.publisher = &Publisher{Tasks: r.engine, Env: os.Environ, Spawn: func(start Start, done func(error)) error {
 		return spawnApart(start, func(err error) { r.ended <- func() error { done(err); return err } })
 	}}
 

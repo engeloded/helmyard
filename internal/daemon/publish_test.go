@@ -76,3 +76,26 @@ func TestBoardsArePublishedOnlyWithTheExperimentalFeature(t *testing.T) {
 		return bytes.HasSuffix(said, []byte("--project shop publish --background\n"))
 	})
 }
+
+// Sending a board runs git and what git starts: they get what a session gets, and none of the tokens that the daemon
+// keeps to itself.
+func TestPublishingGetsTheEnvironmentOfASession(t *testing.T) {
+	r := newRig(t)
+	asked, _ := r.waitingBoard()
+	got := filepath.Join(r.dir, "got")
+	// Of the environment only these two are written down, both made up here.
+	r.check(os.WriteFile(filepath.Join(r.dir, "bin", "python3"),
+		fmt.Appendf(nil, "#!/bin/sh\necho \"$@\" >> '%s'\nprintf '%%s\\n' \"${HY_PUB_TOKEN-unset}\" \"$PATH\" > '%s.part' && mv '%s.part' '%s'\n", asked, got, got, got), 0o700))
+	t.Setenv("HY_PUB_TOKEN", planted)
+	r.tasks("experimental: {tasks: true}\nalerts: {ntfy: {token_env: HY_PUB_TOKEN}}\n")
+	_, stop := r.serve()
+	defer stop()
+	var said []byte
+	r.waitFor("the engine to publish", func() bool {
+		said, _ = os.ReadFile(got)
+		return len(said) > 0
+	})
+	if want := "unset\n" + r.opts.SessionPath + "\n"; string(said) != want {
+		t.Errorf("%q, want %q", said, want)
+	}
+}
