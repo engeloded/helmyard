@@ -322,7 +322,7 @@ describe('the title that stays at the top', () => {
       return { top, bottom, left: 0, right: 0, x: 0, y: top, width: 0, height: bottom - top, toJSON: () => ({}) }
     })
   }
-  const pinned = (list: HTMLElement) => list.parentElement!.querySelector<HTMLElement>('[data-pinned-title]')
+  const pinned = (list: HTMLElement) => list.querySelector<HTMLElement>('[data-pinned-title]')
   afterEach(() => vi.restoreAllMocks())
 
   it('is not there while the titles are in sight', async () => {

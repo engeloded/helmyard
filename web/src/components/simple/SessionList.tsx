@@ -186,40 +186,38 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
           <FilterNotes source={source} shown={listed} server={filter} onClear={clear} />
         </div>
       )}
-      <div className={cn('relative flex min-h-0 flex-col', scrolls && 'flex-1')}>
+      <div
+        ref={list}
+        onScroll={look}
+        style={scrolls ? style : undefined}
+        data-session-list
+        role="navigation"
+        aria-label="Sessions"
+        // While SessionBay is away this is the last that is known.
+        className={cn(scrolls ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2' : '-mx-1', daemonStatus === 'down' && 'opacity-60')}
+        {...keys}
+        {...holds}
+      >
         {pinned && <PinnedTitle pinned={pinned} isPhone={isPhone} onMinimize={minimize} />}
-        <div
-          ref={list}
-          onScroll={look}
-          style={style}
-          data-session-list
-          role="navigation"
-          aria-label="Sessions"
-          // While SessionBay is away this is the last that is known.
-          className={cn(scrolls ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2' : '-mx-1', daemonStatus === 'down' && 'opacity-60')}
-          {...keys}
-          {...holds}
-        >
-          {sections.map(sectionOf)}
-          {isEmpty && (
-            <div className="flex flex-col items-center gap-3 px-4 py-7 text-center text-sm text-muted-foreground">
-              <p>{where ? `Nothing runs ${where}.` : 'Nothing is running.'}</p>
-              {where && (
-                <>
-                  <Button variant="outline" size="sm" className="gap-2 text-foreground" disabled={chosen && !chosen.online} onClick={() => onNew(chosen?.key)}>
-                    <Play aria-hidden="true" className="h-4 w-4" />
-                    {chosen ? 'Start one there' : 'Start one'}
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={clear}>
-                    Show all
-                  </Button>
-                </>
-              )}
-            </div>
-          )}
-          {!snapshot && <p className="px-2.5 py-4 text-sm text-muted-foreground">Loading…</p>}
-          {rowMenu.menu}
-        </div>
+        {sections.map(sectionOf)}
+        {isEmpty && (
+          <div className="flex flex-col items-center gap-3 px-4 py-7 text-center text-sm text-muted-foreground">
+            <p>{where ? `Nothing runs ${where}.` : 'Nothing is running.'}</p>
+            {where && (
+              <>
+                <Button variant="outline" size="sm" className="gap-2 text-foreground" disabled={chosen && !chosen.online} onClick={() => onNew(chosen?.key)}>
+                  <Play aria-hidden="true" className="h-4 w-4" />
+                  {chosen ? 'Start one there' : 'Start one'}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={clear}>
+                  Show all
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+        {!snapshot && <p className="px-2.5 py-4 text-sm text-muted-foreground">Loading…</p>}
+        {rowMenu.menu}
       </div>
       {ending && <EndSessionsDialog {...ending} sessions={source.sessions} serverOf={serverOf} onClose={() => setEnding(null)} onToast={toast} />}
     </div>

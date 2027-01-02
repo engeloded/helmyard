@@ -271,6 +271,12 @@ test.describe('the title of a long list', () => {
     const title = (await pinned.getAttribute('aria-label'))!.replace('Minimize ', '')
     const [at, box] = [(await pinned.boundingBox())!, (await list(page).boundingBox())!]
     expect(Math.abs(at.y - box.y)).toBeLessThan(2)
+    // The wheel scrolls from on the title too, as it is part of the list.
+    const scrolled = () => list(page).evaluate((el) => el.scrollTop)
+    const end = await scrolled()
+    await pinned.hover()
+    await page.mouse.wheel(0, -60)
+    await expect.poll(scrolled).toBeLessThan(end)
     await pinned.click()
     await expect(group(page, title).getByRole('button', { name: new RegExp(`^${title}`) })).toHaveAttribute('aria-expanded', 'false')
     await expect(group(page, title).getByRole('button', { name: new RegExp(`^${title}`) })).toBeInViewport()

@@ -1,10 +1,8 @@
 import { ChevronRight } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { countOf, type ListSection } from '@/lib/sessionOrder'
+import { useMediaQuery } from '@/lib/useMediaQuery'
 import { cn } from '@/lib/utils'
-
-/** The height of the pinned title, on a phone one that a thumb can hit. */
-const height = (isPhone: boolean) => (isPhone ? 44 : 30)
 
 /** What a section or a group of the list says about itself, for the title that stands in for its own. */
 export const pinData = (fold: string, title: string, count: number, isShut: boolean, section: ListSection['key'], isNested = false) => ({
@@ -26,13 +24,24 @@ interface Pinned {
   isNested: boolean
   /** How far the next section has pushed it out, as a negative number of pixels. */
   push: number
+  height: number
+}
+
+/** The rows fade out under the title, so that it needs no ground of its own over the sidebar's. */
+function fadeUnder(box: HTMLElement, line: number) {
+  for (const section of box.querySelectorAll<HTMLElement>(':scope > section')) {
+    const edge = line - section.getBoundingClientRect().top
+    section.style.maskImage = edge > 0 ? `linear-gradient(to bottom, transparent ${edge - 2}px, black ${edge + 8}px)` : ''
+  }
 }
 
 /** usePinnedTitle finds the deepest open section or group whose own title has scrolled away while its rows
  *  are at the top of the list, and folds it from there. */
 export function usePinnedTitle(list: RefObject<HTMLElement | null>, isPhone: boolean, toggle: (fold: string) => void) {
   const [pinned, setPinned] = useState<Pinned | null>(null)
-  const bar = height(isPhone)
+  // What a finger taps is 44 px high, on a wide touchscreen too.
+  const isTouch = useMediaQuery('(pointer: coarse)')
+  const bar = isPhone || isTouch ? 44 : 30
   const look = () => {
     const box = list.current
     if (!box) return
@@ -46,8 +55,9 @@ export function usePinnedTitle(list: RefObject<HTMLElement | null>, isPhone: boo
       const isGone = isNested ? head.bottom <= top + bar && bottom > top + bar : head.top < top - 4 && bottom > top + 8
       if (!isGone) continue
       const { fold, title, count, section } = one.dataset as Record<string, string>
-      found = { fold, title, count, section, isNested, push: isNested ? 0 : Math.min(0, Math.round(bottom - top - bar)) }
+      found = { fold, title, count, section, isNested, push: isNested ? 0 : Math.min(0, Math.round(bottom - top - bar)), height: bar }
     }
+    fadeUnder(box, found ? top + found.height + found.push : 0)
     setPinned((was) => (JSON.stringify(was) === JSON.stringify(found) ? was : found))
   }
 
@@ -63,7 +73,7 @@ export function usePinnedTitle(list: RefObject<HTMLElement | null>, isPhone: boo
     const to = landing.current
     if (box && to) {
       landing.current = undefined
-      const one = [...box.querySelectorAll<HTMLElement>('section[data-fold]')].find((section) => section.dataset.fold === to.fold)
+      const one = [...box.querySelectorAll<HTMLElement>('section[data-fold]')].find((section) => section.dataset.fold === to.fold && section.dataset.section === to.section)
       if (one) {
         box.scrollTop += one.getBoundingClientRect().top - box.getBoundingClientRect().top - (to.isNested ? bar : 0)
         one.querySelector<HTMLElement>('[data-row-fold], button')?.focus({ preventScroll: true })
@@ -72,37 +82,47 @@ export function usePinnedTitle(list: RefObject<HTMLElement | null>, isPhone: boo
     look()
   })
 
-  const shown = pinned ? bar + pinned.push : 0
-  // The rows fade out under the title, so that it needs no ground of its own over the sidebar's.
-  const mask = `linear-gradient(to bottom, transparent ${shown - 2}px, black ${shown + 8}px)`
-  const style: CSSProperties | undefined = shown > 0 ? { maskImage: mask, scrollPaddingTop: bar + 4 } : undefined
-  return { pinned, look, minimize, style }
+  // A turned phone or a resized window moves the rows without a scroll or a render.
+  const latest = useRef(look)
+  latest.current = look
+  useEffect(() => {
+    if (!list.current || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => latest.current())
+    watch.observe(list.current)
+    return () => watch.disconnect()
+  }, [list])
+
+  // Room for the title whenever a row is scrolled into view, also before it shows.
+  return { pinned, look, minimize, style: { scrollPaddingTop: bar + 4 } }
 }
 
 const toneOf = (section: string) => (section === 'needs you' ? 'text-warning-foreground' : section === 'finished' ? 'text-news-text' : 'text-muted-foreground')
 
-/** The title that stays at the top of the list. The list's keys go to the title itself, which is why this
+/** The title that stays at the top of the list. It is inside the list, so that the wheel and a swipe over it
+ *  scroll, and the order holds while the pointer is on it. The list's keys go to the title itself, which is why this
  *  one is no stop of the Tab key beside a keyboard. */
 export function PinnedTitle({ pinned, isPhone, onMinimize }: { pinned: Pinned; isPhone: boolean; onMinimize: () => void }) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 overflow-hidden px-2" style={{ height: height(isPhone) + pinned.push }}>
-      <button
-        type="button"
-        data-pinned-title
-        tabIndex={isPhone ? 0 : -1}
-        aria-label={`Minimize ${pinned.title}`}
-        onClick={onMinimize}
-        style={{ transform: `translateY(${pinned.push}px)`, height: height(isPhone) }}
-        className={cn('group/pin pointer-events-auto flex w-full items-center gap-1.5 rounded-lg px-1 text-left font-medium outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', isPhone ? 'text-[13px]' : 'text-xs', toneOf(pinned.section))}
-      >
-        {/* The chevron of the title itself, on a tile: here it reads as a button. */}
-        <span aria-hidden="true" className={cn('grid shrink-0 place-items-center rounded bg-foreground/10 group-hover/pin:bg-foreground/15', isPhone ? '-ml-[5px] h-6 w-6' : '-ml-[3px] h-5 w-5')}>
-          <ChevronRight className="h-3.5 w-3.5 rotate-90" />
-        </span>
-        <span className={cn('min-w-0 truncate', pinned.isNested && 'font-semibold')}>{pinned.title}</span>
-        <span className="ml-auto pr-1.5 tabular-nums pointer-fine:group-hover/pin:hidden">{pinned.count}</span>
-        <span className="ml-auto hidden pr-1.5 pointer-fine:group-hover/pin:inline">Minimize</span>
-      </button>
+    <div className="sticky top-0 z-20 h-0">
+      <div className="overflow-hidden" style={{ height: pinned.height + pinned.push }}>
+        <button
+          type="button"
+          data-pinned-title
+          tabIndex={isPhone ? 0 : -1}
+          aria-label={`Minimize ${pinned.title}`}
+          onClick={onMinimize}
+          style={{ transform: `translateY(${pinned.push}px)`, height: pinned.height }}
+          className={cn('group/pin flex w-full items-center gap-1.5 rounded-lg px-1 text-left font-medium outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', isPhone ? 'text-[13px]' : 'text-xs', toneOf(pinned.section))}
+        >
+          {/* The chevron of the title itself, on a tile: here it reads as a button. */}
+          <span aria-hidden="true" className={cn('grid shrink-0 place-items-center rounded bg-foreground/10 group-hover/pin:bg-foreground/15', isPhone ? '-ml-[5px] h-6 w-6' : '-ml-[3px] h-5 w-5')}>
+            <ChevronRight className="h-3.5 w-3.5 rotate-90" />
+          </span>
+          <span className={cn('min-w-0 truncate', pinned.isNested && 'font-semibold')}>{pinned.title}</span>
+          <span className="ml-auto pr-1.5 tabular-nums pointer-fine:group-hover/pin:hidden">{pinned.count}</span>
+          <span className="ml-auto hidden pr-1.5 pointer-fine:group-hover/pin:inline">Minimize</span>
+        </button>
+      </div>
     </div>
   )
 }
