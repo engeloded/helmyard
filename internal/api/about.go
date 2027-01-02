@@ -17,14 +17,19 @@ const (
 	maxHelpers  = 30
 	maxNearby   = 6
 	maxSameWork = 12
+	maxStarters = 20
 )
 
 // About is what the page of a session shows beside it.
 type About struct {
 	// Timeline is what happened to the session, the newest first.
 	Timeline []Happening `json:"timeline"`
-	Parent   *Related    `json:"parent,omitempty"`
-	Helpers  []Related   `json:"helpers"`
+	// Parent is the last of StartedBy, for a page or a server of an older version.
+	Parent *Related `json:"parent,omitempty"`
+	// StartedBy are the session that started this one and those above that, the ended ones too,
+	// the outermost first.
+	StartedBy []Related `json:"started_by,omitempty"`
+	Helpers   []Related `json:"helpers"`
 	// SameWork are other live sessions of the same ticket, and then those of the same epic.
 	SameWork []Related `json:"same_work"`
 	// Nearby are other sessions in the same folder, the last ones.
@@ -94,8 +99,12 @@ func (s *Server) readAbout(row store.Session) (About, error) {
 	if err != nil {
 		return About{}, err
 	}
+	chain, err := s.startersOf(row)
+	if err != nil {
+		return About{}, err
+	}
 	isFamily := func(one store.Session) bool {
-		return one.ID == row.ID || one.ID == row.ParentSessionID || one.ParentSessionID == row.ID
+		return one.ID == row.ID || one.ParentSessionID == row.ID || slices.ContainsFunc(chain, func(above store.Session) bool { return above.ID == one.ID })
 	}
 	live, err := s.cfg.Store.ListSessions(store.Filter{States: []store.State{store.StatePending, store.StateRunning, store.StateStopping}, LastChanged: true}, 0, 0)
 	if err != nil {
@@ -104,7 +113,7 @@ func (s *Server) readAbout(row store.Session) (About, error) {
 	same := sameWork(row, slices.DeleteFunc(live, isFamily), s.rules())
 	same = same[:min(len(same), maxSameWork)]
 	// Room for those that are left out: the session itself and all that is told of already.
-	near, err := s.cfg.Store.ListSessions(store.Filter{Cwd: row.Cwd, LastChanged: true}, maxNearby+2+len(helpers)+len(same), 0)
+	near, err := s.cfg.Store.ListSessions(store.Filter{Cwd: row.Cwd, LastChanged: true}, maxNearby+1+len(chain)+len(helpers)+len(same), 0)
 	if err != nil {
 		return About{}, err
 	}
@@ -112,27 +121,37 @@ func (s *Server) readAbout(row store.Session) (About, error) {
 		return isFamily(one) || slices.ContainsFunc(same, func(told store.Session) bool { return told.ID == one.ID })
 	})
 	near = near[:min(len(near), maxNearby)]
-	var parent []store.Session
-	if row.ParentSessionID != "" {
-		one, err := s.cfg.Store.GetSession(row.ParentSessionID)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			return About{}, err
-		}
-		if err == nil {
-			parent = append(parent, one)
-		}
-	}
-	related, err := s.related(slices.Concat(parent, helpers, same, near))
+	related, err := s.related(slices.Concat(chain, helpers, same, near))
 	if err != nil {
 		return About{}, err
 	}
-	if len(parent) > 0 {
-		out.Parent = &related[0]
+	if len(chain) > 0 {
+		out.StartedBy, out.Parent = related[:len(chain):len(chain)], &related[len(chain)-1]
 	}
-	related = related[len(parent):]
+	related = related[len(chain):]
 	out.Helpers, related = related[:len(helpers):len(helpers)], related[len(helpers):]
 	out.SameWork, out.Nearby = related[:len(same):len(same)], related[len(same):]
 	return out, nil
+}
+
+// startersOf are the sessions above row in the ledger, the outermost first and the nearest
+// maxStarters of them. It ends at one that is gone, and before one that it already has.
+func (s *Server) startersOf(row store.Session) ([]store.Session, error) {
+	var chain []store.Session
+	seen := map[string]bool{row.ID: true}
+	for id := row.ParentSessionID; id != "" && !seen[id] && len(chain) < maxStarters; {
+		one, err := s.cfg.Store.GetSession(id)
+		if errors.Is(err, store.ErrNotFound) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		seen[id] = true
+		chain, id = append(chain, one), one.ParentSessionID
+	}
+	slices.Reverse(chain)
+	return chain, nil
 }
 
 // sameWork are those of the rows that are about the ticket of row, and then those of its epic.

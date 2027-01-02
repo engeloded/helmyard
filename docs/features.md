@@ -5,7 +5,8 @@ What SessionBay does, part by part. The [guide](https://engeloded.github.io/sess
 ## Home
 
 The home page starts with what's waiting for you, then what has finished. Below that is the progress that sessions report, if any,
-and then the other live sessions, each with the latest line its agent wrote, grouped by epic, ticket, chosen name or parent session. A session in no group stands on its own, and one that an agent started stands with the one that started it.
+and then the other live sessions, each with the latest line its agent wrote, grouped by epic, ticket, chosen name or parent session. A session in no group stands on its own, and one that an agent started stands below the one that started it.
+The lists indent two levels below the first session of a group. A deeper one says its level, such as `↳3`, and on hover the whole way to it.
 You can choose the group yourself, when you start a session or with **Move to group** in its menu: a group that is there, a new name, or none. What you choose goes before the epic and the ticket.
 The menu of a group also starts a session in it, and **End sessions** ends several at once, after you have seen and ticked which. The idle ones of the list can be ended the same way.
 Your projects are there too, with one click to start an agent or a shell in each.
@@ -220,7 +221,8 @@ follows, also when the conversation was renamed while the session was closed. Sh
 
 The side panel of a session opens when you ask for it. It shows the branch, the changed files with their diffs and the last commits. It opens at the
 repository where the agent last edited. It can also compare with the point where the branch left the main one. SessionBay only
-reads git here.
+reads git here. The panel also has what happened to the session and the sessions that belong with it, such as all that started it,
+the outermost first.
 
 A session links to a pull request when its conversation records one confirmed creation URL. SessionBay checks the recent
 conversation the first time and remembers what it found as the conversation grows. A rewind or replacement of the transcript

@@ -3,6 +3,7 @@ import type { ServerStatus } from '@/api/servers'
 import type { GroupKind, LiveSession, Snapshot, Wait } from '@/api/types'
 import { serverTrouble } from '@/components/ServerLabel'
 import { serverOf } from '@/lib/serverRef'
+import { startersOf } from '@/lib/sessionTree'
 import { waitFor } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
 
@@ -32,6 +33,8 @@ export interface ListedSession {
   group?: { key: string; title: string; kind?: GroupKind }
   /** The ref of the session that looks after it. */
   helperOf?: string
+  /** The live sessions above it, the nearest first, also those that a filter hides. */
+  starters?: LiveSession[]
   /** This is the last that is known: its server does not answer. */
   stale?: boolean
 }
@@ -68,13 +71,13 @@ export const listServers = (others: ServerStatus[], selfName = '', isListed = tr
 export function listedOf(snapshot: Snapshot | null, away: ReadonlySet<string> = new Set()): Listed {
   if (!snapshot) return { sessions: [], outside: [] }
   const groups = new Map(snapshot.groups.flatMap((group) => group.session_ids.map((id) => [id, { key: group.key, title: group.title, kind: group.kind }] as const)))
-  const live = new Set(snapshot.sessions.map((s) => s.id))
+  const byId = new Map(snapshot.sessions.map((s) => [s.id, s]))
   return {
     sessions: snapshot.sessions.map((session) => {
       const server = serverOf(session.id)
-      return { ref: session.id, server, session, wait: waitFor(snapshot, session.id), group: groups.get(session.id), helperOf: session.helper_of, ...(away.has(server) && { stale: true }) }
+      return { ref: session.id, server, session, wait: waitFor(snapshot, session.id), group: groups.get(session.id), helperOf: session.helper_of, starters: startersOf(session, byId), ...(away.has(server) && { stale: true }) }
     }),
-    outside: snapshot.needs_you.filter((wait) => !away.has(serverOf(wait.key))).filter((wait) => !wait.ledger_id || !live.has(wait.ledger_id)).map((wait) => ({ server: serverOf(wait.key), wait })),
+    outside: snapshot.needs_you.filter((wait) => !away.has(serverOf(wait.key))).filter((wait) => !wait.ledger_id || !byId.has(wait.ledger_id)).map((wait) => ({ server: serverOf(wait.key), wait })),
   }
 }
 

@@ -6,11 +6,14 @@ import { OpenShell } from '@/components/OpenShell'
 import { SessionRow } from '@/components/SessionRow'
 import type { ActionsOf } from '@/components/SessionDialogs'
 import type { Group, GroupInfo, LiveSession, Session, Snapshot } from '@/api/types'
+import { DEEPEST_INDENT, lineage } from '@/components/DepthMark'
 import { plural } from '@/lib/plural'
 import { formatRelative } from '@/lib/relativeTime'
 import { serverOf } from '@/lib/serverRef'
+import { leadsGroup } from '@/lib/sessionOrder'
 import { sessionLabel } from '@/lib/sessionName'
 import { finishedOf, questionsOf, viewOf } from '@/lib/sessionState'
+import { byCreation, sessionTree, startersOf, type Place } from '@/lib/sessionTree'
 
 /** The sessions that wait for the user. */
 export const waitingIn = (snapshot: Snapshot | null): ReadonlySet<string> =>
@@ -84,29 +87,49 @@ export function LiveGroups({ snapshot, actionsOf }: { snapshot: Snapshot; action
   const sessionsOf = (ids: string[]) => ids.flatMap((id) => byId.get(id) ?? [])
   const calm = (sessions: LiveSession[]) => sessions.filter((s) => !waiting.has(s.id))
 
-  const rows = (inside: LiveSession[]) => {
-    const here = new Set(inside.map((s) => s.id))
-    const hangs = (s: LiveSession) => Boolean(s.helper_of && here.has(s.helper_of))
-    const row = (s: LiveSession, under = false) => {
-      const lead = !under && s.helper_of ? byId.get(s.helper_of) : undefined
-      return <SessionRow key={s.id} session={s} view={viewOf(s)} helperOf={lead && sessionLabel(lead)} under={under} {...actionsOf(s)} />
+  // A pane hangs under the one above it while that one shows: one that waits has its card at the top of
+  // the page, so those it started stand by themselves and say whom they help.
+  const rows = (inside: LiveSession[], group?: Group) => {
+    const lead = group && inside.find((s) => leadsGroup(s.id, serverOf(s.id), group))
+    const places = sessionTree(inside, { ref: (s) => s.id, above: (s) => startersOf(s, byId).map(({ id }) => id), compare: byCreation, lead })
+    // Under one that waits, those it started fall out of the tree: this is the first of them.
+    const fallen = ({ item, above }: Place<LiveSession>) => {
+      const last = above.findLastIndex((one) => waiting.has(one.id))
+      return last === -1 ? undefined : (above[last + 1] ?? item)
     }
-    return inside
-      .filter((s) => !hangs(s))
-      .map((s) => {
-        const helpers = calm(inside.filter((h) => h.helper_of === s.id))
+    const row = ({ item: s, above }: Place<LiveSession>) => {
+      const waits = [...above].reverse().findIndex((one) => waiting.has(one.id))
+      const indent = Math.min(waits === -1 ? above.length : waits, DEEPEST_INDENT)
+      const starters = startersOf(s, byId)
+      const elsewhere = above.length === 0 ? starters[0] : undefined
+      const helped = indent === 0 ? (above.at(-1) ?? elsewhere) : undefined
+      const pane = <SessionRow key={s.id} session={s} view={viewOf(s)} helperOf={helped && sessionLabel(helped)} indent={indent} depth={above.length} {...lineage(s, starters)} {...actionsOf(s)} />
+      return { pane, indent }
+    }
+    // One that stands by itself below others keeps its distance from the pane above it.
+    const shown = (place: Place<LiveSession>) => {
+      const { pane, indent } = row(place)
+      return indent === 0 && place.above.length > 0 ? <div key={place.item.id} className="pt-3 first:pt-0">{pane}</div> : pane
+    }
+    return places
+      .filter((place) => place.above.length === 0)
+      .map(({ item: top }) => {
+        const tree = places.filter(({ item, above }) => (above[0] ?? item) === top && !waiting.has(item.id))
+        // What still hangs under the top comes first, and then each fallen part, kept together.
+        const parts = new Map<LiveSession | undefined, Place<LiveSession>[]>([[undefined, []]])
+        for (const place of tree) parts.set(fallen(place), [...(parts.get(fallen(place)) ?? []), place])
+        const own = [...parts.values()].flat()
+        if (own.length === 0) return null
+        const helpers = own.filter(({ item }) => item !== top)
         const folded = helpers.slice(HELPERS_SHOWN)
-        // Without their session above them, they stand as panes of their own.
-        const under = !waiting.has(s.id)
-        if (!under && helpers.length === 0) return null
         return (
-          <div key={s.id} className={under ? undefined : 'space-y-3'}>
-            {under && row(s)}
-            {helpers.slice(0, HELPERS_SHOWN).map((h) => row(h, under))}
+          <div key={top.id}>
+            {own.filter(({ item }) => item === top).map(shown)}
+            {helpers.slice(0, HELPERS_SHOWN).map(shown)}
             {folded.length > 0 && (
-              <div className={under ? 'ml-8 mr-3' : undefined}>
+              <div className="ml-8 mr-3">
                 <Fold label={plural(folded.length, 'more helper')}>
-                  {() => <div className={under ? '-ml-8 -mr-3' : 'space-y-3'}>{folded.map((h) => row(h, under))}</div>}
+                  {() => <div className="-ml-8 -mr-3">{folded.map(shown)}</div>}
                 </Fold>
               </div>
             )}
@@ -138,7 +161,7 @@ export function LiveGroups({ snapshot, actionsOf }: { snapshot: Snapshot; action
         if (calm(sessions).length === 0) return null
         return (
           <GroupCard key={group.key} group={group} server={serverOf(group.key)} note={head(sessions, group)} folders={foldersOf(sessions)}>
-            {rows(sessions)}
+            {rows(sessions, group)}
           </GroupCard>
         )
       })}

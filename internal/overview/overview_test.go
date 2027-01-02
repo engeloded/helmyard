@@ -96,14 +96,25 @@ func TestHelperOfAndCircles(t *testing.T) {
 		row("gone", dead), row("orphan", parent("gone")),
 	)
 	for id, want := range map[string]string{"top": "", "mid": "top", "low": "top", "orphan": "", "x": "", "yy": "", "zzz": ""} {
-		if got := v.HelperOf(id, nil); got != want {
-			t.Errorf("%s helps %q, want %q", id, got, want)
+		if under, got := v.Above(id, nil); got != want || under != want {
+			t.Errorf("%s helps %q under %q, want %q", id, got, under, want)
 		}
 	}
 	// The oldest of the circle stands alone, and the others are with it.
 	for _, id := range []string{"x", "yy", "zzz"} {
 		if got := v.GroupOf(id).Key; got != "parent_session:x" {
 			t.Errorf("%s is in %q", id, got)
+		}
+	}
+}
+
+func TestAboveSkipsWhatIsNotLive(t *testing.T) {
+	v := view(all, row("top"), row("ended", parent("top"), dead), row("mid", parent("ended")), row("quit", parent("mid")), row("low", parent("quit")))
+	for id, want := range map[string][2]string{
+		"top": {"", ""}, "mid": {"top", "top"}, "quit": {"mid", "top"}, "low": {"mid", "top"},
+	} {
+		if under, helps := v.Above(id, map[string]bool{"quit": true}); under != want[0] || helps != want[1] {
+			t.Errorf("%s is under %q and helps %q, want %q", id, under, helps, want)
 		}
 	}
 }

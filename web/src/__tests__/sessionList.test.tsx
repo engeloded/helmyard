@@ -299,7 +299,7 @@ describe('folding', () => {
     expect(names(list)).toEqual([['Live', 'lead', 'h1', 'h2']])
     const dimmed = [...list.querySelectorAll('[data-dimmed]')].map((el) => el.getAttribute('data-session'))
     expect(dimmed).toEqual(['lead', 'h1'])
-    expect(row(list, 'h1').closest('[data-row]')).toHaveClass('ml-5')
+    expect(row(list, 'h1').closest('[data-row]')).toHaveClass('ml-9')
     act(() => chevron('lead').focus())
     fireEvent.click(chevron('lead'))
     expect(row(list, 'h1')).toBeNull()
@@ -335,6 +335,33 @@ describe('folding', () => {
     expect(row(list, 'lead')).toHaveFocus()
     key('ArrowDown')
     expect(row(list, 'h1')).toHaveFocus()
+  })
+
+  it('indents two levels, and says the level of what is deeper', async () => {
+    const below = (id: string, minute: number, under: string) => session(id, minute, { under, parent_id: under })
+    const chain = [session('lead', 1), below('worker', 2, 'lead'), below('deep', 3, 'worker'), below('deeper', 4, 'deep')]
+    world.snapshot = snapshotOf(chain, { groups: [groupOf('parent_session:lead', ['lead', 'worker', 'deep', 'deeper'], { kind: 'parent_session', title: 'lead' })] })
+    const { list } = await show()
+    const indent = (id: string) => row(list, id).closest('[data-row]')!.className.match(/\bml-\S+/)?.[0]
+    expect(['lead', 'worker', 'deep', 'deeper'].map(indent)).toEqual([undefined, 'ml-9', 'ml-[3.125rem]', 'ml-[3.125rem]'])
+    expect(list.querySelectorAll('[data-depth]')).toHaveLength(1)
+    const mark = row(list, 'deeper').querySelector('[data-depth="3"]')!
+    expect(mark).toHaveTextContent('↳3level 3, started by deep,')
+    expect(mark).toHaveAttribute('title', 'lead › worker › deep › deeper')
+    expect(row(list, 'deeper')).toHaveAccessibleName(/level 3, started by deep/)
+  })
+
+  it('hangs one whose starter is not of the group below the lead, and names only who started it', async () => {
+    const below = (id: string, minute: number, under?: string, parent_id = under) => session(id, minute, { under, parent_id })
+    // `other` is of no group, and `own` was started by one that has ended: the nearest live one above it is `deep`.
+    const chain = [below('lead', 1), below('other', 2, 'lead'), below('deep', 3, 'other'), below('low', 4, 'deep'), below('own', 5, 'low', 'ended')]
+    world.snapshot = snapshotOf(chain, { groups: [groupOf('parent_session:lead', ['lead', 'deep', 'low', 'own'], { kind: 'parent_session', title: 'lead' })] })
+    const { list } = await show()
+    const indent = (id: string) => row(list, id).closest('[data-row]')!.className.match(/\bml-\S+/)?.[0]
+    expect(['deep', 'low', 'own'].map(indent)).toEqual(['ml-9', 'ml-[3.125rem]', 'ml-[3.125rem]'])
+    const mark = row(list, 'own').querySelector('[data-depth="3"]')!
+    expect(mark).toHaveAttribute('title', 'lead › other › deep › low › own')
+    expect(mark).toHaveTextContent(/level 3,$/)
   })
 
   it('has a heading for the others of a lead that has ended', async () => {
