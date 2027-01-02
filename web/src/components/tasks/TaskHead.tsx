@@ -1,6 +1,7 @@
 import { useId, type RefObject } from 'react'
-import { HelpCircle, Plus, RefreshCw, Search, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Link } from '@tanstack/react-router'
+import { HelpCircle, Plus, RefreshCw, Search, Settings2, X } from 'lucide-react'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Tip } from '@/components/ui/tip'
@@ -97,6 +98,13 @@ export function TaskHead({ boards, board, search, onSearch, words, onWords, filt
               <Button variant="ghost" size="sm" className={icon} aria-label="Read again" disabled={busy} onClick={onRefresh}>
                 <RefreshCw aria-hidden="true" className={cn('h-4 w-4', busy && 'animate-spin')} />
               </Button>
+            </Tip>
+          )}
+          {board?.settings && (
+            <Tip label="Board settings">
+              <Link to="/tasks/settings" search={{ board: board.id }} aria-label="Board settings" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), icon)}>
+                <Settings2 aria-hidden="true" className="h-4 w-4" />
+              </Link>
             </Tip>
           )}
           <Tip label="Keys">
