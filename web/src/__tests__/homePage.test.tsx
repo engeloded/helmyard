@@ -240,6 +240,38 @@ describe('HomePage: live', () => {
     expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('helper of lead')).toBeInTheDocument()
   })
 
+  it('has each helper below its own session, indented twice at most and with its level', async () => {
+    const one = (id: string, under: string | undefined, minute: number) => make({ id, label: id, under, created_at: `2026-06-27T12:0${minute}:00Z` } as never)
+    world.snapshot = snapshotOf([one('top', undefined, 0), one('a', 'top', 1), one('b', 'top', 2), one('a1', 'a', 3), one('a11', 'a1', 4)], {
+      groups: [groupOf('parent_session:top', ['top', 'a', 'b', 'a1', 'a11'], { kind: 'parent_session', title: 'top' })],
+    })
+    renderSessions()
+    const group = await screen.findByRole('region', { name: 'top' })
+    expect(rows(group)).toEqual(['top', 'a', 'a1', 'a11'])
+    fireEvent.click(within(group).getByRole('button', { name: '1 more helper' }))
+    expect(rows(group)).toEqual(['top', 'a', 'a1', 'a11', 'b'])
+    const pane = (id: string) => group.querySelector(`[data-session="${id}"]`)!
+    expect(pane('a')).toHaveClass('ml-8')
+    expect(pane('a1')).toHaveClass('ml-14')
+    expect(pane('a11')).toHaveClass('ml-14')
+    expect(group.querySelectorAll('[data-depth]')).toHaveLength(1)
+    expect(pane('a11').querySelector('[data-depth="3"]')).toHaveAttribute('title', 'top › a › a1 › a11')
+  })
+
+  it('keeps the helpers of one that waits in the middle, which say whom they help', async () => {
+    const one = (id: string, under?: string) => make({ id, label: id, under } as never)
+    world.snapshot = snapshotOf([one('top'), one('mid', 'top'), one('low', 'mid'), one('lower', 'low')], {
+      groups: [groupOf('parent_session:top', ['top', 'mid', 'low', 'lower'], { kind: 'parent_session', title: 'top' })],
+      needs_you: [waitOf({ ledger_id: 'mid', name: 'mid' })],
+    })
+    renderSessions()
+    const group = await screen.findByRole('region', { name: 'top' })
+    expect(rows(group)).toEqual(['top', 'low', 'lower'])
+    expect(group.querySelector('[data-session="low"]')).toHaveTextContent('helper of mid')
+    expect(group.querySelector('[data-session="low"]')).not.toHaveClass('ml-8')
+    expect(group.querySelector('[data-session="lower"]')).toHaveClass('ml-8')
+  })
+
   it('shows only the sessions that need attention or finished', async () => {
     world.snapshot = snapshotOf([
       make({ id: 'a', label: 'asks' }), { ...make({ id: 'b', label: 'works' }), activity: 'working' },

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Asks } from '../api/types'
-import type { ListedSession } from '../hooks/useSessionSource'
+import { listedOf, type ListedSession } from '../hooks/useSessionSource'
 import { arrange, countOf, hiddenWaits, inOrder, isDimmed, keepOrder, marksOf, marksText, sectionOf, onServer, waitCount, waitsOn } from '../lib/sessionOrder'
-import { make, waitOf } from './homeWorld'
+import { make, snapshotOf, waitOf } from './homeWorld'
 
 // Where the list puts each session: a group stays together, in the section of its most urgent member.
 
@@ -15,13 +15,15 @@ interface More {
   group?: string
   kind?: 'ticket' | 'parent_session'
   helperOf?: string
+  /** The nearest above it, which is the outermost unless said. */
+  under?: string
   server?: string
   stale?: boolean
   active?: number
   extra?: Partial<ListedSession['session']>
 }
-const listed = (ref: string, started: number, { asks, since = 0, group = '', kind = 'ticket', helperOf, server = '', stale, active, extra }: More = {}): ListedSession => ({
-  ref, server, stale, helperOf,
+const listed = (ref: string, started: number, { asks, since = 0, group = '', kind = 'ticket', helperOf, under = helperOf, server = '', stale, active, extra }: More = {}): ListedSession => ({
+  ref, server, stale, helperOf, under,
   session: { ...make({ id: ref, name: ref, created_at: at(started) }), ...(active !== undefined && { last_activity: at(active) }), ...extra },
   group: group ? { key: server ? `${server}~${group}` : group, title: group, kind } : undefined,
   wait: asks && waitOf({ ledger_id: ref, asks, since: at(since) }),
@@ -104,6 +106,56 @@ describe('a group', () => {
       listed('late', 4, { group: 'g', helperOf: 'lead', active: 2 }), listed('early', 3, { group: 'g', helperOf: 'lead', active: 40 }),
     ]
     expect(shape(list)).toEqual([['Idle', ['lead', 'early', 'late', 'other']]])
+  })
+})
+
+describe('the tree of a group', () => {
+  const led = (ref: string, started: number, under?: string, more: More = {}) => listed(ref, started, { group: 'parent_session:lead', kind: 'parent_session', helperOf: under ? 'lead' : undefined, under, ...more })
+  const held = (ref: string, started: number, under?: string, more: More = {}) => listed(ref, started, { group: 'g', under, ...more })
+  const block = (list: ListedSession[]) => sections(list)[0].blocks[0]
+  const tree = (list: ListedSession[]) => {
+    const { items, places } = block(list)
+    return items.map(({ ref }) => `${ref} ${places!.get(ref)!.depth}`)
+  }
+
+  it('has each right after the one that started it, before a later sibling', () => {
+    const list = [led('lead', 1), led('a', 2, 'lead'), led('b', 3, 'lead'), led('a1', 4, 'a'), led('a2', 7, 'a'), led('a11', 5, 'a1'), led('b1', 6, 'b')]
+    expect(tree(list)).toEqual(['lead 0', 'a 1', 'a1 2', 'a11 3', 'a2 2', 'b 1', 'b1 2'])
+    expect(block(list).places!.get('a11')!.above.map(({ ref }) => ref)).toEqual(['lead', 'a', 'a1'])
+  })
+
+  it('hangs one under the nearest that is here, past one that ended', () => {
+    // The server names `a` for what `ended` started, and the lead for what no live one started.
+    const list = [led('lead', 1), led('ended', 2, 'a', { extra: { state: 'dead' } }), led('a', 3, 'lead'), led('low', 4, 'a'), led('orphan', 5, 'gone')]
+    expect(tree(list)).toEqual(['lead 0', 'a 1', 'low 2', 'orphan 1'])
+  })
+
+  it('has those that joined by hand directly under the lead', () => {
+    expect(tree([led('lead', 2), led('hand', 1), led('a', 3, 'lead')])).toEqual(['lead 0', 'hand 1', 'a 1'])
+  })
+
+  it('has every member once where they started each other in a circle', () => {
+    expect(tree([held('x', 1, 'y'), held('y', 2, 'x'), held('z', 3, 'y')])).toEqual(['x 1', 'y 2', 'z 3'])
+    expect(tree([held('below', 1, 'x'), held('x', 2, 'y'), held('y', 3, 'x')])).toEqual(['x 1', 'below 2', 'y 2'])
+    expect(tree([led('lead', 1), led('x', 2, 'y'), led('y', 3, 'x')])).toEqual(['lead 0', 'x 1', 'y 2'])
+  })
+
+  it('starts the top ones of a heading at level 1, the tree that was last active first', () => {
+    const list = [held('old', 1, undefined, { active: 2 }), held('new', 2, undefined, { active: 20 }), held('of-old', 3, 'old', { active: 40 })]
+    expect(tree(list)).toEqual(['old 1', 'of-old 2', 'new 1'])
+  })
+
+  it('keeps the level of each with the order that is kept', () => {
+    const list = [led('lead', 1), led('a', 2, 'lead'), led('a1', 3, 'a')]
+    const [kept] = keepOrder(sections(list), [led('lead', 1), led('a1', 3), led('a', 2, 'a1')])
+    expect(kept.blocks[0].items.map(({ ref }) => `${ref} ${kept.blocks[0].places!.get(ref)!.depth}`)).toEqual(['lead 0', 'a 1', 'a1 2'])
+  })
+})
+
+describe('the session above one', () => {
+  it('is the nearest, and from an older server the outermost', () => {
+    const snapshot = snapshotOf([make({ id: 'a' }), { ...make({ id: 'b' }), under: 'a', helper_of: 'top' }, { ...make({ id: 'c' }), helper_of: 'a' }])
+    expect(listedOf(snapshot).sessions.map(({ under }) => under)).toEqual([undefined, 'a', 'a'])
   })
 })
 
