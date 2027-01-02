@@ -256,6 +256,22 @@ test.describe('on a wide touchscreen', () => {
   })
 })
 
+/** Scrolls from the top until a title is pinned, and says how far its words are from those of the title it took over from. */
+const takeover = (page: Page) => list(page).evaluate(async (el) => {
+  const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  for (el.scrollTop = 0; el.scrollTop < el.scrollHeight - el.clientHeight; el.scrollTop += 1) {
+    await frame()
+    const pinned = el.querySelector('[data-pinned-title]')
+    if (!pinned) continue
+    const name = pinned.getAttribute('aria-label')!.replace('Minimize ', '')
+    const words = (button: Element) => [...button.querySelectorAll(':scope > span')].map((span) => span.getBoundingClientRect())
+    const [own, count] = words(el.querySelector(`section[aria-label="${name}"] > h2 > button`)!)
+    const [title, number] = words(pinned)
+    return [title.x - own.x, title.y - own.y, number.right - count.right]
+  }
+  return null
+})
+
 test.describe('the title of a long list', () => {
   test.use({ viewport: { width: 1280, height: 720 } })
 
@@ -266,6 +282,7 @@ test.describe('the title of a long list', () => {
     const pinned = page.locator('[data-pinned-title]')
     await expect(row(page, sessions[13].id)).toBeAttached()
     await expect(pinned).toHaveCount(0)
+    for (const off of (await takeover(page))!) expect(Math.abs(off)).toBeLessThanOrEqual(1.5)
     await list(page).evaluate((el) => (el.scrollTop = el.scrollHeight))
     await expect(pinned).toBeVisible()
     const title = (await pinned.getAttribute('aria-label'))!.replace('Minimize ', '')
@@ -326,6 +343,7 @@ test.describe('on a phone', () => {
     // the title can move or leave under the thumb.
     const pinned = page.locator('[data-pinned-title]')
     await expect(async () => {
+      for (const off of (await takeover(page))!) expect(Math.abs(off)).toBeLessThanOrEqual(1.5)
       await list(page).evaluate((el) => (el.scrollTop = el.scrollHeight))
       expect((await pinned.boundingBox())!.height).toBeGreaterThanOrEqual(44)
       const title = (await pinned.getAttribute('aria-label'))!.replace('Minimize ', '')
