@@ -143,7 +143,7 @@ func (s *Server) sessions(ctx context.Context, which ...string) ([]Session, erro
 		}
 		select {
 		case <-ctx.Done():
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", err, ctx.Err())
 		case <-time.After(silentPause):
 		}
 	}
