@@ -25,7 +25,7 @@ from sessionbay_tasks.migration import Plan
 from sessionbay_tasks.projects import Places, Registry
 from sessionbay_tasks.settings import FILES, SQLITE, Project
 from sessionbay_tasks.sqlite_backend import SqliteBackend
-from sessionbay_tasks.ticket_file import file_name
+from sessionbay_tasks.ticket_file import file_name, parse_ticket
 
 
 def write_back(places: Places, name: str, *, apply: bool = False) -> dict[str, Any]:
@@ -53,7 +53,7 @@ def write_back(places: Places, name: str, *, apply: bool = False) -> dict[str, A
                         )
                     stored = _as_read(tx, project)
                     plan = _plan(files, target, stored)
-                    problems = [*hidden, *_unlike(tx, project, target, plan, stored)]
+                    problems = [*hidden, *_unknown(files, target, stored), *_unlike(tx, project, target, plan, stored)]
                     ready = not problems and not blocks
                     if apply and ready:
                         files.write_board(plan)
@@ -78,6 +78,7 @@ def write_back(places: Places, name: str, *, apply: bool = False) -> dict[str, A
         "tickets": len(stored),
         "written": len(plan.writes),
         "removed": len(plan.deletes),
+        "removed_files": sorted(path.relative_to(target.tasks_dir).as_posix() for path in plan.deletes),
         "problems": problems,
         "blocked_by": blocks,
         "notes": [
@@ -103,7 +104,7 @@ def _as_read(tx: Transaction, project: Project) -> list[Stored]:
 def _plan(files: FilesBackend, target: Project, stored: Sequence[Stored]) -> Plan:
     """Only what differs is written. A file keeps its name while its folder and priority fit."""
     folder, ids = target.tasks_dir, target.ids
-    here = files.board_files()
+    here = _engine_files(files, target)
     names = {
         (path.parent.name, ids.format(int(match[1])), match[2]): path for path in here if (match := ids.file_name.match(path.name))
     }
@@ -129,6 +130,49 @@ def _plan(files: FilesBackend, target: Project, stored: Sequence[Stored]) -> Pla
     )
 
 
+def _engine_files(files: FilesBackend, target: Project) -> set[Path]:
+    """The files of the board that have a name that the engine gives. Others, like a README among the detail
+    texts, are left alone."""
+    ids = target.ids
+
+    def named(path: Path) -> bool:
+        if path.parent.name == chunk_sidecar.DIR_NAME:
+            return path.suffix == ".json" and ids.parse(path.stem) is not None
+        if path.parent.name == history.DIR_NAME:
+            return path.suffix == ".md" and path.stem.isdigit() and ids.pad(int(path.stem)) == path.stem
+        return True
+
+    return {path for path in files.board_files() if named(path)}
+
+
+def _unknown(files: FilesBackend, target: Project, stored: Sequence[Stored]) -> list[str]:
+    """The files that hold what the database never had, and that the way back would remove or overwrite. A
+    ticket that was written after the move, as on another branch, can have the number of one of the database:
+    the day of its making tells them apart, which no command changes."""
+    folder, ids = target.tasks_dir, target.ids
+    tickets = {one.ticket.id: one for one in stored}
+    details = {ids.pad(one.ticket.number) for one in stored if one.detail is not None}
+
+    def known(path: Path) -> bool:
+        if path == folder / index_file.FILE_NAME:
+            return True
+        if path.parent.name == chunk_sidecar.DIR_NAME:
+            return path.stem in tickets
+        if path.parent.name == history.DIR_NAME:
+            return path.stem in details
+        try:
+            found = parse_ticket(target, path, path.parent.name)
+        except UnicodeError:
+            return False
+        return found is not None and found.id in tickets and found.created == tickets[found.id].ticket.created
+
+    return [
+        f"{path.relative_to(folder).as_posix()}: holds what the database never had, and would be lost. Keep what "
+        "you need of it (a ticket is made anew with: sessionbay taskctl create), then remove the file and commit that"
+        for path in sorted(_engine_files(files, target)) if not known(path)
+    ]
+
+
 def _text(path: Path) -> str | None:
     """As a reader sees it, for whom every line end is the same. None if it is no text."""
     try:
@@ -152,7 +196,7 @@ def _unlike(tx: Transaction, project: Project, target: Project, plan: Plan, stor
     folder = target.tasks_dir
     with tempfile.TemporaryDirectory(prefix="sessionbay-return-") as scratch:
         copy = Path(scratch) / "tasks"
-        kept = {path: path.read_bytes() for path in FilesBackend(folder, target).board_files() - plan.deletes}
+        kept = {path: path.read_bytes() for path in _engine_files(FilesBackend(folder, target), target) - plan.deletes}
         for path, data in (kept | {path: text.encode("utf-8") for path, text in plan.writes.items()}).items():
             there = copy / path.relative_to(folder)
             there.parent.mkdir(parents=True, exist_ok=True)

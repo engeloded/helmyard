@@ -169,3 +169,25 @@ def test_import_and_way_back_still_take_what_they_took(full):
     assert full.move("--undo", "--write", "--apply")["applied"]
     assert full.run("read", "1006")["depends_on"] == ["TASK-001 (a note)"]
     assert "x" * 13_000 in full.run("read", "1007")["body"]
+
+
+def test_a_ticket_that_the_database_never_had_stops_the_way_back(moved):
+    """Such as one that came with another branch, after the move."""
+    written(moved)
+    new = moved.ticket(2000, Status="Todo", Created="2020-01-01")
+    twin = moved.folder / "todo/TASK-1006-P2-another-of-this-number.md"
+    twin.write_text(new.read_text().replace("TASK-2000", "TASK-1006"))
+    readme = moved.folder / "_history/README.md"
+    readme.write_text("About these texts.\n")
+    moved.commit()
+    told = moved.move("--undo", "--write", "--apply")
+    assert not told["applied"] and new.is_file() and twin.is_file()
+    for path in (new, twin):
+        name = path.relative_to(moved.folder).as_posix()
+        assert any(one.startswith(f"{name}: ") for one in told["problems"])
+    assert new.relative_to(moved.folder).as_posix() in told["removed_files"]
+    git(moved.root, "rm", "--quiet", str(new), str(twin))
+    git(moved.root, "commit", "--quiet", "-m", "no more")
+    told = moved.move("--undo", "--write")
+    assert told["ok"] and told["removed"] == len(told["removed_files"]) and "_history/README.md" not in told["removed_files"]
+    assert moved.move("--undo", "--write", "--apply")["applied"] and readme.read_text() == "About these texts.\n"
