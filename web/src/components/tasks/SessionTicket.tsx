@@ -117,6 +117,7 @@ function Linked({ linking, onLinking, session, ticket, project, stamp, onLinked,
           onBoard={onLinking}
           name={sessionLabel(session)}
           linked={ticket?.key}
+          source={told?.source.name}
           onLink={async (to) => {
             // Also after a failure: the answer can be lost after the link was made.
             await linkSession(session.id, to).finally(onLinked)

@@ -40,6 +40,8 @@ interface Props {
   name: string
   /** The ticket that it has by now. */
   linked?: string
+  /** The name of the source of these boards. */
+  source?: string
   onLink: (ticket: TicketAt) => Promise<void>
   onClose: () => void
 }
@@ -49,7 +51,7 @@ const isWritten = (draft: NewTask, name: string) =>
   Object.entries(draft).some(([id, values]) => values.some((value) => value.trim() !== '' && !(id === 'title' && value === name)))
 
 /** Links a session to a ticket that is there, or to a new one. */
-export function LinkTicketDialog({ boards, id, onBoard, name, linked, onLink, onClose }: Props) {
+export function LinkTicketDialog({ boards, id, onBoard, name, linked, source, onLink, onClose }: Props) {
   const [words, setWords] = useState('')
   const [count, setCount] = useState(SHOWN)
   const [isNew, setNew] = useState(false)
@@ -150,6 +152,7 @@ export function LinkTicketDialog({ boards, id, onBoard, name, linked, onLink, on
     return (
       <NewTaskDialog
         board={board}
+        source={source}
         tasks={list?.items ?? []}
         draft={draft}
         onDraft={setDraft}

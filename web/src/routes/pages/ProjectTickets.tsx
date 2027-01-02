@@ -461,11 +461,12 @@ export function ProjectTickets({ all: { projects, error: projectsError, again: a
       )}
       <TaskQuestions asking={question} board={board} isLeaving={isLeaving} />
       <UnsavedTasks lines={typed} drafts={gather && board ? { ...drafts, [JSON.stringify([board.project, GATHERED])]: { ...gather.draft, type: [] } } : drafts} isAsking={question !== null} />
-      {board && dialog === 'new' && <NewTaskDialog board={board} tasks={items} draft={drafts[draftAt] ?? {}} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
+      {board && dialog === 'new' && <NewTaskDialog board={board} source={project?.source.name} tasks={items} draft={drafts[draftAt] ?? {}} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
       {board && gather && holder && (
         <GatherDialog
           board={board}
           holder={holder}
+          source={project?.source.name}
           tasks={items}
           count={gather.tasks.length}
           draft={gather.draft}

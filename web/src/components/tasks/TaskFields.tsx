@@ -5,7 +5,7 @@ import { Tip } from '@/components/ui/tip'
 import { useChoice } from './useChoice'
 import type { TaskChange, TaskDetail, TaskField, TaskOption } from '@/api/tasks'
 import type { Saved, SaveTask } from '@/hooks/useTaskChanges'
-import { choicesOf, editedValue, markedIn, setTo, shownValue, shownValues, valueOf, type Offer } from '@/lib/tasks/fields'
+import { choicesOf, editedValue, isEdited, markedIn, setTo, shownValue, shownValues, valueOf, type Offer } from '@/lib/tasks/fields'
 import type { LineDraft, LineKeeper } from '@/lib/tasks/lines'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { useTyped } from '@/lib/tasks/origins'
@@ -320,6 +320,10 @@ export function ListField({ task, field, canEdit, save, offers, draw, bare }: Li
 /** One field of the open ticket. An empty one that cannot be changed is left out. */
 export function FieldEdit({ offers, draw, lines, ...props }: EditProps & { lines: LineKeeper; offers: Offer[]; draw?: EntriesProps['draw'] }) {
   const { task, field, canEdit } = props
+  if (!isEdited(field)) {
+    const names = shownValues(task, field.id).map(({ label }) => label).join(', ')
+    return names ? <Row label={field.name}><p className="break-words py-1 text-sm">{names}</p></Row> : null
+  }
   if (field.kind === 'list' || field.kind === 'tickets') {
     if (!canEdit && shownValues(task, field.id).length === 0) return null
     return <ListField {...props} offers={offers} draw={draw} />

@@ -96,7 +96,8 @@ export interface TaskDetail extends Task {
 export interface TaskField {
   id: string
   name: string
-  kind: 'choice' | 'line' | 'text' | 'list' | 'tickets'
+  /** A source can have kinds that the page does not write: see `isEdited` in lib/tasks/fields. */
+  kind: 'choice' | 'line' | 'text' | 'list' | 'tickets' | 'date' | 'number' | 'person' | 'people'
   values: string[]
   change: boolean
   bulk: boolean

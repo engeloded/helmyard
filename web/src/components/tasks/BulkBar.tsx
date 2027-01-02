@@ -7,7 +7,7 @@ import type { Task, TaskBoard, TaskChange, TaskField, TaskOutcome } from '@/api/
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { outcomeText } from '@/hooks/useTaskChanges'
 import { plural } from '@/lib/plural'
-import { bulkChanges, choicesOf, isBarred, isListed, labelOf, MAX_CHANGES, meantBy, offersOf, valueOf } from '@/lib/tasks/fields'
+import { bulkChanges, choicesOf, isBarred, isEdited, isListed, labelOf, MAX_CHANGES, meantBy, offersOf, valueOf } from '@/lib/tasks/fields'
 import { fieldLook } from '@/lib/tasks/look'
 import { useTyped } from '@/lib/tasks/origins'
 import type { PlanWish } from './PlanDialogs'
@@ -172,7 +172,7 @@ interface BarProps extends BulkProps {
 /** What can be done with the selected tickets. */
 export function BulkBar({ onAll, onNone, onPlan, onGather, ...props }: BarProps) {
   const { board, tasks, all } = props
-  const fields = board.fields.filter((one) => one.bulk).sort((a, b) => placeOf(a) - placeOf(b))
+  const fields = board.fields.filter((one) => one.bulk && isEdited(one)).sort((a, b) => placeOf(a) - placeOf(b))
   const holder = board.parent.toLowerCase()
   const more = [
     ...fields.slice(BUTTONS).map((one) => ({ name: `${one.name}…`, run: () => setField(one) })),

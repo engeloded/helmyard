@@ -6,7 +6,7 @@ import type { Task, TaskBoard, TaskField, TaskMade, TaskOption } from '@/api/tas
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { failureText } from '@/hooks/useTaskChanges'
 import { plural } from '@/lib/plural'
-import { choicesOf, isListed, labelOf, offersFor, valueOf, type Offer } from '@/lib/tasks/fields'
+import { choicesOf, isEdited, isListed, labelOf, offersFor, valueOf, type Offer } from '@/lib/tasks/fields'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { Entries, Offers } from './TaskFields'
 
@@ -32,6 +32,8 @@ interface Props {
   draft: NewTask
   onDraft: (draft: NewTask) => void
   title?: string
+  /** The source's name, for what has to be set there. */
+  source?: string
   onMade: (made: TaskMade) => void
   onClose: () => void
 }
@@ -87,9 +89,11 @@ function NewField({ field, values, offers, onValues }: { field: TaskField; value
 }
 
 /** Asks for the fields that the board takes for a new ticket. */
-export function NewTaskDialog({ board, tasks, draft, onDraft, title = 'New ticket', onMade, onClose }: Props) {
+export function NewTaskDialog({ board, tasks, draft, onDraft, title = 'New ticket', source = 'its source', onMade, onClose }: Props) {
   const { pending, error, clearError, run, onOpenChange } = useDialogAction(onClose)
-  const fields = board.fields.filter((field) => field.new)
+  const fields = board.fields.filter((field) => field.new && isEdited(field))
+  // Without these the source refuses the ticket, and the page has no way to fill them in.
+  const missing = board.fields.filter((field) => field.new && field.required && !isEdited(field))
   const valuesOf = (field: TaskField) => draft[field.id] ?? firstOf(field)
   const create = () =>
     run(async () => {
@@ -111,7 +115,7 @@ export function NewTaskDialog({ board, tasks, draft, onDraft, title = 'New ticke
           onChange={clearError}
           onSubmit={(event) => {
             event.preventDefault()
-            void create()
+            if (missing.length === 0) void create()
           }}
         >
           {/* What is typed once it is sent would be in no ticket. */}
@@ -124,6 +128,11 @@ export function NewTaskDialog({ board, tasks, draft, onDraft, title = 'New ticke
                 offers={offersFor(board, field, tasks)}
                 onValues={(values) => onDraft({ ...draft, [field.id]: values })}
               />
+            ))}
+            {missing.map((field) => (
+              <p key={field.id} className="break-words text-sm">
+                {field.name} has to be set in {source}.
+              </p>
             ))}
             {error && (
               <p role="alert" className="break-words text-sm text-destructive-text">
@@ -143,7 +152,7 @@ export function NewTaskDialog({ board, tasks, draft, onDraft, title = 'New ticke
               >
                 Cancel
               </Button>
-              <Button type="submit" className="min-tap-44" disabled={pending}>
+              <Button type="submit" className="min-tap-44" disabled={pending || missing.length > 0}>
                 {pending ? 'Creating…' : 'Create'}
               </Button>
             </DialogFooter>

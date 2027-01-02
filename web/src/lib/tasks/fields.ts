@@ -29,6 +29,10 @@ export function shownValue(task: Task | TaskDetail, field: string): string {
 // Where a field has options, the user reads the label and the source takes the value. Without them
 // a value is both.
 
+// A source can declare a kind of field that the page has no way to write. Such a field is only shown.
+const EDITED = new Set<string>(['choice', 'line', 'text', 'list', 'tickets'])
+export const isEdited = (field: TaskField) => EDITED.has(field.kind)
+
 /** What can be chosen in a field. */
 export const choicesOf = (field: TaskField): TaskOption[] => field.options ?? field.values.map((value) => ({ value, label: value }))
 

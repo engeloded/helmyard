@@ -143,6 +143,59 @@ describe('a field whose values have labels', () => {
   })
 })
 
+describe('a kind of field that the page does not write', () => {
+  const assignee = (more: Partial<TaskField> = {}) => field('people', 'person', { name: 'Assignee', bulk: true, new: true, ...more })
+  const taken = taskOf('A-1', { title: 'First', people: ['Ann'] })
+  const dated = taskOf('A-3', { title: 'Third', extra: { due: ['2030-01-02'] } })
+  const jira = (more: Partial<TaskField> = {}) => ({ ...board, types: undefined, fields: [...plain.fields, assignee(more), field('due', 'date', { bulk: true, new: true })] })
+
+  it('is shown on a ticket, and cannot be typed into', async () => {
+    serve([taken, dated], jira())
+    taskApi.ticket.mockResolvedValue(detailOf(taken, { editable: ['people', 'due'] }))
+    openPage('?ticket=A-1')
+    const panel = await screen.findByRole('region', { name: 'Ticket A-1' })
+    expect(await within(panel).findByText('Assignee')).toBeInTheDocument()
+    expect(within(panel).getByText('Ann')).toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: 'Edit assignee' })).toBeNull()
+    expect(within(panel).queryByLabelText(/assignee/i)).toBeNull()
+  })
+
+  it('is left out of the bar for many and of the new ticket', async () => {
+    serve([taken, dated], jira())
+    openPage()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select A-1' }))
+    const bar = screen.getByRole('toolbar', { name: 'Selected tickets' })
+    expect(within(bar).getByRole('button', { name: 'Status' })).toBeInTheDocument()
+    for (const name of ['Assignee', 'Due']) expect(within(bar).queryByRole('button', { name })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'New ticket' }))
+    const form = await dialog()
+    for (const name of [/Assignee/, /Due/]) expect(within(form).queryByLabelText(name)).toBeNull()
+    create(form)
+    await waitFor(() => expect(taskApi.create).toHaveBeenCalledWith('b', { title: ['New'] }))
+  })
+
+  it('says where a new ticket is made, when the field is required', async () => {
+    serve([taken, dated], jira({ required: true }))
+    openPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'New ticket' }))
+    const form = await dialog()
+    expect(within(form).getByText('Assignee has to be set in A source.')).toBeInTheDocument()
+    expect(within(form).getByRole('button', { name: 'Create' })).toBeDisabled()
+    fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'New' } })
+    fireEvent.submit(within(form).getByRole('button', { name: 'Create' }).closest('form')!)
+    expect(taskApi.create).not.toHaveBeenCalled()
+  })
+
+  it('leaves the assignees of a list as they were', async () => {
+    serve([taken, dated], { ...board, types: undefined, fields: [...plain.fields, field('people', 'list', { name: 'Assignees', values: ['Ann', 'Bob'], bulk: true, new: true })] })
+    taskApi.ticket.mockResolvedValue(detailOf(taken, { editable: ['people'] }))
+    openPage('?ticket=A-1')
+    const panel = await screen.findByRole('region', { name: 'Ticket A-1' })
+    add(panel, 'assignees', 'Bob')
+    await waitFor(() => expect(taskApi.change).toHaveBeenLastCalledWith('b', [{ key: 'A-1', field: 'people', add: 'Bob' }], []))
+  })
+})
+
 describe('a field without options', () => {
   it('shows and sends its values as before', async () => {
     serve([one, three], { ...board, types: undefined, fields: [...plain.fields, field('type', 'choice', { values: ['Task', 'Epic'], new: true, required: true })] })
