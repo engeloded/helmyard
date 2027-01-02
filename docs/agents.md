@@ -80,28 +80,29 @@ only what it was asked for, and starts no reviews of its own. A typo or a few wo
    - Codex: a fresh subagent with the message `$review-agent Review the diff of this branch to origin/develop.` Codex does not
      use this skill unless it is named.
 
-   Have it check step 6 too, and `docs/design.md` if something that is seen changed. Check each finding, fix the real ones, and
-   have the fixes reviewed too if they are more than a few lines.
+   Add to either: "Also check step 6 of docs/agents.md, and docs/design.md if something that is seen changed." Check each finding,
+   fix the real ones, and have the fixes reviewed too if they are more than a few lines.
 8. **Finish it.** Keep related work in one pull request and push when it is ready, not after each step: every push starts a whole
    run of CI. Stay with it until `ci` and `CodeQL` are green, and merge it if the next section lets you. Then say in plain
    words what changes for the user, what was not tested, and whether it is merged or waits for the maintainer.
 
 ### README, docs and website
 
-Most changes touch more than one of these. Search them all for the part that you changed, by the words that a user has for it:
-`git grep -inE 'sidebar|session list' -- README.md docs site`. Correct every place that is no longer true, and add what is new where
-it belongs:
+Search them all for the part that you changed, by the words that a user has for it, such as
+`git grep -inE 'sidebar|session list' -- README.md SECURITY.md docs site`. Correct every place that is no longer true, and add what
+is new where it belongs:
 
 | Where | What belongs there |
 |---|---|
-| `docs/features.md` | Everything that a user notices |
+| `docs/features.md` | What each part does. What now exists goes out of `docs/roadmap.md` |
 | `docs/command-line.md`, `configuration.md`, `install.md`, `remote-access.md` | Commands, settings with their defaults, install, access |
-| `site/guide.html`, `site/phone.html` | How to use it: every new thing to click, type or set up |
+| `SECURITY.md` | What is protected, what is not, and what goes to third parties |
+| `site/guide.html`, `site/phone.html` | How to use it: what there is to click, type or set up |
 | `README.md`, `site/index.html`, `site/llms.txt` | Only what somebody should know before they install it. Keep these short |
-| Pictures in `site/img/` and the clips | `web/demo/make-media.sh`, if they show something that now looks clearly different |
+| `site/img/`, `site/video/` | Only those that now look clearly different: `web/demo/make-media.sh -g 'NAME OF TEST'` after `make build`. Look at each before you commit it |
 
-A refactoring, a test, or a fix that makes true what is written there already needs nothing. Say in the pull request what you updated,
-or in a few words why nothing.
+A refactoring, a test, or a small fix that makes nothing there false needs nothing. Rather change a sentence than add one. Say in the
+pull request what you updated, or in a few words why nothing.
 
 ### Which model
 
@@ -139,7 +140,9 @@ that it waits, because a word such as "security" there would point everybody at 
 
 - releases, signing, the installer and the updater
 - login, remote access and fixes of security findings
-- `site/`, which a merge publishes at once, unless it only brings existing pages in line with a change of the same pull request
+- `site/`, which a merge publishes at once, unless the change is only to words in existing pages, or to pictures made by
+  `make-media.sh`, and describes what the same pull request changes. Install commands, scripts, styles, links to other websites,
+  and what it says about security, privacy or cost always wait
 - `.github/`, this file, `CONTRIBUTING.md` and the skills
 - database migrations
 - a feature that goes away, and a new design that the maintainer did not choose
