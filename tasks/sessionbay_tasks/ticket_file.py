@@ -598,6 +598,12 @@ def render(ids: TicketIds, ticket: Ticket, *, body_is_document: bool = True) -> 
     )
 
 
+def without_own_heading(ids: TicketIds, ticket: Ticket, text: str) -> str:
+    """A text that the caller wrote, without a first line that is exactly the ticket's own heading."""
+    line, _newline, rest = _trimmed(text).partition("\n")
+    return rest if _is_own_heading(ids, ticket, line.rstrip(), in_document=False) else text
+
+
 def _is_own_heading(ids: TicketIds, ticket: Ticket, line: str, in_document: bool) -> bool:
     """Whether the line is this ticket's heading, which the new one takes the place of. In a text that the caller wrote
     only the exact one is: every other first line is the author's. The heading of the ticket's own file can be in an

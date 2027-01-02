@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from sessionbay_tasks.model import Priority
 from sessionbay_tasks import git as engine_git, staged_write
 from sessionbay_tasks.errors import BoardError, CommitError, DirtyTreeError, MergeInProgressError, TaskCoreError, WrongBranchError
 from sessionbay_tasks.files_backend import FilesBackend
+from sessionbay_tasks.model import Priority
 from sessionbay_tasks.settings import FilesSettings
 from tests.stores import STORES, TODAY
 from tests.support import demo_project, git, make_checkout

@@ -48,7 +48,7 @@ from sessionbay_tasks.projects import Places, Registry
 from sessionbay_tasks.release_report import ReleaseReports
 from sessionbay_tasks.settings import Project
 from sessionbay_tasks.sqlite_backend import SqliteBackend
-from sessionbay_tasks.text_check import WHOLE_FILE, refuse_fields_in_text, refuse_new_text
+from sessionbay_tasks.text_check import refuse_fields_in_text, refuse_new_text
 from sessionbay_tasks.ticket_file import author_text, dependency_parts
 from sessionbay_tasks.update_validation import given_dependencies
 
@@ -127,8 +127,6 @@ def _create_from(backend: TaskBackend, args: argparse.Namespace) -> Answer:
         "id": project.ids.placeholder, "status": TicketStatus.TODO, "created": "", "updated": "", "depends_on": (),
         "related": "None", "body": "", **values,
     })
-    if project.ids.canonical_heading.match(template.body.lstrip()):
-        raise ValueError(WHOLE_FILE)
     return _made(backend, template, args)
 
 

@@ -23,8 +23,9 @@ from sessionbay_tasks.model import TERMINAL_STATUSES, VALID_TRANSITIONS, Ticket,
 from sessionbay_tasks.restructure_plan import CLOSE, EPIC, KEEP, LISTS, Change, Merge, Move, Operation, Part, Request, Split
 from sessionbay_tasks.restructure_result import ROWS, Board, Result, Stale, loops
 from sessionbay_tasks.settings import Project
+from sessionbay_tasks.text_check import refuse_fields_in_text
 from sessionbay_tasks.ticket_check import ALL_KINDS, as_file, findings
-from sessionbay_tasks.ticket_file import REPLACED_BY, author_text, fields_of, parse_meta, render
+from sessionbay_tasks.ticket_file import REPLACED_BY, author_text, fields_of, parse_meta, render, without_own_heading
 
 
 class _Refused(ValueError):
@@ -266,7 +267,7 @@ def _part(state: _State, original: Ticket, ticket_id: str, part: Part, *, closed
     depends_on = _given_dependencies(state, part.depends_on, ticket_id)
     if closed and original.id in depends_on:
         raise _Refused(f"{part.title!r} cannot depend on {original.id}, which is closed by the split")
-    return _with_labels(state, Ticket(
+    made = Ticket(
         id=ticket_id, title=part.title, status=(
             TicketStatus.FUTURE if original.status is TicketStatus.FUTURE else TicketStatus.TODO
         ),
@@ -278,7 +279,10 @@ def _part(state: _State, original: Ticket, ticket_id: str, part: Part, *, closed
         component=state.project.components.normalize(component), created=state.board.today,
         updated=state.board.today, depends_on=_without(_joined(original.depends_on, depends_on), {ticket_id}),
         related=original.id, body="",
-    ))
+    )
+    if part.body is not None:
+        _refuse_fields(state, made, part.body)
+    return _with_labels(state, made)
 
 
 def _move(state: _State, asked: Move) -> _State:
@@ -315,16 +319,22 @@ def _change(state: _State, asked: Change) -> _State:
     tickets = state.ids_of(asked.tickets)
     texts = {}
     if "body" in asked.set:
-        text = document_edit.without_blank_ends(asked.set["body"])
         if state.texts.get(tickets[0], _Text()).merged:
             raise _Refused(f"{tickets[0]} takes in other tickets before, and a new text would lose what they say. Change it in a plan of its own")
-        if state.ids.heading.match(text):
-            raise _Refused("the body begins with the heading of a ticket. Give only the text below the fields")
+        _refuse_fields(state, state.tickets[tickets[0]], asked.set["body"], own_id=tickets[0])
         texts = {tickets[0]: _Text(asked.set["body"])}
     return state.plus(
         tickets={one: _changed(state, state.tickets[one], asked) for one in tickets}, texts=texts,
         changed=tickets, touched=tickets, stale=_stale(state, tickets, asked),
     )
+
+
+def _refuse_fields(state: _State, ticket: Ticket, text: str, *, own_id: str | None = None) -> None:
+    """The rule of every other command that takes a text."""
+    try:
+        refuse_fields_in_text(state.project, dataclasses.replace(ticket, body=text), own_id=own_id)
+    except ValueError as exc:
+        raise _Refused(str(exc)) from None
 
 
 def _stale(state: _State, tickets: Iterable[str], asked: Change) -> Iterator[Stale]:
@@ -578,9 +588,7 @@ def _finished(state: _State, request: Request, active: Collection[str]) -> Resul
 def _new_document(state: _State, ticket: Ticket, text: _Text) -> Ticket:
     document = render(state.ids, dataclasses.replace(ticket, body=""))
     if text.given is not None:
-        if state.ids.heading.match(document_edit.without_blank_ends(text.given)):
-            raise document_edit.DocumentError("its body begins with the heading of a ticket. Give only the text")
-        document = document_edit.with_text(document, ticket.id, text.given)
+        document = document_edit.with_text(document, ticket.id, without_own_heading(state.ids, ticket, text.given))
     if text.merged:
         document = document_edit.with_merged(document, ticket.id, text.merged)
     return _as_read(state.project, ticket, document, ROWS)
@@ -594,7 +602,7 @@ def _changed_document(state: _State, before: Ticket, after: Ticket, text: _Text 
     if names:
         document = document_edit.with_fields(state.ids, document, after, {ROWS[name] for name in names})
     if text.given is not None:
-        document = document_edit.with_text(document, after.id, text.given)
+        document = document_edit.with_text(document, after.id, without_own_heading(state.ids, after, text.given))
     if text.merged:
         document = document_edit.with_merged(document, after.id, text.merged)
     return _as_read(state.project, after, document, names)

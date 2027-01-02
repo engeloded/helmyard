@@ -154,8 +154,8 @@ one. A note that would be read back as something else is refused. Line breaks in
 
 `task_read`, and `detail: full` over MCP, give what the author wrote as `text`, without the heading and the table, whose rows
 are the other keys. `task_update` takes that as `body`. A `body` that begins with the ticket's table of fields (for a new ticket
-any), or has a bold field where it would override the table, is refused by `create` and `update`, also over MCP. A first heading
-is dropped only if it is exactly this ticket's own.
+any), or has a bold field where it would override the table, is refused by `create`, `create-from`, `update` and `restructure`, also over MCP.
+A first heading is dropped only if it is exactly this ticket's own, and any other stays.
 
 ## The two stores
 
@@ -220,7 +220,7 @@ nothing, in files and in a database. The plan is JSON, and its operations run in
   No new dependency on such a ticket is taken.
 - **Work in progress** is touched only if `active` names the ticket. The look lists those that are missing. A new order touches
   the Epic and the tickets that are moved, and not the other ones in its list.
-- **Text stays letter for letter** except for what the plan changes, and nothing is written that `project import` or the way back
+- **Text stays letter for letter** except for what the plan changes, a new text follows the rule for all texts above, and nothing is written that `project import` or the way back
   would refuse.
 
 **There is no undo.** Put a mistake right with another restructuring; a closed ticket stays closed. In a database an applied plan first

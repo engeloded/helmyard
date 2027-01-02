@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import subprocess
 from pathlib import Path
@@ -166,6 +167,39 @@ def test_a_whole_document_is_no_text(board, monkeypatch, capsys):
     new_one = ("--type", "Task", "--priority", "P2", "--component", "Testing", "--effort", "S", "--labels", "release:v1")
     assert said in refusal(capsys, "create", "--title", "x", *new_one, "--body", document)
     assert board.read(made).body == document and len(board.list()) == 1
+
+
+@pytest.mark.parametrize("line, stays", [("# DEMO-099: Another", True), ("# DEMO-002: x", False)])
+def test_every_way_in_has_one_rule_for_the_first_line(board, monkeypatch, capsys, line, stays):
+    """Of this ticket's own heading, which a new one gets anyway, and of every other one."""
+    use_opened(monkeypatch, board)
+    add(board, body="Words")
+    text = f"{line}\n\nMore"
+    fields = {"title": "x", "type": "Task", "priority": "P2", "component": "Testing", "effort": "S", "labels": ["release:v1"]}
+
+    def by_json(given: dict) -> None:
+        monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(given)))
+        assert cli.main(["--json", "create-from", "-"]) == cli.EXIT_OK, capsys.readouterr().out
+
+    def by_plan(operation: dict) -> None:
+        plan = {"operations": [operation]}
+        seen = board.restructure(plan)
+        assert seen["ok"], seen
+        board.restructure(plan, apply=True, expect=seen["expect"])
+
+    by_json({**fields, "body": text})
+    for change in (
+        lambda: None,
+        lambda: board.update("2", body=text),
+        lambda: by_plan({"op": "change", "tickets": ["2"], "set": {"body": text}}),
+    ):
+        change()
+        found = author_text(IDS, board.read("2"))[0]
+        assert found == f"## Description\n\n{text if stays else 'More'}"
+        board.update("2", body="Between")
+    by_plan({"op": "split", "ticket": "1", "original": "keep", "parts": [{"title": "x", "body": text.replace("002", "003")}]})
+    assert author_text(IDS, board.read("3"))[0] == f"## Description\n\n{text if stays else 'More'}"
+    assert board.validate()["errors"] == []
 
 
 def test_bold_fields_at_the_start_of_a_text_are_refused(board, monkeypatch, capsys):

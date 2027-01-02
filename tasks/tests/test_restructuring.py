@@ -248,7 +248,7 @@ def test_splitting_an_epic_with_its_members(board):
     ([{"title": "A", "depends_on": ["DEMO-010"]}, "B"], "cannot depend on DEMO-010"),
     ([{"title": "A", "depends_on": ["3"]}, "B"], "depends_on takes ids like DEMO-NNN"),
     ([{"title": "A", "labels": ["release:v1", "release:v2"]}, "B"], "invalid release labels"),
-    ([{"title": "A", "body": "# DEMO-099: Mine\n\nwords"}, "B"], "begins with the heading of a ticket"),
+    ([{"title": "A", "body": "**Effort:** S\n\n## Description\n\nx"}, "B"], "'**Effort:**' above its first section"),
 ])
 def test_what_an_epic_cannot_be_split_into(board, parts, error):
     for number in (1, 2, 3):
