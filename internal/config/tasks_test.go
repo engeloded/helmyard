@@ -78,3 +78,29 @@ func TestTheOtherSources(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestStartingMovesNoTicketUnlessAsked(t *testing.T) {
+	const jira = jiraBase + "  site: https://x.example\n"
+	for name, one := range map[string]struct {
+		text string
+		on   bool
+		warn string
+	}{
+		"off by default":     {jira + "  write: true\n", false, ""},
+		"on":                 {jira + "  write: true\n  start_moves_ticket: true\n", true, ""},
+		"jira without write": {jira + "  start_moves_ticket: true\n", true, "tasks.write"},
+		"github":             {"experimental: {github: true}\ntasks: {mode: github, write: true, start_moves_ticket: true}\n", true, "no status"},
+		"own boards":         {"experimental: {tasks: true}\ntasks: {mode: builtin, start_moves_ticket: true}\n", true, ""},
+	} {
+		c := loaded(t, one.text)
+		if c.Tasks.StartMoves != one.on || c.Settings().Tasks.StartMoves != one.on {
+			t.Errorf("%s: %v", name, c.Tasks.StartMoves)
+		}
+		if got := strings.Join(c.Warnings, " "); one.warn == "" && got != "" || !strings.Contains(got, one.warn) {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if _, err := load(t, jira+"  start_moves_ticket: soon\n"); err == nil {
+		t.Error("accepted a word")
+	}
+}

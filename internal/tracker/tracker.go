@@ -234,6 +234,8 @@ type Board struct {
 	WhyNot string `json:"why_not,omitempty"`
 	// Problem is why this board cannot be used, while others can.
 	Problem string `json:"problem,omitempty"`
+	// Settings says that the source is a SettingsKeeper for this board.
+	Settings bool `json:"settings,omitempty"`
 }
 
 // Field returns the board's field of that id.

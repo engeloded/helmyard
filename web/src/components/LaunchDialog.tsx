@@ -7,7 +7,7 @@ import { FolderField } from '@/components/FolderPicker'
 import { PromptNotes, RunningNote } from '@/components/TicketStartNotes'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { getAgents, launchSession } from '@/api/client'
+import { getAgents, launchSession, startedTask } from '@/api/client'
 import { APIError, type ActionPrompt, type Agents, type PermissionMode } from '@/api/types'
 import { useActionPrompt, type TicketStart } from '@/hooks/useActionPrompt'
 import { useDialogAction } from '@/hooks/useDialogAction'
@@ -71,7 +71,7 @@ function Field({ label, children }: { label: string; children: (id: string) => R
  *  `shell` it opens on the shell, in that place. */
 export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; start?: TicketStart; shell?: ShellStart }) {
   const navigate = useNavigate()
-  const { healthz, openResume } = useShell()
+  const { healthz, openResume, toast } = useShell()
   const [asShell, setAsShell] = useState(Boolean(shell))
   const [agents, setAgents] = useState<Agents | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -135,6 +135,16 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
     filled.ask(agent?.name)
   }
 
+  /** The session runs already, so a ticket that stays where it is stops nothing. */
+  const moveTicket = ({ board, ticket: { key } }: TicketStart) =>
+    startedTask(board, key).then(
+      ({ moved, status, unsure, why }) => {
+        if (moved) toast({ title: `${key} is now ${status}` })
+        else if (why) toast({ title: unsure ? `${key} may not have been moved` : `${key} was not moved`, description: why, variant: 'warning' })
+      },
+      (failure: unknown) => toast({ title: `${key} may not have been moved`, description: errorMessage(failure), variant: 'warning' }),
+    )
+
   const launch = () =>
     run(async () => {
       try {
@@ -154,6 +164,7 @@ export function LaunchDialog({ onClose, start, shell }: { onClose: () => void; s
                 ...(start && { ticket_key: start.ticket.key, ticket_board: start.board, action: start.action.name }),
               },
         )
+        if (start) void moveTicket(start)
         onClose()
         // The user wants to work in that session, so go straight to it. No note: it would cover the
         // head of the page, and the command to attach is behind Attach there.

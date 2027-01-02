@@ -97,7 +97,7 @@ export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0, 
   const values = useId()
   const begin = () => {
     // The change as it stands now: only so is it noticed if somebody else is faster.
-    if (!lines.get(field.id)) lines.set(field.id, { change: setTo(task, field.id, ''), text: editedValue(task, field.id), error: '' })
+    if (!lines.get(field.id)) lines.set(field.id, { change: setTo(task, field.id, ''), text: editedValue(task, field.id), first: editedValue(task, field.id), error: '' })
   }
   const end = () => lines.set(field.id, null)
   const isSame = (text: string) => text.trim() === editedValue(task, field.id).trim()

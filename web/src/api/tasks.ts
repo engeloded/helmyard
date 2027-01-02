@@ -123,6 +123,8 @@ export interface TaskBoard {
   why_not?: string
   /** Why this board cannot be used. */
   problem?: string
+  /** It has settings of its own, with a page for them. */
+  settings?: boolean
 }
 
 export interface TaskBoards {
@@ -232,4 +234,31 @@ export interface TaskLook {
   problems: string[]
   /** The source keeps a copy of the whole board from before. */
   copy?: boolean
+}
+
+/** What is wrong with settings, at which key; "" for the whole. */
+export interface SettingsFault {
+  key: string
+  message: string
+}
+
+/** The settings file of a board, which is JSON. */
+export interface BoardSettings {
+  file: string
+  /** null where `withheld` or `error` says why it is not shown. */
+  text: string | null
+  withheld: string | null
+  revision: string
+  error: SettingsFault | null
+  /** The keys that cannot be changed now, with the reason. */
+  fixed: Record<string, string>
+}
+
+/** What became of a ticket when a session was started from it. */
+export interface StartedMove {
+  moved: boolean
+  status?: string
+  /** No answer came, so it may have been moved. */
+  unsure?: boolean
+  why?: string
 }

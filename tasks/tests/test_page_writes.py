@@ -110,6 +110,8 @@ def test_a_ticket_is_made_from_json(board, created):
 def test_a_text_that_begins_with_code_keeps_its_indentation(board, created):
     made = created({**NEW, "labels": ["release:v1"], "body": "\n    code\n    more\n\nWords"})
     assert board.read(made["id"]).body.endswith("## Description\n\n    code\n    more\n\nWords\n")
+    made = created({**NEW, "labels": ["release:v1"], "body": "    code\n\n## Description\n\nWords"})
+    assert board.read(made["id"]).body.endswith("\n\n    code\n\n## Description\n\nWords\n")
 
 
 def test_a_new_text_does_not_lose_what_a_merge_brought(board):

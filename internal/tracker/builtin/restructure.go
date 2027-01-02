@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/engeloded/helmyard/internal/tracker"
 )
@@ -92,12 +93,12 @@ func (s *Source) write(ctx context.Context, p project, input []byte, into any, a
 	return &e
 }
 
-// forget has the board read anew at the next look.
+// forget has the board read anew at the next look, and has open pages look.
 func (s *Source) forget(p project) {
 	k := s.kept(p.Name)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	k.stamp = ""
+	k.stamp, s.changed = "", time.Now().UTC()
 }
 
 var originals = map[string]string{tracker.SplitClose: "close", tracker.SplitKeep: "keep", tracker.SplitHold: "epic"}

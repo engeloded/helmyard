@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useBlocker, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { waitingIn } from '@/components/GroupList'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { BulkBar } from '@/components/tasks/BulkBar'
@@ -59,6 +59,17 @@ export function TasksPage() {
   openNow.current = open
   /** The lines that are being written or were not saved. They outlive the panel. */
   const [typed] = useState(() => new LineStore())
+  const unsaved = useSyncExternalStore(typed.subscribe, typed.open)
+  // A line is saved as it is left, and that can still ask something or fail on this page.
+  const leaving = useBlocker({
+    shouldBlockFn: ({ next }) => typed.open() !== null && next.pathname !== '/tasks' && next.pathname !== '/login',
+    enableBeforeUnload: () => typed.open() !== null,
+    // While it is there, no step in the history happens at once, and the filter needs that.
+    disabled: unsaved === null,
+    withResolver: true,
+  })
+  const goOn = leaving.status === 'blocked' && unsaved === null ? leaving.proceed : undefined
+  useEffect(() => goOn?.(), [goOn])
   /** Leaving a field saves it, so its ticket can be closed by the time that it fails. */
   const saveOne: typeof save = async (change) => {
     const saved = await save(change)
@@ -129,7 +140,8 @@ export function TasksPage() {
     const next = words.trim()
     if (next === filtered.current) return
     filtered.current = next
-    void navigate({ to: '/tasks', search: (last: object) => parseTasksSearch({ ...last, filter: next }), replace: true })
+    // The place stays the same, so nothing has to be asked, and it happens at once.
+    void navigate({ to: '/tasks', search: (last: object) => parseTasksSearch({ ...last, filter: next }), replace: true, ignoreBlocker: true })
     // Else the browser makes one step of this and the ticket that opens next, and Back has no filter.
     router.history.flush()
   }
@@ -244,7 +256,8 @@ export function TasksPage() {
   }
   const isFirstLoad = list ? list.loading && !list.fetched_at && !list.problem && items.length === 0 : !error
   return (
-    <div className="space-y-5">
+    // What is written while the page waits to be left would be lost. The questions are outside of it.
+    <div className="space-y-5" inert={leaving.status === 'blocked' && unsaved === 'busy'}>
       <div hidden={alone} className="space-y-5">
         <TaskHead
           boards={boards}
@@ -386,6 +399,7 @@ export function TasksPage() {
           onGather={canGather ? gatherThem : undefined}
         />
       )}
+      {leaving.status === 'blocked' && unsaved === 'unsaved' && <LoseTextDialog onLeave={leaving.proceed} onStay={leaving.reset} />}
       <TaskQuestions asking={question} board={board} />
       {board && dialog === 'new' && <NewTaskDialog board={board} tasks={items} draft={draft} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
       {board && gather && (
