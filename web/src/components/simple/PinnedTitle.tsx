@@ -42,6 +42,9 @@ export function usePinnedTitle(list: RefObject<HTMLElement | null>, isPhone: boo
   // What a finger taps is 44 px high, on a wide touchscreen too.
   const isTouch = useMediaQuery('(pointer: coarse)')
   const bar = isPhone || isTouch ? 44 : 30
+  // Two batches of arrivals of one group look alike, so which of them is meant is kept as the element.
+  const source = useRef<HTMLElement>(undefined)
+  const alike = (box: HTMLElement, { fold, section }: Pinned) => [...box.querySelectorAll<HTMLElement>('section[data-fold]')].filter((one) => one.dataset.fold === fold && one.dataset.section === section)
   const look = () => {
     const box = list.current
     if (!box) return
@@ -54,6 +57,7 @@ export function usePinnedTitle(list: RefObject<HTMLElement | null>, isPhone: boo
       // A section's title is taken over as it leaves. A group's lies under its section's until then.
       const isGone = isNested ? head.bottom <= top + bar && bottom > top + bar : head.top < top - 4 && bottom > top + 8
       if (!isGone) continue
+      source.current = one
       const { fold, title, count, section } = one.dataset as Record<string, string>
       found = { fold, title, count, section, isNested, push: isNested ? 0 : Math.min(0, Math.round(bottom - top - bar)), height: bar }
     }
@@ -61,19 +65,19 @@ export function usePinnedTitle(list: RefObject<HTMLElement | null>, isPhone: boo
     setPinned((was) => (JSON.stringify(was) === JSON.stringify(found) ? was : found))
   }
 
-  const landing = useRef<Pinned>(undefined)
+  const landing = useRef<{ to: Pinned; nth: number }>(undefined)
   const minimize = () => {
-    if (!pinned) return
-    landing.current = pinned
+    if (!pinned || !list.current || !source.current) return
+    landing.current = { to: pinned, nth: alike(list.current, pinned).indexOf(source.current) }
     toggle(pinned.fold)
   }
   // The rows change without a scroll too. What was folded lands where its pinned title was.
   useLayoutEffect(() => {
     const box = list.current
-    const to = landing.current
-    if (box && to) {
+    if (box && landing.current) {
+      const { to, nth } = landing.current
       landing.current = undefined
-      const one = [...box.querySelectorAll<HTMLElement>('section[data-fold]')].find((section) => section.dataset.fold === to.fold && section.dataset.section === to.section)
+      const one = alike(box, to)[nth]
       if (one) {
         box.scrollTop += one.getBoundingClientRect().top - box.getBoundingClientRect().top - (to.isNested ? bar : 0)
         one.querySelector<HTMLElement>('[data-row-fold], button')?.focus({ preventScroll: true })

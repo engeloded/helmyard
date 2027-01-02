@@ -355,6 +355,32 @@ describe('the title that stays at the top', () => {
   })
 })
 
+describe('the pinned title of one of two batches', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('lands at the batch that it stood for', async () => {
+    const initial = session('first', 0)
+    world.snapshot = snapshotOf([initial])
+    const { list } = await show()
+    fireEvent.pointerMove(list, { pointerType: 'mouse' })
+    const early = [session('one-a', 1), session('one-b', 2)]
+    const late = [session('one-c', 3), session('one-d', 4)]
+    snapshotNow(snapshotOf([initial, ...early], { groups: [groupOf('one', ['one-a', 'one-b'])] }))
+    snapshotNow(snapshotOf([initial, ...early, ...late], { groups: [groupOf('one', ['one-a', 'one-b', 'one-c', 'one-d'])] }))
+    const batches = () => within(list).getAllByRole('region', { name: 'one' })
+    expect(batches()).toHaveLength(2)
+    // Only the title of the second batch has left at the top.
+    const second = batches()[1]
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const [top, bottom] = this === second ? [-100, 400] : this.parentElement === second ? [-100, -76] : [0, 0]
+      return { top, bottom, left: 0, right: 0, x: 0, y: top, width: 0, height: bottom - top, toJSON: () => ({}) }
+    })
+    fireEvent.scroll(list)
+    fireEvent.click(list.querySelector('[data-pinned-title]')!)
+    expect(within(batches()[1]).getByRole('button', { name: /^one/ })).toHaveFocus()
+  })
+})
+
 describe('the open session', () => {
   const scrolled = () => vi.mocked(Element.prototype.scrollIntoView).mock.contexts.map((row) => (row as HTMLElement).dataset.item)
   beforeEach(() => { Element.prototype.scrollIntoView = vi.fn() })
