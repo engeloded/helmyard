@@ -605,6 +605,21 @@ describe('with a connected server, as the shell tells of it', () => {
     expect(screen.getByRole('button', { name: 'Try attic again' })).toBeInTheDocument()
   })
 
+  it('tries a server again from the menu of the filter, which stays open', async () => {
+    world.servers = [server({ state: 'offline' })]
+    await show()
+    await openFilter('All sessions, a server is offline')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Try attic again' }))
+    expect(retry).toHaveBeenCalledExactlyOnceWith('kf3x9a')
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    world.servers = [server({ state: 'connecting', problem: 'it does not answer' })]
+    act(() => { world.snapshot = { ...world.snapshot! }; told.tell() })
+    const trying = screen.getByRole('menuitem', { name: 'Trying attic…' })
+    fireEvent.click(trying)
+    expect(trying).toHaveAttribute('aria-disabled', 'true')
+    expect(retry).toHaveBeenCalledOnce()
+  })
+
   it('says how many sessions are of a kind that is not known here', async () => {
     world.servers = [server({ left_out: 1 })]
     await show()

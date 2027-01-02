@@ -4,6 +4,7 @@ import type { ServerStatus } from '@/api/servers'
 import { serverTrouble } from '@/components/ServerLabel'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 
@@ -58,6 +59,28 @@ export function SessionServerNote({ server, isOverTerminal, isFlush }: SessionSe
 /** The same over a terminal, whose size it must not change. */
 export function ServersAwayOver({ of }: { of: string }) {
   return <ServersAwayNote of={of} className="pointer-events-auto m-2 ml-auto max-w-[min(36rem,100%)] shadow-lg" />
+}
+
+/** Tries a server that is away again, from a menu, which stays open to show what comes of it. */
+export function TryAgainItem({ of, className }: { of: string; className?: string }) {
+  const { servers, retryServer } = useShell()
+  const server = awayServers(servers).find(({ key }) => key === of)
+  if (!server) return null
+  const isTrying = server.state === 'connecting'
+  return (
+    <DropdownMenuItem
+      className={cn(isTrying && 'opacity-50', className)}
+      aria-label={isTrying ? `Trying ${server.name}…` : `Try ${server.name} again`}
+      // Not disabled, which would take the focus of the keyboard.
+      aria-disabled={isTrying || undefined}
+      onSelect={(event) => {
+        event.preventDefault()
+        if (!isTrying) retryServer?.(server.key)
+      }}
+    >
+      {isTrying ? 'Trying…' : 'Try again'}
+    </DropdownMenuItem>
+  )
 }
 
 function Rows({ servers, onRetry }: { servers: ServerStatus[]; onRetry?: (key: string) => void }) {
