@@ -35,11 +35,8 @@ func (s *Source) change(ctx context.Context, board string, c tracker.Change) (*t
 	if err != nil {
 		return nil, err
 	}
-	i := &issue{}
-	if err := s.issue(ctx, k, detailFields, i); err != nil {
-		return nil, err
-	}
-	if err := stays(k.repo(), i.Repository.Name); err != nil {
+	i, err := s.current(ctx, k)
+	if err != nil {
 		return nil, err
 	}
 	if !slices.Contains(editable(i), c.Field) {

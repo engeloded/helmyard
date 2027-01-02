@@ -51,7 +51,7 @@ type Client struct {
 	base    string
 	http    *http.Client
 	timeout time.Duration
-	recent  recent
+	recent  *recent
 }
 
 // NewClient returns the client of the site, or of the cloud id when one is given: a token
@@ -65,7 +65,7 @@ func NewClient(site, cloudID string, transport http.RoundTripper, timeout time.D
 	if timeout == 0 {
 		timeout = requestTimeout
 	}
-	return &Client{base: base, timeout: timeout, http: &http.Client{
+	return &Client{base: base, timeout: timeout, recent: &recent{}, http: &http.Client{
 		Transport: transport,
 		// The token goes to the configured host and nowhere it points to.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

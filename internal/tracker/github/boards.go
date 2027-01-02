@@ -84,6 +84,21 @@ func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 	return out, nil
 }
 
+// follow notes what GitHub calls the repository now, and returns the error if that is another name.
+func (s *Source) follow(repo, called string) error {
+	moved := stays(repo, called)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.renamed, strings.ToLower(repo))
+	if moved != nil && called != "" {
+		if s.renamed == nil {
+			s.renamed = map[string]string{}
+		}
+		s.renamed[strings.ToLower(repo)] = tracker.Clean(called, tracker.MaxWord)
+	}
+	return moved
+}
+
 // missing says which repositories "My issues" cannot show.
 func (s *Source) missing() (out string) {
 	s.mu.Lock()
@@ -165,16 +180,7 @@ func (s *Source) repositories(ctx context.Context, before []tracker.Board) (out 
 				milestones = append(milestones, m.Title)
 			}
 		}
-		moved := stays(repo, r.Name)
-		s.mu.Lock()
-		delete(s.renamed, strings.ToLower(repo))
-		if moved != nil && r.Name != "" {
-			if s.renamed == nil {
-				s.renamed = map[string]string{}
-			}
-			s.renamed[strings.ToLower(repo)] = tracker.Clean(r.Name, tracker.MaxWord)
-		}
-		s.mu.Unlock()
+		moved := s.follow(repo, r.Name)
 		may := canTriage(r.Permission)
 		b := s.board(repo, repo, offers{labels: tracker.Plain(r.Labels.raw()), people: people, milestones: milestones, cut: r.Milestones.Total > len(r.Milestones.Nodes)}, !r.Archived, may && !r.Archived)
 		switch {
