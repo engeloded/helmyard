@@ -47,7 +47,8 @@ def codex(args):
 
 def main():
     mode, args = sys.argv[1], sys.argv[2:]
-    if args[:1] == ["app-server"]:  # the app asks Codex something, and starts no conversation
+    if args[:1] in (["app-server"], ["--version"]):  # the app asks the agent something, and starts no conversation
+        print("ready", flush=True)
         sys.stdin.read()
         return
     conversation, held = {"claude": claude, "codex": codex}[mode](args)
