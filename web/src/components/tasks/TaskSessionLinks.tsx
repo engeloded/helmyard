@@ -8,6 +8,7 @@ import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { fieldLook } from '@/lib/tasks/look'
 import { TaskSessions, type TaskContext } from './TaskRow'
+import { useChoice } from './useChoice'
 
 interface Props extends Pick<TaskContext, 'sessions' | 'snapshot'> {
   board: BoardAt
@@ -36,6 +37,7 @@ export function TaskSessionLinks({ board, task, sessions, snapshot, onLinked }: 
       setBusy(false)
     }
   }
+  const choice = useChoice<string>(busy, (session) => link(session, { project: board.project, board: board.id, key: task.key }))
   if (task.session_ids.length === 0 && free.length === 0) return null
   return (
     <section aria-label="Sessions" className="space-y-1.5">
@@ -65,7 +67,7 @@ export function TaskSessionLinks({ board, task, sessions, snapshot, onLinked }: 
         </ul>
       )}
       {free.length > 0 && (
-        <select aria-label="Link a session" className={fieldLook} value="" aria-disabled={busy} onChange={(event) => void link(event.target.value, { project: board.project, board: board.id, key: task.key })}>
+        <select aria-label="Link a session" className={fieldLook} value={choice.picked ?? ''} onChange={(event) => choice.choose(event.target.value || null)} {...choice.select}>
           <option value="">Link a session…</option>
           {free.map((session) => (
             <option key={session.id} value={session.id}>
@@ -74,6 +76,7 @@ export function TaskSessionLinks({ board, task, sessions, snapshot, onLinked }: 
           ))}
         </select>
       )}
+      {free.length > 0 && choice.hint}
       {error && (
         <p role="alert" className="break-words text-xs text-destructive-text">
           {error}

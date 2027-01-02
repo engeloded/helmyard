@@ -49,6 +49,23 @@ describe('the sessions of a ticket', () => {
     expect(taskApi.link).toHaveBeenLastCalledWith('s1', null)
   })
 
+  it('links none while the arrow keys go through the list', async () => {
+    openPage('?ticket=T-3')
+    const choice = await screen.findByRole('combobox', { name: 'Link a session' })
+    const arrow = () => {
+      fireEvent.keyDown(choice, { key: 'ArrowDown' })
+      fireEvent.change(choice, { target: { value: 's2' } })
+    }
+    arrow()
+    expect(choice).toHaveAccessibleDescription('Press Enter to save, or Escape to leave it.')
+    fireEvent.keyDown(choice, { key: 'Escape' })
+    expect(choice).toHaveValue('')
+    expect(taskApi.link).not.toHaveBeenCalled()
+    arrow()
+    fireEvent.keyDown(choice, { key: 'Enter' })
+    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { project: 'P', board: 'b', key: 'T-3' }))
+  })
+
   it('offers no session of another server, whose tickets are not these', async () => {
     world.snapshot = snapshotOf([{ ...make({ id: 's2', label: 'free one' }), board_project: 'P' }, { ...make({ id: 'abcdef~s9', label: 'far one' }), board_project: 'P' }])
     openPage('?ticket=T-3')

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNod
 import { Pencil, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
+import { useChoice } from './useChoice'
 import type { TaskChange, TaskDetail, TaskField } from '@/api/tasks'
 import type { Saved, SaveTask } from '@/hooks/useTaskChanges'
 import { editedValue, setTo, shownValue, shownValues, type Offer } from '@/lib/tasks/fields'
@@ -55,9 +56,6 @@ const Row = ({ label, id, wide, children }: { label?: string; id?: string; wide?
   </div>
 )
 
-/** The keys that change a closed list. */
-const STEPS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']
-
 function ChoiceField({ task, field, canEdit, save, options }: EditProps & { options: string[] }) {
   const id = useId()
   const { busy, error, run } = useFieldSave(save)
@@ -65,22 +63,10 @@ function ChoiceField({ task, field, canEdit, save, options }: EditProps & { opti
   // Where the exact value is another than it looks, one that looks the same can still be chosen.
   const isCleaned = task.seen?.[field.id] !== undefined
   const now = isCleaned ? '\u0000' : value
-  /** What was chosen and is not written yet, or is on its way. */
-  const [picked, setPicked] = useState<TaskChange | null>(null)
-  // On a closed list an arrow key or a letter chooses at once, which is no decision yet.
-  const byKeys = useRef(false)
-  const write = (change: TaskChange) => {
-    setPicked(change)
-    void run(change).then(() => setPicked(null))
-  }
-  const choose = (to: string) => {
-    if (busy) return
-    if (to === now) return setPicked(null)
+  const choice = useChoice<TaskChange>(busy, run)
+  const choose = (to: string) =>
     // From what was seen when the choosing began: only so is it noticed if somebody else is faster.
-    const change = { ...(picked ?? setTo(task, field.id, to)), to }
-    if (byKeys.current) setPicked(change)
-    else write(change)
-  }
+    choice.choose(to === now ? null : { ...(choice.picked ?? setTo(task, field.id, to)), to })
   if (!canEdit) return <Row label={field.name}><p className="py-1 text-sm">{value}</p></Row>
   return (
     <Row label={field.name} id={id}>
@@ -88,20 +74,9 @@ function ChoiceField({ task, field, canEdit, save, options }: EditProps & { opti
         id={id}
         data-task-field={field.id}
         className={fieldLook}
-        value={picked?.to ?? now}
-        aria-disabled={busy}
+        value={choice.picked?.to ?? now}
         onChange={(event) => choose(event.target.value)}
-        onPointerDown={() => (byKeys.current = false)}
-        onBlur={() => picked && !busy && write(picked)}
-        onKeyDown={(event) => {
-          if (picked && !busy && (event.key === 'Enter' || event.key === 'Escape')) {
-            event.preventDefault()
-            if (event.key === 'Enter') write(picked)
-            else setPicked(null)
-            return
-          }
-          byKeys.current = !event.altKey && !event.ctrlKey && !event.metaKey && (STEPS.includes(event.key) || (event.key.length === 1 && event.key !== ' '))
-        }}
+        {...choice.select}
       >
         {(isCleaned || !options.includes(value)) && <option value={now}>{value || 'None'}</option>}
         {!field.required && value !== '' && !options.includes('') && field.id !== 'status' && <option value="">None</option>}
@@ -111,7 +86,7 @@ function ChoiceField({ task, field, canEdit, save, options }: EditProps & { opti
           </option>
         ))}
       </select>
-      {picked && !busy && <p className="text-xs text-muted-foreground">Press Enter to save, or Escape to leave it.</p>}
+      {choice.hint}
       <Problem text={error} />
     </Row>
   )
