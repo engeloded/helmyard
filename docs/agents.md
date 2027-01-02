@@ -12,7 +12,8 @@ to build and test it.
 - The core knows no skill, ticket prefix, branch name or company. Such things belong in the configuration.
 - Nothing starts work by itself, nothing answers an agent for the user, and no feature makes the agents use more tokens.
 - Tests use a private folder, a private tmux socket and a free port. Never touch an installed SessionBay, its data or the
-  user's own tmux server and agent settings.
+  user's own tmux server and agent settings. Your shell may be in a session of the installed one and point to its data, also with
+  another `HOME`: run `sessionbay` and `taskctl` only as the skill `run-isolated-app` says.
 - Stop only processes you started, by PID. Never by name: other sessions run the same programs.
 - Never print the environment. Never commit keys, tokens, personal paths, private domains or real conversations. Test data is
   made up.
@@ -176,7 +177,7 @@ has a tool for it; in Codex read `.agents/skills/NAME/SKILL.md`. A person types 
 |---|---|
 | `fix-security-alerts` | `CodeQL`, `npm audit` or `govulncheck` is red, or the user asks about security alerts or vulnerable packages |
 | `fix-failing-ci` | Any other check or a nightly is red, a test fails at random, or you are about to run a job again |
-| `run-isolated-app` | You changed a page or how an agent is started, read or typed into, and want to see it work; screenshots; the real Claude Code or Codex |
+| `run-isolated-app` | You are about to run `sessionbay` or `taskctl`, by hand or in a script, above all to install, uninstall or delete; you changed a page or how an agent is started, read or typed into, and want to see it work; screenshots; the real Claude Code or Codex |
 
 The text of a skill is in `.agents/skills/NAME/SKILL.md`, where Codex looks. Claude Code looks in `.claude/skills/`, where each
 skill has a link to it. Both are committed, so every clone and worktree has them and there is nothing to install. For a new one:

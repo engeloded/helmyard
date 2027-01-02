@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/engeloded/sessionbay/internal/store"
 )
@@ -113,6 +114,28 @@ func present(path string) (content []byte, exists bool, err error) {
 // owns reports that the installer wrote what has this hash at path.
 func (m *manifest) owns(path, sum string) bool {
 	return m != nil && sum != "" && (m.Files[path] == sum || m.Before[path] == sum)
+}
+
+// otherProgram is the program of this install when that is still there and is not the one at path. Then
+// the data folder is that of another home, as for a test with a HOME of its own in a shell that has the
+// SESSIONBAY_DATA_DIR of a session. A home that was moved or is reached through a link is no other one.
+func (m *manifest) otherProgram(path string) string {
+	if m == nil || m.Files[path] != "" {
+		return ""
+	}
+	for file := range m.Files {
+		if !strings.HasSuffix(file, filepath.Join("/.local", "bin", appName)) {
+			continue
+		}
+		there, err := os.Stat(file)
+		if err != nil {
+			continue
+		}
+		if here, err := os.Stat(path); err != nil || !os.SameFile(here, there) {
+			return file
+		}
+	}
+	return ""
 }
 
 // free refuses a file at path that is neither the installer's nor already what it would be.

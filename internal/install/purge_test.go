@@ -261,6 +261,42 @@ func TestUninstallInsideASessionIsRefused(t *testing.T) {
 	}
 }
 
+// A test with a HOME of its own can still have the data folder of the session that it runs in.
+func TestUninstallFromAnotherHomeIsRefused(t *testing.T) {
+	for name, purge := range map[string]bool{"purge": true, "no purge": false} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			r.check(r.install())
+			r.write(filepath.Join(r.paths().data, "token"), "x")
+			r.host.Env["SESSIONBAY_DATA_DIR"] = r.paths().data
+			installed := r.home
+			r.host.Home = filepath.Join(filepath.Dir(r.home), "private")
+			r.check(os.MkdirAll(r.host.Home, 0o700))
+			before := r.tree()
+			r.calls = nil
+			r.host.In = strings.NewReader("delete\n")
+			err := r.uninstall(Removal{Purge: purge})
+			if err == nil || !strings.Contains(err.Error(), "belongs to the SessionBay at "+installed) || len(r.calls) != 0 || !maps.Equal(before, r.tree()) {
+				t.Errorf("%v %q", err, r.calls)
+			}
+		})
+	}
+}
+
+// The same home by another name, or one that was moved, can be uninstalled.
+func TestUninstallFromTheSameHomeByAnotherName(t *testing.T) {
+	for name, rename := range map[string]func(from, to string) error{"link": os.Symlink, "moved": os.Rename} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			r.check(r.install())
+			to := filepath.Join(filepath.Dir(r.home), "new home")
+			r.check(rename(r.home, to))
+			r.host.Home = to
+			r.check(r.uninstall(Removal{}))
+		})
+	}
+}
+
 // The folders of an install stay known to a shell that lacks the variables, also after it.
 func TestACustomDataFolderIsStillFoundAfterTheUninstall(t *testing.T) {
 	for name, service := range map[string]bool{"service": true, "no service": false} {
