@@ -361,8 +361,9 @@ func (v *View) Join(self, folder, key string) (string, bool) {
 		if v.isTicket(folder, group.TicketKey) && v.chosenTicket(group.TicketKey, folder, "").Key == key {
 			return group.TicketKey, true
 		}
-		// The one that is there by itself, and of those the oldest: the others can go along with one that leaves.
-		if found == "" || v.before(row, v.rows[found]) {
+		// One that stands here because of self cannot be joined: that would be a circle, and nothing would move.
+		// Of the others the one that is there by itself, and of those the oldest: the rest can go along with one that leaves.
+		if !v.leadsTo(id, self) && (found == "" || v.before(row, v.rows[found])) {
 			found = id
 		}
 	}
@@ -379,6 +380,18 @@ func (v *View) Join(self, folder, key string) (string, bool) {
 		_, name, more = strings.Cut(name, "/")
 	}
 	return "", false
+}
+
+// leadsTo reports that the session stands in its group because of that one, directly or over others.
+func (v *View) leadsTo(id, target string) bool {
+	seen := map[string]bool{}
+	for next := v.follows(id); next != "" && !seen[next]; next = v.follows(next) {
+		if next == target {
+			return true
+		}
+		seen[next] = true
+	}
+	return false
 }
 
 // before reports that a session stands in its group more by itself than the other, or as much and is older.

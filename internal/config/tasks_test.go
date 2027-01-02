@@ -196,7 +196,7 @@ func TestTheFolderSaysWhichProjectIsMeant(t *testing.T) {
 // A file of an older version still starts the daemon, and its token stays out of the sessions.
 func TestTheOldBlockDoesNothing(t *testing.T) {
 	c := loaded(t, "tasks: {"+jiraKeys+"\"https://x.example\"}\nprojects: {AB: {folder: /w/ab}}\n")
-	if c.HasTasks() || len(warned(c)) != 1 || !strings.Contains(warned(c)[0], "projects.NAME.tasks") || !slices.Contains(c.Withheld(), "T") {
+	if c.HasTasks() || len(warned(c)) != 1 || !strings.Contains(warned(c)[0], "projects.NAME.tasks, with boards: [KEY]") || !slices.Contains(c.Withheld(), "T") {
 		t.Errorf("%q %q", c.Warnings, c.Withheld())
 	}
 }

@@ -276,7 +276,8 @@ const maxBoards = 20
 // checkTasks looks at the source of each project.
 func (r *reader) checkTasks(c *Config) {
 	if at := r.at["tasks"]; at != nil {
-		r.warnings = append(r.warnings, fmt.Sprintf("%s:%d: tasks: each project has its own tickets now, so this does nothing; move it into the project, as projects.NAME.tasks", r.file, at.Line))
+		c.OldTasksWarning = fmt.Sprintf("%s:%d: tasks: each project has its own tickets now, so this does nothing; give each project whose tickets you want its own projects.NAME.tasks, with boards: [KEY] for its project in Jira", r.file, at.Line)
+		r.warnings = append(r.warnings, c.OldTasksWarning)
 	}
 	folders := map[string]string{}
 	for _, name := range c.ProjectOrder {

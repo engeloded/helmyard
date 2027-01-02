@@ -15,7 +15,6 @@ import (
 	"maps"
 	"net/http"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"sync"
@@ -560,26 +559,5 @@ func (s *Server) view() ([]store.Session, *overview.View, error) {
 }
 
 func (s *Server) rules() overview.Rules {
-	c := s.cfg.Config
-	find := s.cfg.Tickets.Finder()
-	rules := overview.Rules{GroupBy: c.GroupBy, Pattern: func(folder string) *regexp.Regexp {
-		if p, ok := find(folder); ok {
-			return p.Pattern
-		}
-		return c.TicketPattern
-	}}
-	// One view asks for the same key again and again, and each is used by one request only.
-	known := map[[3]string]tracker.Home{}
-	rules.Ticket = func(key, folder, project string) tracker.Home {
-		at := [3]string{key, folder, project}
-		home, ok := known[at]
-		if !ok {
-			if p, ok := find(folder); ok && (project == "" || project == p.Name) {
-				home, _ = p.Home("", key, folder)
-			}
-			known[at] = home
-		}
-		return home
-	}
-	return rules
+	return overview.RulesFor(s.cfg.Config.GroupBy, s.cfg.Config.TicketPattern, s.cfg.Tickets.Finder())
 }

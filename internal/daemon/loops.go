@@ -155,7 +155,7 @@ func (d *Daemon) observe(ctx context.Context) error {
 	}
 	// The notifier names each wait's ticket, which a session can have without being started
 	// for one.
-	view := overview.New(rows, d.rules)
+	view := overview.New(rows, d.rules(d.tickets.Finder()))
 	for i := range rows {
 		rows[i].TicketKey = view.Ticket(rows[i])
 	}

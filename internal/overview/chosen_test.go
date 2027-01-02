@@ -74,6 +74,26 @@ func TestJoiningInACircleEnds(t *testing.T) {
 	}
 }
 
+// A lead cannot join a group in which only its own helpers are: they follow it there, so that would be a circle.
+func TestALeadCannotJoinItsOwnHelpers(t *testing.T) {
+	// Where the lead works the key is no ticket's, so the only way into the group is to join somebody in it.
+	rules := Rules{GroupBy: all, Pattern: func(folder string) *regexp.Regexp {
+		if folder == "/w/lead" {
+			return nil
+		}
+		return pattern
+	}}
+	rows := []store.Session{row("lead"), row("helper", parent("lead"), label("AB-1")), row("further", parent("helper"), label("AB-1"))}
+	if got, ok := New(rows, rules).Join("lead", "/w/lead", "ticket:AB-1"); ok {
+		t.Errorf("joined %q", got)
+	}
+	// Somebody who is there by themselves can be joined, although younger than the helpers.
+	rows = append(rows, row("somebody-else", label("AB-1")))
+	if got, ok := New(rows, rules).Join("lead", "/w/lead", "ticket:AB-1"); !ok || got != Joined("somebody-else") {
+		t.Errorf("joined %q %v", got, ok)
+	}
+}
+
 // The same key is another ticket in another project, and a word where there are none.
 func TestJoiningTheGroupOfATicket(t *testing.T) {
 	rules := Rules{GroupBy: all, Pattern: func(folder string) *regexp.Regexp {
