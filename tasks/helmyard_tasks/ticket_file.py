@@ -536,8 +536,7 @@ def render(ids: TicketIds, ticket: Ticket, *, body_is_document: bool = True) -> 
 
     head = _head(ticket)
     if ticket.body and ticket.body.strip():
-        # The first line keeps its indentation, which makes it code.
-        text = re.sub(r"\A(?:[ \t]*\r?\n)+", "", ticket.body).rstrip()
+        text = _trimmed(ticket.body)
         if ids.heading.match(text):
             text = text.partition("\n")[2].lstrip()
         if re.search(r"^## Description\s*$", text, re.MULTILINE):
@@ -555,6 +554,11 @@ def render(ids: TicketIds, ticket: Ticket, *, body_is_document: bool = True) -> 
     )
 
 
+def _trimmed(text: str) -> str:
+    """Without what is blank around it. The first line keeps its indentation, which makes it code."""
+    return re.sub(r"\A(?:[ \t]*\r?\n)+", "", text).rstrip()
+
+
 def author_text(ids: TicketIds, ticket: Ticket) -> tuple[str, bool]:
     """What the author wrote, without the heading and the table of fields, and whether it can be
     written back as the text of the ticket: not if some of it stands above the table, where a
@@ -565,7 +569,7 @@ def author_text(ids: TicketIds, ticket: Ticket) -> tuple[str, bool]:
     if heading is not None:
         line = (before or after).partition("\n")
         before, after = (line[2], after) if before else ("", line[2])
-    text = "\n\n".join(part for part in (before.strip(), after.strip()) if part)
+    text = "\n\n".join(part for part in (_trimmed(before), _trimmed(after)) if part)
     return text, bool(table) and not before.strip()
 
 
