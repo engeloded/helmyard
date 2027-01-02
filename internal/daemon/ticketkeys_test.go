@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/tracker"
 )
@@ -75,11 +76,13 @@ func TestReportsOfATicketsGroupMoveToItsNewKey(t *testing.T) {
 	report("ticket:AB-3", "newer")
 	report("ticket:XY-1", "of two")
 	report("ticket:none", "a word")
+	report("ticket:CD-9", "of a project without tickets")
 	of := func(name, pattern string) tracker.Project {
 		return tracker.Project{Name: name, Folder: t.TempDir(), Source: anyTicket{}, Pattern: regexp.MustCompile(pattern)}
 	}
 	d := &Daemon{store: s}
-	if err := d.renameGroups(tracker.NewProjects([]tracker.Project{of("shop", `(AB|XY)-\d+`), of("other", `XY-\d+`)})); err != nil {
+	c := &config.Config{Projects: map[string]config.Project{"shop": {Folder: t.TempDir(), Tasks: config.Tasks{Mode: config.TasksJira}}, "CD": {Folder: t.TempDir()}}}
+	if err := d.renameGroups(tracker.NewProjects([]tracker.Project{of("shop", `(AB|CD|XY)-\d+`), of("other", `XY-\d+`)}), c); err != nil {
 		t.Fatal(err)
 	}
 	all, err := s.ListProgress()
@@ -90,7 +93,7 @@ func TestReportsOfATicketsGroupMoveToItsNewKey(t *testing.T) {
 	for _, p := range all {
 		got[p.GroupKey] = p.Title
 	}
-	want := map[string]string{"ticket:shop/AB-1": "moves", "epic:shop/AB-2": "newer", "ticket:shop/AB-3": "newer", "ticket:XY-1": "of two", "ticket:none": "a word"}
+	want := map[string]string{"ticket:shop/AB-1": "moves", "epic:shop/AB-2": "newer", "ticket:shop/AB-3": "newer", "ticket:XY-1": "of two", "ticket:none": "a word", "ticket:CD-9": "of a project without tickets"}
 	if !maps.Equal(got, want) {
 		t.Errorf("%v", got)
 	}

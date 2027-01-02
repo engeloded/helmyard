@@ -38,9 +38,9 @@ func RulesFor(groupBy []string, pattern *regexp.Regexp, find func(folder string)
 
 // Renamed are the keys that the group of a ticket or an epic can have now, if its key was old before each project had
 // its own tickets: "ticket:AB-1" is "ticket:shop/AB-1" in project shop. There is more than one if several projects can
-// have that ticket. There is none for any other key, and none while a session is in a group that has the old one: a
+// have that ticket, and foreign says of which it is none of their own. There is none for any other key, and none while a session is in a group that has the old one: a
 // project without tickets still names its groups so.
-func (v *View) Renamed(old string, projects []tracker.Project) []string {
+func (v *View) Renamed(old string, projects []tracker.Project, foreign func(name, key string) bool) []string {
 	kind, key, ok := strings.Cut(old, ":")
 	// No source of that time had a key with a slash, and every key of today's form has one.
 	if !ok || Kind(kind) != KindTicket && Kind(kind) != KindEpic || key == "" || strings.Contains(key, "/") || len(projects) == 0 {
@@ -58,7 +58,7 @@ func (v *View) Renamed(old string, projects []tracker.Project) []string {
 		}
 	}
 	for _, p := range projects {
-		if !p.IsKey(key) {
+		if !p.IsKey(key) || foreign(p.Name, key) {
 			continue
 		}
 		if home, _ := p.Home("", key, ""); home.Board != "" {

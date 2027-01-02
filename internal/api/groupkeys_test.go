@@ -60,7 +60,7 @@ func TestATicketOfAnotherProjectIsNotOpenedHere(t *testing.T) {
 	r.add("a", func(s *store.Session) { s.Cwd = r.dir })
 	for _, parent := range []string{"", `"parent_id":"a",`} {
 		status, raw := r.call("POST", "/api/sessions", `{`+parent+`"ticket_project":"AB","ticket_key":"CD-5","prompt":"x"}`)
-		if status != 400 || !strings.Contains(raw, "boards: [CD]") {
+		if status != 400 || !strings.Contains(raw, "boards: [CD]") || strings.Contains(raw, "name the folder") {
 			t.Error(status, raw)
 		}
 	}

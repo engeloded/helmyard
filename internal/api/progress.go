@@ -92,10 +92,15 @@ func reporter(session, group string) (store.ProgressOf, error) {
 	return store.ProgressOf{SessionID: session, GroupKey: group}, nil
 }
 
+// isForeign reports that the key is one of another project, though the source of the named one has it too.
+func (s *Server) isForeign(name, key string) bool {
+	return ForeignTicket(s.cfg.Config, name, key) != ""
+}
+
 // groupKey is the key that the group has now, for one that may be named as before each project had its own tickets.
 // A key that several groups can be is refused, and any other is left as it is.
 func (s *Server) groupKey(view *overview.View, group string) (string, error) {
-	switch to := view.Renamed(group, s.cfg.Tickets.WithTickets()); len(to) {
+	switch to := view.Renamed(group, s.cfg.Tickets.WithTickets(), s.isForeign); len(to) {
 	case 0:
 		return group, nil
 	case 1:

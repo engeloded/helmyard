@@ -137,7 +137,7 @@ func (s *Server) actionPrompt(w http.ResponseWriter, r *http.Request) {
 	})
 	// No folder is better than the one of other code.
 	cwd := ""
-	if s.foreign(p.Name, key) == "" {
+	if ForeignTicket(c, p.Name, key) == "" {
 		cwd = ticketFolder(r.Context(), p, body.TicketBoard, key)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

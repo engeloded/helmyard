@@ -120,3 +120,4 @@ to add detail and `--clear` to remove the report. Outside a session, pass `--ses
 The key of a ticket's group names its project, as in `ticket:shop/AB-1` or `epic:shop/AB-1`, with the board before the
 ticket where the project's boards can have the same keys. The older `ticket:AB-1` still works here and in `events` and
 `wait` while only one project can have that ticket.
+If a project gets another name or loses its source, a report of such a group stays under the old key.

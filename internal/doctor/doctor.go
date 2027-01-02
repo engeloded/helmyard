@@ -104,7 +104,7 @@ func Run(ctx context.Context, o Options) []Check {
 		r.add(Check{"configuration", Fail, o.ConfigError.Error(), "sessionbay config check"})
 	}
 	if o.Config != nil && o.Config.OldTasksWarning != "" {
-		r.add(Check{"tickets", Warn, o.Config.OldTasksWarning, "move the block into your projects, then sessionbay config check"})
+		r.add(Check{"tickets", Warn, o.Config.OldTasksWarning, "give each project its own tickets, then sessionbay config check"})
 	}
 	running, problem := r.daemon(ctx)
 	if o.Host != nil {

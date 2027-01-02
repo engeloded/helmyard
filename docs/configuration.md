@@ -53,35 +53,6 @@ from your phone. Returning to the page, or any input on it, marks it at once.
 
 The Settings page describes every key. Data is in `~/.local/share/sessionbay`.
 
-## Tickets
-
-Each project has its own tickets, as `projects.NAME.tasks`. The older top-level `tasks:` block, which served all
-projects, does nothing now. Give each project whose tickets you want its own block, and say with `boards` which Jira
-projects are its own. Before:
-
-```yaml
-projects:
-  AB: { folder: ~/code/shop }
-  CD: { folder: ~/code/office }
-tasks: { mode: jira, site: "https://company.atlassian.net", email: you@company.com, token: { env: JIRA_TOKEN } }
-```
-
-After:
-
-```yaml
-projects:
-  AB:
-    folder: ~/code/shop
-    tasks: { mode: jira, boards: [AB], site: "https://company.atlassian.net", email: you@company.com, token: { env: JIRA_TOKEN } }
-  CD:
-    folder: ~/code/office
-    tasks: { mode: jira, boards: [CD], site: "https://company.atlassian.net", email: you@company.com, token: { env: JIRA_TOKEN } }
-```
-
-Without `boards` a project lists the tickets of every Jira project. One whose key starts with the name of another
-project that has its own folder, such as `CD-5` above, is then never opened in this project's folder: you have to name
-the folder yourself.
-
 ## Terminal
 
 ```yaml
@@ -190,8 +161,34 @@ that is under way or closed stays too, and off, the source is not even asked. Gi
 can only be read is not changed: the page says so. As with every change in Jira, somebody else can be faster in the moment between
 the look and the write.
 
-The block `tasks:` at the top of the file, which was one source for the whole app, does nothing any more, and SessionBay says so
-at the start. Move it under the project that it is for.
+### From the older block `tasks:`
+
+Each project has its own tickets, as `projects.NAME.tasks`. The older top-level `tasks:` block, which served all
+projects, does nothing now. Give each project whose tickets you want its own block, and say with `boards` which Jira
+projects are its own. Before:
+
+```yaml
+projects:
+  AB: { folder: ~/code/shop }
+  CD: { folder: ~/code/office }
+tasks: { mode: jira, site: "https://company.atlassian.net", email: you@company.com, token: { env: JIRA_TOKEN } }
+```
+
+After:
+
+```yaml
+projects:
+  AB:
+    folder: ~/code/shop
+    tasks: { mode: jira, boards: [AB], site: "https://company.atlassian.net", email: you@company.com, token: { env: JIRA_TOKEN } }
+  CD:
+    folder: ~/code/office
+    tasks: { mode: jira, boards: [CD], site: "https://company.atlassian.net", email: you@company.com, token: { env: JIRA_TOKEN } }
+```
+
+Without `boards` a project lists the tickets of every Jira project. One whose key starts with the name of another
+project that has its own folder, such as `CD-5` above, never opens in this project's folder by itself: give that project
+its own tickets, as above.
 
 ### Actions
 
