@@ -102,19 +102,19 @@ const sources = (dir) =>
 export const PULSES = /\banimate-(pulse|ping|bounce)\b/;
 
 /** Another face than the three of the app. font-[inherit] is none, and the terminal has the user's own. */
-export const OTHER_FACE = /\bfont-serif\b|\bfont-\[(?:family-name:|['"_]*(?!inherit\b)[A-Za-z])|\bfontFamily\s*:\s*['"`]/;
+export const OTHER_FACE = /\bfont-serif\b|\bfont-\[(?:family-name:|['"_]*(?!inherit\b)[A-Za-z])|\bfontFamily\s*(?::|=\{?)\s*['"`]|\bfont-family:\s*(?!\s|['"]?(?:Geist|JetBrains Mono|Young Serif)\b|inherit\b)/;
 
-const everywhere = (dir, wrong) =>
+const everywhere = (dir, wrong, files = /\.tsx?$/) =>
   readdirSync(dir).flatMap((entry) => {
     const full = path.join(dir, entry);
-    if (statSync(full).isDirectory()) return entry === "__tests__" ? [] : everywhere(full, wrong);
-    if (!/\.tsx?$/.test(entry)) return [];
+    if (statSync(full).isDirectory()) return entry === "__tests__" ? [] : everywhere(full, wrong, files);
+    if (!files.test(entry)) return [];
     return readFileSync(full, "utf8").split("\n").flatMap((line, i) => (wrong.test(line) ? [{ file: full, line: i + 1 }] : []));
   });
 
 /** Every hand-made box, look and pulse under src, as the messages the check prints. */
 export function lintStatusBoxes(src) {
-  const faces = everywhere(src, OTHER_FACE).map((hit) => `${path.relative(src, hit.file)}:${hit.line} takes another face: use font-sans, font-mono or font-display (docs/design.md)`);
+  const faces = everywhere(src, OTHER_FACE, /\.(tsx?|css)$/).map((hit) => `${path.relative(src, hit.file)}:${hit.line} takes another face: use font-sans, font-mono or font-display (docs/design.md)`);
   const moving = everywhere(src, PULSES).map((hit) => `${path.relative(src, hit.file)}:${hit.line} pulses: nothing moves but a small spinner while something is waited for (docs/design.md)`);
   return faces.concat(moving, sources(src).flatMap((file) => {
     const { boxes, looks } = findInSource(file, readFileSync(file, "utf8"));
