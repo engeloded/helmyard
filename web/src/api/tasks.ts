@@ -157,6 +157,7 @@ export interface TicketAt {
 export interface TaskProject {
   name: string
   folder: string
+  folders?: string[]
   source: TaskBoards['source']
 }
 

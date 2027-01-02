@@ -152,7 +152,7 @@
 <p>On a wide screen the sidebar keeps your sessions beside the page. Collapse it to a column of initials if you need the space. On a phone, tap <strong>Sessions</strong> from Overview to open the drawer. Use <strong>All sessions</strong> in Chat or Terminal to see the full list, or find <strong>Live sessions</strong> with the search.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-sessions.webp" width="780" height="1520"><img class="shot" src="img/desk-sessions.webp" width="1600" height="1000" alt="Session list with waiting agents at the top" loading="lazy"></picture><figcaption>Waiting sessions rise to the top. Finished turns are marked until you look.</figcaption></figure>
 <p>F6 goes from the page to the sidebar and back. In a terminal the key goes to the program running there. Use the arrows in the list, or type the beginning of a name.</p>
-<p>Within a status, the session that was active last comes first. With several projects or connected servers, <strong>All sessions</strong> on top of the list shows those of one project, one server or both, and says how many more need you while some are hidden.</p>
+<p>Within a status, the session that was active last comes first. With several projects or connected servers, <strong>All sessions</strong> on top of the list shows those of one project, one server or both, and says how many more need you while some are hidden. A project can have several folders, such as one for each repository: add them in Settings, Projects.</p>
 <p>Drag the right edge of the sidebar to change its width. A double-click there goes back to the default.</p>
 <h3>Put sessions in groups</h3>
 <p>Choose <strong>Move to group</strong> in a session’s menu, or a group when you start it. The menu of a group starts another session in it, and <strong>End sessions</strong> ends several at once, after you have seen and ticked which.</p>
@@ -253,7 +253,7 @@ sessionbay wait "$id"
 sessionbay send "$id" next-task.md</code></pre><button class="copy" type="button">Copy</button></div>
 <p>Add <code>--temporary</code> to <code>launch</code> for a small job. The session is stopped once its work is finished and it was idle for 10 minutes. It stays in the history, and you can resume it. <code>sessionbay keep</code>, or a message that you write in Chat, makes it a normal session.</p>
 <p>A message is typed only when the other agent is idle, and it says that it came from a session and not from you. Run <code>sessionbay</code> alone to see every option.</p>
-<p>A project can show its <a href="https://github.com/engeloded/sessionbay/blob/develop/docs/features.md#tickets">tickets</a> on a Tasks page, from Jira Cloud, GitHub Issues or SessionBay Tasks, ticket boards on your machine that also work from the command line and over MCP. You choose the source for each project in the setup or the Settings.</p>
+<p>A project can show its <a href="https://github.com/engeloded/sessionbay/blob/develop/docs/features.md#tickets">tickets</a> on a Tasks page, from Jira Cloud, GitHub Issues or SessionBay Tasks, ticket boards on your machine that also work from the command line and over MCP. You choose the source for each project in the setup or the Settings. All folders of a project share its tickets, and a ticket’s session can start in any of them.</p>
 </section>
 
 <section id="update"><h2>Update or remove</h2>

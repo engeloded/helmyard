@@ -89,9 +89,10 @@ func answer[T any](w http.ResponseWriter, r *http.Request, look func(context.Con
 }
 
 type taskProject struct {
-	Name   string        `json:"name"`
-	Folder string        `json:"folder"`
-	Source tracker.About `json:"source"`
+	Name    string        `json:"name"`
+	Folder  string        `json:"folder"`
+	Folders []string      `json:"folders,omitempty"`
+	Source  tracker.About `json:"source"`
 	// Origin changes when the configuration gives the project another source. Its boards have one of their own.
 	Origin string `json:"origin"`
 }
@@ -100,7 +101,7 @@ type taskProject struct {
 func (s *Server) taskProjects(w http.ResponseWriter, _ *http.Request) {
 	out := []taskProject{}
 	for _, p := range s.cfg.Tickets.WithTickets() {
-		out = append(out, taskProject{p.Name, p.Folder, p.Source.About(), s.originOf(p)})
+		out = append(out, taskProject{p.Name, p.Folder, p.Folders, p.Source.About(), s.originOf(p)})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"projects": out})
 }

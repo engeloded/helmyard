@@ -27,8 +27,10 @@ type Source struct {
 	listing  sync.Mutex // held while the projects are asked for
 	mu       sync.Mutex
 	projects []project
-	stamped  string
-	boards   map[string]*kept
+	// lost says that there is a board whose project nobody can tell, as its settings cannot be read.
+	lost    bool
+	stamped string
+	boards  map[string]*kept
 	// good has each project as it was when its settings could be read last. It belongs to listing.
 	good    map[string]project
 	looked  time.Time
@@ -46,8 +48,8 @@ type kept struct {
 
 // About names the source.
 func (s *Source) About() tracker.About {
-	return tracker.About{ID: "builtin", Name: "SessionBay Tasks", Note: "Boards on this machine, in the folder of the project.",
-		None: "Make one with: `sessionbay taskctl project add NAME --root FOLDER --prefix KEY`, where FOLDER is the project's folder or one in it."}
+	return tracker.About{ID: "builtin", Name: "SessionBay Tasks", Note: "Boards on this machine, in the folders of the project.",
+		None: "Make one with: `sessionbay taskctl project add NAME --root FOLDER --prefix KEY`, where FOLDER is one of the project's folders or one in it."}
 }
 
 // Changed moves whenever a list may have changed.
@@ -77,11 +79,12 @@ func (s *Source) known(ctx context.Context) ([]project, error) {
 		return nil, err
 	}
 	projects = s.asLastKnown(projects)
+	lost := slices.ContainsFunc(projects, func(p project) bool { return p.Error != nil && p.Root == "" })
 	// One with an error stays, so that the page can say what is wrong with it.
 	projects = slices.DeleteFunc(projects, func(p project) bool { return s.Owns != nil && (p.Root == "" || !s.Owns(p.Root)) })
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.projects, s.stamped, s.changed = projects, stamp, time.Now().UTC()
+	s.projects, s.lost, s.stamped, s.changed = projects, lost, stamp, time.Now().UTC()
 	return projects, nil
 }
 
@@ -327,7 +330,8 @@ func (s *Source) Comment(context.Context, string, string, string) error {
 }
 
 // Home finds the project by its board, or as the one whose folder holds the session's, the
-// deepest if several do. A key of another project's form is none of its tickets.
+// deepest if several do. A session in another folder of the project, such as a sibling repository, is
+// about the one board that has keys of that form. A key of another project's form is none of its tickets.
 func (s *Source) Home(board, key, folder string) (tracker.Home, bool) {
 	s.lookSometimes()
 	if board == "" {
@@ -350,6 +354,9 @@ func (s *Source) Home(board, key, folder string) (tracker.Home, bool) {
 			of = p
 		}
 	}
+	if board == "" && folder != "" && (of == nil || !of.has(key)) {
+		of = s.onlyWith(key)
+	}
 	if of == nil || !of.has(key) {
 		return tracker.Home{}, false
 	}
@@ -371,6 +378,44 @@ func (s *Source) Home(board, key, folder string) (tracker.Home, bool) {
 		home.Epic = k.board.ref(key) // it is in the group of its own tickets
 	}
 	return home, true
+}
+
+// onlyWith is the one board that has keys of that form, nil if none or several do: never a guess. One whose settings
+// cannot be read now counts if it could be it. The caller holds mu.
+func (s *Source) onlyWith(key string) *project {
+	if s.lost {
+		return nil
+	}
+	var of *project
+	for i := range s.projects {
+		p := &s.projects[i]
+		if !p.has(key) && (p.Error == nil || p.Prefix != "") {
+			continue
+		}
+		if of != nil || p.Error != nil {
+			return nil
+		}
+		of = p
+	}
+	return of
+}
+
+// BoardFor is the board that taskctl is to take where a session goes to a folder of no board: that of its ticket, else
+// the only one of the project, "" when neither is certain.
+func (s *Source) BoardFor(ctx context.Context, key, folder string) string {
+	projects, err := s.known(ctx)
+	if err != nil {
+		return ""
+	}
+	if home, _ := s.Home("", key, folder); home.Board != "" {
+		return home.Board
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.lost && len(projects) == 1 && projects[0].Error == nil {
+		return projects[0].Name
+	}
+	return ""
 }
 
 // lookSometimes has the boards looked at in the background, so that the names of sessions follow.

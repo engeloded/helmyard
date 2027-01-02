@@ -147,3 +147,23 @@ describe('the named entries', () => {
     expect(removeEntry('actions: { x: {} } # why\n', 'actions', 'x')).toBe('# why\n')
   })
 })
+
+describe('a list of folders of a project', () => {
+  const file = '# mine\nprojects:\n  shop:\n    folder: ~/work/shop   # main\n'
+  const set = (text: string, folders?: string[]) => setValue(text, ['projects', 'shop', 'folders'], folders)
+
+  it('is added, shortened and taken away again without a trace', () => {
+    const one = set(file, ['~/work/api'])
+    expect(one).toBe(`${file}    folders: [~/work/api]\n`)
+    expect(set(set(one, ['~/work/api', '~/b', '~/c']), ['~/work/api', '~/c'])).toBe(`${file}    folders: [~/work/api, ~/c]\n`)
+    expect(set(one)).toBe(file)
+  })
+
+  it('keeps the comments of a list of lines', () => {
+    const block = `${file}    folders:   # more\n      - /a   # first\n      - /b\n      - /c\n`
+    expect(set(block, ['/a', '/c'])).toBe(`${file}    folders:   # more\n      - /a   # first\n      - /c\n`)
+    const none = set(block)
+    expect(commentsOf(none)).toEqual(commentsOf(block))
+    expect(valueAt(readConfig(none), ['projects', 'shop', 'folders'])).toBeUndefined()
+  })
+})

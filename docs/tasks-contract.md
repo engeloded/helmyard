@@ -35,7 +35,7 @@ A source whose boards have settings of their own is also a `SettingsKeeper` (`se
 
 A project, a board and a key can mean another ticket once the configuration gives the project another source. So `GET /api/tasks` gives
 each board an `origin`. It begins with the project's, which that answer and `GET /api/tasks/projects` have too: a digest of the mode, the site and cloud
-id, the email of the login, the owners of GitHub's repositories and, with SessionBay Tasks, the project's folder. There it goes on with a digest of where
+id, the email of the login, the owners of GitHub's repositories and, with SessionBay Tasks, the project's main folder (another one that is added or leaves changes no origin). There it goes on with a digest of where
 the board is: the database, or the folder of a board in files. A restore makes a new database beside the old one, so the origin of that board changes with it,
 and of no other. An origin shows none of this, and no token goes into it. Which account `gh` is logged in with is not part of it.
 
@@ -132,9 +132,10 @@ There is no undo. With a database a copy of the board is made before (`copy`); [
 ## Keys and folders
 
 A key is unique in its **space**: a project of SessionBay Tasks, or all of Jira and all of GitHub. Two projects can have the same prefix, so board and
-key always go together. A session belongs to the project whose folder holds its own, the deepest one, worktrees included. If that is not
-clear, it has only its key and no name. Its folder is the project's root with SessionBay Tasks, else that of `projects` in the
-configuration, by the part of the key before the number.
+key always go together. A session belongs to the project with the deepest folder around its own, worktrees included. With SessionBay Tasks
+the board is the deepest one around the session's folder, if it has such keys, else the only one of the project that has them. If that is
+not clear, the session has only its key and no name. A new session of a ticket is offered the folder of the last one about it that is still
+there, else the board's root with SessionBay Tasks and the project's main folder with the others.
 
 The ticket of a session is the one it was started for, else the key in its group or name. `PATCH /api/sessions/{id}` with `ticket`
 (`board`, `key`) links another by hand, also from the page of the session and from the ticket. An empty key says that it is about none,
