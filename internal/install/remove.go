@@ -70,16 +70,23 @@ func (h *Host) skills(login map[string]string) []agentskill.File {
 	return agentskill.LinksLast(out)
 }
 
+// skillEnv is what the login shell says of the agents' folders, to look for the skill.
+func (h *Host) skillEnv(ctx context.Context) map[string]string {
+	if h.LoginEnv == nil {
+		return nil
+	}
+	login, err := h.LoginEnv(ctx)
+	if err != nil {
+		h.say("warning: your login shell could not be asked where Claude Code keeps its files: %v.\n"+
+			"If your profile sets CLAUDE_CONFIG_DIR and you have the skill for agents there, check it with: sessionbay skill status", err)
+	}
+	return login
+}
+
 // updateSkills gives a skill that the user installed the text of this version. None is added, and an edited
 // one stays. It comes last and never fails an install: the agents can work with the old text.
 func (h *Host) updateSkills(ctx context.Context) {
-	login := map[string]string{}
-	if h.LoginEnv != nil {
-		if got, err := h.LoginEnv(ctx); err == nil {
-			login = got
-		}
-	}
-	for _, file := range h.skills(login) {
+	for _, file := range h.skills(h.skillEnv(ctx)) {
 		switch changed, err := agentskill.Update(file); {
 		case err != nil:
 			h.say("warning: %s is from another version and was not updated: %v", file.Path, err)

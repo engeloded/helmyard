@@ -94,7 +94,8 @@ outside.
 
 It is optional and only you install it, since it uses tokens: its name and description, about 90 tokens, are in every session of
 the agent, also outside SessionBay. An agent that uses it reads about 440 more, and the help of the commands.
-Codex usually lists only the name of a skill, which is less.
+Codex usually lists only the name of a skill, which is less. Each message to another session also starts a turn there, which
+uses far more than the skill.
 
 | Command | What it does |
 |---|---|

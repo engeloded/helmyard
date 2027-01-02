@@ -168,7 +168,6 @@ func TestWithoutServiceAndWithAnswersAtATerminal(t *testing.T) {
 	r.check(r.install())
 }
 
-// Hooks are never installed or taken out but on the user's word, also by an upgrade.
 // An upgrade brings the skill up to date where the user has it, and only there.
 func TestAnUpgradeUpdatesTheSkillThatIsThere(t *testing.T) {
 	old := "the text of an earlier version\n"
@@ -193,6 +192,12 @@ func TestAnUpgradeUpdatesTheSkillThatIsThere(t *testing.T) {
 	if agentskill.Of(inShell).State != agentskill.StateOld || agentskill.Of(usual[1]).State != agentskill.StateEdited {
 		t.Fatalf("%+v %+v", agentskill.Of(inShell), agentskill.Of(usual[1]))
 	}
+	r.options.DryRun = true
+	r.check(r.install())
+	r.options.DryRun = false
+	if agentskill.Of(inShell).State != agentskill.StateOld || !strings.Contains(r.out.String(), "  update the skill for agents: "+inShell.Path) {
+		t.Errorf("the dry run: %+v\n%s", agentskill.Of(inShell), r.out)
+	}
 	r.write(r.source, "program two")
 	r.check(r.install())
 	if agentskill.Of(inShell).State != agentskill.StateOK || !strings.Contains(r.out.String(), "updated the skill for agents: "+inShell.Path) {
@@ -210,11 +215,17 @@ func TestAnUpgradeUpdatesTheSkillThatIsThere(t *testing.T) {
 	r.check(os.Chmod(folder, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
 	r.check(r.install())
+	r.host.LoginEnv = func(context.Context) (map[string]string, error) { return nil, errors.New("no answer") }
+	r.check(r.install())
+	if !strings.Contains(r.out.String(), "could not be asked where Claude Code keeps its files: no answer") {
+		t.Errorf("it does not say that it could not look everywhere:\n%s", r.out)
+	}
 	if os.Getuid() != 0 && !strings.Contains(r.out.String(), "was not updated: ") {
 		t.Errorf("it does not say that the old text stays:\n%s", r.out)
 	}
 }
 
+// Hooks are never installed or taken out but on the user's word, also by an upgrade.
 func TestTheHooksStayAsTheyAreWithoutTheFlag(t *testing.T) {
 	r := newRig(t)
 	claude, codex := filepath.Join(r.home, ".claude", "settings.json"), filepath.Join(r.home, ".codex", "hooks.json")
