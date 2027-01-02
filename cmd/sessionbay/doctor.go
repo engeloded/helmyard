@@ -16,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/engeloded/sessionbay/internal/agentskill"
 	"github.com/engeloded/sessionbay/internal/appdir"
 	"github.com/engeloded/sessionbay/internal/client"
 	"github.com/engeloded/sessionbay/internal/cloudflared"
@@ -104,7 +105,8 @@ func doctorHost(cfg *config.Config) (*doctor.Host, string, error) {
 		OS: goos, UnitFile: appdir.UnitFileOn(goos, home),
 		ProcDir: "/proc",
 		Program: program, Version: version, Commit: commit, HookFiles: hooks.DefaultFiles(home, os.Getenv),
-		Tailscale: tailscale.Installed(),
+		SkillFiles: agentskill.DefaultFiles(home, os.Getenv),
+		Tailscale:  tailscale.Installed(),
 		// The service is looked at only when the data folder says that there is a tunnel.
 		Cloudflared: cloudflared.Installed(home), Tunnel: cloudflared.ServiceFor(home, remote.TunnelDir(dataDir)),
 	}

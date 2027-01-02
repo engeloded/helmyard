@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/engeloded/sessionbay/internal/agentname"
+	"github.com/engeloded/sessionbay/internal/agentskill"
 	"github.com/engeloded/sessionbay/internal/remote"
 )
 
@@ -375,6 +376,51 @@ func TestTheHooksOfTheOtherProgramStay(t *testing.T) {
 	r.check(r.uninstall(Removal{OtherHome: true}))
 	if got, err := os.ReadFile(settings); err != nil || string(got) != hook {
 		t.Errorf("%v, %s", err, got)
+	}
+}
+
+// The skill does not say whose it is, so one outside the usual folders of this home stays and is named.
+func TestTheSkillThatCanBeOfTheOtherHomeStays(t *testing.T) {
+	r, first, second := twoHomes(t)
+	shared := filepath.Join(filepath.Dir(first), "settings")
+	r.host.Env["CLAUDE_CONFIG_DIR"] = shared
+	none := func(string) string { return "" }
+	named := agentskill.DefaultFiles(second, func(string) string { return shared })[0]
+	stay := append(agentskill.DefaultFiles(first, none), named)
+	gone := agentskill.DefaultFiles(second, none)
+	for _, file := range slices.Concat(stay, gone) {
+		r.check(agentskill.Install(file))
+	}
+	r.host.Home = second
+	r.check(r.uninstall(Removal{OtherHome: true}))
+	for _, file := range stay {
+		if !r.exists(file.Path) {
+			t.Errorf("%s is gone", file.Path)
+		}
+	}
+	for _, file := range gone {
+		if r.exists(file.Path) {
+			t.Errorf("%s stays", file.Path)
+		}
+	}
+	if !strings.Contains(r.out.String(), named.Path+" stays") {
+		t.Errorf("it does not name the skill that stays:\n%s", r.out)
+	}
+}
+
+func TestTheSkillOfTheOtherHomeStaysBehindALink(t *testing.T) {
+	r, first, second := twoHomes(t)
+	none := func(string) string { return "" }
+	r.check(agentskill.Install(agentskill.DefaultFiles(first, none)[0]))
+	r.check(os.RemoveAll(filepath.Join(second, ".claude")))
+	r.check(os.Symlink(filepath.Join(first, ".claude"), filepath.Join(second, ".claude")))
+	r.host.Home = second
+	r.check(r.uninstall(Removal{OtherHome: true}))
+	if !r.exists(agentskill.DefaultFiles(first, none)[0].Path) {
+		t.Error("the skill of the first home is gone")
+	}
+	if !strings.Contains(r.out.String(), agentskill.DefaultFiles(second, none)[0].Path+" stays") {
+		t.Errorf("it does not name the skill that stays:\n%s", r.out)
 	}
 }
 

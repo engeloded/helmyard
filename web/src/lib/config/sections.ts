@@ -25,7 +25,7 @@ export const SECTIONS: Section[] = [
   },
   { id: 'keyboard', title: 'Keyboard', about: 'The keys of every command', groups: [], words: 'shortcuts keys bindings hotkeys keybindings' },
   {
-    id: 'agents', title: 'Agents', about: 'What SessionBay starts, and each agent’s own settings', words: 'hooks install approve folders codex update check',
+    id: 'agents', title: 'Agents', about: 'What SessionBay starts, and each agent’s own settings', words: 'hooks install approve folders codex update check skill',
     groups: [
       { title: 'Agents and shell', keys: ['agents', 'default_agent', 'permissions', 'shell'] },
       { title: 'Codex', keys: ['updates.codex'] },

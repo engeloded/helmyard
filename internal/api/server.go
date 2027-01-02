@@ -110,6 +110,8 @@ type Config struct {
 	Hooks func() map[string]bool
 	// HookSetup installs them; nil when nothing can.
 	HookSetup HookSetup
+	// AgentSkill is the optional skill of the agents; nil when nothing can install it.
+	AgentSkill AgentSkill
 	// AgentConfig is the agents' own configuration; nil when it is not looked after.
 	AgentConfig AgentConfig
 	// Listen is the address that the daemon serves, and ListenBy what set it over the configuration,
@@ -350,6 +352,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 	maps.Copy(table, s.mailTable())
 	maps.Copy(table, s.setupTable())
 	maps.Copy(table, s.hookTable())
+	maps.Copy(table, s.agentSkillTable())
 	maps.Copy(table, s.editorTable())
 	maps.Copy(table, s.browserTable())
 	maps.Copy(table, s.agentConfigTable())

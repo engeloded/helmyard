@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/engeloded/sessionbay/internal/agentskill"
 	"github.com/engeloded/sessionbay/internal/appdir"
 	"github.com/engeloded/sessionbay/internal/editor"
 	"github.com/engeloded/sessionbay/internal/hooks"
@@ -80,7 +81,7 @@ func Install(ctx context.Context, h *Host, o Options) error {
 		return err
 	}
 	if o.DryRun {
-		in.plan()
+		in.plan(ctx)
 		return nil
 	}
 	if err := in.apply(ctx); err != nil {
@@ -109,7 +110,7 @@ func (in *installation) apply(ctx context.Context) error {
 		do   func(context.Context) error
 	}{
 		{"manifest", in.begin}, {"program", in.copyProgram}, {"hooks", in.installHooks},
-		{"service", in.startService},
+		{"service", in.startService}, {"skills", func(ctx context.Context) error { in.h.updateSkills(ctx); return nil }},
 	} {
 		if err := s.do(ctx); err != nil {
 			return err
@@ -286,7 +287,7 @@ func (in *installation) askEditor() error {
 	return nil
 }
 
-func (in *installation) plan() {
+func (in *installation) plan(ctx context.Context) {
 	in.h.say("dry run, nothing is written. The install would:")
 	in.h.say("  copy the program to %s", in.p.program)
 	if in.hooks {
@@ -306,6 +307,11 @@ func (in *installation) plan() {
 	}
 	if in.o.Listen != "" {
 		in.h.say("  open SessionBay to the network at %s, over plain HTTP", in.o.Listen)
+	}
+	for _, file := range in.h.skills(in.h.skillEnv(ctx)) {
+		if agentskill.Of(file).State == agentskill.StateOld {
+			in.h.say("  update the skill for agents: %s", file.Path)
+		}
 	}
 	in.h.say("  note it in %s", in.p.manifest())
 }

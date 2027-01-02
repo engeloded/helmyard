@@ -1,6 +1,6 @@
 # Command line
 
-Run `sessionbay` alone to see every option. These are the commands you are likely to need:
+`sessionbay help` shows every option, and `--help` after a command for sessions, such as `sessionbay send --help`, explains that one. These are the commands you are likely to need:
 
 | Command | What it does |
 |---|---|
@@ -22,6 +22,7 @@ Run `sessionbay` alone to see every option. These are the commands you are likel
 | `sessionbay servers`, `peers` | [Connect SessionBays](configuration.md#connected-servers) on several machines. `servers add ADDRESS` takes what you give to ssh, or `ssh://me@my-server:2222` for another port |
 | [`sessionbay tasks`, `taskctl`](#tickets) | Install or remove SessionBay Tasks, and work with its tickets |
 | `sessionbay hooks`, `editor` | Install, remove or check the optional parts |
+| [`sessionbay skill`](#the-skill-for-agents) | Install, remove or check the optional skill that tells your agents how to use this command |
 
 Session commands take `--json` for scripts. `sessionbay wait` exits with 4 when the time is up.
 
@@ -100,6 +101,32 @@ stopped while it asks something, after a failed turn or a usage limit, while a s
 works, or while a command that it left running goes on. Such a command alone keeps it for an hour. Writing to it yourself in Chat, `sessionbay keep`
 (`--session ID` for another one) or resuming it makes it a normal session. The parent can still `sessionbay stop` it at once.
 A shell cannot be temporary.
+
+### The skill for agents
+
+An agent that writes these commands from memory gets some of them wrong. `sessionbay skill install` gives Claude Code and Codex
+a short skill: what SessionBay is, which commands there are, and to read their help first. It lets an agent find, message and wait
+for your other sessions, and start, resume or stop sessions, also without being asked. An agent that wants another one, such as to
+review its work, then starts a session that you can see and answer, and no hidden `claude -p` or `codex exec`. It is told to report
+progress and change settings only when you ask. The setup and Settings > Agents offer it too, with its whole text.
+
+The agents find the skill and decide by themselves when to read it. In Claude Code it is not in the menu of `/`, since it is nothing
+for you to start. Codex has no setting for that. Its sandbox hides SessionBay from the command, so Codex may ask you to let it run
+outside.
+
+It is optional and only you install it, since it uses tokens: its name and description, about 90 tokens, are in every session of
+the agent, also outside SessionBay. An agent that uses it reads about 460 more, and the help of the commands.
+Codex usually lists only the name of a skill, which is less. Each message to another session starts a turn there, and each
+session that an agent starts has turns of its own. Both use far more than the skill.
+
+| Command | What it does |
+|---|---|
+| `sessionbay skill install [claude] [codex]` | Writes `skills/sessionbay-agent-sessions/SKILL.md` in `~/.claude` (or `CLAUDE_CONFIG_DIR`) and in `~/.agents`, where Codex looks. Without a name it is for the agents found on this machine. An update of SessionBay updates it too, unless you edited it |
+| `sessionbay skill status` | Says whether it is there |
+| `sessionbay skill uninstall` | Removes it. `sessionbay uninstall` does so too |
+
+`--dry-run` only shows what would be done. Another skill with the same name is left alone, and a copy is kept of one that
+you edited. A link that you made there is not changed either.
 
 ## Reporting progress
 

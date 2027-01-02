@@ -11,6 +11,7 @@ to build and test it.
 - Read `docs/design.md` before you change anything that is seen.
 - The core knows no skill, ticket prefix, branch name or company. Such things belong in the configuration.
 - Nothing starts work by itself, nothing answers an agent for the user, and no feature makes the agents use more tokens.
+  The one exception is the small skill for agents (`internal/agentskill`), which only the user installs.
 - Tests use a private folder, a private tmux socket and a free port. Never touch an installed SessionBay, its data or the
   user's own tmux server and agent settings. Your shell may be in a session of the installed one and point to its data, also with
   another `HOME`: run a test or a trial, of `sessionbay taskctl` too, only as the skill `run-isolated-app` says.
@@ -90,13 +91,14 @@ only what it was asked for, and starts no reviews of its own. A typo or a few wo
 ### README, docs and website
 
 Search them all for the part that you changed, by the words that a user has for it, such as
-`git grep -inE 'sidebar|session list' -- README.md SECURITY.md docs site`. Correct every place that is no longer true, and add what
-is new where it belongs:
+`git grep -inE 'sidebar|session list' -- README.md SECURITY.md docs site internal/agentskill`. Correct every place that is no
+longer true, and add what is new where it belongs:
 
 | Where | What belongs there |
 |---|---|
 | `docs/features.md` | What each part does. What now exists goes out of `docs/roadmap.md` |
 | `docs/command-line.md`, `configuration.md`, `install.md`, `remote-access.md` | Commands, settings with their defaults, install, access |
+| `internal/agentskill/SKILL.md` | The skill that users give their agents. Look at it when a `sessionbay` command or what it does changes. Add only what an agent must know before it reads `--help`: that a command exists, if it may use it unasked, and what it would get wrong. Often that is nothing, as each word costs the users tokens |
 | `SECURITY.md` | What is protected, what is not, and what goes to third parties |
 | `site/guide.html`, `site/phone.html` | How to use it: what there is to click, type or set up |
 | `README.md`, `site/index.html`, `site/llms.txt` | Only what somebody should know before they install it. Keep these short |

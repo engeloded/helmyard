@@ -23,6 +23,7 @@ const shell = vi.hoisted(() => ({
   healthz: null as { alerts: { push: boolean } } | null,
   browser: undefined as { runtime: BrowserRuntime; install: (version: string) => void } | undefined,
 }))
+vi.mock('../api/agentSkill', () => ({ getAgentSkill: () => Promise.resolve({ items: [], text: '', cost: { always: 0, used: 0 } }) }))
 vi.mock('../api/client', () => api)
 vi.mock('../components/PushPanel', () => ({ PushPanel: () => <p>push block</p> }))
 vi.mock('../routes/shellContext', () => ({ useShell: () => ({ healthz: shell.healthz, browser: shell.browser }) }))

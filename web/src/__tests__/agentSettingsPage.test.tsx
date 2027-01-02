@@ -5,6 +5,7 @@ import { APIError } from '../api/types'
 import { renderSettings } from './renderSettings'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), preview: vi.fn(), save: vi.fn(), toast: vi.fn(), config: vi.fn(), hooks: vi.fn() }))
+vi.mock('../api/agentSkill', () => ({ getAgentSkill: () => Promise.resolve({ items: [], text: '', cost: { always: 0, used: 0 } }) }))
 vi.mock('../api/client', () => ({ getAgentConfig: api.get, previewAgentConfig: api.preview, saveAgentConfig: api.save, getConfig: api.config, getHooks: api.hooks, getEditorSetup: () => Promise.resolve({ supported: false }) }))
 vi.mock('../routes/shellContext', () => ({ useShell: () => ({ toast: api.toast }) }))
 

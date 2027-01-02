@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"github.com/engeloded/sessionbay/internal/agentname"
 	"github.com/engeloded/sessionbay/internal/editor"
@@ -47,6 +48,7 @@ const usageText = `usage:
                                              --other-home, here and for install: also when the data folder
                                              belongs to a SessionBay in another home
   sessionbay version
+  sessionbay help                            this text; --help after a command for sessions shows that one
   sessionbay doctor [--yes|--no-agents] [--agent NAME] [--fresh] [--json]
                                              what is wrong, and the fix
   sessionbay serve [--addr 127.0.0.1:7171]   run the daemon; listen in the configuration sets the address too
@@ -54,6 +56,9 @@ const usageText = `usage:
   sessionbay hooks install|approve|uninstall|status   the agents' hooks; --dry-run shows the changes.
                                              approve has Codex approve these hooks, and no others
       [--claude-settings FILE] [--codex-hooks FILE]
+  sessionbay skill install|uninstall|status [claude] [codex] [--dry-run]
+                                             an optional skill that tells the agents how to use this command.
+                                             It takes some tokens of every session of theirs
   sessionbay editor install|uninstall|status VS Code in the browser [--accept-vscode-license]
   sessionbay browser setup                   install Chromium and offer optional GPU setup
   sessionbay tasks install|uninstall|status  the ticket engine, installed by hand; --mcp adds its MCP server,
@@ -131,6 +136,7 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"peers":            peersCommand(),
 	"config":           configCommand,
 	"hooks":            hooksCommand,
+	"skill":            skillCommand,
 	"editor":           editorCommand,
 	"browser":          browserCommand,
 	"tasks":            tasksCommand,
@@ -196,6 +202,10 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "help" || slices.Contains(helpFlags, args[0])) {
+		fmt.Fprint(stdout, usageText)
+		return exitOK
+	}
 	if len(args) > 0 {
 		if command, ok := commands[args[0]]; ok {
 			return command(args[1:], stdout, stderr)

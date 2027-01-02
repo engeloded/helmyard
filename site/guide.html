@@ -82,6 +82,8 @@
 <h3>Take the hooks</h3>
 <p>The hooks are how Claude Code and Codex tell SessionBay that they finished or need an answer. You see every line before it is written, and hooks of other tools are left alone.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-setup-hooks.webp" width="780" height="1520"><img class="shot" src="img/desk-setup-hooks.webp" width="1600" height="1000" alt="The setup shows each hook it would add, above the button Install hooks" loading="lazy"></picture><figcaption>Press Install hooks. For Codex you may be asked to approve them.</figcaption></figure>
+<h3>The skill for agents is optional</h3>
+<p>It tells Claude Code and Codex what SessionBay is and how to use its <code>sessionbay</code> command, so that they can find, message and wait for your other sessions, and start or stop sessions, also without being asked. They are told to report progress only when you ask. It uses about 90 tokens in every session of the agent and more when the agent reads it, and each message to another session and each session that it starts uses far more, so add it only if you want that. You can add or remove it later in Settings, under Agents.</p>
 <p>Then check the whole thing:</p>
 <div class="command"><pre tabindex="0" aria-label="Command"><code>sessionbay doctor</code></pre><button class="copy" type="button">Copy</button></div>
 <p>It names the fix for what is wrong. It also offers to run each agent once, which costs a few tokens.</p>

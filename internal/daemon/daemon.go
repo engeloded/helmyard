@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/engeloded/sessionbay/internal/agentconf"
+	"github.com/engeloded/sessionbay/internal/agentskill"
 	"github.com/engeloded/sessionbay/internal/api"
 	"github.com/engeloded/sessionbay/internal/appdir"
 	"github.com/engeloded/sessionbay/internal/cloudflared"
@@ -379,7 +380,8 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Token: token, DraftKey: draftKey, Config: opts.Config, Store: d.store, Supervisor: api.FromSupervisor(d.supervisor), Recovery: d.recovery,
 		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Activity: d.activity.now, ActivityHeld: d.activity.heldNow, LeftRunning: d.activity.leftNow, Bell: d.bell, AlertSwitches: d.switches, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
 		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), WaitsFor: d.WaitsFor, ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
-		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
+		AgentSkill: &agentskill.Setup{Files: agentskill.DefaultFiles(home, d.supervisor.Getenv), Found: setup.Found},
+		Version:    opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets, Pulls: d.pulls,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
 		Editor: editorFactory, EditorReleases: d.editorReleases, TaskEngine: taskEngine(opts.Tasks, os.Getuid(), d.supervisor.Program),

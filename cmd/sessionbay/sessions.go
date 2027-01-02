@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -43,7 +44,8 @@ type call struct {
 func sessionCommand(name string, setup func(*flag.FlagSet), do func(c *call) error) func([]string, io.Writer, io.Writer) int {
 	return func(args []string, stdout, stderr io.Writer) int {
 		c := &call{flags: flag.NewFlagSet(name, flag.ContinueOnError), stdout: stdout}
-		c.flags.SetOutput(stderr)
+		var mistake bytes.Buffer // the flags are explained after a mistake, and help says them in its own way
+		c.flags.SetOutput(&mistake)
 		c.json = c.flags.Bool("json", false, "print the answer as JSON")
 		if setup != nil {
 			setup(c.flags)
@@ -56,12 +58,12 @@ func sessionCommand(name string, setup func(*flag.FlagSet), do func(c *call) err
 		}
 		for {
 			err := c.flags.Parse(args)
-			if help := helpOf[name]; help != nil && errors.Is(err, flag.ErrHelp) {
-				help(stdout, c.flags)
+			if errors.Is(err, flag.ErrHelp) {
+				helpOn(name, stdout, c.flags)
 				return exitOK
 			}
 			if err != nil {
-				fmt.Fprint(stderr, usageText)
+				fmt.Fprint(stderr, mistake.String(), usageText)
 				return exitUsage
 			}
 			if c.flags.NArg() == 0 {

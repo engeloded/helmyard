@@ -14,6 +14,7 @@ vi.mock('../components/PushPanel', () => ({
     return null
   },
 }))
+vi.mock('../api/agentSkill', () => ({ getAgentSkill: () => Promise.resolve({ items: [], text: '', cost: { always: 0, used: 0 } }) }))
 vi.mock('../api/client', () => ({
   getConfig: api.get, validateConfig: api.validate, saveConfig: api.save, applyConfig: api.apply, getHooks: api.hooks, getSetup: api.setup, getEditorSetup: () => Promise.resolve({ supported: false }), getTasksSetup: () => Promise.resolve({ supported: false }), getLogins: api.logins, getRemote: api.remote, getAgentConfig: api.agents, getAgents: api.offered, getAgentVersions: api.versions, previewAgentConfig: api.preview, saveAgentConfig: api.saveAgents, getAlertSwitches: api.kinds, setAlertSwitch: api.setKind,
 }))

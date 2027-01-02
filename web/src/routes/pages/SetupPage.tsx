@@ -4,6 +4,7 @@ import { LoaderCircle } from 'lucide-react'
 import { EditorSetup } from '@/components/editor/EditorSetup'
 import { BrowserRuntimeCard } from '@/components/browser/BrowserRuntimeCard'
 import { AgentHooks } from '@/components/setup/AgentHooks'
+import { AgentSkillCard } from '@/components/setup/AgentSkillCard'
 import { AgentsStep } from '@/components/setup/AgentsStep'
 import { AlertsStep } from '@/components/setup/AlertsStep'
 import { DevicesStep } from '@/components/setup/DevicesStep'
@@ -132,6 +133,7 @@ export function SetupPage() {
           {!hooks.items && !hooks.failure && <p className="text-muted-foreground">Looking at the hooks…</p>}
           <AgentHooks hooks={hooks} />
           {hooksDone && <p>The hooks are in place, so SessionBay can tell when an agent needs you.</p>}
+          <AgentSkillCard />
           {hasEditor && <EditorSetup editor={editor} />}
           <BrowserRuntimeCard />
         </div>

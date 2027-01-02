@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/engeloded/sessionbay/internal/agentskill"
 	"github.com/engeloded/sessionbay/internal/hooks"
 	"github.com/engeloded/sessionbay/internal/store"
 
@@ -68,6 +69,10 @@ func TestUninstallFindsTheHooksOfTheProfilesFolders(t *testing.T) {
 				_, err := hooks.Install(hooks.File{Harness: harness, Path: path}, r.paths().program, false)
 				r.check(err)
 			}
+			skills := agentskill.DefaultFiles(r.home, func(name string) string { return map[string]string{"CLAUDE_CONFIG_DIR": named}[name] })
+			for _, file := range skills {
+				r.check(agentskill.Install(file))
+			}
 			r.host.LoginEnv = func(context.Context) (map[string]string, error) {
 				if fails != nil {
 					return map[string]string{"CLAUDE_CONFIG_DIR": ""}, fails
@@ -78,6 +83,11 @@ func TestUninstallFindsTheHooksOfTheProfilesFolders(t *testing.T) {
 			for path, stays := range map[string]bool{claude: fails != nil, codex: fails != nil, usual: false} {
 				if got := r.read(path); !strings.Contains(got, `"other"`) || hooks.Mentioned(path) != stays {
 					t.Errorf("%s: %s", path, got)
+				}
+			}
+			for i, file := range skills {
+				if stays := i == 0 && fails != nil; (agentskill.Of(file).State == agentskill.StateOK) != stays {
+					t.Errorf("the skill: %+v", agentskill.Of(file))
 				}
 			}
 			if _, err := os.Stat(r.paths().program); !os.IsNotExist(err) {

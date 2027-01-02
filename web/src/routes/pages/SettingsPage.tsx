@@ -17,6 +17,7 @@ import { EditorPanel } from '@/components/editor/EditorPanel'
 import { BrowserRuntimeCard } from '@/components/browser/BrowserRuntimeCard'
 import { GitHubPanel } from '@/components/pulls/GitHubPanel'
 import { UpdatePanel } from '@/components/settings/UpdatePanel'
+import { AgentSkillCard } from '@/components/setup/AgentSkillCard'
 import { ENGINE_CARD } from '@/components/setup/EngineSetup'
 import { TasksPanel } from '@/components/setup/TasksPanel'
 import { HooksPanel } from '@/components/setup/HooksPanel'
@@ -298,6 +299,7 @@ export function SettingsPage() {
                 {id === 'agents' && (
                   <>
                     <HooksPanel hooks={hooks} />
+                    <AgentSkillCard />
                     {root && formOf(cards.agents.filter(({ title }) => title === HOOK_FOLDERS_CARD))}
                   </>
                 )}
