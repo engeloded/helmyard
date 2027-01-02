@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/engeloded/sessionbay/internal/marker"
@@ -312,6 +314,8 @@ func TestErrorCodesAndNoSecrets(t *testing.T) {
 		{store.ErrStateChanged, 409, "state_changed"}, {supervisor.ErrNoTerminal, 409, "no_attachable_terminal"},
 		{supervisor.ErrTooManyViewers, 429, "too_many_attaches"}, {supervisor.ErrHostStopping, 503, "host_stopping"},
 		{errors.New("an inner detail"), 500, ""},
+		{&fs.PathError{Op: "open", Path: "/inner", Err: syscall.ENOSPC}, 500, "disk_full"},
+		{&fs.PathError{Op: "write", Path: "/inner", Err: syscall.EDQUOT}, 500, "disk_full"},
 	} {
 		r.sup.setErr(fmt.Errorf("wrapped: %w", c.err))
 		for _, route := range []string{
