@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -74,6 +74,49 @@ func TestFolders(t *testing.T) {
 	}
 	if _, raw := get(many, ""); !strings.Contains(raw, `"truncated":true`) || strings.Contains(raw, fmt.Sprintf("d%04d", maxFolders)) {
 		t.Error("not capped")
+	}
+	// The prefix counts before the limit, in any case.
+	last := fmt.Sprintf("d%04d", maxFolders)
+	if _, raw := get(many, "&prefix="+strings.ToUpper(last)); !strings.Contains(raw, `"truncated":false`) || !strings.Contains(raw, last) || strings.Contains(raw, "d0000") {
+		t.Error(raw)
+	}
+}
+
+// touched counts the looks at each folder, and lets those at hung wait until the test ends.
+func touched(t *testing.T, r *rig, hung string) func(folder string) int {
+	t.Helper()
+	release := make(chan struct{})
+	var mu sync.Mutex
+	counts := map[string]int{}
+	r.server.looks.touch = func(folder string) {
+		mu.Lock()
+		counts[folder]++
+		mu.Unlock()
+		if folder == hung {
+			<-release
+		}
+	}
+	t.Cleanup(func() { close(release) })
+	return func(folder string) int {
+		mu.Lock()
+		defer mu.Unlock()
+		return counts[folder]
+	}
+}
+
+func TestFoldersOfAHungMount(t *testing.T) {
+	r := newRig(t)
+	hung := t.TempDir()
+	looks := touched(t, r, hung)
+	for _, prefix := range []string{"a", "ab"} {
+		start := time.Now()
+		status, raw := r.call("GET", "/api/folders?path="+url.QueryEscape(hung)+"&prefix="+prefix, "")
+		if status != 503 || !strings.Contains(raw, "does not answer") || time.Since(start) > 5*listWait {
+			t.Error(status, raw, time.Since(start))
+		}
+	}
+	if n := looks(hung); n != 1 {
+		t.Error("looked", n, "times")
 	}
 }
 
@@ -143,13 +186,8 @@ func TestFolderChoicesDoNotWaitForAHungMount(t *testing.T) {
 	r := newRig(t)
 	r.server.cfg.Config.ProjectOrder = nil
 	r.server.cfg.Home = t.TempDir()
-	hung, release := t.TempDir(), make(chan struct{})
-	r.server.looks.stat = func(path string) (fs.FileInfo, error) {
-		if path == hung {
-			<-release
-		}
-		return os.Stat(path)
-	}
+	hung := t.TempDir()
+	looks := touched(t, r, hung)
 	r.add("hung", func(s *store.Session) { s.Cwd = hung })
 	var got choiceAnswer
 	for range 2 {
@@ -162,9 +200,69 @@ func TestFolderChoicesDoNotWaitForAHungMount(t *testing.T) {
 			t.Errorf("%+v", got)
 		}
 	}
-	look, _ := r.server.looks.folders.Load(hung)
-	close(release)
-	<-look.(*folderLook).done
+	if n := looks(hung); n != 1 {
+		t.Error("looked", n, "times")
+	}
+}
+
+// A project whose mount hangs says nothing about the folders of the others.
+func TestAHungProjectLeavesTheOthers(t *testing.T) {
+	r := newRig(t)
+	r.server.cfg.Home = t.TempDir()
+	hung, well := t.TempDir(), t.TempDir()
+	mkdirs(t, well, "app", "web")
+	r.server.cfg.Config.Projects = map[string]config.Project{"HU": {Folder: hung}, "OK": {Folder: well}}
+	r.server.cfg.Config.ProjectOrder = []string{"HU", "OK"}
+	looks := touched(t, r, hung)
+	app, web := filepath.Join(well, "app"), filepath.Join(well, "web")
+	r.add("app", func(s *store.Session) { s.Cwd = app })
+	r.add("web", func(s *store.Session) { s.Cwd = web })
+	var got choiceAnswer
+	for range 2 {
+		r.readInto("/api/folders/choices", &got)
+		for _, folder := range []string{app, web} {
+			if one := got.of(folder); one == nil || one.Project != "OK" || one.Unanswered {
+				t.Errorf("%s: %+v", folder, one)
+			}
+		}
+	}
+	// One look for whether it is there, and one for where it is.
+	if n := looks(hung); n != 2 {
+		t.Error("looked", n, "times")
+	}
+	if _, kept := r.server.finder.byFolder.Load(app); kept {
+		t.Error("kept an answer that the hung project had no part in")
+	}
+}
+
+// While the rest about a folder hangs, whether it is there is looked at again.
+func TestFolderChoicesDropOneThatGoesWhileItsLookHangs(t *testing.T) {
+	r := newRig(t)
+	r.server.cfg.Config.ProjectOrder = nil
+	r.server.cfg.Home = t.TempDir()
+	folder, release := filepath.Join(t.TempDir(), "gone"), make(chan struct{})
+	defer close(release)
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r.server.looks.more.run(folder, func() folderMore {
+		<-release
+		return folderMore{}
+	})
+	r.add("one", func(s *store.Session) { s.Cwd = folder })
+	var got choiceAnswer
+	r.readInto("/api/folders/choices", &got)
+	if one := got.of(folder); one == nil || one.Unanswered {
+		t.Errorf("%+v", got)
+	}
+	if err := os.Remove(folder); err != nil {
+		t.Fatal(err)
+	}
+	got = choiceAnswer{}
+	r.readInto("/api/folders/choices", &got)
+	if got.of(folder) != nil {
+		t.Errorf("%+v", got)
+	}
 }
 
 func TestFolderChoiceDetails(t *testing.T) {

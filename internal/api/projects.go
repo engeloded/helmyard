@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -30,9 +31,36 @@ func (s *Server) projectFolders() []ProjectFolder {
 	return out
 }
 
+// projectPlaces are the projects with their folders free of links, without those whose file system
+// does not answer in time, and whether all did.
+func (s *Server) projectPlaces() ([]ProjectFolder, bool) {
+	projects := s.projectFolders()
+	looks := make([]*job[string], len(projects))
+	for i, project := range projects {
+		looks[i] = s.looks.places.run(project.Folder, func() string {
+			s.looks.touching(project.Folder)
+			return filepath.Join(gitview.RealPath(project.Folder))
+		})
+	}
+	var places []ProjectFolder
+	for i, project := range projects {
+		// From its start: one that hangs is not waited for again.
+		ctx, cancel := context.WithDeadline(context.Background(), looks[i].since.Add(placeWait))
+		folder, ok := looks[i].wait(ctx)
+		cancel()
+		if ok {
+			places = append(places, ProjectFolder{Name: project.Name, Folder: folder})
+		}
+	}
+	return places, len(places) == len(projects)
+}
+
 // projectOf is the name of the project that cwd belongs to, "" for none: the one whose folder holds
 // it, or holds the same place of the main checkout when cwd is in a worktree. The deepest folder wins.
-func (s *Server) projectOf(cwd string) string {
+func (s *Server) projectOf(cwd string) string { return s.projectIn(cwd, s.projectPlaces) }
+
+// projectIn is projectOf with the answer of projectPlaces, which it asks for only when it has to.
+func (s *Server) projectIn(cwd string, projects func() ([]ProjectFolder, bool)) string {
 	if known, ok := s.finder.byFolder.Load(cwd); ok {
 		return known.(string)
 	}
@@ -44,16 +72,19 @@ func (s *Server) projectOf(cwd string) string {
 		}
 	}
 	name, depth := "", 0
-	for _, project := range s.projectFolders() {
-		folder := filepath.Join(gitview.RealPath(project.Folder))
+	answered, all := projects()
+	for _, project := range answered {
 		for _, place := range places {
-			below, err := filepath.Rel(folder, place)
-			if err == nil && below != ".." && !strings.HasPrefix(below, ".."+string(filepath.Separator)) && len(folder) > depth {
-				name, depth = project.Name, len(folder)
+			below, err := filepath.Rel(project.Folder, place)
+			if err == nil && below != ".." && !strings.HasPrefix(below, ".."+string(filepath.Separator)) && len(project.Folder) > depth {
+				name, depth = project.Name, len(project.Folder)
 			}
 		}
 	}
-	s.finder.byFolder.Store(cwd, name)
+	// One that did not answer may be the right one later.
+	if all {
+		s.finder.byFolder.Store(cwd, name)
+	}
 	return name
 }
 

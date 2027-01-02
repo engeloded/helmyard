@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -21,6 +20,9 @@ const (
 	maxUsedFolders = 500
 	// choiceWait is how long the folders are waited for. A mount that hangs must not hold the answer.
 	choiceWait = 300 * time.Millisecond
+	// placeWait is how long a project folder is waited for to say which folders are in it. It leaves time
+	// to answer within choiceWait.
+	placeWait = choiceWait / 2
 	// The search for repositories goes so many levels below a project folder, lists so many folders
 	// and takes so many repositories at most.
 	repoDepth  = 3
@@ -43,64 +45,100 @@ type FolderChoice struct {
 	Unanswered bool `json:"unanswered,omitempty"`
 }
 
-// folderLooks are the looks at folders that run now: one for each folder, so that the requests for
-// one that hangs do not pile up.
-type folderLooks struct {
-	// stat is os.Stat when nil. A test sets one that hangs.
-	stat    func(string) (fs.FileInfo, error)
-	folders sync.Map // folder -> *folderLook
-	scans   sync.Map // project folder -> *repoScan
+// shared are jobs that run now, one for each key, so that the requests for a folder that hangs do not
+// pile up.
+type shared[T any] struct{ jobs sync.Map }
+
+// job is one of them. result is set before done is closed.
+type job[T any] struct {
+	since  time.Time
+	done   chan struct{}
+	result T
 }
 
-// folderLook is one look at a folder. there is set before stated is closed, the rest before done.
-type folderLook struct {
-	stated, done    chan struct{}
-	there, worktree bool
-	project         string
-}
-
-func (s *Server) lookAtFolder(folder string) *folderLook {
-	look := &folderLook{stated: make(chan struct{}), done: make(chan struct{})}
-	if running, ok := s.looks.folders.LoadOrStore(folder, look); ok {
-		return running.(*folderLook)
-	}
-	stat := s.looks.stat
-	if stat == nil {
-		stat = os.Stat
+func (s *shared[T]) run(key string, work func() T) *job[T] {
+	one := &job[T]{since: time.Now(), done: make(chan struct{})}
+	if running, ok := s.jobs.LoadOrStore(key, one); ok {
+		return running.(*job[T])
 	}
 	go func() {
-		defer close(look.done)
-		defer s.looks.folders.Delete(folder)
-		info, err := stat(folder)
-		look.there = err == nil && info.IsDir()
-		close(look.stated)
-		if look.there {
-			look.project, look.worktree = s.projectOf(folder), gitview.MainPlace(folder) != ""
-		}
+		defer close(one.done)
+		defer s.jobs.Delete(key)
+		one.result = work()
 	}()
-	return look
+	return one
 }
 
-// answer is what the look found until ctx is done, and false when the folder is gone.
-func (l *folderLook) answer(ctx context.Context, folder string) (FolderChoice, bool) {
-	choice := FolderChoice{Path: folder}
+// wait gives the result, and false when there is none before ctx is done.
+func (j *job[T]) wait(ctx context.Context) (T, bool) {
 	select {
-	case <-l.done:
+	case <-j.done:
 	case <-ctx.Done():
 	}
 	select {
-	case <-l.done:
-		choice.Project, choice.Worktree = l.project, l.worktree
-		return choice, l.there
+	case <-j.done:
+		return j.result, true
 	default:
+		var none T
+		return none, false
 	}
-	select {
-	case <-l.stated:
-		return choice, l.there
-	default:
-		choice.Unanswered = true
-		return choice, true
+}
+
+// folderLooks are the looks at folders that run now.
+type folderLooks struct {
+	// touch is called before a folder is looked at. Only tests set it, to hang there.
+	touch  func(folder string)
+	there  shared[bool]
+	more   shared[folderMore]
+	places shared[string]
+	lists  shared[folderList]
+	scans  sync.Map // project folder -> *repoScan
+}
+
+func (l *folderLooks) touching(folder string) {
+	if l.touch != nil {
+		l.touch(folder)
 	}
+}
+
+// folderLook is one look at a folder. Whether it is there is a job of its own: when only the rest
+// hangs, the next look still sees that the folder was deleted.
+type folderLook struct {
+	there *job[bool]
+	more  *job[folderMore]
+}
+
+type folderMore struct {
+	project  string
+	worktree bool
+}
+
+func (s *Server) lookAtFolder(folder string, places func() ([]ProjectFolder, bool)) folderLook {
+	there := s.looks.there.run(folder, func() bool {
+		s.looks.touching(folder)
+		info, err := os.Stat(folder)
+		return err == nil && info.IsDir()
+	})
+	more := s.looks.more.run(folder, func() folderMore {
+		if is, _ := there.wait(context.Background()); !is {
+			return folderMore{}
+		}
+		return folderMore{s.projectIn(folder, places), gitview.MainPlace(folder) != ""}
+	})
+	return folderLook{there, more}
+}
+
+// answer is what the look found until ctx is done, and false when the folder is gone.
+func (l folderLook) answer(ctx context.Context, folder string) (FolderChoice, bool) {
+	there, answered := l.there.wait(ctx)
+	if !answered {
+		return FolderChoice{Path: folder, Unanswered: true}, true
+	}
+	if !there {
+		return FolderChoice{}, false
+	}
+	more, _ := l.more.wait(ctx)
+	return FolderChoice{Path: folder, Project: more.project, Worktree: more.worktree}, true
 }
 
 // repoScan is one search for the repositories below a project folder. What it has found can be read
@@ -111,7 +149,7 @@ type repoScan struct {
 	found []FolderChoice
 }
 
-func (s *Server) scanRepos(root string) *repoScan {
+func (s *Server) scanRepos(root string, places func() ([]ProjectFolder, bool)) *repoScan {
 	scan := &repoScan{done: make(chan struct{})}
 	if running, ok := s.looks.scans.LoadOrStore(root, scan); ok {
 		return running.(*repoScan)
@@ -119,14 +157,14 @@ func (s *Server) scanRepos(root string) *repoScan {
 	go func() {
 		defer close(scan.done)
 		defer s.looks.scans.Delete(root)
-		s.findRepos(root, scan, time.Now().Add(choiceWait))
+		s.findRepos(root, places, scan, time.Now().Add(choiceWait))
 	}()
 	return scan
 }
 
 // findRepos walks level by level, so that the limits cut off the deepest first. It follows no links
 // and does not look inside a repository that it has found.
-func (s *Server) findRepos(root string, scan *repoScan, deadline time.Time) {
+func (s *Server) findRepos(root string, places func() ([]ProjectFolder, bool), scan *repoScan, deadline time.Time) {
 	// Without links, as the folders of sessions are kept, so that one is not listed twice.
 	root, err := filepath.EvalSymlinks(root)
 	if err != nil {
@@ -154,7 +192,7 @@ func (s *Server) findRepos(root string, scan *repoScan, deadline time.Time) {
 					next = append(next, full)
 					continue
 				}
-				choice := FolderChoice{Path: full, Project: s.projectOf(full), Worktree: !git.IsDir() && gitview.MainPlace(full) != ""}
+				choice := FolderChoice{Path: full, Project: s.projectIn(full, places), Worktree: !git.IsDir() && gitview.MainPlace(full) != ""}
 				scan.mu.Lock()
 				scan.found = append(scan.found, choice)
 				scan.mu.Unlock()
@@ -184,20 +222,22 @@ func (s *Server) folderChoices(w http.ResponseWriter, r *http.Request) {
 	for _, project := range s.projectFolders() {
 		projects = append(projects, project.Folder)
 	}
-	looks := map[string]*folderLook{}
+	// Once for all of them.
+	places := sync.OnceValues(s.projectPlaces)
+	looks := map[string]folderLook{}
 	used := map[string]time.Time{}
 	for _, f := range recent {
 		used[f.Cwd] = f.LastUsed.UTC()
-		looks[f.Cwd] = s.lookAtFolder(f.Cwd)
+		looks[f.Cwd] = s.lookAtFolder(f.Cwd, places)
 	}
 	for _, folder := range append(slices.Clone(projects), s.cfg.Home) {
-		if looks[folder] == nil {
-			looks[folder] = s.lookAtFolder(folder)
+		if _, ok := looks[folder]; !ok {
+			looks[folder] = s.lookAtFolder(folder, places)
 		}
 	}
 	scans := make([]*repoScan, len(projects))
 	for i, folder := range projects {
-		scans[i] = s.scanRepos(folder)
+		scans[i] = s.scanRepos(folder, places)
 	}
 
 	paths, details, listed := []string{}, []FolderChoice{}, map[string]bool{}

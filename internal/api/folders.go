@@ -1,16 +1,23 @@
 package api
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
-// maxFolders bounds the folders of one answer.
-const maxFolders = 500
+const (
+	// maxFolders bounds the folders of one answer.
+	maxFolders = 500
+	// listWait is how long a folder is waited for.
+	listWait = 2 * time.Second
+)
 
 // Folder is a folder inside the one that was asked for.
 type Folder struct {
@@ -20,7 +27,7 @@ type Folder struct {
 }
 
 // folders lists the folders inside a folder, for the page to choose one. It reads no file and
-// names none.
+// names none. With prefix only those whose names start so, in any case.
 func (s *Server) folders(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	path := query.Get("path")
@@ -37,8 +44,12 @@ func (s *Server) folders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path = filepath.Clean(path)
-	found, truncated, err := readFolders(path, query.Get("hidden") == "1")
+	ctx, cancel := context.WithTimeout(r.Context(), listWait)
+	defer cancel()
+	found, truncated, err := s.listFolders(ctx, path, query.Get("hidden") == "1", query.Get("prefix"))
 	switch {
+	case errors.Is(err, errNoAnswer):
+		writeJSON(w, http.StatusServiceUnavailable, apiError{Error: "this folder does not answer"})
 	case errors.Is(err, fs.ErrNotExist):
 		writeJSON(w, http.StatusNotFound, apiError{Error: "there is no such folder"})
 	case errors.Is(err, fs.ErrPermission):
@@ -63,24 +74,59 @@ func expandHome(path string) (string, error) {
 	return home + path[1:], nil
 }
 
-// readFolders are the folders in dir, those that links lead to included, sorted by name.
-func readFolders(dir string, hidden bool) ([]Folder, bool, error) {
+var errNoAnswer = errors.New("no answer in time")
+
+// folderList is what was read of a folder: its entries, or the folders among them.
+type folderList struct {
+	entries   []fs.DirEntry
+	folders   []Folder
+	truncated bool
+	err       error
+}
+
+// listFolders are the folders in dir, those that links lead to included, sorted by name.
+func (s *Server) listFolders(ctx context.Context, dir string, hidden bool, prefix string) ([]Folder, bool, error) {
+	// For all prefixes together, so that typing in a folder that hangs leaves one reader and not many.
+	read, ok := s.looks.lists.run(dir, func() folderList {
+		s.looks.touching(dir)
+		entries, err := readEntries(dir)
+		return folderList{entries: entries, err: err}
+	}).wait(ctx)
+	if !ok {
+		return nil, false, errNoAnswer
+	}
+	if read.err != nil {
+		return nil, false, read.err
+	}
+	prefix = strings.ToLower(prefix)
+	// The separator is in no path.
+	found, ok := s.looks.lists.run(fmt.Sprintf("%s\x00%t\x00%s", dir, hidden, prefix), func() folderList {
+		folders, truncated := foldersAmong(dir, read.entries, hidden, prefix)
+		return folderList{folders: folders, truncated: truncated}
+	}).wait(ctx)
+	if !ok {
+		return nil, false, errNoAnswer
+	}
+	return found.folders, found.truncated, nil
+}
+
+func readEntries(dir string) ([]fs.DirEntry, error) {
 	// Before it is opened: the opening of a pipe would wait for a writer.
 	info, err := os.Stat(dir)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if !info.IsDir() {
-		return nil, false, errors.New("not a folder")
+		return nil, errors.New("not a folder")
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, false, err
-	}
+	return os.ReadDir(dir)
+}
+
+func foldersAmong(dir string, entries []fs.DirEntry, hidden bool, prefix string) ([]Folder, bool) {
 	found := []Folder{}
 	for _, entry := range entries {
 		name := entry.Name()
-		if !hidden && strings.HasPrefix(name, ".") {
+		if !hidden && strings.HasPrefix(name, ".") || !strings.HasPrefix(strings.ToLower(name), prefix) {
 			continue
 		}
 		full := filepath.Join(dir, name)
@@ -93,10 +139,10 @@ func readFolders(dir string, hidden bool) ([]Folder, bool, error) {
 			continue
 		}
 		if len(found) == maxFolders {
-			return found, true, nil
+			return found, true
 		}
 		_, err := os.Stat(filepath.Join(full, ".git"))
 		found = append(found, Folder{Name: name, Git: err == nil})
 	}
-	return found, false, nil
+	return found, false
 }
