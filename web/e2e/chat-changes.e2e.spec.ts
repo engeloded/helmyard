@@ -51,6 +51,8 @@ async function readsFolderChanges(page: Page, talk: Talk, agent: 'Claude' | 'Cod
   const panel = page.getByRole(touch ? 'dialog' : 'complementary', { name: 'Files and timeline' })
   await expect(panel).toHaveCount(0)
   await expect(button).toHaveAccessibleName('Git, 3 not committed', { timeout: 15_000 })
+  // On a phone the count is a badge: one above the button is cut off by the top of the screen.
+  if (touch) expect((await button.locator('span').last().boundingBox())!.y).toBeGreaterThanOrEqual((await button.boundingBox())!.y)
   await press(button)
 
   // The session's own folder is no repository, so the one it worked in is shown.
