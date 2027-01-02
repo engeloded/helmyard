@@ -126,6 +126,21 @@ def _is_fields_table(fields: dict[str, str]) -> bool:
     )
 
 
+def starts_with_fields_table(ids: TicketIds, text: str, ticket_id: str | None = None) -> bool:
+    """Whether the text, with or without a heading, begins with a table of a ticket's fields, of that id when one
+    is given."""
+    text = _trimmed(text)
+    if ids.heading.match(text):
+        text = _trimmed(text.partition("\n")[2])
+    text = text.lstrip()
+    if not text.startswith("|"):
+        return False
+    fields = table_fields(first_table(text))
+    if not _is_fields_table(fields):
+        return False
+    return fields["Ticket"] == ticket_id if ticket_id is not None else ids.parse(fields["Ticket"]) is not None
+
+
 def first_table(text: str) -> str:
     table_lines: list[str] = []
     for line in text.splitlines():
@@ -314,7 +329,9 @@ def open_own_file(path: Path, flags: int) -> int:
     return fd
 
 
-def _read_own_file(path: Path) -> str:
+def read_own_file(path: Path) -> str:
+    """The text of such a file. A repository can hold a link where a file of the board is expected, to a file
+    outside of it, whose text would then be shown or committed."""
     fd = open_own_file(path, os.O_RDONLY)
     try:
         stream = os.fdopen(fd, encoding="utf-8")
@@ -382,7 +399,7 @@ def parse_file(
     if not name:
         return None
     try:
-        text = _read_own_file(path)
+        text = read_own_file(path)
     except OSError:
         if require_complete:
             raise
@@ -418,7 +435,7 @@ def parse_legacy_file(
 ) -> tuple[Ticket, dict[str, str]] | None:
     """A ticket whose file has another name, known by its heading."""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = read_own_file(path)
     except OSError:
         return None
     heading = project.ids.heading.search(text)
@@ -537,7 +554,7 @@ def render(ids: TicketIds, ticket: Ticket, *, body_is_document: bool = True) -> 
     head = _head(ticket)
     if ticket.body and ticket.body.strip():
         text = _trimmed(ticket.body)
-        if ids.heading.match(text):
+        if _is_own_heading(ids, ticket, text.partition("\n")[0].rstrip(), body_is_document):
             text = text.partition("\n")[2].lstrip()
         if re.search(r"^## Description\s*$", text, re.MULTILINE):
             return f"{head}\n\n{text}\n"
@@ -552,6 +569,16 @@ def render(ids: TicketIds, ticket: Ticket, *, body_is_document: bool = True) -> 
         f"## Implementation Notes\n\n{if_applicable}\n\n"
         f"## Test Plan\n\n{if_applicable}\n"
     )
+
+
+def _is_own_heading(ids: TicketIds, ticket: Ticket, line: str, in_document: bool) -> bool:
+    """Whether the line is this ticket's heading, which the new one takes the place of. In a text that the caller wrote
+    only the exact one is: every other first line is the author's. The heading of the ticket's own file can be in an
+    older form."""
+    if line in (f"# {ticket.id}: {escape_cell(ticket.title)}", f"# {ticket.id}: {ticket.title}"):
+        return True
+    named = ids.heading.match(line)
+    return in_document and named is not None and named.group(1) == ticket.id
 
 
 def _trimmed(text: str) -> str:

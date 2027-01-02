@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sessionbay_tasks.ids import TicketIds
+from sessionbay_tasks.ticket_file import read_own_file
 
 DIR_NAME = "_history"
 _DETAIL_LINK_RE = re.compile(
@@ -104,7 +105,7 @@ def read_detail(ids: TicketIds, tasks_dir: Path, ticket_id: str) -> str | None:
     if not path.is_file():
         return None
     try:
-        return path.read_text(encoding="utf-8")
+        return read_own_file(path)
     except (OSError, UnicodeError) as exc:
         raise HistoryContractError("historical detail sidecar is unreadable") from exc
 

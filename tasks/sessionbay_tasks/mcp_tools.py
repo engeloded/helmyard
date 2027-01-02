@@ -174,7 +174,7 @@ def _writes(project: Project) -> list[types.Tool]:
                 "priority": _choice(PRIORITIES),
                 "depends_on": _texts("replaces those it has"),
                 "component": _text(),
-                "body": _text("replaces the ticket's text"),
+                "body": _text("replaces the ticket's text, as task_read gives it"),
                 "classification": _choice(CLASSIFICATIONS),
                 "labels": _texts("replaces those it has" + (f"; {note}" if note else "")),
                 "allowed_models": _texts("replaces those it has"),

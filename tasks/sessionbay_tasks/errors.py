@@ -127,10 +127,14 @@ class DirtyTreeError(TaskCoreError):
 
 
 class MergeInProgressError(TaskCoreError):
-    """Raised when a git merge/rebase is in progress in the checkout."""
+    """Raised while the checkout is in the middle of a merge, rebase, cherry-pick, revert or bisect."""
+
+    def __init__(self, step: str) -> None:
+        super().__init__(step)
+        self.step = step
 
     def __str__(self) -> str:
-        return "ticket writes are blocked while a git merge or rebase is in progress"
+        return f"ticket writes are blocked while a git {self.step} is in progress: finish or abort it first"
 
 
 class CommitError(TaskCoreError):

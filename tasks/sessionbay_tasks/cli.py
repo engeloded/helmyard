@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import dataclasses
 import io
 import json
 import os
@@ -47,7 +48,9 @@ from sessionbay_tasks.projects import Places, Registry
 from sessionbay_tasks.release_report import ReleaseReports
 from sessionbay_tasks.settings import Project
 from sessionbay_tasks.sqlite_backend import SqliteBackend
-from sessionbay_tasks.ticket_file import as_stored, author_text, inline_fields
+from sessionbay_tasks.text_check import WHOLE_FILE, refuse_fields_in_text, refuse_new_text
+from sessionbay_tasks.ticket_file import author_text
+from sessionbay_tasks.update_validation import given_dependencies
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -103,12 +106,20 @@ def _create(backend: TaskBackend, args: argparse.Namespace) -> Answer:
         labels=_entries(args.labels),
         allowed_models=_entries(args.allowed_models),
     )
+    return _made(backend, template, args)
+
+
+def _made(backend: TaskBackend, template: Ticket, args: argparse.Namespace) -> Answer:
+    """Make the ticket that a caller gives, once its text and dependencies are right."""
+    refuse_fields_in_text(backend.project, template)
+    dependencies = given_dependencies(backend.project.ids, backend.read, template.depends_on)
+    template = dataclasses.replace(template, depends_on=dependencies)
     return EXIT_OK, ticket_to_dict(backend.create_next(template, commit=not args.no_commit))
 
 
 def _create_from(backend: TaskBackend, args: argparse.Namespace) -> Answer:
     """A new ticket whose fields are JSON, as its text can be longer than an argument."""
-    from sessionbay_tasks import document_edit, restructure_plan
+    from sessionbay_tasks import restructure_plan
 
     values = restructure_plan.read_new(restructure_plan.from_file(args.file))
     project = backend.project
@@ -116,15 +127,9 @@ def _create_from(backend: TaskBackend, args: argparse.Namespace) -> Answer:
         "id": project.ids.placeholder, "status": TicketStatus.TODO, "created": "", "updated": "", "depends_on": (),
         "related": "None", "body": "", **values,
     })
-    if text := document_edit.without_blank_ends(template.body):
-        document = as_stored(project, template, body_is_document=False)
-        stored = author_text(project.ids, document)[0]
-        if fields := [one for one in inline_fields(project, document.body) if one[0] != "Status"]:
-            # A reader of files takes them for the ticket's own, in place of those that were given. Only of the status the table's counts.
-            raise ValueError(f"the ticket: body has '**{fields[0][0]}:**' above its first section, where it counts as a field. Put a section above it")
-        if not stored.endswith(text.rstrip()):
-            raise ValueError("the ticket: body begins like a whole ticket file. Give only the text below the fields")
-    return EXIT_OK, ticket_to_dict(backend.create_next(template, commit=not args.no_commit))
+    if project.ids.canonical_heading.match(template.body.lstrip()):
+        raise ValueError(WHOLE_FILE)
+    return _made(backend, template, args)
 
 
 def _chunk_create(backend: TaskBackend, args: argparse.Namespace) -> Answer:
@@ -164,6 +169,8 @@ def _update(backend: TaskBackend, args: argparse.Namespace) -> Answer:
     changes = {
         field: to(value) for field, to in convert.items() if (value := getattr(args, field)) is not None
     }
+    if args.body is not None:
+        refuse_new_text(backend, args.ticket_id, args.body)
     ticket = backend.update(
         args.ticket_id, **changes, commit=not args.no_commit, if_revision=args.if_revision
     )

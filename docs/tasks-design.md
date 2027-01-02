@@ -143,6 +143,16 @@ Without this setting the `release-*` commands do not exist.
 - **Not supported:** replacing the file by hand while a command runs, or beside its old side files. A purge that deletes another
   SessionBay data folder inside its own `editor` folder deletes the boards in there too.
 
+**Texts and dependencies that are given.** `create`, `create-from` and `task_create` take only ids of tickets that are there as
+dependencies. An `update` checks what it adds: new dependencies, and the cycles that these close. What is wrong already stays as
+it is, and stops no change of another ticket or field; replace the list of the ticket to repair it. `validate` names a missing
+ticket, not a cycle or an entry that is no id.
+
+`task_read`, and `detail: full` over MCP, give what the author wrote as `text`, without the heading and the table, whose rows
+are the other keys. `task_update` takes that as `body`. A `body` that begins with the ticket's table of fields (for a new ticket
+any), or has a bold field where it would override the table, is refused by `create` and `update`, also over MCP. A first heading
+is dropped only if it is exactly this ticket's own.
+
 ## The two stores
 
 A board gives the same answers in files and in a database, also `board-snapshot`, `history`, `validate` and the release report.
@@ -150,7 +160,7 @@ What follows from the tickets is worked out once, in `backend.py` and `release_r
 them. The tests in `test_every_store*.py` run for each entry of `tests/stores.py`, so another store has to pass them too.
 `tests/compare_stores.py` compares both on a clone of a real board. Only these differ:
 
-- **Git.** A database makes no commits, asks for no branch, clean tree or finished merge, and ignores `--no-commit`. It keeps
+- **Git.** A database makes no commits, asks for no branch, clean tree or finished merge, rebase, cherry-pick, revert or bisect, and ignores `--no-commit`. It keeps
   a log of changes instead (`taskctl log ID`); files have theirs in Git.
 - `migrate` and `reconcile-index` are refused: a database has no index, no size limit, and no single unreadable ticket.
 - `revision` and `--if-revision` exist only in a database.
@@ -268,7 +278,10 @@ and the owner's `--adopt`. The owner's word for publishing ends with it: if the 
 file again, and a new index. The files are made in a private folder first, where the readers of files and `import_proof.py` have to find
 what the database holds; with `--apply` they then replace the board's files in one commit, the database is marked as left, and the settings
 name the files. A file whose ticket is as it was keeps its name and stays untouched. It needs what every write to files needs (branch, no
-merge, nothing uncommitted), and is refused while changes wait to be published.
+unfinished merge or other step, nothing uncommitted), and is refused while changes wait to be published. The look names each file that
+goes (`removed_files`). A ticket, list of members or detail text that the database never had, as one that came with another branch,
+refuses the way back: keep what you need of it, remove the file and commit. A ticket of the same number made on another day counts as
+such. Files with other names, such as a README among the detail texts, are left alone.
 
 - A hook of the repository that itself calls `sessionbay taskctl` waits for the lock that the way back holds, and fails.
 - A Git filter that changes texts is not noticed here.
@@ -392,6 +405,8 @@ it gets its name. Then it marks the old one as replaced, so that every program r
 file stays; `project init NAME --adopt` takes it back once the settings name it again. Cut off between the two, every command says so: run the restore again. A new file that a
 cut left is used by nobody and can be deleted.
 
+- **A database that you copied by hand** is refused while a `-wal` file beside it is not empty, as the newest changes are only there.
+  The answer gives the command that writes them into the copy.
 - **From the repository** only a commit with the line `Complete: yes` is taken, which is the last one of each push: between the others
   the files are of different moments. Without `COMMIT` it is the newest such one. `publication_check.py` compares the new board
   with every file of the commit.
@@ -411,10 +426,11 @@ cut left is used by nobody and can be deleted.
 
 ## Safety
 
-- A write takes a lock in the Git folder, checks branch, merge and uncommitted changes, writes, and commits exactly its own
+- A write takes a lock in the Git folder, checks branch, uncommitted changes, and that no merge, rebase, cherry-pick, revert or
+  bisect is unfinished, writes, and commits exactly its own
   files, by name. If one of them would be ignored by Git, or other files are staged with them, it is undone and refused.
 - A ticket that cannot be read keeps its number. A ticket whose id has other digits than `ids.width` gives is refused, not
-  skipped. No part of the board may be a link. Another program's database is recognized and left alone.
+  skipped. No part of the board may be a link, neither a folder nor a file in it nor `INDEX.md`: every write refuses it. Another program's database is recognized and left alone.
 - Git's state cannot be read: refused, not taken as clean. Inherited `GIT_*` repository variables are dropped.
 - A missing board is an error that names `project init`, never an empty list. `project add` and `init` make a board of files
   only in an absent or empty folder. A folder without an index and without tickets is no board.

@@ -310,3 +310,17 @@ def test_a_restore_while_a_command_waits_for_its_turn(published, monkeypatch, co
     assert taken == [old, new] and old != new
     assert code == (0 if command in ("accept", "off") else 1), answer
     assert (published.tip() == tip) is (command != "accept")
+
+
+def test_a_hand_copy_with_changes_in_its_side_file_is_refused(published, tmp_path):
+    filled(published)
+    copy = tmp_path / "copied.db"
+    shutil.copy(published.path, copy)
+    side = Path(f"{copy}-wal")
+    side.write_bytes(b"what is not in the file yet")
+    told = published.home.refusal("project", "restore", "shop", "--backup", str(copy))
+    assert str(side) in told and "wal_checkpoint" in told
+    side.write_bytes(b"")
+    copy.unlink()
+    shutil.copy(published.home.data_of("backup", at=published.root)["file"], copy)
+    assert restore(published, "--backup", str(copy))["ok"]

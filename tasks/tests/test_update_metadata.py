@@ -197,25 +197,6 @@ def test_update_rejects_invalid_priority_without_mutation(metadata_backend):
     assert _files_bytes(metadata_backend) == before_files
 
 
-@pytest.mark.parametrize(
-    "update_kwargs",
-    [{"depends_on": ("DEMO-001",)}, {"priority": Priority.P0}],
-    ids=["dependency-replacement", "priority-only"],
-)
-def test_update_rejects_preexisting_dangling_graph_without_partial_mutation(
-    update_kwargs, tasks_dir, checkout
-):
-    backend = files_backend(tasks_dir, checkout=checkout, today="2026-06-27")
-    write_ticket_file(tasks_dir, make_ticket(number=1, depends_on=("DEMO-999",)))
-    write_ticket_file(tasks_dir, make_ticket(number=2))
-    before_files = _files_bytes(backend)
-
-    with pytest.raises(ValueError, match="existing dependency is unknown: DEMO-999"):
-        backend.update("DEMO-002", commit=False, **update_kwargs)
-
-    assert _files_bytes(backend) == before_files
-
-
 def test_update_rejects_dirty_touched_path_without_changing_user_work(checkout):
     backend = _nested_metadata_backend(checkout)
     old_path = next((backend._tasks_dir / "todo").glob("DEMO-003-P2-*.md"))

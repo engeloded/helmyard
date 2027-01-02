@@ -275,7 +275,7 @@ def check_places(project: Project, places: Places) -> None:
         if not step.is_dir():
             raise BoardError(f"the board must be a folder, and {step} is a file")
         existing = step
-    FilesBackend(folder, project).refuse_links()
+    FilesBackend(folder, project).refuse_linked_folders()
     worktree = git.worktree_root(project.root)
     if git.worktree_root(existing) != worktree:
         raise BoardError(f"the board is in another repository than its project: {folder}")

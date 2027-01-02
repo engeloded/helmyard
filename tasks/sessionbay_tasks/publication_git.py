@@ -105,7 +105,8 @@ _SWITCHES = tuple(
 #: A setting for one address wins over ours for all, so the user's of this kind are left out.
 _REDIRECTS = re.compile(r"http\.(?:.*\.)?followredirects", re.IGNORECASE | re.DOTALL)
 _NO_GC = ("-c", "gc.auto=0")
-_GC = ("-c", "gc.autoDetach=false")
+#: The environment of a pass says gc.auto=0, with which ``gc --auto`` does nothing: this is Git's own default.
+_GC = ("-c", "gc.autoDetach=false", "-c", "gc.auto=6700")
 
 
 def _run(

@@ -57,6 +57,7 @@ from sessionbay_tasks.ticket_file import (
     file_name,
     open_own_file,
     parse_ticket,
+    read_own_file,
     render,
     status_cell,
     status_of_cell,
@@ -190,8 +191,8 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
             raise WrongBranchError(branch, wanted)
 
     def _check_merge(self) -> None:
-        if git.merge_in_progress(self._checkout):
-            raise MergeInProgressError()
+        if step := git.unfinished_step(self._checkout):
+            raise MergeInProgressError(step)
 
     def _check_clean(self) -> None:
         everywhere = self.project.files.clean == CLEAN_REPOSITORY
@@ -285,6 +286,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         folder = self._tasks_dir
         index = index_file.render(self.project.files.index_title, [])
         with self._write_lock():
+            self.refuse_links()
             self._check_branch_and_merge()
             prepared = folder.with_name(f".{folder.name}.taskctl-tmp")
             new = not folder.exists() or not any(folder.iterdir())
@@ -542,13 +544,13 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
     def _relabelled(self, tickets: Sequence[Ticket]) -> Plan:
         plan = Plan({})
         index = (
-            self._index_path.read_text(encoding="utf-8") if self._index_path.exists() else None
+            read_own_file(self._index_path) if self._index_path.exists() else None
         )
         for ticket in tickets:
             path, _dir_name = self._find_path(ticket.id)
             plan.writes[path] = render(self.project.ids, ticket)
             if index is not None:
-                index = index_file.replace_row(self.project.ids, index, ticket.id, ticket)
+                index = index_file.replace_row(self.project.ids, index, ticket.id, ticket, before=ticket)
         if index is not None:
             plan.writes[self._index_path] = index
         return plan
@@ -662,7 +664,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         if self._index_path.exists():
             plan.writes[self._index_path] = index_file.insert_row(
                 self.project.ids,
-                self._index_path.read_text(encoding="utf-8"),
+                read_own_file(self._index_path),
                 index_file.build_row(ticket),
                 ticket.status,
             )
@@ -780,7 +782,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         plan = Plan({new_path: rendered}, {old_path} - {new_path})
         if self._index_path.exists():
             plan.writes[self._index_path] = index_file.replace_row(
-                self.project.ids, self._index_path.read_text(encoding="utf-8"), current.id, new
+                self.project.ids, read_own_file(self._index_path), current.id, new, before=current
             )
         message = self._commit_message(verb, new) if commit else None
         self._write_plan(plan, message, undo_failed_commit=undo)
