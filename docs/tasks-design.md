@@ -261,7 +261,8 @@ are a copy that no command for tickets reads or updates; only `--undo` looks at 
 **The way back** is `project import NAME --undo`, which tells whether it can, and with `--apply` does it. It needs the files, and that
 nothing was written to the database since: every ticket has its first revision and the proof holds. Otherwise it is refused, as something
 would be lost (but see below). The database stays where it is, marked as left. Every command refuses it, except another import that finds it equal,
-and the owner's `--adopt`.
+and the owner's `--adopt`. The owner's word for publishing ends with it: if the database is used again, nothing is sent before
+`project publish` with `--onto` and, where it is needed, `--private`.
 
 **After writes to the database** it is `project import NAME --undo --write`. It writes every ticket, list of members and detail text as a
 file again, and a new index. The files are made in a private folder first, where the readers of files and `import_proof.py` have to find

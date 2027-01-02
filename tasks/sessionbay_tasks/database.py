@@ -105,6 +105,7 @@ class Database:
             if found not in ((name, root), (_moved_back(name), root)):
                 raise BoardError(f"the board at {self.path} belongs to project {found[0]} in {found[1]}")
             tx.execute("UPDATE board SET project = ?", (name,))
+            _forget_acceptance(tx)  # also of one whose mark was cut off
             yield tx
 
     def read_left(self):
@@ -247,8 +248,15 @@ def _moved_back(name: str) -> str:
 
 
 def mark_moved_back(tx: Transaction, project: Project) -> None:
-    """From now on the board is refused, also by a program that does not know this mark."""
+    """From now on the board is refused, also by a program that does not know this mark. If it
+    ever counts again, nothing of it is published without a new word of the owner."""
     tx.execute("UPDATE board SET project = ?", (_moved_back(project.name),))
+    _forget_acceptance(tx)
+
+
+def _forget_acceptance(tx: Transaction) -> None:
+    """Where the owner let it be published, and that this is private. What was sent stays known."""
+    tx.execute("UPDATE publication SET target = '', vouched = ''")
 
 
 def _replaced(name: str) -> str:
