@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import type { PushSubscriptionState } from '@/hooks/usePushSubscription'
+import { cn } from '@/lib/utils'
 
 /** What push needs from the user that only the Settings can show, if anything. */
 function troubleOf({ obstacle, status, lastError }: PushSubscriptionState): string {
@@ -18,7 +19,7 @@ export function PushNotice({ push, onLeave }: { push: PushSubscriptionState; onL
   const failure = canEnable ? push.error : ''
   return (
     <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
-      <p className="min-w-0 text-xs text-muted-foreground" role={failure ? 'alert' : undefined}>
+      <p className={cn('min-w-0 text-muted-foreground', trouble || failure ? 'text-sm' : 'text-xs')} role={failure ? 'alert' : undefined}>
         {trouble || failure || 'Push is off on this device.'}
       </p>
       {trouble ? (

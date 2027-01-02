@@ -322,7 +322,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
                   </select>
                 )}
               </Field>
-              <p role={mode === 'yolo' ? 'alert' : undefined} className={cn('text-xs', mode === 'yolo' ? 'text-warning-foreground' : 'text-muted-foreground')}>
+              <p role={mode === 'yolo' ? 'alert' : undefined} className={mode === 'yolo' ? 'text-sm text-warning-foreground' : 'text-xs text-muted-foreground'}>
                 {modeWords(agent?.harness, mode).about}
               </p>
             </>

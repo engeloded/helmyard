@@ -107,9 +107,9 @@ export const OTHER_FACE = /\bfont-serif\b|\bfont-\[(?:family-name:|['"_]*(?!inhe
 /** A size that is not on the scale. Code has one of its own, 13px, and the display face has its titles: the face
  *  has to stand in the same list of classes. What is measured by the text around it (em) is none. Takes a line. */
 export const offScale = (line) =>
-  /\bfontSize\s*(?::|=\{?)\s*['"`]?\d|\bfont-size:\s*[\d.]+(?:px|rem|pt)/.test(line) ||
+  /\bstyle=.*\bfontSize\s*:\s*(?:[\d.]+\s*[,}]|['"`][\d.]+(?:px|rem|pt|vw|vh)\b)|\bfontSize=(?:\{\s*)?['"`]?[\d.]+(?:px|rem|pt)?['"`}]|\bfont-size:\s*(?:[\d.]+(?:px|rem|pt|vw|vh)|(?:clamp|min|max|calc)\()/.test(line) ||
   (line.match(/"[^"]*"|'[^']*'|`[^`]*`|[^"'`]+/g) ?? []).some((classes) =>
-    (classes.match(/\btext-\[(?:length:)?(?:[\d.]+(?:px|rem|pt)|(?:clamp|min|max|calc)\([^\]]*)\]/g) ?? []).some(
+    (classes.match(/\btext-\[(?:length:)?(?:[\d.]+(?:px|rem|pt|vw|vh)|(?:clamp|min|max|calc)\([^\]]*)\]/g) ?? []).some(
       (size) => !(size === "text-[13px]" && /\bfont-mono\b/.test(classes)) && !(!/^text-\[(?:length:)?[\d.]+px/.test(size) && /\bfont-display\b/.test(classes)),
     ),
   );

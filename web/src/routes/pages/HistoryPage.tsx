@@ -87,14 +87,14 @@ export function HistoryPage() {
           </Tabs>
           {(servers.length > 0 || search.server) && (
             <ServerSelect
-              className="min-tap-44 h-10 max-w-full rounded-full border border-input bg-card/80 px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="min-tap-44 h-10 max-w-full rounded-full border border-input bg-card/80 px-3.5 text-base outline-none md:text-sm focus-visible:ring-2 focus-visible:ring-ring"
               value={search.server ?? ''}
               onChoose={(server) => update({ server: terminated && servers.length > 0 ? server : server || undefined, agent: undefined, folder: undefined })}
             />
           )}
           <select
             aria-label="Agent"
-            className={cn('min-tap-44 h-10 rounded-full border border-input bg-card/80 px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring', !search.agent && 'text-muted-foreground')}
+            className={cn('min-tap-44 h-10 rounded-full border border-input bg-card/80 px-3.5 text-base outline-none md:text-sm focus-visible:ring-2 focus-visible:ring-ring', !search.agent && 'text-muted-foreground')}
             value={search.agent ?? ''}
             onChange={(e) => update({ agent: e.target.value || undefined })}
           >

@@ -90,7 +90,7 @@ function Linked({ linking, onLinking, session, ticket, project, stamp, onLinked,
             )}
           </div>
           {board && task && status && <FieldEdit task={task} field={status} canEdit={task.editable.includes('status')} save={save} lines={lines.of(board, task.key)} offers={[]} />}
-          {ticket.board && error && !task && <p className="break-words text-xs text-muted-foreground">{error}</p>}
+          {ticket.board && error && !task && <p className="break-words text-sm text-muted-foreground">{error}</p>}
           <Button variant="ghost" size="sm" className="min-tap-44 -ml-2 h-8 px-2 text-xs" onClick={() => void unlink()}>
             Unlink
           </Button>

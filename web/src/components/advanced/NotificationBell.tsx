@@ -150,7 +150,7 @@ export function NotificationBell({ className, daemon, github, pulls, waits, serv
               <ChevronRight aria-hidden="true" className={cn('h-4 w-4 shrink-0 transition-transform', choosing && 'rotate-90')} />
             </button>
           ) : (
-            alerts.error && <p className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground">{alerts.error}</p>
+            alerts.error && <p className="border-b border-border px-3 py-1.5 text-sm text-muted-foreground">{alerts.error}</p>
           )}
 
           <div className="flex flex-1 flex-col overflow-y-auto px-3 py-3">
