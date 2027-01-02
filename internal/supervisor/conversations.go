@@ -195,7 +195,7 @@ func (s *Supervisor) resumedWith(to recipient) harness.Setup {
 func (s *Supervisor) conversationsOf(row store.Session, panePID int) ([]conversation, error) {
 	var named []conversation
 	if row.Harness == store.HarnessCodex {
-		open, err := harness.CodexConversations(s.configDir(row), panePID, row.Cwd)
+		open, err := harness.CodexConversations(s.configDir(row), panePID, row.Cwd, row.ConversationID)
 		if err != nil {
 			return nil, err
 		}

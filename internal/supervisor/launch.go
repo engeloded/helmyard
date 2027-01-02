@@ -250,6 +250,9 @@ func (s *Supervisor) argv(ctx context.Context, build func(store.Harness, harness
 			options.Name, options.NameHook = name, s.cfg.Executable
 		}
 	}
+	if row.Harness == store.HarnessCodex && s.codexLostFolder(row) {
+		options.Folder = row.Cwd
+	}
 	argv, err := build(row.Harness, options)
 	if err != nil {
 		return nil, err
