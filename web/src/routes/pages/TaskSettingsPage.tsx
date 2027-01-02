@@ -16,6 +16,8 @@ import { commandOf, fieldOfKey, readSettings, withSetting, writeSettings } from 
 import { lastProject } from '@/lib/tasks/lastProject'
 import { parseTasksSearch } from '@/lib/tasks/search'
 import { fieldLook } from '@/lib/tasks/look'
+import { isReloading, useTyped } from '@/lib/tasks/origins'
+import { ReadAnew } from '@/components/tasks/ElsewhereNotes'
 import { cn } from '@/lib/utils'
 import { useUnsaved, withinOf } from '@/lib/workspace/edits'
 import { useShell } from '../shellContext'
@@ -49,10 +51,12 @@ function Settings({ board }: { board: BoardAt }) {
   const hasDraft = dirty || broken.size > 0
   const leaving = useBlocker({
     shouldBlockFn: ({ next }) => hasDraft && next.pathname !== '/login',
-    enableBeforeUnload: () => hasDraft,
+    enableBeforeUnload: () => hasDraft && !isReloading(),
     withResolver: true,
   })
   useUnsaved(hasDraft, useRouterState({ select: (s) => withinOf(s.location.href, ['project', 'board']) }))
+
+  useTyped(() => (hasDraft ? [{ project: board.project, label: `Settings of ${board.id}`, text }] : []))
 
   const command = joinCommand(commandOf(settings))
   const isNewCommand = command !== '' && command !== joinCommand(commandOf(readSettings(file?.text ?? '')))
@@ -143,6 +147,7 @@ function Settings({ board }: { board: BoardAt }) {
               {fault.key && <code className="font-mono text-[13px]">{fault.key}: </code>}
               {fault.message}
             </p>
+            <ReadAnew />
             {goTo && (
               <button type="button" className={link} onClick={() => goToSetting(fault.key, goTo)}>
                 Go to it

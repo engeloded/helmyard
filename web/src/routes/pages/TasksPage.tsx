@@ -38,7 +38,8 @@ const note = 'py-10 text-center text-sm text-muted-foreground'
 const NONE: ReadonlySet<string> = new Set()
 /** How long after the last key the filter goes into the address. */
 const FILTER_MS = 300
-/** Where the draft of an epic for selected tickets is among those of the boards, which all have a name. */
+/** In place of a board where the draft of an epic for selected tickets is kept among those of the boards, which
+ *  all have a name. */
 const GATHERED = ''
 
 /** The rows as they are drawn, without those of a closed group. */
@@ -456,7 +457,7 @@ export function TasksPage() {
         />
       )}
       <TaskQuestions asking={question} board={board} isLeaving={isLeaving} />
-      <UnsavedTasks lines={typed} drafts={gather ? { ...drafts, [GATHERED]: { ...gather.draft, type: [] } } : drafts} isAsking={question !== null} />
+      <UnsavedTasks lines={typed} drafts={gather && board ? { ...drafts, [JSON.stringify([board.project, GATHERED])]: { ...gather.draft, type: [] } } : drafts} isAsking={question !== null} />
       {board && dialog === 'new' && <NewTaskDialog board={board} tasks={items} draft={drafts[draftAt] ?? {}} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
       {board && gather && (
         <NewTaskDialog

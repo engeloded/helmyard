@@ -3,6 +3,7 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ChatText } from '@/components/chat/ChatText'
+import { ReadAnew } from './ElsewhereNotes'
 import { commentTask } from '@/api/tasks'
 import type { BoardAt, TaskBoard, TaskDetail, TaskEvent } from '@/api/tasks'
 import { useTaskHistory } from '@/hooks/useTasks'
@@ -82,6 +83,7 @@ function Comments({ task, comment: { text, setText, busy, error, send } }: TalkP
               {error}
             </p>
           )}
+          {error && <ReadAnew />}
           <div className="flex justify-end">
             <Button type="submit" size="sm" className="min-tap-44" disabled={busy || !text.trim()}>
               {busy ? 'Sending…' : 'Comment'}

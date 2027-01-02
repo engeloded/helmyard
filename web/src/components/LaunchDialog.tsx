@@ -11,6 +11,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { launchSession } from '@/api/client'
 import { startedTask } from '@/api/tasks'
+import { ReadAnew } from '@/components/tasks/ElsewhereNotes'
+import { originOf, useTyped, watched } from '@/lib/tasks/origins'
 import { APIError, type ActionPrompt, type PermissionMode } from '@/api/types'
 import { useActionPrompt, type TicketStart } from '@/hooks/useActionPrompt'
 import { useAgentsOf } from '@/hooks/useAgentsOf'
@@ -100,6 +102,9 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
   const promptRef = useRef<HTMLTextAreaElement>(null)
   const { pending, error, clearError, run, onOpenChange } = useDialogAction(onClose)
 
+  // The prompt was filled from the ticket as it was read: it goes to no other source while the dialog is open.
+  useTyped(() => (start ? [{ project: start.board.project, label: `Prompt for ${start.ticket.key}`, text: edited?.text ?? '' }] : []))
+
   const items = agents ? [...agents.items].sort((a, b) => Number(b.name === agents.default) - Number(a.name === agents.default)) : []
   const filled = useActionPrompt(start)
   const agent = items.find((a) => a.name === (ownAgent ?? filled.answer?.agent)) ?? items[0]
@@ -172,7 +177,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
     run(async () => {
       try {
         const place = { cwd: folder.trim() || undefined, label: name.trim() || undefined, ...(join && { join }) }
-        const { session } = await launchSession(
+        const sent = launchSession(
           asShell
             ? { shell: true, ticket_key: shell?.ticket_key, group: shell?.group, ...place }
             : {
@@ -184,10 +189,11 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
                 ...place,
                 // An action's prompt goes exactly as the user saw it.
                 prompt: (start ? prompt : prompt.trim()) || undefined,
-                ...(start && { ticket_key: start.ticket.key, ticket_project: start.board.project, ticket_board: start.board.id, action: start.action.name }),
+                ...(start && { ticket_key: start.ticket.key, ticket_project: start.board.project, ticket_board: start.board.id, origin: originOf(start.board.project), action: start.action.name }),
               },
           server,
         )
+        const { session } = await (start ? watched(start.board.project, sent) : sent)
         if (start) void moveTicket(start)
         onClose()
         // The user wants to work in that session, so go straight to it. No note: it would cover the
@@ -325,6 +331,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
             <PromptNotes answer={shown} offerAction={edited !== null && shown?.agent !== agent?.name} onUseAction={useActionText} />
           )}
           <DialogError title="The action's prompt could not be read" error={filled.error} />
+          {filled.error && <ReadAnew />}
           {!asShell && <DialogError title="The agents could not be loaded" error={loadError} />}
           {!asShell && agents && items.length === 0 && (
             <p role="alert" className="text-sm text-muted-foreground">
@@ -334,6 +341,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
           {/* Always in sight, however long the form is. */}
           <div data-launch-bar className="sticky -bottom-[max(env(safe-area-inset-bottom,0px),2rem)] -mx-6 -mb-[max(env(safe-area-inset-bottom,0px),2rem)] space-y-3 bg-card px-6 pb-[max(env(safe-area-inset-bottom,0px),1rem)] pt-3 md:-bottom-7 md:-mx-7 md:-mb-7 md:px-7 md:pb-5">
             <DialogError title="Launch failed" error={error} />
+            {error && <ReadAnew />}
             {leftBehind && (
               <Link
                 to="/sessions/$sessionId"

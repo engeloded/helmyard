@@ -7,6 +7,7 @@ import { errorMessage } from '@/lib/errorMessage'
 import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { fieldLook } from '@/lib/tasks/look'
+import { ReadAnew } from './ElsewhereNotes'
 import { TaskSessions, type TaskContext } from './TaskRow'
 import { useChoice } from './useChoice'
 
@@ -82,6 +83,7 @@ export function TaskSessionLinks({ board, task, sessions, snapshot, onLinked }: 
           {error}
         </p>
       )}
+      {error && <ReadAnew />}
     </section>
   )
 }

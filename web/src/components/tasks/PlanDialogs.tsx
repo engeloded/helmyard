@@ -103,6 +103,7 @@ function SplitDialog({ task, text, board, onDone, all: _all, ...rest }: Common &
       plan={titles.length >= least ? { split: { key: task.key, original, parts: titles.map((title) => ({ title })) } } : null}
       missing={`Name at least ${plural(least, 'new ticket')}.`}
       isDirty={parts.map(({ title }) => title).join('\n') !== first}
+      typed={titles}
       verb={`Split into ${titles.length || ''}`.trim()}
       onDone={(look) => onDone(`${task.key} split into ${ticketsIn(look)}`)}
       {...rest}

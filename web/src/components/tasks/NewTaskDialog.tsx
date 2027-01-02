@@ -7,6 +7,7 @@ import { useDialogAction } from '@/hooks/useDialogAction'
 import { failureText } from '@/hooks/useTaskChanges'
 import { isListed, offersFor, type Offer } from '@/lib/tasks/fields'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
+import { ReadAnew } from './ElsewhereNotes'
 import { Entries, Offers } from './TaskFields'
 
 /** What is filled in, by field. */
@@ -121,6 +122,7 @@ export function NewTaskDialog({ board, tasks, draft, onDraft, title = 'New ticke
                 {error}
               </p>
             )}
+            {error && <ReadAnew />}
             <DialogFooter>
               <Button
                 type="button"

@@ -7,6 +7,7 @@ import type { BoardAt, TaskDetail, TaskRef } from '@/api/tasks'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { failureText, isRefusal } from '@/hooks/useTaskChanges'
 import { orderPlan, shifted } from '@/lib/tasks/plans'
+import { ReadAnew } from './ElsewhereNotes'
 
 interface Props {
   board: BoardAt
@@ -85,6 +86,7 @@ export function EpicOrder({ board, epic, draw, onReread, onAdd, onUnsaved }: Pro
           {error}
         </p>
       )}
+      {error && <ReadAnew />}
       <div className="flex flex-wrap items-center gap-2">
         {plan ? (
           <>

@@ -2,12 +2,14 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNod
 import { Pencil, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
+import { ReadAnew } from './ElsewhereNotes'
 import { useChoice } from './useChoice'
 import type { TaskChange, TaskDetail, TaskField } from '@/api/tasks'
 import type { Saved, SaveTask } from '@/hooks/useTaskChanges'
 import { editedValue, setTo, shownValue, shownValues, type Offer } from '@/lib/tasks/fields'
 import type { LineDraft, LineKeeper } from '@/lib/tasks/lines'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
+import { useTyped } from '@/lib/tasks/origins'
 import { cn } from '@/lib/utils'
 
 interface EditProps {
@@ -38,9 +40,12 @@ export function useFieldSave(save: SaveTask) {
 
 const Problem = ({ text }: { text: string }) =>
   text ? (
-    <p role="alert" className="break-words text-xs text-destructive-text">
-      {text}
-    </p>
+    <>
+      <p role="alert" className="break-words text-xs text-destructive-text">
+        {text}
+      </p>
+      <ReadAnew />
+    </>
   ) : null
 
 const Row = ({ label, id, wide, children }: { label?: string; id?: string; wide?: boolean; children: ReactNode }) => (
@@ -221,6 +226,7 @@ export function Entries({ name, entries, offers, canEdit, busy, stacked, onAdd, 
   const [text, setText] = useState('')
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
+  useTyped(() => (text.trim() ? [{ label: name, text }] : []))
   // Nothing here is disabled while it saves: the focus would drop to the page, where letters are shortcuts.
   const add = async () => {
     const value = text.trim()
