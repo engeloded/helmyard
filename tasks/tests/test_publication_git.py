@@ -398,7 +398,7 @@ class Server:
             words = [str(word) for word in args]
             if board.git.command(words) == "ls-remote" and "credential.helper=" in words:
                 assert more["env"]["GIT_CONFIG_COUNT"] == "0" and more["env"]["HOME"] != str(tmp_path)
-                self.asked = words[-2]
+                self.asked, self.follows = words[-2], "http.followRedirects=true" in words
                 code, said = {
                     "public": (0, b""), "login": (128, b"fatal: could not read Username for 'https://host.example': terminal prompts disabled"),
                     "unknown": (128, b"fatal: Could not resolve host"),
@@ -439,6 +439,8 @@ def test_a_public_repository_is_always_refused(server, remote, asked):
     for more in ((), ("--private",)):
         assert "Anybody can read" in look(server, remote, *more)
     assert server.asked == asked
+    # The probe for ssh is not the address itself: what it is led to can only show that more is public.
+    assert server.follows is (remote != asked)
 
 
 @pytest.mark.parametrize("remote, answer, needs_a_word", [

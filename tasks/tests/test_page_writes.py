@@ -46,6 +46,18 @@ def test_one_stale_ticket_keeps_all_from_being_written(board):
     assert [one["id"] for one in found] == [ident(2)]
 
 
+def test_a_text_that_became_code_is_another_one(board):
+    """Only its indentation has changed, and that is what somebody wrote."""
+    add(board, 1)
+    do(board, change(1, set={"body": "run it\n\nWords"}))
+    seen = "## Description\n\nrun it\n\nWords\n"
+    do(board, change(1, set={"body": "    run it\n\n## Description\n\nWords"}, was={"body": f"\n  \n{seen}  \n"}))
+    now = "    run it\n\n## Description\n\nWords"
+    found = stale(board, change(1, set={"body": "Mine"}, was={"body": now.lstrip()}))
+    assert found == [{"id": ident(1), "field": "body", "now": now}]
+    do(board, change(1, set={"body": "Mine"}, was={"body": f"\r\n{now}\r\n"}))
+
+
 def test_what_is_wanted_already_is_not_stale(board):
     add(board, 1)
     add(board, 2)

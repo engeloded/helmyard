@@ -11,12 +11,13 @@ from __future__ import annotations
 import json
 import secrets
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from sessionbay_tasks import backups, change_log, database, export, history, projects, publication_check
+from sessionbay_tasks import backups, change_log, database, export, history, projects, publication_check, publish_process
 from sessionbay_tasks import publication_state as state
 from sessionbay_tasks.change_log import Log
 from sessionbay_tasks.database import Busy, Database, Transaction
@@ -26,12 +27,14 @@ from sessionbay_tasks.ids import TicketIds
 from sessionbay_tasks.model import Classification, Effort, Priority, Ticket, TicketStatus, TicketType
 from sessionbay_tasks.projects import Places, Registry
 from sessionbay_tasks.publication_git import FAILURES, Failure, Repository
-from sessionbay_tasks.publishing import COMPLETE
+from sessionbay_tasks.publishing import COMPLETE, folder_of
 from sessionbay_tasks.settings import SQLITE, VERSION, Project, Publish, parse_project
 from sessionbay_tasks.sqlite_backend import SqliteBackend
 
 #: The settings that a repository or a backup may give. Never a command or a path of a computer.
 _TAKEN = ("components", "labels", "release", "files")
+#: How long a restore waits for a pass that publishes the old board.
+_WAIT_SECONDS = 30.0
 
 
 class _Waiting(BoardError):
@@ -90,7 +93,8 @@ def restore(places: Places, name: str, wish: Wish, *, apply: bool = False) -> di
     _check(wish)
     projects.require_name(name)
     project = _with_database(places, name) if wish.root is None else None
-    with tempfile.TemporaryDirectory(prefix="sessionbay-restore-") as folder:
+    alone = _not_published_meanwhile(project) if apply and project is not None else nullcontext()
+    with alone, tempfile.TemporaryDirectory(prefix="sessionbay-restore-") as folder:
         scratch = Path(folder)
         if wish.backup is not None:
             source, publish = _from_backup(wish.backup, scratch), None
@@ -113,6 +117,18 @@ def restore(places: Places, name: str, wish: Wish, *, apply: bool = False) -> di
             _make(scratch / "rehearsal.db", target, source)
             now = _look(project) if project is not None else None
     return _answer(places, project, target, text, source, now, wish, apply=apply)
+
+
+@contextmanager
+def _not_published_meanwhile(project: Project) -> Iterator[None]:
+    """Hold the lock of publishing until the settings name the new board: a pass that runs has
+    ended then, and the next one finds the new board. So nothing is sent that the owner leaves
+    behind. It comes before the lock of the settings, as in ``project publish``."""
+    if not project.sqlite_path.parent.is_dir():  # all is lost, and with it what could be sent
+        yield
+        return
+    with publish_process.turn(folder_of(project), wait=True, seconds=_WAIT_SECONDS):
+        yield
 
 
 def _check(wish: Wish) -> None:

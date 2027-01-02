@@ -148,7 +148,9 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         from sessionbay_tasks.staged_write import Place
 
         root = self._checkout
-        return Place(git.git_dir(root), git.worktree_root(root).resolve(), git.branch(root), git.head(root))
+        return Place(
+            git.git_dir(root), git.worktree_root(root).resolve(), git.branch(root), git.head(root), self._tasks_dir.resolve()
+        )
 
     def _finish_write(self) -> None:
         from sessionbay_tasks import staged_write

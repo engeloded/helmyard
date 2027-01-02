@@ -212,8 +212,9 @@ board back, also the later work of others, and numbers are given again. These co
 commit before is that copy.
 
 **A crash while files are written.** The old and the new content of all files first lie in `taskctl-ready`, a folder in the checkout's
-Git folder. The next command finishes from it, whichever it is, a read too. After an error `taskctl-back` leads back to the old files. If a file
-or the branch has changed since, nothing is touched and the error says what to do. A crash in the commit itself leaves the new files
+Git folder. The next command finishes from it, whichever it is, a read too. After an error `taskctl-back` leads back to the old files. All is
+looked at before the first file is replaced. If a file or the branch has changed since, a folder or file of the board is a link now, a
+staged content is not as it was written, or the folder is of another board in the same checkout, nothing is touched and the error says what to do. A crash in the commit itself leaves the new files
 uncommitted, as with every write.
 
 **Limits.** Ids in free text (`Related`, bodies) stay as written and lead to the old ticket, which names the new one. A release contract that names
@@ -258,7 +259,8 @@ are a copy that no command for tickets reads or updates; only `--undo` looks at 
 **The way back** is `project import NAME --undo`, which tells whether it can, and with `--apply` does it. It needs the files, and that
 nothing was written to the database since: every ticket has its first revision and the proof holds. Otherwise it is refused, as something
 would be lost (but see below). The database stays where it is, marked as left. Every command refuses it, except another import that finds it equal,
-and the owner's `--adopt`.
+and the owner's `--adopt`. The owner's word for publishing ends with it: if the database is used again, nothing is sent before
+`project publish` with `--onto` and, where it is needed, `--private`.
 
 **After writes to the database** it is `project import NAME --undo --write`. It writes every ticket, list of members and detail text as a
 file again, and a new index. The files are made in a private folder first, where the readers of files and `import_proof.py` have to find
@@ -327,14 +329,22 @@ nothing running. If a push fails, SessionBay's daemon tries again: it looks at i
 and starts nothing otherwise. Without a daemon the next write or `taskctl publish` tries again. The daemon may lack what a terminal
 has, such as an SSH agent.
 
-`--off` waits for an attempt that runs, so nothing begins to send after it. Each change of the settings needs a new start of an MCP server
+Copies for a single look lie in `look-…` folders in `.publish`. One that a cut left is deleted after two hours, and only if it has the mark
+that SessionBay puts in there first. One of a version before the mark stays, and can be deleted by hand.
+
+`--off` waits for an attempt that runs, so nothing begins to send after it. A command that waited looks again which database the settings
+name, as a restore can have changed it, and then waits for that one's turn. Each change of the settings needs a new start of an MCP server
 that runs.
 
 **The address.** `https`, `ssh`, `user@host:path`, `file://` or a folder's full path, and no login in it. Refused: a folder in the
-project's root, the project's own repository by whatever path, and an address that your Git configuration changes (`insteadOf`): write the one that Git uses. A new address, or a new
+project's root or in a `.publish` or `.backups` folder beside a board's database, the project's own repository by whatever path, and an address that your Git configuration changes (`insteadOf`): write the one that Git uses. A new address, or a new
 branch, needs the owner's word again, also when the settings were edited by hand. It then gets the waiting changes and the whole board.
 If a ticket comes first on such a branch, its commit also holds a `board.json`, with the next settings that are sent or those in
 force. Older ones are not kept, since they could be what the owner has dropped.
+
+**An `https` address that leads on to another one** (a redirect, as after a repository was renamed) is not followed, whatever your Git
+configuration says, as nobody checked the other one. Give the final address. Only for `ssh` the question below follows one, since there it can
+only find more that is public.
 
 **Private.** Before each push the program asks without a login whether anybody can read the repository. If so, it is refused. If an
 `https` address wants a login, it is used. In every other case, always for `ssh` and folders, nobody can tell, and `--private` is the
@@ -371,7 +381,8 @@ sessionbay taskctl project restore shop --root FOLDER --published --remote ADDRE
 use it. The newest `backup.keep` daily ones of this board are kept. One that `taskctl backup` makes is never deleted, nor is one of another board.
 A copy is one file, private like the board, and checked when it is made. Its name holds the kind, the time, the start of the board's id and
 of the file's checksum, so a copy that changed later is refused. A backup that fails never stops the write: the reason is told
-beside its answer (over MCP as `backup`), and the next write tries again. These copies are on the same disk. For a lost disk there is
+beside its answer (over MCP as `backup`), and the next write tries again. The folder has to be a real one: with
+a link in its place no daily backup is made, as old copies are deleted in there. These copies are on the same disk. For a lost disk there is
 publishing, or `taskctl backup` into a folder elsewhere.
 
 **A restore never writes into a database that is there.** It makes a new one beside it, `<project>.<random>.db`, and compares it with its source before
@@ -384,7 +395,9 @@ cut left is used by nobody and can be deleted.
   with every file of the commit.
 - **Ids and revisions** go on as they were, but the board has a new id, so a revision that somebody read before fits no more.
 - **Publishing** starts anew. Nothing is sent until the owner accepts what is in the repository, with `project publish NAME`. Changes that still
-  wait to be published are only in the old database, so the restore is refused, unless `--leave-waiting` is given.
+  wait to be published are only in the old database, so the restore is refused, unless `--leave-waiting` is given. With `--apply` it first
+  waits up to 30 seconds for an attempt that runs, and holds off the next ones until the settings name the new database. So nothing that was left is sent
+  after it.
 - **With `--root`** the settings file is made too: ids, `components`, `labels`, `release` and `files`, from `board.json` or from the
   backup. A backup has them only if the board was published, and as they were last queued. They are shown, and may be old. Whatever is of one
   computer, such as the command for test labels, has to be written again.
