@@ -235,7 +235,7 @@ func ownSubagents(req LaunchRequest) bool {
 // argv builds the full command line, with the program's absolute path.
 func (s *Supervisor) argv(ctx context.Context, build func(store.Harness, harness.Options) ([]string, error), spec AgentSpec, row store.Session, prompt, name string) ([]string, error) {
 	options := harness.Options{
-		Command: spec.Command, Model: row.Model, Effort: row.Effort, PermissionMode: row.PermissionMode, Prompt: prompt, ConversationID: row.ConversationID, Folder: row.Cwd,
+		Command: spec.Command, Model: row.Model, Effort: row.Effort, PermissionMode: row.PermissionMode, Prompt: prompt, ConversationID: row.ConversationID,
 		OwnSubagents: row.OwnSubagents, UpdateCheck: spec.UpdateCheck, NormalScreen: s.normalScreen(spec, row),
 		DraftURL: s.draftURL(row.ID), DraftHeaders: map[string]string{chat.DraftHeader: s.cfg.DraftKey.Secret(row.ID)},
 	}
@@ -247,6 +247,9 @@ func (s *Supervisor) argv(ctx context.Context, build func(store.Harness, harness
 		if options.PluginDir = can.pluginDir; can.name {
 			options.Name, options.NameHook = name, s.cfg.Executable
 		}
+	}
+	if row.Harness == store.HarnessCodex && s.folderRenamed(row) {
+		options.Folder = row.Cwd
 	}
 	argv, err := build(row.Harness, options)
 	if err != nil {

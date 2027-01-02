@@ -26,8 +26,8 @@ type Options struct {
 	// ConversationID is the conversation to continue, or for a new Claude session the id it
 	// is to use. A new Codex session chooses its own.
 	ConversationID string
-	// Folder is where the session runs, "" to leave it to the agent. Only Codex is told, when it
-	// resumes: it goes by the folder it remembers, and asks about one that was renamed.
+	// Folder is where Codex is to resume, "" to leave it to Codex: it goes by the folder it
+	// remembers, and asks when that one is gone.
 	Folder string
 	// DraftURL is where the agent reports the text of a message while it writes it, empty for
 	// nowhere. Only Claude can.
