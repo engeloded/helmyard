@@ -263,7 +263,7 @@ func (c *Cache) fetch(ctx context.Context, keys []string) (Data, error) {
 		default:
 			data.Mine, data.Truncated, data.FetchedAt = []string{}, truncated, c.now().UTC()
 			for _, issue := range mine {
-				if _, twice := data.Issues[issue.Key]; !twice {
+				if _, twice := data.Issues[issue.Key]; !twice && c.keeps(issue.Key) {
 					data.Mine = append(data.Mine, issue.Key)
 					data.Issues[issue.Key] = issue
 				}
@@ -289,7 +289,7 @@ func (c *Cache) related(ctx context.Context, keys []string, data Data, kept map[
 	round := func(wanted []string) error {
 		var ask []string
 		for _, key := range wanted {
-			if _, known := data.Issues[key]; !known && key != "" && !data.Missing[key] && !slices.Contains(ask, key) {
+			if _, known := data.Issues[key]; !known && key != "" && c.keeps(key) && !data.Missing[key] && !slices.Contains(ask, key) {
 				ask = append(ask, key)
 			}
 		}
@@ -298,6 +298,9 @@ func (c *Cache) related(ctx context.Context, keys []string, data Data, kept map[
 			return err
 		}
 		for _, issue := range found {
+			if !c.keeps(issue.Key) {
+				continue // it was moved, and has another key now
+			}
 			data.Issues[issue.Key] = issue
 		}
 		for _, key := range ask {

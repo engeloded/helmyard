@@ -1,27 +1,51 @@
 # Tickets: one contract for every source
 
 **Experimental and off by default.** The Tasks page, the names of sessions on the home page and the actions of tickets work with one
-source: Helmyard Tasks, Jira Cloud or GitHub Issues. They know only the types in `internal/tracker`. A source says itself what its
+source for each project: Helmyard Tasks, Jira Cloud or GitHub Issues. They know only the types in `internal/tracker`. A source says itself what its
 boards can do, and the page offers exactly that. No page asks which source it has.
 
 ## Turning one on
 
 ```yaml
 experimental: { jira: true }     # or github, or tasks for Helmyard Tasks
-tasks:
-  mode: jira                     # off, jira, github or builtin
-  site: https://company.atlassian.net
-  email: me@company.example
-  token: { file: ~/.config/helmyard/jira-token }
-  boards: [AB, SHOP]             # projects of Jira, or owner/repo on GitHub, beside your own tickets
-  write: true                    # lets you change tickets in Jira and on GitHub; off by default
+projects:
+  shop:
+    folder: ~/work/shop            # says which sessions are of the project; a source needs it
+    tasks:
+      mode: jira                   # off, jira, github or builtin
+      site: https://company.atlassian.net
+      email: me@company.example
+      token: { file: ~/.config/helmyard/jira-token }
+      boards: [AB, SHOP]           # projects of Jira, or owner/repo on GitHub
+      write: true                  # lets you change tickets in Jira and on GitHub; off by default
+  tool:
+    folder: ~/work/tool
+    tasks: { mode: github, boards: [demo/tool] }
+  notes: { folder: ~/notes }       # no tickets, and nobody is asked for any
 ```
 
-`github` needs no login here: it runs `gh`, which has yours (`gh auth login`), and only ever asks github.com. `builtin` needs
-`helmyard tasks install` and a project (`helmyard taskctl project add`), and neither `boards` nor `write`. `ticket_pattern` finds the
-keys in the names of sessions, and is `owner/repo#12` by default with `github`.
+**Each project has its own source**, with its own login, and several work at the same time. A session belongs to the project whose folder it
+is in, also from a worktree of its repository; of two folders inside each other, the inner one counts. Worktrees
+are known of the repository that the project's folder is in, and of those up to four folders below it (the first 2000 folders are looked
+through, and none inside a linked worktree or a submodule); one that was moved without
+`git worktree move` needs `git worktree repair`. So a session can only be about a
+ticket of its own project, and the same key in another project is another ticket. A session keeps the project that it was linked in: if its
+folder belongs to another one after a change of the configuration, or the project has a new name, its ticket is no more than a key until you
+link it again. Two projects with a source cannot share a folder.
 
-**Starting a session can move the ticket.** With `tasks.start_moves_ticket: true`, off by default, a ticket that waits goes to In Progress once
+With `boards`, your own tickets in Jira are those of these boards, and nothing else of the site is shown or changed. Without it they are
+all that are yours on the site. GitHub needs at least one repository, and shows your issues of those. Helmyard Tasks shows the boards whose
+folder is in that of the project.
+
+The block `tasks:` at the top of the file, which was one source for the whole app, does nothing any more, and Helmyard says so at the
+start. Move it under the project that it is for.
+
+`github` needs no login here: it runs `gh`, which has yours (`gh auth login`), and only ever asks github.com. `builtin` needs
+`helmyard tasks install` and a board in the folder (`helmyard taskctl project add`), and neither `boards` nor `write`. `ticket_pattern` of
+the block finds the keys in the names of its sessions. By default that is `owner/repo#12` with `github`, and else the `ticket_pattern` at the
+top of the file.
+
+**Starting a session can move the ticket.** With `start_moves_ticket: true` in the `tasks` of a project, off by default, a ticket that waits goes to In Progress once
 you have started a session from it on the page. It goes to the status of that name, else to the only one that means work under way; with several
 it stays. One that is under way or closed stays too. Off, the source is not even asked. Jira needs `write` as well. GitHub issues have no such
 status, and a board that can only be read here is not changed: the page says so. As with every change in Jira, somebody else can be faster in
@@ -53,17 +77,19 @@ at a time.
   that. `parts` counts what it holds, where a list of the source says so. `blocked_by` names what it waits for and what is not done;
   with `depends_on` in `more` there is more of it than the source told. The tree, the order and the filters of the page come from these alone.
 - `plan.go`: `Plan` and `Look`, for a source that can merge, split or order (`Restructurer`).
+- `projects.go`: `Projects`, the source of each, and which project a folder belongs to.
 - `guard.go`: `Guard` holds every use to what the board declares, so that no adapter has to.
 - `shelf.go`: remembers lists of a source that is slow to ask.
 - `errors.go`: reasons, with words made for the user. They never hold a login, a command line or a ticket's text.
 - `trackertest`: the tests that every adapter passes.
 
-The API is `GET /api/tasks`, `/api/tasks/tickets`, `/ticket` and `/history` with `board` and `key` as parameters (`fresh=true` has the
+`GET /api/tasks/projects` names the projects that have tickets. Every other route takes the `project`: `GET /api/tasks`,
+`/api/tasks/tickets`, `/ticket` and `/history` with `board` and `key` as parameters (`fresh=true` has the
 tickets read anew), and `POST
-/api/tasks/create`, `/change`, `/look`, `/apply` and `/comment`. With `tasks.mode: off` there is none of it.
+/api/tasks/create`, `/change`, `/look`, `/apply` and `/comment`. Where no project has a source there is none of it.
 
 A source whose boards have settings of their own is also a `SettingsKeeper` (`settings.go`). Then there are `GET` and `PUT /api/tasks/settings` and
-`POST /api/tasks/settings/check`, and the board says `settings`. `POST /api/tasks/started` is what the page tells after a start.
+`POST /api/tasks/settings/check`, and the board says `settings`. `POST /api/tasks/started` is what the page tells after a start. All of them name the project too, and the board of another project is not found.
 
 ## Changes and conflicts
 
@@ -99,7 +125,7 @@ worked on is changed only after the user said so: the outcome says `confirm`, an
 
 ## Merge, split and order
 
-`POST /api/tasks/look` takes a board and one of these, and changes nothing:
+`POST /api/tasks/look` takes a project, a board and one of these, and changes nothing:
 
 - `merge`: `keys` close `into` another one, which takes in what they say. Who waits for them waits for that one.
 - `split`: `key` becomes `parts`, and is closed and leads to them (`close`), goes on beside them (`keep`) or holds them (`hold`).
@@ -141,7 +167,7 @@ A request without a key is refused too, and a key outside `ticket_pattern` is li
 - GitHub's login stays with `gh`. Names and texts go to it on standard input, never as arguments, which other users of the machine could
   see.
 - Texts, comments and history are read when a ticket is opened and never written to disk. Titles of your Jira tickets are kept in
-  `jira-cache.json` in the private data folder.
+  `jira-cache-….json` in the private data folder, a file for each project, which goes when the project has no Jira any more.
 - What others wrote is shown as Markdown without HTML, scripts or remote pictures. Control characters are taken out.
 
 ## Adding a source

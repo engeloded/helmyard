@@ -29,6 +29,8 @@ type About struct {
 	SameWork []Related `json:"same_work"`
 	// Nearby are other sessions in the same folder, the last ones.
 	Nearby []Related `json:"nearby"`
+	// Project is the one with tickets that the session's folder is in, "" for none.
+	Project string `json:"project,omitempty"`
 	// Ticket is absent for a session without one.
 	Ticket *ticketHead `json:"ticket,omitempty"`
 }
@@ -48,8 +50,10 @@ type Related struct {
 type ticketHead struct {
 	Key   string `json:"key"`
 	Title string `json:"title,omitempty"`
-	Board string `json:"board,omitempty"`
-	URL   string `json:"url,omitempty"`
+	// Project and Board say where it is.
+	Project string `json:"project,omitempty"`
+	Board   string `json:"board,omitempty"`
+	URL     string `json:"url,omitempty"`
 }
 
 func (s *Server) about(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +76,11 @@ func (s *Server) readAbout(row store.Session) (About, error) {
 	if err != nil {
 		return About{}, err
 	}
+	of, _ := s.cfg.Tickets.Of(row.Cwd)
 	out := About{Timeline: []Happening{}, Ticket: s.ticketOf(row)}
+	if of.Source != nil {
+		out.Project = of.Name
+	}
 	for _, run := range runs {
 		out.Timeline = append(out.Timeline, happeningsOf(row, run)...)
 	}
@@ -181,5 +189,5 @@ func (s *Server) ticketOf(row store.Session) *ticketHead {
 	if key == "" {
 		return nil
 	}
-	return &ticketHead{Key: key, Title: home.Ticket.Title, Board: home.Board, URL: home.Ticket.URL}
+	return &ticketHead{Key: key, Title: home.Ticket.Title, Project: home.Project, Board: home.Board, URL: home.Ticket.URL}
 }

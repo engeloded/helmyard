@@ -143,11 +143,11 @@ func (s *Server) configFields() []config.Field {
 	if len(modes) == 0 {
 		fields = slices.DeleteFunc(fields, func(f config.Field) bool {
 			top, _, _ := strings.Cut(f.Path, ".")
-			return top == "tasks" || top == "actions"
+			return top == "actions" || strings.HasPrefix(f.Path, "projects.*.tasks")
 		})
 	}
 	for i, f := range fields {
-		if f.Path == "tasks.mode" {
+		if f.Path == "projects.*.tasks.mode" {
 			fields[i].Choices = append([]string{config.TasksOff}, modes...)
 		}
 		if f.Path != "agents.*.harness" || s.cfg.Programs == nil {

@@ -9,17 +9,28 @@ import (
 	"github.com/engeloded/helmyard/internal/tracker"
 )
 
-// settingsTable are the routes of the settings of a board, where the source keeps some. The text
+// settingsTable are the routes of the settings of a board, where the project's source keeps some. The text
 // can name a command that the engine runs, as the configuration can. It is never logged.
 func (s *Server) settingsTable() map[string]http.HandlerFunc {
-	if s.keeper == nil {
-		return nil
-	}
 	return map[string]http.HandlerFunc{
 		"GET /api/tasks/settings":        s.taskSettings,
 		"PUT /api/tasks/settings":        s.saveTaskSettings,
 		"POST /api/tasks/settings/check": s.checkTaskSettings,
 	}
+}
+
+// keeperOf is the source of the project, for the settings of its boards. It is taken as it is, as
+// the guard has no settings.
+func (s *Server) keeperOf(project string) (tracker.SettingsKeeper, error) {
+	p, err := s.cfg.Tickets.Named(project)
+	if err != nil {
+		return nil, err
+	}
+	keeper, ok := p.Source.(tracker.SettingsKeeper)
+	if !ok {
+		return nil, tracker.Fail(tracker.NotFound, "The boards of this project have no settings of their own.")
+	}
+	return keeper, nil
 }
 
 // settingsRefused is why settings were not taken, and at which key.
@@ -48,7 +59,12 @@ func writeSettingsError(w http.ResponseWriter, r *http.Request, err error) {
 func (s *Server) taskSettings(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
 	defer cancel()
-	found, err := s.keeper.ReadSettings(ctx, r.URL.Query().Get("board"))
+	keeper, err := s.keeperOf(r.URL.Query().Get("project"))
+	if err != nil {
+		writeTrackerError(w, r, err)
+		return
+	}
+	found, err := keeper.ReadSettings(ctx, r.URL.Query().Get("board"))
 	if err != nil {
 		writeSettingsError(w, r, err)
 		return
@@ -58,6 +74,7 @@ func (s *Server) taskSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 type settingsBody struct {
+	inProject
 	Board    string  `json:"board"`
 	Text     *string `json:"text"`
 	Revision *string `json:"revision"`
@@ -82,7 +99,12 @@ func (s *Server) checkTaskSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
 	defer cancel()
-	if _, err := s.keeper.SaveSettings(ctx, body.Board, *body.Text, *body.Revision, true); err != nil {
+	keeper, err := s.keeperOf(body.Project)
+	if err != nil {
+		writeTrackerError(w, r, err)
+		return
+	}
+	if _, err := keeper.SaveSettings(ctx, body.Board, *body.Text, *body.Revision, true); err != nil {
 		writeSettingsError(w, r, err)
 		return
 	}
@@ -99,7 +121,12 @@ func (s *Server) saveTaskSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	revision, err := s.keeper.SaveSettings(ctx, body.Board, *body.Text, *body.Revision, false)
+	keeper, err := s.keeperOf(body.Project)
+	if err != nil {
+		writeTrackerError(w, r, err)
+		return
+	}
+	revision, err := keeper.SaveSettings(ctx, body.Board, *body.Text, *body.Revision, false)
 	if err != nil {
 		writeSettingsError(w, r, err)
 		return

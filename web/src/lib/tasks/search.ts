@@ -9,6 +9,7 @@ export type Where = Record<string, string[]>
 
 /** What the Tasks page keeps in its address. What is left out has its default. */
 export interface TasksSearch {
+  project?: string
   board?: string
   /** The open ticket. */
   ticket?: string
@@ -44,9 +45,10 @@ function parseWhere(raw: unknown): Where | undefined {
 
 /** parseTasksSearch keeps what is valid in an address and drops the rest. */
 export function parseTasksSearch(raw: Record<string, unknown>): TasksSearch {
-  const [board, ticket, q, filter, group] = [text(raw.board), text(raw.ticket), text(raw.q), text(raw.filter), text(raw.group)]
+  const [project, board, ticket, q, filter, group] = [text(raw.project), text(raw.board), text(raw.ticket), text(raw.q), text(raw.filter), text(raw.group)]
   const [where, sort, view] = [parseWhere(raw.where), oneOf(raw.sort, SORTS), oneOf(raw.view, VIEWS)]
   return {
+    ...(project && { project }),
     ...(board && { board }),
     ...(ticket && { ticket }),
     ...(q && { q }),

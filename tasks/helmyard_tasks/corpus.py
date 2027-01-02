@@ -103,6 +103,10 @@ class CorpusReader:
             )
         return number
 
+    def require_readable_names(self) -> None:
+        """That the board is there, and that the names of its tickets fit the settings."""
+        self._numbers()
+
     def _numbers(self) -> set[int]:
         """The numbers that are taken, also by a ticket that cannot be read."""
         self._require_board()
