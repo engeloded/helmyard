@@ -78,6 +78,23 @@ func TestPurgeFollowsLinkedFolders(t *testing.T) {
 	}
 }
 
+// Logins of websites and the names of sessions are data too.
+func TestPurgeDeletesWhatTheDaemonKeeps(t *testing.T) {
+	r := newRig(t)
+	data := filepath.Join(r.home, ".local", "share", "sessionbay")
+	for _, name := range []string{
+		"names/one.json", "browser/login/Cookies", "context-limits.json", "builtin-commands.json", "pulls-cache.json",
+		".pulls-cache-1", ".context-limits.json-1", ".builtin-commands.json-1",
+	} {
+		r.write(filepath.Join(data, filepath.FromSlash(name)), "x")
+	}
+	r.check(r.install())
+	r.check(r.purge("delete\n"))
+	if r.exists(data) {
+		t.Errorf("left %q", names(r.tree()))
+	}
+}
+
 // The token stands in the usual folder also when the configuration does not.
 func TestPurgeWithAConfigurationElsewhere(t *testing.T) {
 	r := newRig(t)
