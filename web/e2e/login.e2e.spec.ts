@@ -159,6 +159,7 @@ test('@small a phone scans the code off a screen, and only the button logs in', 
   await scan.click()
   await expect(field(page)).toHaveValue(code)
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(button(page)).toBeFocused()
   await button(page).click()
   await expect(home(page)).toBeVisible()
   expect(errors).toEqual([])

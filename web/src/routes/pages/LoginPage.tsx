@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { logIn } from '@/api/client'
 import { APIError } from '@/api/types'
@@ -31,8 +31,11 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   usePageTitle('Log in')
-  // A phone or a tablet, which can be held up to the screen that shows the code.
+  // A phone or a tablet, which can be held up to the screen that shows the code. A narrow window counts too.
   const handheld = useCoarsePointer()
+  // After a scan the next thing to do is to press it.
+  const logInButton = useRef<HTMLButtonElement>(null)
+  const focusLogIn = useCallback(() => logInButton.current?.focus(), [])
   const scanned = useCallback((found: string) => {
     setCode(found)
     setError('')
@@ -90,7 +93,7 @@ export function LoginPage() {
           )}
           {handheld && canScan() && (
             <>
-              <ScanCode onCode={scanned} />
+              <ScanCode onCode={scanned} onFilled={focusLogIn} />
               <div className="flex items-center gap-3 text-xs text-muted-foreground">
                 <span aria-hidden="true" className="h-px flex-1 bg-border" />
                 or
@@ -112,7 +115,7 @@ export function LoginPage() {
               />
             </div>
             {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
-            <Button type="submit" className="min-tap-44 w-full" disabled={busy || !code.trim()}>
+            <Button ref={logInButton} type="submit" className="min-tap-44 w-full" disabled={busy || !code.trim()}>
               Log in
             </Button>
           </form>

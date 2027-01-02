@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ScanQrCode } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -75,7 +75,7 @@ function Viewfinder({ onCode }: { onCode: (code: string) => void }) {
 
   return (
     <>
-      <video ref={setVideo} muted playsInline aria-label="Camera" className="aspect-square w-full rounded-xl bg-muted object-cover" />
+      <video ref={setVideo} muted playsInline aria-label="Camera" className="aspect-square max-h-[50vh] w-full rounded-xl bg-muted object-cover" />
       {problem && <p role="alert" className="text-sm text-destructive-text">{problem}</p>}
     </>
   )
@@ -84,28 +84,41 @@ function Viewfinder({ onCode }: { onCode: (code: string) => void }) {
 /** Whether this page may ask for a camera: browsers give one only over https and on localhost. */
 export const canScan = () => !!navigator.mediaDevices?.getUserMedia
 
-export function ScanCode({ onCode }: { onCode: (code: string) => void }) {
+export function ScanCode({ onCode, onFilled }: { onCode: (code: string) => void; onFilled: () => void }) {
   const [open, setOpen] = useState(false)
   const [found, setFound] = useState('')
+  // Nothing but this button opens the dialog, so it does not know where the focus goes back to.
+  const button = useRef<HTMLButtonElement>(null)
+  const filled = useRef(false)
 
   useEffect(() => {
     if (!found) return
     setFound('')
+    filled.current = true
     setOpen(false)
     onCode(found)
   }, [found, onCode])
 
   return (
     <>
-      <Button type="button" variant="outline" className="min-tap-44 w-full gap-2" onClick={() => setOpen(true)}>
+      <Button ref={button} type="button" variant="outline" className="min-tap-44 w-full gap-2" onClick={() => {
+        filled.current = false
+        setOpen(true)
+      }}>
         <ScanQrCode aria-hidden="true" className="h-4 w-4" />
         Scan QR code
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            if (filled.current) onFilled()
+            else button.current?.focus()
+          }}
+        >
           <DialogHeader>
             <DialogTitle>Scan QR code</DialogTitle>
-            <DialogDescription>Point the camera at the code in Settings, under Remote access, or in the terminal.</DialogDescription>
+            <DialogDescription>Point the camera at the code in Settings, under Remote access, or of <code className="font-mono">sessionbay remote qr</code>.</DialogDescription>
           </DialogHeader>
           <Viewfinder onCode={setFound} />
         </DialogContent>

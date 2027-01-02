@@ -29,16 +29,18 @@ afterEach(() => {
 
 const open = () => {
   const onCode = vi.fn()
-  const view = render(<ScanCode onCode={onCode} />)
+  const onFilled = vi.fn()
+  const view = render(<ScanCode onCode={onCode} onFilled={onFilled} />)
   fireEvent.click(screen.getByRole('button', { name: 'Scan QR code' }))
-  return { onCode, view }
+  return { onCode, onFilled, view }
 }
 
 describe('ScanCode', () => {
   it('hands over the code of a login link, closes and turns the camera off', async () => {
     decodeMock.mockReturnValue(`${here}/login#code=ABCD1234`)
-    const { onCode } = open()
+    const { onCode, onFilled } = open()
     await waitFor(() => expect(onCode).toHaveBeenCalledWith('ABCD1234'))
+    await waitFor(() => expect(onFilled).toHaveBeenCalled())
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(stop).toHaveBeenCalled()
     expect(getUserMedia).toHaveBeenCalledWith({ video: { facingMode: 'environment' } })
@@ -63,6 +65,7 @@ describe('ScanCode', () => {
     await waitFor(() => expect(decodeMock).toHaveBeenCalled())
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(stop).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Scan QR code' })).toHaveFocus())
   })
 })
 
