@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/engeloded/sessionbay/internal/agentskill"
 	"github.com/engeloded/sessionbay/internal/cloudflared"
 	"github.com/engeloded/sessionbay/internal/editor"
 	"github.com/engeloded/sessionbay/internal/hooks"
@@ -37,6 +38,7 @@ type Host struct {
 	// Program is the one the hooks have to run, Version and Commit are this program's.
 	Program, Version, Commit string
 	HookFiles                []hooks.File
+	SkillFiles               []agentskill.File
 	// Found says whether an agent is on this machine, nil that all are, and Codex finds its program.
 	Found func(store.Harness) bool
 	Codex func() (hooks.Codex, error)
@@ -63,6 +65,7 @@ func (h *Host) Checks(ctx context.Context, running *Running) []Check {
 		out = append(out, h.tmuxGroup(ctx))
 		out = append(out, h.browserName(ctx)...)
 		out = append(out, h.hooks(ctx)...)
+		out = append(out, h.skill()...)
 		out = append(out, h.vsCode(ctx)...)
 		out = append(out, h.tailscaleEntry(ctx)...)
 		out = append(out, h.tunnel(ctx, running)...)
@@ -73,6 +76,7 @@ func (h *Host) Checks(ctx context.Context, running *Running) []Check {
 	out = append(out, h.service(ctx, running)...)
 	out = append(out, h.tmuxServer(ctx))
 	out = append(out, h.hooks(ctx)...)
+	out = append(out, h.skill()...)
 	out = append(out, h.vsCode(ctx)...)
 	out = append(out, h.tailscaleEntry(ctx)...)
 	out = append(out, h.tunnel(ctx, running)...)
@@ -207,6 +211,17 @@ func (h *Host) hooks(ctx context.Context) []Check {
 				message = "installed and approved"
 			}
 			out = append(out, Check{Area: area, Level: OK, Message: message})
+		}
+	}
+	return out
+}
+
+// skill is nothing while the optional skill is not installed, or is as this version has it.
+func (h *Host) skill() []Check {
+	var out []Check
+	for _, f := range h.SkillFiles {
+		if agentskill.Of(f).State == agentskill.StateOld {
+			out = append(out, Check{"skill " + string(f.Harness), Warn, "the skill is from another version of SessionBay", "sessionbay skill install " + string(f.Harness)})
 		}
 	}
 	return out

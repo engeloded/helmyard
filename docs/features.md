@@ -21,6 +21,12 @@ Overview shows the steps, current status, blockers and links that sessions or sc
 uses extra model tokens for the instructions and tool calls. Reading reports in Overview or posting from a script does not
 call a model.
 
+## Skill for agents
+
+An optional [skill](command-line.md#the-skill-for-agents) tells Claude Code and Codex how to use the `sessionbay` command, for when you
+ask an agent to start another session, send it a message or report progress. The setup, Settings > Agents and
+`sessionbay skill` add and remove it for each agent. Only you add it. It uses about 60 tokens in every session of that agent, and more when the agent reads it.
+
 ## The states of a session
 
 | State | When | Its mark |

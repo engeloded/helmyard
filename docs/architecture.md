@@ -273,6 +273,7 @@ In the repository:
 | `internal/tmux`, `internal/envelope` | The tmux server, and the private file of a start |
 | `internal/chat`, `internal/conversations` | Reading conversations, and finding past ones |
 | `internal/watcher`, `internal/marker`, `internal/hooks` | Who waits for the user |
+| `internal/agentskill` | The optional skill that tells the agents how to use the command line |
 | `internal/notifier` | The bell, web push and ntfy |
 | `internal/github` | The user's pull requests, read with gh |
 | `internal/store` | The ledger and its migrations |

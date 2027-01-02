@@ -17,6 +17,7 @@ import { EditorPanel } from '@/components/editor/EditorPanel'
 import { BrowserRuntimeCard } from '@/components/browser/BrowserRuntimeCard'
 import { GitHubPanel } from '@/components/pulls/GitHubPanel'
 import { UpdatePanel } from '@/components/settings/UpdatePanel'
+import { AgentSkillCard } from '@/components/setup/AgentSkillCard'
 import { HooksPanel } from '@/components/setup/HooksPanel'
 import { ServersPanel } from '@/components/servers/ServersPanel'
 import { NtfySettings } from '@/components/setup/Ntfy'
@@ -279,6 +280,7 @@ export function SettingsPage() {
                 {id === 'agents' && (
                   <>
                     <HooksPanel hooks={hooks} />
+                    <AgentSkillCard />
                     {root && formOf(cards.agents.filter(({ title }) => title === HOOK_FOLDERS_CARD))}
                   </>
                 )}

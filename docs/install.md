@@ -49,7 +49,7 @@ about permissions, your project folders, alerts, what happens to sessions after 
 and the colours, and whether a phone or another computer is to reach it ([Remote access](remote-access.md)). You can pass each step by. It offers VS Code in the browser, whose license you accept there, and the optional Chromium runtime for Browser. It also offers to
 install the hooks. Please take the hooks: they are how Claude Code and Codex tell
 SessionBay that they finished or need an answer. You see every line before it is written, and hooks of other tools are left
-alone.
+alone. Beside them is an optional [skill for your agents](command-line.md#the-skill-for-agents), which uses some tokens.
 
 Now check the whole thing:
 

@@ -2,7 +2,9 @@ package doctor_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/engeloded/sessionbay/internal/agentskill"
 	"github.com/engeloded/sessionbay/internal/doctor"
 	"github.com/engeloded/sessionbay/internal/editor"
 	"github.com/engeloded/sessionbay/internal/hooks"
@@ -202,5 +205,32 @@ func TestVSCodeIsCheckedWhenInstalled(t *testing.T) {
 	record("0.1.0")
 	if c := m.checks(t, true)["vs code"]; c.Level != doctor.Warn || !strings.Contains(c.Message, "0.1.0") {
 		t.Errorf("%+v", c)
+	}
+}
+
+// The skill is optional, so only one that is there and behind is told.
+func TestAnOldSkillIsTold(t *testing.T) {
+	m := healthy(t)
+	file := agentskill.File{Harness: store.HarnessClaude, Path: filepath.Join(t.TempDir(), "sessionbay", "SKILL.md")}
+	m.SkillFiles = []agentskill.File{file}
+	quiet := func(why string) {
+		t.Helper()
+		if got, ok := m.checks(t, true)["skill claude"]; ok {
+			t.Errorf("%s: %+v", why, got)
+		}
+	}
+	quiet("not installed")
+	if err := agentskill.Install(file); err != nil {
+		t.Fatal(err)
+	}
+	quiet("as it should be")
+	earlier := "earlier\n"
+	sum := sha256.Sum256([]byte(earlier))
+	text := fmt.Sprintf("%s<!-- sessionbay-skill %x -->\n", earlier, sum[:4])
+	if err := os.WriteFile(file.Path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.checks(t, true)["skill claude"]; got.Level != doctor.Warn || got.Fix != "sessionbay skill install claude" {
+		t.Errorf("%+v", got)
 	}
 }

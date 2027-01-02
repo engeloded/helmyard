@@ -7,12 +7,14 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/engeloded/sessionbay/internal/agentskill"
 	"github.com/engeloded/sessionbay/internal/hooks"
 )
 
 // removeHooks takes the app's hooks out of every file that can hold them: those of the
 // manifest, and those of the login shell, of this terminal and the usual ones, where the app,
-// "sessionbay hooks install" or an install whose manifest is lost can have put them.
+// "sessionbay hooks install" or an install whose manifest is lost can have put them. The skill for the
+// agents goes with them.
 func (h *Host) removeHooks(ctx context.Context, m *manifest) error {
 	files := slices.Clone(m.Hooks)
 	login := map[string]string{}
@@ -20,7 +22,7 @@ func (h *Host) removeHooks(ctx context.Context, m *manifest) error {
 		var err error
 		if login, err = h.LoginEnv(ctx); err != nil {
 			h.say("warning: your login shell could not be asked where Claude Code and Codex keep their files: %v.\n"+
-				"If your profile sets CLAUDE_CONFIG_DIR or CODEX_HOME, look for hooks of sessionbay in settings.json and hooks.json in those folders, and delete them.", err)
+				"If your profile sets CLAUDE_CONFIG_DIR or CODEX_HOME, look for hooks of sessionbay in settings.json and hooks.json in those folders and for skills/sessionbay, and delete them.", err)
 		}
 	}
 	for _, getenv := range []func(string) string{
@@ -31,6 +33,14 @@ func (h *Host) removeHooks(ctx context.Context, m *manifest) error {
 		for _, file := range hooks.DefaultFiles(h.Home, getenv) {
 			if !slices.ContainsFunc(files, func(f hookFile) bool { return f.Path == file.Path }) && hooks.Mentioned(file.Path) {
 				files = append(files, hookFile{Harness: file.Harness, Path: file.Path})
+			}
+		}
+		for _, file := range agentskill.DefaultFiles(h.Home, getenv) {
+			if state := agentskill.Of(file).State; state == agentskill.StateMissing || state == agentskill.StateBlocked {
+				continue
+			}
+			if err := agentskill.Remove(file); err != nil {
+				h.say("warning: the skill for the agents stays: %v", err)
 			}
 		}
 	}

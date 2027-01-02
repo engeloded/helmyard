@@ -86,7 +86,7 @@ to that file. It also lists the skills for agents that the repository brings alo
 - The core knows sessions, groups, alerts and links. It knows no company, ticket prefix, branch name or skill. Those belong
   in the configuration.
 - Nothing starts work by itself, and nothing answers an agent for the user.
-- Features must not make the agents use more tokens.
+- Features must not make the agents use more tokens. The one exception is the small skill for agents, which only the user installs.
 - Never log a secret or the text of a conversation, and never store a secret.
 - Database migrations are numbered and only go forward. Do not edit one that was released.
 - Add tests for what you change, and check pages at desktop and phone size.

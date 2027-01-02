@@ -11,6 +11,7 @@ to build and test it.
 - Read `docs/design.md` before you change anything that is seen.
 - The core knows no skill, ticket prefix, branch name or company. Such things belong in the configuration.
 - Nothing starts work by itself, nothing answers an agent for the user, and no feature makes the agents use more tokens.
+  The one exception is the small skill for agents (`internal/agentskill`), which only the user installs.
 - Tests use a private folder, a private tmux socket and a free port. Never touch an installed SessionBay, its data or the
   user's own tmux server and agent settings.
 - Stop only processes you started, by PID. Never by name: other sessions run the same programs.
