@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -195,5 +196,23 @@ func TestALoginPrintsNothingOfItself(t *testing.T) {
 		if strings.Contains(text, "marker") || strings.Contains(text, "who@") || strings.Contains(text, "Basic") {
 			t.Error(text)
 		}
+	}
+}
+
+func TestTheLatestWritesAreReconciled(t *testing.T) {
+	c := NewClient("https://site.example", "", nil, 0)
+	now := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	c.recent.now = func() time.Time { return now }
+	for i := range 60 {
+		c.Wrote(strconv.Itoa(i + 1))
+	}
+	c.Wrote("no number")
+	c.Wrote("11") // written again, so it counts as new
+	if got := c.reconcile(); len(got) != 50 || got[0] != 12 || got[49] != 11 {
+		t.Errorf("%d: %v", len(got), got)
+	}
+	now = now.Add(writtenFor)
+	if got := c.reconcile(); got != nil {
+		t.Errorf("%v", got)
 	}
 }

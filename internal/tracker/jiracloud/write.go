@@ -98,6 +98,7 @@ func change(ctx context.Context, client *jira.Client, login jira.Login, c tracke
 			return conflict, nil
 		}
 	}
+	client.Wrote(full.ID) // the search is behind for a while
 	switch c.Field {
 	case tracker.FieldTitle:
 		if !tracker.Editable(full.Summary) {

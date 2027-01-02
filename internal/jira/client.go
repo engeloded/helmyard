@@ -51,6 +51,7 @@ type Client struct {
 	base    string
 	http    *http.Client
 	timeout time.Duration
+	recent  recent
 }
 
 // NewClient returns the client of the site, or of the cloud id when one is given: a token
@@ -181,6 +182,11 @@ type issueList struct {
 func (c *Client) Search(ctx context.Context, login Login, jql string) (found []Issue, truncated bool, err error) {
 	body := map[string]any{"jql": jql, "fields": fields, "maxResults": pageSize}
 	var seen []string
+	// The same numbers go with every page.
+	again := c.reconcile()
+	if again != nil {
+		body["reconcileIssues"] = again
+	}
 	for {
 		var page issueList
 		if problem := c.do(ctx, login, http.MethodPost, "/rest/api/3/search/jql", body, &page); problem != nil {
@@ -199,6 +205,9 @@ func (c *Client) Search(ctx context.Context, login Login, jql string) (found []I
 		}
 		seen = append(seen, page.Next)
 		body = map[string]any{"jql": jql, "fields": fields, "maxResults": pageSize, "nextPageToken": page.Next}
+		if again != nil {
+			body["reconcileIssues"] = again
+		}
 	}
 }
 

@@ -14,6 +14,8 @@ import (
 // Full is a ticket with what only its own page shows.
 type Full struct {
 	Issue
+	// ID is Jira's number of the ticket. See Client.Wrote.
+	ID string
 	// Summary is the title exactly as Jira has it, to compare and to write.
 	Summary     string
 	Description json.RawMessage // in Atlassian's document format, or null
@@ -46,6 +48,7 @@ func issuePath(key string, more ...string) string {
 // Read returns one ticket with its description.
 func (c *Client) Read(ctx context.Context, login Login, key string) (Full, error) {
 	var raw struct {
+		ID     string          `json:"id"`
 		Key    string          `json:"key"`
 		Fields json.RawMessage `json:"fields"`
 	}
@@ -65,7 +68,7 @@ func (c *Client) Read(ctx context.Context, login Login, key string) (Full, error
 	if len(found) == 0 {
 		return Full{}, failed(ReasonBadAnswer)
 	}
-	return Full{Issue: found[0], Summary: more.Summary, Description: more.Description, AllLabels: more.Labels}, nil
+	return Full{Issue: found[0], ID: raw.ID, Summary: more.Summary, Description: more.Description, AllLabels: more.Labels}, nil
 }
 
 // Notes returns the ticket's newest comments, the oldest of them first, and whether there are more.
@@ -154,6 +157,7 @@ func (c *Client) Edit(ctx context.Context, login Login, key string, set, update 
 // Make creates a ticket and returns its key.
 func (c *Client) Make(ctx context.Context, login Login, fields map[string]any) (string, error) {
 	var made struct {
+		ID  string `json:"id"`
 		Key string `json:"key"`
 	}
 	if err := c.send(ctx, login, http.MethodPost, "/rest/api/3/issue", map[string]any{"fields": fields}, &made); err != nil {
@@ -162,6 +166,7 @@ func (c *Client) Make(ctx context.Context, login Login, fields map[string]any) (
 	if !ValidKey(made.Key) {
 		return "", failed(ReasonBadAnswer)
 	}
+	c.Wrote(made.ID)
 	return made.Key, nil
 }
 

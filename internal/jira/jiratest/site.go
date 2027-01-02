@@ -346,9 +346,12 @@ func (f *Fake) write(w http.ResponseWriter, r *http.Request, name string, parts 
 		}
 	case "POST issue":
 		t = f.create(body.Fields, next == "cut")
-		status, said = http.StatusCreated, m{"id": "1", "key": t.Key}
+		status, said = http.StatusCreated, m{"id": strconv.FormatInt(number(t.Key), 10), "key": t.Key}
 	}
 	if next != "drop" {
+		if old, there := f.tickets[t.Key]; there && f.behind != nil {
+			f.behind[t.Key] = old
+		}
 		f.tickets[t.Key] = t
 	}
 	if next == "silence" {

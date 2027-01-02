@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"net"
 	"net/http"
@@ -124,6 +125,8 @@ type Fake struct {
 	writes     int
 	readOnly   bool
 	noWrite    bool // the token lacks the scope to write
+	behind     map[string]Ticket
+	reconciled []int64
 }
 
 // New starts a fake. fail is told of every request that a client should not have made.
@@ -196,6 +199,18 @@ func (f *Fake) NoWriteScope(yes bool) { f.locked(func() { f.noWrite = yes }) }
 func (f *Fake) readsOnly() (yes bool) {
 	f.locked(func() { yes = f.noWrite })
 	return yes
+}
+
+// number is the one that Jira gives a ticket beside its key.
+func number(key string) int64 { return int64(crc32.ChecksumIEEE([]byte(key)))%1_000_000_000 + 1 }
+
+// Lag has the search keep showing what tickets were before a write, as Jira's index does for a moment.
+func (f *Fake) Lag() { f.locked(func() { f.behind = map[string]Ticket{} }) }
+
+// Reconciled are the numbers that the last search asked to look up again.
+func (f *Fake) Reconciled() (out []int64) {
+	f.locked(func() { out = slices.Clone(f.reconciled) })
+	return out
 }
 
 // PageSize makes the search answer in pages of n; 0 answers all at once.
@@ -275,6 +290,7 @@ type request struct {
 	Fields     []string `json:"fields"`
 	MaxResults int      `json:"maxResults"`
 	Next       string   `json:"nextPageToken"`
+	Reconcile  []int64  `json:"reconcileIssues"`
 }
 
 // check reads the request and reports what a client of Jira would not send.
@@ -310,6 +326,9 @@ func (f *Fake) check(r *http.Request) (body request) {
 	}
 	if r.URL.Path == bulk && (len(body.Keys) == 0 || len(body.Keys) > 100 || body.JQL != "" || body.MaxResults != 0) {
 		wrong("wrong bulkfetch")
+	}
+	if body.Reconcile != nil && (r.URL.Path != search || len(body.Reconcile) == 0 || len(body.Reconcile) > 50 || slices.Min(body.Reconcile) <= 0) {
+		wrong("wrong reconcileIssues")
 	}
 	return body
 }
@@ -414,7 +433,18 @@ func (f *Fake) search(w http.ResponseWriter, body request, mode Mode) {
 	if f.pageSize > 0 {
 		to = min(to, from+f.pageSize)
 	}
+	f.reconciled = body.Reconcile
+	// An index that is behind shows what a ticket was, unless it is asked to look again.
+	now := map[string]Ticket{}
+	for key, old := range f.behind {
+		if !slices.Contains(body.Reconcile, number(key)) {
+			now[key], f.tickets[key] = f.tickets[key], old
+		}
+	}
 	answer := map[string]any{"issues": f.wire(list[from:to])}
+	for key, t := range now {
+		f.tickets[key] = t
+	}
 	switch {
 	case mode == Loop:
 		answer["nextPageToken"] = "again"
@@ -460,7 +490,7 @@ func (f *Fake) wire(keys []string) []any {
 		if t.Parent != "" {
 			fields["parent"] = map[string]any{"key": t.Parent}
 		}
-		out = append(out, map[string]any{"key": t.Key, "self": f.URL + "/self", "fields": fields})
+		out = append(out, map[string]any{"id": strconv.FormatInt(number(t.Key), 10), "key": t.Key, "self": f.URL + "/self", "fields": fields})
 	}
 	return out
 }

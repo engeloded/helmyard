@@ -427,3 +427,42 @@ func TestATokenThatLacksAScope(t *testing.T) {
 		t.Errorf("the login was stopped: %v", err)
 	}
 }
+
+// Jira's search is behind right after a write, and is asked to look the written tickets up again.
+func TestAListRightAfterAWrite(t *testing.T) {
+	fake := newFake(t)
+	fake.Lag()
+	s := newSource(t, fake, true)
+	ctx := context.Background()
+	s.Cache.Step(ctx)
+	list := func() map[string]string {
+		l, err := s.List(ctx, "SHOP", tracker.Query{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		titles := map[string]string{}
+		for _, one := range l.Items {
+			titles[one.Key] = one.Title
+		}
+		return titles
+	}
+	list()
+	if out, _ := s.Change(ctx, "SHOP", []tracker.Change{{Key: "SHOP-2", Field: tracker.FieldTitle, From: trackertest.PlainTitle, To: "New words"}}, nil); !out[0].Done {
+		t.Fatalf("%+v", out[0])
+	}
+	if got := list()["SHOP-2"]; got != "New words" {
+		t.Errorf("the project lists %q", got)
+	}
+	s.Cache.Step(ctx)
+	if got := s.Cache.State().Issues["SHOP-2"].Title; got != "New words" {
+		t.Errorf("my tickets have %q", got)
+	}
+	made, err := s.Create(ctx, "SHOP", tracker.New{Fields: map[string][]string{"title": {"Fresh"}, "type": {"Task"}}})
+	if err != nil {
+		t.Fatalf("%+v, %v", made, err)
+	}
+	list()
+	if n := len(fake.Reconciled()); n != 2 {
+		t.Errorf("%d numbers sent, want the changed and the new one", n)
+	}
+}

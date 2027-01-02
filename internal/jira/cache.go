@@ -161,6 +161,7 @@ func NewCache(o Options) *Cache {
 		hash: sourceHash(o.Site, o.CloudID, o.Email, o.JQL+" only "+strings.Join(o.Only, ",")), wake: make(chan struct{}, 1), asking: make(chan struct{}, 1),
 		refusals: NewRefusals(),
 	}
+	c.client.recent.now = o.Now
 	c.state.Data = load(c.file, c.hash)
 	if !c.state.FetchedAt.IsZero() {
 		c.state.ChangedAt = o.Now().UTC()
