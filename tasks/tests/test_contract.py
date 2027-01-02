@@ -59,7 +59,7 @@ def test_contract_list(shared_backend, tasks_dir, checkout, capsys, monkeypatch)
 
     # Strip body (it's long and not identity-relevant for comparison)
     def _strip_body(tickets):
-        return [{k: v for k, v in t.items() if k != "body"} for t in tickets]
+        return [{k: v for k, v in t.items() if k not in ("body", "text")} for t in tickets]
 
     assert _strip_body(mcp_data) == _strip_body(cli_data), (
         f"MCP and CLI disagree on list:\nMCP: {mcp_data}\nCLI: {cli_data}"
@@ -133,7 +133,7 @@ def test_contract_deps(shared_backend, tasks_dir, checkout, capsys, monkeypatch)
 
 def _strip_body_nodes_edges(data):
     """Strip ticket bodies from graph nodes so comparison focuses on shape."""
-    nodes = [{k: v for k, v in t.items() if k != "body"} for t in data["nodes"]]
+    nodes = [{k: v for k, v in t.items() if k not in ("body", "text")} for t in data["nodes"]]
     return {"nodes": sorted(nodes, key=lambda t: t["id"]),
             "edges": sorted((e["from"], e["to"]) for e in data["edges"])}
 

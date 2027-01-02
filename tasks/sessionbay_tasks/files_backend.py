@@ -321,7 +321,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         folder = self._tasks_dir
         names = {path.name for path in folder.iterdir()}
         if names == {index_file.FILE_NAME} and self._index_path.is_file():
-            if not self._index_path.is_symlink() and self._index_path.read_text(encoding="utf-8", errors="replace") == index:
+            if self._index_path.read_text(encoding="utf-8", errors="replace") == index:
                 return True
         if not self._is_board or not any(True for _found in self._scan_all(include_archived=True)):
             raise BoardError(f"{folder} holds something else than a board: nothing was changed")
