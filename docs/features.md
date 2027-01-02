@@ -235,14 +235,17 @@ once in ten seconds. The list has the 50 pull requests that changed last. Connec
 
 ## Alerts
 
-SessionBay tells you when an agent asks something, when it has finished and waits, when a usage limit has paused it, and when a
-new browser logs in. A request that was refused by a rate limit alone, which names no time, shows on the session at once and alerts only when the agent
-still stands there after five minutes. The alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is off
-by default and needs a page that the browser trusts: HTTPS, or localhost on the machine that runs SessionBay. ntfy needs
-neither, so it is the quickest way to reach a phone. The Settings and the setup show whether push works on the device you hold,
-and send a test. The bell speaks of push only when it needs you. By default a web push pop-up says only that a session needs
-you, has finished or is paused, what happened to a pull request, or that a new device logged in. Turn off
-"Hide details in pop-ups" to read the names, titles, questions and folders there.
+SessionBay tells you when an agent asks something, when it has finished and waits, when a usage limit has paused it, and when
+a new browser logs in. A question or a dialog alerts at once, and a finished turn two minutes after it ended, unless you have
+looked. An alert about a dialog of Claude Code can say only that it waits for your answer: Claude tells what it is about some
+seconds later. A request that was refused by a rate limit alone, which names no time, shows on the session at once and alerts
+only when the agent still stands there after five minutes. The alert can come as a browser notification, as web push to your
+phone, or through [ntfy](https://ntfy.sh). Web push is off by default and needs a page that the browser trusts: HTTPS, or
+localhost on the machine that runs SessionBay. ntfy needs neither, so it is the quickest way to reach a phone. The Settings
+and the setup show whether push works on the device you hold, and send a test. The bell speaks of push only when it needs
+you. By default a web push pop-up says only that a session needs you, has finished or is paused, what happened to a pull
+request, or that a new device logged in. Turn off "Hide details in pop-ups" to read the names, titles, questions and folders
+there.
 
 With [connected servers](configuration.md#connected-servers), the main one also tells you what waits on the others.
 

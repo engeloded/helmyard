@@ -157,12 +157,12 @@ func TestFeeds(t *testing.T) {
 	}
 	r.add("a")
 	r.check(r.server.Refresh(0))
-	r.check(r.server.Refresh(0)) // nothing changed: not said again
-	r.add("b", func(s *store.Session) { s.ParentSessionID = "a" })
-	r.check(r.server.Refresh(0))
 	if got := next(); len(got.Sessions) != 1 {
 		t.Fatalf("%+v", got)
 	}
+	r.check(r.server.Refresh(0)) // nothing changed: not said again
+	r.add("b", func(s *store.Session) { s.ParentSessionID = "a" })
+	r.check(r.server.Refresh(0))
 	if got := next(); len(got.Sessions) != 2 || got.Sessions[0].HelperOf != "a" || len(got.Groups) != 1 {
 		t.Fatalf("%+v", got)
 	}
@@ -170,6 +170,25 @@ func TestFeeds(t *testing.T) {
 	r.check(r.bell.Send(t.Context(), notifier.Event{Title: "t", Asks: marker.Question}))
 	if _, raw := r.read(bells); !strings.HasPrefix(raw, `{"data":{"id":`) || !strings.Contains(raw, `"type":"notification"`) {
 		t.Fatal(raw)
+	}
+}
+
+// A page that reads slowly gets the newest and not all between, and is not let go for it.
+func TestASlowReaderOfTheFeedGetsTheNewest(t *testing.T) {
+	r := newRig(t)
+	messages, unsubscribe := r.server.feed.subscribe()
+	defer unsubscribe()
+	for n := range 50 {
+		r.server.feed.publish(Snapshot{RecoveryCount: n + 1})
+	}
+	var got struct{ Data Snapshot }
+	r.check(json.Unmarshal(<-messages, &got))
+	if got.Data.RecoveryCount != 50 {
+		t.Errorf("it got message %d", got.Data.RecoveryCount)
+	}
+	r.server.feed.publish(Snapshot{RecoveryCount: 51})
+	if message, ok := <-messages; !ok || !strings.Contains(string(message), `"recovery_count":51`) {
+		t.Errorf("then: %t %s", ok, message)
 	}
 }
 

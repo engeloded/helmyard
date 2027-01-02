@@ -100,6 +100,8 @@ func Report(h store.Harness, raw []byte, opts Options) error {
 		}
 		m.Prompt, carry = p.Message, true
 	case p.Event == "Stop":
+		// Claude can still go on, when another Stop hook has it do so: the watcher looks whether it did.
+		m.Asks, m.Ended = Message, m.WrittenAt
 	default:
 		return nil
 	}

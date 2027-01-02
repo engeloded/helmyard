@@ -20,6 +20,9 @@ const maxAgentTree = 256
 
 func claudeProjects(dir string) string { return filepath.Join(dir, "projects") }
 
+// ClaudeSessions is the folder in which each running Claude keeps a file about itself.
+func ClaudeSessions(dir string) string { return claudeSessions(dir) }
+
 func claudeSessions(dir string) string { return filepath.Join(dir, "sessions") }
 
 // claudeTranscript looks for the conversation in every project's folder. How Claude names
@@ -80,6 +83,14 @@ func (p ClaudeProcess) IdleSince() time.Time {
 		return time.Time{}
 	}
 	return time.UnixMilli(p.StatusUpdatedAt)
+}
+
+// StatusSince is since when the process has its status, zero when it does not say so.
+func (p ClaudeProcess) StatusSince() time.Time {
+	if p.Status == "" || p.StatusUpdatedAt <= 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(p.StatusUpdatedAt).UTC()
 }
 
 // Busy says that a turn runs, or a shell line of the user. A background command that outlives the turn

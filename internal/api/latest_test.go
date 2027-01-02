@@ -63,6 +63,31 @@ func TestLatestOutputOfALiveSession(t *testing.T) {
 	}
 }
 
+// Each new time of a file is a message to every page, so one that grows all the time gives one a second.
+func TestTheLastActivityMovesOnceASecond(t *testing.T) {
+	r := newRig(t)
+	r.add("a")
+	r.sup.file = filepath.Join(t.TempDir(), "a.jsonl")
+	writeFile(t, r.sup.file, "{}\n")
+	first := time.Now().Add(-time.Hour).Truncate(time.Second)
+	active := func(changed time.Time) time.Time {
+		t.Helper()
+		r.check(os.Chtimes(r.sup.file, changed, changed))
+		r.check(r.server.Refresh(0))
+		return *r.server.feed.current().Sessions[0].LastActivity
+	}
+	if got := active(first); !got.Equal(first) {
+		t.Errorf("at first: %s", got)
+	}
+	if got := active(first.Add(time.Second)); !got.Equal(first) {
+		t.Errorf("at once: %s", got)
+	}
+	r.later.Add(int64(time.Second))
+	if got := active(first.Add(2 * time.Second)); !got.Equal(first.Add(2 * time.Second)) {
+		t.Errorf("a second later: %s", got)
+	}
+}
+
 func TestEveryPaletteHasEditorColours(t *testing.T) {
 	var colors map[string]map[string]map[string]string
 	if err := json.Unmarshal(editorColorsJSON, &colors); err != nil {

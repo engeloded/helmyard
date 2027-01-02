@@ -162,3 +162,23 @@ func TestAStartIsNotOverWhileTheInputBoxComesAndGoes(t *testing.T) {
 		}
 	}
 }
+
+// The sessions are looked at many times a second while something changes. What an agent shows only for a moment
+// at its start is no question all the same.
+func TestManyLooksShowNoQuestionThatIsGoneAtOnce(t *testing.T) {
+	start := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	rows := []store.Session{{ID: "s", Harness: store.HarnessClaude, State: store.StateRunning}}
+	runs := []store.Run{{ID: "r", SessionID: "s", StartedAt: start}}
+	var all startups
+	for after := time.Duration(0); after < 3*time.Second; after += 150 * time.Millisecond {
+		screen := harness.StartScreen{}
+		if after < 800*time.Millisecond {
+			screen.Wait = harness.StartWait{Kind: "trust", Says: "trust it?"}
+		}
+		asks, err := all.look(t.Context(), func(context.Context, string) (harness.StartScreen, bool, error) { return screen, true, nil },
+			rows, runs, watcher.Snapshot{At: start.Add(after)})
+		if err != nil || len(asks) != 0 {
+			t.Fatalf("after %s: %+v %v", after, asks, err)
+		}
+	}
+}

@@ -44,6 +44,9 @@ type record struct {
 	// Tried is the switch of an alert whose send has begun and not succeeded everywhere. It is
 	// stored, so that turning the kind off drops the retry also after a restart.
 	Tried marker.Kind `json:"tried,omitempty"`
+	// Muted is the switch that was off, so that nothing was sent. A dialog that turns out to be a plan,
+	// or the other way round, is under another switch and is decided again.
+	Muted marker.Kind `json:"muted,omitempty"`
 
 	open      bool
 	sending   map[string]bool // background destinations that have not answered
@@ -119,6 +122,9 @@ func (n *Notifier) see(server string, open []item) {
 			r.LastSeen, n.dirty = now, true
 		}
 		r.Server, r.open, r.item = server, true, one
+		if r.Muted != "" && r.Muted != switchOf(one.event.Asks, one.event.SessionID) {
+			r.Announced, r.Muted, n.dirty = false, "", true
+		}
 	}
 	for key, r := range n.records {
 		if !r.open && (now.Sub(r.LastSeen) >= keepFar || r.Server == "" && now.Sub(r.LastSeen) >= keep) {
@@ -145,6 +151,7 @@ func (n *Notifier) deliver(ctx context.Context) bool {
 		if !n.cfg.Switches.Wants(r.item.event.Asks, r.item.event.SessionID) {
 			// Dealt with, so that turning the kind on again does not ring for what is old.
 			r.Announced, r.Delivered, n.dirty = true, nil, true
+			r.Muted = switchOf(r.item.event.Asks, r.item.event.SessionID)
 			n.save()
 			return true
 		}
@@ -168,7 +175,7 @@ func (n *Notifier) drop(kind marker.Kind) {
 	defer n.mu.Unlock()
 	for _, r := range n.records {
 		if r.Tried == kind && !r.Announced {
-			r.Announced, r.Delivered, r.Tried, n.dirty = true, nil, "", true
+			r.Announced, r.Delivered, r.Tried, r.Muted, n.dirty = true, nil, "", kind, true
 		}
 	}
 	n.save()

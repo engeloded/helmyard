@@ -24,6 +24,8 @@ type dialogSight struct {
 	marked time.Time
 	seen   bool
 	shown  harness.Held
+	// boxSince is since when the message box is there in its place, zero while it is not.
+	boxSince time.Time
 	// gone stays: what takes the screen later is something else.
 	gone bool
 }
@@ -40,13 +42,17 @@ func (w *Watcher) dialogGone(ask Ask, marked, now time.Time) bool {
 	}
 	if !sight.gone {
 		sight.shown = w.cfg.Screen(ask.SessionID, ask.Conversation)
-		switch sight.shown {
-		case harness.HeldTaken:
-			sight.seen = true
-		case harness.HeldMessageBox:
-			if sight.seen || !now.Before(marked.Add(dialogDrawn)) {
-				time.Sleep(dialogRecheck)
-				sight.gone = w.cfg.Screen(ask.SessionID, ask.Conversation) == harness.HeldMessageBox
+		sight.seen = sight.seen || sight.shown == harness.HeldTaken
+		switch {
+		case sight.shown != harness.HeldMessageBox || !sight.seen && now.Before(marked.Add(dialogDrawn)):
+			sight.boxSince = time.Time{}
+		case sight.boxSince.IsZero():
+			sight.boxSince = now
+		}
+		if !sight.boxSince.IsZero() {
+			left := dialogRecheck - now.Sub(sight.boxSince)
+			if sight.gone = left <= 0; !sight.gone {
+				w.lookAgainIn(left)
 			}
 		}
 	}
@@ -60,5 +66,9 @@ func (w *Watcher) dialogGone(ask Ask, marked, now time.Time) bool {
 // after the grace period so a real prompt out of sight can still reach the user.
 func (w *Watcher) permissionPending(m marker.Marker, now time.Time) bool {
 	sight := w.seen[m.Conversation]
-	return !sight.seen && (now.Before(m.WrittenAt.Add(permissionSettle)) || sight.shown == harness.HeldMessageBox)
+	settling := now.Before(m.WrittenAt.Add(permissionSettle))
+	if !sight.seen && settling {
+		w.lookAgainIn(dialogRecheck) // the screen tells it, and nothing tells when that changes
+	}
+	return !sight.seen && (settling || sight.shown == harness.HeldMessageBox)
 }

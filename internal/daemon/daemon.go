@@ -126,6 +126,9 @@ type Daemon struct {
 	pauses      pauses
 	signals     signals
 	activity    *activities
+	claudes     *claudes
+	wake        *waker
+	lookAgain   time.Duration // how soon observe wants to look again, zero for no such need
 	open        opener
 	has         func(net.IP) bool // whether this machine has the address now
 	missing     string            // the address asked for, when this machine did not have it at the start
@@ -285,8 +288,11 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	d.mail = mail.New(mail.Config{
 		Store: d.store, Deliver: d.supervisor.Deliver, Ended: d.supervisor.AgentEnded, Alert: d.undelivered(opts.Config.Alerts.Browser),
 	})
-	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind})
+	d.claudes = &claudes{configDir: d.supervisor.ConfigDir, read: harness.ClaudeNow}
+	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind, Process: d.claudes.of})
 	d.activity = newActivities(d.supervisor.ConfigDir, d.supervisor.TranscriptPath)
+	d.activity.claudeNow = d.claudes.in
+	d.wake = newWaker(marker.Dir(d.dataDir), d.supervisor.ExitFolder())
 	record, err := remote.Load(d.dataDir)
 	if err != nil {
 		log.Printf("daemon: %v: its address is not used", err)
@@ -529,6 +535,9 @@ func (d *Daemon) Close() error {
 		if err := listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 			errs = append(errs, err)
 		}
+	}
+	if d.wake != nil {
+		errs = append(errs, d.wake.close())
 	}
 	return errors.Join(append(errs, d.store.Close())...)
 }

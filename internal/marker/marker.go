@@ -63,7 +63,13 @@ type Marker struct {
 	// Size is how long a Codex transcript was. What follows tells whether it went on.
 	Size      int64     `json:"size,omitempty"`
 	WrittenAt time.Time `json:"written_at"`
+	// Ended is when Claude's Stop hook said that the turn ended, for a Message. The notice that Claude
+	// waits, about a minute later, is of the same end and keeps it. It is zero when only that came.
+	Ended time.Time `json:"ended,omitzero"`
 }
+
+// Noticed reports that Claude said that it waits, and not only that its turn ended.
+func (m Marker) Noticed() bool { return m.Ended.IsZero() || !m.WrittenAt.Equal(m.Ended) }
 
 // Explicit is the question the marker holds, its own or a carried one.
 func (m Marker) Explicit() (Asked, bool) {
@@ -98,13 +104,16 @@ func read(file string) (Marker, error) {
 	return m, nil
 }
 
-// write replaces the conversation's marker in one step. carry keeps the question that the
-// new one was written over.
+// write replaces the conversation's marker in one step. carry keeps what the new one is written
+// over: the question, and when the turn ended whose end both tell.
 func write(dir string, m Marker, carry bool) (err error) {
 	if carry {
 		if old, err := read(path(dir, m.Conversation)); err == nil {
 			if asked, ok := old.Explicit(); ok {
 				m.Ask = &asked
+			}
+			if m.Asks == Message && old.Asks == Message {
+				m.Ended = old.Ended
 			}
 		}
 	}

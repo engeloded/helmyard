@@ -57,6 +57,9 @@ type exitRecord struct {
 	Status int    `json:"status"`
 }
 
+// ExitFolder is where the end of each run's agent is recorded, in a file of its own.
+func (s *Supervisor) ExitFolder() string { return s.exits }
+
 func (s *Supervisor) exitFile(runID string) string { return filepath.Join(s.exits, runID+".json") }
 
 // readExit returns the exit record of a run. ok is false while its agent runs.
