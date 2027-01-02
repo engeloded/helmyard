@@ -409,3 +409,21 @@ func TestUninstallSaysThatTheProxyStays(t *testing.T) {
 		}
 	}
 }
+
+// The settings of SessionBay Tasks are the only record of where a board is, so a purge names it before and after.
+func TestPurgeSaysWhereTheBoardsAre(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	settings := filepath.Join(r.paths().configDir, "tasks", "shop.json")
+	r.write(settings, `{"root": "/srv/shop", "backend": "sqlite", "sqlite": {"path": "/elsewhere/shop.db"}, "publish": {"remote": "https://me:pw@git.example/shop.git"}}`)
+	r.check(r.purge("delete\n"))
+	before, after, _ := strings.Cut(r.out.String(), `Type "delete"`)
+	for _, said := range []string{before, after} {
+		if !strings.Contains(said, "shop: the database /elsewhere/shop.db") || !strings.Contains(said, "published to https://git.example/shop.git") || strings.Contains(said, "pw@") {
+			t.Errorf("%s", r.out)
+		}
+	}
+	if r.exists(settings) {
+		t.Error("the settings are left")
+	}
+}
