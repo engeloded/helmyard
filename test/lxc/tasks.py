@@ -234,12 +234,6 @@ def write_offline(count, name):
 # --- steps ---
 
 
-def turned_on():
-    (CONFIG).mkdir(parents=True, exist_ok=True)
-    with (CONFIG / "config.yaml").open("a") as file:
-        file.write("experimental: { tasks: true }\n")
-
-
 def repository(folder):
     run("git", "init", "-q", "-b", "main", folder)
     git(folder, "commit", "-q", "--allow-empty", "-m", "start")
@@ -251,10 +245,8 @@ def configure_git():
 
 
 def fresh():
-    for args in (["tasks", "install"], ["taskctl", "list"]):
-        said = run("sessionbay", *args, ok=False)
-        check("experimental: { tasks: true }" in said, f"{args[0]} is off, and says how to turn it on", said)
-    turned_on()
+    said = run("sessionbay", "taskctl", "list", ok=False)
+    check("run sessionbay tasks install" in said, "without an install, taskctl says how to get one", said)
     print(run("sessionbay", "tasks", "install", "--mcp"))
     status = run("sessionbay", "tasks", "status")
     check("MCP server: ready" in status, "the ticket board and its MCP server are installed", status)
@@ -680,7 +672,6 @@ def purged():
 def github(address, https, public, branch="main"):
     """A real server: *address* over SSH, the same repository as *https*, and one that anybody can read. A second run
     needs another branch."""
-    turned_on()
     run("sessionbay", "tasks", "install")
     configure_git()
     repository(SHOP)
@@ -721,7 +712,6 @@ def github(address, https, public, branch="main"):
     second.mkdir()
     env = {"HOME": str(second)}
     (second / ".config/sessionbay").mkdir(parents=True)
-    shutil.copy(CONFIG / "config.yaml", second / ".config/sessionbay/config.yaml")
     run("sessionbay", "tasks", "install", env=env)
     repository(second / "shop")
     args = ("project", "restore", "shop", "--root", second / "shop", "--published", "--remote", address, "--branch", branch, "--apply")

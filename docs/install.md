@@ -161,13 +161,13 @@ setup or the Settings, or set `updates: { codex: true }`.
 
 ## SessionBay Tasks
 
-Ticket boards on this machine are optional and experimental. Nothing of them is installed until you ask for it. It needs Python
+Ticket boards on this machine are optional. Nothing of them is installed until you ask for it. It needs Python
 3.11 or later.
 
 - **In the browser:** the install is in the Tasks step of the setup, and later under Settings > Projects. A project can get its
   tickets from SessionBay Tasks only once it is installed and can start. To remove it, choose something else for the projects
   that use it, apply that, and press Remove in the same place.
-- **In a terminal:** put `experimental: { tasks: true }` in the configuration, then run `sessionbay tasks install --mcp`. Without
+- **In a terminal:** run `sessionbay tasks install --mcp`. Without
   `--mcp` nothing is downloaded, and agents cannot use the boards as a tool. `sessionbay tasks status` says what is there, and
   `sessionbay tasks uninstall` removes it.
 

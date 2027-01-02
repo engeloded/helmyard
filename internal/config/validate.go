@@ -37,8 +37,13 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 		"agents":        func(n *yaml.Node, f field) { c.Agents = r.agents(n, f) },
 		"default_agent": r.into(&c.DefaultAgent),
 		"shell":         func(n *yaml.Node, f field) { c.Shell = r.commandLine(n, f) },
+		// Old files have the switches that tickets once needed. They have no effect, whatever they say.
 		"experimental": func(n *yaml.Node, f field) {
-			r.mapping(n, f, keys{"jira": r.flag(&c.Experimental.Jira), "github": r.flag(&c.Experimental.GitHub), "tasks": r.flag(&c.Experimental.Tasks)})
+			none := func(*yaml.Node, field) {}
+			r.mapping(n, f, keys{"jira": none, "github": none, "tasks": none})
+			if n.Kind == yaml.MappingNode && len(n.Content) > 0 {
+				r.warnings = append(r.warnings, fmt.Sprintf("%s:%d: experimental: tickets need no switch any more, so you can remove this", r.file, r.at[f.path].Line))
+			}
 		},
 		"tasks":    func(n *yaml.Node, f field) { r.tasks(n, f, &c.OldTasks) },
 		"projects": func(n *yaml.Node, f field) { c.Projects, c.ProjectOrder = r.projects(n, f) },
@@ -268,18 +273,15 @@ func noStartMove(block field, t Tasks) string {
 // maxBoards is how many boards can be named: each one is asked about when the page opens.
 const maxBoards = 20
 
-// checkTasks looks at the source of each project. One whose mode is not switched on is off, and its
-// settings stay in the file.
+// checkTasks looks at the source of each project.
 func (r *reader) checkTasks(c *Config) {
 	if at := r.at["tasks"]; at != nil {
 		r.warnings = append(r.warnings, fmt.Sprintf("%s:%d: tasks: each project has its own tickets now, so this does nothing; move it into the project, as projects.NAME.tasks", r.file, at.Line))
 	}
-	held := false
 	folders := map[string]string{}
 	for _, name := range c.ProjectOrder {
 		p := c.Projects[name]
 		at := field{path: "projects"}.child(name)
-		held = r.checkSwitch(c.Experimental, at, &p.Tasks) || held
 		if p.Tasks.Mode != TasksOff {
 			r.checkSource(c, at, &p.Tasks)
 			switch real := tracker.RealFolder(p.Folder); {
@@ -293,25 +295,9 @@ func (r *reader) checkTasks(c *Config) {
 		}
 		c.Projects[name] = p
 	}
-	switch {
-	case c.HasTasks() || len(c.Actions) == 0:
-	case held || len(c.Experimental.Modes()) == 0:
-		c.Actions = nil
-	default:
+	if !c.HasTasks() && len(c.Actions) > 0 {
 		r.warnings = append(r.warnings, r.file+": actions: they are for tickets, and no project has any: see projects.NAME.tasks")
 	}
-}
-
-// checkSwitch turns a mode off that is not switched on, and reports that it did.
-func (r *reader) checkSwitch(e Experimental, project field, t *Tasks) bool {
-	for _, one := range e.switches() {
-		if one.mode == t.Mode && !one.on {
-			r.warnings = append(r.warnings, fmt.Sprintf("%s: %s: %s is experimental and off; set %s: true to turn it on", r.file, project.child("tasks").child("mode").path, one.mode, one.path))
-			t.Mode = TasksOff
-			return true
-		}
-	}
-	return false
 }
 
 // inBoards holds a query to some projects of Jira, so that others take no room in the answer.

@@ -371,7 +371,7 @@ def tasks(step):
     done = as_user(f"SESSIONBAY_TEST_CONTAINER=1 python3 /opt/test/tasks.py {step}", ok=None)
     print(done.stdout + done.stderr, end="")
     check(done.returncode == 0, f"tasks: {step}")
-    if step == "fresh":  # the daemon reads the switch for the ticket board when it starts
+    if step == "fresh":  # the agents live through a restart with a ticket board there
         same_agents(lambda _: as_user("systemctl --user restart sessionbay"), "a restart for the ticket board")
     if step == "before_reboot":
         with open(BACK, "w") as file:

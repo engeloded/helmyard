@@ -1,4 +1,3 @@
-experimental: { jira: true } # without it, everything of Jira below is off
 agents:
   claude-work:
     harness: claude                  # claude | codex

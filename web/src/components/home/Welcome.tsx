@@ -80,9 +80,9 @@ export function Welcome({ healthz, agents, projects, starters, quick, onLaunch }
               </PageLink>
             )}
           </Step>
-          {(healthz?.jira || hasTasks(healthz)) && (
-            <Step done={hasTasks(healthz)} title="Start from your tickets">
-              {hasTasks(healthz) ? 'Your tickets are under Tasks.' : <PageLink section="projects">Connect Jira in the settings</PageLink>}
+          {hasTasks(healthz) && (
+            <Step done title="Start from your tickets">
+              Your tickets are under Tasks.
             </Step>
           )}
           <Step done={Boolean(healthz?.editor?.installed)} title="VS Code in the browser">

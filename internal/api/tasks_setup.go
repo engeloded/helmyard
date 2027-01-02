@@ -58,8 +58,8 @@ func (s *Server) answerTasksSetup(w http.ResponseWriter, r *http.Request, code i
 	})
 }
 
-// installTasks installs the ticket engine with the packages of its MCP server. The click is the wish: the
-// configuration turns tickets on only when the setup is finished.
+// installTasks installs the ticket engine with the packages of its MCP server. The click is the wish: a
+// project gets it only when the setup is finished.
 func (s *Server) installTasks(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.TaskEngine == nil {
 		writeJSON(w, http.StatusNotFound, apiError{Error: "SessionBay Tasks cannot be installed here"})
@@ -150,7 +150,7 @@ func (s *Server) refuseMissingEngine(ctx context.Context, check *configCheck, ne
 func plainInstall(err error) error {
 	var command *tasks.CommandError
 	if errors.As(err, &command) {
-		return errors.New(command.What + " (once SessionBay Tasks is turned on, sessionbay tasks install --mcp in a terminal says more)")
+		return errors.New(command.What + " (sessionbay tasks install --mcp in a terminal says more)")
 	}
 	return err
 }

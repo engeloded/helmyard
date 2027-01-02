@@ -107,8 +107,6 @@ const ntfyOf = ({ alerts: { ntfy } }: SetupSettings): Draft['ntfy'] => ({
   includeText: ntfy.include_text,
 })
 
-/** The flag that allows each source of tickets. */
-const FLAGS = { jira: 'jira', github: 'github', builtin: 'tasks' } as const
 /** The shape of a Jira project's key. */
 const PROJECT = /^[A-Z][A-Z0-9_]{1,99}$/
 
@@ -137,42 +135,6 @@ function applyTasks(text: string, { name, tasks }: ProjectDraft, before: Project
   return { text: next, changes }
 }
 
-/** A flag that goes on would wake up projects whose mode it held back. They showed no tickets, so they get none. */
-function keepOff(text: string, before: string, settings: SetupSettings, projects: ProjectDraft[]): { text: string; changes: Change[] } {
-  let next = text
-  const changes: Change[] = []
-  const isOn = (of: string, mode: keyof typeof FLAGS) => valueAt(readConfig(of), ['experimental', FLAGS[mode]]) === true
-  for (const { name, tasks } of settings.projects) {
-    const path = ['projects', name, 'tasks', 'mode']
-    const held = (Object.keys(FLAGS) as (keyof typeof FLAGS)[]).find((mode) => mode === valueAt(readConfig(before), path))
-    const now = projects.find((one) => one.name === name)?.tasks.mode ?? tasks.mode
-    if (!held || now !== 'off' || tasks.mode !== 'off' || isOn(before, held) || !isOn(text, held)) continue
-    next = setValue(next, path, 'off')
-    changes.push({ what: `Tickets of ${name} come from`, is: 'nowhere' })
-  }
-  return { text: next, changes }
-}
-
-/** The flags are for the whole app: on for what a project uses, and off for what the last one left. */
-function applyFlags(text: string, settings: SetupSettings, projects: ProjectDraft[]): string {
-  let next = text
-  const old = (name: string): TasksMode => settings.projects.find((one) => one.name === name)?.tasks?.mode ?? 'off'
-  const moved = projects.filter(({ name, tasks }) => name !== '' && tasks.mode !== old(name))
-  if (moved.length === 0) return text
-  const kept = settings.projects.filter(({ name }) => !projects.some((one) => one.name === name)).map(({ name }) => old(name))
-  const used = new Set<TasksMode>([...kept, ...projects.filter(({ name }) => name !== '').map(({ tasks }) => tasks.mode)])
-  used.delete('off')
-  const left = new Set(moved.map(({ name }) => old(name)))
-  // The flag of SessionBay Tasks alone keeps its boards published, so it goes too when the last source does.
-  if (used.size === 0) left.add('builtin')
-  for (const mode of Object.keys(FLAGS) as (keyof typeof FLAGS)[]) {
-    const path = ['experimental', FLAGS[mode]]
-    if (moved.some(({ tasks }) => tasks.mode === mode)) next = setValue(next, path, true)
-    else if (left.has(mode) && !used.has(mode) && valueAt(readConfig(text), path) === true) next = setValue(next, path, false)
-  }
-  return next
-}
-
 export interface Change {
   what: string
   is: string
@@ -193,9 +155,6 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
     next = setValue(next, ['agents', wrapper.name, 'command'], wrapper.command)
     changes.push({ what: `The agent ${wrapper.name} runs`, is: joinCommand(wrapper.command as string[]) })
   }
-  const flagged = keepOff(applyFlags(next, settings, draft.projects), text, settings, draft.projects)
-  next = flagged.text
-  changes.push(...flagged.changes)
   for (const project of draft.projects) {
     const { name, folder } = project
     if (name === '' || folder === '') continue

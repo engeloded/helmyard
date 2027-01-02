@@ -30,11 +30,8 @@ func (r *run) tasks(ctx context.Context) {
 			others = append(others, name)
 		}
 	}
+	// Without tickets there is nothing to say: the configuration warns about actions.
 	if !cfg.HasTasks() {
-		if r.jiraOn() {
-			r.add(Check{Area: "jira", Level: OK, Message: "no project has its tickets in Jira"})
-			r.add(neverMatch(cfg, nil)...)
-		}
 		return
 	}
 	var sites *JiraState
@@ -97,7 +94,7 @@ func (r *run) tickets(ctx context.Context, project string) {
 }
 
 // neverMatch names the parts of actions that no ticket can meet. A label cannot be judged
-// while tasks are on. state is nil when only tasks off can be judged.
+// while tasks are on. state is nil when no types and statuses are known.
 func neverMatch(cfg *config.Config, state *JiraState) []Check {
 	var out []Check
 	for _, action := range cfg.Actions {
@@ -120,13 +117,6 @@ func neverMatch(cfg *config.Config, state *JiraState) []Check {
 			}
 		}
 		switch {
-		case !cfg.HasTasks():
-			for what, values := range map[string][]string{"type": action.For.Type, "status": action.For.Status, "label": action.For.Label} {
-				if len(values) > 0 {
-					dead = append(dead, what+" (no project has tickets, so none has one)")
-				}
-			}
-			slices.Sort(dead)
 		case state != nil:
 			judge("no site has the type", action.For.Type, among(state.Types))
 			judge("no site has the status", action.For.Status, among(state.Statuses))

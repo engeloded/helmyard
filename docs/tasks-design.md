@@ -1,10 +1,9 @@
 # SessionBay Tasks: design
 
-**Experimental and off by default.** Without `experimental: { tasks: true }` in `config.yaml`, `sessionbay tasks` and
-`sessionbay taskctl` only say how to turn it on; only `tasks status` and `tasks uninstall` still work. That includes `taskctl mcp`, so an MCP server that an agent already has
-registered does not start. One that runs goes on until its session ends, and a change it makes is still sent. A daemon that
-started while it is off begins no attempt to publish; one that an earlier daemon or a write began still ends its work. Turning it off
-deletes nothing: changes that wait to be published stay, and are sent once it is on again and SessionBay has restarted.
+**Nothing of it is there until you install it**, and no setting turns it on. Without an install `sessionbay taskctl` only says
+how to get one, `taskctl mcp` too. A project's tickets come from it when the project says `tasks.mode: builtin`.
+`sessionbay tasks uninstall` deletes no board and no ticket: changes that wait to be published stay, and are sent once it is
+installed again. The daemon publishes only where the engine is installed.
 
 An optional part of SessionBay: a ticket board in Markdown files (or SQLite), for people on the command line and for agents
 over MCP. It came from another repository, without its history. What belonged to that project is now a setting.
@@ -23,8 +22,6 @@ over MCP. It came from another repository, without its history. What belonged to
 | `<database without .db>.publish/` | Locks and a cache for publishing, beside the database; nothing removes it |
 
 ## Use
-
-With `experimental: { tasks: true }`:
 
 ```
 sessionbay tasks install [--mcp]     only --mcp downloads packages

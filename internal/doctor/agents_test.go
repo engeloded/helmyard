@@ -252,8 +252,7 @@ func TestAnInterruptedRunLeavesNoSession(t *testing.T) {
 }
 
 func TestJiraAndTheActionsThatCannotMatch(t *testing.T) {
-	r := newRig(t, `experimental: {jira: true}
-projects:
+	r := newRig(t, `projects:
   shop:
     folder: DIR
     tasks: {mode: jira, site: SITE, email: EMAIL, token: {env: DOCTOR_JIRA_TOKEN}}

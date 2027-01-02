@@ -274,7 +274,7 @@ export function SettingsPage() {
                     </Link>
                   </p>
                 )}
-                {id === 'projects' && id === section && <TasksPanel engine={engine} canChoose={file?.fields.some(({ path, choices }) => path === TICKETS_FROM && choices?.includes('builtin')) ?? false} />}
+                {id === 'projects' && id === section && <TasksPanel engine={engine} />}
                 {id === 'notifications' && id === section && <PushPanel look={`${file?.revision}|${file?.started_at}|${healthz?.alerts?.push}`} className="rounded-2xl border border-border px-4 py-3" />}
                 {id === 'remote' && id === section && (
                   <>

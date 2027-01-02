@@ -290,7 +290,6 @@ const testConfig = `agents:
     base_url: https://provider.example/anthropic
     api_key: {env: HY_TEST_KEY}
   other: {harness: codex}
-experimental: {jira: true}
 projects:
   AB:
     folder: %FOLDER%

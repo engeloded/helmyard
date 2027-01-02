@@ -53,9 +53,7 @@ type Config struct {
 	Shell []string
 	// OldTasks is the block that once named one source for the whole app. It does nothing; its token
 	// is still kept from the sessions.
-	OldTasks Tasks
-	// Experimental turns on what is not tested enough to be offered.
-	Experimental Experimental
+	OldTasks     Tasks
 	Projects     map[string]Project
 	ProjectOrder []string // the keys of Projects in the file's order
 	Actions      []Action // in the file's order: the first match is the main button
@@ -103,36 +101,6 @@ type Tasks struct {
 	Write bool
 	// StartMoves moves a ticket to In Progress when the user starts a session from it.
 	StartMoves bool
-}
-
-// Experimental holds the features that are off unless the file turns them on.
-type Experimental struct {
-	// Jira allows a project's tasks.mode jira, and GitHub github.
-	Jira, GitHub bool
-	// Tasks allows the ticket board: sessionbay tasks, sessionbay taskctl and a project's tasks.mode builtin.
-	Tasks bool
-}
-
-// Modes are the values of a project's tasks.mode that are switched on, beside off. Without any, nothing of
-// tickets and their actions is there.
-func (e Experimental) Modes() (modes []string) {
-	for _, one := range e.switches() {
-		if one.on {
-			modes = append(modes, one.mode)
-		}
-	}
-	return modes
-}
-
-type modeSwitch struct {
-	mode, path string
-	on         bool
-}
-
-func (e Experimental) switches() []modeSwitch {
-	return []modeSwitch{
-		{TasksJira, "experimental.jira", e.Jira}, {TasksGitHub, "experimental.github", e.GitHub}, {TasksBuiltin, "experimental.tasks", e.Tasks},
-	}
 }
 
 // Project is a folder to work in, and where its tickets come from, if it has any.

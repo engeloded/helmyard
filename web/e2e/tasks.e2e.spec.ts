@@ -66,7 +66,6 @@ test.describe('with Jira', () => {
       fs.mkdirSync(path.join(root, 'ab'))
       return [
         config(),
-        'experimental: { jira: true }',
         'projects:',
         '  AB:',
         `    folder: ${JSON.stringify(path.join(root, 'ab'))}`,

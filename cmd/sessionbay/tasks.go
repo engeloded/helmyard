@@ -32,29 +32,10 @@ func tasksOf(home string, getenv func(string) string, out io.Writer) (*tasks.Tas
 	}, nil
 }
 
-// tasksOn is nil when the configuration turns the ticket board on, else why it is refused.
-func tasksOn() error {
-	cfg, path, err := loadConfig(io.Discard)
-	if err != nil {
-		return err
-	}
-	if !cfg.Experimental.Tasks {
-		return fmt.Errorf("the ticket board is experimental and off; to turn it on, put experimental: { tasks: true } in %s", path)
-	}
-	return nil
-}
-
 // tasksCommand installs the ticket engine, removes it or says how it is.
 func tasksCommand(args []string, stdout, stderr io.Writer) int {
-	// What is there can be seen and removed also while the board is off.
-	if len(args) == 0 || args[0] != "status" && args[0] != "uninstall" {
-		if err := tasksOn(); err != nil {
-			fmt.Fprintln(stderr, "sessionbay:", err)
-			return exitFailed
-		}
-	}
 	if len(args) == 0 {
-		fmt.Fprint(stderr, usage())
+		fmt.Fprint(stderr, usageText)
 		return exitUsage
 	}
 	flags := flag.NewFlagSet("tasks "+args[0], flag.ContinueOnError)
@@ -74,7 +55,7 @@ func tasksCommand(args []string, stdout, stderr io.Writer) int {
 	case "status":
 		do = func(_ context.Context, t *tasks.Tasks) error { return tasksStatus(t, stdout) }
 	default:
-		fmt.Fprint(stderr, usage())
+		fmt.Fprint(stderr, usageText)
 		return exitUsage
 	}
 	return installer(flags, args[1:], stdout, stderr, func(ctx context.Context, h *install.Host) error {
@@ -124,9 +105,6 @@ func taskctlCommand(args []string, stdout, stderr io.Writer) int {
 }
 
 func taskctlStart(args []string, stdout io.Writer) (tasks.Start, error) {
-	if err := tasksOn(); err != nil {
-		return tasks.Start{}, err
-	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return tasks.Start{}, err

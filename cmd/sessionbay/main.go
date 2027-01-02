@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/engeloded/sessionbay/internal/agentname"
 	"github.com/engeloded/sessionbay/internal/envelope"
@@ -52,6 +51,9 @@ const usageText = `usage:
       [--claude-settings FILE] [--codex-hooks FILE]
   sessionbay editor install|uninstall|status VS Code in the browser [--accept-vscode-license]
   sessionbay browser setup                   install Chromium and offer optional GPU setup
+  sessionbay tasks install|uninstall|status  the ticket engine, installed by hand; --mcp adds its MCP server,
+                                             from the network
+  sessionbay taskctl ...                     tickets of SessionBay Tasks: taskctl --help
   sessionbay login                           a code and links that log a browser in
   sessionbay network                         how to open SessionBay from another computer: directly at one address
                                              of this machine, over plain HTTP, or through SSH
@@ -109,22 +111,6 @@ const usageText = `usage:
   sessionbay bridge [--peer NAME]            what another SessionBay starts here over SSH; not for typing
   login, logout, remote and the session commands take --json.
 `
-
-// tasksUsage is shown before tasksUsageBefore, and only while the ticket board is on.
-const (
-	tasksUsage = `  sessionbay tasks install|uninstall|status  the ticket engine (experimental); --mcp adds its MCP server,
-                                           from the network
-  sessionbay taskctl ...                     tickets (experimental): taskctl --help
-`
-	tasksUsageBefore = "  sessionbay login "
-)
-
-func usage() string {
-	if tasksOn() != nil {
-		return usageText
-	}
-	return strings.Replace(usageText, tasksUsageBefore, tasksUsage+tasksUsageBefore, 1)
-}
 
 var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"install":   installCommand,
@@ -197,6 +183,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return command(args[1:], stdout, stderr)
 		}
 	}
-	fmt.Fprint(stderr, usage())
+	fmt.Fprint(stderr, usageText)
 	return exitUsage
 }

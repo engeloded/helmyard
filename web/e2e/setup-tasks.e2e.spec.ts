@@ -239,7 +239,7 @@ test('Jira shows its tickets, and nothing of SessionBay Tasks is installed', asy
 
 test('the Settings install it, offer it only then, and remove it again', async ({ page }) => {
   test.setTimeout(150_000)
-  await newInstall(page, { config: (work) => `experimental: { tasks: true }\nprojects:\n  SHOP:\n    folder: ${work}\n` })
+  await newInstall(page, { config: (work) => `projects:\n  SHOP:\n    folder: ${work}\n` })
   const card = page.getByRole('region', { name: 'SessionBay Tasks' })
   const source = page.getByRole('radio', { name: 'SessionBay Tasks' })
   const open = async () => {
@@ -258,7 +258,7 @@ test('the Settings install it, offer it only then, and remove it again', async (
   await fits(page)
   await shot(page, 'settings')
   // The daemon refuses it too.
-  const text = `experimental: { tasks: true }\nprojects: { SHOP: { folder: ${run!.state.work}, tasks: { mode: builtin } } }\n`
+  const text = `projects: { SHOP: { folder: ${run!.state.work}, tasks: { mode: builtin } } }\n`
   const check = await page.request.post(run!.state.baseURL + '/api/config/validate', { data: { text }, headers: { Origin: run!.state.baseURL } })
   expect(await check.json()).toMatchObject({ valid: false, problems: [{ path: 'projects.SHOP.tasks.mode' }] })
 

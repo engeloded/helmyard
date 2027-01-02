@@ -215,6 +215,12 @@ conversation the first time and remembers what it found as the conversation grow
 can change what can be confirmed. If several pull requests were created or the URL is outside the part that was checked, use
 Attach PR. You can replace or remove an attachment. Open in SessionBay opens its details, and Open on GitHub opens a browser tab.
 
+## Tickets
+
+A project can show its tickets on a Tasks page, from Jira Cloud, GitHub Issues or SessionBay Tasks, and you can start a session
+from a ticket. A project has none until you choose its source, in the setup or in the configuration. SessionBay Tasks is
+[installed by hand](install.md#sessionbay-tasks). [Tickets](tasks-contract.md) says what each source can do.
+
 ## Pull requests
 
 SessionBay can show your open pull requests on GitHub and those that wait for your review: which failed, which can be merged,

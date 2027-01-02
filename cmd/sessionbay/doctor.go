@@ -36,7 +36,7 @@ func doctorCommand(args []string, stdout, stderr io.Writer) int {
 	noAgents := flags.Bool("no-agents", false, "do not run the agents")
 	agent := flags.String("agent", "", "check only this agent")
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 || *noAgents && (*yes || *agent != "") {
-		fmt.Fprint(stderr, usage())
+		fmt.Fprint(stderr, usageText)
 		return exitUsage
 	}
 	cfg, _, configErr := loadConfig(io.Discard)
@@ -110,11 +110,8 @@ func doctorHost(cfg *config.Config) (*doctor.Host, string, error) {
 	if who, err := user.Current(); err == nil {
 		h.User = who.Username
 	}
-	if cfg != nil {
-		h.TasksOff = !cfg.Experimental.Tasks
-		if h.Tasks, err = tasksOf(home, os.Getenv, io.Discard); err != nil {
-			return nil, "", err
-		}
+	if h.Tasks, err = tasksOf(home, os.Getenv, io.Discard); err != nil {
+		return nil, "", err
 	}
 	if dir, err := tmux.DefaultDir(); err == nil {
 		h.Socket = filepath.Join(dir, "tmux.sock")

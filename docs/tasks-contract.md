@@ -1,6 +1,6 @@
 # Tickets: one contract for every source
 
-**Experimental and off by default.** The Tasks page, the names of sessions on the home page and the actions of tickets work with one
+**A project has no tickets until it names a source.** The Tasks page, the names of sessions on the home page and the actions of tickets work with one
 source for each project: SessionBay Tasks, Jira Cloud or GitHub Issues. They know only the types in `internal/tracker`. A source says itself what its
 boards can do, and the page offers exactly that. No page asks which source it has.
 
@@ -10,7 +10,6 @@ The browser setup asks for the source of each project and writes what is below. 
 needs. It offers SessionBay Tasks, Jira or none; GitHub is set in the file. Another choice later removes no board and no ticket.
 
 ```yaml
-experimental: { jira: true }     # or github, or tasks for SessionBay Tasks
 projects:
   shop:
     folder: ~/work/shop            # says which sessions are of the project; a source needs it
@@ -186,7 +185,7 @@ A request without a key is refused too, and a key outside `ticket_pattern` is li
 1. A package below `internal/tracker` with a type that has the methods of `Source`. Return a `*tracker.Error` for what the user should read.
 2. A test that calls `trackertest.Run` with a `World`: a fake of the source, and ways to change a ticket behind the adapter's back. A case is
    left out only if the board does not declare the ability, and a declared one without its case fails.
-3. A mode in `internal/config` with its own `experimental` switch, and its line in `internal/daemon/tasks.go`.
+3. A mode in `internal/config`, and its line in `internal/daemon/tasks.go`.
 
 ## Trying it with real GitHub
 

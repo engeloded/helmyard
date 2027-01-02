@@ -20,6 +20,7 @@ Run `sessionbay` alone to see every option. These are the commands you are likel
 | `sessionbay doctor` | Find what is wrong and how to fix it |
 | `sessionbay update` | Install the newest release |
 | `sessionbay servers`, `peers` | [Connect SessionBays](configuration.md#connected-servers) on several machines. `servers add ADDRESS` takes what you give to ssh, or `ssh://me@my-server:2222` for another port |
+| `sessionbay tasks`, `taskctl` | Install or remove [SessionBay Tasks](tasks-design.md), and work with its tickets |
 | `sessionbay hooks`, `editor` | Install, remove or check the optional parts |
 
 Session commands take `--json` for scripts. `sessionbay wait` exits with 4 when the time is up.

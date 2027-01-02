@@ -22,8 +22,6 @@ interface Props {
   onChange: (next: Draft) => void
   /** The projects as they are in force. */
   was: SetupSettings['projects']
-  /** Whether the file turns on the command line of SessionBay Tasks. */
-  hasCommand: boolean
   engine: ReturnType<typeof useTasksSetup>
 }
 
@@ -36,7 +34,7 @@ const boardCommand = ({ name, folder }: ProjectDraft) => {
 }
 
 /** How the user manages the tasks of each project. */
-export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: Props) {
+export function TasksStep({ fields, draft, onChange, was, engine }: Props) {
   const projects = draft.projects.filter(({ name, folder }) => name !== '' && folder !== '')
   const before = (name: string) => was.find((one) => one.name === name)?.tasks?.mode ?? 'off'
   const set = (at: ProjectDraft, change: Partial<TasksChoice>) => onChange({ ...draft, projects: draft.projects.map((one) => (one === at ? { ...one, tasks: { ...one.tasks, ...change } } : one)) })
@@ -60,7 +58,7 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
     <div className="space-y-5 text-sm">
       <div className="space-y-2">
         <p className="font-medium">How do you want to manage tasks?</p>
-        <p className="text-muted-foreground">Each project has its own tickets. Jira and SessionBay Tasks are experimental.</p>
+        <p className="text-muted-foreground">Each project has its own tickets.</p>
         <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
           {ABOUT.map(({ mode, about }) => (
             <li key={mode}>
@@ -116,9 +114,6 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
         </section>
       )}
       {isLeft && <p className="text-muted-foreground">Boards and tickets stay on this machine, for when you choose SessionBay Tasks again. A change that is being sent to Git right now is still sent.</p>}
-      {hasCommand && [...projects.map(({ tasks }) => tasks.mode), ...projects.map(({ name }) => before(name))].every((mode) => mode === 'off') && (
-        <p className="text-muted-foreground">The configuration turns on the command line of SessionBay Tasks. That stays as it is.</p>
-      )}
       <p className="text-muted-foreground">You can change this later: the Settings lead back to this setup.</p>
     </div>
   )

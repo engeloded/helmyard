@@ -26,7 +26,7 @@ interface Source {
   second: Ticket
   evil: Ticket
   /** Starts the fakes in that folder, and says how the daemon is to be set up. */
-  start: (dir: string) => Promise<{ flag: string; tasks: string; env?: Record<string, string>; programs?: string }>
+  start: (dir: string) => Promise<{ tasks: string; env?: Record<string, string>; programs?: string }>
   /** Makes the board, once the daemon runs. */
   fill?: (run: Run) => void
   /** Puts the tickets back as they were. */
@@ -73,7 +73,7 @@ function jira(): Source {
       const token = path.join(dir, 'token')
       fs.writeFileSync(token, at.token, { mode: 0o600 })
       return {
-        flag: 'jira', tasks: `{ mode: jira, site: "${at.site}", email: ${at.email}, token: { file: ${JSON.stringify(token)} }, boards: [AB], write: true }`,
+        tasks: `{ mode: jira, site: "${at.site}", email: ${at.email}, token: { file: ${JSON.stringify(token)} }, boards: [AB], write: true }`,
         env: { SSL_CERT_FILE: cert },
       }
     },
@@ -100,7 +100,7 @@ function gitHub(): Source {
       fs.mkdirSync(programs)
       build(programs, 'gh', './internal/tracker/github/ghtest/fakegh')
       save(issues())
-      return { flag: 'github', tasks: `{ mode: github, boards: [${repo}], write: true }`, env: { GHTEST_WORLD: world }, programs }
+      return { tasks: `{ mode: github, boards: [${repo}], write: true }`, env: { GHTEST_WORLD: world }, programs }
     },
     reset: async () => save(issues()),
     relate: async () => {
@@ -121,7 +121,7 @@ function builtin(): Source {
   let backup = ''
   return {
     name: 'SessionBay Tasks', board: 'shop', first: all[0], second: all[1], evil: all[2],
-    start: async () => ({ flag: 'tasks', tasks: '{ mode: builtin }', env: { GIT_CONFIG_GLOBAL: '/dev/null' } }),
+    start: async () => ({ tasks: '{ mode: builtin }', env: { GIT_CONFIG_GLOBAL: '/dev/null' } }),
     fill: ({ state }) => {
       sessionbay = (...args) => cp.execFileSync(state.bin, args, { env: state.env, cwd: state.work, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })
       sessionbay('tasks', 'install')
@@ -157,8 +157,8 @@ for (const source of [jira(), gitHub(), builtin()]) {
       test.setTimeout(180_000)
       dir = fs.mkdtempSync('/tmp/sessionbay-source-')
       shared = process.env[STATE_ENV]
-      const { flag, tasks, env, programs } = await source.start(dir)
-      run = await makeRun((root) => [config(), `experimental: { ${flag}: true }`, `projects: { SHOP: { folder: ${JSON.stringify(path.join(root, 'work'))}, tasks: ${tasks} } }`, ''].join('\n'), env, programs)
+      const { tasks, env, programs } = await source.start(dir)
+      run = await makeRun((root) => [config(), `projects: { SHOP: { folder: ${JSON.stringify(path.join(root, 'work'))}, tasks: ${tasks} } }`, ''].join('\n'), env, programs)
       source.fill?.(run)
     })
 
@@ -521,7 +521,7 @@ test.describe('with a source for each of two projects', () => {
           fs.mkdirSync(folder)
           return `  ${name}: { folder: ${JSON.stringify(folder)}${tasks ? `, tasks: ${tasks}` : ''} }`
         }
-        return [config(), 'experimental: { jira: true, github: true }', 'projects:', project('bank', first.tasks), project('shop', second.tasks), project('none'), 'actions:', '  chat: { label: Chat, prompt: "Read {key} and wait.", agent: claude }', ''].join('\n')
+        return [config(), 'projects:', project('bank', first.tasks), project('shop', second.tasks), project('none'), 'actions:', '  chat: { label: Chat, prompt: "Read {key} and wait.", agent: claude }', ''].join('\n')
       },
       { ...first.env, ...second.env },
       second.programs,

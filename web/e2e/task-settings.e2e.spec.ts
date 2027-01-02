@@ -22,7 +22,7 @@ test.describe('the settings of a board', () => {
   test.beforeAll(async () => {
     test.setTimeout(180_000)
     shared = process.env[STATE_ENV]
-    run = await makeRun((root) => [config(), 'experimental: { tasks: true }', `projects: { store: { folder: ${JSON.stringify(path.join(root, 'work'))}, tasks: { mode: builtin } } }`, ''].join('\n'), { GIT_CONFIG_GLOBAL: '/dev/null' })
+    run = await makeRun((root) => [config(), `projects: { store: { folder: ${JSON.stringify(path.join(root, 'work'))}, tasks: { mode: builtin } } }`, ''].join('\n'), { GIT_CONFIG_GLOBAL: '/dev/null' })
     sessionbay('tasks', 'install')
     sessionbay('taskctl', 'project', 'add', 'shop', '--root', run.state.work, '--prefix', 'SHOP', '--database')
     sessionbay('taskctl', '--project', 'shop', 'create', '--title', 'The total is wrong', '--type', 'Task', '--priority', 'P1', '--component', 'web', '--effort', 'S')

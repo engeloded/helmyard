@@ -529,9 +529,17 @@ describe('HomePage: where to start', () => {
     expect(await screen.findByRole('button', { name: 'Start Shell in /two/app' })).toBeInTheDocument()
   })
 
+  it('names the tickets to who has them', async () => {
+    world.home = homeOf({ sessions: 0 })
+    world.healthz = { status: 'ok', default_cwd: '/home/u', tasks: 'on' } as never
+    renderHome()
+    const setup = await screen.findByRole('region', { name: 'Your setup' })
+    expect(await within(setup).findByText('Your tickets are under Tasks.')).toBeInTheDocument()
+  })
+
   it('welcomes who has no session yet, with what is left to set up', async () => {
     world.home = homeOf({ sessions: 0 })
-    world.healthz = { status: 'ok', default_cwd: '/home/u', hooks: { claude: false, codex: false }, tasks: 'off', jira: true } as never
+    world.healthz = { status: 'ok', default_cwd: '/home/u', hooks: { claude: false, codex: false }, tasks: 'off' } as never
     renderHome()
     const start = await screen.findByRole('region', { name: 'Start your first session' })
     expect(await within(start).findByRole('button', { name: 'Start Claude in /home/u' })).toBeInTheDocument()
@@ -539,7 +547,8 @@ describe('HomePage: where to start', () => {
     expect(setup).toHaveTextContent('The hooks of claude are not installed')
     expect(within(setup).getByRole('link', { name: 'Install them in the setup' })).toHaveAttribute('href', '/setup')
     expect(within(setup).getByRole('link', { name: 'Turn on ntfy or web push in the settings' })).toHaveAttribute('href', '/settings/notifications')
-    expect(within(setup).getByRole('link', { name: 'Connect Jira in the settings' })).toHaveAttribute('href', '/settings/projects')
+    // Who has no tickets hears nothing of them.
+    expect(setup).not.toHaveTextContent(/ticket|Jira/)
     expect(screen.queryByRole('region', { name: 'Live' })).toBeNull()
   })
 })

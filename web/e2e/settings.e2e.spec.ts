@@ -24,7 +24,7 @@ test.use({ storageState: { cookies: [], origins: [] } })
 let run: Awaited<ReturnType<typeof makeRun>>
 let shared: string | undefined
 let bin: string
-const first = () => `# My own words\n${config()}experimental: { jira: true }\npermissions: ask   # careful\n`
+const first = () => `# My own words\n${config()}permissions: ask   # careful\n`
 const file = () => path.join(run.state.root, 'config.yaml')
 
 test.beforeAll(async () => {

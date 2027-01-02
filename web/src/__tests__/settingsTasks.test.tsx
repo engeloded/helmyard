@@ -122,11 +122,11 @@ describe('SessionBay Tasks in the Settings', () => {
     expect(await within(at).findByRole('button', { name: 'Install SessionBay Tasks' })).toBeInTheDocument()
   })
 
-  it('leads to the setup where no source of tickets is switched on', async () => {
+  it('says how to use it once it is there', async () => {
     api.get.mockResolvedValue(fileOf(SHOP))
     api.engine.mockResolvedValue(engine(there))
     renderSettings('/settings/projects')
-    expect(await within(await card()).findByRole('link', { name: 'setup' })).toBeInTheDocument()
+    expect(await within(await card()).findByText(/choose it under “Tickets from”/)).toBeInTheDocument()
   })
 
   it('is not asked about in another section', async () => {

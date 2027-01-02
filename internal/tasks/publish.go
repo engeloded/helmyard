@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -54,12 +55,17 @@ func (p *Publisher) Look(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("tasks: %w", err)
 	}
+	entries = slices.DeleteFunc(entries, func(e fs.DirEntry) bool { return !settingsName.MatchString(e.Name()) })
+	if len(entries) == 0 {
+		return errors.Join(p.ended()...)
+	}
+	// Without an engine no board is looked at: nothing could send it.
+	if status, err := p.Tasks.Status(); err != nil || !status.Installed {
+		return errors.Join(append(p.ended(), err)...)
+	}
 	var due []string
 	var failures []error
 	for _, entry := range entries {
-		if !settingsName.MatchString(entry.Name()) {
-			continue
-		}
 		name := strings.TrimSuffix(entry.Name(), ".json")
 		waits, err := p.waits(ctx, filepath.Join(folder, entry.Name()), name)
 		if err != nil {
@@ -76,9 +82,6 @@ func (p *Publisher) Look(ctx context.Context) error {
 }
 
 func (p *Publisher) startAll(ctx context.Context, names []string) error {
-	if status, err := p.Tasks.Status(); err != nil || !status.Installed {
-		return err
-	}
 	var failures []error
 	for _, name := range names {
 		if err := p.start(ctx, name); err != nil {

@@ -46,18 +46,17 @@ func (r *rig) waitingBoard() (asked, board string) {
 	return asked, board
 }
 
-// The ticket board is experimental. While it is off nothing of it is sent, and what waits is
-// kept until it is on again.
-func TestBoardsArePublishedOnlyWithTheExperimentalFeature(t *testing.T) {
+// A board that waits is sent without any setting, and only while the engine is installed. Without it nothing is
+// started and the board is not touched.
+func TestBoardsArePublishedOnlyWithTheEngine(t *testing.T) {
 	r := newRig(t)
 	asked, board := r.waitingBoard()
+	r.check(r.opts.Tasks.Uninstall(context.Background()))
 	before, err := os.ReadFile(board)
 	r.check(err)
 
 	d, stop := r.serve()
-	if d.publisher != nil {
-		t.Error("boards are looked at while the feature is off")
-	}
+	r.check(d.publisher.Look(context.Background()))
 	stop()
 	if said, err := os.ReadFile(asked); err == nil {
 		t.Errorf("the engine was started: %s", said)
@@ -68,11 +67,33 @@ func TestBoardsArePublishedOnlyWithTheExperimentalFeature(t *testing.T) {
 		t.Error("the board was changed")
 	}
 
-	r.tasks("experimental: {tasks: true}\n")
+	r.check(r.opts.Tasks.Install(context.Background(), false))
 	_, stop = r.serve()
 	defer stop()
 	r.waitFor("the waiting change is not sent", func() bool {
 		said, _ := os.ReadFile(asked)
 		return bytes.HasSuffix(said, []byte("--project shop publish --background\n"))
 	})
+}
+
+// Where there is no board, the publisher does nothing.
+func TestNothingHappensWithoutABoard(t *testing.T) {
+	r := newRig(t)
+	asked := filepath.Join(r.dir, "asked")
+	r.opts.Tasks = &tasks.Tasks{
+		DataDir: r.opts.DataDir, ConfigDir: filepath.Join(r.dir, "config"), Engine: engine.Files, Out: io.Discard,
+		LookPath: func(string) (string, error) { t.Error("Python was looked for"); return "", os.ErrNotExist },
+		Run: func(context.Context, string, ...string) (string, error) {
+			t.Error("a program was run")
+			return "", os.ErrNotExist
+		},
+	}
+	d, stop := r.serve()
+	defer stop()
+	r.check(d.publisher.Look(context.Background()))
+	for _, path := range []string{asked, tasks.Dir(r.opts.DataDir), r.opts.Tasks.ConfigDir} {
+		if _, err := os.Stat(path); err == nil {
+			t.Error("made", path)
+		}
+	}
 }

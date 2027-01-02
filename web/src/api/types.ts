@@ -253,8 +253,6 @@ export interface Healthz {
   setup?: boolean
   /** Where tickets come from. With "off" there is no Tasks page. */
   tasks?: string
-  /** The experimental Jira is turned on. Without, the pages say nothing of it. */
-  jira?: boolean
   /** theme.palette of the configuration. */
   palette?: string
   /** theme.clock of the configuration: the clock on the home page. */

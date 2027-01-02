@@ -85,7 +85,7 @@ type Options struct {
 	Tunnel      func(folder string) *cloudflared.Service
 	// Updates looks for newer releases; nil for a build from the source.
 	Updates *update.Watcher
-	// Tasks is the ticket engine, whose boards are published on a cycle if the configuration turns them on; nil for
+	// Tasks is the ticket engine, whose boards are published on a cycle once it is installed; nil for
 	// none of it.
 	Tasks *tasks.Tasks
 
@@ -117,7 +117,7 @@ type Daemon struct {
 	api        *api.Server
 	servers    *servers.Hub
 	updates    *update.Watcher  // nil for a build from the source
-	publisher  *tasks.Publisher // nil without the ticket engine, or when it is off
+	publisher  *tasks.Publisher // nil without the ticket engine
 	pruned     time.Time
 
 	editorReleases *editor.Releases
@@ -184,7 +184,7 @@ func Start(ctx context.Context, opts Options) (*Daemon, error) {
 		return nil, err
 	}
 	d := &Daemon{dataDir: opts.DataDir, store: ledger, updates: opts.Updates}
-	if opts.Tasks != nil && opts.Config.Experimental.Tasks {
+	if opts.Tasks != nil {
 		d.publisher = &tasks.Publisher{Tasks: opts.Tasks, Skips: leftBoards(opts.Config)}
 	}
 	if err := d.start(ctx, opts); err != nil {

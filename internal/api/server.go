@@ -354,9 +354,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 	maps.Copy(table, s.serverTable())
 	// For sessionbay doctor, and closed to browsers.
 	table["GET /api/diagnostics"] = tokenOnly(s.diagnostics)
-	if s.cfg.Config.Experimental.Jira {
-		table["POST /api/diagnostics/jira"] = tokenOnly(s.diagnoseJira)
-	}
+	table["POST /api/diagnostics/jira"] = tokenOnly(s.diagnoseJira)
 	table["GET /api/sessions/{id}/transcript"] = tokenOnly(s.transcript)
 	table["GET /api/sessions/{id}/screen"] = tokenOnly(s.screen)
 	// Without tickets in any project these do not exist.
