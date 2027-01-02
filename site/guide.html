@@ -59,6 +59,7 @@
 <div class="wrap guide"><nav class="toc" aria-label="On this page"><ol><li><a href="#install">Install</a></li><li><a href="#login">Log in</a></li><li><a href="#setup">First setup</a></li><li><a href="#session">Start a session</a></li><li><a href="#answer">Answer the agent</a></li><li><a href="#chat">Work in Chat</a></li><li><a href="#changes">See what changed</a></li><li><a href="#terminal">Use the terminal</a></li><li><a href="#resume">Find and resume</a></li><li><a href="#sessions">Switch between sessions</a></li><li><a href="#workspace">Tabs and split panes</a></li><li><a href="#keys">Change the shortcuts</a></li><li><a href="#editor">Use the editor</a></li><li><a href="#browser">Preview in Browser</a></li><li><a href="#progress">Report progress</a></li><li><a href="#pulls">Track pull requests</a></li><li><a href="#themes">Choose a theme</a></li><li><a href="#alerts">Get alerts</a></li><li><a href="#servers">Connect another server</a></li><li><a href="#reboot">After a reboot</a></li><li><a href="#scripts">Use it from scripts</a></li><li><a href="#update">Update or remove</a></li><li><a href="#trouble">Fix a problem</a></li></ol></nav><article>
 <section id="install"><h2>Install</h2>
 <p>You need Linux on x86_64 with a systemd user session, or a Mac. You also need tmux 3.2 or later, bash and curl, and Claude Code, Codex or both, installed and logged in. With git, SessionBay can show what the agents changed.</p>
+<div class="note" data-before-release><p><strong>The first release of SessionBay is on its way.</strong> Until then the command installs version 0.5.5, from before the new name and look. <a href="index.html#install">Its command has another name</a>, and this guide shows more than it can do.</p></div>
 <p>Run this as yourself. It refuses to run as root.</p>
 <div class="command"><pre tabindex="0" aria-label="Command"><code>curl -fsSL https://github.com/<wbr>engeloded/<wbr>sessionbay/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.sh | sh</code></pre><button class="copy" type="button">Copy</button></div>
 <p>The script downloads the newest release and verifies it. The program goes to <code>~/.local/bin/sessionbay</code>, and the service starts now and at every boot. On a Mac it starts when you log in. If tmux is missing or too old, the script shows the command that gets it, and runs it only if you say yes.</p>
@@ -131,7 +132,7 @@
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-terminal.webp" width="780" height="1520"><img class="shot" src="img/desk-terminal.webp" width="1600" height="1000" alt="The terminal of a session, with search, copy and paste above it" loading="lazy"></picture><figcaption>The agent’s own screen, in the same session as Chat.</figcaption></figure>
 <ul>
 <li><strong>Scroll</strong> as on any page. While you read further up, a button says how many lines are new and takes you to the end.</li>
-<li><strong>Search</strong> the history with Ctrl+F, or Cmd+F on a Mac.</li>
+<li><strong>Search</strong> the history with Ctrl+F, or Cmd+F on a Mac. It can match case, whole words and regular expressions.</li>
 <li><strong>Copy and paste</strong> with the usual keys. Selecting only selects. Without a selection, Ctrl+C interrupts the agent.</li>
 <li><strong>Jump between your messages</strong> with the buttons in the row over the terminal, or with Ctrl or Cmd and the up and down arrows.</li>
 <li><strong>Full screen</strong> is F11.</li>
@@ -151,6 +152,7 @@
 <p>On a wide screen the sidebar keeps your sessions beside the page. Collapse it to a column of initials if you need the space. On a phone, tap <strong>Sessions</strong> from Overview to open the drawer. Use <strong>All sessions</strong> in Chat or Terminal to see the full list, or find <strong>Live sessions</strong> with the search.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-sessions.webp" width="780" height="1520"><img class="shot" src="img/desk-sessions.webp" width="1600" height="1000" alt="Session list with waiting agents at the top" loading="lazy"></picture><figcaption>Waiting sessions rise to the top. Finished turns are marked until you look.</figcaption></figure>
 <p>F6 goes from the page to the sidebar and back. In a terminal the key goes to the program running there. Use the arrows in the list, or type the beginning of a name.</p>
+<p>Within a status, the session that was active last comes first. With several projects or connected servers, <strong>All sessions</strong> on top of the list shows those of one project, one server or both, and says how many more need you while some are hidden.</p>
 <p>Drag the right edge of the sidebar to change its width. A double-click there goes back to the default.</p>
 <h3>Put sessions in groups</h3>
 <p>Choose <strong>Move to group</strong> in a session’s menu, or a group when you start it. The menu of a group starts another session in it, and <strong>End sessions</strong> ends several at once, after you have seen and ticked which.</p>
@@ -162,6 +164,7 @@
 <section id="workspace"><h2>Tabs and split panes</h2>
 <p>On a wide screen, choose <strong>New tab</strong> to open another view of SessionBay. Double-click a tab or press <kbd>F2</kbd> to name it. Use <strong>Split</strong> to work side by side or stack panes. A session can put its own Chat and Terminal next to each other. Its menu also offers <strong>Open in new window</strong>.</p>
 <figure><img class="shot" src="img/desk-workspace.webp" width="1600" height="1000" alt="The desktop workspace showing several tabs and side-by-side panes" loading="lazy"><figcaption>Keep a pair of views open together and use tabs for other work.</figcaption></figure>
+<p>Drag a session or a page onto a side of a pane to split it, or onto its middle to open it there. Drag a pane by its header to move it, onto another pane to swap the two, or to the tabs. Tabs can be dragged too.</p>
 <p>Drag the divider to resize the panes, or double-click the divider to make them equal. Closing a pane or tab leaves the session running. Reloading brings the tabs and panes back.</p>
 <p>See the <a href="https://github.com/engeloded/sessionbay/blob/develop/docs/features.md#keyboard-shortcuts">workspace shortcuts</a> to switch tabs and panes from the keyboard, including in the terminal.</p>
 </section>
