@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -47,4 +48,50 @@ func TestKeysOfSessionsAreLookedForOnlyAfterAChange(t *testing.T) {
 	add("two", "AB-2")
 	want(2, "AB-1", "AB-2")
 	want(2, "AB-1", "AB-2")
+}
+
+// Before each project had its own tickets, the group of a ticket was "ticket:AB-1". What was reported of such a group
+// follows it, unless the ticket can be of two projects.
+func TestReportsOfATicketsGroupMoveToItsNewKey(t *testing.T) {
+	s, err := store.Open(filepath.Join(t.TempDir(), "ledger.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	report := func(group, title string) {
+		t.Helper()
+		_, err := s.UpdateProgress(store.ProgressOf{GroupKey: group}, func(p store.ProgressReport) (store.ProgressReport, error) {
+			p.Title = title
+			return p, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	report("ticket:AB-1", "moves")
+	report("epic:AB-2", "older")
+	report("epic:shop/AB-2", "newer")
+	report("ticket:shop/AB-3", "older")
+	report("ticket:AB-3", "newer")
+	report("ticket:XY-1", "of two")
+	report("ticket:none", "a word")
+	of := func(name, pattern string) tracker.Project {
+		return tracker.Project{Name: name, Folder: t.TempDir(), Source: anyTicket{}, Pattern: regexp.MustCompile(pattern)}
+	}
+	d := &Daemon{store: s}
+	if err := d.renameGroups(tracker.NewProjects([]tracker.Project{of("shop", `(AB|XY)-\d+`), of("other", `XY-\d+`)})); err != nil {
+		t.Fatal(err)
+	}
+	all, err := s.ListProgress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, p := range all {
+		got[p.GroupKey] = p.Title
+	}
+	want := map[string]string{"ticket:shop/AB-1": "moves", "epic:shop/AB-2": "newer", "ticket:shop/AB-3": "newer", "ticket:XY-1": "of two", "ticket:none": "a word"}
+	if !maps.Equal(got, want) {
+		t.Errorf("%v", got)
+	}
 }

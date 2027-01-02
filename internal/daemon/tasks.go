@@ -109,7 +109,26 @@ func (d *Daemon) tasks(opts Options) (*tracker.Projects, error) {
 	if err != nil {
 		return nil, fmt.Errorf("daemon: %w", err)
 	}
+	if err := d.renameGroups(out); err != nil {
+		return nil, fmt.Errorf("daemon: %w", err)
+	}
 	return out, nil
+}
+
+// renameGroups moves what was reported of a ticket's group to the key that the group has since each project has its own
+// tickets. One that more than one project could have stays as it is.
+func (d *Daemon) renameGroups(projects *tracker.Projects) error {
+	rows, err := d.store.ListSessions(store.Filter{}, 0, 0)
+	if err != nil {
+		return err
+	}
+	view := overview.New(rows, d.rules(projects.Finder()))
+	return d.store.RenameGroups(func(key string) string {
+		if to := view.Renamed(key, projects.WithTickets()); len(to) == 1 {
+			return to[0]
+		}
+		return ""
+	})
 }
 
 func (d *Daemon) github(t config.Tasks) tracker.Source {

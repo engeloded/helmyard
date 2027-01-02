@@ -96,3 +96,6 @@ sessionbay progress --current 2 --status 'Running checks'
 
 The first step is 1. Calling the command with no updates shows the current report. Use `--blocker` or `--link LABEL=URL`
 to add detail and `--clear` to remove the report. Outside a session, pass `--session ID` or `--group KEY`.
+The key of a ticket's group names its project, as in `ticket:shop/AB-1` or `epic:shop/AB-1`, with the board before the
+ticket where the project's boards can have the same keys. The older `ticket:AB-1` still works here and in `events` and
+`wait` while only one project can have that ticket.
