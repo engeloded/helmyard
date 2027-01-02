@@ -36,7 +36,7 @@ export function HomeClock({ children }: { children?: ReactNode }) {
   const now = new Date(useMinute())
   return (
     <div data-overview-clock className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-2 @[40rem]:grid-rows-[auto_auto] @[40rem]:gap-x-5 @[40rem]:gap-y-1">
-      <HelmDial hours={now.getHours()} minutes={now.getMinutes()} className="h-11 w-11 @[40rem]:row-span-2 @[40rem]:h-[4.75rem] @[40rem]:w-[4.75rem]" />
+      <HelmDial hours={now.getHours()} minutes={now.getMinutes()} className="h-11 w-11 @[40rem]:row-span-2 @[40rem]:h-24 @[40rem]:w-24" />
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
         <time data-clock dateTime={now.toISOString()} className="font-display text-[clamp(1.375rem,2.6cqw,1.75rem)] leading-none tracking-[-0.01em] tabular-nums">
           {TIME.formatToParts(now).map(({ type, value }) =>
