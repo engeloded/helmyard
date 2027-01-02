@@ -86,7 +86,7 @@ func Update(ctx context.Context, h *Host, o Upgrade) error {
 	if u.p, m, err = h.installed(o.Program); err != nil {
 		return err
 	}
-	u.service = choose(nil, m.Answers.Service, true)
+	u.service = choose(nil, m.service(u.p), true)
 	if u.r, err = update.Begin(u.p.data, o.Version, o.To); err != nil {
 		return err
 	}
