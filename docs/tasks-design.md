@@ -340,6 +340,10 @@ branch, needs the owner's word again, also when the settings were edited by hand
 If a ticket comes first on such a branch, its commit also holds a `board.json`, with the next settings that are sent or those in
 force. Older ones are not kept, since they could be what the owner has dropped.
 
+**An `https` address that leads on to another one** (a redirect, as after a repository was renamed) is not followed, whatever your Git
+configuration says, as nobody checked the other one. Give the final address. Only for `ssh` the question below follows one, since there it can
+only find more that is public.
+
 **Private.** Before each push the program asks without a login whether anybody can read the repository. If so, it is refused. If an
 `https` address wants a login, it is used. In every other case, always for `ssh` and folders, nobody can tell, and `--private` is the
 owner's word for it, given once for each address.

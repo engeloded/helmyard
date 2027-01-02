@@ -21,6 +21,8 @@ class HttpsGit:
         self.root, self.folder = root, folder
         #: Whether anybody can read, and how many pushes are taken without a word of it.
         self.public, self.loses = False, 0
+        #: Repositories whose address only leads on to another one: {"/old.git": "/new.git"}.
+        self.leads_on: dict[str, str] = {}
         #: Who asked for what, and the answer: ("reader", "GET", "git-upload-pack", 200).
         self.asked: list[tuple[str | None, str, str, int]] = []
         self.certificate, self._key = folder / "server.pem", folder / "server.key"
@@ -98,6 +100,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         server, user = self.server_of, self._user()
         path, _mark, query = self.path.partition("?")
         writes = "git-receive-pack" in self.path
+        for old, new in server.leads_on.items():
+            if path.startswith(f"{old}/"):
+                return self._answer(301, ("Location", f"https://localhost:{server.port}{self.path.replace(old, new, 1)}"))
         if user is None or not user and (writes or not server.public):
             return self._answer(401, ("WWW-Authenticate", 'Basic realm="Git"'))
         if writes and user != OWNER[0]:
