@@ -170,10 +170,28 @@ describe('the settings of a board', () => {
     expect(screen.getByRole('link', { name: 'Tasks' })).toHaveAttribute('href', '/tasks?project=till&board=shop')
   })
 
+  it('keeps the board of the address when its project is chosen, and not when another one is', async () => {
+    api.projects.mockResolvedValue([ofBoards('store'), ofBoards('garden')])
+    api.boards.mockResolvedValue(boardsOf(boardOf({ id: 'beds', name: 'beds', settings: true }), boardOf({ id: 'trees', name: 'trees', settings: true })))
+    const history = createMemoryHistory({ initialEntries: ['/tasks/settings?board=trees'] })
+    renderInRouter(TaskSettingsPage, '/tasks/settings', undefined, history)
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Project' }), 'garden')
+    await screen.findByRole('textbox', { name: 'Settings as text' })
+    expect(history.location.search).toBe('?project=garden&board=trees')
+    expect(api.read.mock.calls).toEqual([[{ project: 'garden', id: 'trees' }]])
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'store')
+    await waitFor(() => expect(history.location.search).toBe('?project=store&board=beds'))
+  })
+
+  it('names a project that is not there', async () => {
+    renderInRouter(TaskSettingsPage, '/tasks/settings', '/tasks/settings?project=gone')
+    expect(await screen.findByText('There is no project of that name.')).toBeInTheDocument()
+  })
+
   it('has nothing for a project whose tickets come from elsewhere', async () => {
     api.projects.mockResolvedValue([projectOf('jira'), ofBoards('store')])
     renderInRouter(TaskSettingsPage, '/tasks/settings', '/tasks/settings?project=jira')
-    expect(await screen.findByText(/There is no project of that name/)).toBeInTheDocument()
+    expect(await screen.findByText('This project has no boards with settings of their own.')).toBeInTheDocument()
     expect(api.boards).not.toHaveBeenCalled()
   })
 

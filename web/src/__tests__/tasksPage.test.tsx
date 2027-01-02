@@ -94,6 +94,13 @@ describe('the projects', () => {
     expect(taskApi.boards).not.toHaveBeenCalledWith('gone')
   })
 
+  it('keeps what a link without a project names when its project is chosen above', async () => {
+    two()
+    openPage('?board=b&ticket=PROJ-3')
+    fireEvent.change(await chooser(), { target: { value: 'Q' } })
+    await waitFor(() => expect(taskApi.ticket).toHaveBeenCalledWith('Q/b', 'PROJ-3'))
+  })
+
   it('asks which one a link without a project is for, and asks no source before', async () => {
     two()
     window.localStorage.setItem('tasks-project', 'Q')

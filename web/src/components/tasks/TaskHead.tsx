@@ -87,7 +87,7 @@ export function TaskHead({ projects, project, boards, board, search, onSearch, w
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">Tasks</h1>
         {projects.length > 1 && (
-          <select aria-label="Project" className={chooser} value={project?.name ?? ''} onChange={(event) => onSearch({ ...elsewhere, project: event.target.value, board: undefined, closed: undefined })}>
+          <select aria-label="Project" className={chooser} value={project?.name ?? ''} onChange={(event) => onSearch(project || search.project ? { ...elsewhere, project: event.target.value, board: undefined, closed: undefined } : { ...search, project: event.target.value })}>
             {!project && <option value="">Choose a project</option>}
             {projects.map(({ name }) => (
               <option key={name} value={name}>

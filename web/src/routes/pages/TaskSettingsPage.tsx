@@ -210,7 +210,7 @@ export function TaskSettingsPage() {
             Board settings
           </h1>
           {projects && projects.length > 1 && (
-            <select aria-label="Project" className={cn(fieldLook, 'w-auto max-w-[14rem] py-1.5')} value={named ?? ''} onChange={(event) => void navigate({ to: '/tasks/settings', search: { project: event.target.value } })}>
+            <select aria-label="Project" className={cn(fieldLook, 'w-auto max-w-[14rem] py-1.5')} value={named ?? ''} onChange={(event) => void navigate({ to: '/tasks/settings', search: { project: event.target.value, ...(isVague && { board: wanted }) } })}>
               {!project && <option value="">Choose a project</option>}
               {projects.map(({ name }) => (
                 <option key={name} value={name}>
@@ -250,7 +250,7 @@ export function TaskSettingsPage() {
       )}
       {!error && (!projects || (project && !told)) && <p className={note}>Loading…</p>}
       {projects?.length === 0 && <p className={note}>No board here has settings of its own.</p>}
-      {projects && projects.length > 0 && !project && <p className={note}>{isVague ? 'Several projects have boards. Choose the one that is meant.' : 'There is no project of that name with such boards.'}</p>}
+      {projects && projects.length > 0 && !project && <p className={note}>{isVague ? 'Several projects have boards. Choose the one that is meant.' : all.projects?.some(({ name }) => name === wantedProject) ? 'This project has no boards with settings of their own.' : 'There is no project of that name.'}</p>}
       {told && boards.length === 0 && <p className={note}>No board here has settings of its own.</p>}
       {told && boards.length > 0 && wanted && !board && <p className={note}>There is no board of that name.</p>}
       {board && <Settings key={JSON.stringify([board.project, board.id])} board={board} />}
