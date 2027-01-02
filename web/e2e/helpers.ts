@@ -86,3 +86,17 @@ export async function openSessionList(page: Page): Promise<void> {
   await page.getByRole('option', { name: /Live sessions/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
 }
+
+/** Waits until the daemon asked the fake systemctl of the run for a restart. The save comes before it and is waited for
+ *  by itself. What the page says in place of either is in the failure, such as that the disk is full. */
+export async function restartAsked(page: Page, root: string) {
+  const wanted = path.join(root, 'restart-wanted')
+  const state = async () => {
+    if (fs.existsSync(wanted)) return 'restart asked for'
+    if ((await page.locator('[data-restarting]').count()) > 0) return 'saved'
+    return `not saved: ${(await page.locator('main').locator('[role=alert], [role=status]').allInnerTexts()).join(' ')}`
+  }
+  await expect.poll(state).not.toMatch(/^not saved/)
+  await expect.poll(state).toBe('restart asked for')
+  fs.rmSync(wanted)
+}

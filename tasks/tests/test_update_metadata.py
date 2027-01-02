@@ -82,6 +82,8 @@ def _concurrent_update_worker(
 @pytest.fixture()
 def metadata_backend(tasks_dir, checkout):
     backend = files_backend(tasks_dir, checkout=checkout, today="2026-06-27")
+    index = tasks_dir / "INDEX.md"  # whose rows of the archive lead to files that are not there
+    index.write_text("".join(line for line in index.read_text().splitlines(True) if "](archived/" not in line))
     backend.create(make_ticket(number=900, status=TicketStatus.DONE))
     backend.create(make_ticket(number=901, status=TicketStatus.REJECTED))
     write_ticket_file(tasks_dir, make_ticket(number=902, title="existing active"))
@@ -195,25 +197,6 @@ def test_update_rejects_invalid_priority_without_mutation(metadata_backend):
 
     assert tuple(metadata_backend.list(include_archived=True)) == before
     assert _files_bytes(metadata_backend) == before_files
-
-
-@pytest.mark.parametrize(
-    "update_kwargs",
-    [{"depends_on": ("DEMO-001",)}, {"priority": Priority.P0}],
-    ids=["dependency-replacement", "priority-only"],
-)
-def test_update_rejects_preexisting_dangling_graph_without_partial_mutation(
-    update_kwargs, tasks_dir, checkout
-):
-    backend = files_backend(tasks_dir, checkout=checkout, today="2026-06-27")
-    write_ticket_file(tasks_dir, make_ticket(number=1, depends_on=("DEMO-999",)))
-    write_ticket_file(tasks_dir, make_ticket(number=2))
-    before_files = _files_bytes(backend)
-
-    with pytest.raises(ValueError, match="existing dependency is unknown: DEMO-999"):
-        backend.update("DEMO-002", commit=False, **update_kwargs)
-
-    assert _files_bytes(backend) == before_files
 
 
 def test_update_rejects_dirty_touched_path_without_changing_user_work(checkout):

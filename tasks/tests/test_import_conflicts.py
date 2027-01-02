@@ -141,14 +141,14 @@ def test_all_conflicts_in_one_answer_and_the_import_after_their_correction(board
     assert board.run("chunk-members", "1") == {"members": ["TASK-003"]}
 
 
-def test_an_edge_that_only_the_graph_follows(board):
-    """Why a dependency in another spelling is refused: the commands do not agree on it."""
+def test_an_id_in_another_spelling(board):
+    """The reads follow it. It is refused all the same, as a restructuring and "validate" want the id itself."""
     for name in ("7", "task-007"):
         board.ticket(1, Depends_On=name)
         board.ticket(7)
         board.commit()
         assert board.run("graph", "--root", "1")["edges"] == [{"from": "TASK-001", "to": "TASK-007"}]
-        assert board.run("deps", "1")["depends_on"] == []
+        assert [one["id"] for one in board.run("deps", "1")["depends_on"]] == ["TASK-007"]
         assert "take for TASK-007" in board.problems()
 
 

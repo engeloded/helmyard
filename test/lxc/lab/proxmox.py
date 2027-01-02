@@ -67,6 +67,7 @@ class Host:
         self.disks = {}  # number: (volume, guid), of those that this run destroys
         self.unsure = {}  # number: why, where a command was cut off and may still go on: nothing more is done to it
         self.is_ending = False
+        self.wanted = None  # the number that the next container has to get, else the next free one
         self.pause = 3  # seconds between two tries
         self.patience = 120  # seconds for the host to let go of a disk
         self.is_making = False  # a signal waits meanwhile: a container that is half made has no owner yet
@@ -154,7 +155,11 @@ class Host:
     # ---- Making ----
 
     def _free_number(self, passed):
-        number = int(re.sub(r"\D", "", self.must("pvesh", "get", "/cluster/nextid")))
+        if self.wanted in passed:
+            raise Broken(f"the number {self.wanted} is taken, or the storage has a disk of it")
+        # With a number the host refuses one that a guest has.
+        asked = ("--vmid", str(self.wanted)) if self.wanted is not None else ()
+        number = int(re.sub(r"\D", "", self.must("pvesh", "get", "/cluster/nextid", *asked)))
         while number in passed:
             number += 1
         # A number that some disk still has would mix that disk up with ours.
@@ -506,7 +511,7 @@ def say(text):
 
 
 def main(words):
-    """create NOTES STORAGE BRIDGE NAME TEMPLATE   makes a container and prints its number
+    """create NOTES STORAGE BRIDGE NAME TEMPLATE [NUMBER]   makes a container and prints its number
     destroy NOTES STORAGE NUMBER                   destroys it, by the notes, and its disk
     It ends with 4 when something may be left that nobody can tell of yet."""
     host = None
@@ -514,9 +519,10 @@ def main(words):
     for one in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(one, lambda *_: None)
     try:
-        if words[0] == "create" and len(words) == 6:
-            _, notes, storage, bridge, name, template = words
+        if words[0] == "create" and len(words) in (6, 7):
+            _, notes, storage, bridge, name, template, *number = words
             host = Host("", storage, bridge, notes)
+            host.wanted = int(number[0]) if number else None
             rows = host.must("pct", "list").splitlines()[1:]
             if any(row.split()[-1] == name for row in rows if row.strip()):
                 raise Broken(f"a container named {name} exists already: remove it first")

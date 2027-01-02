@@ -123,6 +123,46 @@ func (s *Store) ListProgress() ([]Progress, error) {
 	return out, rows.Err()
 }
 
+// RenameGroups gives the reports of groups the key that to says, "" for one that keeps its own. Where there is a report
+// under the new key too, the one that changed last stays.
+func (s *Store) RenameGroups(to func(groupKey string) string) error {
+	all, err := s.ListProgress()
+	if err != nil {
+		return err
+	}
+	renamed := map[string]string{}
+	for _, one := range all {
+		if one.GroupKey == "" {
+			continue
+		}
+		if key := to(one.GroupKey); key != "" && key != one.GroupKey {
+			renamed[one.GroupKey] = key
+		}
+	}
+	if len(renamed) == 0 {
+		return nil
+	}
+	err = s.write(func(tx *sql.Tx, _ string) error {
+		for old, key := range renamed {
+			// The times compare as texts: they are all written in the same form.
+			if _, err := tx.Exec(`DELETE FROM progress WHERE group_key=? AND updated_at<(SELECT updated_at FROM progress WHERE group_key=?)`, key, old); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`UPDATE progress SET group_key=? WHERE group_key=? AND NOT EXISTS (SELECT 1 FROM progress WHERE group_key=?)`, key, old, key); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`DELETE FROM progress WHERE group_key=?`, old); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("store: rename the groups of progress: %w", err)
+	}
+	return nil
+}
+
 // DropProgress removes the report, or returns ErrNotFound.
 func (s *Store) DropProgress(of ProgressOf) error {
 	where, id, err := of.where()

@@ -97,7 +97,7 @@ func TestControlOrdersAnswersAndOutput(t *testing.T) {
 	c := &control{nonce: "n"}
 	mark := func(s string) string { return c.mark(s) }
 	lines := []string{"%output %1 before the pane is known"}
-	lines = append(lines, answer(1, mark("head end %1 80"))...)
+	lines = append(lines, answer(1, mark("head end "+headOfAShell))...)
 	lines = append(lines, "%output %1 while it is answered")
 	lines = append(lines, answer(2, "half", "%end 9 9 1 is only text")...)
 	lines = append(lines, answer(3, mark("screen"))...)
@@ -173,6 +173,29 @@ func TestControlFailedSnapshot(t *testing.T) {
 	}
 	if got := readLines(c, answer(4, c.mark("end"))...); len(got) != 0 || c.pane != "" {
 		t.Fatal("the rest of it counted", kinds(got))
+	}
+}
+
+// What tmux cuts after 100 ms is asked for again, and is never taken for the state of the pane.
+func TestControlCutAnswers(t *testing.T) {
+	layout := strings.LastIndex(headOfAShell, " ") + 1
+	for _, said := range []string{"head end %1 20 3 ", "head end " + headOfAShell[:layout], "look %1 20 ", "look "} {
+		c := &control{nonce: "n"}
+		lines := answer(1, c.mark(said))
+		if strings.HasPrefix(said, "head") {
+			lines = append(lines, answer(2, c.mark("end"))...)
+		}
+		if got := readLines(c, lines...); !slices.Equal(kinds(got), []eventKind{eventSnapshotFailed}) || c.pane != "" {
+			t.Errorf("%q: %v, pane %q", said, kinds(got), c.pane)
+		}
+	}
+}
+
+// A session that was renamed has no pane under its old name. To ask again would never end.
+func TestControlLookWithoutAPane(t *testing.T) {
+	c := &control{nonce: "n"}
+	if got := readLines(c, answer(1, c.mark("look    "))...); len(got) != 0 {
+		t.Errorf("%v", kinds(got))
 	}
 }
 

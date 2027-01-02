@@ -102,7 +102,10 @@ type Session struct {
 	// switched off.
 	OwnSubagents bool
 
-	TicketKey       string
+	// TicketKey is the ticket it was started for or linked to, or NoTicket.
+	TicketKey string
+	// TicketProject is the project that TicketKey was looked up in, "" where nobody said one.
+	TicketProject   string
 	GroupName       string
 	ParentSessionID string
 	Action          string
@@ -113,6 +116,11 @@ type Session struct {
 
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// LinkedElsewhere reports that the session was linked to a ticket of another project than that.
+func (s Session) LinkedElsewhere(project string) bool {
+	return s.TicketKey != "" && s.TicketProject != "" && s.TicketProject != project
 }
 
 // Settings is what of a session can change while it runs, and what its next run begins with. Model and

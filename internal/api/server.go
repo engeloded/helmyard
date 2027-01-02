@@ -29,6 +29,7 @@ import (
 	"github.com/engeloded/sessionbay/internal/editor"
 	"github.com/engeloded/sessionbay/internal/gitview"
 	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/jira"
 	"github.com/engeloded/sessionbay/internal/notifier"
 	"github.com/engeloded/sessionbay/internal/overview"
 	"github.com/engeloded/sessionbay/internal/recovery"
@@ -36,6 +37,8 @@ import (
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/supervisor"
 	"github.com/engeloded/sessionbay/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/tasks"
+	"github.com/engeloded/sessionbay/internal/tracker"
 	"github.com/engeloded/sessionbay/internal/watcher"
 )
 
@@ -142,8 +145,8 @@ type Config struct {
 	Push Push
 	// Photos keeps the pictures put into terminals.
 	Photos PhotoStore
-	// Tickets is nil when tasks are off.
-	Tickets Tickets
+	// Tickets are the projects with what keeps the tickets of each, nil when none has any.
+	Tickets *tracker.Projects
 	// Pulls reads the user's pull requests; nil reads none.
 	Pulls Pulls
 	// Mail holds the messages between sessions.
@@ -162,12 +165,16 @@ type Config struct {
 	// Editor is VS Code of this user, whose steps are written to out; nil where it cannot be installed.
 	Editor         func(out io.Writer) *editor.Editor
 	EditorReleases *editor.Releases
+	// TaskEngine is the ticket engine of this user, whose steps are written to out; nil where it cannot be installed.
+	TaskEngine func(out io.Writer) *tasks.Tasks
 	// ServiceLook is the command with which the user looks at a daemon that does not come back.
 	ServiceLook string
 	// Updates looks for newer releases and installs one; nil for a build from the source.
 	Updates Updates
 	// JiraTransport is set by tests only.
 	JiraTransport http.RoundTripper
+	// JiraRefusals are the logins that Jira refused, which the diagnosis sends again only on request.
+	JiraRefusals *jira.Refusals
 	// Cloudflared is the program of this machine, nil where the way through Cloudflare is not offered. Tunnel is
 	// the service that runs it, and there with it.
 	Cloudflared *cloudflared.Program
@@ -196,13 +203,18 @@ type Server struct {
 	worktreesFailed sync.Map
 	workFolders     workFolders
 	results         chatResults
+	operations      operations
 	drafts          chat.Drafts
 	themeMu         sync.Mutex // one writer of the editor's settings
 	// editorJob is the install or removal of the editor that a page asked for last.
 	editorJob editorJob
-	browser   *nativebrowser.Manager
-	updateMu  sync.Mutex // admits Editor jobs and app update launches
-	now       func() time.Time
+	// tasksJob is the install or removal of the ticket engine.
+	tasksJob installJob
+	browser  *nativebrowser.Manager
+	updateMu sync.Mutex // admits installs, app update launches and restarts
+	// restartAsked is when the last restart was asked for.
+	restartAsked time.Time
+	now          func() time.Time
 	// configMu admits one writer of the configuration.
 	configMu sync.Mutex
 	started  time.Time
@@ -233,8 +245,8 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Config == nil || cfg.Store == nil || cfg.Supervisor == nil || cfg.Recovery == nil || cfg.Waits == nil || cfg.Bell == nil || cfg.Mail == nil || cfg.BrowserHost == "" || cfg.ConfigPath == "" {
 		return nil, errors.New("api: incomplete configuration")
 	}
-	if (cfg.Config.Tasks.Mode == config.TasksOff) != (cfg.Tickets == nil) {
-		return nil, errors.New("api: tickets are needed exactly when tasks are on")
+	if cfg.Config.HasTasks() != (len(cfg.Tickets.WithTickets()) > 0) {
+		return nil, errors.New("api: tickets are needed exactly when a project has tasks")
 	}
 	s := &Server{lookAgain: lookAgainEvery, cfg: cfg, now: time.Now, git: gitview.New(), started: time.Now().UTC(), limits: streamLimits{stall: writeStall, ping: pingEvery, peerTimeout: peerTimeout}}
 	s.feed.snapshot = emptySnapshot()
@@ -346,17 +358,15 @@ func (s *Server) table() map[string]http.HandlerFunc {
 	maps.Copy(table, s.serverTable())
 	// For sessionbay doctor, and closed to browsers.
 	table["GET /api/diagnostics"] = tokenOnly(s.diagnostics)
-	if s.cfg.Config.Experimental.Jira {
-		table["POST /api/diagnostics/jira"] = tokenOnly(s.diagnoseJira)
-	}
+	table["POST /api/diagnostics/jira"] = tokenOnly(s.diagnoseJira)
 	table["GET /api/sessions/{id}/transcript"] = tokenOnly(s.transcript)
 	table["GET /api/sessions/{id}/screen"] = tokenOnly(s.screen)
-	// With tasks off these do not exist.
-	if s.cfg.Tickets != nil {
+	// Without tickets in any project these do not exist.
+	if s.cfg.Config.HasTasks() {
 		table["GET /api/actions"] = s.actions
 		table["POST /api/actions/{name}/prompt"] = s.actionPrompt
-		table["GET /api/tickets"] = s.tickets
-		table["POST /api/tickets/refresh"] = s.refreshTickets
+		maps.Copy(table, s.tasksTable())
+		maps.Copy(table, s.settingsTable())
 	}
 	return table
 }
@@ -554,10 +564,5 @@ func (s *Server) view() ([]store.Session, *overview.View, error) {
 }
 
 func (s *Server) rules() overview.Rules {
-	c := s.cfg.Config
-	rules := overview.Rules{GroupBy: c.GroupBy, Pattern: c.TicketPattern}
-	if s.cfg.Tickets != nil {
-		rules.Site, rules.Ticket = c.Tasks.Site, s.cfg.Tickets.State().Describe
-	}
-	return rules
+	return overview.RulesFor(s.cfg.Config.GroupBy, s.cfg.Config.TicketPattern, s.cfg.Tickets.Finder())
 }

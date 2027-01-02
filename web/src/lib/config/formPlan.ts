@@ -2,6 +2,7 @@ import { joinCommand } from '@/lib/commandLine'
 import type { ConfigField, ConfigSecret, ConfigSettings, NtfySettings } from '@/api/types'
 import { NAMED, type Named, type Value } from './configText'
 import { sectionOfKey, SECTIONS, type SectionId } from './sections'
+import { wordOf } from './words'
 
 // How the form arranges the keys that the daemon describes. A key that is not named here still has
 // a place, so that the form has every key of a newer daemon.
@@ -11,11 +12,16 @@ const LABELS: Record<string, string> = {
   'agents.*.base_url': 'Provider address',
   'agents.*.api_key': 'Provider key',
   permissions: 'Permission mode',
-  'tasks.mode': 'Tickets from',
-  'tasks.site': 'Jira site',
-  'tasks.cloud_id': 'Cloud ID',
-  'tasks.token': 'Jira token',
-  'tasks.email': 'Jira email',
+  'projects.*.tasks.my_tickets': 'Your tickets',
+  'projects.*.tasks.ticket_pattern': 'Ticket pattern',
+  'projects.*.tasks.mode': 'Tickets from',
+  'projects.*.tasks.site': 'Jira site',
+  'projects.*.tasks.cloud_id': 'Cloud ID',
+  'projects.*.tasks.token': 'Jira token',
+  'projects.*.tasks.email': 'Jira email',
+  'projects.*.tasks.boards': 'Boards beside your tickets',
+  'projects.*.tasks.write': 'Change tickets from here',
+  'projects.*.tasks.start_moves_ticket': 'Starting moves the ticket',
   'actions.*.label': 'Button text',
   'actions.*.for.type': 'For ticket types',
   'actions.*.for.project': 'For projects',
@@ -127,7 +133,10 @@ export function powersOf(settings: ConfigSettings | null): Power[] {
       ...secret(`The key of agent ${agent.name}`, agent.api_key),
     ]),
     { what: 'A shell session runs', is: settings.shell.join(' ') },
-    ...secret('The Jira token', settings.tasks.token),
+    ...(settings.projects ?? []).flatMap(({ name, tasks }) => [
+      ...secret(`The Jira token of ${name}`, tasks.token),
+      ...(tasks.write && tasks.mode !== 'off' ? [{ what: `Tickets of ${name} can be changed in`, is: wordOf(tasks.mode) }] : []),
+    ]),
     { what: 'Agents work with the permission mode', is: settings.permissions },
     ...ntfyPowers(settings.alerts?.ntfy),
     ...(settings.listen ? [{ what: 'The app is served at', is: settings.listen }] : []),

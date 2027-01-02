@@ -34,6 +34,13 @@ type paneState struct {
 	window, layout                            string
 }
 
+// cutHead tells that tmux stopped in the middle of a head. From version 3.7 on it does so after 100 ms,
+// which a computer that stands still for a moment is enough for. The next one is whole.
+func cutHead(head string) bool {
+	fields := strings.Split(head, " ")
+	return len(fields) < len(snapshotFields) || fields[len(fields)-1] == ""
+}
+
 // parseHead reads the fields of a head. One that a version of tmux does not know is empty,
 // and keeps its usual value.
 func parseHead(head string) (paneState, error) {

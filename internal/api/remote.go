@@ -310,7 +310,7 @@ func (s *Server) readyToChange(ctx context.Context, w http.ResponseWriter, r *ht
 		writeJSON(w, http.StatusConflict, apiError{Error: err.Error() + ": remove it first", Reason: reasonBrokenRecord})
 		return nil, nil, false
 	}
-	check, ok := s.nextConfig(w, r)
+	check, ok := s.nextConfig(w, r, nil)
 	if !ok {
 		return nil, nil, false
 	}
@@ -324,8 +324,15 @@ func (s *Server) readyToChange(ctx context.Context, w http.ResponseWriter, r *ht
 	ctx, cancel := context.WithTimeout(ctx, serviceTimeout)
 	defer cancel()
 	byHandOnly = s.supervised(ctx)
-	if byHandOnly == nil && !sameRecord(next, s.cfg.Remote) && s.refuseBusyEditor(w) {
-		return nil, nil, false
+	if byHandOnly == nil && !sameRecord(next, s.cfg.Remote) {
+		// Before anything is made at a service that would have to be undone.
+		if s.restartPending() {
+			writeJSON(w, http.StatusConflict, errRestarting)
+			return nil, nil, false
+		}
+		if s.refuseBusyEditor(w) {
+			return nil, nil, false
+		}
 	}
 	return before, byHandOnly, true
 }
@@ -335,6 +342,7 @@ func (s *Server) readyToChange(ctx context.Context, w http.ResponseWriter, r *ht
 func (s *Server) changeRemote(ctx context.Context, w http.ResponseWriter, r *http.Request, next *remote.Record, leave bool) bool {
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
+	restarted := false
 	_, broken := remote.Load(s.cfg.DataDir)
 	before, byHandOnly, ok := s.readyToChange(ctx, w, r, next, leave)
 	if !ok {
@@ -342,6 +350,16 @@ func (s *Server) changeRemote(ctx context.Context, w http.ResponseWriter, r *htt
 	}
 	ctx, cancel := context.WithTimeout(ctx, serviceTimeout)
 	defer cancel()
+	if byHandOnly == nil && !sameRecord(next, s.cfg.Remote) {
+		if !s.reserveRestart(w) {
+			return false
+		}
+		defer func() {
+			if !restarted {
+				s.releaseRestart()
+			}
+		}()
+	}
 	// No login ends from here until it is written: what is written stays after a logout.
 	s.codes.mu.Lock()
 	defer s.codes.mu.Unlock()
@@ -386,6 +404,7 @@ func (s *Server) changeRemote(ctx context.Context, w http.ResponseWriter, r *htt
 		writeJSON(w, http.StatusInternalServerError, apiError{Reason: reasonNoRestart, Error: "SessionBay could not restart, so everything stays as it was. The reason is in its log"})
 		return false
 	}
+	restarted = true
 	answer["restarting"] = true
 	writeJSON(w, http.StatusAccepted, answer)
 	return true

@@ -25,6 +25,7 @@ import (
 	"github.com/engeloded/sessionbay/internal/procfs"
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/tracker/github/ghtest"
 )
 
 const (
@@ -42,6 +43,8 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	switch filepath.Base(os.Args[0]) {
+	case "gh":
+		os.Exit(ghtest.Main(os.Args[1:], os.Stdin, os.Stdout))
 	case "claude", "codex":
 		if err := fakeAgent(filepath.Base(os.Args[0]), os.Args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -331,6 +334,21 @@ func TestNothingRunsAfterTheSignal(t *testing.T) {
 	}
 	if count != 3 {
 		t.Errorf("%d passes", count)
+	}
+}
+
+// What waited while no daemon ran does not wait for the first tick.
+func TestTheFirstLookIsAtOnce(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		atOnceAndEvery(ctx, time.Hour, "test", func(context.Context) error { cancel(); return nil })
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("it waits for the tick")
 	}
 }
 

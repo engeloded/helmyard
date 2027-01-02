@@ -23,6 +23,7 @@ import (
 const (
 	namesEvery    = 5 * time.Second
 	pruneEvery    = time.Hour
+	publishEvery  = 5 * time.Minute
 	headerTimeout = 10 * time.Second
 	drainTimeout  = 5 * time.Second
 	// joinTimeout outlasts an attempt of recovery, which is finished before the end.
@@ -101,8 +102,13 @@ func (d *Daemon) Run(ctx context.Context) error {
 	// A loop of its own: nothing of the sessions waits for GitHub.
 	work.Go(func() { guard.Keep(ctx, "pull requests", d.pulls.Run) })
 	// A loop of its own: nothing of the sessions waits for Jira.
-	if d.jira != nil {
-		work.Go(func() { guard.Keep(ctx, "jira", d.jira.Run) })
+	for _, cache := range d.jira {
+		work.Go(func() { guard.Keep(ctx, "jira", cache.Run) })
+	}
+
+	// Boards of tickets that are published. What waited while no daemon ran goes first.
+	if d.publisher != nil {
+		work.Go(func() { atOnceAndEvery(ctx, publishEvery, "tasks", d.publisher.Look) })
 	}
 
 	var failed error
@@ -156,7 +162,7 @@ func (d *Daemon) observe(ctx context.Context) error {
 	}
 	// The notifier names each wait's ticket, which a session can have without being started
 	// for one.
-	view := overview.New(rows, d.rules)
+	view := overview.New(rows, d.rules(d.tickets.Finder()))
 	for i := range rows {
 		rows[i].TicketKey = view.Ticket(rows[i])
 	}
@@ -248,14 +254,26 @@ func (d *Daemon) shutdown(servers []*http.Server, work *sync.WaitGroup) error {
 // every does the work now and then until ctx ends. An error is logged when it changes, not
 // each time, and a panic is one.
 func every(ctx context.Context, pause time.Duration, name string, do func(context.Context) error) {
-	everyOr(ctx, pause, nil, name, do)
+	repeat(ctx, pause, nil, name, false, do)
+}
+
+// atOnceAndEvery does it the first time without a pause.
+func atOnceAndEvery(ctx context.Context, pause time.Duration, name string, do func(context.Context) error) {
+	repeat(ctx, pause, nil, name, true, do)
 }
 
 // everyOr is every that also does the work when wake asks for it.
 func everyOr(ctx context.Context, pause time.Duration, wake <-chan struct{}, name string, do func(context.Context) error) {
+	repeat(ctx, pause, wake, name, false, do)
+}
+
+func repeat(ctx context.Context, pause time.Duration, wake <-chan struct{}, name string, now bool, do func(context.Context) error) {
 	tick := time.NewTicker(pause)
 	defer tick.Stop()
 	last := ""
+	if now && ctx.Err() == nil {
+		last = logged(ctx, name, last, do)
+	}
 	for {
 		select {
 		case <-ctx.Done():

@@ -3,30 +3,18 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
 from sessionbay_tasks import chunk_sidecar, index_file
 from sessionbay_tasks.errors import BoardError
-from sessionbay_tasks.history import DIR_NAME as HISTORY_DIR, HistoryContractError, read_verified_history
+from sessionbay_tasks.history import DIR_NAME as HISTORY_DIR, read_detail
 from sessionbay_tasks.model import Ticket
 from sessionbay_tasks.settings import Project
-from sessionbay_tasks.ticket_check import document_errors
-from sessionbay_tasks.ticket_file import (
-    STATUS_DIRS,
-    parse_file,
-    parse_legacy_file,
-    status_cell,
-)
+from sessionbay_tasks.ticket_check import DETAIL, DOCUMENT, PLACE, SIZE, AsFile, findings
+from sessionbay_tasks.ticket_file import STATUS_DIRS, parse_file, parse_legacy_file, read_own_file
 
-#: What the status cell of a ticket may say, by the folder that the file is in.
-EXPECTED_STATUS_BY_DIR: dict[str, tuple[str, ...]] = {
-    "in-progress": ("in-progress",),
-    "todo": ("todo",),
-    "future": ("future",),
-    "archived": ("done", "rejected"),
-}
 _PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 
 
@@ -57,21 +45,49 @@ class CorpusReader:
         """An index or a folder for a status. Another file alone, like a README, is none."""
         return self._index_path.exists() or any(self._status_dir(name).is_dir() for name in STATUS_DIRS)
 
-    def refuse_links(self) -> None:
+    def refuse_linked_folders(self) -> None:
         """Behind a link a write would change or remove files of somebody else."""
-        for name in ("", *STATUS_DIRS, chunk_sidecar.DIR_NAME, HISTORY_DIR):
-            if (self._tasks_dir / name).is_symlink():
-                raise BoardError(
-                    f"every part of the board must be a real folder, and {self._tasks_dir / name} is a link"
-                )
+        for error in self._linked_folders():
+            raise BoardError(error)
+
+    def _linked_folders(self) -> Iterator[str]:
+        for folder in self._folders():
+            if folder.is_symlink():
+                yield f"every part of the board must be a real folder, and {folder} is a link"
+
+    def refuse_links(self) -> None:
+        """The same for the folders and for what is in them, as a linked file would be read and what it holds
+        committed. Every write asks first."""
+        for error in self.link_errors():
+            raise BoardError(error)
+
+    def link_errors(self) -> Iterator[str]:
+        """Every link for which a write is refused."""
+        yield from self._linked_folders()
+        within = (
+            Path(at) / name
+            for folder in self._folders()[1:] for at, names, files in os.walk(folder) for name in (*names, *files)
+            # The engine's own, which it only makes where nothing is.
+            if not name.endswith(".taskctl-tmp")
+        )
+        for path in (self._index_path, *within):
+            if path.is_symlink():
+                yield f"every part of the board must be a real file or folder, and {path} is a link"
+
+    def _folders(self) -> list[Path]:
+        return [self._tasks_dir / name for name in ("", *STATUS_DIRS, chunk_sidecar.DIR_NAME, HISTORY_DIR)]
 
     def _require_board(self) -> None:
         """A board that is gone must not look like one without tickets."""
+        self.settle()
         if not self._is_board:
             raise BoardError(
                 f"there is no board at {self._tasks_dir}. If this project never had one, make it: "
                 f"sessionbay taskctl project init {self.project.name}"
             )
+
+    def settle(self) -> None:
+        """Called before files are read. See the files backend."""
 
     def _scan_all_with_meta(
         self, include_archived: bool = False, *, require_complete: bool = False
@@ -110,6 +126,10 @@ class CorpusReader:
                 f"{path} does not fit the setting ids.width, {ids.width}: its id would be {ids.format(number)}"
             )
         return number
+
+    def require_readable_names(self) -> None:
+        """That the board is there, and that the names of its tickets fit the settings."""
+        self._numbers()
 
     def _numbers(self) -> set[int]:
         """The numbers that are taken, also by a ticket that cannot be read."""
@@ -217,31 +237,15 @@ class CorpusReader:
         return [error for entry in scanned for error in self._ticket_errors(entry)]
 
     def _ticket_errors(self, entry: Scanned) -> list[str]:
-        ticket, path, dir_name, meta = entry
-        ids = self.project.ids
-        errors = document_errors(self.project, ticket, meta)
-        limit = self.project.files.max_ticket_bytes
-        if limit is not None and path.stat().st_size > limit:
-            errors.append(f"ticket file exceeds the {limit}-byte cap; run taskctl migrate")
-        if "## Historical detail" in ticket.body:
-            try:
-                read_verified_history(ids, self._tasks_dir, ticket.id, ticket.body)
-            except HistoryContractError as exc:
-                errors.append(str(exc))
-        # The cell itself and not the ticket's status, which falls back to the folder.
-        status = meta.get("Status", "")
-        expected = EXPECTED_STATUS_BY_DIR.get(dir_name, (dir_name,))
-        if status_cell(status) not in expected:
-            errors.append(
-                f"Status field '{status}' doesn't match directory "
-                f"'{dir_name}' (expected one of {list(expected)})"
-            )
-        priority = f"P{ids.file_name.match(path.name).group(2)}"
-        if meta.get("Priority", "") != priority:
-            errors.append(
-                f"Priority field '{meta.get('Priority', '')}' doesn't match filename '{priority}'"
-            )
-        return [f"{ticket.id}: {error}" for error in errors]
+        found = findings(self.project, self.as_file(entry), (DOCUMENT, SIZE, DETAIL, PLACE))
+        return [f"{entry.ticket.id}: {error}" for errors in found.values() for error in errors]
+
+    def as_file(self, entry: Scanned) -> AsFile:
+        name = self.project.ids.file_name.match(entry.path.name)
+        return AsFile(
+            entry.ticket, entry.dir_name, f"P{name.group(2)}", entry.path.stat().st_size, entry.meta,
+            lambda: read_detail(self.project.ids, self._tasks_dir, entry.ticket.id),
+        )
 
     def _index_errors(self, scanned: Sequence[Scanned]) -> list[str]:
         """Where the index and the tickets do not agree. A row is a line whose link is the
@@ -249,9 +253,26 @@ class CorpusReader:
         if not self._index_path.exists():
             return ["INDEX.md not found"]
         try:
-            text = self._index_path.read_text(encoding="utf-8")
+            text = read_own_file(self._index_path)
         except (OSError, UnicodeError) as exc:
             return [f"INDEX.md cannot be read: {exc}"]
+        return [
+            *self.index_errors(text, {entry.ticket.id: entry.dir_name for entry in scanned}),
+            *self.unclear_index_rows(scanned),
+        ]
+
+    def unclear_index_rows(self, scanned: Sequence[Scanned]) -> list[str]:
+        """Why a write to some tickets would be refused because of their rows. Nothing else depends on them."""
+        try:
+            text = read_own_file(self._index_path)
+        except (OSError, UnicodeError):
+            return []  # the other checks of the index say so
+        return index_file.unclear_rows(
+            self.project.ids, text, ((entry.ticket, f"{entry.dir_name}/{entry.path.name}") for entry in scanned)
+        )
+
+    def index_errors(self, text: str, folders: Mapping[str, str]) -> list[str]:
+        """The same for an index that is not written yet. *folders* are by ticket id."""
         listed: set[str] = set()
         in_archive: set[str] = set()
         archive = False
@@ -263,14 +284,12 @@ class CorpusReader:
                 if archive:
                     in_archive.add(row.group(1))
         errors = [
-            f"{entry.ticket.id}: active ticket not listed in INDEX.md; run taskctl reconcile-index"
-            for entry in scanned
-            if entry.dir_name != "archived" and entry.ticket.id not in listed
+            f"{ticket_id}: active ticket not listed in INDEX.md; run taskctl reconcile-index"
+            for ticket_id, folder in folders.items() if folder != "archived" and ticket_id not in listed
         ]
-        known = {entry.ticket.id for entry in scanned}
-        archived = {entry.ticket.id for entry in scanned if entry.dir_name == "archived"}
+        archived = {ticket_id for ticket_id, folder in folders.items() if folder == "archived"}
         for ref in sorted(listed):
-            if ref not in known:
+            if ref not in folders:
                 errors.append(f"INDEX.md lists {ref} which doesn't exist as a file")
             elif ref in archived and ref not in in_archive:
                 errors.append(f"INDEX.md lists archived ticket {ref}")

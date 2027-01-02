@@ -58,10 +58,12 @@ func TestAPanicWhileTakingTheKeysGivesThemBack(t *testing.T) {
 
 func TestAWaitingShellLineOutlivesAPanic(t *testing.T) {
 	w := waitingFor(t)
-	w.says("idle")
+	// The screen is looked at once the agent is free. If it broke after that, the line could be in the box already, and
+	// would be refused for good.
 	w.change(func() {
 		w.tap.onView = func(harness.Screen) harness.Screen { panic("the words on the screen") }
 	})
+	w.says("idle")
 	w.untilWhy(store.RefusedUnchecked)
 	w.change(func() { w.tap.onView = nil })
 	w.ends(1, store.MessageDelivered, "")

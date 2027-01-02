@@ -119,17 +119,35 @@ def opens_a_write(source: str) -> list[str]:
         function.name for function in ast.walk(ast.parse(source)) if isinstance(function, ast.FunctionDef)
         for node in ast.walk(function)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "write" and not node.args
+        and (node.func.attr == "write" and not node.args or node.func.attr in ("write_to", "write_left"))
     ]
 
 
 def test_every_write_to_a_database_goes_through_the_check_of_the_settings():
-    """The way back is no write to the board, and holds the settings itself."""
+    """Leaving a database is no write to the board, and holds the settings itself. So do an import, whose new database
+    nobody knows yet, and the way back."""
     found = {path.name: opens_a_write(path.read_text(encoding="utf-8")) for path in SOURCES}
 
     assert {name: names for name, names in found.items() if names} == {
-        "sqlite_backend.py": ["_write"], "importing.py": ["_go_back"],
+        "sqlite_backend.py": ["_write", "publication_write", "publication_settle"], "importing.py": ["_make", "_go_back", "complete"],
+        "restoring.py": ["_leave"], "returning.py": ["write_back", "write_back"],
     }
     source = (PACKAGE / "sqlite_backend.py").read_text(encoding="utf-8")
     planted = "def late(self):\n    with self._database.write() as tx:\n        pass\n"
-    assert opens_a_write(f"{source}\n{planted}") == ["late", "_write"]
+    assert opens_a_write(f"{source}\n{planted}") == ["late", "_write", "publication_write", "publication_settle"]
+
+
+def starts_a_process(source: str) -> bool:
+    return any(
+        isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+        and (node.value.id, node.attr) in {("subprocess", name) for name in ("run", "Popen", "check_output", "check_call", "call")}
+        for node in ast.walk(ast.parse(source))
+    )
+
+
+def test_only_one_module_starts_git():
+    """One starts this engine, and one the command that a project names in its settings."""
+    found = {path.name for path in SOURCES if starts_a_process(path.read_text(encoding="utf-8"))}
+    assert found == {"git.py", "publish_process.py", "catalog.py"}
+    source = (PACKAGE / "publication_git.py").read_text(encoding="utf-8")
+    assert starts_a_process(f"{source}\nsubprocess.run(['git'])\n")

@@ -132,9 +132,16 @@ What this does not cover:
 - VS Code in the browser is optional and is Microsoft's program. It downloads its server from Microsoft when first
   opened, which SessionBay's checksum does not cover. Its web views load from `vscode-cdn.net`. By its source code (not
   measured), the address of your SessionBay page, with your install's secret name, is part of that request.
-- The ticket board is experimental and off by default. `sessionbay tasks install --mcp` downloads the packages of its MCP
+- The ticket board is optional, and nothing of it is installed until you ask. `sessionbay tasks install --mcp` downloads the packages of its MCP
   server from PyPI (or the index your pip is set to), in the versions and with the checksums of
-  [tasks/requirements.txt](tasks/requirements.txt). Without `--mcp` it downloads nothing.
+  [tasks/requirements.txt](tasks/requirements.txt), on a Mac
+  [tasks/requirements-macos.txt](tasks/requirements-macos.txt). Without `--mcp` it downloads nothing. The button in the setup and the
+  Settings does the same as the command with `--mcp`, and only when you press it.
+- A project has no tickets until it names a source. With Jira or GitHub as the source, SessionBay asks your Jira site, or github.com through `gh`, with
+  your login. It changes nothing there unless `write` is on in the `tasks` of that project and you click. With `start_moves_ticket` in a project's `tasks`, off by
+  default, your start of a session from a ticket counts as such a click. Titles and texts of tickets are other people's words:
+  they are shown without HTML, scripts and remote pictures, and a title goes into an agent's prompt only through an action's template
+  that you can read before the start. See [docs/configuration.md](docs/configuration.md#tickets).
 - Pull requests are off until you turn them on. SessionBay then asks GitHub, through `gh` and with the login it has, for your
   open pull requests, those that ask for your review and their checks: every five minutes, every minute while checks run, and
   when you ask. It holds no token and only reads. The list is kept in `pulls-cache.json` in the data folder, readable by your

@@ -37,6 +37,10 @@ REQUIRED_ROWS: tuple[str, ...] = (
     "Ticket", "Title", "Type", "Priority", "Status", "Component",
     "Created", "Updated", "Depends On", "Effort", "Related",
 )
+#: Written only where a restructuring closed the ticket.
+REPLACED_BY = "Replaced By"
+#: All rows that the engine knows.
+ALL_ROWS: tuple[str, ...] = (*REQUIRED_ROWS, "Classification", "Labels", "Allowed Models", REPLACED_BY)
 _KEY_WIDTH = 12
 _VALUE_WIDTH = 30
 
@@ -120,6 +124,21 @@ def _is_fields_table(fields: dict[str, str]) -> bool:
     return bool(fields.get("Ticket")) and (
         fields.get("Field", "").casefold() == "value" or set(REQUIRED_ROWS).issubset(fields)
     )
+
+
+def starts_with_fields_table(ids: TicketIds, text: str, ticket_id: str | None = None) -> bool:
+    """Whether the text, with or without a heading, begins with a table of a ticket's fields, of that id when one
+    is given."""
+    text = _trimmed(text)
+    if ids.heading.match(text):
+        text = _trimmed(text.partition("\n")[2])
+    text = text.lstrip()
+    if not text.startswith("|"):
+        return False
+    fields = table_fields(first_table(text))
+    if not _is_fields_table(fields):
+        return False
+    return fields["Ticket"] == ticket_id if ticket_id is not None else ids.parse(fields["Ticket"]) is not None
 
 
 def first_table(text: str) -> str:
@@ -286,6 +305,33 @@ def split_list(raw: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in raw.split(",") if part.strip() and part.strip() != "None")
 
 
+def dependency_parts(text: str) -> list[str]:
+    """What the commas of a list of dependencies separate, empty parts too. A comma in parentheses belongs to the
+    note: "TASK-001 (a, b)" is one. A parenthesis without its other one means nothing, so that it
+    hides none of the entries after it."""
+    opened: list[int] = []
+    pairs: dict[int, int] = {}
+    for at, char in enumerate(text):
+        if char == "(":
+            opened.append(at)
+        elif char == ")" and opened:
+            pairs[opened.pop()] = at
+    parts, start, at = [], 0, 0
+    while at < len(text):
+        if at in pairs:
+            at = pairs[at]
+        elif text[at] == ",":
+            parts.append(text[start:at].strip())
+            start = at + 1
+        at += 1
+    return [*parts, text[start:].strip()]
+
+
+def split_dependency_cell(raw: str) -> tuple[str, ...]:
+    """As :func:`split_list`, for the cell "Depends On"."""
+    return tuple(part for part in dependency_parts(raw) if part and part != "None")
+
+
 def status_cell(raw: str) -> str:
     """The form in which spellings of one status are equal."""
     return raw.lower().replace(" ", "-")
@@ -310,7 +356,9 @@ def open_own_file(path: Path, flags: int) -> int:
     return fd
 
 
-def _read_own_file(path: Path) -> str:
+def read_own_file(path: Path) -> str:
+    """The text of such a file. A repository can hold a link where a file of the board is expected, to a file
+    outside of it, whose text would then be shown or committed."""
     fd = open_own_file(path, os.O_RDONLY)
     try:
         stream = os.fdopen(fd, encoding="utf-8")
@@ -355,7 +403,7 @@ def _ticket(
         component=project.components.normalize(meta.get("Component", "")),
         created=meta.get("Created", ""),
         updated=meta.get("Updated", ""),
-        depends_on=split_list(meta.get("Depends On", "None")),
+        depends_on=split_dependency_cell(meta.get("Depends On", "None")),
         effort=_member(Effort, meta.get("Effort", "M"), Effort.M),
         related=meta.get("Related", "None"),
         body=body,
@@ -364,6 +412,7 @@ def _ticket(
         ),
         labels=split_list(meta.get("Labels", "")),
         allowed_models=split_list(meta.get("Allowed Models", "")),
+        replaced_by=split_list(meta.get(REPLACED_BY, "")),
     )
 
 
@@ -377,21 +426,28 @@ def parse_file(
     if not name:
         return None
     try:
-        text = _read_own_file(path)
+        text = read_own_file(path)
     except OSError:
         if require_complete:
             raise
         return None
+    return parse_text(
+        project, text, ticket_id=project.ids.format(int(name.group(1))), title=path.stem, dir_name=dir_name,
+        priority=Priority(f"P{name.group(2)}"),
+    )
+
+
+def parse_text(
+    project: Project, text: str, *, ticket_id: str, title: str, dir_name: str, priority: Priority
+) -> tuple[Ticket, dict[str, str]]:
+    """The same for a file's text. *title* and *priority* are those of its name."""
     meta = parse_meta(text)
     effective = _effective_meta(project, meta, text)
     status = status_of_cell(effective.get("Status", ""))
     ticket = _ticket(
-        project, effective,
-        ticket_id=project.ids.format(int(name.group(1))),
-        title=path.stem,
+        project, effective, ticket_id=ticket_id, title=title,
         status=status if status is not None else _DIR_TO_STATUS.get(dir_name, TicketStatus.TODO),
-        priority=Priority(f"P{name.group(2)}"),
-        body=text,
+        priority=priority, body=text,
     )
     return ticket, meta
 
@@ -406,7 +462,7 @@ def parse_legacy_file(
 ) -> tuple[Ticket, dict[str, str]] | None:
     """A ticket whose file has another name, known by its heading."""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = read_own_file(path)
     except OSError:
         return None
     heading = project.ids.heading.search(text)
@@ -432,10 +488,14 @@ def parse_legacy_file(
 # ---------------------------------------------------------------------- writing
 
 
+#: A file system takes names of 255 bytes.
+_SLUG_LENGTH = 200
+
+
 def file_name(ticket: Ticket) -> str:
     """``<id>-<priority>-<first five words of the title>.md``."""
     words = re.sub(r"[^a-z0-9\s]", "", ticket.title.lower()).split()
-    slug = "-".join(words[:5]) or "task"
+    slug = "-".join(words[:5])[:_SLUG_LENGTH] or "task"
     return f"{ticket.id}-{ticket.priority.value}-{slug}.md"
 
 
@@ -465,6 +525,7 @@ def meta_fields(ticket: Ticket) -> dict[str, str]:
         "Classification": ticket.classification.value,
         "Labels": _joined(ticket.labels),
         "Allowed Models": _joined(ticket.allowed_models),
+        **({REPLACED_BY: _joined(ticket.replaced_by)} if ticket.replaced_by else {}),
     }
 
 
@@ -478,13 +539,16 @@ def _head(ticket: Ticket) -> str:
     )
 
 
-def update_meta(body: str, ticket: Ticket, *, source_ticket_id: str | None = None) -> str:
+def update_meta(
+    body: str, ticket: Ticket, *, source_ticket_id: str | None = None, only: Collection[str] | None = None
+) -> str:
     """Write the ticket's fields into the table of *body* and leave the rest as it is. A row
-    that the table lacks is added, or the field would be lost."""
+    that the table lacks is added, or the field would be lost. With *only* these rows are
+    written and no other."""
     table = fields_table(body, source_ticket_id or ticket.id)
     if not table:
         return body
-    fields = meta_fields(ticket)
+    fields = {key: value for key, value in meta_fields(ticket).items() if only is None or key in only}
     seen: set[str] = set()
 
     def replace(match: re.Match[str]) -> str:
@@ -516,8 +580,8 @@ def render(ids: TicketIds, ticket: Ticket, *, body_is_document: bool = True) -> 
 
     head = _head(ticket)
     if ticket.body and ticket.body.strip():
-        text = ticket.body.strip()
-        if ids.heading.match(text):
+        text = _trimmed(ticket.body)
+        if _is_own_heading(ids, ticket, text.partition("\n")[0].rstrip(), body_is_document):
             text = text.partition("\n")[2].lstrip()
         if re.search(r"^## Description\s*$", text, re.MULTILINE):
             return f"{head}\n\n{text}\n"
@@ -534,6 +598,41 @@ def render(ids: TicketIds, ticket: Ticket, *, body_is_document: bool = True) -> 
     )
 
 
+def without_own_heading(ids: TicketIds, ticket: Ticket, text: str) -> str:
+    """A text that the caller wrote, without a first line that is exactly the ticket's own heading."""
+    line, _newline, rest = _trimmed(text).partition("\n")
+    return rest if _is_own_heading(ids, ticket, line.rstrip(), in_document=False) else text
+
+
+def _is_own_heading(ids: TicketIds, ticket: Ticket, line: str, in_document: bool) -> bool:
+    """Whether the line is this ticket's heading, which the new one takes the place of. In a text that the caller wrote
+    only the exact one is: every other first line is the author's. The heading of the ticket's own file can be in an
+    older form."""
+    if line in (f"# {ticket.id}: {escape_cell(ticket.title)}", f"# {ticket.id}: {ticket.title}"):
+        return True
+    named = ids.heading.match(line)
+    return in_document and named is not None and named.group(1) == ticket.id
+
+
+def _trimmed(text: str) -> str:
+    """Without what is blank around it. The first line keeps its indentation, which makes it code."""
+    return re.sub(r"\A(?:[ \t]*\r?\n)+", "", text).rstrip()
+
+
+def author_text(ids: TicketIds, ticket: Ticket) -> tuple[str, bool]:
+    """What the author wrote, without the heading and the table of fields, and whether it can be
+    written back as the text of the ticket: not if some of it stands above the table, where a
+    change of the text leaves it."""
+    table = fields_table(ticket.body, ticket.id)
+    before, _, after = ticket.body.partition(table) if table else ("", "", ticket.body)
+    heading = ids.heading.match(before or after)
+    if heading is not None:
+        line = (before or after).partition("\n")
+        before, after = (line[2], after) if before else ("", line[2])
+    text = "\n\n".join(part for part in (_trimmed(before), _trimmed(after)) if part)
+    return text, bool(table) and not before.strip()
+
+
 def as_stored(project: Project, ticket: Ticket, *, body_is_document: bool = True) -> Ticket:
     """The ticket as a file would give it back, for a store without files: its document as the
     body, and the fields as that document's table holds them. Bold fields do not count."""
@@ -545,7 +644,8 @@ def as_stored(project: Project, ticket: Ticket, *, body_is_document: bool = True
         key: unescape_cell(value)
         for key, value in table_fields(fields_table(document, ticket.id)).items()
     }
-    return fields_of(project, ticket, cells, body=document)
+    # A row of this name that the author wrote is no redirect.
+    return dataclasses.replace(fields_of(project, ticket, cells, body=document), replaced_by=ticket.replaced_by)
 
 
 def fields_of(project: Project, ticket: Ticket, cells: dict[str, str], *, body: str) -> Ticket:
@@ -621,13 +721,15 @@ def _heading_first(ids: TicketIds, ticket: Ticket, heading: str, text: str) -> s
 def split_dependencies(
     ids: TicketIds, raw: Sequence[str], known: Collection[str]
 ) -> tuple[list[str], list[str]]:
-    """The dependencies that are tickets, each once, and the rest."""
+    """The dependencies that are tickets, each once and with its note, and the rest."""
     found: list[str] = []
     rest: list[str] = []
+    seen: set[str] = set()
     for entry in raw:
-        name = entry.strip()
-        if ids.parse(name) is not None and name in known and name not in found:
-            found.append(name)
+        name = entry.partition("(")[0].strip()
+        if ids.parse(name) is not None and name in known and name not in seen:
+            seen.add(name)
+            found.append(entry.strip())
         else:
             rest.append(entry)
     return found, rest

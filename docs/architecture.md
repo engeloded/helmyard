@@ -288,7 +288,9 @@ In the repository:
 | `internal/gitview` | Branches and diffs, read only, and whether a folder is a worktree of a session's repository |
 | `internal/mail` | Messages between sessions |
 | `internal/install`, `internal/service`, `internal/doctor` | Install, service and checks |
-| `tasks` | The experimental ticket board, in Python. Off without `experimental: { tasks: true }` |
+| `internal/tracker` | The contract for tickets, and its adapters for Jira, GitHub Issues and the ticket board. See [tasks-contract.md](tasks-contract.md) |
+| `internal/tasks` | Installs and starts the ticket board, and publishes its boards |
+| `tasks` | The ticket board, in Python. Installed by hand |
 | `web` | The web app, and its browser tests in `web/e2e` |
 | `packaging` | Building a release |
 

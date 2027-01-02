@@ -39,6 +39,7 @@ const BELL: Control = ['button', /^Notifications/]
 const THEME: Control = ['button', /^Switch to (light|dark) mode$/]
 const NEW: Control = ['button', 'New session']
 const TAB_BAR: Control = ['button', 'New tab', 'in the tab bar']
+const NEW_WINDOW: Control = ['button', 'New window']
 const SPLIT: Control = ['button', 'Split this view']
 const RESUME: Control = ['button', 'Resume a conversation']
 const BACK: Control = ['button', 'Back']
@@ -69,7 +70,7 @@ function expected({ isRich, isAway, isTouch }: Setup, width: number, path: strin
   const hasSidebar = width >= (isTouch ? 1024 : PHONE_BELOW)
   const tabBar = only((hasSidebar || !isTouch) && width >= PHONE_BELOW, TAB_BAR)
   if (hasSidebar && width >= SIDEBAR_OPEN_FROM)
-    return [SEARCH, BELL, ['button', 'Collapse the sidebar'], NEW, RESUME, SPLIT, ...tabBar, ...pagesOf(isRich, 'Overview'), THEME, ['button', 'More'], ...only(!!isAway, AWAY_FILTER)]
+    return [SEARCH, BELL, ['button', 'Collapse the sidebar'], NEW, RESUME, NEW_WINDOW, SPLIT, ...tabBar, ...pagesOf(isRich, 'Overview'), THEME, ['button', 'More'], ...only(!!isAway, AWAY_FILTER)]
   if (hasSidebar) return [['button', 'Open the sidebar'], NEW, SEARCH, BELL, SPLIT, ...tabBar, ['button', 'More'], ...only(!!isAway, AWAY_RAIL)]
 
   // An open session has the whole screen, but for the way out. One of a server that is away does not open.
@@ -95,7 +96,7 @@ function openings({ isRich, isAway, mode, isTouch }: Setup, width: number): Open
       'Log out',
     ]
     const menu: Opening = { opener: ['button', 'More'], inside: items.map((name) => ['menuitem', name]) }
-    const over: Opening = { opener: ['button', 'Open the sidebar'], inside: [SEARCH, NEW, RESUME, SPLIT, ...pagesOf(isRich, 'Overview'), THEME, ['button', 'More'], ['button', 'Close'], ...only(!!isAway, AWAY_FILTER)] }
+    const over: Opening = { opener: ['button', 'Open the sidebar'], inside: [SEARCH, NEW, RESUME, NEW_WINDOW, SPLIT, ...pagesOf(isRich, 'Overview'), THEME, ['button', 'More'], ['button', 'Close'], ...only(!!isAway, AWAY_FILTER)] }
     return width < SIDEBAR_OPEN_FROM ? [menu, over] : [menu]
   }
   if (!isPhone) return []

@@ -17,12 +17,13 @@ from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
-from sessionbay_tasks import database, git, index_file
+from sessionbay_tasks import backups, database, git, index_file, publish_process
 from sessionbay_tasks.backend import TaskBackend
 from sessionbay_tasks.contract import load_contract, load_mapping
 from sessionbay_tasks.errors import BoardError, GitStateError, ProjectChoiceError, SettingsError, TaskCoreError
 from sessionbay_tasks.files_backend import FilesBackend
 from sessionbay_tasks.git import Repository
+from sessionbay_tasks.publication_address import same_repository
 from sessionbay_tasks.settings import (
     CLEAN_REPOSITORY, FILES, SQLITE, VERSION, Project, load_project, parse_project, valid_name,
 )
@@ -88,6 +89,13 @@ class Registry:
     @property
     def names(self) -> list[str]:
         return sorted({*self.projects, *self.refused})
+
+    def databases(self) -> set[Path] | None:
+        """Every file that a project has as its database, or had last. None if that cannot be told, as the settings of
+        one are refused."""
+        if self.refused:
+            return None
+        return {project.sqlite_path.resolve() for project in self.projects.values() if project.sqlite_path is not None}
 
     def choose(self, name: str | None, folder: Path, variable: str | None = None) -> Project:
         """The project of that *name*, else the one that *folder* belongs to. Never a guess.
@@ -190,11 +198,12 @@ class Registry:
                 return parent.resolve().relative_to(around.top) / project.root.relative_to(parent), True
         return None
 
-    def refuse_twins(self, project: Project, *, new: bool = False) -> None:
+    def refuse_twins(self, project: Project, *, new: bool = False, publishes: bool = False) -> None:
         """Refuse a project beside another one for the same folder, also as another worktree
         has it, with the same database, or with the same folder of tickets if one of them keeps
         its tickets there: also a copy that an import left is no board for another one. For a
-        *new* one all others must be readable."""
+        *new* one all others must be readable, and for one that *publishes* from now on the
+        repositories of the others: an ordinary write must not depend on those."""
         root = project.root.resolve()
         others = [other for other in self.projects.values() if other.name != project.name]
         self._refuse(project, f"have the same root {root}", (o for o in others if o.root.resolve() == root))
@@ -203,6 +212,7 @@ class Registry:
             self._refuse(project, f"have the same database {path}", (
                 o for o in others if o.backend == SQLITE and _same_file(o.sqlite_path, path)
             ))
+            self.refuse_same_target(project, strict=publishes)
         folder = project.tasks_dir.resolve()
         self._refuse(project, f"have the same folder of tickets {folder}", (
             o for o in others if FILES in (project.backend, o.backend) and o.tasks_dir.resolve() == folder
@@ -216,6 +226,16 @@ class Registry:
         self._refuse(project, "are the same folder in two worktrees of one repository", (
             other for other, at, moved in self._places_in(mine, readable_only=not new)
             if other.name != project.name and at == place and not moved
+        ))
+
+    def refuse_same_target(self, project: Project, *, strict: bool) -> None:
+        """Refuse a project that is published where another one is. Only a *strict* look finds
+        two folders that lead to one repository."""
+        self._refuse(project, "are published to the same branch of one repository", (
+            other for other in self.projects.values()
+            if other.name != project.name and None not in (other.publish, project.publish)
+            and other.publish.branch == project.publish.branch
+            and same_repository(other.publish.remote, project.publish.remote, strict=strict)
         ))
 
     @staticmethod
@@ -247,6 +267,8 @@ def check_places(project: Project, places: Places) -> None:
         raise BoardError(f"the root of project {project.name} is no folder: {project.root}")
     if project.backend != FILES:
         _check_database_place(project, places)
+        if project.publish is not None and project.publish.local_path is not None:
+            _refuse_own_folder(project.publish.local_path, places, "a published board")
         return
     folder = project.tasks_dir
     _refuse_own_folder(folder, places)
@@ -260,7 +282,7 @@ def check_places(project: Project, places: Places) -> None:
         if not step.is_dir():
             raise BoardError(f"the board must be a folder, and {step} is a file")
         existing = step
-    FilesBackend(folder, project).refuse_links()
+    FilesBackend(folder, project).refuse_linked_folders()
     worktree = git.worktree_root(project.root)
     if git.worktree_root(existing) != worktree:
         raise BoardError(f"the board is in another repository than its project: {folder}")
@@ -268,10 +290,10 @@ def check_places(project: Project, places: Places) -> None:
         raise BoardError(f"Git ignores the board, so it could not be committed: {folder}")
 
 
-def _refuse_own_folder(path: Path, places: Places) -> None:
+def _refuse_own_folder(path: Path, places: Places, what: str = "the board") -> None:
     for own in places.own:
         if path.resolve().is_relative_to(own.resolve()):
-            raise BoardError(f"the board cannot be in SessionBay's own folder {own}: {path}")
+            raise BoardError(f"{what} cannot be in SessionBay's own folder {own}: {path}")
 
 
 def _check_database_place(project: Project, places: Places) -> None:
@@ -314,6 +336,13 @@ def open_backend(project: Project, places: Places) -> TaskBackend:
         else SqliteBackend(project.sqlite_path, project)
     )
     backend.check_settings = lambda: require_same_settings(project, places)
+    if isinstance(backend, SqliteBackend):
+        backend.before_write = lambda board: backups.daily(
+            project, board, in_use=lambda: Registry.read(places).databases()
+        )
+        backend.before_restructure = lambda: backups.make(project, backups.folder_of(project))
+        backend.after_write = lambda: publish_process.start(project.name)
+        backend.check_target = lambda: Registry.read(places).refuse_same_target(project, strict=True)
     return backend
 
 
@@ -360,7 +389,7 @@ class Made:
 def init_board(project: Project, places: Places, *, adopt: bool = False) -> Made:
     """Make the project's empty board, or find it there. With *adopt* a database that has
     another name or root becomes this project's."""
-    _check_new_board(project, places, adopt=adopt)
+    check_new_board(project, places, adopt=adopt)
     if project.backend == FILES:
         files = FilesBackend(project.tasks_dir, project)
         return Made(files.make_board(), files.board()["total"] or None)
@@ -372,7 +401,7 @@ def init_board(project: Project, places: Places, *, adopt: bool = False) -> Made
     return Made(False, SqliteBackend(path, project).board()["total"])
 
 
-def _check_new_board(project: Project, places: Places, *, adopt: bool) -> None:
+def check_new_board(project: Project, places: Places, *, adopt: bool = False) -> None:
     """All that can be known before anything is written."""
     check_places(project, places)
     if project.backend == FILES:
@@ -436,8 +465,13 @@ def _tickets_of(project: Project) -> _Tickets:
     )
 
 
+def has_ticket_files(project: Project) -> bool:
+    return bool(_tickets_of(project).any)
+
+
 def _refuse_half_a_board(project: Project) -> None:
     """Where some tickets are not seen, their numbers would be given again."""
+    FilesBackend(project.tasks_dir, project).settle()
     found = _tickets_of(project)
     for name in found.any:
         if (prefix := _ANY_TICKET.fullmatch(name)[2]) != project.ids.prefix:
@@ -465,12 +499,24 @@ def _refuse_board_beside(project: Project, places: Places, *, adopt: bool) -> No
             "moved into a database once, these files are an old copy, and sqlite.path of the old settings names "
             "the database"
         )
-    usual = places.boards / f"{project.name}.db" if places.boards is not None else None
-    if usual is not None and os.path.lexists(usual) and (asked is None or not _same_file(usual, asked)):
-        raise BoardError(
-            f"there is a database for a project of this name at {usual}. If it is this one's, put the settings "
-            f"file {file} back, or add the project with --database alone. Else move the database away"
-        )
+    refuse_database_beside(project, places)
+
+
+def refuse_database_beside(project: Project, places: Places) -> None:
+    """Refuse a new project while a board of its name is at the usual place, or where a restore
+    puts one."""
+    if places.boards is None:
+        return
+    asked = project.sqlite_path if project.backend == SQLITE else None
+    usual = places.boards / f"{project.name}.db"
+    # No project's name has a dot in it.
+    for found in (usual, *sorted(places.boards.glob(f"{project.name}.*.db"))):
+        if os.path.lexists(found) and (asked is None or not _same_file(found, asked)):
+            advice = "or add the project with --database alone" if found == usual else "with this path in it (sqlite.path)"
+            raise BoardError(
+                f"there is a database for a project of this name at {found}. If it is this one's, put the settings "
+                f"file {places.file(project.name)} back, {advice}. Else move the database away"
+            )
 
 
 def add_project(
@@ -487,9 +533,16 @@ def add_project(
     if name in registry.names:
         raise ProjectChoiceError(f"there is a project {name!r} already: {file}")
     registry.refuse_twins(project, new=True)
-    _refuse_linked_worktree(project)
+    refuse_linked_worktree(project)
     _refuse_board_beside(project, places, adopt=adopt)
-    _check_new_board(project, places, adopt=adopt)
+    check_new_board(project, places, adopt=adopt)
+    write_new_settings(places, name, text)
+    return project
+
+
+def write_new_settings(places: Places, name: str, text: str) -> None:
+    """Hold :func:`registering`."""
+    file = places.file(name)
     temporary = file.with_name(f".{file.name}.tmp-{os.getpid()}")
     try:
         temporary.write_text(text, encoding="utf-8")
@@ -500,7 +553,13 @@ def add_project(
         raise ProjectChoiceError(f"cannot write {file}: {exc}") from exc
     finally:
         temporary.unlink(missing_ok=True)
-    return project
+
+
+def require_name(name: str) -> None:
+    if not valid_name(name):
+        raise ProjectChoiceError(
+            f"{name!r} is no project name: use a-z, 0-9, _ and -, and start with a letter or digit"
+        )
 
 
 def new_settings(
@@ -509,10 +568,7 @@ def new_settings(
 ) -> tuple[Project, str]:
     """The project and its file's text; nothing is written. A database is given with its full
     path: from then on the file alone says where it is."""
-    if not valid_name(name):
-        raise ProjectChoiceError(
-            f"{name!r} is no project name: use a-z, 0-9, _ and -, and start with a letter or digit"
-        )
+    require_name(name)
     settings: dict[str, object] = {"version": VERSION, "root": str(root.resolve())}
     if prefix is not None:
         settings["ids"] = {"prefix": prefix}
@@ -531,6 +587,18 @@ def moved_settings(project: Project, places: Places, backend: str, path: Path) -
     file = places.file(project.name)
     raw = json.loads(file.read_text(encoding="utf-8"))
     raw = {**raw, "backend": backend, "sqlite": {**raw.get("sqlite", {}), "path": str(path)}}
+    text = json.dumps(raw, indent=2, ensure_ascii=False) + "\n"
+    return parse_project(project.name, text, file=str(file)), text
+
+
+def published_settings(
+    project: Project, places: Places, publish: Mapping[str, str] | None
+) -> tuple[Project, str]:
+    """The settings with another address for publishing, or with none, and their text."""
+    file = places.file(project.name)
+    raw = {key: value for key, value in json.loads(file.read_text(encoding="utf-8")).items() if key != "publish"}
+    if publish is not None:
+        raw["publish"] = dict(publish)
     text = json.dumps(raw, indent=2, ensure_ascii=False) + "\n"
     return parse_project(project.name, text, file=str(file)), text
 
@@ -580,7 +648,7 @@ def refuse_to_dirty(project: Project, places: Places, path: Path) -> None:
             )
 
 
-def _refuse_linked_worktree(project: Project) -> None:
+def refuse_linked_worktree(project: Project) -> None:
     """A worktree comes and goes. Its project belongs to the main checkout, if there is one."""
     mine = git.repository(project.root)
     if mine is None or not mine.linked:
@@ -609,6 +677,8 @@ def problems(project: Project, registry: Registry) -> list[str]:
         lambda: registry.refuse_twins(project),
         lambda: _read_something(open_backend(project, registry.places)),
     )
+    if not found and project.backend == FILES:
+        found += FilesBackend(project.tasks_dir, project).link_errors()
     if project.labels.contract is not None:
         attempt(lambda: load_contract(
             project.labels.contract, project.labels, project.release, project.ids

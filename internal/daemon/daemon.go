@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -38,7 +39,6 @@ import (
 	"github.com/engeloded/sessionbay/internal/mail"
 	"github.com/engeloded/sessionbay/internal/marker"
 	"github.com/engeloded/sessionbay/internal/notifier"
-	"github.com/engeloded/sessionbay/internal/overview"
 	"github.com/engeloded/sessionbay/internal/photos"
 	"github.com/engeloded/sessionbay/internal/procfs"
 	"github.com/engeloded/sessionbay/internal/recovery"
@@ -48,7 +48,9 @@ import (
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/supervisor"
 	"github.com/engeloded/sessionbay/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/tasks"
 	"github.com/engeloded/sessionbay/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/tracker"
 	"github.com/engeloded/sessionbay/internal/update"
 	"github.com/engeloded/sessionbay/internal/watcher"
 	"github.com/engeloded/sessionbay/internal/webui"
@@ -86,6 +88,9 @@ type Options struct {
 	Tunnel      func(folder string) *cloudflared.Service
 	// Updates looks for newer releases; nil for a build from the source.
 	Updates *update.Watcher
+	// Tasks is the ticket engine, whose boards are published on a cycle once it is installed; nil for
+	// none of it.
+	Tasks *tasks.Tasks
 
 	// The rest is set by tests only; the zero values are the host's own.
 	Executable    string
@@ -109,12 +114,15 @@ type Daemon struct {
 	bell       *notifier.InApp
 	switches   *notifier.Switches
 	mail       *mail.Room
-	rules      overview.Rules
-	jira       *jira.Cache // nil when tasks are off
+	groupBy    []string
+	pattern    *regexp.Regexp    // finds the keys of tickets where no project with tickets says how
+	tickets    *tracker.Projects // nil while no project has any
+	jira       []*jira.Cache     // one for each project with its tickets in Jira
 	pulls      *github.Cache
 	api        *api.Server
 	servers    *servers.Hub
-	updates    *update.Watcher // nil for a build from the source
+	updates    *update.Watcher  // nil for a build from the source
+	publisher  *tasks.Publisher // nil without the ticket engine
 	pruned     time.Time
 
 	editorReleases *editor.Releases
@@ -185,6 +193,10 @@ func Start(ctx context.Context, opts Options) (*Daemon, error) {
 		return nil, err
 	}
 	d := &Daemon{dataDir: opts.DataDir, store: ledger, updates: opts.Updates}
+	if opts.Tasks != nil {
+		d.publisher = &tasks.Publisher{Tasks: opts.Tasks, Skips: leftBoards(opts.Config),
+			Env: func() []string { return d.supervisor.ProgramEnv() }} // there is no supervisor yet
+	}
 	if err := d.start(ctx, opts); err != nil {
 		return nil, errors.Join(err, d.Close())
 	}
@@ -309,11 +321,13 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if d.pulls, err = d.pullRequests(); err != nil {
 		return err
 	}
-	d.rules = overview.Rules{GroupBy: opts.Config.GroupBy, Pattern: opts.Config.TicketPattern}
+	d.groupBy, d.pattern = opts.Config.GroupBy, opts.Config.TicketPattern
 	tickets, err := d.tasks(opts)
 	if err != nil {
 		return err
 	}
+	// Before any of the caches runs: a login that one of them found refused is not sent by the next.
+	refused := jira.Share(d.jira)
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return fmt.Errorf("daemon: %w", err)
@@ -368,9 +382,9 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets, Pulls: d.pulls,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
-		Editor: editorFactory, EditorReleases: d.editorReleases,
+		Editor: editorFactory, EditorReleases: d.editorReleases, TaskEngine: taskEngine(opts.Tasks, os.Getuid(), d.supervisor.Program),
 		ServerID: serverID, ServerName: hostName(), Servers: d.servers,
-		Mail: d.mail, Programs: d.supervisor.Program, AgentVersion: d.supervisor.ProgramVersion, JiraTransport: opts.JiraTransport, Updates: updates,
+		Mail: d.mail, Programs: d.supervisor.Program, AgentVersion: d.supervisor.ProgramVersion, JiraTransport: opts.JiraTransport, JiraRefusals: refused, Updates: updates,
 	})
 	return err
 }

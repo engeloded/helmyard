@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -89,6 +90,24 @@ func reporter(session, group string) (store.ProgressOf, error) {
 		return store.ProgressOf{}, invalidRequest("name either a session or a group")
 	}
 	return store.ProgressOf{SessionID: session, GroupKey: group}, nil
+}
+
+// isForeign reports that the key is one of another project, though the source of the named one has it too.
+func (s *Server) isForeign(name, key string) bool {
+	return ForeignTicket(s.cfg.Config, name, key) != ""
+}
+
+// groupKey is the key that the group has now, for one that may be named as before each project had its own tickets.
+// A key that several groups can be is refused, and any other is left as it is.
+func (s *Server) groupKey(view *overview.View, group string) (string, error) {
+	switch to := view.Renamed(group, s.cfg.Tickets.WithTickets(), s.isForeign); len(to) {
+	case 0:
+		return group, nil
+	case 1:
+		return to[0], nil
+	default:
+		return "", invalidRequest(group + " can be a ticket of more than one project: name the group as " + strings.Join(to, " or "))
+	}
 }
 
 // text is a text in one line.
@@ -189,6 +208,12 @@ func (s *Server) patchProgress(w http.ResponseWriter, r *http.Request) {
 	}
 	defer done()
 	of, err := reporter(body.Session, body.Group)
+	if err == nil && of.GroupKey != "" {
+		var view *overview.View
+		if _, view, err = s.view(); err == nil {
+			of.GroupKey, err = s.groupKey(view, of.GroupKey)
+		}
+	}
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -219,10 +244,15 @@ func (s *Server) listProgress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
+	group, err := s.groupKey(view, query.Get("group"))
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	items := []Progress{}
 	for _, p := range all {
 		one := toProgress(p, view)
-		if (query.Get("group") == "" || one.GroupKey == query.Get("group")) && (query.Get("session") == "" || one.Session == query.Get("session")) {
+		if (group == "" || one.GroupKey == group) && (query.Get("session") == "" || one.Session == query.Get("session")) {
 			items = append(items, one)
 		}
 	}
@@ -240,7 +270,17 @@ func (s *Server) dropProgress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	if err := s.cfg.Store.DropProgress(of); err != nil {
+	err = s.cfg.Store.DropProgress(of)
+	// First as it is named: a report can still be under a key of the old form.
+	if errors.Is(err, store.ErrNotFound) && of.GroupKey != "" {
+		var view *overview.View
+		if _, view, err = s.view(); err == nil {
+			if of.GroupKey, err = s.groupKey(view, of.GroupKey); err == nil {
+				err = s.cfg.Store.DropProgress(of)
+			}
+		}
+	}
+	if err != nil {
 		writeError(w, r, err)
 		return
 	}

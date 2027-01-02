@@ -54,6 +54,11 @@ class TicketIds:
         match = self.whole.fullmatch(value)
         return int(match.group(1)) if match else None
 
+    def is_plain(self, value: str) -> bool:
+        """True for an id exactly as the engine writes it."""
+        number = self.parse(value)
+        return number is not None and self.format(number) == value
+
     # ------------------------------------------------------------------ patterns
 
     @cached_property
@@ -117,10 +122,6 @@ class TicketIds:
         link is required, so that an id in another row's dependencies is not taken for a
         row; and only the row's first link counts."""
         return re.compile(rf"^\s*\|[^\n]*?\[({self.pattern})\]\([^)]+\)", re.MULTILINE)
-
-    @cached_property
-    def index_link(self) -> re.Pattern[str]:
-        return re.compile(rf"\[({self.pattern})\]")
 
     @cached_property
     def ticket_field(self) -> re.Pattern[str]:

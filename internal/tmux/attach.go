@@ -2,6 +2,7 @@ package tmux
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -63,9 +64,18 @@ func (s *Server) Attach(name string, cols, rows uint16, yields bool) (*Client, e
 	// only to that, and the client leads a process group of its own that Close can end.
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: cols, Rows: rows})
 	if err != nil {
-		return nil, fmt.Errorf("tmux: attach: %w", err)
+		return nil, notAttached(err)
 	}
 	return &Client{server: s, session: name, ptmx: ptmx, cmd: cmd, scroll: &copyMode{server: s, session: name}}, nil
+}
+
+// notAttached is the error of a client that did not start. Linux says that the disk is full when it has no
+// pseudo-terminal left, so that one is not passed on as such.
+func notAttached(err error) error {
+	if errors.Is(err, syscall.ENOSPC) {
+		return errors.New("tmux: attach: this machine has no pseudo-terminal left")
+	}
+	return fmt.Errorf("tmux: attach: %w", err)
 }
 
 // Clients lists the clients of a session, except tmux's control clients.
