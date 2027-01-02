@@ -375,7 +375,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	}
 	d.api, err = api.New(api.Config{
 		Token: token, DraftKey: draftKey, Config: opts.Config, Store: d.store, Supervisor: api.FromSupervisor(d.supervisor), Recovery: d.recovery,
-		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Activity: d.activity.now, ActivityHeld: d.activity.heldNow, SeenEnds: d.activity.readEnds, Bell: d.bell, AlertSwitches: d.switches, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
+		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Activity: d.activity.now, ActivityHeld: d.activity.heldNow, Bell: d.bell, AlertSwitches: d.switches, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
 		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), WaitsFor: d.WaitsFor, ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
 		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets, Pulls: d.pulls,
