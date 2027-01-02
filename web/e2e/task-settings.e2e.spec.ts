@@ -4,6 +4,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
+import { inPane, panes, pick, sidebar } from './tabs'
 
 // The settings of a board of SessionBay Tasks, with the real engine and a board of this test's own.
 
@@ -96,6 +97,26 @@ test.describe('the settings of a board', () => {
     await page.getByRole('button', { name: 'Take the file, drop my changes' }).click()
     await expect(field(page, 'Daily backups')).toHaveValue('5')
     await expect(save(page)).toHaveCount(0)
+  })
+
+  test('changes are asked about before their pane goes', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a phone has no such keys')
+    await page.goto(`${run.state.baseURL}/history`)
+    await page.keyboard.press('Alt+Shift+KeyD')
+    await pick(page, 'tasks')
+    await inPane(page, 'Tasks').getByRole('link', { name: 'Board settings' }).click()
+    const acronyms = inPane(page, 'Tasks').getByRole('textbox', { name: 'Acronyms', exact: true })
+    await acronyms.fill('unsaved')
+    const dialog = page.getByRole('dialog', { name: 'Leave without saving?' })
+    await page.keyboard.press('Alt+Shift+KeyW')
+    await dialog.getByRole('button', { name: 'Stay' }).click()
+    await expect(panes(page)).toHaveCount(2)
+    await sidebar(page).getByRole('link', { name: 'Tasks', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Stay' }).click()
+    await expect(acronyms).toHaveValue('unsaved')
+    await sidebar(page).getByRole('link', { name: 'Tasks', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Leave' }).click()
+    await expect(inPane(page, 'Tasks').locator('[data-ticket="SHOP-001"]')).toBeVisible()
   })
 
   test('works by keyboard alone', async ({ page, isMobile }) => {

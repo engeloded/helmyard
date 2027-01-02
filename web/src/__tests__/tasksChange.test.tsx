@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, fireEvent, within, waitFor, act } from '@testing-library/react'
 import type { TaskOutcome } from '../api/tasks'
 import { APIError } from '../api/types'
+import { hasEdits, PAGE } from '../lib/workspace/edits'
 import { resetWorld, world } from './homeWorld'
 import { boardOf, detailOf, field, onScreen, serve, taskApi, taskOf } from './tasksWorld'
 import { openPage } from './tasksHarness'
@@ -260,6 +261,15 @@ describe('the text and the comments', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(taskApi.change).toHaveBeenCalledWith('b', [{ key: 'A-1', field: 'text', from: 'Some *text*', to: 'New words' }], []))
     await waitFor(() => expect(within(panel).queryByRole('textbox', { name: 'Text' })).toBeNull())
+  })
+
+  it('has the window know of it, which closes tabs and panes', async () => {
+    const panel = await openTicket()
+    const box = within(panel).getByRole('textbox', { name: 'New comment' })
+    fireEvent.change(box, { target: { value: 'Half a' } })
+    expect(hasEdits(PAGE)).toBe(true)
+    fireEvent.change(box, { target: { value: '' } })
+    expect(hasEdits(PAGE)).toBe(false)
   })
 
   it('leaves it when told to', async () => {

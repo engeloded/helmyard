@@ -1,5 +1,5 @@
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useBlocker } from '@tanstack/react-router'
+import { Link, useBlocker, useRouterState } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, ExternalLink, Lock, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Alert } from '@/components/ui/alert'
@@ -12,6 +12,7 @@ import type { LineStore } from '@/lib/tasks/lines'
 import { isClosed } from '@/lib/tasks/groups'
 import { holdersOf, isBlocked, type Relations } from '@/lib/tasks/relations'
 import { cn } from '@/lib/utils'
+import { useUnsaved, withinOf } from '@/lib/workspace/edits'
 import { FieldEdit, LineEdit } from './TaskFields'
 import { LoseTextDialog } from './TaskQuestions'
 import { nameOfRef, Progress, StateMark, TaskActions, type TaskContext } from './TaskRow'
@@ -131,6 +132,7 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
     enableBeforeUnload: () => isDirty,
     withResolver: true,
   })
+  useUnsaved(isDirty, useRouterState({ select: (s) => withinOf(s.location.href, ['board', 'ticket']) }))
 
   const fields = useRef<HTMLDivElement>(null)
   useEffect(() => {

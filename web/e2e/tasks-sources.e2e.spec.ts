@@ -308,6 +308,19 @@ for (const source of [jira(), gitHub(), builtin()]) {
       await expect(bar).toHaveCount(0)
     })
 
+    test('asks before a split takes a comment that is not sent', async ({ page, isMobile }) => {
+      test.skip(isMobile, 'a phone has no such keys')
+      const comment = (await openFirst(page)).getByRole('textbox', { name: 'New comment' })
+      await comment.fill('half a')
+      await page.keyboard.press('Alt+Shift+KeyD')
+      await dialog(page).getByRole('button', { name: 'Stay' }).click()
+      await expect(comment).toHaveValue('half a')
+      await expect(page.locator('iframe')).toHaveCount(0)
+      await page.keyboard.press('Alt+Shift+KeyD')
+      await dialog(page).getByRole('button', { name: 'Leave' }).click()
+      await expect(page.locator('iframe')).not.toHaveCount(0)
+    })
+
     test('comments, and makes a new ticket', async ({ page }) => {
       const ticket = await openFirst(page)
       await ticket.getByRole('textbox', { name: 'New comment' }).fill('Seen it **twice**')

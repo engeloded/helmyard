@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useBlocker, useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, useBlocker, useNavigate, useRouterState, useSearch } from '@tanstack/react-router'
 import { ChevronLeft } from 'lucide-react'
 import { Fold } from '@/components/Fold'
 import { LeaveDialog, PowerDialog } from '@/components/settings/SettingsNotes'
@@ -15,6 +15,7 @@ import { commandOf, fieldOfKey, readSettings, withSetting, writeSettings } from 
 import { parseTasksSearch } from '@/lib/tasks/search'
 import { fieldLook } from '@/lib/tasks/look'
 import { cn } from '@/lib/utils'
+import { useUnsaved, withinOf } from '@/lib/workspace/edits'
 import { useShell } from '../shellContext'
 
 const note = 'py-10 text-center text-sm text-muted-foreground'
@@ -49,6 +50,7 @@ function Settings({ board }: { board: string }) {
     enableBeforeUnload: () => hasDraft,
     withResolver: true,
   })
+  useUnsaved(hasDraft, useRouterState({ select: (s) => withinOf(s.location.href, ['board']) }))
 
   const command = joinCommand(commandOf(settings))
   const isNewCommand = command !== '' && command !== joinCommand(commandOf(readSettings(file?.text ?? '')))

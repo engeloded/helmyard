@@ -27,7 +27,19 @@ const subscribe = (listener: () => void) => {
 }
 export const useHasEdits = () => useSyncExternalStore(subscribe, () => edits.size > 0)
 
-const isWithin = (href: string, path: string) => pathOf(href || '/') === path || pathOf(href || '/').startsWith(`${path}/`)
+/** Whether an address is where the changes are kept: under the path, and with the parameters that are
+ *  named there. An empty one is one that the address has not. */
+const isWithin = (href: string, within: string) => {
+  const [path, named] = within.split('?')
+  const has = new URLSearchParams(href.split('#')[0].split('?')[1])
+  return (pathOf(href || '/') === path || pathOf(href || '/').startsWith(`${path}/`)) && [...new URLSearchParams(named)].every(([name, value]) => (has.get(name) ?? '') === value)
+}
+
+/** The page at this address, told apart by these parameters. */
+export function withinOf(href: string, names: string[]) {
+  const has = new URLSearchParams(href.split('#')[0].split('?')[1])
+  return `${pathOf(href)}?${new URLSearchParams(names.map((name) => [name, has.get(name) ?? '']))}`
+}
 
 /** The panes whose changes would be lost in another layout. */
 export const lostIn = (next: Workspace): number[] =>

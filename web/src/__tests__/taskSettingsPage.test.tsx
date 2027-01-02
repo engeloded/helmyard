@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BoardSettings } from '../api/tasks'
 import { APIError } from '../api/types'
+import { hasEdits, PAGE } from '../lib/workspace/edits'
 import { TaskSettingsPage } from '../routes/pages/TaskSettingsPage'
 import { renderInRouter } from './renderInRouter'
 import { boardOf, boardsOf } from './tasksWorld'
@@ -211,6 +212,15 @@ describe('the settings of a board', () => {
     expect(screen.getByRole('textbox', { name: 'Report' })).toBeDisabled()
     fireEvent.change(text(), { target: { value: before } })
     expect(screen.getByRole('textbox', { name: 'Report' })).toHaveValue('{"axis":')
+  })
+
+  it('has the window know of changes, which closes tabs and panes', async () => {
+    await open()
+    expect(hasEdits(PAGE)).toBe(false)
+    fireEvent.change(text(), { target: { value: '{' } })
+    expect(hasEdits(PAGE)).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(hasEdits(PAGE)).toBe(false)
   })
 
   it('stays with its board when another comes first in the list', async () => {
