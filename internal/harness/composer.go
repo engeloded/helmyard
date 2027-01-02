@@ -124,7 +124,7 @@ var boxCutRule = regexp.MustCompile(`^─+ ↑ \d+ more `)
 // the top. What is in sight of the text is not enough to send it, but in a higher window all of it is.
 // A dialog can look the same.
 func BoxCut(v Screen) bool {
-	rows := v.placed()
+	rows := v.PlacedRows()
 	if v.Scrolled || v.CursorY < 0 || v.CursorY >= len(rows) {
 		return false
 	}
@@ -228,7 +228,7 @@ func ComposerListsCommand(v Screen, command string) bool {
 	if !ok {
 		return false
 	}
-	rows := v.placed()
+	rows := v.PlacedRows()
 	above := box.top
 	if above > 0 && strings.HasPrefix(rows[above-1], Rule) {
 		above--
@@ -394,9 +394,9 @@ var commandPattern = regexp.MustCompile(`^/[A-Za-z_][\w:-]*(?:\s|$)`)
 // IsCommand reports that an agent takes the text for one of its commands.
 func IsCommand(text string) bool { return commandPattern.MatchString(text) }
 
-// placed are the lines a screen shows, without their styles, each in its row: the cursor and the
+// PlacedRows are the lines a screen shows, without their styles, each in its row: the cursor and the
 // message box are found by these.
-func (v Screen) placed() []string {
+func (v Screen) PlacedRows() []string {
 	all, _ := splitDim(v.Styled)
 	return all
 }
@@ -404,7 +404,7 @@ func (v Screen) placed() []string {
 // Rows are what a screen says, without its styles and without a running timer.
 func (v Screen) Rows() []string {
 	all, _ := splitDim(v.Styled)
-	still := all
+	still, _ := withoutTimers(all)
 	return still
 }
 

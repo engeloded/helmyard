@@ -44,15 +44,52 @@ func TestRowsLeaveOutATimerInARow(t *testing.T) {
 	}
 }
 
-// A command can speak of the notice. Nothing of a command is left out of what a person reads.
-func TestRowsKeepWhatOnlySpeaksOfATimer(t *testing.T) {
-	for _, row := range []string{
-		`  echo "Claude Code will automatically block this request in 1:16, to avoid holding up an unattended session"`,
-		" ⚠ Claude Code will automatically block this request in 1:16, to avoid holding up an unattended session; rm -rf x",
-		" ⚠ Claude Code will automatically block this request in one minute",
+// A command can have the words of a timer. Nothing of a command is left out of what a person reads.
+func TestRowsKeepATimerInACommand(t *testing.T) {
+	for _, command := range [][]string{
+		{`   echo "Claude Code will automatically block this request in 1:16, to avoid holding up an unattended session"`},
+		{"   ⚠ Claude Code will automatically block this request in 1:16, to avoid holding up an unattended session"},
+		{"   ./deploy auto-resolves in 5m; rm -rf x"},
+		{"   auto-resolves in 5s"},
+		{"   auto-continue in 45s · any key to stay"},
+		{" ⚠ Claude Code will automatically block this request in 1:16, to avoid holding up an unattended session; rm -rf x"},
 	} {
-		if got := (Screen{Styled: row}).Rows(); !slices.Equal(got, []string{row}) {
-			t.Errorf("rows = %q, want %q", got, row)
+		shown := permission(command...)
+		rows := shown.Rows()
+		if !slices.Equal(rows, shown.PlacedRows()) || shown.TimeLeft() != "" {
+			t.Errorf("rows = %q, time left %q", rows, shown.TimeLeft())
 		}
+	}
+}
+
+func TestRowsLeaveOutAWrappedTimer(t *testing.T) {
+	for text, left := range map[string]string{
+		"  esc to interrupt · auto-resolves in 1m\n  05s":               "1m 05s",
+		"  esc to interrupt · auto-resolves in\n  55s":                  "55s",
+		"  Enter to select · auto-continue in 45s ·\n  any key to stay": "45s",
+	} {
+		shown := Screen{Styled: " 1. Yes\n\n" + text}
+		want := strings.SplitN(strings.TrimRight(text[:strings.Index(text, " · auto")], " "), "\n", 2)[0]
+		if got := shown.Rows(); !slices.Equal(got, []string{" 1. Yes", "", want}) || shown.TimeLeft() != left {
+			t.Errorf("%q: rows %q, time left %q", text, got, shown.TimeLeft())
+		}
+	}
+}
+
+// A structured choice is read by its cursor, and is told without its timer all the same.
+func TestAChoiceHasNoTimer(t *testing.T) {
+	read := func(notice ...string) ([]string, StartupOptions) {
+		rows := append([]string{strings.Repeat("─", 40), " Bash command", "", "   touch a", ""}, notice...)
+		rows = append(rows, " Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", " Enter to confirm · Esc to cancel")
+		shown, options, _, ok := ReadScreenChoice(Screen{Styled: strings.Join(rows, "\n"), CursorHidden: true, Cols: 80})
+		if !ok {
+			t.Fatalf("no choice in %q", rows)
+		}
+		return shown, options
+	}
+	wantRows, want := read()
+	rows, options := read(" ⚠ Claude Code will automatically block this request in 1:16, to avoid", " holding up an unattended session", "")
+	if !slices.Equal(rows, wantRows) || options != want {
+		t.Errorf("%q %+v, want %q %+v", rows, options, wantRows, want)
 	}
 }
