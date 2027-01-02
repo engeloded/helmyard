@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import type { ProjectTasks, SetupInfo, SetupSettings, TasksSetup } from '../api/setup'
 import type { ConfigField, ConfigFile } from '../api/types'
-import { readConfig, valueAt } from '../lib/config/configText'
 import { applyDraft, boundToSite, draftOf, leftLogin, NO_TASKS, withSite, type TasksChoice } from '../lib/setupText'
 import { SetupPage } from '../routes/pages/SetupPage'
 import { renderInRouter } from './renderInRouter'
@@ -47,15 +46,15 @@ describe('What the choice of tasks writes', () => {
   const jira = { mode: 'jira', site: 'https://x.example', email: 'a@x.example', token: new Map([['env', 'JIRA']]) } as const
   const inForce = { mode: 'jira', site: jira.site, email: jira.email, token: { env: 'JIRA' } } as const
 
-  it('is nothing when it stays, also where the command line is on', () => {
-    const text = 'experimental: { tasks: true }\n'
+  it('is nothing when it stays', () => {
+    const text = 'experimental: { tasks: false }\n'
     expect(written(text, [{}], {})).toEqual({ text, changes: [] })
   })
 
-  it('is the flag of the app, and the source of a new project', () => {
+  it('is the source of a new project, and no switch', () => {
     const settings = settingsWith()
     const { text } = applyDraft('', settings, { ...draftOf(settings, []), projects: [{ name: 'AB', folder: '/w', tasks: { ...NO_TASKS, mode: 'builtin' } }] }, info)
-    expect(text).toBe('experimental:\n  tasks: true\nprojects:\n  AB:\n    folder: /w\n    tasks:\n      mode: builtin\n')
+    expect(text).toBe('projects:\n  AB:\n    folder: /w\n    tasks:\n      mode: builtin\n')
   })
 
   it('has what Jira needs, and where its token is', () => {
@@ -64,30 +63,17 @@ describe('What the choice of tasks writes', () => {
     expect(changes).toContainEqual({ what: 'The Jira token of AB is', is: 'in the variable JIRA' })
   })
 
-  const two = 'experimental:\n  jira: true\n  tasks: true\nprojects:\n  AB:\n    folder: /w/0\n    tasks: { mode: jira, site: https://x.example }\n  CD:\n    folder: /w/1\n    tasks: { mode: jira }\n'
+  const two = 'projects:\n  AB:\n    folder: /w/0\n    tasks: { mode: jira, site: https://x.example }\n  CD:\n    folder: /w/1\n    tasks: { mode: jira }\n'
 
-  it('keeps a flag as long as a project uses it', () => {
-    const { text } = written(two, [inForce, inForce], { mode: 'off' })
-    expect(text).toContain('jira: true')
-    expect(text).toContain('tasks: true')
-    expect(text).toContain('site: https://x.example')
-  })
-
-  it('turns off all that runs when the last source goes', () => {
-    const { text, changes } = written(two, [inForce, inForce], { mode: 'off' }, { mode: 'off' })
-    expect(text).toContain('jira: false')
-    expect(text).toContain('tasks: false')
-    expect(changes).toEqual([{ what: 'Tickets of AB come from', is: 'nowhere' }, { what: 'Tickets of CD come from', is: 'nowhere' }])
-  })
-
-  it('does not wake up a project that a flag held back', () => {
-    const text = 'experimental: { jira: false }\nprojects:\n  AB:\n    folder: /w/0\n    tasks: { mode: jira }\n  CD:\n    folder: /w/1\n'
-    expect(written(text, [{}, {}], {}, {})).toEqual({ text, changes: [] })
-    const { text: now, changes } = written(text, [{}, {}], {}, jira)
-    expect(valueAt(readConfig(now), ['experimental', 'jira'])).toBe(true)
-    expect(valueAt(readConfig(now), ['projects', 'AB', 'tasks', 'mode'])).toBe('off')
-    expect(valueAt(readConfig(now), ['projects', 'CD', 'tasks', 'mode'])).toBe('jira')
-    expect(changes[0]).toEqual({ what: 'Tickets of AB come from', is: 'nowhere' })
+  it('writes no switch and leaves an old one alone', () => {
+    const old = 'experimental: { jira: false }\n'
+    for (const text of [two, old + two]) {
+      const { text: now, changes } = written(text, [inForce, inForce], { mode: 'off' }, { mode: 'off' })
+      expect(now.startsWith(old)).toBe(text.startsWith(old))
+      expect(now.replace(old, '')).not.toContain('experimental')
+      expect(now).toContain('site: https://x.example')
+      expect(changes).toEqual([{ what: 'Tickets of AB come from', is: 'nowhere' }, { what: 'Tickets of CD come from', is: 'nowhere' }])
+    }
   })
 
   it('keeps a token and a cloud ID with their site', () => {
@@ -105,18 +91,27 @@ describe('What the choice of tasks writes', () => {
     expect(withSite({ ...NO_TASKS, token: one.token }, 'https://n', [])).toMatchObject({ token: one.token })
   })
 
+  it('takes the boards of a Jira site away with the site, and says so', () => {
+    const text = 'projects:\n  AB:\n    folder: /w/0\n    tasks:\n      mode: jira\n      site: https://x.example\n      boards: [AB]\n'
+    const before: Tasks[] = [{ ...inForce, boards: ['AB'] }]
+    const { text: now, changes } = written(text, before, { site: 'https://other.example' })
+    expect(now).not.toContain('boards')
+    expect(changes).toContainEqual({ what: 'The boards of AB', is: 'none, as they were those of https://x.example' })
+    expect(written(text, before, { site: 'https://x.example/' }).text).toContain('boards: [AB]')
+  })
+
   it('leaves out the repositories that Jira would refuse, and says that tickets can be changed', () => {
-    const text = 'experimental:\n  github: true\nprojects:\n  AB:\n    folder: /w/0\n    tasks:\n      mode: github\n      boards: [demo/shop, AB]\n      write: true\n'
+    const text = 'projects:\n  AB:\n    folder: /w/0\n    tasks:\n      mode: github\n      boards: [demo/shop, AB]\n      write: true\n'
     const { text: now, changes } = written(text, [{ mode: 'github', boards: ['demo/shop', 'AB'], write: true }], jira)
     expect(now).not.toContain('demo/shop')
-    expect(now).toContain('github: false')
+    expect(now).not.toContain('experimental')
     expect(changes).toContainEqual({ what: 'The boards of AB', is: 'AB' })
     expect(changes).toContainEqual({ what: 'Tickets of AB can be changed in', is: 'Jira' })
   })
 })
 
 const engine = (more: Partial<Extract<TasksSetup, { supported: true }>> = {}): TasksSetup => ({
-  supported: true, installed: false, usable: false, mcp: false, python: '3.13', problem: '', used_by: [], job: null, ...more,
+  supported: true, installed: false, usable: false, mcp: false, python: '3.13', program: '/bin/sessionbay', problem: '', used_by: [], job: null, ...more,
 })
 
 describe('The step about tasks', () => {
@@ -251,6 +246,36 @@ describe('The step about tasks', () => {
     api.getConfig.mockResolvedValue(file('', [{ mode: 'github' }]))
     await open()
     expect(screen.getByLabelText('Tasks of AB')).toHaveValue('github')
+  })
+
+  it('keeps the key of a saved project, and not that of a new one', async () => {
+    renderInRouter(SetupPage, '/setup')
+    await screen.findByText('/bin/claude')
+    for (let i = 0; i < 2; i++) press('Next')
+    expect(await screen.findByLabelText('Key')).toHaveAttribute('readonly')
+    expect(screen.getByLabelText('Key')).toHaveAccessibleDescription(/change the configuration file/)
+    press('Add a project')
+    expect(screen.getAllByLabelText('Key')[1]).not.toHaveAttribute('readonly')
+  })
+
+  it('says that the old block of tickets does nothing, and shows nothing of it', async () => {
+    api.getConfig.mockResolvedValue(file('tasks: { mode: jira, token: { env: OLD_TOKEN } }\n'))
+    await open()
+    expect(screen.getByRole('alert')).toHaveTextContent('its login is no longer used')
+    expect(screen.queryByText(/OLD_TOKEN/)).toBeNull()
+  })
+
+  it('says where GitHub Issues is set', async () => {
+    await open()
+    expect(screen.getByRole('link', { name: 'Settings, Projects' })).toHaveAttribute('href', '/settings/projects')
+  })
+
+  it('shows how to connect an agent once the server for agents is there', async () => {
+    api.getTasksSetup.mockResolvedValue(engine({ installed: true, usable: true, mcp: true, program: '/h/my apps/sessionbay' }))
+    await open()
+    expect(await screen.findByText('claude mcp add --scope user sessionbay-tasks -- "/h/my apps/sessionbay" taskctl mcp')).toBeInTheDocument()
+    expect(screen.getByText('codex mcp add sessionbay-tasks -- "/h/my apps/sessionbay" taskctl mcp')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy the command for Codex' })).toBeInTheDocument()
   })
 
   it('says that boards stay when they are left', async () => {

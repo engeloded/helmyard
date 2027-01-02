@@ -1,6 +1,6 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { test, expect, type BrowserContext, type Page } from '@playwright/test'
+import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { claudeTalk, endsTurn, needsPermission, waits } from './chat-talk'
 import { startDaemon, stopDaemon } from './daemon'
 import { openSessionList, daemonApi, kill, launch, showTerminal, tmux } from './helpers'
@@ -70,11 +70,13 @@ test('the sessions of a connected server are in the list, and one of them works 
       await page.screenshot({ path: test.info().outputPath(`home-${phone ? 'phone' : 'desktop'}.png`), fullPage: true })
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
 
-      const filter = phone ? main.getByRole('radiogroup', { name: 'Server', exact: true }) : main.getByRole('group', { name: 'Servers', exact: true })
-      const role = phone ? 'radio' : 'button'
-      await filter.getByRole(role).nth(1).click()
+      // The list of a phone has one button with a menu, the page a button for each.
+      const chips = main.getByRole('group', { name: 'Servers', exact: true }).getByRole('button')
+      if (phone) await chooseServer(main, 1)
+      else await chips.nth(1).click()
       await expect(row).toBeHidden()
-      await filter.getByRole(role, { name: 'my-vm' }).click()
+      if (phone) await chooseServer(main, /my-vm/)
+      else await chips.filter({ hasText: 'my-vm' }).click()
       if (!phone) await expect(page).toHaveURL(/\?server=[a-z0-9]{6}$/)
       await page.reload()
       await sessionLink.click()
@@ -135,14 +137,13 @@ test('the session list shows them beside its own, by name and by filter', async 
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
       await picture('all')
 
-      const filter = page.getByRole('radiogroup', { name: 'Server' }).filter({ visible: true }).last()
-      await filter.getByRole('radio', { name: 'my-vm' }).click()
+      await chooseServer(page, /my-vm/)
       await expect(near).toBeHidden()
       await expect(far).toBeVisible()
-      await filter.getByRole('radio').nth(1).click()
+      await chooseServer(page, 1)
       await expect(far).toBeHidden()
       await expect(near).toBeVisible()
-      await filter.getByRole('radio', { name: 'All' }).click()
+      await chooseServer(page, /All servers/)
 
       await far.click()
       await expect(page).toHaveURL(new RegExp(`/sessions/[a-z0-9]{6}~${session.id}`))
@@ -158,7 +159,10 @@ test('the session list shows them beside its own, by name and by filter', async 
     await page.goto(hub.state.baseURL)
     const far = page.locator('[data-session-list] [data-name="far away"]')
     await expect(far).toBeVisible()
+    // Overview says why only where that server is the chosen one.
+    const chip = page.getByRole('main').getByRole('group', { name: 'Servers' }).getByRole('button', { name: /my-vm/ })
     await stopDaemon(there.state)
+    await chip.click()
     await expect(page.getByText(/my-vm is (offline|not connected)/)).toBeVisible({ timeout: 40_000 })
     await expect(far).toBeVisible()
     await expect(page.getByRole('button', { name: 'Try my-vm again' })).toBeVisible()
@@ -383,7 +387,7 @@ test('a finished turn of a connected server is seen there once its page is looke
   }
 })
 
-test('a server behind a VPN that goes off is said to be away on every page, and comes back by itself with all that happened', async ({ browser }) => {
+test('a server behind a VPN that goes off is said to be away where it matters, and comes back by itself with all that happened', async ({ browser }) => {
   test.setTimeout(240_000)
   let atHome = ''
   const { hub, teardown, vpn } = await twoServers(async () => { atHome = (await launch('shell', 'at home')).id })
@@ -408,10 +412,12 @@ test('a server behind a VPN that goes off is said to be away on every page, and 
     await box.fill('typed before the VPN went off')
     const small = await open(true, `/sessions/${key}~${shell.id}`)
     await showTerminal(small)
+    const list = await open(true, '/sessions')
+    await chooseServer(list.getByRole('main'), /my-vm/)
     // A terminal of the main server has nothing to do with it.
     const own = await open(false, `/sessions/${atHome}`)
     await showTerminal(own)
-    const pages = { home, terminal, small, own, chat, settings: await open(true, '/settings'), list: await open(true, '/sessions'), history: await open(false, '/history') }
+    const pages = { terminal, small, chat, list }
     await home.waitForTimeout(4_000) // the hub knows what waited before
 
     // No terminal changes its size, which would paint the agent anew.
@@ -422,22 +428,33 @@ test('a server behind a VPN that goes off is said to be away on every page, and 
     needsPermission(talk, 'May I delete the build?')
     for (const [name, page] of Object.entries(pages)) {
       const line = awayOn(page)
-      if (name === 'own') {
-        await page.screenshot({ path: test.info().outputPath('vpn-off-own-folded.png') })
-        await line.getByRole('button', { name: 'my-vm is away' }).click()
-      }
       await expect(line).toContainText('my-vm is offline', { timeout: 45_000 })
-      if (name === 'home') expect(Date.now() - began).toBeLessThan(30_000)
+      if (name === 'terminal') expect(Date.now() - began).toBeLessThan(30_000)
       await expect(line).toContainText('if it needs a VPN, is that on?', { timeout: 20_000 })
       await expect(line.getByRole('button', { name: 'Try my-vm again' })).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
       await page.screenshot({ path: test.info().outputPath(`vpn-off-${name}.png`) })
     }
+    // A page that has nothing to do with that server says nothing. Its list marks the button of the filter.
+    await expect(awayOn(own)).toHaveCount(0)
+    // Neither does Overview for all servers. It does for that one.
+    await expect(awayOn(home)).toHaveCount(0)
+    await own.getByRole('button', { name: /^Filter: .*offline/ }).click()
+    // The menu stays open to show what comes of it.
+    await own.getByRole('menuitem', { name: 'Try my-vm again' }).click()
+    await expect(own.getByRole('menuitem', { name: /^Try(ing)? my-vm/ })).toBeVisible()
+    await own.screenshot({ path: test.info().outputPath('vpn-off-filter.png') })
+    await own.keyboard.press('Escape')
     await expect(home.getByRole('link', { name: 'Open session far away' })).toBeVisible()
     await expect(home.getByText('(offline)').first()).toBeVisible()
     // Nothing claims to know how they stand.
     await expect(home.getByText('One is open. Two are out of reach.')).toBeVisible()
     await expect(home.locator('main [data-session]').getByText('not known')).toHaveCount(2)
+    const chips = home.getByRole('main').getByRole('group', { name: 'Servers' })
+    await chips.getByRole('button', { name: /my-vm/ }).click()
+    await expect(awayOn(home)).toContainText('my-vm is offline')
+    await chips.getByRole('button', { name: 'All', exact: true }).click()
+    await expect(awayOn(home)).toHaveCount(0)
     await expect(terminal.getByText('running', { exact: true })).toHaveCount(0)
     const refused = await home.evaluate(async (key) => {
       const began = Date.now()
@@ -455,6 +472,7 @@ test('a server behind a VPN that goes off is said to be away on every page, and 
     await expect(again).toHaveText('Try again', { timeout: 15_000 })
     vpn.on() // and nobody clicks
     for (const page of Object.values(pages)) await expect(awayOn(page)).toBeHidden({ timeout: 30_000 })
+    await expect(own.getByRole('button', { name: /^Filter: .*offline/ })).toHaveCount(0)
     expect(await size()).toEqual(before)
     await expect(box).toHaveValue('typed before the VPN went off')
     // The terminal that was open all the time takes input again.
@@ -473,5 +491,13 @@ test('a server behind a VPN that goes off is said to be away on every page, and 
     await teardown()
   }
 })
+
+/** Chooses in the menu of the list's filter, by name or by place. */
+async function chooseServer(within: Page | Locator, which: RegExp | number) {
+  await within.getByRole('button', { name: /^Filter: / }).filter({ visible: true }).last().click()
+  const page = 'goto' in within ? within : within.page()
+  const rows = page.getByRole('menuitemradio')
+  await (typeof which === 'number' ? rows.nth(which) : rows.filter({ hasText: which })).click()
+}
 
 const awayOn = (page: Page) => page.getByRole('region', { name: 'Servers that are away' })

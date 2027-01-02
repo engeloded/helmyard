@@ -24,7 +24,7 @@ _OTHER_SIDE = re.compile(
 )
 #: The same for https, where an address is named.
 _REFUSED = re.compile(
-    r"fatal: (?:unable to access '(?P<asked>.*)': (?:the requested url returned error: 40[134]|could not resolve .*"
+    r"fatal: (?:unable to access '(?P<asked>.*)': (?:the requested url returned error: (?:30\d|40[134])|could not resolve .*"
     r"|failed to connect .*|couldn't connect .*)|repository '(?P<missing>.*)' not found)",
     re.IGNORECASE,
 )

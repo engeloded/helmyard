@@ -15,7 +15,8 @@ interface Props {
   fixed: Record<string, string>
   fault: SettingsFault | null
   onSet: (path: string, next: Json | undefined) => void
-  onBroken: (path: string, isBroken: boolean) => void
+  /** Hears of a text that cannot be taken over yet, and null once it can. */
+  onBroken: (path: string, text: string | null) => void
 }
 
 export const fieldId = (path: string) => `setting-${path}`
@@ -24,7 +25,7 @@ const textOf = (value: Json | undefined) => (value === undefined || value === nu
 /** What is no whole number goes to the daemon as it is, which says so. */
 const numberOf = (text: string): Json | undefined => (text.trim() === '' ? undefined : /^-?\d{1,15}$/.test(text.trim()) ? Number(text) : text)
 
-function Input({ field, fault, onBroken, ...props }: InputProps & { field: SettingField; fault: SettingsFault | null; onBroken: (isBroken: boolean) => void }) {
+function Input({ field, fault, onBroken, ...props }: InputProps & { field: SettingField; fault: SettingsFault | null; onBroken: (text: string | null) => void }) {
   const { value, onSet, ...rest } = props
   switch (field.kind) {
     case 'lines':
@@ -77,7 +78,7 @@ function Row({ field, settings, fixed, fault, onSet, onBroken }: Omit<Props, 'na
             <Lock aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           </div>
         ) : (
-          <Input field={field} fault={wrong} id={id} aria-describedby={wrong ? `${about} ${id}-wrong` : about} aria-invalid={Boolean(wrong)} value={value} onSet={(next) => onSet(field.path, next)} onBroken={(isBroken) => onBroken(field.path, isBroken)} />
+          <Input field={field} fault={wrong} id={id} aria-describedby={wrong ? `${about} ${id}-wrong` : about} aria-invalid={Boolean(wrong)} value={value} onSet={(next) => onSet(field.path, next)} onBroken={(text) => onBroken(field.path, text)} />
         )}
         {wrong && (
           <p id={`${id}-wrong`} className="break-words text-xs text-destructive-text">

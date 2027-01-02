@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -37,6 +38,9 @@ type Publisher struct {
 	Spawn func(start Start, done func(error)) error
 	// Skips says whether nothing is sent of a board with this root; nil sends all.
 	Skips func(root string) bool
+	// Env is the environment of the process, before the engine's own variables. git and what it starts get it too, so
+	// it has none of what the daemon keeps to itself.
+	Env func() []string
 
 	mu      sync.Mutex
 	running map[string]bool
@@ -54,12 +58,17 @@ func (p *Publisher) Look(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("tasks: %w", err)
 	}
+	entries = slices.DeleteFunc(entries, func(e fs.DirEntry) bool { return !settingsName.MatchString(e.Name()) })
+	if len(entries) == 0 {
+		return errors.Join(p.ended()...)
+	}
+	// Without an engine no board is looked at: nothing could send it.
+	if status, err := p.Tasks.Status(); err != nil || !status.Installed {
+		return errors.Join(append(p.ended(), err)...)
+	}
 	var due []string
 	var failures []error
 	for _, entry := range entries {
-		if !settingsName.MatchString(entry.Name()) {
-			continue
-		}
 		name := strings.TrimSuffix(entry.Name(), ".json")
 		waits, err := p.waits(ctx, filepath.Join(folder, entry.Name()), name)
 		if err != nil {
@@ -76,9 +85,6 @@ func (p *Publisher) Look(ctx context.Context) error {
 }
 
 func (p *Publisher) startAll(ctx context.Context, names []string) error {
-	if status, err := p.Tasks.Status(); err != nil || !status.Installed {
-		return err
-	}
 	var failures []error
 	for _, name := range names {
 		if err := p.start(ctx, name); err != nil {
@@ -96,7 +102,7 @@ func (p *Publisher) start(ctx context.Context, name string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, prepareTimeout)
 	defer cancel()
-	start, err := p.Tasks.Start(ctx, []string{"--project", name, "publish", "--background"}, os.Environ())
+	start, err := p.Tasks.Start(ctx, []string{"--project", name, "publish", "--background"}, p.Env())
 	if err != nil {
 		return err
 	}

@@ -243,8 +243,7 @@ Authored after the table.
     ticket = mcp_backend.read(result_data(result)["id"])
 
     assert ticket.body.startswith("# DEMO-001: Table body\n")
-    assert "Noncanonical supplied heading" not in ticket.body
-    assert ticket.body.count("\n# ") == 0
+    assert "## Description\n\nAuthored" in ticket.body and "Noncanonical supplied heading" in ticket.body
     assert "| Risk | Mitigation |\n|------|------------|\n| Drift | Pin it |" in ticket.body
     assert "| Ticket" not in ticket.body.split("| Risk | Mitigation |", 1)[1].split(
         "## Description", 1
@@ -597,7 +596,7 @@ def test_ticket_projection_detail_is_single_authority(mcp_backend, tasks_dir: Pa
         "effort": "M",
         "classification": "other",
     }
-    assert "# DEMO-001: Projection authority" in full["body"]
+    assert full["text"].startswith("## Description") and "body" not in full
     assert full["labels"] == ["release:v1", "area:test"]
     assert set(summary) < set(full)
 
@@ -785,7 +784,7 @@ def test_deps_uses_same_ticket_projection(mcp_backend, tasks_dir: Path):
     }))
 
     assert ids["depended_on_by"] == [{"id": "DEMO-002"}]
-    assert "# DEMO-002: Test ticket" in full["depended_on_by"][0]["body"]
+    assert full["depended_on_by"][0]["text"].startswith("## Description")
 
 
 @pytest.fixture()

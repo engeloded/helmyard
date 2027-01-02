@@ -6,18 +6,19 @@ import { Button } from '@/components/ui/button'
 import { ModeToggle } from '@/components/ui/mode-toggle'
 import { Tip } from '@/components/ui/tip'
 import { useSidebarKey } from '@/hooks/useSidebarKey'
-import { SHORTCUT } from '@/lib/shortcut'
+import { useLabel } from '@/lib/keys/store'
 import { passFocus } from '@/lib/passFocus'
 import { isAsked } from '@/lib/isAsked'
-import { sidebarChoice, useSidebar } from '@/lib/sidebar'
+import { NARROW_PX, sidebarChoice, useSidebar, useSidebarWidth } from '@/lib/sidebar'
 import type { InstallPromptState } from '@/lib/useInstallPrompt'
 import { cn } from '@/lib/utils'
 import { Brand, isActive, navItems, type NavItem } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
-import { NewTabButton, SidebarSplitMenu } from '@/components/workspace/TabButtons'
+import { SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
 import { Rail } from './Rail'
 import { SessionList } from './SessionList'
+import { SidebarEdge } from './SidebarEdge'
 import { SHORT_SCROLL, SidebarSheet } from './SidebarSheet'
 import { WaitNews } from './WaitNews'
 
@@ -26,7 +27,7 @@ interface SidebarProps {
   install: InstallPromptState
   phone?: boolean
   /** Starts a session, on that server when one is named. */
-  onNew: (server?: string, returnFocus?: string) => void
+  onNew: (server?: string, group?: string, returnFocus?: string) => void
 }
 
 /** Sidebar keeps the sessions, navigation and app controls beside the page.
@@ -44,30 +45,33 @@ export function Sidebar({ bell, install, onNew, phone }: SidebarProps) {
   // Opening the first tab can keep the same address, but still replaces the page below.
   useEffect(() => setOver(false), [href, fits, hasTabs])
   return (
-    <aside
-      data-sidebar
-      data-open={isOpen || undefined}
-      aria-label="Sidebar"
-      // Nothing moves on the way: a terminal beside it gets its new size once.
-      className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? cn('w-[16.5rem] xl:w-72', SHORT_SCROLL) : 'no-scrollbar w-16 overflow-y-auto overscroll-contain py-2')}
-    >
-      <WaitNews />
-      {isOpen ? (
-        <Open bell={bell} install={install} onNew={onNew} onCollapse={() => choose('collapsed')} />
-      ) : (
-        <Rail bell={bell} install={install} phone={phone && !fits} onNew={() => onNew()} onExpand={() => (fits ? choose('open') : setOver(true))} />
-      )}
-      <SidebarSheet open={isOver && !fits} onOpenChange={setOver} phone={phone}>
-        <Open
-          install={install}
-          phone={phone}
-          onNew={(server) => {
-            setOver(false)
-            onNew(server, '[data-sidebar-toggle]')
-          }}
-        />
-      </SidebarSheet>
-    </aside>
+    <>
+      <aside
+        data-sidebar
+        data-open={isOpen || undefined}
+        aria-label="Sidebar"
+        // Nothing moves on the way: a terminal beside it gets its new size once.
+        className={cn('relative z-[2] flex h-full shrink-0 flex-col border-r border-border bg-card/70', isOpen ? cn('w-[var(--sidebar-width,16.5rem)] xl:w-[var(--sidebar-width,18rem)]', SHORT_SCROLL) : 'no-scrollbar w-16 overflow-y-auto overscroll-contain py-2')}
+      >
+        <WaitNews />
+        {isOpen ? (
+          <Open bell={bell} install={install} onNew={onNew} onCollapse={() => choose('collapsed')} />
+        ) : (
+          <Rail bell={bell} install={install} phone={phone && !fits} onNew={() => onNew()} onExpand={() => (fits ? choose('open') : setOver(true))} />
+        )}
+        <SidebarSheet open={isOver && !fits} onOpenChange={setOver} phone={phone}>
+          <Open
+            install={install}
+            phone={phone}
+            onNew={(server, group) => {
+              setOver(false)
+              onNew(server, group, '[data-sidebar-toggle]')
+            }}
+          />
+        </SidebarSheet>
+      </aside>
+      {isOpen && <SidebarEdge />}
+    </>
   )
 }
 
@@ -76,8 +80,10 @@ const ROW = 'min-tap-44 flex h-9 items-center gap-3 rounded-xl px-2.5 text-sm fo
 /** The whole sidebar. Over the page it has the Close button of a sheet in place of Collapse, and the bell
  *  stays where it was. */
 function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'bell'> & { bell?: ReactNode; onCollapse?: () => void }) {
+  const label = useLabel()
   const { browser, healthz, openPalette, openResume, hasTabs, snapshot, servers } = useShell()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const isNarrow = useSidebarWidth().width < NARROW_PX && onCollapse !== undefined
   const overview = useOverviewInSight(pathname)
   const pages = navItems(healthz, browser?.canBrowse)
   const link = (item: NavItem, className?: string) => {
@@ -96,8 +102,7 @@ function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'b
         <span data-brand className="min-w-0 flex-1 @container [&_img]:!hidden @[7.25rem]:[&_img]:!block">
           <Brand />
         </span>
-        {!hasTabs && <NewTabButton />}
-        <Tip label={`Search or start anything (${SHORTCUT})`}>
+        <Tip label={label('Search or start anything', 'palette')}>
           <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Search or start anything" onClick={openPalette}>
             <Search aria-hidden="true" className="h-4 w-4" />
           </Button>
@@ -125,7 +130,7 @@ function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'b
       </div>
       <div className="flex shrink-0 gap-1.5 px-3 pb-2">
         <Button className="min-w-0 flex-1 gap-2" onClick={() => onNew()}>
-          <Play aria-hidden="true" className="h-4 w-4" />
+          {!isNarrow && <Play aria-hidden="true" className="h-4 w-4" />}
           New session
         </Button>
         <Tip label="Resume a past conversation">

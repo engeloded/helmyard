@@ -7,14 +7,14 @@ import { SessionList } from './SessionList'
 import { SidebarSheet } from './SidebarSheet'
 
 /** The same roster in a sheet on screens where the sidebar has no room. */
-export function PhoneSessions({ onNew }: { onNew: (server?: string) => void }) {
+export function PhoneSessions({ onNew }: { onNew: (server?: string, group?: string) => void }) {
   const [open, setOpen] = useState(false)
   const href = useRouterState({ select: (s) => s.location.href })
   useEffect(() => setOpen(false), [href])
 
-  const launch = (server?: string) => {
+  const launch = (server?: string, group?: string) => {
     setOpen(false)
-    onNew(server)
+    onNew(server, group)
   }
   return (
     <SidebarSheet phone open={open} onOpenChange={setOpen} trigger={

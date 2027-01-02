@@ -25,6 +25,8 @@ from sessionbay_tasks.errors import BoardError
 LIMIT_SECONDS = 30 * 60
 #: How much later the pass ends itself, if its keeper did not.
 _LATER_SECONDS = 60
+#: How often a wait with an end looks again.
+_LOOK_SECONDS = 0.05
 _ENDINGS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 _START = Path(__file__).resolve().parent.parent / "taskctl.py"
 
@@ -64,20 +66,41 @@ def _lock(folder: Path, name: str) -> int:
     return os.open(folder / f"{name}.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
 
 
+def _take(number: int, end: float | None) -> None:
+    """Wait for a lock, until the time *end* if there is one."""
+    while end is not None:
+        try:
+            fcntl.flock(number, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            if time.monotonic() >= end:
+                raise BoardError(
+                    "the board is being published right now, and that takes longer than this command waits. Nothing "
+                    "was changed: run it again in a moment"
+                ) from None
+            time.sleep(_LOOK_SECONDS)
+    fcntl.flock(number, fcntl.LOCK_EX)
+
+
 @contextmanager
-def turn(folder: Path, *, wait: bool) -> Iterator[bool]:
+def turn(folder: Path, *, wait: bool, seconds: float | None = None) -> Iterator[bool]:
     """The only pass on this board. Without *wait* it is False if another process waits for its
-    turn already: that one has not read the queue yet, so it sends this change too."""
+    turn already: that one has not read the queue yet, so it sends this change too. With
+    *seconds* a wait that takes longer is refused."""
+    end = time.monotonic() + seconds if seconds is not None else None
     following = _lock(private_folder(folder), "next")
     try:
         try:
-            fcntl.flock(following, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+            if wait:
+                _take(following, end)
+            else:
+                fcntl.flock(following, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             yield False
             return
         current = _lock(folder, "pass")
         try:
-            fcntl.flock(current, fcntl.LOCK_EX)
+            _take(current, end)
             os.close(following)
             following = -1
             yield True

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -13,7 +13,7 @@ from sessionbay_tasks.history import DIR_NAME as HISTORY_DIR, read_detail
 from sessionbay_tasks.model import Ticket
 from sessionbay_tasks.settings import Project
 from sessionbay_tasks.ticket_check import DETAIL, DOCUMENT, PLACE, SIZE, AsFile, findings
-from sessionbay_tasks.ticket_file import STATUS_DIRS, parse_file, parse_legacy_file
+from sessionbay_tasks.ticket_file import STATUS_DIRS, parse_file, parse_legacy_file, read_own_file
 
 _PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 
@@ -45,13 +45,37 @@ class CorpusReader:
         """An index or a folder for a status. Another file alone, like a README, is none."""
         return self._index_path.exists() or any(self._status_dir(name).is_dir() for name in STATUS_DIRS)
 
-    def refuse_links(self) -> None:
+    def refuse_linked_folders(self) -> None:
         """Behind a link a write would change or remove files of somebody else."""
-        for name in ("", *STATUS_DIRS, chunk_sidecar.DIR_NAME, HISTORY_DIR):
-            if (self._tasks_dir / name).is_symlink():
-                raise BoardError(
-                    f"every part of the board must be a real folder, and {self._tasks_dir / name} is a link"
-                )
+        for error in self._linked_folders():
+            raise BoardError(error)
+
+    def _linked_folders(self) -> Iterator[str]:
+        for folder in self._folders():
+            if folder.is_symlink():
+                yield f"every part of the board must be a real folder, and {folder} is a link"
+
+    def refuse_links(self) -> None:
+        """The same for the folders and for what is in them, as a linked file would be read and what it holds
+        committed. Every write asks first."""
+        for error in self.link_errors():
+            raise BoardError(error)
+
+    def link_errors(self) -> Iterator[str]:
+        """Every link for which a write is refused."""
+        yield from self._linked_folders()
+        within = (
+            Path(at) / name
+            for folder in self._folders()[1:] for at, names, files in os.walk(folder) for name in (*names, *files)
+            # The engine's own, which it only makes where nothing is.
+            if not name.endswith(".taskctl-tmp")
+        )
+        for path in (self._index_path, *within):
+            if path.is_symlink():
+                yield f"every part of the board must be a real file or folder, and {path} is a link"
+
+    def _folders(self) -> list[Path]:
+        return [self._tasks_dir / name for name in ("", *STATUS_DIRS, chunk_sidecar.DIR_NAME, HISTORY_DIR)]
 
     def _require_board(self) -> None:
         """A board that is gone must not look like one without tickets."""
@@ -229,10 +253,23 @@ class CorpusReader:
         if not self._index_path.exists():
             return ["INDEX.md not found"]
         try:
-            text = self._index_path.read_text(encoding="utf-8")
+            text = read_own_file(self._index_path)
         except (OSError, UnicodeError) as exc:
             return [f"INDEX.md cannot be read: {exc}"]
-        return self.index_errors(text, {entry.ticket.id: entry.dir_name for entry in scanned})
+        return [
+            *self.index_errors(text, {entry.ticket.id: entry.dir_name for entry in scanned}),
+            *self.unclear_index_rows(scanned),
+        ]
+
+    def unclear_index_rows(self, scanned: Sequence[Scanned]) -> list[str]:
+        """Why a write to some tickets would be refused because of their rows. Nothing else depends on them."""
+        try:
+            text = read_own_file(self._index_path)
+        except (OSError, UnicodeError):
+            return []  # the other checks of the index say so
+        return index_file.unclear_rows(
+            self.project.ids, text, ((entry.ticket, f"{entry.dir_name}/{entry.path.name}") for entry in scanned)
+        )
 
     def index_errors(self, text: str, folders: Mapping[str, str]) -> list[str]:
         """The same for an index that is not written yet. *folders* are by ticket id."""

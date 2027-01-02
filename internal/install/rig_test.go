@@ -90,8 +90,9 @@ func newRig(t *testing.T) *rig {
 		Home: r.home, User: "someone", UID: 1000, Run: r.run, Out: r.out, In: strings.NewReader(""),
 		Env: map[string]string{"SESSIONBAY_ADDR": addr, "XDG_RUNTIME_DIR": filepath.Join(root, "run"),
 			"PATH": filepath.Join(r.home, ".local", "bin")},
-		LookPath: func(name string) (string, error) { return "/usr/bin/" + name, nil },
-		Open:     func(string) (API, error) { return r, nil },
+		LookPath:  func(name string) (string, error) { return "/usr/bin/" + name, nil },
+		FindAgent: func(context.Context, string, string) error { return nil },
+		Open:      func(string) (API, error) { return r, nil },
 	}
 	yes := true
 	r.options = Options{Source: r.source, Version: "1.0.0", Commit: "abc", Hooks: &yes, Timeout: time.Second}

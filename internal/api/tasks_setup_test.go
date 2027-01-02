@@ -64,7 +64,7 @@ func (r *rig) taskHost() *taskHost {
 
 type tasksAnswer struct {
 	Supported, Installed, Usable, MCP bool
-	Python, Problem                   string
+	Python, Problem, Program          string
 	Job                               *installJobView
 }
 
@@ -93,7 +93,7 @@ func (r *rig) tasksDone() tasksAnswer {
 func TestTheTicketEngineIsInstalledOnAClick(t *testing.T) {
 	r := newRig(t)
 	r.taskHost()
-	if a := r.tasksAnswer("GET", "/api/setup/tasks", 200); !a.Supported || a.Installed || a.Usable || a.Python != "3.13" || a.Problem != "" || a.Job != nil {
+	if a := r.tasksAnswer("GET", "/api/setup/tasks", 200); !a.Supported || a.Installed || a.Usable || a.Python != "3.13" || a.Problem != "" || a.Job != nil || !filepath.IsAbs(a.Program) {
 		t.Fatalf("%+v", a)
 	}
 	if _, err := os.Stat(tasks.Dir(r.dir)); !os.IsNotExist(err) {
@@ -200,8 +200,7 @@ func TestSessionBayTasksCanOnlyBeChosenOnceItIsInstalled(t *testing.T) {
 	r.check(err)
 	work := filepath.Join(r.dir, "shop")
 	r.check(os.MkdirAll(work, 0o700))
-	with := strings.NewReplacer("experimental: {jira: true}", "experimental: {jira: true, tasks: true}",
-		"projects:\n", "projects:\n  shop: {folder: "+work+", tasks: {mode: builtin}}\n").Replace(string(raw))
+	with := strings.NewReplacer("projects:\n", "projects:\n  shop: {folder: "+work+", tasks: {mode: builtin}}\n").Replace(string(raw))
 	validate := func() string {
 		t.Helper()
 		text, err := json.Marshal(map[string]string{"text": with})
@@ -258,8 +257,7 @@ func TestNothingIsSavedOrReservedWhileARestartOrARemovalGoesOn(t *testing.T) {
 	r.tasksDone()
 	work := filepath.Join(r.dir, "shop")
 	r.check(os.MkdirAll(work, 0o700))
-	with := strings.NewReplacer("experimental: {jira: true}", "experimental: {jira: true, tasks: true}",
-		"projects:\n", "projects:\n  shop: {folder: "+work+", tasks: {mode: builtin}}\n").Replace(string(raw))
+	with := strings.NewReplacer("projects:\n", "projects:\n  shop: {folder: "+work+", tasks: {mode: builtin}}\n").Replace(string(raw))
 	save := func(text string) (int, string) {
 		t.Helper()
 		file, err := config.ReadFile(r.configPath())

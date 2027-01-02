@@ -142,10 +142,11 @@ func (s *Supervisor) sendAsUser(ctx context.Context, sessionID, messageID string
 	if err != nil {
 		return Sent{}, err
 	}
+	s.keepForUser(sessionID)
 	if refusal := s.beforeMessage(ctx, sessionID, message); refusal != "" {
 		return Sent{SessionMessage: s.settleMessage(m, refused(refusal))}, nil
 	}
-	e := errand{photos: message.Photos, text: message.typed(), over: atAnyTime, byUser: true, atOnce: message.AtOnce, shell: message.Shell}
+	e := errand{messageID: messageID, photos: message.Photos, text: message.typed(), over: atAnyTime, byUser: true, atOnce: message.AtOnce, shell: message.Shell}
 	if message.Start != "" {
 		// Queued behind a turn it could start another plan.
 		e.text, e.photos, e.start, e.over = UserMessage{Text: chat.StartPlan}.typed(), nil, message.Start, turnOver
@@ -163,7 +164,7 @@ func (s *Supervisor) sendAsUser(ctx context.Context, sessionID, messageID string
 		return Sent{SessionMessage: m}, err
 	}
 	d := patiently(e)
-	if d.err != nil {
+	if d.err != nil && d.outcome != store.MessageUnconfirmed { // that one is logged already
 		log.Printf("message %s to session %s: %s: %v", messageID, sessionID, d.outcome, d.err)
 	}
 	return Sent{SessionMessage: s.settleMessage(m, d), OpenedMenu: d.menu, Queued: d.queued, Detail: d.detail}, nil
@@ -176,6 +177,9 @@ func (s *Supervisor) SentFromChat(sessionID, messageID string) (store.SessionMes
 	m, err := s.cfg.Store.SessionMessage(messageID)
 	if err == nil && m.SessionID != sessionID {
 		return store.SessionMessage{}, store.ErrNotFound
+	}
+	if err == nil && m.Outcome == store.MessageUnconfirmed {
+		m, err = s.lookLate(m)
 	}
 	if err == nil && waits {
 		m.Outcome, m.Reason = store.MessageWaiting, ""

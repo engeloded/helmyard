@@ -47,6 +47,7 @@ vi.mock("@xterm/xterm", () => ({
     clear() {}
     scrollToBottom() {}
     onCursorMove() {}
+    onRender() {}
     onData = onDataMock;
     paste = pasteMock;
     attachCustomKeyEventHandler() {}
@@ -342,9 +343,10 @@ describe("G3 WebTerminal sendBytes (window.__sessionbaySendBytes)", () => {
     // The dangerous moment: ws_A's close handshake arrives LATE (after ws_B opened).
     act(() => lateClose_A?.({ code: 1006 }));
 
+    // The input, and the ping that asks whether it arrived.
     const before = ws_B.sent.length;
     sendBytes("after-late-close");
-    expect(ws_B.sent.length).toBe(before + 1);
+    expect(ws_B.sent.length).toBe(before + 2);
     expect(ws_B.sent).toContainEqual(new TextEncoder().encode("after-late-close"));
     expect(pasteMock).not.toHaveBeenCalled();
   });
@@ -442,5 +444,20 @@ describe("G3 WebTerminal adapted-mode chrome gating", () => {
       />,
     );
     expect(queryByTestId("mobile-terminal-chrome")).toBeNull();
+  });
+});
+
+describe("the shore of an empty terminal", () => {
+  it("stands while the terminal is connecting and empty, and is gone with the first output", () => {
+    const { container } = render(
+      <WebTerminal loadText={noText} checkTerminal={noRefusal} onNoTerminal={noNotice} sendPhoto={noPhoto} onLateNotice={noNotice} connectUrl="ws://x/s1/terminal" subprotocols={["terminal"]} />,
+    );
+    expect(container.querySelector("[data-bay]")).not.toBeNull();
+    const ws = wsInstance!;
+    ws.readyState = MockWebSocket.OPEN;
+    act(() => ws.onopen?.());
+    expect(container.querySelector("[data-bay]")).not.toBeNull();
+    act(() => ws.onmessage?.({ data: new TextEncoder().encode("$ ").buffer }));
+    expect(container.querySelector("[data-bay]")).toBeNull();
   });
 });

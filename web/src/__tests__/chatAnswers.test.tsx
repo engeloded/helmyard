@@ -66,6 +66,20 @@ describe('answering a question', () => {
     expect(screen.getByRole('region', { name: 'Waiting for your answer' })).toBeInTheDocument()
   })
 
+  // The agent was killed while it asked, and was started again.
+  it('drops a question from before the agent was started, and takes a message', async () => {
+    api.getChat.mockResolvedValueOnce({ conversation: 'c~1', entries: [asks([shape])], newer: 'c~1~20', turn: 'running', started: '2026-01-01T12:05:00Z', idle_since: '2026-01-01T12:05:01Z' })
+    api.getChat.mockImplementation(async () => ({ conversation: 'c~1', entries: [], newer: 'c~1~20', started: '2026-01-01T12:05:00Z', idle_since: '2026-01-01T12:05:01Z' }))
+    api.sendChatMessage.mockResolvedValue({ id: 'm', outcome: 'delivered' })
+    render(<ChatView sessionId={`s${session}`} state="running" canWrite onTerminal={onTerminal} />)
+    await act(async () => {})
+    expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull()
+    expect(screen.queryByText('Waiting for your answer')).toBeNull()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'retry' } })
+    await click('Send')
+    expect(api.sendChatMessage).toHaveBeenCalledOnce()
+  })
+
   it('sends one choice', async () => {
     await show([asks([shape])])
     expect(screen.getByRole('button', { name: 'Send answer' })).toBeDisabled()
@@ -481,6 +495,19 @@ describe('a dialog on the agent’s screen', () => {
     expect(api.pressChatKey.mock.calls[0][1]).toBe('Escape')
     expect(screen.getByText(/The screen has changed, so nothing was chosen/)).toBeInTheDocument()
     await settled('Cancel')
+  })
+
+  it('says how long the agent still waits, and takes an answer while that runs down', async () => {
+    let left = 76
+    api.getAgentScreen.mockImplementation(async () => ({ hold: 'request', text: CLAUDE, reading: `r.${++look}`, time_left: `0:${--left}` }))
+    api.pressChatKey.mockResolvedValue({ pressed: true })
+    await show([go], { wait })
+    await settled('1. Yes')
+    const first = screen.getByText(/goes on without you in 0:/).textContent
+    await waitFor(() => expect(screen.getByText(/goes on without you in 0:/).textContent).not.toBe(first), { timeout: 3000 })
+    expect(screen.getByRole('button', { name: '1. Yes' })).toHaveAttribute('aria-disabled', 'false')
+    await click('1. Yes')
+    expect(api.pressChatKey).toHaveBeenCalledExactlyOnceWith(`s${session}`, '1', seen(parseDialog(CLAUDE)!.seen))
   })
 
   describe('that follows another one', () => {

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/engeloded/sessionbay/internal/claudemod"
 	"github.com/engeloded/sessionbay/internal/store"
 )
 
@@ -25,6 +26,9 @@ type Options struct {
 	// ConversationID is the conversation to continue, or for a new Claude session the id it
 	// is to use. A new Codex session chooses its own.
 	ConversationID string
+	// Folder is where Codex is to resume, "" to leave it to Codex: it goes by the folder it
+	// remembers, and asks when that one is gone.
+	Folder string
 	// DraftURL is where the agent reports the text of a message while it writes it, empty for
 	// nowhere. Only Claude can.
 	DraftURL string
@@ -35,6 +39,8 @@ type Options struct {
 	Name string
 	// NameHook is the program that hands Claude its next name with a message, "" for none.
 	NameHook string
+	// PluginDir is the folder of a plugin that Claude loads for this start only, "" for none.
+	PluginDir string
 	// OwnSubagents leaves the subagents of Codex as the user configured them.
 	OwnSubagents bool
 	// MayBypass lets Claude change to its most permissive mode later, whatever it begins with.
@@ -42,6 +48,8 @@ type Options struct {
 	// UpdateCheck leaves Codex to look for a new version of itself, as the user set it up.
 	// Without it, it does not: accepting its question about one quits it.
 	UpdateCheck bool
+	// NormalScreen keeps Codex off the alternate screen. Claude is told in its environment.
+	NormalScreen bool
 }
 
 // ChoosesOwnID reports a harness that names a new conversation itself.
@@ -75,7 +83,11 @@ func ResumeArgv(h store.Harness, o Options) ([]string, error) {
 	case store.HarnessClaude:
 		return claudeArgv(o, "--resume")
 	case store.HarnessCodex:
-		return codexArgv(o, []string{"resume", o.ConversationID})
+		subcommand := []string{"resume", o.ConversationID}
+		if o.Folder != "" {
+			subcommand = append(subcommand, "--cd", o.Folder)
+		}
+		return codexArgv(o, subcommand)
 	}
 	return nil, fmt.Errorf("harness: unknown harness %q", h)
 }
@@ -152,6 +164,9 @@ func claudeArgv(o Options, idOption string) ([]string, error) {
 	}
 	if o.Name != "" {
 		argv = append(argv, NamingOf(store.HarnessClaude).AtStart(o.Name)...)
+	}
+	if o.PluginDir != "" {
+		argv = append(argv, claudemod.PluginOption, o.PluginDir)
 	}
 	argv = append(argv, o.settingsFlags()...)
 	return o.withPrompt(argv), nil
@@ -240,6 +255,9 @@ func codexArgv(o Options, subcommand []string) ([]string, error) {
 		argv = append(argv, "--dangerously-bypass-approvals-and-sandbox")
 	default:
 		return nil, fmt.Errorf("harness: unknown permission mode %q", o.PermissionMode)
+	}
+	if o.NormalScreen {
+		argv = append(argv, "-c", codexNormalScreen)
 	}
 	if !o.OwnSubagents {
 		argv = append(argv, codexSubagentsOff...)

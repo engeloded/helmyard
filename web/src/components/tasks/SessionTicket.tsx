@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
-import { linkSession } from '@/api/client'
+import { linkSession } from '@/api/tasks'
 import type { About, Session } from '@/api/types'
 import { useTaskChanges } from '@/hooks/useTaskChanges'
 import { useTask, useTaskBoards } from '@/hooks/useTasks'
@@ -11,6 +11,7 @@ import { errorMessage } from '@/lib/errorMessage'
 import { sessionLabel } from '@/lib/sessionName'
 import { LineStore } from '@/lib/tasks/lines'
 import { LinkTicketDialog } from './LinkTicketDialog'
+import { OfProject } from './OfProject'
 import { FieldEdit } from './TaskFields'
 import { TaskQuestions } from './TaskQuestions'
 
@@ -28,14 +29,25 @@ interface Props {
 }
 
 /** The ticket that a session works on: its title, its status to change, and the link itself. */
-export function SessionTicket({ session, ticket, project, stamp, onLinked, onLeave }: Props) {
+export function SessionTicket(props: Props) {
+  /** The board in the dialog that links a ticket, while that is open. */
+  const [linking, setLinking] = useState<string>()
+  return (
+    <OfProject name={props.project} board={linking ?? props.ticket?.board}>
+      <Linked {...props} linking={linking} onLinking={setLinking} />
+    </OfProject>
+  )
+}
+
+function Linked({ linking, onLinking, session, ticket, project, stamp, onLinked, onLeave }: Props & { linking?: string; onLinking: (board?: string) => void }) {
   const { told } = useTaskBoards(project, stamp)
-  const board = told?.boards.find((one) => one.id === ticket?.board)
+  const board = told?.boards.find((one) => one.project === ticket?.project && one.id === ticket.board)
   const at = ticket?.project && ticket.board ? { project: ticket.project, id: ticket.board } : undefined
   const { task, error, reread } = useTask(at, ticket?.key, stamp)
-  const { asking, save } = useTaskChanges(at, reread)
+  const { asking, save } = useTaskChanges(board, reread)
   const [lines] = useState(() => new LineStore())
-  const [isLinking, setLinking] = useState(false)
+  // The dialog ends with the rest.
+  useEffect(() => () => onLinking(undefined), [onLinking])
   const [failure, setFailure] = useState('')
   const unlink = async () => {
     setFailure('')
@@ -87,7 +99,7 @@ export function SessionTicket({ session, ticket, project, stamp, onLinked, onLea
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground">No ticket is linked.</span>
           {usable.length > 0 && (
-            <Button variant="outline" size="sm" className="min-tap-44 h-8 text-xs" onClick={() => setLinking(true)}>
+            <Button variant="outline" size="sm" className="min-tap-44 h-8 text-xs" onClick={() => onLinking(usable[0].id)}>
               Link a ticket
             </Button>
           )}
@@ -98,16 +110,18 @@ export function SessionTicket({ session, ticket, project, stamp, onLinked, onLea
           {failure}
         </p>
       )}
-      {isLinking && (
+      {linking !== undefined && (
         <LinkTicketDialog
           boards={usable}
+          id={linking}
+          onBoard={onLinking}
           name={sessionLabel(session)}
           linked={ticket?.key}
           onLink={async (to) => {
             // Also after a failure: the answer can be lost after the link was made.
             await linkSession(session.id, to).finally(onLinked)
           }}
-          onClose={() => setLinking(false)}
+          onClose={() => onLinking(undefined)}
         />
       )}
       <TaskQuestions asking={asking} board={board} />

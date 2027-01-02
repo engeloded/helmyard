@@ -66,7 +66,6 @@ test.describe('with Jira', () => {
       fs.mkdirSync(path.join(root, 'ab'))
       return [
         config(),
-        'experimental: { jira: true }',
         'projects:',
         '  AB:',
         `    folder: ${JSON.stringify(path.join(root, 'ab'))}`,
@@ -206,7 +205,8 @@ test.describe('with Jira', () => {
     const id = await launched(page)
     const panel = isMobile ? page.getByRole('dialog', { name: 'Files and timeline' }) : page.getByRole('complementary', { name: 'Files and timeline' })
     if (isMobile) await page.getByRole('button', { name: 'Session actions' }).click()
-    await page.getByRole('button', { name: 'Files and timeline' }).click()
+    // In Chat the button of the panel is Git.
+    await page.getByRole('button', { name: isMobile ? 'Files and timeline' : /^Git/ }).click()
     const ticket = panel.getByRole('region', { name: 'Ticket' })
     await expect(ticket.getByRole('link', { name: 'The total is wrong', exact: true })).toBeVisible()
     await ticket.getByRole('button', { name: 'Unlink' }).click()

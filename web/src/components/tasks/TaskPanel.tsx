@@ -10,6 +10,7 @@ import type { BoardAt, Task, TaskBoard, TaskDetail, TaskRef } from '@/api/tasks'
 import type { SaveTask } from '@/hooks/useTaskChanges'
 import { offersFor, refsOf } from '@/lib/tasks/fields'
 import type { LineStore } from '@/lib/tasks/lines'
+import { useTyped } from '@/lib/tasks/origins'
 import { isClosed } from '@/lib/tasks/groups'
 import { holdersOf, isBlocked, type Relations } from '@/lib/tasks/relations'
 import { cn } from '@/lib/utils'
@@ -87,8 +88,8 @@ function RefLink({ to }: { to: TaskRef }) {
   )
 }
 
-function Refs({ title, refs, children }: { title: string; refs: TaskRef[]; children?: ReactNode }) {
-  if (refs.length === 0) return null
+function Refs({ title, refs, children, cut }: { title: string; refs: TaskRef[]; children?: ReactNode; cut?: boolean }) {
+  if (refs.length === 0 && !cut) return null
   return (
     <section aria-label={title} className="min-w-0 space-y-1">
       <h3 className="text-sm font-semibold">{title}</h3>
@@ -100,6 +101,7 @@ function Refs({ title, refs, children }: { title: string; refs: TaskRef[]; child
           </li>
         ))}
       </ul>
+      {cut && <p className="text-sm text-muted-foreground">There are more than are shown here.</p>}
     </section>
   )
 }
@@ -127,11 +129,12 @@ const dayOf = (at: string) => at.slice(0, 10)
 function Body({ board, task, tasks, relations, alone, wish, lines: allLines, save, onReread, onPlan, ...context }: Omit<Props, 'task' | 'error' | 'taskKey' | 'onClose' | 'onCopyLink'> & { task: TaskDetail }) {
   const [draft, setDraft] = useState<TextDraft | null>(null)
   const comment = useComment(board, task.key, onReread)
+  const [isOrdering, setOrdering] = useState(false)
   // By the names alone: each reading brings the board as another object, and a line that is open but
   // not written in yet would be taken for one of a ticket that was left.
   const { project, id } = board
   const lines = useMemo(() => allLines.of({ project, id }, task.key), [allLines, project, id, task.key])
-  const isDirty = (draft !== null && draft.text !== draft.first) || comment.text.trim() !== ''
+  const isDirty = (draft !== null && draft.text !== draft.first) || comment.text.trim() !== '' || isOrdering
   const leaving = useBlocker({
     shouldBlockFn: ({ current, next }) => {
       const at = (place: { pathname: string; search: object }) => JSON.stringify([place.pathname, 'ticket' in place.search && place.search.ticket, 'project' in place.search && place.search.project, 'board' in place.search && place.search.board])
@@ -141,6 +144,10 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
     enableBeforeUnload: () => isDirty,
     withResolver: true,
   })
+  useTyped(() => [
+    ...(draft !== null && draft.text !== draft.first ? [{ label: `${task.key}, text`, text: draft.text }] : []),
+    ...(comment.text.trim() !== '' ? [{ label: `${task.key}, comment`, text: comment.text }] : []),
+  ])
   useEffect(() => {
     allLines.setText(isDirty)
     return () => allLines.setText(false)
@@ -220,7 +227,7 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
           <section aria-label="Tickets in it" className="min-w-0 space-y-1">
             <h3 className="text-sm font-semibold">Tickets in it</h3>
             {task.members.length > 0 && progress}
-            <EpicOrder board={board} epic={task} draw={(ref) => <RefLink to={ref} />} onReread={onReread} onAdd={() => onPlan({ kind: 'fill', epic: task })} />
+            <EpicOrder board={board} epic={task} draw={(ref) => <RefLink to={ref} />} onReread={onReread} onAdd={() => onPlan({ kind: 'fill', epic: task })} onUnsaved={setOrdering} />
           </section>
         ) : members && task.editable.includes(members.id) ? (
           <section aria-label="Tickets in it" className="min-w-0 space-y-1">
@@ -229,12 +236,12 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
             <ListField task={task} field={members} canEdit save={save} offers={offersFor(board, members, tasks, task.key)} draw={drawn(members.id)} bare />
           </section>
         ) : (
-          <Refs title="Tickets in it" refs={task.members}>
+          <Refs title="Tickets in it" refs={task.members} cut={task.more?.includes('members')}>
             {progress}
           </Refs>
         )}
         {!board.fields.some((field) => field.id === 'depends_on') && <Refs title="Waits for" refs={task.depends_on} />}
-        <Refs title="Others wait for it" refs={task.blocks} />
+        <Refs title="Others wait for it" refs={task.blocks} cut={task.more?.includes('blocks')} />
         {(task.blocked_by.length > 0 || task.blocks.some((one) => !isClosed(one.state))) && (
           <Link
             to="/tasks"

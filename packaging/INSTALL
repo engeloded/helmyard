@@ -1,6 +1,6 @@
 SessionBay for Linux x86_64 and for macOS (Apple or Intel processor)
 
-Needs on Linux: tmux 3.2 or later, bash, a systemd user session.
+Needs on Linux: tmux 3.2 or later, a systemd user session.
 Needs on macOS: tmux 3.2 or later from Homebrew (brew install tmux), and a login at the
 desktop. No Go, no Node, no root.
 
@@ -15,9 +15,8 @@ signature of SHA256SUMS: docs/releasing.md in the repository says how to verify 
 On macOS
   Run install.sh in Terminal on the Mac itself, not over SSH: "sh ./install.sh".
   The service is a launchd agent (~/Library/LaunchAgents/local.sessionbay.plist). It starts
-  when you log in. Agents get the PATH of your shell. The service itself takes that of the
-  terminal that installed it: run install.sh again after tmux moves. Other variables for the
-  agents (keys, proxies) belong in ~/.zprofile, not only in ~/.zshrc.
+  when you log in. Agents get the PATH and the other variables of your login shell, also those
+  of ~/.zshrc. Run install.sh again after tmux moves, or after you changed to another shell.
   The daemon's log is ~/.local/share/sessionbay/daemon.log.
   Restart it: launchctl kickstart -k gui/$(id -u)/local.sessionbay
   VS Code in the browser is a launchd agent of its own (local.sessionbay.editor).

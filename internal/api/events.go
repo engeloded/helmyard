@@ -110,6 +110,9 @@ func (s *Server) readEvents(ctx context.Context, q eventQuery) ([]Event, uint64,
 			return nil, 0, store.ErrNotFound
 		}
 	}
+	if q.group, err = s.groupKey(view, q.group); err != nil {
+		return nil, 0, err
+	}
 	if q.session != "" || q.group != "" {
 		q.filter.Sessions = []string{}
 		for _, row := range rows {

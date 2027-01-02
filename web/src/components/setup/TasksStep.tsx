@@ -1,6 +1,8 @@
+import { Link } from '@tanstack/react-router'
 import type { SetupSettings } from '@/api/setup'
 import type { ConfigField } from '@/api/types'
 import { inputClass } from '@/components/settings/inputClass'
+import { Alert } from '@/components/ui/alert'
 import type { useTasksSetup } from '@/hooks/useTasksSetup'
 import { boundToSite, choiceOf, isJiraEmpty, leftLogin, withSite, type Draft, type ProjectDraft, type TasksChoice, type TasksMode } from '@/lib/setupText'
 import { ENGINE_CARD, EngineSetup } from './EngineSetup'
@@ -22,9 +24,9 @@ interface Props {
   onChange: (next: Draft) => void
   /** The projects as they are in force. */
   was: SetupSettings['projects']
-  /** Whether the file turns on the command line of SessionBay Tasks. */
-  hasCommand: boolean
   engine: ReturnType<typeof useTasksSetup>
+  /** The file still has the one block of tickets for the whole app. */
+  hasOldBlock?: boolean
 }
 
 /** The command that makes a project's board. A word that a shell could take apart is left for the user to fill in. */
@@ -36,7 +38,7 @@ const boardCommand = ({ name, folder }: ProjectDraft) => {
 }
 
 /** How the user manages the tasks of each project. */
-export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: Props) {
+export function TasksStep({ fields, draft, onChange, was, engine, hasOldBlock = false }: Props) {
   const projects = draft.projects.filter(({ name, folder }) => name !== '' && folder !== '')
   const before = (name: string) => was.find((one) => one.name === name)?.tasks?.mode ?? 'off'
   const set = (at: ProjectDraft, change: Partial<TasksChoice>) => onChange({ ...draft, projects: draft.projects.map((one) => (one === at ? { ...one, tasks: { ...one.tasks, ...change } } : one)) })
@@ -60,7 +62,7 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
     <div className="space-y-5 text-sm">
       <div className="space-y-2">
         <p className="font-medium">How do you want to manage tasks?</p>
-        <p className="text-muted-foreground">Each project has its own tickets. Jira and SessionBay Tasks are experimental.</p>
+        <p className="text-muted-foreground">Each project has its own tickets.</p>
         <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
           {ABOUT.map(({ mode, about }) => (
             <li key={mode}>
@@ -69,6 +71,11 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
           ))}
         </ul>
       </div>
+      {hasOldBlock && (
+        <Alert variant="warning">
+          Tickets belong to a project now. The <code className="font-mono">tasks:</code> block at the top of your configuration does nothing, and its login is no longer used.
+        </Alert>
+      )}
       {projects.length === 0 && <p>Tickets belong to a project. To have some, go back and add a project with its folder. Without one there are no tasks.</p>}
       {projects.length > 0 && engine.why && (
         <div>
@@ -110,15 +117,21 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
         )
       })}
       {projects.length > 0 && (
+        <p className="text-muted-foreground">
+          For GitHub Issues, choose it after the setup in{' '}
+          <Link to="/settings/$section" params={{ section: 'projects' }} target="_blank" className="font-medium text-foreground underline underline-offset-2">
+            Settings, Projects
+          </Link>
+          , or in the configuration file.
+        </p>
+      )}
+      {projects.length > 0 && (
         <section id={ENGINE_CARD} aria-label="SessionBay Tasks" className="scroll-mt-4 space-y-2 rounded-xl border border-border p-4">
           <h3 className="font-medium">SessionBay Tasks</h3>
           <EngineSetup engine={engine} commands={own.map(boardCommand)} />
         </section>
       )}
       {isLeft && <p className="text-muted-foreground">Boards and tickets stay on this machine, for when you choose SessionBay Tasks again. A change that is being sent to Git right now is still sent.</p>}
-      {hasCommand && [...projects.map(({ tasks }) => tasks.mode), ...projects.map(({ name }) => before(name))].every((mode) => mode === 'off') && (
-        <p className="text-muted-foreground">The configuration turns on the command line of SessionBay Tasks. That stays as it is.</p>
-      )}
       <p className="text-muted-foreground">You can change this later: the Settings lead back to this setup.</p>
     </div>
   )

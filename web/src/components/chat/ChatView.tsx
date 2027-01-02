@@ -1,14 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { Bot, ChevronDown, ChevronUp, FileText } from 'lucide-react'
 import { getChatEntry } from '@/api/client'
-import type { AgentScreen, AgentSetup, ChatEntry, ChatSubagent, ScreenAnswer, UsageLimit, SessionState, Wait, WaitingLine } from '@/api/types'
+import type { AgentScreen, ModelQuestion, AgentSetup, ChatEntry, ChatPage, ChatSubagent, ScreenAnswer, UsageLimit, SessionState, Wait, WaitingLine } from '@/api/types'
 import { Button } from '@/components/ui/button'
-import { StateDot } from '@/components/StateDot'
 import { useBackLayer } from '@/lib/backLayers'
 import { errorMessage } from '@/lib/errorMessage'
 import { pausedText } from '@/lib/pause'
 import { cn } from '@/lib/utils'
-import { isAnswered, formatDuration, runningAgents, toBlocks, type ChatBlock, type ChatCall } from './chatBlocks'
+import { isAnswered, countOf, runningAgents, toBlocks, type ChatBlock, type ChatCall } from './chatBlocks'
 import { ChatCalls } from './ChatCalls'
 import { ChatGoBack } from './ChatGoBack'
 import type { ChangeViews } from './ChatChange'
@@ -39,11 +38,10 @@ import { withDraftBlock } from './chatDraft'
 import { useAgentReady } from './useAgentReady'
 import { useChat } from './useChat'
 import { useKeyboardCloses } from './useKeyboardCloses'
-import { useNow } from './useNow'
+import { ChatState, Spinner } from './ChatState'
 import { BeforeChange, READ_ON_PX, useReadingPosition } from './useReadingPosition'
 import { Tip } from '@/components/ui/tip'
 import { BayShore } from '@/components/scene/BayShore'
-import { LOOKS } from '@/lib/sessionState'
 
 const READ_ON_MS = 2000
 const NONE: string[] = []
@@ -112,8 +110,11 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   useKeyboardCloses(list)
   const content = useRef<HTMLDivElement>(null)
   const position = useReadingPosition(list, content, held?.atEnd ?? false, reader)
-  const pin = usePinnedMessage(list)
-  const stored = useMemo(() => toBlocks(held?.entries ?? []), [held?.entries])
+  const pin = usePinnedMessage(list, held?.older ? held.prompt : undefined, (id) => {
+    position.hold()
+    return chat.openAtMessage(id)
+  })
+  const stored = useMemo(() => toBlocks(held?.entries ?? [], held?.started), [held?.entries, held?.started])
   const live = state === 'running' && held !== null && held.atEnd
   const blocks = useMemo(() => withDraftBlock(stored, held && !live ? { ...held, draft: undefined } : held), [live, stored, held])
   const [openCalls, setOpenCalls] = useState<ReadonlySet<string>>(new Set())
@@ -162,7 +163,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   const announced = (live || unstarted) && wait && wait.asks !== 'message' && !holds ? wait : undefined
   const canHold = state === 'running' && !holds && (live || unstarted)
   const turn = held?.entries.findLast((e) => e.kind === 'user')?.id
-  const { setup, context, onScreen, onMode, onModel } = useAgentSetup(sessionId, { state, canWrite, told: held?.setup, turn })
+  const { setup, context, onScreen, onMode, onModel } = useAgentSetup(sessionId, { state, canWrite, told: held?.setup, reported: held?.reported, follows: held?.atEnd ?? false, turn })
   useEffect(() => {
     onSetup?.(setup)
     return () => onSetup?.(null)
@@ -174,9 +175,12 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   // Nor does it have the end of a turn that was stopped before its first word.
   const [idle, setIdle] = useState(false)
   const [lineShown, setLineShown] = useState<WaitingLine | null>(null)
+  const [modelQuestion, setModelQuestion] = useState<ModelQuestion | null>(null)
   const lookAt = useCallback((shown: AgentScreen) => {
     setWorks(Boolean(shown.works))
     setIdle(Boolean(shown.idle))
+    const asked = shown.model_question ?? null
+    setModelQuestion((was) => (JSON.stringify(was) === JSON.stringify(asked) ? was : asked))
     setLineShown((was) => (was?.id === shown.line?.id && was?.why === shown.line?.why ? was : (shown.line ?? null)))
     onScreen(shown)
   }, [onScreen])
@@ -222,11 +226,13 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   })
   const awaited = Boolean(wait && wait.asks !== 'message') || holds || dialog
   const ready = useAgentReady(sessionId, canWrite && state === 'running')
-  const starting = canWrite && !awaited && !working && (state === 'pending' || (state === 'running' && ready === false))
+  const starting = canWrite && !awaited && !modelQuestion && !working && (state === 'pending' || (state === 'running' && ready === false))
   const blocked = starting
     ? 'You can send this when the agent is ready.'
     : !writes
       ? 'You can send this when the session runs.'
+      : modelQuestion
+        ? 'First answer what the agent asks about the model, under Model.'
       : awaited
         ? screen.hold === 'low' ? 'The terminal is too low to show the agent’s message box. Make it larger or close it, then send.' : screen.isMenu ? `Close ${box.menu ?? 'what is open on the agent’s screen'} first.` : 'You can send this when the agent has your answer.'
         : box.editing && (working || runs || held?.queued?.length)
@@ -274,6 +280,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   const [asksFor, setAsksFor] = useState<Editing>()
   const send = (now: boolean) => {
     void outbox.send(Number.isFinite(lastAt) ? lastAt : undefined, now)
+    chat.stayHere()
     position.toEnd()
     if (held?.atEnd === false) chat.toLatest()
   }
@@ -300,12 +307,19 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   const { heading } = position
   const readOn = useCallback(() => {
     const el = list.current
+    if (!el) return
+    // What follows a message that was opened can be calls only, which fold into less than the
+    // screen. Nothing scrolls then, so nobody would ask for the rest.
+    if (held && !held.atEnd && held.entries.length < MAX_FILL && el.scrollHeight <= el.clientHeight + FILL_PX) {
+      void loadNewer()
+      return
+    }
     // Without anything to scroll nobody goes anywhere: there are buttons for both ends.
-    if (!el || el.scrollHeight <= el.clientHeight) return
+    if (el.scrollHeight <= el.clientHeight) return
     if (heading.current === 'up') {
       if (el.scrollTop < READ_ON_PX) void loadOlder()
     } else if (el.scrollHeight - el.scrollTop - el.clientHeight < READ_ON_PX) void loadNewer()
-  }, [heading, loadOlder, loadNewer])
+  }, [held, heading, loadOlder, loadNewer])
   const readOlder = () => {
     heading.current = 'up'
     void loadOlder()
@@ -489,6 +503,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
                   type="button"
                   aria-label="Go to the latest message"
                   onClick={() => {
+                    chat.stayHere()
                     position.toEnd()
                     if (held?.atEnd === false) chat.toLatest()
                   }}
@@ -604,6 +619,8 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
                     open={modelsOpen}
                     onOpen={setModelsOpen}
                     blocked={starting ? 'You can change the model when the agent is ready.' : !writes ? 'You can change the model when the session runs.' : awaited ? `You can change the model when ${screen.hold === 'low' ? 'the terminal is larger or closed' : screen.hold === 'page' ? 'the page is closed' : 'the agent has your answer'}.` : box.outgoing ? 'A message is on its way.' : null}
+                    question={modelQuestion}
+                    onQuestion={setModelQuestion}
                     restartBlocked={working || runs}
                     onNotice={outbox.say}
                     onMode={onMode}
@@ -655,15 +672,13 @@ function ReadingAlong({ sessionId, state, opened, agents, asks, onOpen }: { sess
   return <ChatView key={agent.id} sessionId={sessionId} state={agent.state === 'running' ? state : 'dead'} canWrite={false} headless onTerminal={() => {}} reading={{ agent, agents: agents ?? NO_AGENTS, asks, onOpen }} />
 }
 
-const countOf = (agents: number) => `${agents} agent${agents === 1 ? '' : 's'}`
-
 /** Nothing of the message is outside the part that the page holds. */
 const isWhole = (message: ChatEntry[], { entries, older, atEnd }: ChatWindow) =>
   !(older && message[0] === entries[0]) && (atEnd || message.at(-1) !== entries.at(-1))
 
-/** How many messages came after that one, 0 when the page does not have it. */
+/** How many messages came after that one, 0 when the page does not have it or all after it. */
 function messagesAfter(entry: string | undefined, held: ChatWindow | null): number {
-  const at = held?.entries.findIndex((e) => e.id === entry) ?? -1
+  const at = held?.atEnd ? held.entries.findIndex((e) => e.id === entry) : -1
   return at < 0 ? 0 : held!.entries.slice(at + 1).filter((e) => e.kind === 'user').length
 }
 
@@ -688,79 +703,24 @@ function lastRequestAt(blocks: ChatBlock[]): number {
   return last?.type === 'entry' ? Date.parse(last.entry.at ?? '') : NaN
 }
 
-const Spinner = () => (
-  <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-current motion-reduce:animate-none" />
-)
-
-interface ChatStateProps {
-  problem: string | null
-  state: SessionState
-  ended?: string
-  starting: boolean
-  /** What the agent does is known. Without the end of the conversation it is not. */
-  known: boolean
-  loaded: boolean
-  waiting: boolean
-  forMessage: boolean
-  working: boolean
-  since: number
-  agents: number
-  /** A button tells how many they are. */
-  hasList: boolean
-  /** The box below says that the agent waits for a message. */
-  writes: boolean
-}
-
-/** ChatState says in one line what the agent does now. */
-function ChatState({ problem, state, ended, starting, known, loaded, waiting, forMessage, working, since, agents, hasList, writes }: ChatStateProps) {
-  const now = useNow(working)
-  const quiet = 'truncate text-muted-foreground'
-  const helpers = agents > 0 && countOf(agents)
-  if (problem) return <span className="truncate text-destructive-text" title={problem}>Not up to date. Trying again…</span>
-  if (state === 'dead') return <span className={quiet}>{ended ?? 'This session has ended'}</span>
-  if (starting) {
-    return (
-      <>
-        <Spinner />
-        <span className="truncate">Starting the agent…</span>
-      </>
-    )
-  }
-  if (state !== 'running') return <span className={quiet}>{state === 'pending' ? 'The session is starting' : 'The session is stopping'}</span>
-  if (!known) return loaded ? <span className={quiet}>The latest messages are not loaded</span> : null
-  if (working) {
-    return (
-      <>
-        <StateDot tone={LOOKS.running.tone} label="" />
-        <span>Working</span>
-        {Number.isFinite(since) && <span className="tabular-nums text-muted-foreground" aria-hidden="true">{formatDuration(Math.max(1000, now - since))}</span>}
-        {helpers && !hasList && <span className={quiet}>{helpers}</span>}
-      </>
-    )
-  }
-  if (waiting && !forMessage) {
-    return (
-      <>
-        <StateDot tone={LOOKS.needs_you.tone} label="" />
-        <span className="truncate">Waiting for your answer</span>
-      </>
-    )
-  }
-  if (helpers) {
-    return (
-      <>
-        <StateDot tone={LOOKS.running.tone} label="" />
-        <span className="truncate">{hasList ? 'Agents' : helpers} still working</span>
-      </>
-    )
-  }
-  return writes ? null : <span className={quiet}>Waiting for your next message</span>
-}
-
-/** The request being answered stays in sight, once no message of the user is. */
-function usePinnedMessage(list: React.RefObject<HTMLElement | null>) {
+/** usePinnedMessage has the message of the user that what is in sight answers, while that is out
+ *  of sight. `earlier` is the one before all that the page holds, which `open` goes to. It says
+ *  whether it did. */
+function usePinnedMessage(list: React.RefObject<HTMLElement | null>, earlier: ChatPage['prompt'], open: (id: string) => Promise<boolean>) {
   const [text, setText] = useState('')
-  const target = useRef<HTMLElement | null>(null)
+  const target = useRef<HTMLElement | string | null>(null)
+  const opening = useRef(open)
+  opening.current = open
+  /** The message to scroll to once the page holds it. */
+  const sought = useRef<string | null>(null)
+  // After useReadingPosition has settled the list.
+  useLayoutEffect(() => {
+    const el = list.current
+    const message = sought.current && el?.querySelector(`[data-entry="${CSS.escape(sought.current)}"] [data-user-message]`)
+    if (!el || !message) return
+    sought.current = null
+    el.scrollTop += message.getBoundingClientRect().top - el.getBoundingClientRect().top - 12
+  })
   return useMemo(() => {
     const messages = () => Array.from(list.current?.querySelectorAll<HTMLElement>('[data-user-message]') ?? [])
     return {
@@ -772,15 +732,24 @@ function usePinnedMessage(list: React.RefObject<HTMLElement | null>) {
         const boxes = messages().map((message) => ({ message, box: message.getBoundingClientRect() }))
         const above = boxes.findLast(({ box }) => box.bottom < top + 8)
         const inSight = boxes.some(({ box }) => box.bottom >= top + 8 && box.top < bottom - 40)
-        target.current = above && !inSight ? above.message : null
-        setText(target.current?.querySelector('[data-user-text]')?.textContent?.slice(0, 200) ?? '')
+        target.current = inSight ? null : (above?.message ?? earlier?.id ?? null)
+        const shown = typeof target.current === 'string' ? earlier?.text : target.current?.querySelector('[data-user-text]')?.textContent?.slice(0, 200)
+        setText(shown ?? '')
       },
       goBack: () => {
         const el = list.current
         if (!el || !target.current) return
+        if (typeof target.current === 'string') {
+          sought.current = target.current
+          const id = target.current
+          void opening.current(id).then((opened) => {
+            if (!opened && sought.current === id) sought.current = null
+          })
+          return
+        }
         const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
         el.scrollBy({ top: target.current.getBoundingClientRect().top - el.getBoundingClientRect().top - 12, behavior: reduced ? 'auto' : 'smooth' })
       },
     }
-  }, [list, text])
+  }, [list, text, earlier?.id, earlier?.text])
 }

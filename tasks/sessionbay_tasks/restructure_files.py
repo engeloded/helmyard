@@ -14,7 +14,7 @@ from sessionbay_tasks.export import Stored
 from sessionbay_tasks.history import DIR_NAME as HISTORY_DIR
 from sessionbay_tasks.migration import Plan
 from sessionbay_tasks.restructure_result import Board, Result
-from sessionbay_tasks.ticket_file import STATUS_DIRS, file_name
+from sessionbay_tasks.ticket_file import STATUS_DIRS, file_name, read_own_file
 
 if TYPE_CHECKING:
     from sessionbay_tasks.files_backend import FilesBackend
@@ -53,9 +53,9 @@ def read_board(files: FilesBackend, folder: Path) -> FilesBoard:
         },
         next_number=files.next_number(), today=files.today, problems=tuple(dict.fromkeys(problems)),
         paths={entry.ticket.id: entry.path for entry in whole.tickets},
-        index=index.read_text(encoding="utf-8") if index.exists() else None,
+        index=read_own_file(index) if index.exists() else None,
         lists={
-            epic: chunk_sidecar.path_for(folder, epic).read_text(encoding="utf-8") for epic in whole.members
+            epic: read_own_file(chunk_sidecar.path_for(folder, epic)) for epic in whole.members
         },
     )
 
@@ -121,5 +121,9 @@ def _index(files: FilesBackend, result: Result) -> str:
     text = result.board.index
     for ticket_id, ticket in result.tickets.items():
         before = result.board.stored.get(ticket_id)
-        text = index_file.with_row(files.project.ids, text, ticket, before.ticket if before is not None else None)
+        path = result.board.paths.get(ticket_id)
+        text = index_file.with_row(
+            files.project.ids, text, ticket, before.ticket if before is not None else None,
+            file=f"{path.parent.name}/{path.name}" if path is not None else None,
+        )
     return text

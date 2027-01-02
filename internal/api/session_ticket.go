@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/tracker"
 )
@@ -17,6 +18,21 @@ func project(key string) string {
 	return ""
 }
 
+// ForeignTicket is the other project that the start of the key names, "" for none, where the tickets of the named project
+// are all that Jira has: without boards it also lists those whose code is in another folder, which is never opened in
+// this one.
+func ForeignTicket(c *config.Config, name, key string) string {
+	own, prefix := c.Projects[name], project(key)
+	if own.Tasks.Mode != config.TasksJira || len(own.Tasks.Boards) > 0 {
+		return ""
+	}
+	other := c.Projects[prefix].Folder
+	if other == "" || tracker.RealFolder(other) == tracker.RealFolder(own.Folder) {
+		return ""
+	}
+	return prefix
+}
+
 // launchFolder is where the session about a ticket opens if the caller names no folder, "" when nothing says it.
 func (s *Server) launchFolder(ctx context.Context, body launchBody) (string, error) {
 	if body.TicketProject == "" {
@@ -25,6 +41,10 @@ func (s *Server) launchFolder(ctx context.Context, body launchBody) (string, err
 	p, err := s.cfg.Tickets.Named(body.TicketProject)
 	if err != nil {
 		return "", invalidRequest(tracker.As(err).Message)
+	}
+	if other := ForeignTicket(s.cfg.Config, p.Name, body.TicketKey); other != "" {
+		return "", invalidRequest(body.TicketKey + " is of project " + other + ", which has its own folder: give that project its own tickets, as projects." +
+			other + ".tasks with boards: [" + other + "]")
 	}
 	return ticketFolder(ctx, p, body.TicketBoard, body.TicketKey), nil
 }
@@ -99,6 +119,9 @@ func (s *Server) linkable(ctx context.Context, row store.Session, to ticketLink)
 	p, err := s.cfg.Tickets.Named(to.Project)
 	if err != nil {
 		return invalidRequest(tracker.As(err).Message)
+	}
+	if err := s.sameSource(ctx, p, to.Board, to.Origin); err != nil {
+		return err
 	}
 	if of, ok := s.cfg.Tickets.Of(row.Cwd); !ok || of.Name != p.Name {
 		return invalidRequest("the session works in the folder of another project, so this ticket is not one of its own")

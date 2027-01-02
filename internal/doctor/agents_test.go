@@ -15,7 +15,7 @@ import (
 	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/daemon"
 	"github.com/engeloded/sessionbay/internal/doctor"
-	"github.com/engeloded/sessionbay/internal/envelope"
+	"github.com/engeloded/sessionbay/internal/envelope/envelopetest"
 	"github.com/engeloded/sessionbay/internal/jira/jiratest"
 	"github.com/engeloded/sessionbay/internal/procfs"
 	"github.com/engeloded/sessionbay/internal/store"
@@ -28,10 +28,7 @@ const (
 
 // The test program also plays the daemon's launch-exec and the agents.
 func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && os.Args[1] == envelope.ExecCommand {
-		fmt.Fprintln(os.Stderr, envelope.Exec(os.Args[2:]))
-		os.Exit(75)
-	}
+	envelopetest.Main()
 	switch name := filepath.Base(os.Args[0]); name {
 	case "claude", "codex", "drop-session", "drop-resume", "trust", "quits":
 		if err := fakeAgent(name, os.Args[1:]); err != nil {
@@ -252,8 +249,7 @@ func TestAnInterruptedRunLeavesNoSession(t *testing.T) {
 }
 
 func TestJiraAndTheActionsThatCannotMatch(t *testing.T) {
-	r := newRig(t, `experimental: {jira: true}
-projects:
+	r := newRig(t, `projects:
   shop:
     folder: DIR
     tasks: {mode: jira, site: SITE, email: EMAIL, token: {env: DOCTOR_JIRA_TOKEN}}

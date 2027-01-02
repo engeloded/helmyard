@@ -53,6 +53,164 @@ from your phone. Returning to the page, or any input on it, marks it at once.
 
 The Settings page describes every key. Data is in `~/.local/share/sessionbay`.
 
+## Terminal
+
+```yaml
+terminal:
+  view: own                     # own | tmux
+  history_limit: 50000          # 2000 to 1000000
+  agent_screen: normal          # normal | agent
+```
+
+These are the defaults, also in Settings, General.
+
+- `view` is what shows a session in the browser: SessionBay's own [terminal](features.md#terminal), or `tmux` for the view of a
+  tmux client as before.
+- `history_limit` is the lines of history that each session keeps. It counts for new sessions only: one that runs already keeps
+  its old limit. A higher `history-limit` of your own `tmux.conf` stays.
+- `agent_screen: normal` starts Claude Code and Codex on the normal screen, so that the terminal can scroll, select and search
+  what they wrote. `agent` leaves the screen to them; a full-screen agent gets the wheel and keeps its history to itself. It
+  counts for agents started from then on. What you set for an agent yourself, in its own settings, the environment or its
+  `command`, wins.
+
+On the normal screen neither Claude Code nor Codex offers its side pane. So what SessionBay reads from the side pane is there only
+with `agent_screen: agent`.
+
+## Tickets
+
+A project has no tickets until it names a source: SessionBay Tasks, Jira Cloud or GitHub Issues. The
+[Tasks page](features.md#tickets), the ticket names of sessions and the actions work with it. The browser setup asks for the source
+of each project and offers SessionBay Tasks, Jira or none. GitHub Issues is chosen in Settings, Projects, or in the file.
+Another choice later removes no board and no ticket.
+
+Each project has its own source and login, and several work at the same time. These keys are under `projects.NAME.tasks`, and the
+project needs its `folder`:
+
+| Key | Default | For | Meaning |
+|---|---|---|---|
+| `mode` | `off` | all | `off`, `jira`, `github` or `builtin` (SessionBay Tasks) |
+| `site` | none | Jira, required | Such as `https://company.atlassian.net`: https, and no path |
+| `email` | none | Jira, required | The account that the token is of |
+| `token` | none | Jira, required | Where the token is, never the token itself: `{ env: NAME }`, `{ file: PATH }` (`chmod 600`) or `{ command: [...] }` |
+| `cloud_id` | none | Jira | Only a token with scopes needs it |
+| `my_tickets` | `assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC` | Jira | The JQL query of your own tickets. With `boards` it is held to those |
+| `boards` | none | Jira, GitHub | Keys of Jira projects, such as `AB`, or repositories, such as `owner/repo`. GitHub needs at least one. At most 20 |
+| `write` | `false` | Jira, GitHub | Lets you change tickets, write comments and make new ones there. SessionBay Tasks does not need it |
+| `start_moves_ticket` | `false` | Jira, SessionBay Tasks | A ticket that waits goes to In Progress when you start a session from it. Jira needs `write` too |
+| `ticket_pattern` | GitHub: `owner/repo#12`; else the file's `ticket_pattern`, `[A-Z][A-Z0-9]+-[0-9]+` | all | A regular expression that finds the project's keys in the names of its sessions |
+
+### SessionBay Tasks
+
+```yaml
+projects:
+  shop:
+    folder: ~/work/shop
+    tasks: { mode: builtin }
+```
+
+It needs [its install](install.md#sessionbay-tasks), and a board in the folder, made once with
+`sessionbay taskctl project add shop --root ~/work/shop --database`. It shows the boards whose folder is in that of the project.
+It needs neither `boards` nor `write`.
+
+### Jira Cloud
+
+```yaml
+projects:
+  shop:
+    folder: ~/work/shop
+    tasks:
+      mode: jira
+      site: https://company.atlassian.net
+      email: me@company.example
+      token: { file: ~/.config/sessionbay/jira-token }
+      boards: [AB, SHOP]
+      write: true
+```
+
+With `boards`, your own tickets are those of these Jira projects, and nothing else of the site is shown or changed. Without it
+they are all that are yours on the site.
+
+Jira's token can be one without scopes, which may do what your account may, or one **with scopes**. Reading needs the classic
+scopes `read:jira-work` and `read:jira-user`, and `write: true` needs `write:jira-work` too. A token that lacks one is told as that,
+and is not taken for a refused login. A token with scopes works only with `cloud_id`.
+
+### GitHub Issues
+
+```yaml
+projects:
+  tool:
+    folder: ~/work/tool
+    tasks: { mode: github, boards: [demo/tool] }
+```
+
+There is no login here: it runs `gh`, which has yours (`gh auth login`), and only ever asks github.com. It shows your issues of
+the repositories in `boards`.
+
+### Sessions and folders
+
+A session belongs to the project whose folder it is in, also from a worktree of its repository; of two folders inside each other,
+the inner one counts. So a session can only be about a ticket of its own project, and the same key in another project is another
+ticket. Two projects with a source cannot share a folder. Worktrees are known of the repository that the project's folder is in,
+and of those up to four folders below it (the first 2000 folders are looked through, and none inside a linked worktree or a
+submodule); one that was moved without `git worktree move` needs `git worktree repair`. A session keeps the project that it was
+linked in: if its folder belongs to another one after a change of the configuration, or the project has a new name, its ticket is
+no more than a key until you link it again.
+
+`start_moves_ticket` moves to the status In Progress, else to the only one that means work under way; with several it stays. One
+that is under way or closed stays too, and off, the source is not even asked. GitHub issues have no such status, and a board that
+can only be read is not changed: the page says so. As with every change in Jira, somebody else can be faster in the moment between
+the look and the write.
+
+### From the older block `tasks:`
+
+Each project has its own tickets, as `projects.NAME.tasks`. The older top-level `tasks:` block, which served all
+projects, does nothing now. Give each project whose tickets you want its own block, and say with `boards` which Jira
+projects are its own. Before:
+
+```yaml
+projects:
+  AB: { folder: ~/code/shop }
+  CD: { folder: ~/code/office }
+tasks: { mode: jira, site: "https://company.atlassian.net", email: you@company.com, token: { env: JIRA_TOKEN } }
+```
+
+After:
+
+```yaml
+projects:
+  AB:
+    folder: ~/code/shop
+    tasks: { mode: jira, boards: [AB], site: "https://company.atlassian.net", email: you@company.com, token: { env: JIRA_TOKEN } }
+  CD:
+    folder: ~/code/office
+    tasks: { mode: jira, boards: [CD], site: "https://company.atlassian.net", email: you@company.com, token: { env: JIRA_TOKEN } }
+```
+
+Without `boards` a project lists the tickets of every Jira project. One whose key starts with the name of another
+project that has its own folder, such as `CD-5` above, never opens in this project's folder by itself: give that project
+its own tickets, as above.
+
+### Actions
+
+`actions` are the buttons of a ticket, and without any a ticket has none. Each starts a session for it. The first that matches
+is the main button, the others are in the ticket's menu.
+
+```yaml
+actions:
+  fix:
+    label: Fix it
+    for: { type: Bug }
+    prompt: "Fix {key}: {title}"
+```
+
+| Key under `actions.NAME` | Default | Meaning |
+|---|---|---|
+| `label` | the name | The button's text |
+| `for` | every ticket | All given conditions must hold: `type`, `project`, `label`, `status`, each one value or a list. `project` is the project's name here, its board, or the part of the key before the number |
+| `prompt` | `{key}` | The prompt, which you can edit before the start. One text, or one each as `claude` and `codex`. It takes `{key}`, `{url}`, `{type}`, `{project}` and `{title}`. Other people write titles and types, so these could steer the agent |
+| `agent` | the default agent | The agent that starts |
+| `after_reboot` | `recovery.default` | `resume`, `continue`, `ask` or `off`, for its sessions |
+
 ## Pull requests
 
 There is nothing about them in the configuration file. Turning them on or off is a button in Settings, General, kept with
@@ -111,8 +269,9 @@ When one of the two SessionBays is too old for the other, the page says which on
 server and get its alerts, but cannot open or start sessions there. If the connected one is older, Settings, Servers can update it.
 Two different releases that still fit each other work as usual.
 
-When a server cannot be reached, such as while your VPN is off, a line at the top of every page says which one and why, with "Try
-again". Over a terminal of another server it is only a word in the corner, which opens with a click:
+When a server cannot be reached, such as while your VPN is off, the filter of the session list shows an icon. Which one and why,
+with "Try again", is said on Overview and the Sessions page, on the page of each of its sessions, and in the list once you choose
+that server:
 
 - A connection that dies without a word is noticed within about 20 seconds. Until then, what you do there waits. After that it is
   refused at once.

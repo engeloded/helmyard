@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { startDaemon, stopDaemon } from './daemon'
-import { daemonApi, launch, loadState } from './helpers'
+import { daemonApi, launch, loadState, restartAsked } from './helpers'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
 
@@ -24,7 +24,7 @@ test.use({ storageState: { cookies: [], origins: [] } })
 let run: Awaited<ReturnType<typeof makeRun>>
 let shared: string | undefined
 let bin: string
-const first = () => `# My own words\n${config()}experimental: { jira: true }\npermissions: ask   # careful\n`
+const first = () => `# My own words\n${config()}permissions: ask   # careful\n`
 const file = () => path.join(run.state.root, 'config.yaml')
 
 test.beforeAll(async () => {
@@ -71,10 +71,8 @@ const saveButton = (page: Page) => page.getByRole('button', { name: 'Save only',
 
 /** Plays the service: what `ask` wishes for is done, the daemon stops and starts again. */
 async function restarted(page: Page, ask: () => Promise<void>) {
-  const wanted = path.join(run.state.root, 'restart-wanted')
-  fs.rmSync(wanted, { force: true })
   await ask()
-  await expect.poll(() => fs.existsSync(wanted)).toBe(true)
+  await restartAsked(page, run.state.root)
   await stopDaemon(run.state)
   await expect(page.locator('[data-restarting]')).toBeVisible()
   await startDaemon(run.state, new URL(run.state.apiURL).host)
@@ -162,8 +160,7 @@ test('a feature that is off shows none of its settings, and keeps what it had', 
   await page.getByRole('button', { name: /^AB/ }).click()
   await expect(page.getByLabel('Jira site')).toHaveValue('https://a.example')
   await shot(page, 'jira-on')
-  const from = page.getByRole('radiogroup', { name: 'Tickets from' })
-  await from.getByRole('radio', { name: 'Off' }).check()
+  await page.getByRole('combobox', { name: 'Tickets from' }).selectOption({ label: 'Off (default)' })
   await expect(page.getByLabel('Jira site')).toHaveCount(0)
   await expect(page.getByText(/kept in the config file: Jira site, Jira email, Jira token/)).toBeVisible()
   await shot(page, 'jira-off')

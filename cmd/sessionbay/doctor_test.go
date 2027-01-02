@@ -21,7 +21,7 @@ func stubbed(t *testing.T) (*home, func(args ...string) (*exec.Cmd, *lockedBuffe
 	if err := os.Mkdir(bin, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"tmux", "bash", "sh"} {
+	for _, name := range []string{"tmux", "sh"} {
 		path, err := exec.LookPath(name)
 		if err != nil {
 			t.Fatal(err)

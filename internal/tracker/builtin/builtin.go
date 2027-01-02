@@ -29,8 +29,10 @@ type Source struct {
 	projects []project
 	stamped  string
 	boards   map[string]*kept
-	looked   time.Time
-	changed  time.Time
+	// good has each project as it was when its settings could be read last. It belongs to listing.
+	good    map[string]project
+	looked  time.Time
+	changed time.Time
 }
 
 // kept is the last answer for one board.
@@ -45,7 +47,7 @@ type kept struct {
 // About names the source.
 func (s *Source) About() tracker.About {
 	return tracker.About{ID: "builtin", Name: "SessionBay Tasks", Note: "Boards on this machine, in the folder of the project.",
-		None: "Make one with: sessionbay taskctl project add NAME --root FOLDER --prefix KEY, where FOLDER is the project's folder or one in it."}
+		None: "Make one with: `sessionbay taskctl project add NAME --root FOLDER --prefix KEY`, where FOLDER is the project's folder or one in it."}
 }
 
 // Changed moves whenever a list may have changed.
@@ -74,12 +76,49 @@ func (s *Source) known(ctx context.Context) ([]project, error) {
 	if err := s.Engine.ask(ctx, "", nil, &projects, "project", "list"); err != nil {
 		return nil, err
 	}
+	projects = s.asLastKnown(projects)
 	// One with an error stays, so that the page can say what is wrong with it.
 	projects = slices.DeleteFunc(projects, func(p project) bool { return s.Owns != nil && (p.Root == "" || !s.Owns(p.Root)) })
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.projects, s.stamped, s.changed = projects, stamp, time.Now().UTC()
 	return projects, nil
+}
+
+// asLastKnown gives a project whose settings cannot be read now the folder and the place that it had: a slip in the file
+// moves no board. Only known calls it.
+func (s *Source) asLastKnown(projects []project) []project {
+	good := map[string]project{}
+	for i, p := range projects {
+		if last, ok := s.good[p.Name]; ok && p.Error != nil {
+			projects[i].Root, projects[i].Board = last.Root, last.Board
+			good[p.Name] = last
+		}
+		if p.Error == nil {
+			good[p.Name] = p
+		}
+	}
+	s.good = good
+	return projects
+}
+
+// Places are the boards with where each is kept: a restored database is another one, beside the old. It runs the engine
+// only when a settings file changed.
+func (s *Source) Places(ctx context.Context) (map[string]string, error) {
+	if s.Engine == nil {
+		return nil, nil
+	}
+	projects, err := s.known(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(projects))
+	for _, p := range projects {
+		if p.Board != "" {
+			out[p.Name] = p.Board
+		}
+	}
+	return out, nil
 }
 
 func (s *Source) kept(name string) *kept {

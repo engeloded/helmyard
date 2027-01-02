@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -247,9 +248,27 @@ func TestTheEngineRunsOnlyWhenTheBoardChanged(t *testing.T) {
 func TestDependenciesWithNotes(t *testing.T) {
 	t.Parallel() // each has its own folder, and waits for processes
 	b := newBoards(t)
-	b.add("shop", true)
+	root := b.add("shop", false)
 	b.fill("shop")
-	b.create("shop", "Two reasons", "--depends-on", "TASK-001 (the page), a decision")
+	b.create("shop", "Two reasons", "--depends-on", "TASK-001 (the page)")
+	// Words that are no ticket can only be there from before, or from a hand that wrote the file.
+	var file string
+	err := filepath.WalkDir(root, func(path string, _ os.DirEntry, err error) error {
+		if strings.HasPrefix(filepath.Base(path), "TASK-006-") {
+			file = path
+		}
+		return err
+	})
+	if err != nil || file == "" {
+		t.Fatal(file, err)
+	}
+	text, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, bytes.Replace(text, []byte("(the page)"), []byte("(the page), a decision"), 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	d, err := b.source().Read(context.Background(), "shop", "TASK-006")
 	if err != nil || len(d.DependsOn) != 2 {
 		t.Fatalf("%+v, %v", d.DependsOn, err)
@@ -452,5 +471,86 @@ func TestWhatCannotBeChanged(t *testing.T) {
 	fields := map[string][]string{tracker.FieldTitle: {"x"}, tracker.FieldType: {"Bug"}, tracker.FieldPriority: {"P2"}, fieldComponent: {"web"}, fieldEffort: {"S"}, fieldClassification: {"other"}, tracker.FieldDepends: {"TASK-099"}}
 	if _, err := s.Create(ctx, "shop", tracker.New{Fields: fields}); tracker.As(err).Reason != tracker.Invalid {
 		t.Errorf("a new ticket that waits for none: %v", err)
+	}
+}
+
+// A restore makes a database beside the old one, which the place of the board then tells. Asking again runs nothing.
+func TestARestoredBoardIsAtAnotherPlace(t *testing.T) {
+	t.Parallel()
+	b := newBoards(t)
+	b.add("shop", true)
+	b.create("shop", "One")
+	s := b.source()
+	places := func() string {
+		t.Helper()
+		found, err := s.Places(context.Background())
+		if err != nil || len(found) != 1 {
+			t.Fatalf("%q, %v", found, err)
+		}
+		return found["shop"]
+	}
+	before := places()
+	runs := b.runs
+	if b.create("shop", "Two"); places() != before || b.runs != runs {
+		t.Fatalf("%q after a write, %d runs", places(), b.runs-runs)
+	}
+	var backup struct {
+		File string `json:"file"`
+	}
+	if err := json.Unmarshal(b.run("--project", "shop", "backup"), &backup); err != nil {
+		t.Fatal(err)
+	}
+	b.run("project", "restore", "shop", "--backup", backup.File, "--apply")
+	if after := places(); after == before {
+		t.Errorf("still %q", after)
+	}
+}
+
+// A slip in the settings of one board moves neither it nor another one, and a new board moves none.
+func TestASlipInTheSettingsMovesNoBoard(t *testing.T) {
+	t.Parallel()
+	b := newBoards(t)
+	b.add("shop", true)
+	b.add("other", false)
+	s := b.source()
+	places := func() map[string]string {
+		t.Helper()
+		found, err := s.Places(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found
+	}
+	before := places()
+	if len(before) != 2 || before["shop"] == "" || before["other"] == "" {
+		t.Fatalf("%q", before)
+	}
+	file := filepath.Join(b.settings, "other.json")
+	good, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(strings.Replace(string(good), "{", "{,", 1))
+	if now := places(); !maps.Equal(now, before) {
+		t.Errorf("with a slip %q, before %q", now, before)
+	}
+	boards, err := s.Boards(context.Background())
+	if err != nil || !slices.ContainsFunc(boards, func(one tracker.Board) bool { return one.ID == "other" && one.Problem != "" }) {
+		t.Errorf("no problem is told: %+v, %v", boards, err)
+	}
+	write(string(good))
+	b.add("new", false)
+	now := places()
+	if now["new"] == "" {
+		t.Errorf("no place of the new one: %q", now)
+	}
+	if delete(now, "new"); !maps.Equal(now, before) {
+		t.Errorf("repaired %q, before %q", now, before)
 	}
 }

@@ -125,7 +125,7 @@ test.describe('the palette', () => {
 })
 
 test('the name in the sidebar is whole at every width it has', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'a phone has no sidebar')
+  test.skip(isMobile, 'a phone uses the Sessions page')
   await authenticate(page)
   for (const width of [1024, 1200, 1279, 1280, 1600]) {
     await page.setViewportSize({ width, height: 800 })

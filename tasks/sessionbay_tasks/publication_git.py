@@ -33,6 +33,7 @@ IDENTITY = "SessionBay Tasks <sessionbay-tasks>"
 NO_ANSWER, LOGIN, NOT_FOUND, REJECTED, MOVED = "no answer", "login refused", "not found", "rejected", "moved"
 SLOW, DISK, NO_GIT, LONG_IDS = "too slow", "disk", "no git", "sha256"
 FOREIGN_FOLDER, NOT_PRIVATE, OTHER = "foreign folder", "maybe not private", "other"
+REDIRECTED = "redirected"
 
 #: Everything that a pass can fail with, and what to do about it. {check} is a command to try.
 FAILURES = {
@@ -49,6 +50,9 @@ FAILURES = {
     LONG_IDS: "The repository uses the longer ids of the sha256 format, which are not supported. Make one with the usual ids",
     FOREIGN_FOLDER: "The repository's folder belongs to another user, and Git refuses it. safe.directory does not "
                     "help here: Git does not hand it on to the other side",
+    REDIRECTED: "This address only leads on to another one, and that is not followed, as it could be a repository that "
+                "others read. Give the final address with --remote, as in: "
+                "sessionbay taskctl project publish {name} --remote ADDRESS",
     NOT_PRIVATE: "Nobody can tell whether the repository is private. If only you can read it, say so once: "
                  "sessionbay taskctl project publish {name} --private",
     OTHER: "Git failed. Try: {check}",
@@ -59,6 +63,7 @@ _SIGNS = (
     (LONG_IDS, r"hash algorithm|object format|unknown value .*sha256|mismatched algorithms"),
     (FOREIGN_FOLDER, r"dubious ownership"),
     (DISK, r"no space left|disk quota|read-only file system|unable to (?:write|create|open) (?:file|temporary|loose)"),
+    (REDIRECTED, r"returned error: 30\d"),
     (LOGIN, r"authentication failed|could not read (?:username|password)|unable to get password|terminal prompts disabled"
             r"|permission denied|host key verification failed|returned error: 40[13]|access denied"
             r"|permission to .* denied|write access .* not granted"),
@@ -94,11 +99,19 @@ _SWITCHES = tuple(
         "submodule.recurse=false", "push.recurseSubmodules=no", "fetch.recurseSubmodules=false",
         "protocol.ext.allow=never", "protocol.version=2", "push.followTags=false", "push.pushOption=",
         "push.useForceIfIncludes=false", "fetch.writeCommitGraph=false", "maintenance.auto=false",
-        "credential.interactive=false",
+        "credential.interactive=false", "http.followRedirects=false",
     ) for part in ("-c", setting)
 )
+#: A setting for one address wins over ours for all, so the user's of this kind are left out.
+_REDIRECTS = re.compile(r"http\.(?:.*\.)?followredirects", re.IGNORECASE | re.DOTALL)
+#: What Git writes into a new repository, and :class:`Repository` for a pass.
+_OWN_SETTINGS = re.compile(
+    r"core\.(?:repositoryformatversion|filemode|bare|ignorecase|precomposeunicode|symlinks)"
+    r"|extensions\.(?:objectformat|refstorage)|remote\.pass-[0-9a-f]+\.url"
+)
 _NO_GC = ("-c", "gc.auto=0")
-_GC = ("-c", "gc.autoDetach=false")
+#: The environment of a pass says gc.auto=0, with which ``gc --auto`` does nothing: this is Git's own default.
+_GC = ("-c", "gc.autoDetach=false", "-c", "gc.auto=6700")
 
 
 def _run(
@@ -164,6 +177,7 @@ class Repository:
         _require_version(path, self._env)
         if not (path / "HEAD").exists():
             self._make()
+        self._keep_own_settings()
         self._forget_others()
         self._local("config", f"remote.{self._name}.url", publish.remote)
         self._env = self._frozen()
@@ -173,6 +187,19 @@ class Repository:
                     self._env)
         if done.returncode != 0:
             raise LocalFailure(judged(done.stderr))
+
+    def _keep_own_settings(self) -> None:
+        """Take out of the configuration of this repository what the program does not write itself. It wins over the
+        user's, and some of it, like ``http.<url>.followRedirects`` or ``url.<base>.insteadOf``, over ours: nobody
+        but the program decides here where the tickets go."""
+        file = self.path / "config"
+        if file.is_symlink() or os.path.lexists(self.path / "commondir"):  # the file of somebody else
+            raise LocalFailure(OTHER)
+        (self.path / "config.worktree").unlink(missing_ok=True)
+        said = self._local("config", f"--file={file}", "--no-includes", "--name-only", "--list", "-z")
+        for key in {*said.decode("utf-8", "surrogateescape").split("\0")[:-1]}:
+            if not _OWN_SETTINGS.fullmatch(key):
+                self._local("config", f"--file={file}", "--unset-all", key)
 
     def _git(self, *args: str, **more) -> subprocess.CompletedProcess[bytes]:
         return _run(self.path, [f"--git-dir={self.path}", *args], self._env, **more)
@@ -202,7 +229,7 @@ class Repository:
         for scope, entry in zip(entries[::2], entries[1::2]):
             key, separator, value = entry.partition("\n")
             # The files that an include names are read already, and those of this repository count anyway.
-            if scope in ("local", "worktree") or key.startswith(("include.", "includeif.")):
+            if scope in ("local", "worktree") or key.startswith(("include.", "includeif.")) or _REDIRECTS.fullmatch(key):
                 continue
             given.append((key, value if separator else "true"))
         has_ssh = "GIT_SSH_COMMAND" in env or "GIT_SSH" in env or any(key == "core.sshcommand" for key, _v in given)
@@ -233,9 +260,13 @@ class Repository:
                 "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_COUNT": "0",
             }
             env.pop("NETRC", None)
+            # For ssh this only asks the web of the same host. To follow it there can only find more
+            # that is public, and nothing else is concluded from it.
+            follows = not self.publish.remote.startswith(ANONYMOUS)
             # Interactive, though nobody can be asked: only then does Git name who wants the login.
-            done = _run(Path(home), ["-c", "credential.helper=", "-c", "credential.interactive=true", "ls-remote",
-                                     address, "HEAD"], env)
+            done = _run(Path(home), ["-c", "credential.helper=", "-c", "credential.interactive=true",
+                                     *(("-c", "http.followRedirects=true") if follows else ()),
+                                     "ls-remote", address, "HEAD"], env)
         if done.returncode == 0:
             return True
         wants_login = publication_words.wants_login(done.stderr.decode("utf-8", "replace"), address)

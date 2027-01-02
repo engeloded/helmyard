@@ -28,7 +28,13 @@ _REPOSITORY_ENV = frozenset({
     "GIT_OBJECT_DIRECTORY", "GIT_PREFIX", "GIT_REPLACE_REF_BASE", "GIT_SHALLOW_FILE",
     "GIT_WORK_TREE",
 })
-_IN_PROGRESS = ("MERGE_HEAD", "REBASE_HEAD", "rebase-merge", "rebase-apply")
+#: What is in the Git folder of a checkout while a step is not finished, and the step's name. A rebase
+#: comes first, as it picks commits itself. ``sequencer`` stays between the commits of a pick or revert of several.
+_IN_PROGRESS = (
+    ("MERGE_HEAD", "merge"), ("REBASE_HEAD", "rebase"), ("rebase-merge", "rebase"), ("rebase-apply", "rebase"),
+    ("CHERRY_PICK_HEAD", "cherry-pick"), ("REVERT_HEAD", "revert"), ("sequencer", "cherry-pick or revert"),
+    ("BISECT_LOG", "bisect"),
+)
 
 
 def environment(env: Mapping[str, str] = os.environ) -> dict[str, str]:
@@ -299,9 +305,11 @@ def _with_plain_line_ends(data: bytes) -> bytes:
     return data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
 
 
-def merge_in_progress(path: Path) -> bool:
+def unfinished_step(path: Path) -> str | None:
+    """The merge, rebase or other step that the checkout is in the middle of, None without one. A commit would
+    go into it, or Git refuses it."""
     folder = git_dir(path)
-    return any((folder / name).exists() for name in _IN_PROGRESS)
+    return next((step for name, step in _IN_PROGRESS if (folder / name).exists()), None)
 
 
 def ignored(path: Path, files: Iterable[Path]) -> list[str]:

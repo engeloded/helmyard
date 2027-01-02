@@ -11,12 +11,15 @@ from __future__ import annotations
 import dataclasses
 import json
 import shlex
+import re
 import shutil
+import stat
 import time
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
-from sessionbay_tasks import export, projects
+from sessionbay_tasks import backups, export, projects, publish_process
 from sessionbay_tasks import publication_state as state
 from sessionbay_tasks.database import Transaction
 from sessionbay_tasks.errors import BoardError, ProjectChoiceError
@@ -31,11 +34,16 @@ from sessionbay_tasks.sqlite_backend import SqliteBackend
 
 #: How often one pass looks again after it found that an answer was lost.
 _LOOKS = 5
+#: How long a command that gives the project another board waits for a pass on the old one.
+_WAIT_SECONDS = 30.0
 _TITLE_LENGTH = 200
 #: The last line of a commit whose files are the whole board of one moment. Only such a one is restored.
 COMPLETE = "Complete: yes"
 #: How the folders for what is only looked at begin.
 SCRATCH = "look-"
+#: A folder is deleted later only with exactly this file in it, whatever its name is.
+_MARK, _MARKED = ".sessionbay-scratch", "Made by SessionBay for one look, and deleted after it.\n"
+_SCRATCH_NAME = re.compile(rf"{SCRATCH}[a-z0-9_]{{8}}")
 _OLD_SECONDS = 2 * 60 * 60
 
 
@@ -54,6 +62,26 @@ def repository_path(project: Project) -> Path:
 def folder_of(project: Project) -> Path:
     """What publishing keeps beside the database, and as long as it."""
     return project.sqlite_path.with_suffix(".publish")
+
+
+@contextmanager
+def not_meanwhile(project: Project) -> Iterator[None]:
+    """Hold the lock of publishing until the settings name another board: a pass that runs has ended then, and
+    the next one finds the new board. So nothing is sent that the owner leaves behind. It comes before the lock of
+    the settings, as in ``project publish``."""
+    if not project.sqlite_path.parent.is_dir():  # all is lost, and with it what could be sent
+        yield
+        return
+    with publish_process.turn(folder_of(project), wait=True, seconds=_WAIT_SECONDS):
+        yield
+
+
+def _refuse_own_places(remote: Path | None, owners: Iterable[Project]) -> None:
+    """What lies beside a database is the program's: it makes and deletes things in there."""
+    for owner in owners:
+        for folder in (folder_of(owner), backups.folder_of(owner)) if owner.backend == SQLITE else ():
+            if remote is not None and _is_in(remote, folder):
+                raise Stop(f"This repository is in {folder}, where SessionBay keeps its own files. Tickets need one elsewhere")
 
 
 def failure_text(project: Project, kind: str) -> str:
@@ -79,6 +107,7 @@ def check_address(repository: Repository, project: Project, *, vouched: bool) ->
         )
     if repository.publish.local_path is not None and _is_in(repository.publish.local_path, project.root):
         raise Stop("This repository is in the project's own folder. Tickets need one elsewhere")
+    _refuse_own_places(repository.publish.local_path, [project])
     try:
         is_own = any(same_repository(remote, own) for own in remotes_of(project.root))
     except OSError:
@@ -138,8 +167,24 @@ def run_pass(backend: SqliteBackend) -> None:
 def _remove_leftovers(folder: Path) -> None:
     """Copies of tickets that a command left which was cut off long ago."""
     for path in folder.glob(f"{SCRATCH}*"):
-        if time.time() - path.stat().st_mtime > _OLD_SECONDS:
+        if _SCRATCH_NAME.fullmatch(path.name) and _is_old_scratch(path):
             shutil.rmtree(path, ignore_errors=True)
+
+
+def mark_scratch(folder: Path) -> None:
+    """Before anything else is in there."""
+    (folder / _MARK).write_text(_MARKED, encoding="ascii")
+
+
+def _is_old_scratch(path: Path) -> bool:
+    try:
+        found, mark = path.lstat(), path / _MARK
+        return (
+            stat.S_ISDIR(found.st_mode) and time.time() - found.st_mtime > _OLD_SECONDS
+            and stat.S_ISREG(mark.lstat().st_mode) and mark.read_bytes() == _MARKED.encode("ascii")
+        )
+    except OSError:
+        return False
 
 
 def _note(backend: SqliteBackend, *, failure: str, stopped: str) -> None:
@@ -376,6 +421,10 @@ def wished(places: Places, name: str, wish: Wish) -> tuple[Project, Project, str
     changed, text = projects.published_settings(project, places, {"remote": remote, "branch": branch})
     dataclasses.replace(registry, projects={**registry.projects, name: changed}).refuse_twins(changed, publishes=True)
     projects.check_places(changed, places)
+    try:
+        _refuse_own_places(changed.publish.local_path, [*registry.projects.values(), changed])
+    except Stop as stop:
+        raise BoardError(str(stop)) from None
     return project, changed, text
 
 

@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -486,5 +487,83 @@ func TestThreeLevelsAndManyBlockers(t *testing.T) {
 	}
 	if waits := of(key("4")); len(waits.BlockedBy) != 50 || !waits.BlockedBy[0].Away || waits.BlockedBy[1].Away || !slices.Equal(waits.More, []string{tracker.FieldDepends}) {
 		t.Errorf("%+v, more %q", waits.BlockedBy, waits.More)
+	}
+}
+
+// A list that GitHub cuts short says so.
+func TestListsThatAreCutShort(t *testing.T) {
+	w := newWorld(t)
+	var milestones []string
+	for i := range 101 {
+		milestones = append(milestones, "m"+strconv.Itoa(i))
+	}
+	w.update(func(g *ghtest.World) {
+		g.Repos[0].Milestones = milestones
+		for i := range 51 {
+			g.Issues = append(g.Issues, &ghtest.Issue{Repo: repo, Number: 100 + i, Title: "Waits", BlockedBy: []string{key("2")}})
+		}
+		for range 21 {
+			g.Issue(key("2")).Edits = append(g.Issue(key("2")).Edits, "2026-01-02T00:00:00Z")
+		}
+	})
+	s, ctx := tracker.Guard{Source: w.source(true, repo)}, context.Background()
+	d, err := s.Read(ctx, repo, key("2"))
+	if err != nil || len(d.Blocks) != 50 || !slices.Contains(d.More, tracker.MoreBlocks) {
+		t.Errorf("%d blocks, more %q, %v", len(d.Blocks), d.More, err)
+	}
+	if h, err := s.History(ctx, repo, key("2")); err != nil || !h.Truncated {
+		t.Errorf("%+v, %v", h.Truncated, err)
+	}
+	// One that is not among the hundred can be chosen all the same.
+	out, err := s.Change(ctx, repo, []tracker.Change{{Key: key("2"), Field: fieldMilestone, To: "m100"}}, nil)
+	if err != nil || !out[0].Done {
+		t.Errorf("%+v, %v", out, err)
+	}
+}
+
+// A repository that was renamed is still found by GraphQL and no longer by a search: the board says
+// so, and nothing is written there, also while the boards that were read before are still in use.
+func TestARenamedRepository(t *testing.T) {
+	w := newWorld(t)
+	s, ctx := w.source(true, repo), context.Background()
+	if _, err := s.Boards(ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.update(func(g *ghtest.World) {
+		g.Repos[0].Name, g.Repos[0].Was = "demo/store", repo
+		for _, i := range g.Issues {
+			i.Repo, i.Parent, i.BlockedBy = "demo/store", "", nil
+		}
+	})
+	named := func(what, said string) {
+		t.Helper()
+		if !strings.Contains(said, "demo/store") {
+			t.Errorf("%s: %q", what, said)
+		}
+	}
+	_, err := s.Create(ctx, repo, tracker.New{Fields: map[string][]string{tracker.FieldTitle: {"Fresh"}}})
+	named("a new issue", fmt.Sprint(err))
+	named("a comment", fmt.Sprint(s.Comment(ctx, repo, key("2"), "Hello")))
+	for _, c := range []tracker.Change{
+		{Key: key("2"), Field: tracker.FieldTitle, From: trackertest.PlainTitle, To: "Mine"},
+		{Key: key("2"), Field: tracker.FieldLabels, Add: "bug"},
+		{Key: key("2"), Field: tracker.FieldDepends, Add: key("3")},
+	} {
+		out, _ := s.Change(ctx, mine, []tracker.Change{c}, nil)
+		named(c.Field, out[0].Error)
+	}
+	w.update(func(g *ghtest.World) {
+		if g.Writes != 0 {
+			t.Errorf("%d writes", g.Writes)
+		}
+	})
+	boards, err := w.source(true, repo).Boards(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named("the board", boards[1].Problem)
+	named("my issues", boards[0].WhyNot)
+	if boards[0].Problem != "" || boards[1].Can.Create {
+		t.Errorf("%+v", boards)
 	}
 }

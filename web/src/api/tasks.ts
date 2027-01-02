@@ -1,4 +1,7 @@
-import { change, get } from './client'
+import { change, get, sessionPath } from './client'
+import { APIError, type Session } from './types'
+import { randomId } from '@/lib/pageUse'
+import { tellBoards, tellProjects, watched } from '@/lib/tasks/origins'
 
 // The contract for tickets as the page sees it: the types of internal/tracker, which
 // docs/tasks-contract.md describes. The pages know no source by name. What a board can do is in it.
@@ -108,7 +111,12 @@ export interface BoardAt {
   id: string
 }
 
-export interface TaskBoard extends BoardAt {
+/** A board as it was read. What is written to it sends back where its tickets came from then. */
+export interface BoardRead extends BoardAt {
+  origin: string
+}
+
+export interface TaskBoard extends BoardRead {
   name: string
   /** The source's word for a ticket that holds others. */
   parent: string
@@ -130,6 +138,8 @@ export interface TaskBoard extends BoardAt {
   why_not?: string
   /** Why this board cannot be used. */
   problem?: string
+  /** The same, where the rest is from before: the page sets it, as the problem can pass. */
+  passing?: string
   /** It has settings of its own, with a page for them. */
   settings?: boolean
 }
@@ -137,6 +147,8 @@ export interface TaskBoard extends BoardAt {
 /** A ticket, as a session is linked to it. */
 export interface TicketAt {
   project: string
+  /** Of the board that it was read from. */
+  origin: string
   board: string
   key: string
 }
@@ -287,16 +299,41 @@ export interface StartedMove {
 // --- Tickets; these routes exist only with tasks on ---
 
 const inBoard = ({ project, id }: BoardAt) => ({ project, board: id })
+/** A write sends the origin that its board was read with, and never a newer one: see lib/tasks/origins. */
+const toWrite = (board: BoardRead) => ({ ...inBoard(board), origin: board.origin })
 const at = (board: BoardAt, more: Record<string, string> = {}) => new URLSearchParams({ ...inBoard(board), ...more }).toString()
+
+/** The ids of what was sent and not answered yet, by what was sent. */
+const unanswered = new Map<string, string>()
+
+/** Sends what must not happen twice. Without an answer of the daemon the same is sent with the same id again,
+ *  and gets that answer. */
+async function once<T>(path: string, body: object): Promise<T> {
+  const sent = path + JSON.stringify(body)
+  const operation = unanswered.get(sent) ?? randomId()
+  unanswered.set(sent, operation)
+  try {
+    const answer = await change<T>('POST', path, { ...body, operation })
+    unanswered.delete(sent)
+    return answer
+  } catch (failure) {
+    // The daemon said what happened: sending it again is the user's new wish.
+    if (failure instanceof APIError && failure.body.error) unanswered.delete(sent)
+    throw failure
+  }
+}
 
 /** The projects that have tickets. No source is asked. */
 export async function getTaskProjects(): Promise<TaskProject[]> {
-  return (await get<{ projects: TaskProject[] }>('/tasks/projects')).projects
+  const { projects } = await get<{ projects: (TaskProject & { origin: string })[] }>('/tasks/projects')
+  tellProjects(projects)
+  return projects
 }
 
 /** The source of a project's tickets and what each of its boards can do. */
 export async function getTaskBoards(project: string): Promise<TaskBoards> {
-  const told = await get<TaskBoards>(`/tasks?${new URLSearchParams({ project })}`)
+  const told = await get<TaskBoards & { origin: string }>(`/tasks?${new URLSearchParams({ project })}`)
+  tellBoards(project, told.origin, told.boards)
   return { ...told, boards: told.boards.map((board) => ({ ...board, project })) }
 }
 
@@ -313,13 +350,13 @@ export function getTaskHistory(board: BoardAt, key: string): Promise<TaskHistory
   return get(`/tasks/history?${at(board, { key })}`)
 }
 
-export function createTask(board: BoardAt, fields: Record<string, string[]>): Promise<TaskMade> {
-  return change('POST', '/tasks/create', { ...inBoard(board), fields })
+export function createTask(board: BoardRead, fields: Record<string, string[]>): Promise<TaskMade> {
+  return watched(board.project, once('/tasks/create', { ...toWrite(board), fields }))
 }
 
 /** `confirmed` are the keys that may be changed although somebody works on them. */
-export async function changeTasks(board: BoardAt, changes: TaskChange[], confirmed: string[] = []): Promise<TaskOutcome[]> {
-  return (await change<{ outcomes: TaskOutcome[] }>('POST', '/tasks/change', { ...inBoard(board), changes, confirmed })).outcomes
+export async function changeTasks(board: BoardRead, changes: TaskChange[], confirmed: string[] = []): Promise<TaskOutcome[]> {
+  return (await watched(board.project, change<{ outcomes: TaskOutcome[] }>('POST', '/tasks/change', { ...toWrite(board), changes, confirmed }))).outcomes
 }
 
 /** What the plan would do. Nothing changes. */
@@ -328,17 +365,17 @@ export function lookTasks(board: BoardAt, plan: TaskPlan): Promise<TaskLook> {
 }
 
 /** Does what the look with this code told. If the board has changed since, it only looks again. */
-export function applyTasks(board: BoardAt, plan: TaskPlan, code: string, confirmed: string[] = []): Promise<TaskLook> {
-  return change('POST', '/tasks/apply', { ...inBoard(board), ...plan, code, confirmed })
+export function applyTasks(board: BoardRead, plan: TaskPlan, code: string, confirmed: string[] = []): Promise<TaskLook> {
+  return watched(board.project, change('POST', '/tasks/apply', { ...toWrite(board), ...plan, code, confirmed }))
 }
 
-export async function commentTask(board: BoardAt, key: string, text: string): Promise<void> {
-  await change('POST', '/tasks/comment', { ...inBoard(board), key, text })
+export async function commentTask(board: BoardRead, key: string, text: string): Promise<void> {
+  await watched(board.project, once('/tasks/comment', { ...toWrite(board), key, text }))
 }
 
 /** Tells that a session was started from the ticket, which a setting then moves. */
-export function startedTask(board: BoardAt, key: string): Promise<StartedMove> {
-  return change('POST', '/tasks/started', { ...inBoard(board), key })
+export function startedTask(board: BoardRead, key: string): Promise<StartedMove> {
+  return watched(board.project, change('POST', '/tasks/started', { ...toWrite(board), key }))
 }
 
 export function getTaskSettings(board: BoardAt): Promise<BoardSettings> {
@@ -346,11 +383,17 @@ export function getTaskSettings(board: BoardAt): Promise<BoardSettings> {
 }
 
 /** Rejects with what is wrong, and writes nothing. */
-export async function checkTaskSettings(board: BoardAt, text: string, revision: string): Promise<void> {
-  await change('POST', '/tasks/settings/check', { ...inBoard(board), text, revision })
+export async function checkTaskSettings(board: BoardRead, text: string, revision: string): Promise<void> {
+  await watched(board.project, change('POST', '/tasks/settings/check', { ...toWrite(board), text, revision }))
 }
 
 /** Gives the new revision. */
-export function saveTaskSettings(board: BoardAt, text: string, revision: string): Promise<{ revision: string }> {
-  return change('PUT', '/tasks/settings', { ...inBoard(board), text, revision })
+export function saveTaskSettings(board: BoardRead, text: string, revision: string): Promise<{ revision: string }> {
+  return watched(board.project, change('PUT', '/tasks/settings', { ...toWrite(board), text, revision }))
+}
+
+/** Says which ticket the session is about, or that it is about none. */
+export async function linkSession(id: string, ticket: TicketAt | null): Promise<Session> {
+  const sent = change<{ session: Session }>('PATCH', sessionPath(id), { ticket: ticket ?? { key: '' } })
+  return (await (ticket ? watched(ticket.project, sent) : sent)).session
 }

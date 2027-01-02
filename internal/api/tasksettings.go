@@ -19,6 +19,23 @@ func (s *Server) settingsTable() map[string]http.HandlerFunc {
 	}
 }
 
+// writerOf is keeperOf for what changes settings, or tries to.
+func (s *Server) writerOf(ctx context.Context, body settingsBody) (tracker.SettingsKeeper, error) {
+	keeper, err := s.keeperOf(body.Project)
+	if err != nil {
+		return keeper, err
+	}
+	p, err := s.cfg.Tickets.Named(body.Project)
+	if err == nil {
+		err = s.sameSource(ctx, p, body.Board, body.Origin)
+	}
+	if errors.Is(err, errNoBoard) {
+		// Saving the settings is what repairs such a board, and their revision says which file is meant.
+		err = nil
+	}
+	return keeper, err
+}
+
 // keeperOf is the source of the project, for the settings of its boards. It is taken as it is, as
 // the guard has no settings.
 func (s *Server) keeperOf(project string) (tracker.SettingsKeeper, error) {
@@ -75,7 +92,6 @@ func (s *Server) taskSettings(w http.ResponseWriter, r *http.Request) {
 
 type settingsBody struct {
 	inProject
-	Board    string  `json:"board"`
 	Text     *string `json:"text"`
 	Revision *string `json:"revision"`
 }
@@ -99,7 +115,7 @@ func (s *Server) checkTaskSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
 	defer cancel()
-	keeper, err := s.keeperOf(body.Project)
+	keeper, err := s.writerOf(ctx, body)
 	if err != nil {
 		writeTrackerError(w, r, err)
 		return
@@ -121,7 +137,7 @@ func (s *Server) saveTaskSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	keeper, err := s.keeperOf(body.Project)
+	keeper, err := s.writerOf(ctx, body)
 	if err != nil {
 		writeTrackerError(w, r, err)
 		return

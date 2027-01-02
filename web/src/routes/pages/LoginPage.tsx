@@ -1,14 +1,16 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { logIn } from '@/api/client'
 import { APIError } from '@/api/types'
 import { Cove } from '@/components/Cove'
+import { canScan, ScanCode } from '@/components/login/ScanCode'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { takeRememberedPage } from '@/lib/afterLogin'
+import { useCoarsePointer } from '@/lib/useCoarsePointer'
 import { deviceName } from '@/lib/deviceName'
 import { errorMessage } from '@/lib/errorMessage'
 import { runsInstalled } from '@/lib/installHelp'
@@ -29,6 +31,15 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   usePageTitle('Log in')
+  // A phone or a tablet, which can be held up to the screen that shows the code. A narrow window counts too.
+  const handheld = useCoarsePointer()
+  // After a scan the next thing to do is to press it.
+  const logInButton = useRef<HTMLButtonElement>(null)
+  const focusLogIn = useCallback(() => logInButton.current?.focus(), [])
+  const scanned = useCallback((found: string) => {
+    setCode(found)
+    setError('')
+  }, [])
 
   // The code leaves the address, and with it the history, at once. A link that is opened in a tab
   // with this page changes only the fragment: the browser loads nothing anew.
@@ -80,6 +91,16 @@ export function LoginPage() {
               Remote access.
             </p>
           )}
+          {handheld && canScan() && (
+            <>
+              <ScanCode onCode={scanned} onFilled={focusLogIn} />
+              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                or
+                <span aria-hidden="true" className="h-px flex-1 bg-border" />
+              </div>
+            </>
+          )}
           <form onSubmit={(event) => void submit(event)} className="space-y-3">
             <div className="space-y-1">
               <Label htmlFor="login-code">Login code</Label>
@@ -94,7 +115,7 @@ export function LoginPage() {
               />
             </div>
             {error && <p role="alert" className="text-sm text-destructive-text">{error}</p>}
-            <Button type="submit" className="min-tap-44 w-full" disabled={busy || !code.trim()}>
+            <Button ref={logInButton} type="submit" className="min-tap-44 w-full" disabled={busy || !code.trim()}>
               Log in
             </Button>
           </form>

@@ -8,6 +8,7 @@ the files no longer count. So reading is one step here, and what is in doubt ano
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
@@ -17,14 +18,18 @@ from typing import TYPE_CHECKING
 from sessionbay_tasks import chunk_sidecar, git, index_file
 from sessionbay_tasks.corpus import CorpusReader, Scanned
 from sessionbay_tasks.errors import BoardError
+from sessionbay_tasks.graph import meant
 from sessionbay_tasks.history import DIR_NAME as HISTORY_DIR, HistoryContractError, check_detail
 from sessionbay_tasks.model import TicketType
 from sessionbay_tasks.ticket_check import DOUBT, TABLE, copies, findings, trimmed
-from sessionbay_tasks.ticket_file import FIELD_RE, STATUS_DIRS, parse_file
+from sessionbay_tasks.ticket_file import FIELD_RE, STATUS_DIRS, parse_file, read_own_file
 
 if TYPE_CHECKING:
+    from sessionbay_tasks.change_log import FileKey
     from sessionbay_tasks.sqlite_backend import SqliteBackend
 
+#: What a file can hold of a ticket.
+TICKET_FILE, MEMBERS_FILE, DETAIL_FILE = "ticket", "members", "detail"
 MEMBERS_KEYS = {"epic_id", "members", "created_at"}
 
 
@@ -163,10 +168,11 @@ class BoardReader(CorpusReader):
     def problems_of(self, whole: WholeBoard) -> list[str]:
         """Everything that keeps the board from being moved, but for :meth:`compared_with_commit`."""
         twice = self._files_by_id()
+        rows = self.unclear_index_rows(whole.tickets)  # a database keeps no index
         found = [
             *whole.problems,
             *(error for error in self.validate_scanned(whole.tickets)["errors"]
-              if not error.endswith(": duplicate ticket id")),
+              if error not in rows and not error.endswith(": duplicate ticket id")),
             *self._unlike_one_by_one(whole, twice),
             *self._several_files(whole, twice),
             *(f"{entry.ticket.id}: {error}" for entry in whole.tickets
@@ -232,7 +238,7 @@ class BoardReader(CorpusReader):
                 for field, named in (
                     ("Depends On", entry.ticket.depends_on), ("Related", in_text.findall(entry.ticket.related)),
                 )
-                if ticket_id in {name.upper() for name in named}
+                if ticket_id in {meant(self.project.ids, name.upper()) for name in named}
             ] + [f"the members of {epic}" for epic, listed in whole.members.items() if ticket_id in listed]
             referring += [f"the list of its members, {chunk_sidecar.DIR_NAME}/{ticket_id}.json"] * (
                 ticket_id in whole.members
@@ -315,12 +321,34 @@ class BoardReader(CorpusReader):
         }
         return found | {path for path in (self._index_path,) if path.is_file()}
 
+    def key_of(self, path: Path) -> FileKey | None:
+        """Which ticket a file is of and what it holds of it, by its name. None for the index, and for a file with a
+        name that the engine does not give, like a README among the detail texts."""
+        ids, folder = self.project.ids, path.parent.name
+        if path == self._index_path:
+            return None
+        if folder == chunk_sidecar.DIR_NAME:
+            return (path.stem, MEMBERS_FILE) if path.suffix == ".json" and ids.parse(path.stem) is not None else None
+        if folder == HISTORY_DIR:
+            known = path.suffix == ".md" and path.stem.isdigit() and ids.pad(int(path.stem)) == path.stem
+            return (f"{ids.prefix}-{path.stem}", DETAIL_FILE) if known else None
+        name = ids.file_name_any_width.match(path.name)
+        return (f"{ids.prefix}-{name.group(1)}", TICKET_FILE) if name else None
+
+    def digests(self) -> dict[FileKey, str]:
+        """Of the text of every file that belongs to a ticket."""
+        return {key: digest(read_own_file(path)) for path in sorted(self.board_files()) if (key := self.key_of(path))}
+
     def _is_read(self, name: str) -> bool:
         parts = PurePosixPath(name).parts
         return name == index_file.FILE_NAME or len(parts) == 2 and (
             parts[0] in (chunk_sidecar.DIR_NAME, HISTORY_DIR)
             or parts[0] in STATUS_DIRS and self.project.ids.file_name_any_width.match(parts[1]) is not None
         )
+
+
+def digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _noting_twice(pairs: list[tuple[str, object]], twice: list[str]) -> dict[str, object]:

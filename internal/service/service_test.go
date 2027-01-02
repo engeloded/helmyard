@@ -34,7 +34,7 @@ func TestDaemonUnit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, line := range []string{
-		"[Unit]", "Description=SessionBay", "Type=exec", `ExecStart=/bin/bash -lc 'exec "$$0" serve' "%h/.local/bin/sessionbay"`,
+		"[Unit]", "Description=SessionBay", "Type=exec", `ExecStart=/bin/sh -c 'export SESSIONBAY_ASK_LOGIN=1; exec "$$0" serve' "%h/.local/bin/sessionbay"`,
 		"Restart=on-failure", "RestartSec=5", fmt.Sprintf("RestartPreventExitStatus=%d %d", ExitRefused, ExitInUse), "KillMode=process", "TimeoutStopSec=90",
 		"OOMPolicy=continue", "WantedBy=default.target", `Environment="SESSIONBAY_ADDR=127.0.0.1:7000"`,
 		`Environment="XDG_DATA_HOME=/a b/100%%/\"q\"\\"`,
@@ -137,5 +137,14 @@ func TestCommandsAndLinger(t *testing.T) {
 	failing := &fake{fails: map[string]bool{"systemctl --user enable u": true}, answers: map[string]string{"systemctl --user enable u": "why\n"}}
 	if err := (Manager{Run: failing.run}).Enable(ctx, "u"); err == nil || !strings.Contains(err.Error(), "why") {
 		t.Errorf("%v", err)
+	}
+}
+
+func TestRunWithoutSomeVariables(t *testing.T) {
+	t.Setenv("HY_RUN_TOKEN", "made up")
+	t.Setenv("HY_RUN_OTHER", "kept")
+	const ask = `echo "${HY_RUN_TOKEN-unset} ${HY_RUN_OTHER-unset}"`
+	if out, err := RunWithout([]string{"HY_RUN_TOKEN"})(t.Context(), "sh", "-c", ask); err != nil || out != "unset kept\n" {
+		t.Errorf("%q %v", out, err)
 	}
 }

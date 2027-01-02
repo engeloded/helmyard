@@ -6,6 +6,8 @@ import type { BoardSettings, TaskBoards } from '../api/tasks'
 import { APIError } from '../api/types'
 import { hasEdits, PAGE } from '../lib/workspace/edits'
 import { TaskSettingsPage } from '../routes/pages/TaskSettingsPage'
+import { ElsewhereNotes } from '../components/tasks/ElsewhereNotes'
+import { tellBoards, tellOrigin } from '../lib/tasks/origins'
 import { renderInRouter } from './renderInRouter'
 import { boardOf, boardsOf, projectOf } from './tasksWorld'
 
@@ -59,7 +61,7 @@ describe('the settings of a board', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Settings saved' })))
     expect(saved()).toEqual({ ...START, backup: { keep: 3 } })
-    expect(api.save.mock.calls[0].slice(0, 1).concat(api.save.mock.calls[0][2])).toEqual([{ project: 'store', id: 'shop' }, 'r1'])
+    expect(api.save.mock.calls[0].slice(0, 1).concat(api.save.mock.calls[0][2])).toEqual([{ project: 'store', id: 'shop', origin: 'seen' }, 'r1'])
   })
 
   it('shows what is fixed, with the reason, and no field of the other store', async () => {
@@ -291,5 +293,38 @@ describe('the settings of a board', () => {
     await open()
     expect(screen.getByRole('textbox', { name: 'Command that knows them' })).toHaveAttribute('readonly')
     expect(screen.getByText(/change the command in the text below/)).toBeInTheDocument()
+  })
+})
+
+describe('settings whose board comes from somewhere else now', () => {
+  it('are shown to copy, also a field that could not be read yet, and the form goes', async () => {
+    tellOrigin('store', 'first')
+    renderInRouter(() => <><TaskSettingsPage /><ElsewhereNotes /></>, '/tasks/settings', '/tasks/settings?project=store&board=shop')
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Daily backups' }), '3')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Report' }), { target: { value: '{"axis": half' } })
+    api.boards.mockResolvedValue(boardsOf(boardOf({ id: 'other', settings: true })))
+    await act(async () => tellOrigin('store', 'second'))
+    const dialog = await screen.findByRole('dialog', { name: 'What you had typed' })
+    expect(dialog).toHaveTextContent('"keep": 3')
+    expect(dialog).toHaveTextContent('{"axis": half')
+    expect(await screen.findByText('There is no board of that name.')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close and drop it' }))
+  })
+
+  it('stay as they are typed when a repair tells where the board is', async () => {
+    tellBoards('store', 'of', [{ id: 'shop', origin: 'of' }])
+    api.boards.mockResolvedValue(boardsOf(boardOf({ id: 'shop', settings: true, origin: 'of', problem: 'A slip.' }), boardOf({ id: 'other', settings: true, origin: 'of 1' })))
+    renderInRouter(() => <><TaskSettingsPage /><ElsewhereNotes /></>, '/tasks/settings', '/tasks/settings?project=store&board=shop')
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Daily backups' }), '3')
+    const reads = api.read.mock.calls.length
+    api.boards.mockResolvedValue(boardsOf(boardOf({ id: 'shop', settings: true, origin: 'of 7' })))
+    const asked = api.boards.mock.calls.length
+    await act(async () => {
+      tellBoards('store', 'of', [{ id: 'shop', origin: 'of 7' }, { id: 'other', origin: 'of 1' }])
+      tellBoards('store', 'of', [{ id: 'shop', origin: 'of 7' }])
+    })
+    await waitFor(() => expect(api.boards.mock.calls.length).toBeGreaterThan(asked))
+    expect(screen.getByRole('textbox', { name: 'Daily backups' })).toHaveValue('3')
+    expect(api.read).toHaveBeenCalledTimes(reads)
   })
 })

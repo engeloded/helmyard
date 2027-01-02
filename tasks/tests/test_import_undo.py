@@ -9,10 +9,11 @@ from contextlib import closing
 
 import pytest
 
-from sessionbay_tasks import projects
+from sessionbay_tasks import database, projects
 from tests.support import git, make_checkout
 from tests.support_import import board, document, full  # noqa: F401  (fixtures)
 from tests.support_projects import NEW, home, shop  # noqa: F401  (fixtures)
+from tests.support_publish import make_remote, run_git
 from tests.test_import import everything
 
 
@@ -253,3 +254,35 @@ def test_a_cut_while_a_marked_one_is_taken_again(full, monkeypatch):
     assert backend_of(full) == "files" and everything(full) == before
     full.moved()
     assert everything(full) == before
+
+
+# ---------------------------------------------------------------------- publishing
+
+
+@pytest.mark.parametrize("cut", [False, True])
+def test_the_word_to_publish_ends_with_the_way_back(full, monkeypatch, cut):
+    """The same files give the same database again, but where it is sent needs a new word."""
+    monkeypatch.setattr(projects.publish_process, "supervised", lambda work, **_more: work())
+    monkeypatch.setattr(projects.publish_process, "start", lambda _name: None)
+    full.moved()
+    remote = full.home.folder / "remote.git"
+    make_remote(remote)
+    words = ("project", "publish", "shop", "--remote", remote, "--onto")
+    full.home.data_of(*words, "none", "--private", "--apply")
+    tip = run_git(remote, "rev-parse", "main").stdout.strip()
+    if cut:  # the settings say so already, and the database has no mark
+        with monkeypatch.context() as patch:
+            patch.setattr(database, "mark_moved_back", lambda *_args: None)
+            patch.setattr(database, "_forget_acceptance", lambda *_args: None, raising=False)
+            assert full.move("--undo", "--apply")["applied"]
+    else:
+        assert full.move("--undo", "--apply")["applied"]
+    full.moved()
+
+    full.run("create", "--title", "secret", *NEW)
+    code, answer = full.home.run("--project", "shop", "publish")
+    assert code == 1 and answer["data"]["state"] == "stopped" and "not accepted" in answer["data"]["reason"]
+    assert run_git(remote, "rev-parse", "main").stdout.strip() == tip
+
+    assert "--private" in full.home.refusal(*words, tip, "--apply")
+    assert full.home.data_of(*words, tip, "--private", "--apply")["publication"]["state"] == "current"

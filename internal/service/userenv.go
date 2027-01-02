@@ -27,12 +27,3 @@ func UserEnv(home string, getenv func(string) string) map[string]string {
 	}
 	return env
 }
-
-// LoginShell is the user's own shell on a Mac where it takes the command line of a job, so that the
-// job gets what a profile exports.
-func LoginShell(shell string) string {
-	if base := filepath.Base(shell); filepath.IsAbs(shell) && (base == "zsh" || base == "bash") {
-		return shell
-	}
-	return "/bin/zsh"
-}

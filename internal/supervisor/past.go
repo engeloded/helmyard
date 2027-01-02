@@ -66,7 +66,12 @@ func (s *Supervisor) FindConversations(ctx context.Context, agent AgentSpec, que
 				}
 				one.Live = !ended
 			}
-			one.Keeps = s.sameTalk(row, agent, dir, c.Cwd)
+			if one.Keeps = s.sameTalk(row, agent, dir, c.Cwd); one.Keeps && !one.Live {
+				row = s.withLastMode(ctx, row)
+			}
+			if one.Keeps {
+				one.Cwd = row.Cwd
+			}
 		}
 		out.Items = append(out.Items, one)
 	}
@@ -83,8 +88,8 @@ func (s *Supervisor) pastDir(spec AgentSpec) (string, error) {
 
 // ResumeConversation goes on with a conversation by its own id, in the folder it belongs to. A
 // session whose agent runs it is returned as it is. One that had it with the same agent is resumed,
-// with the mode, label and, without KeptModel and Effort, the model and effort it has: ErrKeepsMode
-// refuses a request for another mode. Any other becomes a new session, in the mode of the request or else the usual one; the terminal that the
+// with its last mode, its label and, without KeptModel and Effort, its last model and effort:
+// ErrKeepsMode refuses a request for another mode. Any other becomes a new session, in the mode of the request or else the usual one; the terminal that the
 // session before it left open is ended. The request's folder and prompt are not used. An error along
 // with a session means what it does for Launch.
 func (s *Supervisor) ResumeConversation(ctx context.Context, id string, req LaunchRequest, usual store.PermissionMode) (ResumeResult, error) {
@@ -108,9 +113,9 @@ func (s *Supervisor) ResumeConversation(ctx context.Context, id string, req Laun
 	}
 	had := err == nil
 	if had && s.sameTalk(row, req.Agent, dir, found.Cwd) {
-		return s.resume(ctx, row.ID, "", Choice{Model: req.KeptModel, Effort: req.Effort}, func() error {
-			if req.PermissionMode != "" && harness.ModeFor(row.Harness, req.PermissionMode) != row.PermissionMode {
-				return fmt.Errorf("%w: %s", ErrKeepsMode, row.PermissionMode)
+		return s.resume(ctx, row.ID, "", Choice{Model: req.KeptModel, Effort: req.Effort}, func(now store.Session) error {
+			if req.PermissionMode != "" && harness.ModeFor(row.Harness, req.PermissionMode) != harness.ModeFor(row.Harness, now.PermissionMode) {
+				return fmt.Errorf("%w: %s", ErrKeepsMode, now.PermissionMode)
 			}
 			return nil
 		})
@@ -171,10 +176,11 @@ func (s *Supervisor) makeWay(ctx context.Context, id string, req LaunchRequest) 
 }
 
 // sameTalk reports that resuming the session opens the conversation just as it was found. The
-// session's agent can have moved to it from one of another folder.
+// session's agent can have moved to it from one of another folder. A folder that is gone was renamed,
+// or nothing else could go on there either.
 func (s *Supervisor) sameTalk(row store.Session, agent AgentSpec, dir, cwd string) bool {
 	if real, err := filepath.EvalSymlinks(cwd); err == nil {
 		cwd = real
 	}
-	return row.Agent == agent.Name && row.Harness == agent.Harness && s.configDir(row) == dir && row.Cwd == cwd
+	return row.Agent == agent.Name && row.Harness == agent.Harness && s.configDir(row) == dir && (row.Cwd == cwd || folderGone(cwd))
 }

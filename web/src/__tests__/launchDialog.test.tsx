@@ -1,15 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { APIError, type Agents } from '../api/types'
-import { offeredOf, settingsOf } from './homeWorld'
+import { groupOf, offeredOf, settingsOf, snapshotOf } from './homeWorld'
 import { calls, make, renderHome, resetWorld, world } from './homeHarness'
+import { projectChoice } from '../hooks/useServerFilter'
 
 const there = vi.hoisted(() => ({ servers: [] as unknown[], agents: vi.fn() }))
 vi.mock('../api/client', async () => {
-  const { world, make } = await import('./homeWorld')
+  const { world } = await import('./homeWorld')
   const { calls } = await import('./homeWorld')
   return {
-    listSessions: () => Promise.resolve({ items: [make({ cwd: '/past/work' })], page: 1, limit: 100, total: 1 }),
     listRecovery: () => Promise.resolve([]),
     getHome: () => Promise.resolve(world.home),
     getHistory: () => Promise.resolve({ items: [], page: 1, limit: 6, total: 0 }),
@@ -51,6 +51,23 @@ async function open() {
 }
 
 describe('LaunchDialog', () => {
+  it('starts in the folder of the project that the list shows', async () => {
+    world.snapshot = snapshotOf([], { projects: [{ name: 'shop', folder: '/w/shop' }, { name: 'site', folder: '/w/site' }] })
+    projectChoice.set('site')
+    const { field } = await open()
+    expect(field('Folder')).toHaveValue('/w/site')
+    projectChoice.set('*')
+  })
+
+  it('starts outside every project when the list shows those of none', async () => {
+    world.snapshot = snapshotOf([], { projects: [{ name: 'shop', folder: '/w/shop' }, { name: 'site', folder: '/w/site' }] })
+    world.choices = () => Promise.resolve(['/w/shop', '/w/site', '/w/shop/api', '/w/shopping', '/home/u'])
+    projectChoice.set('')
+    const { field } = await open()
+    await waitFor(() => expect(field('Folder')).toHaveValue('/w/shopping'))
+    projectChoice.set('*')
+  })
+
   it('lists an agent that cannot be used, with why, and says it when that is the default', async () => {
     world.agents = {
       default: 'work',
@@ -323,5 +340,42 @@ describe('LaunchDialog with other servers', () => {
     fireEvent.change(field('Server'), { target: { value: '' } })
     await waitFor(() => expect(field('Agent')).toHaveValue('work'))
     expect(dialog).not.toHaveTextContent('it is gone')
+  })
+})
+
+describe('the group of a new session', () => {
+  beforeEach(() => {
+    world.snapshot = snapshotOf([], { groups: [groupOf('name:release', []), groupOf('abcdef~name:there', [])] })
+    calls.launch.mockResolvedValue({ session: make({ id: 'new' }), attach_command: 'tmux attach' })
+  })
+  const launchIn = async (dialog: HTMLElement) => {
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Launch' })).toBeEnabled())
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
+  }
+
+  it('is chosen by itself, among those of the server, or by a new name', async () => {
+    const { dialog, field } = await open()
+    expect(field('Group')).toHaveValue('')
+    expect(within(field('Group')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Automatic', 'name:release', 'New group…'])
+    fireEvent.change(field('Group'), { target: { value: 'new' } })
+    expect(within(dialog).getByRole('button', { name: 'Launch' })).toBeDisabled()
+    fireEvent.change(field('Name of the new group'), { target: { value: ' Photos ' } })
+    await launchIn(dialog)
+    await waitFor(() => expect(calls.launch).toHaveBeenCalledWith(expect.objectContaining({ join: 'name:Photos' })))
+  })
+
+  it('sends nothing about it while it is automatic', async () => {
+    const { dialog } = await open()
+    await launchIn(dialog)
+    await waitFor(() => expect(calls.launch).toHaveBeenCalled())
+    expect(calls.launch.mock.calls[0][0]).not.toHaveProperty('join')
+  })
+
+  it('says that an older SessionBay cannot do it', async () => {
+    calls.launch.mockRejectedValue(new APIError('invalid request body: json: unknown field "join"', 400))
+    const { dialog, field } = await open()
+    fireEvent.change(field('Group'), { target: { value: 'name:release' } })
+    await launchIn(dialog)
+    expect(await within(dialog).findByText(/is older and cannot choose groups/)).toBeInTheDocument()
   })
 })

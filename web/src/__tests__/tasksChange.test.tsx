@@ -711,3 +711,95 @@ describe('leaving the page while a title is on its way', () => {
     history.destroy()
   })
 })
+
+describe('the focus while a change is saved', () => {
+  /** A change that is on its way until it is let go. */
+  const held = () => {
+    let let_go = (_: TaskOutcome[]) => {}
+    taskApi.change.mockReturnValueOnce(new Promise<TaskOutcome[]>((resolve) => (let_go = resolve)))
+    return () => act(async () => let_go([done('A-1')]))
+  }
+
+  it('stays in the field that adds an entry, and on a choice', async () => {
+    const panel = await openTicket()
+    const finish = held()
+    const input = within(panel).getByRole('combobox', { name: 'Add to labels' })
+    input.focus()
+    fireEvent.change(input, { target: { value: 'blue' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(input).toHaveAttribute('readonly'))
+    // A disabled one would give the focus to the page, where letters are shortcuts.
+    expect(input).toBeEnabled()
+    expect(input).toHaveFocus()
+    await finish()
+    const end = held()
+    const status = within(panel).getByRole('combobox', { name: 'Status' })
+    status.focus()
+    fireEvent.change(status, { target: { value: 'Doing' } })
+    expect(status).toHaveAttribute('aria-disabled', 'true')
+    expect(status).toBeEnabled()
+    await end()
+  })
+
+  it('goes to the edit button after a title was saved with Enter', async () => {
+    const panel = await openTicket()
+    answers([done('A-1')])
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit title' }))
+    const input = within(panel).getByRole('textbox', { name: 'Title' })
+    fireEvent.change(input, { target: { value: 'Better' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(within(panel).getByRole('button', { name: 'Edit title' })).toHaveFocus())
+  })
+})
+
+describe('a line that was only opened', () => {
+  it.each(['leaving the field', 'closing the ticket'])('writes nothing over another person\'s change, by %s', async (how) => {
+    const panel = await openTicket()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit title' }))
+    taskApi.ticket.mockImplementation(() => Promise.resolve(detailOf({ ...one, title: 'Theirs' })))
+    world.snapshot = snapshotOf([], { tickets_updated_at: '2026-01-02T03:04:05Z' })
+    const read = taskApi.ticket.mock.calls.length
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter tickets' }), { target: { value: 'F' } })
+    await waitFor(() => expect(taskApi.ticket.mock.calls.length).toBeGreaterThan(read))
+    await act(async () => {})
+    if (how === 'leaving the field') fireEvent.blur(within(panel).getByRole('textbox', { name: 'Title' }))
+    else fireEvent.click(within(panel).getByRole('button', { name: 'Close the ticket' }))
+    await act(async () => {})
+    if (how === 'closing the ticket') {
+      // Nothing was typed, so no line is kept for it.
+      fireEvent.click(screen.getByRole('link', { name: 'First' }))
+      expect(await screen.findByRole('heading', { name: 'Theirs' })).toBeInTheDocument()
+    }
+    expect(taskApi.change).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('a status chosen with the keys', () => {
+  it('is written on Enter or on leaving, not with each arrow, and Escape takes it back', async () => {
+    const panel = await openTicket()
+    const status = within(panel).getByRole('combobox', { name: 'Status' })
+    const arrow = () => {
+      fireEvent.keyDown(status, { key: 'ArrowDown' })
+      fireEvent.change(status, { target: { value: 'Doing' } })
+    }
+    arrow()
+    // The hint is said once as it appears, and belongs to the field.
+    expect(status).toHaveAccessibleDescription('Press Enter to save, or Escape to leave it.')
+    expect(within(panel).getByText('Press Enter to save, or Escape to leave it.')).toHaveAttribute('aria-live', 'polite')
+    expect(status).toHaveValue('Doing')
+    expect(taskApi.change).not.toHaveBeenCalled()
+    fireEvent.keyDown(status, { key: 'Escape' })
+    expect(status).toHaveValue('Open')
+    expect(within(panel).getByRole('combobox', { name: 'Status' })).toBeInTheDocument()
+    answers([done('A-1')], [done('A-1')])
+    arrow()
+    fireEvent.keyDown(status, { key: 'Enter' })
+    await waitFor(() => expect(taskApi.change).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+    arrow()
+    expect(taskApi.change).toHaveBeenCalledTimes(1)
+    fireEvent.blur(status)
+    await waitFor(() => expect(taskApi.change).toHaveBeenCalledTimes(2))
+  })
+})

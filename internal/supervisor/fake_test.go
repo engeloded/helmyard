@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -19,7 +20,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/engeloded/sessionbay/internal/agentname"
-	"github.com/engeloded/sessionbay/internal/envelope"
+	"github.com/engeloded/sessionbay/internal/claudemod"
+	"github.com/engeloded/sessionbay/internal/envelope/envelopetest"
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/procfs"
 	"github.com/engeloded/sessionbay/internal/store"
@@ -28,10 +30,7 @@ import (
 // The test program plays every other program too: the daemon's launch-exec, the agents and
 // a wrapper around them. It is told apart by its name or its first argument.
 func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && os.Args[1] == envelope.ExecCommand {
-		fmt.Fprintln(os.Stderr, envelope.Exec(os.Args[2:]))
-		os.Exit(75)
-	}
+	envelopetest.Main()
 	// A real Claude of a test calls the test program as its hook for names.
 	if len(os.Args) > 1 && os.Args[1] == harness.NameHookCommand {
 		agentname.Hook(os.Stdin, os.Stdout)
@@ -42,6 +41,12 @@ func TestMain(m *testing.M) {
 		if slices.Equal(os.Args[1:], []string{"--version"}) {
 			// A version probe has no agent work to finish during the race runtime's exit delay.
 			must(syscall.Exec("/bin/sh", []string{"sh", "-c", `printf '%s\n' "$1"`, "sh", "2.1.358 (Claude Code)"}, os.Environ()))
+		}
+		if len(os.Args) > 3 && os.Args[3] == "plugin" {
+			if os.Getenv(noPluginsEnv) != "" {
+				must(errors.New("plugins are disabled by your organization"))
+			}
+			must(syscall.Exec("/bin/sh", []string{"sh", "-c", ":"}, os.Environ()))
 		}
 		fakeAgent(fakeClaude)
 	case "codex":
@@ -61,6 +66,9 @@ const (
 	childEnv    = "FAKE_CHILDREN" // the agent starts commands that leave its process tree
 	deafEnv     = "FAKE_DEAF"     // the agent takes a message and begins no turn
 	secretEnv   = "FAKE_SECRET"
+	untilEnv    = "FAKE_UNTIL" // Codex begins its conversation once this file is there
+	// noPluginsEnv has a policy forbid the option for plugins.
+	noPluginsEnv = "FAKE_NO_PLUGINS"
 )
 
 // agentStart is what an agent logs when it starts.
@@ -73,6 +81,8 @@ type agentStart struct {
 	Path         string
 	Conversation string
 	ConfigDir    string
+	// ReportURL and ReportSecret are for the plugin.
+	ReportURL, ReportSecret string
 }
 
 func must(err error) {
@@ -92,6 +102,7 @@ func fakeAgent(converse func(args []string) string) {
 		PID: os.Getpid(), Args: os.Args[1:], Cwd: cwd, Session: os.Getenv("SESSIONBAY_SESSION_ID"), Run: os.Getenv("SESSIONBAY_RUN_ID"),
 		Secret: os.Getenv(secretEnv), Path: os.Getenv("PATH"), Conversation: converse(os.Args[1:]),
 		ConfigDir: os.Getenv("CLAUDE_CONFIG_DIR") + os.Getenv("CODEX_HOME"),
+		ReportURL: os.Getenv(claudemod.URLEnv), ReportSecret: os.Getenv(claudemod.SecretEnv),
 	}
 	if os.Getenv(childEnv) != "" {
 		must(detached("sleep", "3001"))
@@ -248,6 +259,11 @@ var codexHeld *os.File
 func fakeCodex(args []string) string {
 	dir := filepath.Join(fakeDir(store.HarnessCodex), "sessions", "2026", "01", "02")
 	must(os.MkdirAll(dir, 0o700))
+	for begins := os.Getenv(untilEnv); begins != ""; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(begins); err == nil {
+			break
+		}
+	}
 	id := after(args, "resume")
 	fresh := id == ""
 	if fresh {

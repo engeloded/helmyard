@@ -8,6 +8,7 @@ import { DevicesPanel } from '@/components/settings/DevicesPanel'
 import { SaveBar } from '@/components/settings/SaveBar'
 import { SettingsForm } from '@/components/settings/SettingsForm'
 import { PushPanel } from '@/components/PushPanel'
+import { KeyboardSettings } from '@/components/settings/keys/KeyboardSettings'
 import { AlertKindsCard } from '@/components/settings/AlertKindsCard'
 import { CommandWarning, ConflictNote, LeaveDialog, PowerDialog, ProblemList, RestartNote, WithheldNote } from '@/components/settings/SettingsNotes'
 import { SettingsNav, type Mark } from '@/components/settings/SettingsNav'
@@ -261,6 +262,7 @@ export function SettingsPage() {
                   <p className="text-sm text-muted-foreground">{about}</p>
                 </div>
                 {WITH_COMMANDS.includes(id) && (id !== 'projects' || hasJira) && <CommandWarning />}
+                {id === 'keyboard' && id === section && <KeyboardSettings />}
                 {id === 'servers' && <ServersPanel />}
                 {id === 'notifications' && <AlertKindsCard active={id === section} channels={healthz?.alerts} github={healthz?.github} />}
                 {formOf(id === 'agents' ? cards.agents.filter(({ title }) => title !== HOOK_FOLDERS_CARD) : cards[id])}
@@ -272,7 +274,7 @@ export function SettingsPage() {
                     </Link>
                   </p>
                 )}
-                {id === 'projects' && id === section && <TasksPanel engine={engine} canChoose={file?.fields.some(({ path, choices }) => path === TICKETS_FROM && choices?.includes('builtin')) ?? false} />}
+                {id === 'projects' && id === section && <TasksPanel engine={engine} />}
                 {id === 'notifications' && id === section && <PushPanel look={`${file?.revision}|${file?.started_at}|${healthz?.alerts?.push}`} className="rounded-2xl border border-border px-4 py-3" />}
                 {id === 'remote' && id === section && (
                   <>

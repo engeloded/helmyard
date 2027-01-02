@@ -68,7 +68,7 @@ function Values({ facets, ...rest }: Props) {
   const [sought, setSought] = useState('')
   return (
     <>
-      <Input type="search" aria-label="Find a value" placeholder="Find a value" className="rounded-full text-base md:text-sm" value={sought} onChange={(event) => setSought(event.target.value)} />
+      <Input type="search" aria-label="Find a value" placeholder="Find a value" className="min-tap-44 rounded-full text-base md:text-sm" value={sought} onChange={(event) => setSought(event.target.value)} />
       {facets.map((facet) => (
         <FacetValues key={facet.id} facet={facet} sought={sought} {...rest} />
       ))}

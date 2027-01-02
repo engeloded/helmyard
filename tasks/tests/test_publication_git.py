@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import hashlib
 import http.server
+import itertools
 import json
 import os
+import re
 import subprocess
 import threading
 
 import pytest
 
 from sessionbay_tasks import cli, publication_address, publication_git, publication_words, publishing
+from sessionbay_tasks.settings import Publish
 from tests.support_fake_git import fake_git
 from tests.support_publish import home, make_remote, published, run_git, shop  # noqa: F401  (fixtures)
 
@@ -122,6 +126,57 @@ def test_a_rewrite_after_the_check_has_no_effect(board, config, tmp_path):
     assert board.run_pass() == "current"
     assert run_git(tmp_path / "other.git", "for-each-ref").stdout == ""
     assert len(board.log()) == 2
+
+
+@pytest.mark.parametrize("file", ["config", "config.worktree"])
+@pytest.mark.parametrize("words", [
+    '[http "https://git.example/"]\n followRedirects = true\n extraHeader = X: y\n proxy = http://localhost:1\n',
+    '[url "{other}"]\n insteadOf = {mine}\n',
+    '[url "{other}"]\n pushInsteadOf = {mine}\n',
+    '[credential "https://git.example"]\n helper = !touch {ran}\n',
+    '[core]\n sshCommand = touch {ran}\n',
+    '[include]\n path = {more}\n',
+    '[remote "pass-0011223344556677"]\n url = {mine}\n pushurl = {other}\n proxy = http://localhost:1\n',
+])
+def test_nothing_but_the_program_sets_up_its_own_repository(board, tmp_path, file, words):
+    """What stands in there would win over the user's configuration, and partly over the program's."""
+    other, more = tmp_path / "other.git", tmp_path / "more"
+    make_remote(other)
+    more.write_text(f'[url "{other}"]\n insteadOf = {board.remote}\n')
+    cache = publishing.repository_path(board.open().project)
+
+    def keys() -> set[str]:
+        names = run_git(cache, "config", "--includes", "--show-scope", "--name-only", "--list").stdout.splitlines()
+        return {re.sub("pass-[0-9a-f]+", "pass", name) for name in names if name.startswith(("local", "worktree"))}
+
+    clean, folder = keys(), cache.stat().st_ino
+    with (cache / "config").open("a") as config:
+        config.write("[extensions]\n worktreeConfig = true\n" if file != "config" else "")
+    with (cache / file).open("a") as config:
+        config.write(words.format(mine=board.remote, other=other, ran=tmp_path / "ran", more=more))
+    assert keys() != clean
+    board.ticket("Three")
+    assert board.run_pass() == "current"
+    assert run_git(other, "for-each-ref").stdout == "" and not (tmp_path / "ran").exists()
+    assert keys() == clean and cache.stat().st_ino == folder
+
+
+@pytest.mark.parametrize("name", ["config", "commondir"])
+def test_a_configuration_that_lies_elsewhere_is_left_alone(board, tmp_path, name):
+    """The program makes its repository anew, and does not write into the file of somebody else."""
+    cache, mine = publishing.repository_path(board.open().project), tmp_path / "mine"
+    if name == "config":
+        mine.write_text((cache / name).read_text() + "[user]\n name = Somebody\n")
+        (cache / name).unlink()
+        (cache / name).symlink_to(mine)
+    else:
+        make_remote(mine)
+        (cache / name).write_text(f"{mine}\n")
+    before = mine.read_text() if mine.is_file() else (mine / "config").read_text()
+    board.ticket("Two")
+    assert board.run_pass() == "current"
+    assert before == (mine.read_text() if mine.is_file() else (mine / "config").read_text())
+    assert not (cache / name).is_symlink() and not (cache / "commondir").exists()
 
 
 def test_the_users_configuration_counts(board, config, tmp_path, monkeypatch):
@@ -398,7 +453,7 @@ class Server:
             words = [str(word) for word in args]
             if board.git.command(words) == "ls-remote" and "credential.helper=" in words:
                 assert more["env"]["GIT_CONFIG_COUNT"] == "0" and more["env"]["HOME"] != str(tmp_path)
-                self.asked = words[-2]
+                self.asked, self.follows = words[-2], "http.followRedirects=true" in words
                 code, said = {
                     "public": (0, b""), "login": (128, b"fatal: could not read Username for 'https://host.example': terminal prompts disabled"),
                     "unknown": (128, b"fatal: Could not resolve host"),
@@ -439,6 +494,8 @@ def test_a_public_repository_is_always_refused(server, remote, asked):
     for more in ((), ("--private",)):
         assert "Anybody can read" in look(server, remote, *more)
     assert server.asked == asked
+    # The probe for ssh is not the address itself: what it is led to can only show that more is public.
+    assert server.follows is (remote != asked)
 
 
 @pytest.mark.parametrize("remote, answer, needs_a_word", [
@@ -479,3 +536,24 @@ def test_only_this_module_and_git_know_the_options():
     source = (publication_git.Path(publication_git.__file__)).read_text(encoding="utf-8")
     assert source.count('"push",') == 1 and '"--force"' in source.split("def push")[0]  # fast-import's own
     assert "--force-with-lease=" in source.split("def push")[1]
+
+
+def test_tidy_packs_what_gathered(tmp_path):
+    """The frozen environment says gc.auto=0, which also turns off ``gc --auto``."""
+    repository = publication_git.Repository(tmp_path / "cache.git", Publish(str(tmp_path / "remote.git")))
+
+    def local(*args: str, text: str = "") -> str:
+        command = ["git", "-C", str(repository.path), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args]
+        return subprocess.run(command, input=text, check=True, capture_output=True, text=True).stdout.strip()
+
+    # Git guesses how many loose objects there are from those whose id begins with 17.
+    texts = (str(number) for number in itertools.count())
+    chosen = itertools.islice(
+        (one for one in texts if hashlib.sha1(b"blob %d\0%s" % (len(one), one.encode())).hexdigest().startswith("17")), 40
+    )
+    entries = [f"100644 blob {local('hash-object', '-w', '--stdin', text=one)}\t{one}" for one in chosen]
+    tree = local("mktree", text="\n".join(entries) + "\n")
+    local("update-ref", "refs/published", local("commit-tree", tree, "-m", "many"))
+    assert list(repository.path.glob("objects/pack/*.pack")) == []
+    repository.tidy()
+    assert len(list(repository.path.glob("objects/pack/*.pack"))) == 1

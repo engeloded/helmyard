@@ -40,6 +40,9 @@ type AgentScreen struct {
 	Text string
 	// Reading names this one look at the screen. A key comes with it.
 	Reading string
+	// TimeLeft is how long the agent still waits before it answers by itself, empty without a
+	// timer. Text has none, so that it stays the same while the time runs.
+	TimeLeft string
 	// Answered says that the dialog has just got its answer, and that the agent may not have
 	// drawn yet what that did.
 	Answered bool
@@ -67,6 +70,9 @@ type AgentScreen struct {
 	StartupOptions *harness.StartupOptions
 	// Unread says that the agent asks something that is not recognised. It is answered in Terminal.
 	Unread bool
+	// ModelQuestion is what the agent asks about a model chosen in Chat. Only the list of models
+	// shows it, so it is no dialog: nothing else here is set with it, and no key goes to it.
+	ModelQuestion *AskedModel
 }
 
 // Seen is what a person saw of a dialog when they pressed a key: the end of the screen, in that
@@ -105,6 +111,9 @@ func (s *Supervisor) agentScreen(ctx context.Context, id string) (AgentScreen, e
 	// and whoever presses a key leaves that mode first.
 	asShown := shown // who reads there is not disturbed for a plan
 	shown.Scrolled = false
+	if asked := s.askedOnScreen(id, to, shown); asked != nil {
+		return AgentScreen{ModelQuestion: asked}, nil
+	}
 	to = to.withScreenChoice(shown)
 	rows, no := s.dialogOf(ctx, to, shown, now)
 	if no != "" {
@@ -151,7 +160,8 @@ func (s *Supervisor) agentScreen(ctx context.Context, id string) (AgentScreen, e
 	}
 	screen := AgentScreen{
 		Hold: hold, Text: strings.Join(rows, "\n"), Reading: s.answered.name(now), Answered: s.answered.has(id, to.dialogBody(rows), now),
-		Start: start, Cut: len(to.talks) == 0 && !start && hold != HoldMenu && hold != HoldMessage || needsRoom(hold, rows, shown), Servers: servers, Waits: waits,
+		TimeLeft: shown.TimeLeft(),
+		Start:    start, Cut: len(to.talks) == 0 && !start && hold != HoldMenu && hold != HoldMessage || needsRoom(hold, rows, shown), Servers: servers, Waits: waits,
 	}
 	if to.screenChoice {
 		options, _ := harness.ReadStartupOptions(rows)

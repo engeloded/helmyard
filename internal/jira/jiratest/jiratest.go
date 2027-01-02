@@ -28,22 +28,23 @@ type Mode string
 
 // The modes.
 const (
-	OK       Mode = "ok"
-	Down     Mode = "down"         // nothing listens
-	Slow     Mode = "slow"         // answers only when the mode changes
-	Limited  Mode = "rate_limited" // 429, with Retry-After when one is set
-	Denied   Mode = "unauthorized" // 401
-	Header   Mode = "anonymous_header"
-	Silent   Mode = "anonymous" // myself says 401, the others answer an empty list
-	Refused  Mode = "forbidden"
-	BadQuery Mode = "bad_query"
-	Broken   Mode = "server_error"
-	Busy     Mode = "unavailable" // 503, with Retry-After when one is set
-	Redirect Mode = "redirect"
-	HTML     Mode = "html"
-	BadJSON  Mode = "broken_json"
-	Huge     Mode = "oversized"
-	Loop     Mode = "repeated_token"
+	OK        Mode = "ok"
+	Down      Mode = "down"         // nothing listens
+	Slow      Mode = "slow"         // answers only when the mode changes
+	Limited   Mode = "rate_limited" // 429, with Retry-After when one is set
+	Denied    Mode = "unauthorized" // 401
+	Header    Mode = "anonymous_header"
+	Silent    Mode = "anonymous" // myself says 401, the others answer an empty list
+	Refused   Mode = "forbidden"
+	Scopeless Mode = "scopeless" // 401, as for a token with scopes that lacks one
+	BadQuery  Mode = "bad_query"
+	Broken    Mode = "server_error"
+	Busy      Mode = "unavailable" // 503, with Retry-After when one is set
+	Redirect  Mode = "redirect"
+	HTML      Mode = "html"
+	BadJSON   Mode = "broken_json"
+	Huge      Mode = "oversized"
+	Loop      Mode = "repeated_token"
 )
 
 const (
@@ -122,6 +123,15 @@ type Fake struct {
 	next       string // what happens to the next write
 	writes     int
 	readOnly   bool
+	noWrite    bool // the token lacks the scope to write
+	behind     map[string]Ticket
+	hookPath   string
+	hook       func(http.ResponseWriter) bool
+	without    map[string][]string
+	moreTypes  int
+
+	moreStatuses, morePriorities []string
+	reconciled                   []int64
 }
 
 // New starts a fake. fail is told of every request that a client should not have made.
@@ -187,9 +197,6 @@ func (f *Fake) Refusal(message string) { f.locked(func() { f.refusal = message }
 
 // Accept changes the token that is accepted.
 func (f *Fake) Accept(token string) { f.locked(func() { f.token = token }) }
-
-// PageSize makes the search answer in pages of n; 0 answers all at once.
-func (f *Fake) PageSize(n int) { f.locked(func() { f.pageSize = n }) }
 
 // Put adds or replaces tickets.
 func (f *Fake) Put(tickets ...Ticket) {
@@ -265,6 +272,7 @@ type request struct {
 	Fields     []string `json:"fields"`
 	MaxResults int      `json:"maxResults"`
 	Next       string   `json:"nextPageToken"`
+	Reconcile  []int64  `json:"reconcileIssues"`
 }
 
 // check reads the request and reports what a client of Jira would not send.
@@ -301,6 +309,9 @@ func (f *Fake) check(r *http.Request) (body request) {
 	if r.URL.Path == bulk && (len(body.Keys) == 0 || len(body.Keys) > 100 || body.JQL != "" || body.MaxResults != 0) {
 		wrong("wrong bulkfetch")
 	}
+	if body.Reconcile != nil && (r.URL.Path != search || len(body.Reconcile) == 0 || len(body.Reconcile) > 50 || slices.Min(body.Reconcile) <= 0) {
+		wrong("wrong reconcileIssues")
+	}
 	return body
 }
 
@@ -308,6 +319,9 @@ func (f *Fake) check(r *http.Request) (body request) {
 func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body := f.check(r)
 	f.count(r.URL.Path)
+	if f.hooked(w, r) {
+		return
+	}
 	f.mu.Lock()
 	mode, changed, retry, token, refusal := f.mode, f.changed, f.retryAfter, f.token, f.refusal
 	f.mu.Unlock()
@@ -329,6 +343,9 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 	case mode == Denied:
 		w.WriteHeader(http.StatusUnauthorized)
+	case mode == Scopeless || !anonymous && f.lacks(r):
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = io.WriteString(w, `{"code":401,"message":"Unauthorized; scope does not match"}`)
 	case mode == Refused:
 		w.WriteHeader(http.StatusForbidden)
 	case mode == Broken:
@@ -401,7 +418,18 @@ func (f *Fake) search(w http.ResponseWriter, body request, mode Mode) {
 	if f.pageSize > 0 {
 		to = min(to, from+f.pageSize)
 	}
+	f.reconciled = body.Reconcile
+	// An index that is behind shows what a ticket was, unless it is asked to look again.
+	now := map[string]Ticket{}
+	for key, old := range f.behind {
+		if !slices.Contains(body.Reconcile, number(key)) {
+			now[key], f.tickets[key] = f.tickets[key], old
+		}
+	}
 	answer := map[string]any{"issues": f.wire(list[from:to])}
+	for key, t := range now {
+		f.tickets[key] = t
+	}
 	switch {
 	case mode == Loop:
 		answer["nextPageToken"] = "again"
@@ -437,7 +465,7 @@ func (f *Fake) wire(keys []string) []any {
 		fields := map[string]any{
 			"summary":   t.Title,
 			"issuetype": map[string]any{"name": t.Type, "hierarchyLevel": t.Level, "iconUrl": f.URL + "/icon"},
-			"status":    map[string]any{"name": t.Status, "statusCategory": map[string]any{"key": t.Category}},
+			"status":    map[string]any{"id": named(t.Status), "name": t.Status, "statusCategory": map[string]any{"key": t.Category}},
 			"labels":    t.Labels,
 			"project":   map[string]any{"key": project},
 			"created":   "2026-01-01T03:04:05.000+0000",
@@ -447,7 +475,7 @@ func (f *Fake) wire(keys []string) []any {
 		if t.Parent != "" {
 			fields["parent"] = map[string]any{"key": t.Parent}
 		}
-		out = append(out, map[string]any{"key": t.Key, "self": f.URL + "/self", "fields": fields})
+		out = append(out, map[string]any{"id": strconv.FormatInt(number(t.Key), 10), "key": t.Key, "self": f.URL + "/self", "fields": fields})
 	}
 	return out
 }

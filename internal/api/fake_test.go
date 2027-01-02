@@ -107,6 +107,9 @@ func (f *fakeSupervisor) ResumeConversation(ctx context.Context, id string, req 
 	f.mu.Lock()
 	f.usual = usual
 	f.mu.Unlock()
+	if had, err := f.store.FindByConversation(id); err == nil {
+		return supervisor.ResumeResult{Session: had}, f.fail()
+	}
 	row, err := f.Launch(ctx, req)
 	row.ConversationID = id
 	return supervisor.ResumeResult{Session: row}, err
@@ -239,6 +242,7 @@ type rig struct {
 	rec      *fakeRecovery
 	waits    []notifier.Wait
 	activity map[string]watcher.Activity
+	held     map[string]bool
 	bell     *notifier.InApp
 	mail     *mail.Room
 	server   *Server
@@ -286,7 +290,6 @@ const testConfig = `agents:
     base_url: https://provider.example/anthropic
     api_key: {env: HY_TEST_KEY}
   other: {harness: codex}
-experimental: {jira: true}
 projects:
   AB:
     folder: %FOLDER%
@@ -360,8 +363,9 @@ func newRigFrom(t *testing.T, change func(string) string, other tracker.Source, 
 	r.server, err = New(Config{
 		Tickets: tracker.NewProjects(projects),
 		Token:   testToken, DraftKey: testDraftKey, Config: cfg, Store: r.store, Supervisor: r.sup, Recovery: r.rec,
-		Activity: func() map[string]watcher.Activity { return r.activity },
-		Waits:    func() []notifier.Wait { return r.waits }, Bell: r.bell, AlertSwitches: switches, Mail: r.mail, Home: "/home/user",
+		Activity:     func() map[string]watcher.Activity { return r.activity },
+		ActivityHeld: func() map[string]bool { return r.held },
+		Waits:        func() []notifier.Wait { return r.waits }, Bell: r.bell, AlertSwitches: switches, Mail: r.mail, Home: "/home/user",
 		Hooks:      func() map[string]bool { return map[string]bool{"claude": true, "codex": false} },
 		ConfigPath: path, Service: r.service,
 		Port: testPort, BrowserHost: testHost, DataDir: dir,
@@ -402,7 +406,7 @@ func (r *rig) add(id string, change ...func(*store.Session)) store.Session {
 // call does a request with the token, changed as asked, and returns status and body.
 func (r *rig) call(method, path, body string, change ...func(*http.Request)) (int, string) {
 	r.t.Helper()
-	req, err := http.NewRequest(method, r.http.URL+path, strings.NewReader(body))
+	req, err := http.NewRequest(method, r.http.URL+path, strings.NewReader(r.asAPage(method, path, body)))
 	r.check(err)
 	req.Header.Set(tokenHeader, testToken)
 	for _, c := range change {
@@ -417,4 +421,18 @@ func (r *rig) call(method, path, body string, change ...func(*http.Request)) (in
 	raw, err := io.ReadAll(res.Body)
 	r.check(err)
 	return res.StatusCode, strings.TrimSpace(string(raw))
+}
+
+// asAPage gives a write of a ticket what a page sends with it: where the tickets of the project came from. A body
+// that names an origin stays as it is.
+func (r *rig) asAPage(method, path, body string) string {
+	ofTicket := strings.HasPrefix(path, "/api/tasks/") || strings.Contains(body, `"ticket":{`)
+	if method == "GET" || !ofTicket || strings.Contains(body, `"origin"`) {
+		return body
+	}
+	for _, p := range r.server.cfg.Tickets.WithTickets() {
+		field := `"project":"` + p.Name + `"`
+		body = strings.ReplaceAll(body, field, field+`,"origin":"`+r.server.originOf(p)+`"`)
+	}
+	return body
 }

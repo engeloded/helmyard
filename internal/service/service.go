@@ -1,6 +1,6 @@
 // Package service writes what starts the daemon (systemd user units, on macOS a launchd
 // agent) and asks systemd, logind or launchd for what they
-// need. It reads no environment: how commands are run is the caller's.
+// need. How commands are run is the caller's.
 package service
 
 import (
@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -17,6 +18,10 @@ import (
 
 // DaemonName is the daemon's unit.
 const DaemonName = "sessionbay.service"
+
+// AskLoginEnv has "sessionbay serve" ask the login shell before all else. It is no flag, since a service
+// file can outlive its version: an older program that is put back does not know it, and runs nevertheless.
+const AskLoginEnv = "SESSIONBAY_ASK_LOGIN"
 
 // With these statuses "sessionbay serve" says that starting it again does not help, and the unit names
 // them for that. Neither may be 2, with which Go ends a program that panics.
@@ -36,6 +41,20 @@ func Run(ctx context.Context, name string, args ...string) (string, error) {
 	return string(out), err
 }
 
+// RunWithout is Run for the daemon: the program and what it starts get none of the variables with these names,
+// such as the tokens that the configuration names.
+func RunWithout(names []string) Runner {
+	return func(ctx context.Context, name string, args ...string) (string, error) {
+		cmd := exec.CommandContext(ctx, name, args...)
+		cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
+			key, _, _ := strings.Cut(kv, "=")
+			return slices.Contains(names, key)
+		})
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+}
+
 const daemonUnit = `# Written by sessionbay install, which replaces it. Changes belong in
 # systemctl --user edit sessionbay
 [Unit]
@@ -43,8 +62,8 @@ Description=SessionBay
 
 [Service]
 Type=exec
-# The login shell gives the daemon, and so the agents, what a terminal has.
-ExecStart=/bin/bash -lc 'exec "$$0" serve' "%%h/.local/bin/sessionbay"
+# The daemon asks the user's login shell for what a terminal has, which the agents get too.
+ExecStart=/bin/sh -c 'export ` + AskLoginEnv + `=1; exec "$$0" serve' "%%h/.local/bin/sessionbay"
 Restart=on-failure
 RestartSec=5
 RestartPreventExitStatus=78 69

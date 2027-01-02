@@ -255,7 +255,7 @@ const writtenFields = refFields + ` body viewerCanClose viewerCanReopen labels(f
 const labelIDs = ` labels(first:100){nodes{id name}}`
 
 const detailFields = listFields + labelIDs + ` body locked repository{nameWithOwner viewerPermission isArchived} viewerCanUpdate viewerCanLabel viewerCanAssign viewerCanSetMilestone
- blocking(first:50){nodes{` + refFields + `}} ` + holdsFields + ` duplicateOf{` + refFields + `}
+ blocking(first:50){totalCount nodes{` + refFields + `}} ` + holdsFields + ` duplicateOf{` + refFields + `}
  comments(last:50){totalCount nodes{id author{login} createdAt body}}`
 
 func (i *issue) ticket() tracker.Ticket {
@@ -314,6 +314,9 @@ func (i *issue) detail() tracker.Detail {
 	}
 	if d.Seen[fieldMilestone] != "" {
 		d.Exact[fieldMilestone] = i.planned()
+	}
+	if i.Blocking.Total > len(d.Blocks) {
+		d.More = append(d.More, tracker.MoreBlocks)
 	}
 	if i.held() != "" {
 		epic := i.Parent.value.ref()

@@ -63,14 +63,17 @@ func host(stdout io.Writer) (*install.Host, error) {
 		cgroup = string(raw)
 	}
 	h.Terminal = isTerminal(os.Stdin.Fd())
-	if goos == "darwin" {
-		h.FindAgent = func(name, path string) error {
-			path, err := supervisor.LoginPath(goos, os.Getenv("SHELL"), path)
-			if err == nil {
-				_, err = supervisor.FindProgram(name, path)
+	login := map[string]string{} // by the PATH it was asked with; each time it reads the whole profile
+	h.FindAgent = func(ctx context.Context, name, path string) error {
+		if login[path] == "" {
+			asked, err := supervisor.LoginPath(ctx, path)
+			if err != nil {
+				return err
 			}
-			return err
+			login[path] = asked
 		}
+		_, err := supervisor.FindProgram(name, login[path])
+		return err
 	}
 	if editor.Supported(goos, runtime.GOARCH) {
 		vscode, err := editorOf(h)
@@ -106,7 +109,7 @@ func pair(flags *flag.FlagSet, yes, no string) func() (*bool, error) {
 func installer(flags *flag.FlagSet, args []string, stdout, stderr io.Writer, do func(context.Context, *install.Host) error) int {
 	flags.SetOutput(stderr)
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
-		fmt.Fprint(stderr, usage())
+		fmt.Fprint(stderr, usageText)
 		return exitUsage
 	}
 	h, err := host(stdout)

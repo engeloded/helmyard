@@ -1,82 +1,11 @@
 # Tickets: one contract for every source
 
-**Experimental and off by default.** The Tasks page, the names of sessions on the home page and the actions of tickets work with one
+**A project has no tickets until it names a source.** The Tasks page, the names of sessions on the home page and the actions of tickets work with one
 source for each project: SessionBay Tasks, Jira Cloud or GitHub Issues. They know only the types in `internal/tracker`. A source says itself what its
 boards can do, and the page offers exactly that. No page asks which source it has.
 
-## Turning one on
-
-The browser setup asks for the source of each project and writes what is below. For SessionBay Tasks it also offers to install what that
-needs. It offers SessionBay Tasks, Jira or none; GitHub is set in the file. Another choice later removes no board and no ticket.
-
-```yaml
-experimental: { jira: true }     # or github, or tasks for SessionBay Tasks
-projects:
-  shop:
-    folder: ~/work/shop            # says which sessions are of the project; a source needs it
-    tasks:
-      mode: jira                   # off, jira, github or builtin
-      site: https://company.atlassian.net
-      email: me@company.example
-      token: { file: ~/.config/sessionbay/jira-token }
-      boards: [AB, SHOP]           # projects of Jira, or owner/repo on GitHub
-      write: true                  # lets you change tickets in Jira and on GitHub; off by default
-  tool:
-    folder: ~/work/tool
-    tasks: { mode: github, boards: [demo/tool] }
-  notes: { folder: ~/notes }       # no tickets, and nobody is asked for any
-```
-
-**Each project has its own source**, with its own login, and several work at the same time. A session belongs to the project whose folder it
-is in, also from a worktree of its repository; of two folders inside each other, the inner one counts. Worktrees
-are known of the repository that the project's folder is in, and of those up to four folders below it (the first 2000 folders are looked
-through, and none inside a linked worktree or a submodule); one that was moved without
-`git worktree move` needs `git worktree repair`. So a session can only be about a
-ticket of its own project, and the same key in another project is another ticket. A session keeps the project that it was linked in: if its
-folder belongs to another one after a change of the configuration, or the project has a new name, its ticket is no more than a key until you
-link it again. Two projects with a source cannot share a folder.
-
-With `boards`, your own tickets in Jira are those of these boards, and nothing else of the site is shown or changed. Without it they are
-all that are yours on the site. GitHub needs at least one repository, and shows your issues of those. SessionBay Tasks shows the boards whose
-folder is in that of the project.
-
-The block `tasks:` at the top of the file, which was one source for the whole app, does nothing any more, and SessionBay says so at the
-start. Move it under the project that it is for.
-
-`github` needs no login here: it runs `gh`, which has yours (`gh auth login`), and only ever asks github.com. `builtin` needs
-`sessionbay tasks install` and a board in the folder (`sessionbay taskctl project add`), and neither `boards` nor `write`. `ticket_pattern` of
-the block finds the keys in the names of its sessions. By default that is `owner/repo#12` with `github`, and else the `ticket_pattern` at the
-top of the file.
-
-**Starting a session can move the ticket.** With `start_moves_ticket: true` in the `tasks` of a project, off by default, a ticket that waits goes to In Progress once
-you have started a session from it on the page. It goes to the status of that name, else to the only one that means work under way; with several
-it stays. One that is under way or closed stays too. Off, the source is not even asked. Jira needs `write` as well. GitHub issues have no such
-status, and a board that can only be read here is not changed: the page says so. As with every change in Jira, somebody else can be faster in
-the moment between the look and the write.
-
-## What each source can do
-
-| | SessionBay Tasks | Jira Cloud | GitHub Issues |
-|---|---|---|---|
-| Boards | its projects | my tickets, each project of `boards` | my issues, each repository of `boards` |
-| Change | everything a ticket has: title, type, status, priority, component, effort, labels, models, what it waits for, text | title, status, priority, labels | title, status, labels, assignees, text, milestone, parent, sub-issues, blocked by |
-| New ticket | yes | in a project, for types that ask for no more than the form has | in a repository |
-| Comments | none | read and write | read and write |
-| History | its log, kept since the board had one; boards in files have theirs in Git | changelog | timeline |
-| Closed tickets, search in all texts | yes | in a project | in a repository, my issues too |
-| Many at once | all or none | one after the other | one after the other |
-| Merge, split, order in an epic | yes | no | no |
-
-**Relations on GitHub.** `depends_on`, `members` and `parent` can be changed: an entry is `owner/repo#12`, or `#12` in the issue's own repository.
-What is added has to be in one of `boards` or in the changed issue's own repository, and anything else is refused before GitHub is asked. What
-is there can be taken away wherever it is. A sub-issue that has another parent is not moved by adding it: its own `parent` is changed for that.
-In a repository the open milestones can be chosen. "My issues" spans several, so there the title is typed and looked up. GitHub's Projects are
-not part of this.
-Of an issue in none of `boards` only the key and the address are shown, not its title or status.
-While it is open it still counts as what blocks an issue, and it counts among the closed sub-issues once it is closed.
-
-A login that may not do something on one ticket does not get it offered there. In a repository of others you can change your own issues, one
-at a time.
+For users: [how to turn one on and set it up](configuration.md#tickets), and
+[what the Tasks page does and what each source can do](features.md#tickets). The rest is how it is built.
 
 ## The parts
 
@@ -102,6 +31,49 @@ tickets read anew), and `POST
 A source whose boards have settings of their own is also a `SettingsKeeper` (`settings.go`). Then there are `GET` and `PUT /api/tasks/settings` and
 `POST /api/tasks/settings/check`, and the board says `settings`. `POST /api/tasks/started` is what the page tells after a start. All of them name the project too, and the board of another project is not found.
 
+## Where a write goes
+
+A project, a board and a key can mean another ticket once the configuration gives the project another source. So `GET /api/tasks` gives
+each board an `origin`. It begins with the project's, which that answer and `GET /api/tasks/projects` have too: a digest of the mode, the site and cloud
+id, the email of the login, the owners of GitHub's repositories and, with SessionBay Tasks, the project's folder. There it goes on with a digest of where
+the board is: the database, or the folder of a board in files. A restore makes a new database beside the old one, so the origin of that board changes with it,
+and of no other. An origin shows none of this, and no token goes into it. Which account `gh` is logged in with is not part of it.
+
+A board whose settings cannot be read keeps the place that it had. If SessionBay was started only after that, nobody knows the place: the board then has the
+origin of its project alone, and a write with its longer one is refused with the reason `not_set_up`. Its settings can still be saved, which repairs it, as
+long as they are JSON and name the board's folder. Otherwise nothing tells whose board it is after such a start: it is missing until the
+file is corrected by hand (`sessionbay taskctl project check NAME`).
+
+Every write of a ticket sends it back as `origin`: `create`, `change`, `comment`, `started`, `apply`, both of the settings, and the `ticket` of
+`PATCH /api/sessions/{id}` unless its key is empty. With another one, or with none, it is refused with 409 and the reason `elsewhere`, and nothing is
+written. So a script reads it before it writes.
+
+A start from a ticket sends it too: `POST /api/sessions` and `POST /api/actions/{name}/prompt` with `ticket_project` take an `origin`, and refuse
+another one in the same way. One that has none is accepted there, as scripts start sessions too.
+
+`GET /api/tasks/projects` asks no source, so one that hangs or fails holds up no other.
+
+In the page an origin belongs to the board that was read with it, and a write sends the one of its board. No write can take a newer one, so what was
+begun for one source is refused by another, also when the page does not know of the change yet. Once it does, all that is open for the board ends
+together: the ticket, questions, dialogs, selections and drafts (`OfProject`). The same happens when the board is gone from the list, and when the
+project has no tickets any more. What is open for another board stays. So does everything when a board only has a `problem`, which can pass: the page
+keeps the board as it was read last, shows the problem above it, and leaves it to the daemon and the source to refuse a write. What was typed for something that
+ends is put aside before, and a dialog shows it to be copied, without a reload. It stays in the browser's session until the user closes that dialog or the
+login ends. Whatever shows or writes the tickets of a project belongs inside an `OfProject` with its board, and names what is typed in it with `useTyped`.
+
+`create` and `comment` take an `operation`, an id that the caller makes. The same request with the same id gets the first answer and writes nothing,
+also while the first still runs. A refusal that certainly wrote nothing, such as a 4xx or a 429, is not kept, so the same id can be tried
+again. A success and an answer that says `unsure`, as after a crash in the middle of the write, are kept for
+ten minutes. They are kept in memory only: after a restart of SessionBay the same id can write a second time. The page sends the same id again only while the daemon has not answered, such as after a lost connection.
+
+Limits that stay:
+
+- A GitHub repository that is replaced by another one of the same name while a page is open is not noticed.
+- A database of SessionBay Tasks that is replaced by hand at the same path keeps its origin. `project restore` makes a new one and is safe.
+- The origin is checked just before the source is asked. A change of the source in that instant is not noticed.
+- If several Jira transitions lead to the same status, the first one without required fields is taken.
+- After an answer that says `unsure`, sending again is the user's choice, and it can write twice.
+
 ## Changes and conflicts
 
 **One change is one field of one ticket**, so it cannot succeed by half. A value goes `from` what the user saw `to` a new one. A list
@@ -124,6 +96,12 @@ source's own history keeps the older value.
 changed, with what is there now. If no answer came, or the ticket could not be read again, the outcome says `unsure`: it may have
 happened. A comment and a new ticket's text are compared with what was sent, too. Nothing is sent again by itself. A new ticket comes back with the names of the fields that the source did not take, or with
 `unread` if it could not be looked at. The page keeps what was typed until the source has it.
+
+Only what was sent can be unsure: a failure before that, such as of the look at the login, says that nothing happened. A list that
+was being read while something was written is read once more. Jira's search stays behind for a moment after a write, so the tickets
+written in the last five minutes, at most 50, are named to it to be looked up again (`reconcileIssues`). Projects with one login on one site share
+that list. Statuses and priorities of
+Jira that only look the same are told apart, and a change to a name that two of them read like is refused.
 
 Where a list knows the statuses that a ticket can go to (`can_go`, empty if it can go nowhere), a change of many names those that cannot before it is sent. Elsewhere
 the source is asked with the change, and the page says so.
@@ -163,18 +141,11 @@ The ticket of a session is the one it was started for, else the key in its group
 and then a key in its name links it no more. A ticket of another project than the one the session works in is refused.
 A request without a key is refused too, and a key outside `ticket_pattern` is linked once the source has found the ticket.
 
-## Views of the page
-
-- **List** and **columns**: in groups by state, or by any field that the tickets have. **Tree**: what holds others stands above it.
-- **Order**: what can start now, and what comes after it, in steps. What waits for a ticket that is not listed never counts as ready. Where
-  the source does not tell all, the page says so.
-- The filters are the values that the listed tickets have: one of the chosen values in each field, and all the fields. Labels with a
-  prefix, such as `area:web`, are a field of their own. Filters, view, groups and sorting are in the address.
-
 ## Care with logins and texts
 
 - Jira's token is read when it is needed and never written to disk. A login that Jira refuses is not sent again until you ask: Atlassian
-  locks accounts. Every request goes through that one rule.
+  locks accounts. Every request goes through that one rule, and projects with the same site, email and token share what was refused.
+  `sessionbay doctor` sends such a login only with `--fresh`, and then once, however many projects share it.
 - GitHub's login stays with `gh`. Names and texts go to it on standard input, never as arguments, which other users of the machine could
   see.
 - Texts, comments and history are read when a ticket is opened and never written to disk. Titles of your Jira tickets are kept in
@@ -186,7 +157,7 @@ A request without a key is refused too, and a key outside `ticket_pattern` is li
 1. A package below `internal/tracker` with a type that has the methods of `Source`. Return a `*tracker.Error` for what the user should read.
 2. A test that calls `trackertest.Run` with a `World`: a fake of the source, and ways to change a ticket behind the adapter's back. A case is
    left out only if the board does not declare the ability, and a declared one without its case fails.
-3. A mode in `internal/config` with its own `experimental` switch, and its line in `internal/daemon/tasks.go`.
+3. A mode in `internal/config`, and its line in `internal/daemon/tasks.go`.
 
 ## Trying it with real GitHub
 

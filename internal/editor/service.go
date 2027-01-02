@@ -30,10 +30,12 @@ const (
 	innerSocket  = len("/code-") + 36
 )
 
-// macScript begins as the unit on Linux does, but in a shell that the login shell started: that one is
-// often zsh, which does not know the first command. Nobody else removes the sockets of an editor that
-// was killed, and VS Code does not start over them.
-const macScript = `unset ${!SESSIONBAY_@}; export TMPDIR="$1"; rm -rf -- "$1"; mkdir -p -m 700 -- "$1" || exit 1; shift; exec "$0" "$@"`
+// macScript makes the private folder anew: nobody else removes the sockets of an editor that was killed, and
+// VS Code does not start over them. macScriptBefore is what earlier versions had, in a login shell.
+const (
+	macScript       = `rm -rf -- "$1"; mkdir -p -m 700 -- "$1" || exit 1; exec "$0" ` + ExecCommand + ` "$@"`
+	macScriptBefore = `unset ${!SESSIONBAY_@}; export TMPDIR="$1"; rm -rf -- "$1"; mkdir -p -m 700 -- "$1" || exit 1; shift; exec "$0" "$@"`
+)
 
 // MacSocketDir is the private folder of the editor's sockets on a Mac, which has no runtime folder and
 // cleans the temporary ones away. Its name is short, for the paths in it.
@@ -60,26 +62,46 @@ func (e *Editor) wantedPlist() ([]byte, error) {
 		return nil, err
 	}
 	if exists {
-		same, err := e.plist(service.PlistEnvironment(old))
+		env := service.PlistEnvironment(old)
+		same, err := e.plist(env)
 		if err == nil && bytes.Equal(same, old) {
 			return old, nil
+		}
+		if before, err := e.plistBefore(env); err == nil && bytes.Equal(before, old) {
+			return keep(old, before, same), nil
 		}
 	}
 	return e.plist(e.Env)
 }
 
 func (e *Editor) plist(env map[string]string) ([]byte, error) {
+	program, err := e.program()
+	if err != nil {
+		return nil, err
+	}
+	return e.plistOf(env, "/bin/sh", "-c", macScript, program, e.socketDir(), e.code())
+}
+
+func (e *Editor) plistBefore(env map[string]string) ([]byte, error) {
+	shell := env["SHELL"]
+	if base := filepath.Base(shell); !filepath.IsAbs(shell) || base != "zsh" && base != "bash" {
+		shell = "/bin/zsh"
+	}
+	return e.plistOf(env, shell, "-lc", `exec /bin/bash -c "$0" "$@"`, macScriptBefore, e.code(), e.socketDir())
+}
+
+// code is the program of VS Code.
+func (e *Editor) code() string { return filepath.Join(e.cliDir(), e.Pin.Version, programName) }
+
+func (e *Editor) plistOf(env map[string]string, start ...string) ([]byte, error) {
 	dir := Dir(e.DataDir)
 	return service.Job{
 		Label: Label, By: plistBy, Log: e.log(), Env: env, ExitTimeout: stopTimeout,
-		Args: []string{
-			service.LoginShell(env["SHELL"]), "-lc", `exec /bin/bash -c "$0" "$@"`, macScript,
-			filepath.Join(e.cliDir(), e.Pin.Version, programName), e.socketDir(),
+		Args: append(start,
 			"serve-web", "--socket-path", filepath.Join(e.socketDir(), socketName), "--without-connection-token",
 			"--accept-server-license-terms", "--server-base-path", BasePath, "--default-folder", e.Home,
 			"--commit-id", e.Pin.Commit, "--cli-data-dir", filepath.Join(dir, "server"), "--server-data-dir", e.serverData(),
-			"--disable-telemetry",
-		},
+			"--disable-telemetry"),
 	}.Plist()
 }
 

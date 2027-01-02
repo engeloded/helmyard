@@ -68,7 +68,7 @@ func TestExample(t *testing.T) {
 	if c.Projects["PROJ"].Folder != "/home/someone/code/main-app" || !slices.Equal(c.HookFolders, []string{"/home/someone/code"}) || !slices.Equal(c.ProjectOrder, []string{"PROJ"}) {
 		t.Errorf("folders %v %v", c.Projects, c.HookFolders)
 	}
-	if !slices.Equal(c.GroupBy, []string{"epic", "ticket", "parent_session", "folder"}) || c.Permissions != store.PermissionAsk {
+	if !slices.Equal(c.GroupBy, []string{"epic", "ticket", "parent_session"}) || c.Permissions != store.PermissionAsk {
 		t.Errorf("group %v %v", c.GroupBy, c.Permissions)
 	}
 	if c.Recovery.Default != store.RecoveryResume || c.Recovery.Helpers != recovery.HelpersWithParent ||
@@ -124,8 +124,7 @@ func TestNoConfig(t *testing.T) {
 }
 
 func TestPromptPerHarnessAndDefaults(t *testing.T) {
-	c := loaded(t, `experimental: {jira: true}
-actions:
+	c := loaded(t, `actions:
   a:
     prompt: {claude: "/x {key}", codex: "$x {url} {type} {project} {title} {\"json\": 1}"}
   b: {}
@@ -175,12 +174,12 @@ func TestBadFiles(t *testing.T) {
 		{"secret file relative", agent + "    api_key: {file: k}\n", "config.yaml:4: agents.a.api_key.file: needs an absolute path or ~/"},
 		{"secret command", agent + "    api_key: {command: []}\n", "config.yaml:4: agents.a.api_key.command: is empty"},
 		{"secret env name", agent + "    api_key: {env: a-b}\n", "config.yaml:4: agents.a.api_key.env: is not the name of a variable"},
-		{"a board that is no project", "experimental: {jira: true}\nprojects: {p: {folder: /w/p, tasks: {mode: jira, site: \"https://x.example\", email: a@b.example, token: {env: T}, boards: [AB, \"a b\"]}}}\n", "config.yaml:2: projects.p.tasks.boards: \"a b\" is not the key of a project, such as AB"},
-		{"a board that is no repository", "experimental: {github: true}\nprojects: {p: {folder: /w/p, tasks: {mode: github, boards: [shop]}}}\n", "config.yaml:2: projects.p.tasks.boards: \"shop\" is not a repository, such as owner/repo"},
-		{"a board twice", "experimental: {github: true}\nprojects: {p: {folder: /w/p, tasks: {mode: github, boards: [a/b, a/b]}}}\n", "config.yaml:2: projects.p.tasks.boards: \"a/b\" is there twice"},
+		{"a board that is no project", "projects: {p: {folder: /w/p, tasks: {mode: jira, site: \"https://x.example\", email: a@b.example, token: {env: T}, boards: [AB, \"a b\"]}}}\n", "config.yaml:1: projects.p.tasks.boards: \"a b\" is not the key of a project, such as AB"},
+		{"a board that is no repository", "projects: {p: {folder: /w/p, tasks: {mode: github, boards: [shop]}}}\n", "config.yaml:1: projects.p.tasks.boards: \"shop\" is not a repository, such as owner/repo"},
+		{"a board twice", "projects: {p: {folder: /w/p, tasks: {mode: github, boards: [a/b, a/b]}}}\n", "config.yaml:1: projects.p.tasks.boards: \"a/b\" is there twice"},
 		{"mode", "projects: {p: {folder: /w/p, tasks: {mode: x}}}\n", "config.yaml:1: projects.p.tasks.mode: \"x\" is not one of off, jira"},
-		{"jira needs", "projects: {p: {folder: /w/p, tasks: {mode: jira}}}\nexperimental: {jira: true}\n", "config.yaml:1: projects.p.tasks.site: jira needs it"},
-		{"jira http", "projects: {p: {folder: /w/p, tasks: {mode: jira, site: \"http://x\", email: a@b, token: {env: T}}}}\nexperimental: {jira: true}\n", "config.yaml:1: projects.p.tasks.site: needs an https URL"},
+		{"jira needs", "projects: {p: {folder: /w/p, tasks: {mode: jira}}}\n", "config.yaml:1: projects.p.tasks.site: jira needs it"},
+		{"jira http", "projects: {p: {folder: /w/p, tasks: {mode: jira, site: \"http://x\", email: a@b, token: {env: T}}}}\n", "config.yaml:1: projects.p.tasks.site: needs an https URL"},
 		{"project folder", "projects: {P: {folder: code}}\n", "config.yaml:1: projects.P.folder: needs an absolute path or ~/"},
 		{"action agent", "actions:\n  a: {agent: nobody}\n", "config.yaml:2: actions.a.agent: no agent \"nobody\""},
 		{"placeholder", "actions:\n  a: {prompt: \"{summary}\"}\n", "config.yaml:2: actions.a.prompt: unknown placeholder {summary}"},
@@ -275,5 +274,13 @@ func TestNamesTellsAConfiguredAgentFromABuiltInOne(t *testing.T) {
 		if got := [2]bool{c.Names("claude"), c.Names("codex")}; got != want {
 			t.Errorf("%q: %v", content, got)
 		}
+	}
+}
+
+// A folder was once a group. A file that still says so loads, and it counts for nothing.
+func TestOldGroupByFolderIsIgnored(t *testing.T) {
+	c := loaded(t, "group_by: [folder, ticket, folder]\n")
+	if !slices.Equal(c.GroupBy, []string{"ticket"}) {
+		t.Errorf("group %v", c.GroupBy)
 	}
 }

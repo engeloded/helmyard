@@ -23,6 +23,7 @@ import os
 import shutil
 from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import Any
 
 from sessionbay_tasks.errors import BoardError
 from sessionbay_tasks.git import BACK, READY
@@ -39,6 +40,8 @@ class Place:
     top: Path
     branch: str | None
     commit: str | None
+    #: The folder of the tickets, with links resolved. One checkout can hold several.
+    board: Path
 
 
 @dataclasses.dataclass(frozen=True)
@@ -72,25 +75,31 @@ def undo(place: Place, changes: Mapping[Path, Change]) -> None:
 
 def finish(place: Place, *, left_over: bool = False) -> None:
     """Go on with the folder that is there, in the direction that its name tells. One that an
-    earlier run has *left over* is only taken for the same branch and commit."""
+    earlier run has *left over* is only taken for the same branch and commit. All is looked at
+    before the first file is touched: whose it is, where the files are, and what is to be put there."""
     _remove(place, STAGING)
     name = next((name for name in (BACK, READY) if (place.git / name).is_dir()), None)
     if name is None:
         return
     folder = place.git / name
-    listed = json.loads((folder / _LIST).read_text(encoding="utf-8"))
+    listed = _listed(folder)
     wanted = "new" if name == READY else "old"
+    if listed["board"] != _board(place):
+        raise BoardError(_other_board(folder, Path(os.path.normpath(place.top / listed["board"]))))
     if left_over and (listed["branch"], listed["commit"]) != (place.branch, place.commit):
         raise BoardError(_other_commit(folder, listed))
     files = [(Path(os.path.normpath(place.top / one["path"])), one, number) for number, one in enumerate(listed["files"])]
+    if moved := sorted({str(at) for path, _one, _number in files if (at := _not_real(place.board, path)) is not None}):
+        raise BoardError(_led_elsewhere(folder, moved))
     now = {path: _digest(_content(path)) for path, _one, _number in files}
     if strange := [path for path, one, _number in files if now[path] not in (one["old"], one["new"])]:
         raise BoardError(_somebody_else(folder, strange))
+    contents = {path: _staged(folder, f"{wanted}-{number}", one[wanted]) for path, one, number in files}
     for path, _one, _number in files:
         _temporary(path).unlink(missing_ok=True)
-    for path, one, number in files:
+    for path, one, _number in files:
         if now[path] != one[wanted]:
-            _replace(path, (folder / f"{wanted}-{number}").read_bytes() if one[wanted] is not None else None)
+            _replace(path, contents[path])
     _write_through(path for path, _one, _number in files)
     os.rename(folder, place.git / STAGING)
     with contextlib.suppress(OSError):  # all is done, and what is left of the folder means nothing
@@ -111,12 +120,50 @@ def _stage(place: Place, changes: Mapping[Path, Change], name: str) -> None:
             if content is not None:
                 _write(folder / f"{key}-{number}", content)
         files.append({
-            "path": os.path.relpath(path, place.top), "old": _digest(change.old), "new": _digest(change.new)
+            "path": os.path.relpath(path.parent.resolve() / path.name, place.top), "old": _digest(change.old), "new": _digest(change.new)
         })
-    listed = {"branch": place.branch, "commit": place.commit, "files": files}
+    listed = {"board": _board(place), "branch": place.branch, "commit": place.commit, "files": files}
     _write(folder / _LIST, json.dumps(listed, indent=1).encode("ascii"))
     _sync(folder)
     _rename(place, STAGING, name)
+
+
+def _board(place: Place) -> str:
+    return os.path.relpath(place.board, place.top)
+
+
+def _listed(folder: Path) -> dict[str, Any]:
+    try:
+        listed = json.loads((folder / _LIST).read_text(encoding="utf-8"))
+        if {"board", "branch", "commit"} <= set(listed) and all({"path", "old", "new"} <= set(one) for one in listed["files"]):
+            return listed
+    except (OSError, ValueError, LookupError, TypeError):
+        pass
+    raise BoardError(_damaged(folder, _LIST))
+
+
+def _staged(folder: Path, name: str, digest: str | None) -> bytes | None:
+    """A content as it was when the list was written."""
+    if digest is None:
+        return None
+    try:
+        content = (folder / name).read_bytes()
+    except OSError:
+        content = None
+    if _digest(content) != digest:
+        raise BoardError(_damaged(folder, name))
+    return content
+
+
+def _not_real(board: Path, path: Path) -> Path | None:
+    """What keeps *path* from being a file in real folders of the board: behind a link a write
+    would change files of somebody else. None if nothing does."""
+    if not path.is_relative_to(board) or path == board:
+        return path
+    for folder in reversed([one for one in path.parents if one.is_relative_to(board)]):
+        if folder.is_symlink() or folder.exists() and not folder.is_dir():
+            return folder
+    return path if path.is_symlink() or path.exists() and not path.is_file() else None
 
 
 def _go_back(place: Place, error: Exception) -> None:
@@ -210,6 +257,30 @@ def _other_commit(folder: Path, listed: Mapping[str, object]) -> str:
         f"branch and commit, and the next command finishes it. Or give it up, as after a git pull: remove {folder}, "
         "take the files of the board back with git restore, delete its new files that Git does not know, and make "
         "the plan again"
+    )
+
+
+def _other_board(folder: Path, board: Path) -> str:
+    return (
+        f"a restructuring of other tickets in this checkout was cut off, those in {board}. Nothing was changed. The next "
+        f"command for the project that has them finishes it, such as: sessionbay taskctl --project NAME list. If there is "
+        f"none any more, removing {folder} gives it up, and git restore brings back the files of the last commit"
+    )
+
+
+def _led_elsewhere(folder: Path, paths: Iterable[str]) -> str:
+    return (
+        "a restructuring of tickets was cut off, and these are no real files or folders of the board since: "
+        f"{', '.join(paths)}. Nothing was changed. Put back what was there, and the next command finishes it. Removing "
+        f"{folder} gives up the rest"
+    )
+
+
+def _damaged(folder: Path, name: str) -> str:
+    return (
+        f"a restructuring of tickets was cut off, and {folder / name} is not as it was written. Nothing was changed. Give it "
+        f"up: remove {folder}, take the files of the board back with git restore, delete its new files that Git does not "
+        "know, and make the plan again"
     )
 
 

@@ -23,11 +23,28 @@ func claudeModels() Models {
 		Launched:      claudeLaunched,
 		LimitSettings: claudeLimitSettings,
 		NextKey:       claudeModelKey,
+		Asked:         claudeAsked,
 		MenuShown:     claudeModelMenu,
 		MenuEffort:    claudeMenuEffort,
 		Chosen:        claudeChosen,
 		Shown:         claudeShown,
+		Key:           claudeModelMenuKey,
+		MenuHas:       claudeMenuHas,
 	}
+}
+
+// claudeMenuKey opens the menu. After it Claude does not ask whether to switch, as it does after the command.
+const claudeMenuKey = "M-p"
+
+// claudeKeyRebound finds the key, or what it does, in the user's own key bindings.
+var claudeKeyRebound = regexp.MustCompile(`(?i)chat:modelPicker|"(?:alt|opt|option|meta)\+p[" ]`)
+
+func claudeModelMenuKey(configDir string) string {
+	bindings, err := os.ReadFile(filepath.Join(configDir, "keybindings.json"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) || claudeKeyRebound.Match(bindings) {
+		return ""
+	}
+	return claudeMenuKey
 }
 
 type claudeAnswer[T any] struct {
@@ -199,14 +216,56 @@ func claudeMenuEffort(rows []string, model Model) string {
 	return effort
 }
 
+// claudeMenuHas reports that the menu marks the model as the one that runs, with the effort.
+func claudeMenuHas(rows []string, want ModelChoice) bool {
+	checked := slices.DeleteFunc(menuRows(below(rows, claudeModelTitle)), func(row menuRow) bool { return !row.checked })
+	return len(checked) == 1 && isModel(checked[0], want.Model) && (want.Effort == "" || claudeMenuEffort(rows, want.Model) == want.Effort)
+}
+
+// claudeToYes is the key that brings the cursor to yes in Claude's question, "" when it is there.
+// ok is false when the rows do not have that question.
+func claudeToYes(asked []string) (key string, ok bool) {
+	isYes := func(row menuRow) bool { return strings.HasPrefix(row.label, "Yes, switch to ") }
+	menu := menuRows(asked)
+	key, there := toRow(menu, isYes)
+	// Without a cursor, or with yes twice, there is no key to it.
+	return key, slices.ContainsFunc(menu, isYes) && (there || key != "") && menuSays(asked, "enter to confirm")
+}
+
+// claudeAsked is the question that Claude has when going on with another model costs more.
+func claudeAsked(rows []string) *ModelQuestion {
+	asked := below(rows, claudeSwitchTitle)
+	if _, ok := claudeToYes(asked); !ok {
+		return nil
+	}
+	question := &ModelQuestion{Title: claudeSwitchTitle, Text: []string{}}
+	paragraph := ""
+	for _, row := range asked {
+		isChoice := menuLine.MatchString(row)
+		if text := strings.TrimSpace(row); text != "" && !isChoice {
+			paragraph = strings.TrimSpace(paragraph + " " + text)
+			continue
+		}
+		if paragraph != "" {
+			question.Text, paragraph = append(question.Text, paragraph), ""
+		}
+		if isChoice {
+			break
+		}
+	}
+	return question
+}
+
 func claudeModelKey(rows []string, want ModelChoice) (key string, chooses bool) {
 	if asked := below(rows, claudeSwitchTitle); asked != nil {
-		// It costs more to go on with another model, which Chat says before the choice.
-		isYes := func(row menuRow) bool { return strings.HasPrefix(row.label, "Yes, switch to ") }
-		if _, there := toRow(menuRows(asked), isYes); there && menuSays(asked, "enter to confirm") {
+		switch key, ok := claudeToYes(asked); {
+		case !ok:
+			return "", false
+		case key == "":
 			return "Enter", false
+		default:
+			return key, false
 		}
-		return "", false
 	}
 	page := below(rows, claudeModelTitle)
 	menu := menuRows(page)
@@ -251,7 +310,7 @@ var (
 const claudeTitleRows = 3
 
 func claudeShown(rows []string) SetupShown {
-	now := claudeModelNotice(rows)
+	now := claudeModelNotice(rows).Setup
 	var began Setup
 	for _, row := range underBox(rows) {
 		if m := claudeMode.FindStringSubmatch(row); m != nil {
@@ -310,31 +369,6 @@ func claudeAnswered(rows []string) (set Setup, sessionOnly bool) {
 	return Setup{}, false
 }
 
-// In an active turn, Claude shows the session-only choice just above its composer
-// instead of writing a /model command and its answer into the scrollback.
-func claudeModelNotice(rows []string) Setup {
-	for i, row := range slices.Backward(rows) {
-		if i == 0 || !strings.HasPrefix(row, "────") || i+1 >= len(rows) || !strings.HasPrefix(rows[i+1], "❯") {
-			continue
-		}
-		for j := i - 1; j >= max(0, i-6); j-- {
-			line := strings.TrimSpace(rows[j])
-			if strings.HasPrefix(line, "Set model to ") {
-				notice := strings.Join(strings.Fields(strings.Join(rows[j:i], " ")), " ")
-				if strings.Contains(notice, " for this session only") {
-					return ClaudeCommandSetup(notice)
-				}
-				break
-			}
-			if line == "" || !strings.HasPrefix(rows[j], "  ") {
-				break
-			}
-		}
-		break
-	}
-	return Setup{}
-}
-
 type claudeModelReply struct {
 	setup       Setup
 	sessionOnly bool
@@ -371,7 +405,11 @@ func claudeChosen(before, rows []string, want ModelChoice) bool {
 			(want.Effort == "" || set.Effort == want.Effort)
 	}
 	if live := claudeModelNotice(rows); live.Model != "" {
-		return live != claudeModelNotice(before) && matches(live)
+		isNew := live != claudeModelNotice(before)
+		if live.noEffort {
+			live.Effort = want.Effort // the menu had it when the key was pressed
+		}
+		return isNew && matches(live.Setup)
 	}
 	// Resizing can expose or reflow an older command in scrollback. In that
 	// case only the live notice above can prove the selection.
@@ -397,10 +435,17 @@ var claudeModes = map[string]string{
 func ClaudeMode(mode string) string { return claudeModes[mode] }
 
 var (
-	claudeModelSet  = regexp.MustCompile("^Set model to `?(.+?)`?(?: \\(default\\)`?)?(?: for this session only| and saved .*?|$)(?: with `?(\\w+)`? effort)?")
+	claudeModelSet  = regexp.MustCompile("^Set model to `?(.+?)`?( \\(default\\)`?)?(?: for this session only| and saved .*?|$)(?: with `?(\\w+)`? effort)?")
 	claudeModelKept = regexp.MustCompile("^Kept model as `?(.+?)`?(?: \\(default\\)`?)?$")
 	claudeEffortSet = regexp.MustCompile(`^Set effort level to (\w+)`)
 )
+
+// ClaudeChoseUsual reports that the user went back to no model in particular, whose name Claude tells
+// all the same.
+func ClaudeChoseUsual(output string) bool {
+	m := claudeModelSet.FindStringSubmatch(output)
+	return m != nil && m[2] != ""
+}
 
 // ClaudeCommandSetup reads what Claude answers when the user chose a model or an effort.
 func ClaudeCommandSetup(output string) Setup {
@@ -412,7 +457,7 @@ func ClaudeCommandSetup(output string) Setup {
 		return Setup{}
 	}
 	set := claudeNamed(m[1])
-	set.Effort = m[2]
+	set.Effort = m[3]
 	return set
 }
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/engeloded/sessionbay/internal/api"
 	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/guard"
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/marker"
 	"github.com/engeloded/sessionbay/internal/notifier"
@@ -68,12 +69,19 @@ func claudeSays(p harness.ClaudeProcess) watcher.Activity {
 	return ""
 }
 
+// pathEvery is how often it is looked at most in which file a Codex conversation goes on. It is a little less
+// than the second between two looks.
+const pathEvery = 900 * time.Millisecond
+
 type codexFile struct {
-	size  int64
-	at    time.Time
-	runs  bool
-	began time.Time
-	known bool
+	path     string
+	lookedAt time.Time // for the path
+	failed   bool      // it could not be looked for
+	size     int64
+	at       time.Time
+	runs     bool
+	began    time.Time
+	known    bool
 }
 
 // activities says how each session stands, by what its agent writes down. It only reads.
@@ -89,6 +97,14 @@ type activities struct {
 	mu       sync.Mutex
 	last     map[string]watcher.Activity // never changed once it is here
 	seenEnds map[string]api.SeenEnd
+	carried  map[string]bool // never changed once it is here
+}
+
+// heldNow are the sessions of now whose standing is the one of before, as nothing tells it.
+func (a *activities) heldNow() map[string]bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.carried
 }
 
 func newActivities(configDir func(store.Session) string, transcript func(store.Session) (string, error)) *activities {
@@ -120,6 +136,7 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 	now := map[string]watcher.Activity{}
 	codex := map[string]codexFile{}
 	held := map[string]time.Time{}
+	carried := map[string]bool{}
 	claude := map[string]map[string]harness.ClaudeProcess{} // by config directory
 	last := a.now()
 	for i, row := range rows {
@@ -128,15 +145,19 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 		_, in.paused = snap.Paused[row.ID]
 		// The agent is asked only when nothing above what it says settles it.
 		if activityOf(in) == "" && row.State == store.StateRunning && !row.Harness.IsShell() && !in.ended {
-			if row.Harness == store.HarnessCodex {
-				in.agent = a.codexSays(row, runs[i], codex)
-			} else if row.ConversationID != "" {
-				dir := a.configDir(row)
-				if _, ok := claude[dir]; !ok {
-					claude[dir] = a.claudeNow(dir)
+			// After a panic it does not tell.
+			_ = guard.Do("looking at how a session stands", func() error {
+				if row.Harness == store.HarnessCodex {
+					in.agent = a.codexSays(row, runs[i], snap.At, codex)
+				} else if row.ConversationID != "" {
+					dir := a.configDir(row)
+					if _, ok := claude[dir]; !ok {
+						claude[dir] = a.claudeNow(dir)
+					}
+					in.agent = claudeSays(claude[dir][row.ConversationID])
 				}
-				in.agent = claudeSays(claude[dir][row.ConversationID])
-			}
+				return nil
+			})
 			if in.agent == "" {
 				since, ok := a.held[row.ID]
 				if !ok {
@@ -149,6 +170,7 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 						previous = watcher.Working
 					}
 					in.agent = previous
+					carried[row.ID] = true
 				}
 			}
 		}
@@ -162,7 +184,7 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 	a.codex, a.held = codex, held
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.seenEnds = readEnds
+	a.seenEnds, a.carried = readEnds, carried
 	if !maps.Equal(a.last, now) {
 		a.last = now
 	}
@@ -201,28 +223,46 @@ func finishedTurns(asks []watcher.Ask, byID map[string]store.Session, seen map[s
 	return asked, finished, unseen, readEnds, open
 }
 
+// codexPath is the file that a conversation goes on in, which was this one. To find one means to look through
+// the folders of all days, but it only ever goes on in a later one.
+func (a *activities) codexPath(row store.Session, was string) (string, error) {
+	if _, err := os.Stat(was); was != "" && err == nil {
+		if back, err := harness.CodexWentBack(was); err == nil && !back {
+			return was, nil
+		}
+	}
+	return a.transcript(row)
+}
+
 // codexSays reads whether a turn runs from the rollout, again only when it changed, and keeps it in
 // next.
-func (a *activities) codexSays(row store.Session, run store.Run, next map[string]codexFile) watcher.Activity {
+func (a *activities) codexSays(row store.Session, run store.Run, now time.Time, next map[string]codexFile) watcher.Activity {
 	if row.ConversationID == "" {
 		return watcher.Idle
 	}
-	path, err := a.transcript(row)
-	if err != nil {
+	key := row.ID + "|" + row.ConversationID
+	file := a.codex[key]
+	if now.Sub(file.lookedAt) >= pathEvery {
+		path, err := a.codexPath(row, file.path)
+		if err == nil && path != file.path {
+			file = codexFile{path: path}
+		}
+		file.lookedAt, file.failed = now, err != nil
+	}
+	next[key] = file // also that there is none
+	if file.failed {
 		return ""
 	}
-	if path == "" {
+	if file.path == "" {
 		return watcher.Idle // no turn was written yet
 	}
-	info, err := os.Stat(path)
+	info, err := os.Stat(file.path)
 	if err != nil {
 		return ""
 	}
-	key := row.ID + "|" + row.ConversationID
-	file, ok := a.codex[key]
-	if !ok || file.size != info.Size() || !file.at.Equal(info.ModTime()) {
-		file = codexFile{size: info.Size(), at: info.ModTime()}
-		file.runs, file.began, file.known = a.codexTurn(path)
+	if file.size != info.Size() || !file.at.Equal(info.ModTime()) {
+		file.size, file.at = info.Size(), info.ModTime()
+		file.runs, file.began, file.known = a.codexTurn(file.path)
 	}
 	next[key] = file
 	switch {

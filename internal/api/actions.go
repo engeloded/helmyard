@@ -97,6 +97,7 @@ func (s *Server) actionPrompt(w http.ResponseWriter, r *http.Request) {
 		TicketKey     string `json:"ticket_key"`
 		TicketProject string `json:"ticket_project"`
 		TicketBoard   string `json:"ticket_board"`
+		Origin        string `json:"origin"`
 		Agent         string `json:"agent"`
 	}
 	if !readBody(w, r, &body) {
@@ -111,6 +112,10 @@ func (s *Server) actionPrompt(w http.ResponseWriter, r *http.Request) {
 	action, key := c.Actions[i], body.TicketKey
 	p, err := s.cfg.Tickets.Named(body.TicketProject)
 	if err != nil {
+		writeTrackerError(w, r, err)
+		return
+	}
+	if err := s.startedFrom(r.Context(), p.Name, body.TicketBoard, body.Origin); err != nil {
 		writeTrackerError(w, r, err)
 		return
 	}
@@ -135,8 +140,13 @@ func (s *Server) actionPrompt(w http.ResponseWriter, r *http.Request) {
 		// Other people write these.
 		{"type", tracker.Clean(ticket.Type, maxPromptValue)}, {"project", project(key)}, {"title", tracker.Clean(ticket.Title, maxPromptValue)},
 	})
+	// No folder is better than the one of other code.
+	cwd := ""
+	if ForeignTicket(c, p.Name, key) == "" {
+		cwd = ticketFolder(r.Context(), p, body.TicketBoard, key)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"prompt": out.Prompt, "agent": name, "cwd": ticketFolder(r.Context(), p, body.TicketBoard, key), "uses": out.Uses, "unfilled": out.Unfilled,
+		"prompt": out.Prompt, "agent": name, "cwd": cwd, "uses": out.Uses, "unfilled": out.Unfilled,
 		// The proposed name of the session never holds the title: a name is passed on to other
 		// agents.
 		"label": key + " " + action.Label,

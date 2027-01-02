@@ -1,4 +1,5 @@
 import type { BoardAt, TaskChange } from '@/api/tasks'
+import type { Typed } from './origins'
 
 /** A line being written: the change as it stood when that began, and why it was not saved. */
 export interface LineDraft {
@@ -31,6 +32,26 @@ export class LineStore {
 
   /** Whether something was typed that is not saved, or is still on its way. */
   hasUnsaved = () => [...this.drafts.values()].some(({ text, first, error, busy }) => busy || error !== '' || text.trim() !== first.trim())
+
+  /** What was typed and is not saved, for lib/tasks/origins. */
+  typed = (): Typed[] =>
+    [...this.drafts].flatMap(([at, { text, first, error, busy }]) => {
+      const [project, board, ticket, field] = JSON.parse(at) as string[]
+      return busy || error !== '' || text.trim() !== first.trim() ? [{ project, board, label: `${ticket}, ${field}`, text }] : []
+    })
+
+  /** What was dropped: a project, or a board of one. */
+  private drops: { project: string; board?: string }[] = []
+  private dropsOf = ({ project, id }: BoardAt) => this.drops.filter((one) => one.project === project && (one.board ?? id) === id).length
+  /** Forgets the lines of a board, or of all of a project. One that is still on its way does not come back with its answer. */
+  drop = (project: string, board?: string) => {
+    this.drops.push({ project, board })
+    for (const at of [...this.drafts.keys()]) {
+      const [of, id] = JSON.parse(at) as string[]
+      if (of === project && (board ?? id) === id) this.drafts.delete(at)
+    }
+    this.tell()
+  }
 
   private isWriting = false
   /** Whether the open ticket has other text that is not saved, such as a comment. */
@@ -70,9 +91,11 @@ export class LineStore {
 
   of({ project, id }: BoardAt, ticket: string): LineKeeper {
     const at = (field: string) => JSON.stringify([project, id, ticket, field])
+    const began = this.dropsOf({ project, id })
     return {
       get: (field) => this.drafts.get(at(field)),
       set: (field, draft) => {
+        if (this.dropsOf({ project, id }) !== began) return
         if (draft) this.drafts.set(at(field), draft)
         else this.drafts.delete(at(field))
         this.tell()

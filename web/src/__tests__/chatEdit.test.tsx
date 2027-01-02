@@ -42,7 +42,7 @@ afterEach(() => {
 
 describe('editing an earlier message', () => {
   it('is offered for what the user wrote, and only where Chat can send', async () => {
-    const entries = [user(1), said(2), user(3, { photos: 1 }), user(4, { text: '/compact' }), user(5, { text: '! ls' })]
+    const entries = [user(1), said(2), user(3, { photos: 1 }), user(4, { text: '/compact' }), user(5, { text: '! ls' }), user(6, { beside: true })]
     await show(entries)
     expect(edits()).toHaveLength(1)
     cleanup()

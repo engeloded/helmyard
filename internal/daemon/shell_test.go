@@ -77,8 +77,7 @@ func TestAShellSurvivesRestartAndReboot(t *testing.T) {
 	if file.Restart.Needed {
 		t.Error("still not applied")
 	}
-	r.check(d.observe(context.Background()))
-	if waits := d.Waits(); len(waits) != 0 {
+	if waits := d.Waits(); len(waits) != 0 { // the start has looked
 		t.Errorf("a shell waits for the user: %+v", waits)
 	}
 	stop()

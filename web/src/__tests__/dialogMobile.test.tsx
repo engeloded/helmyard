@@ -57,7 +57,7 @@ describe('DialogContent mobile variant (G6)', () => {
     expect(cls).toContain('md:max-w-lg')
     expect(cls).toContain('md:rounded-[1.75rem]')
     // md: animation overrides.
-    expect(cls).toContain('md:data-[state=open]:slide-in-from-top-[48%]')
+    expect(cls).toContain('md:data-[state=open]:slide-in-from-bottom-0')
   })
 
   it('preserves the close button + a11y semantics', () => {

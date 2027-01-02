@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ChatText } from '@/components/chat/ChatText'
 import { commentTask } from '@/api/tasks'
-import type { BoardAt, TaskBoard, TaskDetail, TaskEvent } from '@/api/tasks'
+import type { BoardAt, BoardRead, TaskBoard, TaskDetail, TaskEvent } from '@/api/tasks'
 import { useTaskHistory } from '@/hooks/useTasks'
 import { failureText, isRefusal } from '@/hooks/useTaskChanges'
 import { formatRelative, formatTime } from '@/lib/relativeTime'
@@ -19,7 +19,7 @@ const When = ({ at }: { at: string }) => (
 )
 
 /** A comment being written and sent. It lives above the tabs, which drop what is in the hidden one. */
-export function useComment(board: BoardAt, key: string, onSent: () => Promise<unknown>) {
+export function useComment(board: BoardRead, key: string, onSent: () => Promise<unknown>) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -50,6 +50,7 @@ interface TalkProps {
 }
 
 function Comments({ task, comment: { text, setText, busy, error, send } }: TalkProps) {
+  const field = useRef<HTMLTextAreaElement>(null)
   return (
     <div className="space-y-4">
       {task.more_comments && <p className={quiet}>There are more comments than are shown here.</p>}
@@ -69,10 +70,13 @@ function Comments({ task, comment: { text, setText, busy, error, send } }: TalkP
           className="space-y-2"
           onSubmit={(event) => {
             event.preventDefault()
+            if (!text.trim()) return
+            // The button has nothing to send next, and the focus is not to be lost with it.
+            field.current?.focus()
             void send()
           }}
         >
-          <textarea aria-label="New comment" placeholder="Write a comment" rows={3} className={fieldLook} value={text} readOnly={busy} onChange={(event) => setText(event.target.value)} />
+          <textarea ref={field} aria-label="New comment" placeholder="Write a comment" rows={3} className={fieldLook} value={text} readOnly={busy} onChange={(event) => setText(event.target.value)} />
           {error && (
             <p role="alert" className="break-words text-xs text-destructive-text">
               {error}

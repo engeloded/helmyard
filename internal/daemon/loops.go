@@ -21,15 +21,22 @@ import (
 )
 
 const (
-	reconcileEvery = 10 * time.Second
-	watchEvery     = time.Second
-	namesEvery     = 5 * time.Second
-	pruneEvery     = time.Hour
-	publishEvery   = 5 * time.Minute
-	headerTimeout  = 10 * time.Second
-	drainTimeout   = 5 * time.Second
+	namesEvery    = 5 * time.Second
+	pruneEvery    = time.Hour
+	publishEvery  = 5 * time.Minute
+	headerTimeout = 10 * time.Second
+	drainTimeout  = 5 * time.Second
 	// joinTimeout outlasts an attempt of recovery, which is finished before the end.
 	joinTimeout = 70 * time.Second
+	// learnEvery is how long the first question of a new Codex can go unnoticed: it is told once the
+	// session's conversation is known.
+	learnEvery = 2 * time.Second
+)
+
+// Most of what these look for wakes them: see wake.go.
+var (
+	reconcileEvery = 10 * time.Second
+	watchEvery     = time.Second
 )
 
 var (
@@ -62,6 +69,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}
 
 	var work sync.WaitGroup
+	work.Go(func() { d.supervisor.AskLoginAgain(ctx) })
 	if d.missing != "" {
 		work.Go(func() {
 			guard.Keep(ctx, "waiting for the address", func(ctx context.Context) {
@@ -74,10 +82,13 @@ func (d *Daemon) Run(ctx context.Context) error {
 			log.Printf("recovery: %v", err)
 		}
 	})
-	work.Go(func() { every(ctx, reconcileEvery, "reconcile", d.supervisor.Reconcile) })
-	work.Go(func() { every(ctx, watchEvery, "watcher", d.observe) })
+	work.Go(func() { everyOr(ctx, reconcileEvery, d.wake.settle, "reconcile", d.supervisor.Reconcile) })
+	work.Go(func() { every(ctx, learnEvery, "conversations", d.supervisor.LearnConversations) })
+	work.Go(func() { guard.Keep(ctx, "watching files", d.wake.run) })
+	work.Go(func() { guard.Keep(ctx, "watcher", d.watchSessions) })
 	// A loop of its own: an agent's program that is slow to rename holds nothing else up.
 	work.Go(func() { everyOr(ctx, namesEvery, d.supervisor.NamesChanged(), "names", d.supervisor.SyncNames) })
+	work.Go(func() { every(ctx, temporaryEvery, "temporary sessions", d.stopTemporaries) })
 	work.Go(func() { guard.Keep(ctx, "notifier", d.notifier.Run) })
 	work.Go(func() { guard.Keep(ctx, "mail", d.mail.Run) })
 	work.Go(func() { d.servers.Run(ctx) })
@@ -89,7 +100,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		work.Go(func() { guard.Keep(ctx, "editor releases", d.editorReleases.Run) })
 	}
 	// A loop of its own: nothing of the sessions waits for GitHub.
-	work.Go(func() { d.pulls.Run(ctx) })
+	work.Go(func() { guard.Keep(ctx, "pull requests", d.pulls.Run) })
 	// A loop of its own: nothing of the sessions waits for Jira.
 	for _, cache := range d.jira {
 		work.Go(func() { guard.Keep(ctx, "jira", cache.Run) })
@@ -129,6 +140,7 @@ func (d *Daemon) watchRemote(ctx context.Context) {
 // observe reads the markers and tells the notifier what waits, and now and then removes the
 // old ones. Only one goroutine calls it at a time.
 func (d *Daemon) observe(ctx context.Context) error {
+	d.lookAgain = 0
 	rows, err := d.store.ListSessions(store.Filter{States: []store.State{store.StatePending, store.StateRunning, store.StateStopping}}, 0, 0)
 	if err != nil {
 		return err
@@ -140,24 +152,28 @@ func (d *Daemon) observe(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		ended, err := d.supervisor.AgentEnded(row.ID)
-		if err != nil { // the others are looked at all the same
+		ended := false
+		err = guard.Do("looking whether an agent runs", func() (err error) { ended, err = d.supervisor.AgentEnded(row.ID); return err })
+		if err != nil && !guard.IsCrash(err) { // the others are looked at all the same
 			log.Printf("session %s: whether its agent runs: %v", row.ID, err)
 		}
 		runs = append(runs, run)
-		sessions = append(sessions, watcher.Session{ID: row.ID, Conversation: row.ConversationID, RunStarted: run.StartedAt, Ended: ended})
+		sessions = append(sessions, watcher.Session{ID: row.ID, Conversation: row.ConversationID, Cwd: row.Cwd, ConfigDir: d.supervisor.ConfigDir(row), RunStarted: run.StartedAt, Ended: ended})
 	}
 	// The notifier names each wait's ticket, which a session can have without being started
 	// for one.
-	view := overview.New(rows, d.rules)
+	view := overview.New(rows, d.rules(d.tickets.Finder()))
 	for i := range rows {
 		rows[i].TicketKey = view.Ticket(rows[i])
 	}
+	d.claudes.begin(rows)
 	snapshot := d.watcher.Refresh(sessions)
+	d.lookAgain = snapshot.LookAgain
 	d.asked.set(snapshot)
 	starting, unread := d.startups.look(ctx, d.supervisor.StartScreen, rows, runs, snapshot)
 	snapshot.Asks = append(withoutEnds(snapshot.Asks, starting), starting...)
 	snapshot = d.pauses.look(d.supervisor.TranscriptPath, rows, runs, snapshot)
+	d.temporaries.set(rows, snapshot) // also what the user has seen is done
 	// Scripts are told what waits, whoever has looked: a finished turn stands until the session goes on.
 	noted := d.signals.note(d.store, snapshot)
 	// Without what has been seen, a question is still told: the last that was read stands in.
@@ -166,6 +182,10 @@ func (d *Daemon) observe(ctx context.Context) error {
 		d.seen = seen
 	}
 	snapshot = d.activity.look(rows, runs, snapshot, d.seen)
+	if d.claudes.left(rows) {
+		signal(d.wake.settle) // which finds the conversation that it is in now
+	}
+	d.wake.want(d.watchedPaths(rows))
 	d.notifier.Observe(snapshot, rows)
 	if err := errors.Join(noted, unseen); err != nil {
 		return err
@@ -185,10 +205,11 @@ func (d *Daemon) observe(ctx context.Context) error {
 	return unread
 }
 
-// withoutEnds drops that a turn ended in a session whose terminal asks something now.
+// withoutEnds drops that a turn ended in a session whose terminal asks something now, and a dialog of which
+// only the agent's status tells: it is the same.
 func withoutEnds(asks, inTerminal []watcher.Ask) []watcher.Ask {
 	return slices.DeleteFunc(slices.Clone(asks), func(ask watcher.Ask) bool {
-		return ask.Asks == marker.Message && ask.SessionID != "" &&
+		return (ask.Asks == marker.Message || ask.Unexplained) && ask.SessionID != "" &&
 			slices.ContainsFunc(inTerminal, func(now watcher.Ask) bool { return now.SessionID == ask.SessionID })
 	})
 }
@@ -234,18 +255,8 @@ func repeat(ctx context.Context, pause time.Duration, wake <-chan struct{}, name
 	tick := time.NewTicker(pause)
 	defer tick.Stop()
 	last := ""
-	attempt := func() {
-		said := ""
-		if err := guard.Do(name, func() error { return do(ctx) }); err != nil && ctx.Err() == nil {
-			said = err.Error()
-		}
-		if said != "" && said != last {
-			log.Printf("%s: %s", name, said)
-		}
-		last = said
-	}
 	if now && ctx.Err() == nil {
-		attempt()
+		last = logged(ctx, name, last, do)
 	}
 	for {
 		select {
@@ -257,6 +268,6 @@ func repeat(ctx context.Context, pause time.Duration, wake <-chan struct{}, name
 		if ctx.Err() != nil {
 			return // both were ready
 		}
-		attempt()
+		last = logged(ctx, name, last, do)
 	}
 }

@@ -163,7 +163,7 @@ func readScreenChoice(v Screen, atStart bool) (rows []string, options StartupOpt
 	if v.Side != SideNone || v.Scrolled {
 		return nil, StartupOptions{}, false, false
 	}
-	rows = v.Rows()
+	rows = v.PlacedRows()
 	start := 0
 	plainFrame := false
 	for i := len(rows) - 1; i >= 0; i-- {
@@ -190,14 +190,17 @@ func readScreenChoice(v Screen, atStart bool) (rows []string, options StartupOpt
 		if atStart && v.CursorHidden && plainFrame && start == 0 && !startupEdgeCut(v, rows) &&
 			Bare(strings.Join(rows[options.footerEnd:], "\n")) == "" {
 			options.StartupOnly = true
+			rows, options = still(rows, options)
 			return rows, options, false, true
 		}
 		return nil, StartupOptions{}, false, false
 	}
 	if framed {
-		return rows[start : start+options.footerEnd], options, true, true
+		rows, options = still(rows[start:start+options.footerEnd], options)
+		return rows, options, true, true
 	}
-	return rows[start:], options, false, true
+	rows, options = still(rows[start:], options)
+	return rows, options, false, true
 }
 
 // choiceCursorShown checks for the terminal cursor or inverse styling on the marked option.

@@ -57,6 +57,7 @@ from sessionbay_tasks.ticket_file import (
     file_name,
     open_own_file,
     parse_ticket,
+    read_own_file,
     render,
     status_cell,
     status_of_cell,
@@ -148,7 +149,9 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         from sessionbay_tasks.staged_write import Place
 
         root = self._checkout
-        return Place(git.git_dir(root), git.worktree_root(root).resolve(), git.branch(root), git.head(root))
+        return Place(
+            git.git_dir(root), git.worktree_root(root).resolve(), git.branch(root), git.head(root), self._tasks_dir.resolve()
+        )
 
     def _finish_write(self) -> None:
         from sessionbay_tasks import staged_write
@@ -188,8 +191,8 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
             raise WrongBranchError(branch, wanted)
 
     def _check_merge(self) -> None:
-        if git.merge_in_progress(self._checkout):
-            raise MergeInProgressError()
+        if step := git.unfinished_step(self._checkout):
+            raise MergeInProgressError(step)
 
     def _check_clean(self) -> None:
         everywhere = self.project.files.clean == CLEAN_REPOSITORY
@@ -283,6 +286,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         folder = self._tasks_dir
         index = index_file.render(self.project.files.index_title, [])
         with self._write_lock():
+            self.refuse_links()
             self._check_branch_and_merge()
             prepared = folder.with_name(f".{folder.name}.taskctl-tmp")
             new = not folder.exists() or not any(folder.iterdir())
@@ -415,7 +419,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
     ) -> dict:
         """The general checks, and those of files: a field that is missing or empty, a folder,
         name, heading or detail file that does not fit the ticket, a file that no reader
-        sees, and an index that lists other tickets than there are."""
+        sees, a link, for which every write is refused, and an index that lists other tickets than there are."""
         return self.validate_scanned(
             self._scan_all_with_meta(include_archived=True), enforcement_mode=enforcement_mode
         )
@@ -432,6 +436,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
             )
         errors = [
             *general["errors"],
+            *self.link_errors(),
             *self._physical_corpus_errors(scanned),
             *self._outside_status_ticket_errors(),
             *self._per_ticket_disagreement_errors(scanned),
@@ -540,13 +545,13 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
     def _relabelled(self, tickets: Sequence[Ticket]) -> Plan:
         plan = Plan({})
         index = (
-            self._index_path.read_text(encoding="utf-8") if self._index_path.exists() else None
+            read_own_file(self._index_path) if self._index_path.exists() else None
         )
         for ticket in tickets:
             path, _dir_name = self._find_path(ticket.id)
             plan.writes[path] = render(self.project.ids, ticket)
             if index is not None:
-                index = index_file.replace_row(self.project.ids, index, ticket.id, ticket)
+                index = index_file.replace_row(self.project.ids, index, ticket.id, ticket, before=ticket, file=self._name(path))
         if index is not None:
             plan.writes[self._index_path] = index
         return plan
@@ -660,7 +665,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         if self._index_path.exists():
             plan.writes[self._index_path] = index_file.insert_row(
                 self.project.ids,
-                self._index_path.read_text(encoding="utf-8"),
+                read_own_file(self._index_path),
                 index_file.build_row(ticket),
                 ticket.status,
             )
@@ -778,7 +783,8 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         plan = Plan({new_path: rendered}, {old_path} - {new_path})
         if self._index_path.exists():
             plan.writes[self._index_path] = index_file.replace_row(
-                self.project.ids, self._index_path.read_text(encoding="utf-8"), current.id, new
+                self.project.ids, read_own_file(self._index_path), current.id, new, before=current,
+                file=self._name(old_path),
             )
         message = self._commit_message(verb, new) if commit else None
         self._write_plan(plan, message, undo_failed_commit=undo)

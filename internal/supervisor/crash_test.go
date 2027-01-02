@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -108,5 +109,30 @@ func TestAShellLineIsTakenOutAfterAPanic(t *testing.T) {
 	sent := w.send("m", UserMessage{Text: "!ls", Shell: true})
 	if sent.Outcome != store.MessageRefused || len(w.box.ran) != 0 || harness.ReadComposer(w.tap.view) != harness.ComposerEmpty {
 		t.Errorf("%+v, box %+v", sent, w.box)
+	}
+}
+
+// A name that is on its way is sent once: one that stays marked so would never be sent again.
+func TestAPanicWhileRenamingIsTriedAgainLater(t *testing.T) {
+	r := newRig(t)
+	row := r.talking("plain-codex", "")
+	r.look()
+	if _, err := r.SetLabel(ctx, row.ID, "a new name"); err != nil {
+		t.Fatal(err)
+	}
+	resolve := r.cfg.Resolve
+	r.cfg.Resolve = func(context.Context, string) (AgentSpec, error) { panic("the words of a file") }
+	if err := guard.Do("a test", func() error { return r.SyncNames(ctx) }); !guard.IsCrash(err) {
+		t.Fatal(err)
+	}
+	r.cfg.Resolve = resolve
+	r.look() // not before its time
+	if len(r.asked()) != 0 {
+		t.Error("the pause before the next try was left out")
+	}
+	r.later(time.Hour)
+	r.look()
+	if got := r.agentCalls(row); got != "a new name" {
+		t.Errorf("the agent calls it %q", got)
 	}
 }

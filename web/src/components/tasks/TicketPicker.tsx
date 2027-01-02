@@ -19,6 +19,7 @@ export function TicketPicker({ tasks, picked, onPicked }: { tasks: Task[]; picke
         type="search"
         aria-label="Find a ticket"
         placeholder="Find a ticket"
+        className="min-tap-44 text-base md:text-sm"
         value={words}
         onChange={(event) => {
           setWords(event.target.value)

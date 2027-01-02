@@ -107,6 +107,27 @@ describe('LoginPage', () => {
   })
 })
 
+describe('the scan button', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    Reflect.deleteProperty(navigator, 'mediaDevices')
+  })
+  const handheld = (coarse: boolean) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: coarse && query === '(pointer: coarse)', media: query, addEventListener() {}, removeEventListener() {} }))
+
+  it.each([
+    ['a phone with a camera', true, true, 1],
+    ['a computer', false, true, 0],
+    ['a phone over plain http, which gives no camera', true, false, 0],
+  ])('%s', async (_, coarse, camera, buttons) => {
+    handheld(coarse)
+    if (camera) Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn() }, configurable: true })
+    renderAt('/login')
+    await field()
+    expect(screen.queryAllByRole('button', { name: 'Scan QR code' })).toHaveLength(buttons)
+  })
+})
+
 describe('the login gate', () => {
   it('lets a logged-in browser in', async () => {
     renderAt('/sessions/s1')
@@ -145,14 +166,16 @@ describe('the login gate', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
   })
 
-  it('forgets what was typed for a terminal when the login is over', async () => {
+  it('forgets what was typed for a terminal or a ticket when the login is over', async () => {
     renderAt('/sessions/s1')
     await screen.findByText('in')
     changeDraft('s1', (draft) => ({ ...draft, text: 'secret' }))
+    sessionStorage.setItem('sessionbay.kept-typed', JSON.stringify([{ label: 'A-1, comment', text: 'secret' }]))
     await act(async () => {
       window.dispatchEvent(new CustomEvent('sessionbay:auth-invalid'))
     })
     expect(getDraft('s1').text).toBe('')
+    expect(sessionStorage.getItem('sessionbay.kept-typed')).toBeNull()
     expect(Object.keys(sessionStorage).filter((key) => key.includes('draft'))).toEqual([])
   })
 

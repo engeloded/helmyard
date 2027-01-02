@@ -7,6 +7,7 @@ from pathlib import Path
 
 from sessionbay_tasks.contract import load_contract
 from sessionbay_tasks.errors import InvalidFilterError
+from sessionbay_tasks.graph import meant
 from sessionbay_tasks.labels import InvalidLabelFilter, LabelFilter
 from sessionbay_tasks.model import Classification, Effort, Priority, Ticket, TicketStatus, TicketType
 from sessionbay_tasks.settings import Project
@@ -47,7 +48,7 @@ def matching(
 ) -> list[Ticket]:
     """The tickets that fit all that is given, in their order."""
     wanted = {label.lower() for label in labels or ()}
-    dependency = depends_on.upper() if depends_on is not None else None
+    dependency = meant(project.ids, depends_on) if depends_on is not None else None
     rules = project.components
     return [
         t
@@ -57,7 +58,7 @@ def matching(
         and (component is None or rules.matches(t.component, component))
         and (type is None or t.type == type)
         and (effort is None or t.effort == effort)
-        and (dependency is None or dependency in t.depends_on)
+        and (dependency is None or dependency in {meant(project.ids, entry) for entry in t.depends_on})
         and (classification is None or t.classification == classification)
         and wanted <= {label.lower() for label in t.labels}
         and (label_filter is None or label_filter.matches(t.labels))

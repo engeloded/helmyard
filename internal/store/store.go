@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -34,9 +35,12 @@ type Store struct {
 	// mu makes each read-then-write one step within the process; the transactions make it
 	// one step in the file.
 	mu sync.Mutex
+	// writes counts the writes that were committed, see Writes.
+	writes atomic.Uint64
 	// telling is closed when a write recorded a signal, which told says of the one under way.
 	telling chan struct{}
 	told    bool
+	changed chan struct{} // see Changed
 }
 
 // Open opens or creates the ledger at path and keeps it locked until Close.
@@ -103,7 +107,7 @@ func openLocked(path string, lock *os.File, clock Clock) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("store: open database: %w", err)
 	}
-	s := &Store{db: db, path: path, lock: lock, clock: clock}
+	s := &Store{db: db, path: path, lock: lock, clock: clock, changed: make(chan struct{}, 1)}
 	if err := errors.Join(s.migrate(), s.expireLeases()); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
@@ -130,6 +134,13 @@ func (s *Store) now() time.Time { return s.clock().UTC() }
 
 func formatTime(t time.Time) string { return t.UTC().Format(timeFormat) }
 
+// Writes moves with each change of the sessions, so that what was made of them is known to be current. Other writes
+// can move it too.
+func (s *Store) Writes() uint64 { return s.writes.Load() }
+
+// Changed has something after a write, once for all that were since it was last read. It is for one reader.
+func (s *Store) Changed() <-chan struct{} { return s.changed }
+
 // write runs do in one transaction that commits only when do returns nil.
 func (s *Store) write(do func(tx *sql.Tx, now string) error) error {
 	s.mu.Lock()
@@ -145,6 +156,11 @@ func (s *Store) write(do func(tx *sql.Tx, now string) error) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("store: commit: %w", err)
+	}
+	s.writes.Add(1)
+	select {
+	case s.changed <- struct{}{}:
+	default: // nobody has read the one before
 	}
 	if s.told && s.telling != nil {
 		close(s.telling)

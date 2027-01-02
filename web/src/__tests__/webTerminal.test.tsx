@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, act, fireEvent } from '@testing-library/react'
+import colours from '../components/advanced/terminalColors.json'
 
 // G11 WebTerminal behavior with a mocked WebSocket AND a stubbed xterm. xterm's
 // Terminal.open() needs a real DOM + layout (it reads devicePixelRatio and
@@ -37,6 +38,7 @@ const { StubTerminal, StubFitAddon, StubSearchAddon, StubWebLinksAddon, lastTerm
     }
     scrollToBottom() {}
     onCursorMove() {}
+    onRender() {}
     onData(cb: (data: string) => void) {
       this._onData = cb
     }
@@ -310,6 +312,7 @@ describe('G11 WebTerminal WS wiring', () => {
       wsInstance!.open()
       lastTerm.current!._onData!('y')
       wsInstance!.deliver(bytes('y'))
+      wsInstance!.deliver(JSON.stringify({ type: 'pong' }))
       lastTerm.current!._onData!('\x1b[I')
       wsInstance!.drop()
     })
@@ -590,20 +593,20 @@ describe('WebTerminal — day and night', () => {
     document.documentElement.classList.remove('light', 'dark')
   })
 
-  it('opens white in day mode, with pale text made readable', () => {
+  it('opens light in day mode, with pale text made readable', () => {
     localStorage.setItem('vite-ui-theme', 'light')
     open()
-    expect(lastTerm.current!.options).toMatchObject({ theme: { background: '#ffffff' }, minimumContrastRatio: 4.5 })
+    expect(lastTerm.current!.options).toMatchObject({ theme: { background: colours.bay.light.theme.background }, minimumContrastRatio: 4.5 })
   })
 
   it('recolours the open terminal when the mode changes, and does not open another', () => {
     open()
     const term = lastTerm.current!
-    expect(term.options).toMatchObject({ theme: { background: '#0c1526' }, minimumContrastRatio: 1 })
+    expect(term.options).toMatchObject({ theme: { background: colours.bay.dark.theme.background }, minimumContrastRatio: 4.5 })
     fireEvent.click(screen.getByRole('button', { name: 'mode' }))
-    expect(term.options).toMatchObject({ theme: { background: '#ffffff' }, minimumContrastRatio: 4.5 })
+    expect(term.options).toMatchObject({ theme: { background: colours.bay.light.theme.background }, minimumContrastRatio: 4.5 })
     fireEvent.click(screen.getByRole('button', { name: 'mode' }))
-    expect(term.options).toMatchObject({ theme: { background: '#0c1526' }, minimumContrastRatio: 1 })
+    expect(term.options).toMatchObject({ theme: { background: colours.bay.dark.theme.background }, minimumContrastRatio: 4.5 })
     expect(lastTerm.current).toBe(term)
   })
 })

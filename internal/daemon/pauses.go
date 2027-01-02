@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/engeloded/sessionbay/internal/guard"
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/marker"
 	"github.com/engeloded/sessionbay/internal/store"
@@ -28,12 +29,16 @@ type limitFile struct {
 func (p *pauses) look(transcript func(store.Session) (string, error), rows []store.Session, runs []store.Run, snap watcher.Snapshot) watcher.Snapshot {
 	next := make(map[string]limitFile, len(rows))
 	snap.Paused = map[string]harness.Limit{}
+	unknown := map[string]bool{} // whether a limit stopped it, after a panic
 	for i, row := range rows {
 		if row.State != store.StateRunning || row.Harness.IsShell() || row.ConversationID == "" || snap.Ended[row.ID] {
 			continue
 		}
 		key := row.ID + "|" + row.ConversationID
-		file := p.files[key].read(transcript, row)
+		var file limitFile
+		if guard.Do("looking for a limit", func() error { file = p.files[key].read(transcript, row); return nil }) != nil {
+			unknown[row.ID] = true
+		}
 		if file.path == "" {
 			continue
 		}
@@ -43,10 +48,11 @@ func (p *pauses) look(transcript func(store.Session) (string, error), rows []sto
 		}
 	}
 	p.files = next
-	// An agent that a limit stopped did not finish its turn.
+	// An agent that a limit stopped, or may have, is not said to have finished its turn. What it asks without
+	// a word about it is what to do now.
 	snap.Asks = slices.DeleteFunc(slices.Clone(snap.Asks), func(ask watcher.Ask) bool {
 		_, paused := snap.Paused[ask.SessionID]
-		return paused && ask.Asks == marker.Message
+		return (paused || unknown[ask.SessionID]) && ask.Asks == marker.Message || paused && ask.Unexplained
 	})
 	return snap
 }

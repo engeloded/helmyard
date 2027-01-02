@@ -8,9 +8,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 
+	"github.com/engeloded/sessionbay/internal/api"
 	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/jira"
 	"github.com/engeloded/sessionbay/internal/overview"
@@ -86,7 +86,7 @@ func (d *Daemon) tasks(opts Options) (*tracker.Projects, error) {
 		case config.TasksJira:
 			file := jiraCacheFile(name)
 			keep = append(keep, file)
-			one.Source = d.jiraOf(opts, p.Tasks, filepath.Join(d.dataDir, file), func() ([]string, error) { return d.ticketKeys(out, name) })
+			one.Source = d.jiraOf(opts, p.Tasks, filepath.Join(d.dataDir, file), d.sessionKeys(func() *tracker.Projects { return out }, name))
 		}
 		all = append(all, one)
 	}
@@ -97,12 +97,7 @@ func (d *Daemon) tasks(opts Options) (*tracker.Projects, error) {
 		return nil, nil
 	}
 	out = tracker.NewProjects(all)
-	d.rules.Pattern = func(folder string) *regexp.Regexp {
-		if p, ok := out.Of(folder); ok {
-			return p.Pattern
-		}
-		return opts.Config.TicketPattern
-	}
+	d.tickets = out
 	// A link of an older version has no project. It gets the one that it is shown in now, once, and then
 	// stays with it like any other.
 	find := out.Finder()
@@ -115,7 +110,27 @@ func (d *Daemon) tasks(opts Options) (*tracker.Projects, error) {
 	if err != nil {
 		return nil, fmt.Errorf("daemon: %w", err)
 	}
+	if err := d.renameGroups(out, opts.Config); err != nil {
+		return nil, fmt.Errorf("daemon: %w", err)
+	}
 	return out, nil
+}
+
+// renameGroups moves what was reported of a ticket's group to the key that the group has since each project has its own
+// tickets. One that more than one project could have stays as it is.
+func (d *Daemon) renameGroups(projects *tracker.Projects, c *config.Config) error {
+	rows, err := d.store.ListSessions(store.Filter{}, 0, 0)
+	if err != nil {
+		return err
+	}
+	view := overview.New(rows, d.rules(projects.Finder()))
+	foreign := func(name, key string) bool { return api.ForeignTicket(c, name, key) != "" }
+	return d.store.RenameGroups(func(key string) string {
+		if to := view.Renamed(key, projects.WithTickets(), foreign); len(to) == 1 {
+			return to[0]
+		}
+		return ""
+	})
 }
 
 func (d *Daemon) github(t config.Tasks) tracker.Source {
@@ -157,13 +172,41 @@ func (d *Daemon) removeCaches(keep []string) error {
 	return nil
 }
 
+// rules arrange the sessions for one pass of one goroutine. find says which project a folder is of, as one Finder of
+// that pass does.
+func (d *Daemon) rules(find func(string) (tracker.Project, bool)) overview.Rules {
+	return overview.RulesFor(d.groupBy, d.pattern, find)
+}
+
+// sessionKeys is ticketKeys, looked for only when the ledger changed: a cache asks every second, also while nothing is
+// due. Only the goroutine of that cache calls what it returns.
+func (d *Daemon) sessionKeys(projects func() *tracker.Projects, name string) func() ([]string, error) {
+	var keys []string
+	var at uint64
+	looked := false
+	return func() ([]string, error) {
+		// Asked before the sessions are read, so that one written meanwhile is found the next time.
+		now := d.store.Writes()
+		if looked && now == at {
+			return keys, nil
+		}
+		found, err := d.ticketKeys(projects(), name)
+		if err != nil {
+			return nil, err
+		}
+		keys, at, looked = found, now, true
+		return keys, nil
+	}
+}
+
 // ticketKeys are the keys that sessions of the project are about, those of the newest first.
 func (d *Daemon) ticketKeys(projects *tracker.Projects, name string) ([]string, error) {
 	rows, err := d.store.ListSessions(store.Filter{}, 0, 0)
 	if err != nil {
 		return nil, fmt.Errorf("daemon: %w", err)
 	}
-	view, find := overview.New(rows, d.rules), projects.Finder()
+	find := projects.Finder()
+	view := overview.New(rows, d.rules(find))
 	var keys []string
 	for _, row := range rows {
 		p, ok := find(row.Cwd)

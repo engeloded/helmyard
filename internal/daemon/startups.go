@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/engeloded/sessionbay/internal/guard"
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/marker"
 	"github.com/engeloded/sessionbay/internal/store"
@@ -21,6 +22,9 @@ const (
 	// startFlash is how long after a start a question has to be seen twice. An agent shows
 	// that nobody is logged in for a moment before it knows better.
 	startFlash = time.Minute
+	// startEvery is how often the screen of a start is read at most, and how long a question has to be
+	// there to be seen twice. It is a little less than the second between two looks.
+	startEvery = 900 * time.Millisecond
 	// heldEvery is how often a Claude that has started is looked at for a message it holds back.
 	// That question ends by itself after 5 minutes, if nobody answers.
 	heldEvery = 5 * time.Second
@@ -32,10 +36,10 @@ type startup struct {
 	boxSince time.Time // since when the input box is there, zero while it is not
 	wait     harness.StartWait
 	since    time.Time
-	seen     int // times in a row
-	// held is since when it asks about a message it holds back, zero while it does not, and
-	// looked when that was last looked for.
-	held, looked time.Time
+	seen     time.Time // the last time
+	read     time.Time // when the screen was read last, whatever came of it
+	// held is since when it asks about a message it holds back, zero while it does not.
+	held time.Time
 }
 
 // startups looks at the screens of agents that start, for what they ask there, and later at those
@@ -46,50 +50,43 @@ type startups struct {
 
 type startReader func(ctx context.Context, sessionID string) (screen harness.StartScreen, known bool, err error)
 
+// guarded makes a panic over one screen an error of that session.
+func (read startReader) guarded(ctx context.Context, sessionID string) (screen harness.StartScreen, known bool, err error) {
+	err = guard.Do("reading the screen of a start", func() (err error) { screen, known, err = read(ctx, sessionID); return err })
+	return screen, known, err
+}
+
 // look returns what the starting agents wait for. rows and runs belong together. What a hook
-// tells of a session goes before its screen. A shell asks nothing.
+// tells of a session goes before its screen, and the screen before what the agent's status tells alone.
+// A shell asks nothing.
 func (s *startups) look(ctx context.Context, read startReader, rows []store.Session, runs []store.Run, snap watcher.Snapshot) ([]watcher.Ask, error) {
-	told, asked := map[string]bool{}, map[string]bool{}
+	told := map[string]sessionAsks{}
 	for _, ask := range snap.Asks {
-		told[ask.SessionID] = true
-		// That a turn ended is no question, and a held message can come after it.
-		asked[ask.SessionID] = asked[ask.SessionID] || ask.Asks != marker.Message
+		told[ask.SessionID] = told[ask.SessionID].with(ask)
 	}
 	next := make(map[string]startup, len(rows))
 	var asks []watcher.Ask
 	var errs []error
 	for i, row := range rows {
 		run := runs[i]
-		one := s.runs[run.ID]
-		begun := one.over
-		if row.State == store.StateRunning && !row.Harness.IsShell() && !one.over && !snap.Ended[row.ID] {
-			screen, known, err := read(ctx, row.ID)
-			if err != nil {
-				errs = append(errs, fmt.Errorf("the screen of session %s: %w", row.ID, err))
-			} else if known {
-				one = one.after(screen, run.StartedAt, snap.At)
+		one, others := s.runs[run.ID], told[row.ID]
+		if row.State == store.StateRunning && !row.Harness.IsShell() && !snap.Ended[row.ID] {
+			every, take := startEvery, func(screen harness.StartScreen) startup { return one.after(screen, run.StartedAt, snap.At) }
+			begun := one.over
+			if begun {
+				every, take = heldEvery, func(screen harness.StartScreen) startup { return one.holds(screen, snap.At) }
 			}
-			if one.asks(run.StartedAt, snap.At) && !told[row.ID] && !snap.PendingDialogs[row.ConversationID] {
-				asks = append(asks, watcher.Ask{
-					Conversation: row.ConversationID, SessionID: row.ID, Cwd: row.Cwd,
-					ID: run.ID + "|" + one.wait.Kind, Asks: marker.Dialog, Prompt: one.wait.Says, Since: one.since, InTerminal: !one.wait.InChat(),
-				})
-			}
-		}
-		if row.State == store.StateRunning && row.Harness == store.HarnessClaude && begun && !snap.Ended[row.ID] {
-			if snap.At.Sub(one.looked) >= heldEvery {
-				screen, known, err := read(ctx, row.ID)
-				if one.looked = snap.At; err != nil {
+			if (!begun || row.Harness == store.HarnessClaude) && (snap.At.Sub(one.read) >= every || others.askedSince(one.read)) {
+				screen, known, err := read.guarded(ctx, row.ID)
+				if err != nil {
 					errs = append(errs, fmt.Errorf("the screen of session %s: %w", row.ID, err))
 				} else if known {
-					one = one.holds(screen, snap.At)
+					one = take(screen)
 				}
+				one.read = snap.At
 			}
-			if !one.held.IsZero() && !asked[row.ID] {
-				asks = append(asks, watcher.Ask{
-					Conversation: row.ConversationID, SessionID: row.ID, Cwd: row.Cwd,
-					ID: run.ID + "|" + harness.HeldKind + "|" + one.held.UTC().Format(time.RFC3339), Asks: marker.Dialog, Prompt: one.wait.Says, Since: one.held,
-				})
+			if ask, ok := one.ask(row, run, begun, others, snap); ok {
+				asks = append(asks, ask)
 			}
 		}
 		next[run.ID] = one
@@ -98,12 +95,46 @@ func (s *startups) look(ctx context.Context, read startReader, rows []store.Sess
 	return asks, errors.Join(errs...)
 }
 
+// sessionAsks is what is told of one session already.
+type sessionAsks struct {
+	any, question bool
+	// request is since when its agent says that it asks something, when nothing tells what.
+	request time.Time
+}
+
+func (a sessionAsks) with(ask watcher.Ask) sessionAsks {
+	if ask.Unexplained {
+		a.request = ask.Since
+		return a
+	}
+	// That a turn ended is no question, and a held message can come after it.
+	a.any, a.question = true, a.question || ask.Asks != marker.Message
+	return a
+}
+
+// askedSince reports that the agent asks something that a screen read then may not have shown yet.
+func (a sessionAsks) askedSince(read time.Time) bool {
+	return !a.request.IsZero() && read.Before(a.request.Add(startEvery/2))
+}
+
+// ask is what the agent waits for on its screen. begun says that its start was over before this look.
+func (s startup) ask(row store.Session, run store.Run, begun bool, others sessionAsks, snap watcher.Snapshot) (watcher.Ask, bool) {
+	ask := watcher.Ask{Conversation: row.ConversationID, SessionID: row.ID, Cwd: row.Cwd, Asks: marker.Dialog, Prompt: s.wait.Says}
+	if begun {
+		ask.ID, ask.Since = run.ID+"|"+harness.HeldKind+"|"+s.held.UTC().Format(time.RFC3339), s.held
+		return ask, !s.held.IsZero() && !others.question
+	}
+	ask.ID, ask.Since, ask.InTerminal = run.ID+"|"+s.wait.Kind, s.since, !s.wait.InChat()
+	sure := s.asks(run.StartedAt, snap.At) || s.wait != (harness.StartWait{}) && !others.request.IsZero()
+	return ask, sure && !others.any && !snap.PendingDialogs[row.ConversationID]
+}
+
 // after is the start once the screen was seen.
 func (s startup) after(screen harness.StartScreen, started, now time.Time) startup {
 	if screen.Wait != s.wait {
-		s.wait, s.since, s.seen = screen.Wait, now, 0
+		s.wait, s.since = screen.Wait, now
 	}
-	s.seen++
+	s.seen = now
 	switch {
 	case !screen.Box:
 		s.boxSince = time.Time{}
@@ -127,5 +158,5 @@ func (s startup) holds(screen harness.StartScreen, now time.Time) startup {
 }
 
 func (s startup) asks(started, now time.Time) bool {
-	return s.wait != (harness.StartWait{}) && (s.seen > 1 || now.Sub(started) >= startFlash)
+	return s.wait != (harness.StartWait{}) && (s.seen.Sub(s.since) >= startEvery || now.Sub(started) >= startFlash)
 }

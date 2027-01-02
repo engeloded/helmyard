@@ -1,10 +1,9 @@
 # SessionBay Tasks: design
 
-**Experimental and off by default.** Without `experimental: { tasks: true }` in `config.yaml`, `sessionbay tasks` and
-`sessionbay taskctl` only say how to turn it on; only `tasks status` and `tasks uninstall` still work. That includes `taskctl mcp`, so an MCP server that an agent already has
-registered does not start. One that runs goes on until its session ends, and a change it makes is still sent. A daemon that
-started while it is off begins no attempt to publish; one that an earlier daemon or a write began still ends its work. Turning it off
-deletes nothing: changes that wait to be published stay, and are sent once it is on again and SessionBay has restarted.
+**Nothing of it is there until you install it**, and no setting turns it on. Without an install `sessionbay taskctl` only says
+how to get one, `taskctl mcp` too. A project's tickets come from it when the project says `tasks.mode: builtin`.
+`sessionbay tasks uninstall` deletes no board and no ticket: changes that wait to be published stay, and are sent once it is
+installed again. The daemon publishes only where the engine is installed.
 
 An optional part of SessionBay: a ticket board in Markdown files (or SQLite), for people on the command line and for agents
 over MCP. It came from another repository, without its history. What belonged to that project is now a setting.
@@ -14,7 +13,7 @@ over MCP. It came from another repository, without its history. What belonged to
 | Where | What |
 |---|---|
 | `tasks/sessionbay_tasks`, `tasks/taskctl.py` | The engine, Python 3.11 or later, standard library only |
-| `tasks/requirements.txt` | The MCP server's packages, all versions fixed, with checksums |
+| `tasks/requirements.txt`, on a Mac `requirements-macos.txt` | The MCP server's packages, all versions fixed, with checksums |
 | `tasks/embed.go`, `internal/tasks` | The engine inside the program: install, start, remove |
 | `<config>/tasks/<project>.json` | One settings file for each project |
 | `<data>/tasks/{engine,mcp,installed}` | What an install makes; all of it can be made again |
@@ -23,8 +22,6 @@ over MCP. It came from another repository, without its history. What belonged to
 | `<database without .db>.publish/` | Locks and a cache for publishing, beside the database; nothing removes it |
 
 ## Use
-
-With `experimental: { tasks: true }`:
 
 ```
 sessionbay tasks install [--mcp]     only --mcp downloads packages
@@ -37,6 +34,8 @@ sessionbay taskctl restructure plan.json     merge, split, move and change ticke
 sessionbay taskctl mcp               the MCP server, on standard input and output
 sessionbay tasks status | uninstall
 ```
+
+[install.md](install.md#sessionbay-tasks) says how to connect Claude Code and Codex to the MCP server.
 
 `taskctl` is not put on the `PATH` under its own name, since another copy may have that name.
 
@@ -144,6 +143,20 @@ Without this setting the `release-*` commands do not exist.
 - **Not supported:** replacing the file by hand while a command runs, or beside its old side files. A purge that deletes another
   SessionBay data folder inside its own `editor` folder deletes the boards in there too.
 
+**Texts and dependencies that are given.** `create`, `create-from` and `task_create` take only ids of tickets that are there as
+dependencies. An `update` checks what it adds: new dependencies, duplicates, and the cycles that new ones close. What is wrong
+already stays as it is, and stops no change of another ticket or field; replace the list of the ticket to repair it. `validate`
+names a missing ticket, not a cycle or an entry that is no id.
+
+A dependency can carry a note, `TASK-007 (when merged, or later)`. Everywhere it is the ticket of that id: with another note it is no
+new dependency, and beside the bare id it is there twice. A comma in parentheses belongs to the note, and each parenthesis needs its other
+one. A note that would be read back as something else is refused. Line breaks in it become spaces.
+
+`task_read`, and `detail: full` over MCP, give what the author wrote as `text`, without the heading and the table, whose rows
+are the other keys. `task_update` takes that as `body`. A `body` that begins with the ticket's table of fields (for a new ticket
+any), or has a bold field where it would override the table, is refused by `create`, `create-from`, `update` and `restructure`, also over MCP.
+A first heading is dropped only if it is exactly this ticket's own, and any other stays.
+
 ## The two stores
 
 A board gives the same answers in files and in a database, also `board-snapshot`, `history`, `validate` and the release report.
@@ -151,7 +164,7 @@ What follows from the tickets is worked out once, in `backend.py` and `release_r
 them. The tests in `test_every_store*.py` run for each entry of `tests/stores.py`, so another store has to pass them too.
 `tests/compare_stores.py` compares both on a clone of a real board. Only these differ:
 
-- **Git.** A database makes no commits, asks for no branch, clean tree or finished merge, and ignores `--no-commit`. It keeps
+- **Git.** A database makes no commits, asks for no branch, clean tree or finished merge, rebase, cherry-pick, revert or bisect, and ignores `--no-commit`. It keeps
   a log of changes instead (`taskctl log ID`); files have theirs in Git.
 - `migrate` and `reconcile-index` are refused: a database has no index, no size limit, and no single unreadable ticket.
 - `revision` and `--if-revision` exist only in a database.
@@ -200,13 +213,14 @@ nothing, in files and in a database. The plan is JSON, and its operations run in
   again. With `was`, the values that were seen, such as `"was": {"priority": "P2"}`, a field that has another value by now stops the plan, and the answer
   names it in `stale`.
 - **Who waits goes on waiting for the same work.** A dependency on a ticket that goes becomes one on all that takes its place. A new
-  cycle is refused. So is a dependency with a note, like `TASK-007 (a note)`, on a ticket that goes: set it right first.
+  cycle is refused. So is a dependency with a note, like `TASK-007 (a note)`, on a ticket that goes, and any in a list that a
+  merge or split has to rewrite: set it right first. `change` keeps a note, and adds none.
 - **Old ids stay.** A ticket that is merged, or split with `close`, is closed as `Rejected` and gets the field `Replaced By`, a row of its table and the
   key `replaced_by`, both only where there is something. It always names where the work is now, also after the next restructuring.
   No new dependency on such a ticket is taken.
 - **Work in progress** is touched only if `active` names the ticket. The look lists those that are missing. A new order touches
   the Epic and the tickets that are moved, and not the other ones in its list.
-- **Text stays letter for letter** except for what the plan changes, and nothing is written that `project import` or the way back
+- **Text stays letter for letter** except for what the plan changes, a new text follows the rule for all texts above, and nothing is written that `project import` or the way back
   would refuse.
 
 **There is no undo.** Put a mistake right with another restructuring; a closed ticket stays closed. In a database an applied plan first
@@ -215,8 +229,9 @@ board back, also the later work of others, and numbers are given again. These co
 commit before is that copy.
 
 **A crash while files are written.** The old and the new content of all files first lie in `taskctl-ready`, a folder in the checkout's
-Git folder. The next command finishes from it, whichever it is, a read too. After an error `taskctl-back` leads back to the old files. If a file
-or the branch has changed since, nothing is touched and the error says what to do. A crash in the commit itself leaves the new files
+Git folder. The next command finishes from it, whichever it is, a read too. After an error `taskctl-back` leads back to the old files. All is
+looked at before the first file is replaced. If a file or the branch has changed since, a folder or file of the board is a link now, a
+staged content is not as it was written, or the folder is of another board in the same checkout, nothing is touched and the error says what to do. A crash in the commit itself leaves the new files
 uncommitted, as with every write.
 
 **Limits.** Ids in free text (`Related`, bodies) stay as written and lead to the old ticket, which names the new one. A release contract that names
@@ -235,7 +250,7 @@ are a copy that no command for tickets reads or updates; only `--undo` looks at 
   also one that no ticket names. The next number follows from the ids. Not taken: the index, the date in a list of members, the Git
   history, and what the answer names: other files in the folder and further keys in a list of members. The answer names the commit that was read.
 - **Conflicts** are never settled by the program. It lists all of them, makes no database and exits with 1. Correct the files,
-  commit, and run it again. A conflict is every error of `validate`, and:
+  commit, and run it again. A conflict is every error of `validate` except a row of the index that nobody can place, as the index is not taken along, and:
   - two files with one id; everything that refers to it is named, as only the owner knows which one is meant;
   - a value that a reader replaces by a default, a dependency on an id in another spelling (`7`, `task-7`), and `None` among the
     entries of a list;
@@ -261,13 +276,24 @@ are a copy that no command for tickets reads or updates; only `--undo` looks at 
 **The way back** is `project import NAME --undo`, which tells whether it can, and with `--apply` does it. It needs the files, and that
 nothing was written to the database since: every ticket has its first revision and the proof holds. Otherwise it is refused, as something
 would be lost (but see below). The database stays where it is, marked as left. Every command refuses it, except another import that finds it equal,
-and the owner's `--adopt`.
+and the owner's `--adopt`. The owner's word for publishing ends with it: if the database is used again, nothing is sent before
+`project publish` with `--onto` and, where it is needed, `--private`.
 
 **After writes to the database** it is `project import NAME --undo --write`. It writes every ticket, list of members and detail text as a
 file again, and a new index. The files are made in a private folder first, where the readers of files and `import_proof.py` have to find
 what the database holds; with `--apply` they then replace the board's files in one commit, the database is marked as left, and the settings
 name the files. A file whose ticket is as it was keeps its name and stays untouched. It needs what every write to files needs (branch, no
-merge, nothing uncommitted), and is refused while changes wait to be published.
+unfinished merge or other step, nothing uncommitted), and is refused while changes wait to be published. The look names each file that
+gets another text (`replaced_files`) and each that goes (`removed_files`).
+
+Nothing is overwritten or removed that the database did not take in or has. An import notes the SHA-256 of each file of a ticket, a list of
+members and a detail text, among the rows of `ticket_changes`, so a backup has it too. A file that is neither as noted nor what the
+database has now refuses the way back, by name: one that was changed after the move, or one from another branch, also if its number and
+date are those of a ticket here. Keep what you need of it, remove the file and commit. A database without these notes, filled
+before they were made or restored from a repository, names every file that differs from it.
+
+Files with other names stay, and the proof is made with them: a README among the lists of members or the tickets refuses the way back, as
+the readers of files refuse such a board. One among the detail texts stops no command and is left alone, but the next import names it.
 
 - A hook of the repository that itself calls `sessionbay taskctl` waits for the lock that the way back holds, and fails.
 - A Git filter that changes texts is not noticed here.
@@ -330,22 +356,33 @@ nothing running. If a push fails, SessionBay's daemon tries again: it looks at i
 and starts nothing otherwise. Without a daemon the next write or `taskctl publish` tries again. The daemon may lack what a terminal
 has, such as an SSH agent.
 
-`--off` waits for an attempt that runs, so nothing begins to send after it. Each change of the settings needs a new start of an MCP server
-that runs.
+Copies for a single look lie in `look-…` folders in `.publish`. One that a cut left is deleted after two hours, and only if it has the mark
+that SessionBay puts in there first. One of a version before the mark stays, and can be deleted by hand.
+
+`--off` waits for an attempt that runs, so nothing begins to send after it. A command that waited looks again which database the settings
+name, as a restore or a move can have changed it, and then waits for that one's turn. But `project publish --onto` refuses if it is
+another one then, as the owner's word was for the board that they looked at. `project import --apply`, with and without `--undo`, waits for
+the turn of the database that it leaves or takes, as `project restore` does, for 30 seconds at most. Each change of the settings needs a
+new start of an MCP server that runs.
 
 **The address.** `https`, `ssh`, `user@host:path`, `file://` or a folder's full path, and no login in it. Refused: a folder in the
-project's root, the project's own repository by whatever path, and an address that your Git configuration changes (`insteadOf`): write the one that Git uses. A new address, or a new
+project's root or in a `.publish` or `.backups` folder beside a board's database, the project's own repository by whatever path, and an address that your Git configuration changes (`insteadOf`): write the one that Git uses. A new address, or a new
 branch, needs the owner's word again, also when the settings were edited by hand. It then gets the waiting changes and the whole board.
 If a ticket comes first on such a branch, its commit also holds a `board.json`, with the next settings that are sent or those in
 force. Older ones are not kept, since they could be what the owner has dropped.
+
+**An `https` address that leads on to another one** (a redirect, as after a repository was renamed) is not followed, whatever your Git
+configuration says, as nobody checked the other one. Give the final address. Only for `ssh` the question below follows one, since there it can
+only find more that is public.
 
 **Private.** Before each push the program asks without a login whether anybody can read the repository. If so, it is refused. If an
 `https` address wants a login, it is used. In every other case, always for `ssh` and folders, nobody can tell, and `--private` is the
 owner's word for it, given once for each address.
 
-**Your Git** is used with your logins, 2.32 or later. Its configuration is read once for each attempt, so what was checked is what is used.
-What `ssh` reads itself (`~/.ssh/config`) and the names of the network are not held. Hooks, signatures and traces are off. No question is
-asked. What Git says is never stored or shown, as it can hold a login: the answer has words of its own and a command to try.
+**Your Git** is used with your logins, 2.32 or later. Its configuration is read once for each attempt, so what was checked is what is
+used. The copy beside the database has none of its own: what somebody else wrote into its configuration is taken out before each
+attempt. What `ssh` reads itself (`~/.ssh/config`) and the names of the network are not held. Hooks, signatures and traces are off. No
+question is asked. What Git says is never stored or shown, as it can hold a login: the answer has words of its own and a command to try.
 A folder that you allowed by `safe.directory` is refused all the same, as Git does not hand that on. Repositories with SHA-256 ids are
 not supported.
 
@@ -371,10 +408,12 @@ sessionbay taskctl project restore shop --root FOLDER --published --remote ADDRE
 ```
 
 **Backups.** Before the first write of a day (UTC) the database is copied as it is then, into `<project>.backups` beside it, also while others
-use it. The newest `backup.keep` daily ones of this board are kept. One that `taskctl backup` makes is never deleted, nor is one of another board.
+use it. The newest `backup.keep` daily ones of this board are kept. A copy that a project uses as its database, or that has changed since it was
+made, is never deleted, and while the settings of any project cannot be read none is. One that `taskctl backup` makes is never deleted, nor is one of another board.
 A copy is one file, private like the board, and checked when it is made. Its name holds the kind, the time, the start of the board's id and
 of the file's checksum, so a copy that changed later is refused. A backup that fails never stops the write: the reason is told
-beside its answer (over MCP as `backup`), and the next write tries again. These copies are on the same disk. For a lost disk there is
+beside its answer (over MCP as `backup`), and the next write tries again. The folder has to be a real one: with
+a link in its place no daily backup is made, as old copies are deleted in there. These copies are on the same disk. For a lost disk there is
 publishing, or `taskctl backup` into a folder elsewhere.
 
 **A restore never writes into a database that is there.** It makes a new one beside it, `<project>.<random>.db`, and compares it with its source before
@@ -382,12 +421,16 @@ it gets its name. Then it marks the old one as replaced, so that every program r
 file stays; `project init NAME --adopt` takes it back once the settings name it again. Cut off between the two, every command says so: run the restore again. A new file that a
 cut left is used by nobody and can be deleted.
 
+- **A database that you copied by hand** is refused while a `-wal` file beside it is not empty, as the newest changes are only there.
+  The answer gives the command that writes them into the copy.
 - **From the repository** only a commit with the line `Complete: yes` is taken, which is the last one of each push: between the others
   the files are of different moments. Without `COMMIT` it is the newest such one. `publication_check.py` compares the new board
   with every file of the commit.
 - **Ids and revisions** go on as they were, but the board has a new id, so a revision that somebody read before fits no more.
 - **Publishing** starts anew. Nothing is sent until the owner accepts what is in the repository, with `project publish NAME`. Changes that still
-  wait to be published are only in the old database, so the restore is refused, unless `--leave-waiting` is given.
+  wait to be published are only in the old database, so the restore is refused, unless `--leave-waiting` is given. With `--apply` it first
+  waits up to 30 seconds for an attempt that runs, and holds off the next ones until the settings name the new database. So nothing that was left is sent
+  after it.
 - **With `--root`** the settings file is made too: ids, `components`, `labels`, `release` and `files`, from `board.json` or from the
   backup. A backup has them only if the board was published, and as they were last queued. They are shown, and may be old. Whatever is of one
   computer, such as the command for test labels, has to be written again.
@@ -399,11 +442,16 @@ cut left is used by nobody and can be deleted.
 
 ## Safety
 
-- A write takes a lock in the Git folder, checks branch, merge and uncommitted changes, writes, and commits exactly its own
+- A write takes a lock in the Git folder, checks branch, uncommitted changes, and that no merge, rebase, cherry-pick, revert or
+  bisect is unfinished, writes, and commits exactly its own
   files, by name. If one of them would be ignored by Git, or other files are staged with them, it is undone and refused.
 - A ticket that cannot be read keeps its number. A ticket whose id has other digits than `ids.width` gives is refused, not
-  skipped. No part of the board may be a link. Another program's database is recognized and left alone.
+  skipped. No part of the board may be a link, neither a folder nor a file in it nor `INDEX.md`: every write refuses it, and
+  `validate` and `project check` name each one. Another program's database is recognized and left alone.
 - Git's state cannot be read: refused, not taken as clean. Inherited `GIT_*` repository variables are dropped.
+- A merge of two branches can leave several rows of one ticket in `INDEX.md`. The next write of the ticket makes one of those that
+  lead to its file or are the same. If one in the engine's form leads elsewhere, the write is refused, `validate` says so, and
+  `migrate --apply` writes the index anew. A row in a table of another form stays.
 - A missing board is an error that names `project init`, never an empty list. `project add` and `init` make a board of files
   only in an absent or empty folder. A folder without an index and without tickets is no board.
 - No board may lie in SessionBay's data or configuration folder, so that an uninstall cannot take one along. The exception are

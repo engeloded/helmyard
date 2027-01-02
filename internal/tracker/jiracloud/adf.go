@@ -3,8 +3,11 @@ package jiracloud
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/engeloded/sessionbay/internal/tracker"
 )
@@ -22,6 +25,7 @@ type node struct {
 		State     string `json:"state"`
 		Title     string `json:"title"`
 		Order     int    `json:"order"`
+		Timestamp string `json:"timestamp"` // of a date, in milliseconds
 	} `json:"attrs"`
 	Marks []struct {
 		Type  string `json:"type"`
@@ -99,7 +103,7 @@ func block(n node, depth int) string {
 		return "---"
 	case "table":
 		return table(n)
-	case "taskItem", "decisionItem", "text", "hardBreak", "mention", "emoji", "inlineCard":
+	case "taskItem", "decisionItem", "text", "hardBreak", "mention", "emoji", "inlineCard", "date", "status":
 		return inline([]node{n})
 	case "blockCard", "embedCard":
 		return address(n.Attrs.URL)
@@ -174,6 +178,8 @@ func inline(nodes []node) string {
 			} else {
 				out.WriteString(escape(n.Attrs.ShortName))
 			}
+		case "date":
+			out.WriteString(day(n.Attrs.Timestamp))
 		case "status":
 			out.WriteString("`" + word(n.Attrs.Text) + "`")
 		case "inlineCard":
@@ -186,7 +192,30 @@ func inline(nodes []node) string {
 			}
 		}
 	}
-	return out.String()
+	return lineStarts(out.String())
+}
+
+// What begins a line of Markdown as a list, a rule or the underline of a heading.
+var (
+	bullet = regexp.MustCompile(`(?m)^([ \t]*)([-+])([ \t]|$)`)
+	number = regexp.MustCompile(`(?m)^([ \t]*[0-9]{1,9})([.)])([ \t]|$)`)
+	rule   = regexp.MustCompile(`(?m)^([ \t]*)(-[- \t]*|=[= \t]*)$`)
+)
+
+// lineStarts keeps lines that somebody typed from becoming a list, a rule or a heading.
+func lineStarts(text string) string {
+	text = bullet.ReplaceAllString(text, `$1\$2$3`)
+	text = number.ReplaceAllString(text, `$1\$2$3`)
+	return rule.ReplaceAllString(text, `$1\$2`)
+}
+
+// day is the date of a date node, which is a day in UTC.
+func day(timestamp string) string {
+	ms, err := strconv.ParseInt(timestamp, 10, 64)
+	if err != nil {
+		return notShown
+	}
+	return time.UnixMilli(ms).UTC().Format(time.DateOnly)
 }
 
 func marked(n node) string {
@@ -250,8 +279,11 @@ func word(text string) string {
 
 var special = strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "<", `\<`, ">", `\>`, "#", `\#`, "|", `\|`, "~", `\~`)
 
+// entity is what Markdown would show as another character.
+var entity = regexp.MustCompile(`&([a-zA-Z][a-zA-Z0-9]*;)`)
+
 // escape keeps what somebody typed from being Markdown.
-func escape(text string) string { return special.Replace(text) }
+func escape(text string) string { return entity.ReplaceAllString(special.Replace(text), `\&$1`) }
 
 // document is a comment as Jira wants it: each paragraph of the text, as it was typed.
 func document(text string) any {

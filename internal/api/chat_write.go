@@ -86,6 +86,8 @@ type Chats interface {
 	ContextLimit(ctx context.Context, sessionID, modelID string, window harness.Window) (harness.ContextLimit, error)
 	// ChooseModel changes the model of this session alone.
 	ChooseModel(ctx context.Context, sessionID, modelID, effort string) (supervisor.ModelResult, error)
+	// AnswerModelQuestion answers what the agent asks about that choice.
+	AnswerModelQuestion(ctx context.Context, sessionID, modelID, effort string, yes bool) (supervisor.ModelResult, error)
 	// RestartWithModel starts the agent again in its conversation, for a model that its menu is without.
 	RestartWithModel(ctx context.Context, sessionID, modelID, effort string) (supervisor.ModelResult, error)
 	// Modes are the permission modes that the session can change to.

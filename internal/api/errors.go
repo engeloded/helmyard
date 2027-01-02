@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"syscall"
 
 	"github.com/engeloded/sessionbay/internal/mail"
 	"github.com/engeloded/sessionbay/internal/servers"
@@ -54,6 +55,7 @@ var conflicts = []struct {
 	{store.ErrLeaseLost, "state_changed"},
 	{supervisor.ErrStopped, "stopped"},
 	{supervisor.ErrNoTerminal, "no_attachable_terminal"},
+	{supervisor.ErrNoStream, "view_unavailable"},
 	{supervisor.ErrForeignTerminal, "foreign_terminal"},
 	{errParentEnded, "parent_ended"},
 	{mail.ErrEnded, "ended"},
@@ -90,6 +92,10 @@ func classify(err error) (int, apiError) {
 		if errors.Is(err, c.err) {
 			return http.StatusConflict, apiError{Error: err.Error(), Reason: c.reason}
 		}
+	}
+	if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) || store.IsFull(err) {
+		// Not 507: a page takes what is above 501 after a wish for a restart for a daemon that is away.
+		return http.StatusInternalServerError, apiError{Error: "the disk is full, or holds as many files as it can: make room and try again", Reason: "disk_full"}
 	}
 	return http.StatusInternalServerError, apiError{Error: "internal error: see the daemon's log"}
 }

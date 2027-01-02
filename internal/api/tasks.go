@@ -65,7 +65,7 @@ func writeTrackerError(w http.ResponseWriter, r *http.Request, err error) {
 		status = http.StatusBadRequest
 	case tracker.NotFound:
 		status = http.StatusNotFound
-	case tracker.Unsupported, tracker.Forbidden, tracker.NotSetUp:
+	case tracker.Unsupported, tracker.Forbidden, tracker.NotSetUp, tracker.Elsewhere:
 		status = http.StatusConflict
 	case tracker.Limited:
 		status = http.StatusTooManyRequests
@@ -92,13 +92,15 @@ type taskProject struct {
 	Name   string        `json:"name"`
 	Folder string        `json:"folder"`
 	Source tracker.About `json:"source"`
+	// Origin changes when the configuration gives the project another source. Its boards have one of their own.
+	Origin string `json:"origin"`
 }
 
-// taskProjects are the projects with tickets. No source is asked.
+// taskProjects are the projects with tickets. No source is asked, so one that hangs or fails holds up no other.
 func (s *Server) taskProjects(w http.ResponseWriter, _ *http.Request) {
 	out := []taskProject{}
 	for _, p := range s.cfg.Tickets.WithTickets() {
-		out = append(out, taskProject{p.Name, p.Folder, p.Source.About()})
+		out = append(out, taskProject{p.Name, p.Folder, p.Source.About(), s.originOf(p)})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"projects": out})
 }
@@ -114,10 +116,25 @@ func look[T any](s *Server, w http.ResponseWriter, r *http.Request, find func(co
 	})
 }
 
+// readBoard is a board with what a write of one of its tickets sends back.
+type readBoard struct {
+	tracker.Board
+	Origin string `json:"origin"`
+}
+
 func (s *Server) taskBoards(w http.ResponseWriter, r *http.Request) {
 	look(s, w, r, func(ctx context.Context, p tracker.Project) (any, error) {
-		boards, err := p.Tickets().Boards(ctx)
-		return map[string]any{"source": p.Source.About(), "boards": boards}, err
+		// First: a board that is replaced meanwhile is then told with the old origin, which refuses.
+		origins, err := s.boardOrigins(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		found, err := p.Tickets().Boards(ctx)
+		boards := make([]readBoard, 0, len(found))
+		for _, b := range found {
+			boards = append(boards, readBoard{b, origins(b.ID)})
+		}
+		return map[string]any{"source": p.Source.About(), "origin": s.originOf(p), "boards": boards}, err
 	})
 }
 
@@ -166,13 +183,16 @@ func (s *Server) taskHistory(w http.ResponseWriter, r *http.Request) {
 // inProject is the part of a body that says whose tickets are meant.
 type inProject struct {
 	Project string `json:"project"`
+	Board   string `json:"board"`
+	// Origin is what the board had when its tickets were read.
+	Origin string `json:"origin"`
 }
 
-func (b inProject) project() string { return b.Project }
+func (b inProject) of() inProject { return b }
 
 // changeTickets reads the body, lets do change something in the project that it names, and answers
 // with what it says.
-func changeTickets[B interface{ project() string }](s *Server, w http.ResponseWriter, r *http.Request, do func(context.Context, tracker.Project, B) (any, error)) {
+func changeTickets[B interface{ of() inProject }](s *Server, w http.ResponseWriter, r *http.Request, do func(context.Context, tracker.Project, B) (any, error)) {
 	var body B
 	if !readBody(w, r, &body) {
 		return
@@ -183,7 +203,10 @@ func changeTickets[B interface{ project() string }](s *Server, w http.ResponseWr
 	}
 	defer done()
 	var out any
-	p, err := s.cfg.Tickets.Named(body.project())
+	p, err := s.cfg.Tickets.Named(body.of().Project)
+	if err == nil {
+		err = s.sameSource(ctx, p, body.of().Board, body.of().Origin)
+	}
 	if err == nil {
 		out, err = do(ctx, p, body)
 	}
@@ -196,13 +219,18 @@ func changeTickets[B interface{ project() string }](s *Server, w http.ResponseWr
 
 type createBody struct {
 	inProject
-	Board string `json:"board"`
+	// Operation tells a request that comes again from a second one.
+	Operation string `json:"operation"`
 	tracker.New
 }
 
 func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request) {
 	changeTickets(s, w, r, func(ctx context.Context, p tracker.Project, b createBody) (any, error) {
-		return p.Tickets().Create(ctx, b.Board, b.New)
+		act := func() (any, error) { return p.Tickets().Create(ctx, b.Board, b.New) }
+		if b.Operation == "" {
+			return act()
+		}
+		return s.operations.once(ctx, r.Pattern, b, act)
 	})
 }
 
@@ -229,7 +257,6 @@ func (c changeIn) change() (tracker.Change, error) {
 
 type changeBody struct {
 	inProject
-	Board     string     `json:"board"`
 	Changes   []changeIn `json:"changes"`
 	Confirmed []string   `json:"confirmed"`
 }
@@ -251,7 +278,6 @@ func (s *Server) taskChange(w http.ResponseWriter, r *http.Request) {
 
 type lookBody struct {
 	inProject
-	Board string `json:"board"`
 	tracker.Plan
 }
 
@@ -282,14 +308,19 @@ func (s *Server) taskApply(w http.ResponseWriter, r *http.Request) {
 
 type commentBody struct {
 	inProject
-	Board string `json:"board"`
-	Key   string `json:"key"`
-	Text  string `json:"text"`
+	Key  string `json:"key"`
+	Text string `json:"text"`
+	// Operation tells a request that comes again from a second one.
+	Operation string `json:"operation"`
 }
 
 func (s *Server) taskComment(w http.ResponseWriter, r *http.Request) {
 	changeTickets(s, w, r, func(ctx context.Context, p tracker.Project, b commentBody) (any, error) {
-		return map[string]any{}, p.Tickets().Comment(ctx, b.Board, b.Key, b.Text)
+		act := func() (any, error) { return map[string]any{}, p.Tickets().Comment(ctx, b.Board, b.Key, b.Text) }
+		if b.Operation == "" {
+			return act()
+		}
+		return s.operations.once(ctx, r.Pattern, b, act)
 	})
 }
 

@@ -586,7 +586,6 @@ func TestTwoProjectsWithTwoSources(t *testing.T) {
 		return found
 	}
 	r := newRigFrom(t, func(c string) string {
-		c = strings.Replace(c, "experimental: {jira: true}", "experimental: {jira: true, github: true, tasks: true}", 1)
 		return strings.Replace(c, "projects:\n", "projects:\n  north: {folder: /north, tasks: {mode: builtin}}\n  south: {folder: /south, tasks: {mode: github, boards: [a/b], ticket_pattern: \"[A-Z]+-[0-9]+\"}}\n  none: {folder: /south/none}\n", 1)
 	}, nil, map[string]tracker.Source{"north": oneShop{name: "north", asked: &asked}, "south": oneShop{name: "south", asked: &asked}})
 	for id, folder := range map[string]string{"n": "/north/x", "s": "/south", "no": "/south/none"} {
@@ -646,7 +645,6 @@ func TestTwoProjectsWithTwoSources(t *testing.T) {
 func TestALinkStaysWithItsProject(t *testing.T) {
 	var asked []string
 	r := newRigFrom(t, func(c string) string {
-		c = strings.Replace(c, "experimental: {jira: true}", "experimental: {jira: true, tasks: true}", 1)
 		return strings.Replace(c, "projects:\n", "projects:\n  north: {folder: /north, tasks: {mode: builtin}}\n", 1)
 	}, nil, map[string]tracker.Source{"north": oneShop{name: "north", asked: &asked}})
 	r.add("n", func(s *store.Session) { s.Cwd = "/north" })

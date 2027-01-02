@@ -4,20 +4,25 @@ import { Bot, RotateCcw, SquareTerminal } from 'lucide-react'
 import { AgentModelSelect, OWN_CHOICE, type ModelChoice } from '@/components/AgentModelSelect'
 import { DialogError } from '@/components/DialogError'
 import { FolderField } from '@/components/FolderPicker'
+import { GroupField } from '@/components/GroupField'
 import { PromptNotes, RunningNote } from '@/components/TicketStartNotes'
 import { ServerSelect } from '@/components/ServerSelect'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { launchSession } from '@/api/client'
 import { startedTask } from '@/api/tasks'
+import { useTyped, watched } from '@/lib/tasks/origins'
 import { APIError, type ActionPrompt, type PermissionMode } from '@/api/types'
 import { useActionPrompt, type TicketStart } from '@/hooks/useActionPrompt'
 import { useAgentsOf } from '@/hooks/useAgentsOf'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { useFolderChoices } from '@/hooks/useFolderChoices'
 import { errorMessage } from '@/lib/errorMessage'
+import { projectNames, useProjectFilter } from '@/hooks/useServerFilter'
+import { AUTOMATIC, groupChoices, groupError, joinOf, NEW_GROUP } from '@/lib/groups'
 import { passFocus } from '@/lib/passFocus'
 import { modeFor, modesOf, modeWords } from '@/lib/permissionModes'
+import { NO_PROJECT } from '@/lib/sessionOrder'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 
@@ -74,12 +79,13 @@ function Field({ label, children }: { label: string; children: (id: string) => R
 
 /** LaunchDialog starts a new session with one of the configured agents, or only a shell. With `start`
  *  it starts an action of a ticket: the daemon fills the fields in and the user may change them. With
- *  `shell` it opens on the shell, in that place, and else on `server`. */
-export function LaunchDialog({ onClose, start, shell, server: first = '', returnFocus }: { onClose: () => void; start?: TicketStart; shell?: ShellStart; server?: string; returnFocus?: string }) {
+ *  `shell` it opens on the shell, in that place, and else on `server`, in `group` of it. */
+export function LaunchDialog({ onClose, start, shell, server: first = '', group = '', returnFocus }: { onClose: () => void; start?: TicketStart; shell?: ShellStart; server?: string; group?: string; returnFocus?: string }) {
   const navigate = useNavigate()
-  const { healthz, openResume, servers = [], toast } = useShell()
+  const { healthz, openResume, snapshot, servers = [], toast } = useShell()
   const [server, setServer] = useState(shell?.server ?? first)
   const [asShell, setAsShell] = useState(Boolean(shell))
+  const [ownGroup, setOwnGroup] = useState({ ...AUTOMATIC, key: group })
   const { agents, error: loadError } = useAgentsOf(server)
   // null until the user chooses, so that these follow the daemon's answers, however late.
   const [ownAgent, setOwnAgent] = useState<string | null>(null)
@@ -95,22 +101,41 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', return
   const promptRef = useRef<HTMLTextAreaElement>(null)
   const { pending, error, clearError, run, onOpenChange } = useDialogAction(onClose)
 
+  useTyped(() =>
+    start
+      ? Object.entries({ Prompt: edited?.text, Name: ownName, Folder: ownFolder }).map(([what, text]) => ({ project: start.board.project, board: start.board.id, label: `${what} for ${start.ticket.key}`, text: text ?? '' }))
+      : [],
+  )
+
   const items = agents ? [...agents.items].sort((a, b) => Number(b.name === agents.default) - Number(a.name === agents.default)) : []
   const filled = useActionPrompt(start)
   const agent = items.find((a) => a.name === (ownAgent ?? filled.answer?.agent)) ?? items[0]
   // The daemon's answer can change the agent too, and a model is of one agent.
   const { model, effort } = ownModel && ownModel.agent === agent?.name ? ownModel : OWN_CHOICE
   const mode = modeFor(agent?.harness, ownMode ?? agents?.permission_mode ?? 'ask')
+  // The folder of the project that the list shows, unless something says which folder it is.
+  const { filter: project } = useProjectFilter(projectNames(snapshot?.projects))
+  const here = (snapshot?.projects ?? []).filter((one) => (one.server ?? '') === server)
+  const projectFolder = here.find((one) => one.name === project)?.folder
+  // With "No project" shown, only a folder that is in none.
+  const offered = project === NO_PROJECT ? choices?.filter((choice) => !here.some(({ folder }) => choice === folder || choice.startsWith(`${folder}/`))) : choices
   // A ticket's session opens in its project's folder, or in one that the user says.
-  const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : choices ? (choices[0] ?? (server ? '' : healthz?.default_cwd) ?? '') : '')
+  const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : (projectFolder ?? (offered ? (offered[0] ?? (server ? '' : healthz?.default_cwd) ?? '') : '')))
   /** The folder to preselect is still being read. */
-  const waitingForFolder = !start && choices === null && ownFolder === null && !shell?.cwd
+  const waitingForFolder = !start && choices === null && ownFolder === null && !shell?.cwd && !projectFolder
   const name = ownName ?? filled.answer?.label ?? ''
   const prompt = edited?.text ?? filled.answer?.prompt ?? ''
   /** The answer whose text is shown: an edited one keeps its own, however late another comes. */
   const shown = edited ? edited.from : filled.answer
   /** The prompt that would be sent is still another agent's, or none yet. */
   const waitingForPrompt = Boolean(start) && edited === null && !filled.isFor(agent?.name)
+
+  // A ticket's session and a shell of a place have their group already.
+  const hasGroup = !start && !shell
+  const groups = groupChoices(snapshot, server)
+  // A group that has gone meanwhile is not chosen any more.
+  const chosenGroup = ownGroup.key === NEW_GROUP || groups.some(({ key }) => key === ownGroup.key) ? ownGroup : AUTOMATIC
+  const join = hasGroup ? joinOf(chosenGroup) : ''
 
   // A folder can also come from the picker, which is no input of the form.
   const pickFolder = (next: string) => {
@@ -131,6 +156,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', return
     setOwnModel(null)
     setOwnMode(null)
     setOwnFolder(null)
+    setOwnGroup(AUTOMATIC)
   }
   const useActionText = () => {
     setEdited(null)
@@ -152,8 +178,8 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', return
   const launch = () =>
     run(async () => {
       try {
-        const place = { cwd: folder.trim() || undefined, label: name.trim() || undefined }
-        const { session } = await launchSession(
+        const place = { cwd: folder.trim() || undefined, label: name.trim() || undefined, ...(join && { join }) }
+        const sent = launchSession(
           asShell
             ? { shell: true, ticket_key: shell?.ticket_key, group: shell?.group, ...place }
             : {
@@ -165,10 +191,11 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', return
                 ...place,
                 // An action's prompt goes exactly as the user saw it.
                 prompt: (start ? prompt : prompt.trim()) || undefined,
-                ...(start && { ticket_key: start.ticket.key, ticket_project: start.board.project, ticket_board: start.board.id, action: start.action.name }),
+                ...(start && { ticket_key: start.ticket.key, ticket_project: start.board.project, ticket_board: start.board.id, origin: start.board.origin, action: start.action.name }),
               },
           server,
         )
+        const { session } = await (start ? watched(start.board.project, sent) : sent)
         if (start) void moveTicket(start)
         onClose()
         // The user wants to work in that session, so go straight to it. No note: it would cover the
@@ -176,7 +203,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', return
         void navigate({ to: '/sessions/$sessionId', params: { sessionId: session.id } })
       } catch (failure) {
         if (failure instanceof APIError && failure.body.session_id) setLeftBehind(failure.body.session_id)
-        throw failure
+        throw groupError(failure, machine)
       }
     })
 
@@ -286,6 +313,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', return
           <Field label="Name">
             {(id) => <input id={id} className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="optional" />}
           </Field>
+          {hasGroup && <GroupField className={fieldClass} groups={groups} value={chosenGroup} disabled={pending} onChange={setOwnGroup} />}
           {!asShell && (
             <Field label="Prompt">
               {(id) => (
@@ -328,7 +356,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', return
               <Button type="button" variant="outline" className="min-tap-44" onClick={onClose} disabled={pending}>
                 Cancel
               </Button>
-              <Button type="submit" className="min-tap-44" disabled={pending || (!asShell && !agent) || Boolean(leftBehind) || waitingForPrompt || waitingForFolder}>
+              <Button type="submit" className="min-tap-44" disabled={pending || (!asShell && !agent) || Boolean(leftBehind) || waitingForPrompt || waitingForFolder || join === null}>
                 {asShell ? (pending ? 'Opening…' : 'Open shell') : pending ? 'Launching…' : 'Launch'}
               </Button>
             </DialogFooter>

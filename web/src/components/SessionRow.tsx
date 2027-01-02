@@ -7,6 +7,7 @@ import { SessionMenu, SessionMenuItems, type SessionActionHandlers } from '@/com
 import { ServerLabel } from '@/components/ServerLabel'
 import { SessionBadge } from '@/components/SessionBadge'
 import { StateDot } from '@/components/StateDot'
+import { TemporaryBadge } from '@/components/TemporaryBadge'
 import { usePointMenu } from '@/components/workspace/OpenIn'
 import type { LatestOutput, LiveSession, Session } from '@/api/types'
 import { useAway } from '@/hooks/useAway'
@@ -55,6 +56,8 @@ export function SessionFacts({ session, helperOf, children }: SessionFactsProps)
       <ServerLabel of={session.id} />
       {helperOf && <span>helper of {helperOf}</span>}
       <span>{kindOf(session)}</span>
+      {/* Above the link that covers the pane, so that its title shows. */}
+      <TemporaryBadge session={session} className="relative z-[1]" />
       <span className="min-w-0 truncate" title={session.cwd}>
         {folderName(session.cwd)}
       </span>

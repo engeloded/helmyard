@@ -81,7 +81,7 @@ type codexItem struct {
 	Cwd              string         `json:"cwd"`
 	ParsedCmd        []codexCommand `json:"parsed_cmd"`
 	AggregatedOutput words          `json:"aggregated_output"`
-	ExitCode         int            `json:"exit_code"`
+	ExitCode         exitCode       `json:"exit_code"`
 	Duration         struct {
 		Secs  int64 `json:"secs"`
 		Nanos int64 `json:"nanos"`
@@ -95,9 +95,11 @@ type codexItem struct {
 	Path   string `json:"path"`
 	Query  string `json:"query"`
 	Action struct {
-		URL string `json:"url"`
+		Type string `json:"type"`
+		URL  string `json:"url"`
 	} `json:"action"`
 	Result json.RawMessage `json:"result"`
+	Error  json.RawMessage `json:"error"` // of an MCP call that has no result
 
 	Kind          string                     `json:"kind"`
 	Prompt        string                     `json:"prompt"`
@@ -110,8 +112,8 @@ type codexItem struct {
 
 type codexFileChange struct {
 	Type        string `json:"type"`
-	Content     string `json:"content"`
-	UnifiedDiff string `json:"unified_diff"`
+	Content     words  `json:"content"` // of a file that was added or deleted
+	UnifiedDiff words  `json:"unified_diff"`
 	MovePath    string `json:"move_path"`
 }
 
@@ -151,7 +153,7 @@ func parseCodex(raw []byte) parsed {
 		case "turn_aborted":
 			out = parsed{turn: TurnEnded, entries: []Entry{{Kind: KindInterrupted}}}
 		case "item_completed":
-			out.entries = codexEntries(l.Payload.Item)
+			out.entries = codexItemEntries(l.Payload.Item)
 			if l.Payload.Item.Type == "UserMessage" && l.Payload.TurnID != "" &&
 				slices.ContainsFunc(l.Payload.Item.Content, func(c codexContent) bool { return c.Type == "local_image" }) {
 				out.codexPhotos = &codexPhotoEntry{turn: l.Payload.TurnID, item: l.Payload.Item}
@@ -166,8 +168,10 @@ func parseCodex(raw []byte) parsed {
 		case "item_started", "item_updated", "raw_response_item":
 		default:
 			// Many events are for Codex itself. What is said and done comes as an item.
-			if l.Payload.Item.Type != "" {
+			if !slices.Contains(codexEventTypes, l.Payload.Type) {
 				noteType(codexName, "events", l.Payload.Type)
+			}
+			if l.Payload.Item.Type != "" {
 				out.entries = []Entry{unknownEntry(UnknownType)}
 			}
 		}
@@ -221,10 +225,11 @@ func (c codexSetting) setup() Setup {
 		return Setup{}
 	}
 	mode := runtime.CodexMode(c.sandbox(), c.Approval, c.Reviewer)
+	permissions := mode
 	if c.Collaboration.Mode == "plan" {
 		mode = "plan mode"
 	}
-	return Setup{Setup: runtime.Setup{Model: runtime.ModelName(c.Model), ModelID: c.Model, Effort: cmp.Or(c.Effort, c.Reasons), Mode: mode}, window: windowUnsaid}
+	return Setup{Setup: runtime.Setup{Permissions: permissions, Model: runtime.ModelName(c.Model), ModelID: c.Model, Effort: cmp.Or(c.Effort, c.Reasons), Mode: mode}, window: windowUnsaid}
 }
 
 // sandbox is the policy that a turn names, or the one that the permissions come to.
@@ -260,11 +265,11 @@ func codexEntries(item codexItem) []Entry {
 		if item.Source == "user_shell" {
 			return codexShellLine(item)
 		}
-		return item.withLostOutput(Entry{Kind: KindTool, Tool: codexRun(item), Result: codexOutput(item, item.AggregatedOutput.text)})
+		return item.withLost(Entry{Kind: KindTool, Tool: codexRun(item), Result: codexOutput(item, item.AggregatedOutput.text)})
 	case "FileChange":
 		return codexEdits(item)
 	case "McpToolCall":
-		return []Entry{{Kind: KindTool, Tool: newTool(item.ID, VerbOther, item.Server+": "+item.Tool), Result: codexOutput(item, mcpText(item.Result))}}
+		return codexMCP(item)
 	case "ImageView":
 		return []Entry{{Kind: KindTool, Tool: newTool(item.ID, VerbRead, item.Path), Result: codexOutput(item, "")}}
 	case "Extension":
@@ -289,9 +294,23 @@ func codexEntries(item codexItem) []Entry {
 	return []Entry{unknownBlock(codexName, item.Type)}
 }
 
-// withLostOutput adds to a command that its output is there but cannot be read.
-func (item codexItem) withLostOutput(entries ...Entry) []Entry {
-	if item.AggregatedOutput.odd {
+// isWithoutTarget says that the item has nothing to work on by its nature: Codex writes a web
+// action that it has no name for with an empty query.
+func (item codexItem) isWithoutTarget() bool {
+	return item.Type == "Extension" && item.Kind == "web.search" && item.Query == "" && item.Action.Type == "other"
+}
+
+// codexItemEntries are those of an item, and says where one lacks what it works on.
+func codexItemEntries(item codexItem) []Entry {
+	if item.isWithoutTarget() {
+		return codexEntries(item)
+	}
+	return withTargets(codexEntries(item))
+}
+
+// withLost adds to a command that its output or its exit code is there but cannot be read.
+func (item codexItem) withLost(entries ...Entry) []Entry {
+	if item.AggregatedOutput.odd || item.ExitCode.odd {
 		return append(entries, unknownEntry(UnknownShape))
 	}
 	return entries
@@ -381,15 +400,15 @@ func (item codexItem) script() string {
 // codexShellLine is a shell line of the user with what came of it, which Codex writes down as one.
 func codexShellLine(item codexItem) []Entry {
 	r := codexOutput(item, item.AggregatedOutput.text)
-	r.For, r.Exit = "", max(0, item.ExitCode) // a line that was stopped has -1
-	return item.withLostOutput(Entry{Kind: KindUser, Text: "! " + strings.TrimSpace(item.script()), Shell: true}, Entry{Kind: KindShell, Result: r})
+	r.For, r.Exit = "", max(0, item.ExitCode.code) // a line that was stopped has -1
+	return item.withLost(Entry{Kind: KindUser, Text: "! " + strings.TrimSpace(item.script()), Shell: true}, Entry{Kind: KindShell, Result: r})
 }
 
 func codexOutput(item codexItem, output string) *Result {
 	r := &Result{For: item.ID, Status: StatusDone, Output: strings.TrimRight(output, "\n")}
 	r.Lines = countLines(r.Output)
 	r.Millis = (time.Duration(item.Duration.Secs)*time.Second + time.Duration(item.Duration.Nanos)).Milliseconds()
-	if item.ExitCode != 0 || slices.Contains([]string{"failed", "declined"}, strings.ToLower(item.Status)) {
+	if item.ExitCode.code != 0 || slices.Contains([]string{"failed", "declined"}, strings.ToLower(item.Status)) {
 		r.Status = StatusFailed
 	}
 	return r
@@ -399,48 +418,49 @@ func codexOutput(item codexItem, output string) *Result {
 func codexEdits(item codexItem) []Entry {
 	paths := slices.Sorted(maps.Keys(item.Changes))
 	r := codexOutput(item, item.Stderr)
+	var lost []Entry
 	if r.Status == StatusDone {
 		r.Output, r.Lines = "", 0
 		for _, path := range paths[:min(len(paths), maxChanges)] {
+			if !item.Changes[path].isWhole() {
+				lost = []Entry{unknownEntry(UnknownShape)}
+			}
 			r.Changes = append(r.Changes, codexChange(path, item.Changes[path]))
 		}
 		r.MoreChanges = len(paths) - len(r.Changes)
 	}
-	return []Entry{{Kind: KindTool, Tool: newTool(item.ID, VerbEdit, strings.Join(paths, ", ")), Result: r}}
+	return append([]Entry{{Kind: KindTool, Tool: newTool(item.ID, VerbEdit, strings.Join(paths, ", ")), Result: r}}, lost...)
+}
+
+// isWhole says that a change has what its type has to say.
+func (c codexFileChange) isWhole() bool {
+	switch c.Type {
+	case "add", "delete":
+		return c.Content.found
+	}
+	return c.UnifiedDiff.found
 }
 
 func codexChange(path string, change codexFileChange) Change {
 	switch change.Type {
 	case "add":
-		return newChange(path, ChangeNew, newFileDiff(change.Content))
+		return newChange(path, ChangeNew, newFileDiff(change.Content.text))
 	case "delete":
-		return newChange(path, ChangeDeleted, deletedFileDiff(change.Content))
+		return newChange(path, ChangeDeleted, deletedFileDiff(change.Content.text))
 	}
 	if change.MovePath != "" {
 		path += " → " + change.MovePath
 	}
-	return newChange(path, "", change.UnifiedDiff)
-}
-
-func mcpText(raw json.RawMessage) string {
-	var result struct {
-		Content []struct {
-			Text string `json:"text"`
-		} `json:"content"`
-	}
-	decode(raw, &result)
-	var texts []string
-	for _, c := range result.Content {
-		if c.Text != "" {
-			texts = append(texts, c.Text)
-		}
-	}
-	return strings.Join(texts, "\n")
+	return newChange(path, "", change.UnifiedDiff.text)
 }
 
 // codexAgents reads what is said about other agents: that one was started, or has ended.
 func codexAgents(item codexItem) []Entry {
+	// Without the id of the other agent, nothing can be told of it.
 	started := func(thread, target string) []Entry {
+		if thread == "" {
+			return []Entry{unknownEntry(UnknownShape)}
+		}
 		return []Entry{{Kind: KindTool, Tool: newTool(item.ID, VerbAgent, target),
 			Result: &Result{For: item.ID, Task: thread, Status: StatusRunning}}}
 	}
@@ -450,8 +470,16 @@ func codexAgents(item codexItem) []Entry {
 	switch {
 	case item.Type == "SubAgentActivity" && item.Kind == "started":
 		return started(item.AgentThreadID, item.AgentPath)
+	case item.Type == "SubAgentActivity" && item.Kind == "completed" && item.AgentThreadID == "":
+		return []Entry{unknownEntry(UnknownShape)}
 	case item.Type == "SubAgentActivity" && item.Kind == "completed":
 		return []Entry{ended(item.AgentThreadID)}
+	case item.Type == "SubAgentActivity" && (item.Kind == "interacted" || item.Kind == "interrupted"):
+		return nil
+	case item.Type == "SubAgentActivity":
+		return []Entry{unknownAgentNews("SubAgentActivity.", item.Kind)}
+	case item.Tool == "spawn_agent" && item.Receivers == nil: // one that failed has an empty list
+		return []Entry{unknownEntry(UnknownShape)}
 	case item.Tool == "spawn_agent" && len(item.Receivers) == 0:
 		return []Entry{{Kind: KindTool, Tool: newTool(item.ID, VerbAgent, item.Prompt), Result: &Result{For: item.ID, Status: StatusFailed}}}
 	case item.Tool == "spawn_agent":
@@ -466,7 +494,23 @@ func codexAgents(item codexItem) []Entry {
 			out = append(out, ended(thread))
 		}
 	}
+	if !slices.Contains(codexAgentTools, item.Tool) {
+		out = append(out, unknownAgentNews("", item.Tool))
+	}
 	return out
+}
+
+// The tools with which a Codex agent deals with others. Those that are not read above start and
+// end none.
+var codexAgentTools = strings.Fields(`spawn_agent send_input resume_agent wait wait_agent close_agent
+	send_message followup_task interrupt_agent stop_agent list_agents`)
+
+// unknownAgentNews stands for news of other agents by a name that Chat does not know.
+func unknownAgentNews(of, name string) Entry {
+	if name == "" {
+		return unknownEntry(UnknownShape)
+	}
+	return unknownBlock(codexName, of+name)
 }
 
 // codexAnswers reads the message that Codex makes of answers given in its own panel, nil when it

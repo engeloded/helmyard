@@ -11,15 +11,18 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shlex
+import stat
 import tempfile
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 from sessionbay_tasks import database
 from sessionbay_tasks.database import Database
-from sessionbay_tasks.errors import BoardError
+from sessionbay_tasks.errors import BoardError, TaskCoreError
 from sessionbay_tasks.settings import Project
 
 DAILY, MANUAL = "daily", "manual"
@@ -28,6 +31,10 @@ _NAME = re.compile(
     rf"({DAILY}|{MANUAL})-(\d{{8}}T\d{{6}}Z)-([0-9a-f]{{{_BOARD_LENGTH}}})-([0-9a-f]{{{_SUM_LENGTH}}})\.db"
 )
 _UNFINISHED = ".backup-"
+#: Exactly what :func:`make` can leave, by the name that it takes and those that SQLite puts beside it.
+_LEFT = re.compile(
+    rf"{re.escape(_UNFINISHED)}[a-z0-9_]{{8}}\.tmp(?:{'|'.join(map(re.escape, database.SIDE_SUFFIXES))})?"
+)
 _OLD_SECONDS = 60 * 60
 
 
@@ -62,6 +69,7 @@ def found_in(folder: Path) -> list[Backup]:
 
 def make(project: Project, folder: Path, kind: str = MANUAL) -> Path:
     """A sound copy, which has its name only once it is complete."""
+    _refuse_link(project, folder)
     database.make_folders(folder)
     number, name = tempfile.mkstemp(prefix=_UNFINISHED, suffix=".tmp", dir=folder)  # mode 0600
     try:
@@ -78,6 +86,15 @@ def make(project: Project, folder: Path, kind: str = MANUAL) -> Path:
     return path
 
 
+def _refuse_link(project: Project, folder: Path) -> None:
+    """The project's own folder, where copies are deleted too. One that somebody names can be a link."""
+    if folder == folder_of(project) and folder.is_symlink():
+        raise BoardError(
+            f"{folder} is a link, and the program deletes old copies only in a real folder of its own. Put one in its "
+            "place. For copies elsewhere there is: sessionbay taskctl backup FOLDER"
+        )
+
+
 def _write_through(folder: Path) -> None:
     number = os.open(folder, os.O_RDONLY)
     try:
@@ -86,13 +103,15 @@ def _write_through(folder: Path) -> None:
         os.close(number)
 
 
-def daily(project: Project, board: str) -> str | None:
+def daily(project: Project, board: str, *, in_use: Callable[[], set[Path] | None]) -> str | None:
     """The backup before the first write of a day. What went wrong is told and never stops the
-    write. Only copies of this same board are counted and deleted. The caller holds the board."""
+    write. Only copies of this same board are counted and deleted, and none that became the database
+    of a project: one that is *in_use*, or has been written to. The caller holds the board."""
     if not project.backup_keep:
         return None
     folder = folder_of(project)
     try:
+        _refuse_link(project, folder)
         mine = [
             one for one in found_in(folder) if one.kind == DAILY and one.board == board[:_BOARD_LENGTH]
         ]
@@ -100,17 +119,36 @@ def daily(project: Project, board: str) -> str | None:
             return None
         _remove_unfinished(folder)
         make(project, folder, DAILY)
-        for old in mine[project.backup_keep - 1:]:
-            old.path.unlink(missing_ok=True)
-    except (BoardError, OSError) as exc:
+        if len(mine) >= project.backup_keep and (used := in_use()) is not None:
+            copies = [one for one in mine if one.path.resolve() not in used]
+            for old in copies[project.backup_keep - 1:]:
+                if _is_as_made(old):
+                    old.path.unlink(missing_ok=True)
+    except (TaskCoreError, OSError) as exc:
         return f"The daily backup in {folder} failed: {exc}"
     return None
+
+
+def _is_as_made(backup: Backup) -> bool:
+    """A database that is written to can have the newest changes in a file beside it."""
+    if any(os.path.lexists(f"{backup.path}{suffix}") for suffix in database.SIDE_SUFFIXES):
+        return False
+    try:
+        return _sum(backup.path) == backup.checksum
+    except FileNotFoundError:
+        return False
 
 
 def _remove_unfinished(folder: Path) -> None:
     """What a cut left there."""
     for path in folder.glob(f"{_UNFINISHED}*"):
-        if time.time() - path.stat().st_mtime > _OLD_SECONDS:
+        if not _LEFT.fullmatch(path.name):
+            continue
+        try:
+            found = path.lstat()
+        except FileNotFoundError:  # a backup that ends just now
+            continue
+        if stat.S_ISREG(found.st_mode) and time.time() - found.st_mtime > _OLD_SECONDS:
             path.unlink(missing_ok=True)
 
 
@@ -121,7 +159,16 @@ def _sum(path: Path) -> str:
 
 def take(path: Path, into: Path) -> None:
     """Copy a backup to *into*, which is private, so that opening it changes nothing at its
-    place. One that is not as its name says is refused; a renamed one tells nothing."""
+    place. One that is not as its name says is refused; a renamed one tells nothing.
+
+    A copy of the engine is one file. A database that was copied by hand can have what was written last in a ``-wal``
+    file beside it, without which an older state would be restored."""
+    side = Path(f"{path}-wal")
+    if side.is_file() and side.stat().st_size:
+        raise BoardError(
+            f"{side} holds changes that are not in {path}. Write them into it with: sqlite3 {shlex.quote(str(path))} "
+            "'PRAGMA wal_checkpoint(TRUNCATE)', and run this again"
+        )
     try:
         data = path.read_bytes()
     except OSError as exc:

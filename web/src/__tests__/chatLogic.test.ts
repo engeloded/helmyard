@@ -57,6 +57,16 @@ describe('toBlocks', () => {
     expect(open([text(2, 'user')])).toBe(false)
     expect(open([text(2, 'interrupted')])).toBe(false)
   })
+
+  it('closes a question that was asked before the agent was started', () => {
+    const open = (tool: object, started?: string) => {
+      const question = { ...call(1, { verb: 'ask', questions: [{ text: 'Which?' }], ...tool }), at: '2026-03-01T10:00:00Z' }
+      return toBlocks([question], started).map((b) => b.type === 'ask' && b.open)[0]
+    }
+    expect(open({}, '2026-03-01T09:59:00Z')).toBe(true)
+    expect(open({}, '2026-03-01T10:01:00Z')).toBe(false)
+    expect(open({ async: true }, '2026-03-01T10:01:00Z')).toBe(true)
+  })
 })
 
 describe('words and numbers', () => {

@@ -246,6 +246,8 @@ def main():
     if args[-1:] == ["--version"]:
         print("2.1.358 (Claude Code)" if kind == "claude" else "codex-cli 0.180.0")
         return
+    if args[-3:] == ["plugin", "list", "--json"]:
+        return  # it can load the app's plugin
     if "-p" in args or args[-1:] == ["app-server"]:
         os.execv(sys.executable, beside("fake-model.py", "ask", kind))
     if args[:1] == ["asks"]:

@@ -2,9 +2,10 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import type { BoardAt, TaskLook, TaskPlan, TaskRef } from '@/api/tasks'
+import type { BoardRead, TaskLook, TaskPlan, TaskRef } from '@/api/tasks'
 import { useTaskPlan } from '@/hooks/useTaskPlan'
 import { useUnsaved } from '@/lib/workspace/edits'
+import { useTyped } from '@/lib/tasks/origins'
 import { LoseTextDialog } from './TaskQuestions'
 
 const Key = ({ of }: { of: string }) => <span className="whitespace-nowrap font-mono text-xs">{of}</span>
@@ -51,7 +52,7 @@ function Steps({ look }: { look: TaskLook }) {
 }
 
 interface Props {
-  board: BoardAt
+  board: BoardRead
   title: string
   description: string
   /** What the choices make, null while they are not complete. */
@@ -61,6 +62,8 @@ interface Props {
   verb: string
   /** Something was written in it, which a slip beside it would lose. */
   isDirty?: boolean
+  /** What was written. */
+  typed?: string[]
   children?: ReactNode
   onChanged: () => Promise<unknown>
   onDone: (done: TaskLook) => void
@@ -68,13 +71,14 @@ interface Props {
 }
 
 /** Shows what the choices in it would do before anything happens. */
-export function PlanDialog({ board, title, description, plan, missing, verb, isDirty, children, onChanged, onDone, onClose }: Props) {
+export function PlanDialog({ board, title, description, plan, missing, verb, isDirty, typed, children, onChanged, onDone, onClose }: Props) {
   const { look, error, isLooking, pending, isLate, apply, again } = useTaskPlan(board, plan, onChanged)
   const active = look ? keysOf(look.active) : []
   const [isSure, setSure] = useState(false)
   const [isLeaving, setLeaving] = useState(false)
   const agree = useId()
   useUnsaved(Boolean(isDirty), '/tasks?')
+  useTyped(() => (isDirty ? [{ label: title, text: (typed ?? []).filter(Boolean).join('\n') }] : []))
   // Back asks by itself, and a reload would not.
   useEffect(() => {
     if (!isDirty) return

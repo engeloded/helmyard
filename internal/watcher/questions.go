@@ -18,6 +18,9 @@ const (
 	askSkew = 10 * time.Second
 )
 
+// toolCall is one call of any tool.
+type toolCall struct{ id, name string }
+
 // askCall is one question in a transcript, and whether its result followed.
 type askCall struct {
 	id       string
@@ -39,6 +42,11 @@ func (f *facts) applyQuestions(l line, at time.Time) {
 		return
 	}
 	for _, b := range blocks {
+		if l.Type == "assistant" && b.Type == "tool_use" {
+			f.calls = append(f.calls, toolCall{id: b.ID, name: b.Name})
+		} else if b.Type == "tool_result" {
+			f.calls = slices.DeleteFunc(f.calls, func(call toolCall) bool { return call.id == b.ToolUseID })
+		}
 		switch {
 		case l.Type == "assistant" && b.Type == "tool_use" && b.Name == questionTool:
 			f.asks = append(f.asks, askCall{id: b.ID, at: at})

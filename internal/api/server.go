@@ -15,7 +15,6 @@ import (
 	"maps"
 	"net/http"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"sync"
@@ -24,11 +23,13 @@ import (
 
 	nativebrowser "github.com/engeloded/sessionbay/internal/browser"
 	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/claudemod"
 	"github.com/engeloded/sessionbay/internal/cloudflared"
 	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/editor"
 	"github.com/engeloded/sessionbay/internal/gitview"
 	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/jira"
 	"github.com/engeloded/sessionbay/internal/notifier"
 	"github.com/engeloded/sessionbay/internal/overview"
 	"github.com/engeloded/sessionbay/internal/recovery"
@@ -51,6 +52,9 @@ const (
 type Supervisor interface {
 	// Reports says in which format the agent of a session that runs reports what it writes.
 	Reports(id string) (harness.TranscriptFormat, bool)
+	// TakeReport takes what the agent of a session says that it runs with, and SetupReported has it.
+	TakeReport(ctx context.Context, id string, said claudemod.Report) error
+	SetupReported(id string, file chat.File) *harness.Setup
 	Launch(ctx context.Context, req supervisor.LaunchRequest) (store.Session, error)
 	ResumeWith(ctx context.Context, id, prompt string, choice supervisor.Choice) (supervisor.ResumeResult, error)
 	Restart(ctx context.Context, id, runID string) (store.Session, error)
@@ -92,6 +96,9 @@ type Config struct {
 	Paused func() map[string]harness.Limit
 	// Activity says how each session stands; nil knows of none.
 	Activity func() map[string]watcher.Activity
+	// ActivityHeld are the sessions whose Activity is the one of before, as nothing tells it
+	// now; nil holds none.
+	ActivityHeld func() map[string]bool
 	// SeenEnds gives the read turns still standing in idle sessions.
 	SeenEnds func() map[string]SeenEnd
 	Bell     *notifier.InApp
@@ -166,6 +173,8 @@ type Config struct {
 	Updates Updates
 	// JiraTransport is set by tests only.
 	JiraTransport http.RoundTripper
+	// JiraRefusals are the logins that Jira refused, which the diagnosis sends again only on request.
+	JiraRefusals *jira.Refusals
 	// Cloudflared is the program of this machine, nil where the way through Cloudflare is not offered. Tunnel is
 	// the service that runs it, and there with it.
 	Cloudflared *cloudflared.Program
@@ -187,11 +196,13 @@ type Server struct {
 	said      said
 	peers     peers
 	homes     homeCache
+	finder    projectCache
 	git       *gitview.Viewer
 	// worktreesFailed are the sessions whose failed list of worktrees is in the log already.
 	worktreesFailed sync.Map
 	workFolders     workFolders
 	results         chatResults
+	operations      operations
 	drafts          chat.Drafts
 	themeMu         sync.Mutex // one writer of the editor's settings
 	// editorJob is the install or removal of the editor that a page asked for last.
@@ -311,8 +322,6 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"GET /api/notifications/ws":               s.bellStream,
 		"POST /api/notifications/{id}/dismiss":    s.dismissBell,
 		"POST /api/notifications/clear":           s.clearBells,
-		"GET /api/notifications/kinds":            s.listAlertKinds,
-		"PATCH /api/notifications/kinds":          s.setAlertKind,
 		"GET /api/pulls":                          s.listPulls,
 		"POST /api/pulls/refresh":                 s.refreshPulls,
 		"PUT /api/pulls/connection":               s.connectPulls,
@@ -332,6 +341,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		"POST /api/editor/theme":                  s.editorTheme,
 	}
 	maps.Copy(table, s.chatTable())
+	maps.Copy(table, s.preferenceTable())
 	maps.Copy(table, s.sessionGitTable())
 	maps.Copy(table, s.configTable())
 	maps.Copy(table, s.remoteTable())
@@ -347,9 +357,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 	maps.Copy(table, s.serverTable())
 	// For sessionbay doctor, and closed to browsers.
 	table["GET /api/diagnostics"] = tokenOnly(s.diagnostics)
-	if s.cfg.Config.Experimental.Jira {
-		table["POST /api/diagnostics/jira"] = tokenOnly(s.diagnoseJira)
-	}
+	table["POST /api/diagnostics/jira"] = tokenOnly(s.diagnoseJira)
 	table["GET /api/sessions/{id}/transcript"] = tokenOnly(s.transcript)
 	table["GET /api/sessions/{id}/screen"] = tokenOnly(s.screen)
 	// Without tickets in any project these do not exist.
@@ -555,26 +563,5 @@ func (s *Server) view() ([]store.Session, *overview.View, error) {
 }
 
 func (s *Server) rules() overview.Rules {
-	c := s.cfg.Config
-	find := s.cfg.Tickets.Finder()
-	rules := overview.Rules{GroupBy: c.GroupBy, Pattern: func(folder string) *regexp.Regexp {
-		if p, ok := find(folder); ok {
-			return p.Pattern
-		}
-		return c.TicketPattern
-	}}
-	// One view asks for the same key again and again, and each is used by one request only.
-	known := map[[3]string]tracker.Home{}
-	rules.Ticket = func(key, folder, project string) tracker.Home {
-		at := [3]string{key, folder, project}
-		home, ok := known[at]
-		if !ok {
-			if p, ok := find(folder); ok && (project == "" || project == p.Name) {
-				home, _ = p.Home("", key, folder)
-			}
-			known[at] = home
-		}
-		return home
-	}
-	return rules
+	return overview.RulesFor(s.cfg.Config.GroupBy, s.cfg.Config.TicketPattern, s.cfg.Tickets.Finder())
 }

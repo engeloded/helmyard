@@ -30,7 +30,7 @@ func TestPurgeLeavesWhatIsNotSessionBays(t *testing.T) {
 	r := newRig(t)
 	r.check(r.install())
 	p := r.paths()
-	for _, name := range []string{"ledger.db", "ledger.db-wal", "ledger.db.lock", "token", ".token-123", "photos/a.png", "markers/m.json"} {
+	for _, name := range []string{"ledger.db", "ledger.db-wal", "ledger.db.lock", "token", ".token-123", "photos/a.png", "claude-mod/0123/hooks/report.ts", "markers/m.json"} {
 		r.write(filepath.Join(p.data, name), "x")
 	}
 	r.write(p.config, "")
@@ -407,5 +407,23 @@ func TestUninstallSaysThatTheProxyStays(t *testing.T) {
 		if got := r.out.String(); strings.Contains(got, said) != has {
 			t.Errorf("record %v: %s", has, got)
 		}
+	}
+}
+
+// The settings of SessionBay Tasks are the only record of where a board is, so a purge names it before and after.
+func TestPurgeSaysWhereTheBoardsAre(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	settings := filepath.Join(r.paths().configDir, "tasks", "shop.json")
+	r.write(settings, `{"root": "/srv/shop", "backend": "sqlite", "sqlite": {"path": "/elsewhere/shop.db"}, "publish": {"remote": "https://me:pw@git.example/shop.git"}}`)
+	r.check(r.purge("delete\n"))
+	before, after, _ := strings.Cut(r.out.String(), `Type "delete"`)
+	for _, said := range []string{before, after} {
+		if !strings.Contains(said, "shop: the database /elsewhere/shop.db") || !strings.Contains(said, "published to https://git.example/shop.git") || strings.Contains(said, "pw@") {
+			t.Errorf("%s", r.out)
+		}
+	}
+	if r.exists(settings) {
+		t.Error("the settings are left")
 	}
 }

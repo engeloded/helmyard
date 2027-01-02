@@ -37,17 +37,20 @@ export async function startDemoEditor(state: E2EState, folder: string) {
       return
     }
     const source = fs.readFileSync(path.join(folder, 'site/hours.py'), 'utf8')
+    // The colours that SessionBay gives the editor in its Bay theme by night.
+    const colors = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../../internal/api/editor_colors.json'), 'utf8')).bay.dark as Record<string, string>
+    const color = (name: string) => colors[name]
     const lines = source.trimEnd().split('\n').map((line, index) =>
       `<span><i>${index + 1}</i>${escapeHTML(line)}</span>`).join('')
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
     response.end(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Sample editor</title>
     <style>
-      *{box-sizing:border-box}body{margin:0;color:#d7e1dd;background:#101b19;font:14px/1.6 system-ui}
-      header{display:flex;justify-content:space-between;gap:12px;background:#18302a;padding:12px 16px;color:#d3f5e4}
+      *{box-sizing:border-box}body{margin:0;color:${color('foreground')};background:${color('editor.background')};font:14px/1.6 system-ui}
+      header{display:flex;justify-content:space-between;gap:12px;background:${color('titleBar.activeBackground')};padding:12px 16px;color:${color('titleBar.activeForeground')};border-bottom:1px solid ${color('titleBar.border')}}
       main{display:grid;grid-template-columns:minmax(100px,22%) minmax(0,1fr);min-height:calc(100vh - 48px)}
-      aside{border-right:1px solid #2a4238;padding:18px 10px}aside p{margin:8px 0}aside .file{background:#1d3a31;padding:4px 8px}
-      h1{font:600 14px ui-monospace,monospace;margin:0;background:#18302a;padding:12px 16px}
-      pre{margin:0;padding:18px 10px;overflow:auto;color:#a7e5be}pre span{display:block}i{display:inline-block;width:32px;color:#91a99f;font-style:normal}
+      aside{background:${color('sideBar.background')};border-right:1px solid ${color('sideBar.border')};padding:18px 10px}aside p{margin:8px 0}aside .file{background:${color('list.activeSelectionBackground')};padding:4px 8px}
+      h1{font:600 14px ui-monospace,monospace;margin:0;background:${color('editorGroupHeader.tabsBackground')};color:${color('tab.activeForeground')};padding:12px 16px}
+      pre{margin:0;padding:18px 10px;overflow:auto;color:${color('editor.foreground')}}pre span{display:block}i{display:inline-block;width:32px;color:${color('editorLineNumber.foreground')};font-style:normal}
     </style>
     <header><strong>Sample editor</strong><span>Stand-in for VS Code</span></header>
     <main><aside><strong>bakery-orders</strong><p>site</p><p class="file">hours.py</p></aside>

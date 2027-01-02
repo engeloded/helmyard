@@ -29,7 +29,7 @@ func TestGitHubThroughTheDaemon(t *testing.T) {
 		*w = ghtest.World{Login: "ann", Users: []string{"ann"}, Repos: []*ghtest.Repo{{Name: "demo/shop", Permission: "WRITE"}},
 			Issues: []*ghtest.Issue{{Repo: "demo/shop", Number: 4, Title: "marker-title", People: []string{"ann"}, Updated: "2026-01-01T00:00:04Z"}}}
 	}))
-	r.tasks("experimental: {github: true}\nprojects: {shop: {folder: " + filepath.Join(r.dir, "work") + ", tasks: {mode: github, boards: [demo/shop]}}}\n")
+	r.tasks("projects: {shop: {folder: " + filepath.Join(r.dir, "work") + ", tasks: {mode: github, boards: [demo/shop]}}}\n")
 	d, stop := r.serve()
 	defer stop()
 	if _, raw := r.get(d, "/api/tasks?project=shop"); !strings.Contains(raw, `"id":"demo/shop"`) || strings.Contains(raw, `"problem"`) {
@@ -68,7 +68,7 @@ func TestSessionBayTasksThroughTheDaemon(t *testing.T) {
 			t.Fatalf("%q: %v %s", args, err, out)
 		}
 	}
-	r.tasks("experimental: {tasks: true}\nprojects: {store: {folder: " + filepath.Join(r.dir, "work") + ", tasks: {mode: builtin}}}\n")
+	r.tasks("projects: {store: {folder: " + filepath.Join(r.dir, "work") + ", tasks: {mode: builtin}}}\n")
 	d, stop := r.serve()
 	defer func() { stop() }()
 	_, err = d.Store().CreateLaunch(store.Session{ID: "a", Agent: "wrapped", Harness: store.HarnessClaude, PermissionMode: store.PermissionAsk,

@@ -35,10 +35,10 @@ import (
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/hooks"
 	"github.com/engeloded/sessionbay/internal/jira"
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/mail"
 	"github.com/engeloded/sessionbay/internal/marker"
 	"github.com/engeloded/sessionbay/internal/notifier"
-	"github.com/engeloded/sessionbay/internal/overview"
 	"github.com/engeloded/sessionbay/internal/photos"
 	"github.com/engeloded/sessionbay/internal/procfs"
 	"github.com/engeloded/sessionbay/internal/recovery"
@@ -50,6 +50,7 @@ import (
 	"github.com/engeloded/sessionbay/internal/tailscale"
 	"github.com/engeloded/sessionbay/internal/tasks"
 	"github.com/engeloded/sessionbay/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/tracker"
 	"github.com/engeloded/sessionbay/internal/update"
 	"github.com/engeloded/sessionbay/internal/watcher"
 	"github.com/engeloded/sessionbay/internal/webui"
@@ -77,6 +78,8 @@ type Options struct {
 	// Service runs systemctl or launchctl, with which the daemon restarts itself to apply a configuration. Without
 	// it the user is told to.
 	Service service.Runner
+	// Login is supervisor.Config.Login.
+	Login *loginshell.Shell
 	// Tailscale is the program of this machine. Without it that way of the remote access is not offered.
 	Tailscale *tailscale.Program
 	// Cloudflared is the program of this machine, and Tunnel makes the service that runs it for the files in a
@@ -85,7 +88,7 @@ type Options struct {
 	Tunnel      func(folder string) *cloudflared.Service
 	// Updates looks for newer releases; nil for a build from the source.
 	Updates *update.Watcher
-	// Tasks is the ticket engine, whose boards are published on a cycle if the configuration turns them on; nil for
+	// Tasks is the ticket engine, whose boards are published on a cycle once it is installed; nil for
 	// none of it.
 	Tasks *tasks.Tasks
 
@@ -111,28 +114,34 @@ type Daemon struct {
 	bell       *notifier.InApp
 	switches   *notifier.Switches
 	mail       *mail.Room
-	rules      overview.Rules
-	jira       []*jira.Cache // one for each project with its tickets in Jira
+	groupBy    []string
+	pattern    *regexp.Regexp    // finds the keys of tickets where no project with tickets says how
+	tickets    *tracker.Projects // nil while no project has any
+	jira       []*jira.Cache     // one for each project with its tickets in Jira
 	pulls      *github.Cache
 	api        *api.Server
 	servers    *servers.Hub
 	updates    *update.Watcher  // nil for a build from the source
-	publisher  *tasks.Publisher // nil without the ticket engine, or when it is off
+	publisher  *tasks.Publisher // nil without the ticket engine
 	pruned     time.Time
 
 	editorReleases *editor.Releases
 	// seen is what was last read of the turns that the user has seen.
-	seen      map[string]store.SeenTurn
-	asked     asked
-	startups  startups
-	pauses    pauses
-	signals   signals
-	activity  *activities
-	open      opener
-	has       func(net.IP) bool // whether this machine has the address now
-	missing   string            // the address asked for, when this machine did not have it at the start
-	came      atomic.Bool       // the missing address is served since
-	listeners []net.Listener    // the address asked for, then the other loopback
+	seen        map[string]store.SeenTurn
+	asked       asked
+	temporaries temporaries
+	startups    startups
+	pauses      pauses
+	signals     signals
+	activity    *activities
+	claudes     *claudes
+	wake        *waker
+	lookAgain   time.Duration // how soon observe wants to look again, zero for no such need
+	open        opener
+	has         func(net.IP) bool // whether this machine has the address now
+	missing     string            // the address asked for, when this machine did not have it at the start
+	came        atomic.Bool       // the missing address is served since
+	listeners   []net.Listener    // the address asked for, then the other loopback
 }
 
 // Waits is what waits for the user now.
@@ -183,8 +192,9 @@ func Start(ctx context.Context, opts Options) (*Daemon, error) {
 		return nil, err
 	}
 	d := &Daemon{dataDir: opts.DataDir, store: ledger, updates: opts.Updates}
-	if opts.Tasks != nil && opts.Config.Experimental.Tasks {
-		d.publisher = &tasks.Publisher{Tasks: opts.Tasks, Skips: leftBoards(opts.Config)}
+	if opts.Tasks != nil {
+		d.publisher = &tasks.Publisher{Tasks: opts.Tasks, Skips: leftBoards(opts.Config),
+			Env: func() []string { return d.supervisor.ProgramEnv() }} // there is no supervisor yet
 	}
 	if err := d.start(ctx, opts); err != nil {
 		return nil, errors.Join(err, d.Close())
@@ -241,7 +251,8 @@ func (d *Daemon) start(ctx context.Context, opts Options) error {
 }
 
 func (d *Daemon) assemble(opts Options, token string) error {
-	server, err := tmux.New(tmux.Options{Dir: opts.TmuxDir, NoSystemd: opts.NoSystemd, Without: opts.Config.Withheld()})
+	server, err := tmux.New(tmux.Options{Dir: opts.TmuxDir, NoSystemd: opts.NoSystemd, Without: opts.Config.Withheld(),
+		HistoryLimit: opts.Config.Terminal.HistoryLimit})
 	if err != nil {
 		return err
 	}
@@ -257,12 +268,14 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	}
 	d.supervisor, err = supervisor.New(supervisor.Config{
 		Store: d.store, Tmux: server, DataDir: d.dataDir, Resolve: opts.Config.Resolve, Shell: opts.Config.ShellSpec,
-		Executable: executable, SessionPath: opts.SessionPath, HostStopping: opts.HostStopping,
+		NormalScreen: opts.Config.Terminal.AgentScreen == config.AgentScreenNormal,
+		Executable:   executable, SessionPath: opts.SessionPath, HostStopping: opts.HostStopping,
 		// Agents report on this computer, whatever address of the network the daemon serves too.
 		Addr: localAddr(d.listeners), DraftKey: draftKey,
 		// What an agent's own calls of this program need to find the daemon. No token.
 		Env:       map[string]string{appdir.DataEnv: d.dataDir, "SESSIONBAY_BIN": executable},
 		Questions: d.asked.waits,
+		Login:     opts.Login,
 	})
 	if err != nil {
 		return err
@@ -287,8 +300,11 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	d.mail = mail.New(mail.Config{
 		Store: d.store, Deliver: d.supervisor.Deliver, Ended: d.supervisor.AgentEnded, Alert: d.undelivered(opts.Config.Alerts.Browser),
 	})
-	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind})
+	d.claudes = &claudes{configDir: d.supervisor.ConfigDir, read: harness.ClaudeNow}
+	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind, Process: d.claudes.of})
 	d.activity = newActivities(d.supervisor.ConfigDir, d.supervisor.TranscriptPath)
+	d.activity.claudeNow = d.claudes.in
+	d.wake = newWaker(marker.Dir(d.dataDir), d.supervisor.ExitFolder())
 	record, err := remote.Load(d.dataDir)
 	if err != nil {
 		log.Printf("daemon: %v: its address is not used", err)
@@ -303,11 +319,13 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if d.pulls, err = d.pullRequests(); err != nil {
 		return err
 	}
-	d.rules = overview.Rules{GroupBy: opts.Config.GroupBy, Pattern: func(string) *regexp.Regexp { return opts.Config.TicketPattern }}
+	d.groupBy, d.pattern = opts.Config.GroupBy, opts.Config.TicketPattern
 	tickets, err := d.tasks(opts)
 	if err != nil {
 		return err
 	}
+	// Before any of the caches runs: a login that one of them found refused is not sent by the next.
+	refused := jira.Share(d.jira)
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return fmt.Errorf("daemon: %w", err)
@@ -357,14 +375,14 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	}
 	d.api, err = api.New(api.Config{
 		Token: token, DraftKey: draftKey, Config: opts.Config, Store: d.store, Supervisor: api.FromSupervisor(d.supervisor), Recovery: d.recovery,
-		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Activity: d.activity.now, SeenEnds: d.activity.readEnds, Bell: d.bell, AlertSwitches: d.switches, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
+		Waits: d.notifier.Waits, Paused: d.notifier.Paused, Activity: d.activity.now, ActivityHeld: d.activity.heldNow, SeenEnds: d.activity.readEnds, Bell: d.bell, AlertSwitches: d.switches, Tell: d.tell(opts.Config.Alerts.Browser), Home: home, Hooks: hookStatus(setup.Files),
 		HookSetup: setup, AgentConfig: agents, Listen: d.Addr(), WaitsFor: d.WaitsFor, ListenBy: opts.AddrBy, CanListen: func(addr string) error { return canListen(d.Addr(), addr) },
 		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets, Pulls: d.pulls,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
 		Editor: editorFactory, EditorReleases: d.editorReleases, TaskEngine: taskEngine(opts.Tasks, os.Getuid(), d.supervisor.Program),
 		ServerID: serverID, ServerName: hostName(), Servers: d.servers,
-		Mail: d.mail, Programs: d.supervisor.Program, AgentVersion: d.supervisor.ProgramVersion, JiraTransport: opts.JiraTransport, Updates: updates,
+		Mail: d.mail, Programs: d.supervisor.Program, AgentVersion: d.supervisor.ProgramVersion, JiraTransport: opts.JiraTransport, JiraRefusals: refused, Updates: updates,
 	})
 	return err
 }
@@ -531,6 +549,9 @@ func (d *Daemon) Close() error {
 		if err := listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 			errs = append(errs, err)
 		}
+	}
+	if d.wake != nil {
+		errs = append(errs, d.wake.close())
 	}
 	return errors.Join(append(errs, d.store.Close())...)
 }

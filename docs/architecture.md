@@ -35,6 +35,22 @@ should happen after a reboot. It does not hold the conversations.
 The switches of the kinds of alert are in the ledger and not in the configuration file, since a change of that file needs a
 restart and a switch counts at once.
 
+## The terminal
+
+A viewer in the browser is a tmux control client (`tmux -C attach`), and not a client that draws. The daemon sends the page a
+snapshot of the pane (history, screen and the modes that tmux tells), and after it the bytes that the program writes, unchanged.
+xterm.js in the page draws them and keeps the history, so it scrolls, selects and searches by itself.
+
+- A viewer that does not keep up loses output and gets a new snapshot. It never holds up the agent, the daemon or another
+  viewer.
+- A new size, and leaving the alternate screen, bring a new snapshot, as only tmux knows how the lines then stand.
+- Keys go back with `send-keys -H` and a paste through a tmux buffer. Their text is never logged.
+- A window with several panes shows the active one.
+
+The protocol is written down at the head of `internal/api/terminal_stream.go`, the stream is in `internal/tmux`, and the page's
+side in `web/src/components/advanced`. The view of a tmux client in a pseudo-terminal remains, as `terminal.view: tmux`.
+[terminal-design.md](terminal-design.md) has the reasons.
+
 ## Starting a session
 
 1. The ledger records the session and a new run before anything starts. A crash at any later moment leaves a row that says
@@ -44,31 +60,73 @@ restart and a switch counts at once.
 3. tmux opens a pane that runs `sessionbay` itself. It takes the file, removes it and becomes the agent. The file is also the
    permission to start: once it is gone, that run cannot start a second time.
 
+Before it becomes the agent, it asks the user's login shell for its environment, as the daemon does when it starts
+(`internal/loginshell`). That shell may be any, so it only starts our own program or `/bin/sh`, which runs all scripts of ours. It has 30 seconds
+and no terminal. Without an answer, or after Ctrl+C, the agent starts with what the daemon has. A shell that was too slow when the
+daemon started is asked again in the background.
+
 A conversation is never opened twice. The daemon checks the ledger and the running processes before it starts or resumes one.
 
 ## Knowing what an agent does
 
-Neither agent offers one interface for all that SessionBay shows, so it combines three sources:
+Neither agent offers one interface for all that SessionBay shows, so it combines four sources:
 
 - **Hooks.** Claude Code and Codex run a small command when they finish a turn or need an answer. It writes a marker file and
   exits. The daemon reads the markers.
+- **A plugin in Claude.** It tells the daemon the model, effort and permission mode as they change: see below.
 - **Session files.** Both agents write their conversation to disk. Chat and the latest line on the home page come from
   there. Reads are bounded, however long the conversation is.
 - **The screen.** Some things appear only in the terminal, such as a permission dialog, the folder trust question or the
   current mode. The daemon reads the pane through tmux.
 
-From these the daemon also says how each session stands (`internal/daemon/activity.go`). An open question comes first, then an
-unseen finished turn. Else Claude Code's own file of its process tells whether it works, and Codex's rollout whether its last turn
-ended. What Codex cannot tell: a background terminal that outlives a turn (the session shows as finished or idle, and Codex is not
-called again for it), and a permission request while its hook is not installed or not approved (it shows as running). Without
-hooks neither agent ever shows needs you or finished.
+From these the daemon also says how each session stands (`internal/daemon/activity.go`). An open question comes first, then
+an unseen finished turn. Else Claude Code's own file of its process tells whether it works, and Codex's rollout whether its
+last turn ended. Claude's file also says at once that it asks something, seconds before its hook has the words for it, and
+that it is still busy after a turn's end, while other hooks run (`internal/watcher/status.go`). What Codex cannot tell: a
+background terminal that outlives a turn (the session shows as finished or idle, and Codex is not called again for it), and a
+permission request while its hook is not installed or not approved (it shows as running). Without hooks neither agent shows
+finished, and of Claude it shows that it asks something but not what.
 
-The ledger keeps, for each session, the last turn whose end you have seen. It is named by when the turn ended, not by the wait,
-since Claude's later notice writes the marker again. Signals for scripts say `finished` until the session goes on, whoever looked.
+One loop looks at all of this and tells the pages when something changed. It is woken by changes: of the markers, of the files that
+say how an agent stands or that its program ended, of the conversations of running sessions, and of the ledger
+(`internal/daemon/wake.go`). It looks at once after a rest, and then at most about six times a second, however much the agents
+write. It also looks once a second, for what only the screen or the time tells and for where files cannot be watched. So
+there is one way in which a state is found, and a new source of it only has to wake the loop. A page that reads slowly gets the
+newest state and misses those between.
+
+The ledger keeps, for each session, the last turn whose end you have seen. It is named by when the turn ended, not by the
+wait, since a marker can be written again. Claude's notice that it waits, a minute after the turn, keeps the end that its
+Stop hook wrote, and its notice of a dialog takes the time at which Claude began to ask. So both stay one wait, with one
+alert. Signals for scripts say `finished` until the session goes on, whoever looked.
 
 The session files and the screen can change with any release of an agent. What knows their formats is in `internal/harness`,
 `internal/chat` and `internal/watcher`, and the dialogs are handled in `internal/supervisor`. Look there first when an agent
 update breaks something.
+
+### Model, effort and permission mode
+
+Claude Code loads a small plugin of SessionBay's (`internal/claudemod`) with `--plugin-dir`, for that start only. It hears Claude's
+own events for these settings and reports them to the daemon. It returns nothing to Claude, so it adds nothing to the
+conversation or the screen and costs no tokens. What it could not deliver it says again once the daemon is back. It also reports
+every 30 seconds that it is still there. When it is silent for longer, SessionBay goes by the conversation and the screen again.
+
+- The ledger takes a **choice of the user** as it was made, such as `opus[1m]` or the default. A model that Claude takes by
+  itself, as in plan mode, is shown in Chat and is no choice.
+- For a session on Claude's **default**, the ledger also has the model that this stood for. A resume names it, since Claude
+  by itself can go on with a default that was changed meanwhile. It does not where Claude gets its models from another service
+  (`ANTHROPIC_BASE_URL`, Bedrock and the like) or has other names for them (`ANTHROPIC_DEFAULT_*_MODEL`): the model before can
+  be gone there.
+- A report counts only for the newest run of the session, and never gives an agent a mode that it was not started to allow. Each
+  choice comes with its time, so one that is told late does not undo a later one. What is told while an agent is being replaced
+  counts for the next.
+- The plugin takes the secret that it reports with out of Claude's environment as it starts, so commands that Claude runs later
+  do not inherit it. This is no wall: see [SECURITY.md](../SECURITY.md).
+
+Before each start the daemon asks Claude to list its plugins with the same option, since Claude refuses to start with it where a
+policy forbids it. Then, with a Claude before 2.1.333, and when an HTTP proxy is set that `NO_PROXY` does not exempt the daemon
+from, there are no reports. SessionBay then reads the settings from the conversation and the screen, as it always does for Codex,
+which has no such events. The conversation also tells what no event does: an effort set between two turns, and a choice that leads
+to the same model.
 
 ## Names
 
@@ -89,6 +147,12 @@ empty, that nothing is being asked and that no other message is on its way. It l
 looks for the message in the session file. When it cannot tell whether a message arrived, it says so. It does not send the
 message again by itself.
 
+A receipt is the same text with the same number of photos, written down after the typing began. An agent can write it late, so
+until another message is typed into that session the daemon looks again whenever a page asks about a message in doubt, and
+counts what was written within half an hour of the typing. Where an equal message was still queued or in doubt, a later line
+is not counted: neither late, nor for a message whose Enter was not pressed. The page does not compare texts itself: a newer message in the conversation only makes it ask. Claude wraps
+long pastes in tags in its records, and `internal/transcript` alone takes them off.
+
 An answer to a dialog is sent only while the screen still shows the dialog that the user saw.
 
 ## Recovery
@@ -102,7 +166,7 @@ listed with the reason. After a crash of the daemon alone, the agents are still 
 One guard stands in front of every route. It checks the `Host` and `Origin` of a request and then asks for a credential: the
 login cookie of a browser, or the token that the command line reads from the private data folder. The static files of the web
 app, the login itself and a bare health check are open. Claude reports the text it is writing with a secret that is good for
-its own session and nothing else.
+its own session and nothing else, and its settings with another one, which is in its environment only.
 
 The browser uses a random name, `<random>.sessionbay.localhost`. The reason is that browsers share the cookies of `localhost`
 between all ports, so any local program could receive the login otherwise.
@@ -153,6 +217,13 @@ again, because it would lose what it has not saved.
   dialogs.
 - The pages may be framed by SessionBay itself and by nobody else (`frame-ancestors 'self'`).
 
+## Keys
+
+`web/src/lib/keys` has the one list of commands that have keys, with their defaults. Every tooltip and menu reads from it, and one
+listener in each page hears it. A command that would change nothing leaves its key to the page or the browser. The daemon keeps
+only what the user changed (`GET`, `PATCH /api/shortcuts`, one preference for each kind of keyboard); the browser keeps a copy in
+`localStorage`, so the keys work before the daemon has answered, and its `storage` event tells every window and pane of a change.
+
 ## Browser
 
 The SessionBay daemon owns the native headless Chromium process and talks to it on inherited private pipes. The desktop pane
@@ -197,6 +268,7 @@ In the repository:
 | `internal/peer` | The link between two SessionBays: the bridge, and what it may carry |
 | `internal/supervisor` | Starts, resumes, stops and types into sessions |
 | `internal/harness` | What is particular to Claude Code and to Codex |
+| `internal/claudemod` | The plugin with which Claude reports its settings, and the reader of its reports |
 | `internal/agentname` | The name that waits for Claude's hook, and the hook |
 | `internal/tmux`, `internal/envelope` | The tmux server, and the private file of a start |
 | `internal/chat`, `internal/conversations` | Reading conversations, and finding past ones |
@@ -215,7 +287,7 @@ In the repository:
 | `internal/install`, `internal/service`, `internal/doctor` | Install, service and checks |
 | `internal/tracker` | The contract for tickets, and its adapters for Jira, GitHub Issues and the ticket board. See [tasks-contract.md](tasks-contract.md) |
 | `internal/tasks` | Installs and starts the ticket board, and publishes its boards |
-| `tasks` | The experimental ticket board, in Python. Off without `experimental: { tasks: true }` |
+| `tasks` | The ticket board, in Python. Installed by hand |
 | `web` | The web app, and its browser tests in `web/e2e` |
 | `packaging` | Building a release |
 

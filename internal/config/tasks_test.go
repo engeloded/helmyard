@@ -9,8 +9,8 @@ import (
 )
 
 // project is a file with one project that has this block.
-func project(switches, block string) string {
-	return "experimental: {" + switches + "}\nprojects:\n  p:\n    folder: /w/p\n    tasks: {" + block + "}\n"
+func project(block string) string {
+	return "projects:\n  p:\n    folder: /w/p\n    tasks: {" + block + "}\n"
 }
 
 const jiraKeys = "mode: jira, email: a@example.com, token: {env: T}, site: "
@@ -32,15 +32,15 @@ func warned(c *Config) (out []string) {
 }
 
 func TestTasksDefaultsAndCloudID(t *testing.T) {
-	got, _ := ofP(t, project("jira: true", jiraKeys+`"https://x.example/"`))
+	got, _ := ofP(t, project(jiraKeys+`"https://x.example/"`))
 	if got.Site != "https://x.example" || got.CloudID != "" || got.OnlyBoards || got.Pattern.String() != defaultTicketPattern || got.MyTickets != defaultMyTickets {
 		t.Errorf("%+v", got)
 	}
-	got, _ = ofP(t, project("jira: true", jiraKeys+`"https://x.example", cloud_id: 0a1b-2C, my_tickets: mine, boards: [AB]`))
+	got, _ = ofP(t, project(jiraKeys+`"https://x.example", cloud_id: 0a1b-2C, my_tickets: mine, boards: [AB]`))
 	if got.CloudID != "0a1b-2C" || got.MyTickets != `project in ("AB") AND (mine)` || !got.OnlyBoards {
 		t.Errorf("%+v", got)
 	}
-	got, _ = ofP(t, project("jira: true", jiraKeys+`"https://x.example", boards: [AB, SHOP]`))
+	got, _ = ofP(t, project(jiraKeys+`"https://x.example", boards: [AB, SHOP]`))
 	if got.MyTickets != `project in ("AB", "SHOP") AND (assignee = currentUser() AND statusCategory != Done) ORDER BY updated DESC` || !got.OnlyBoards {
 		t.Errorf("%+v", got)
 	}
@@ -55,23 +55,44 @@ func TestSiteIsAnOriginAndCloudIDPlain(t *testing.T) {
 		`"https://x.example/jira"`, `"https://x.example//"`, `"https://x.example?a=1"`, `"https://x.example#a"`, `"https://u@x.example"`,
 		`"https://x.example", cloud_id: ../x`, `"https://x.example", cloud_id: "a b"`,
 	} {
-		if _, err := load(t, project("jira: true", jiraKeys+extra)); err == nil {
+		if _, err := load(t, project(jiraKeys+extra)); err == nil {
 			t.Errorf("accepted %q", extra)
 		}
 	}
 }
 
-func TestEachSourceNeedsItsSwitch(t *testing.T) {
-	for text, need := range map[string]string{
-		project("", "mode: jira"): "experimental.jira", project("jira: true", "mode: github"): "experimental.github", project("", "mode: builtin"): "experimental.tasks",
-	} {
-		got, c := ofP(t, text+"actions:\n  a: {}\n")
-		if got.Mode != TasksOff || c.Actions != nil || len(warned(c)) != 1 || !strings.Contains(warned(c)[0], need) || !strings.Contains(warned(c)[0], "projects.p.tasks.mode") {
-			t.Errorf("%q %q", got.Mode, c.Warnings)
+// Old files have switches that tickets once needed. They load, whatever the switches say, and one warning says
+// that they can go.
+func TestOldSwitchesHaveNoEffect(t *testing.T) {
+	sources := `
+projects:
+  a: {folder: /w/a, tasks: {mode: jira, email: a@example.com, token: {env: T}, site: "https://x.example"}}
+  b: {folder: /w/b, tasks: {mode: github, boards: [a/b]}}
+  c: {folder: /w/c, tasks: {mode: builtin}}
+actions: {x: {}}
+`
+	plain := loaded(t, sources)
+	for _, value := range []string{"true", "false", "maybe"} {
+		for _, name := range []string{"tasks", "jira", "github"} {
+			c := loaded(t, "experimental: {"+name+": "+value+"}"+sources)
+			if said := warned(c); len(said) != 1 || said[0] != "config.yaml:1: experimental: tickets need no switch any more, so you can remove this" {
+				t.Errorf("%s: %s: %q", name, value, said)
+			}
+			for project, mode := range map[string]string{"a": TasksJira, "b": TasksGitHub, "c": TasksBuiltin} {
+				if got := c.Projects[project].Tasks.Mode; got != mode {
+					t.Errorf("%s: %s: %s is %s", name, value, project, got)
+				}
+			}
+			if changed, err := Changed(plain, c); err != nil || len(changed) != 0 {
+				t.Errorf("%s: %s: %v %v", name, value, changed, err)
+			}
 		}
 	}
-	if got := (Experimental{Jira: true, Tasks: true}).Modes(); !slices.Equal(got, []string{TasksJira, TasksBuiltin}) {
-		t.Error(got)
+	if c := loaded(t, "experimental: {}\n"); len(warned(c)) != 0 {
+		t.Errorf("%q", c.Warnings)
+	}
+	if _, err := load(t, "experimental: {other: true}\n"); err == nil || !strings.Contains(err.Error(), "experimental.other: unknown key") {
+		t.Error(err)
 	}
 }
 
@@ -82,11 +103,11 @@ func TestStartingMovesNoTicketUnlessAsked(t *testing.T) {
 		on   bool
 		warn string
 	}{
-		"off by default":     {project("jira: true", jira+", write: true"), false, ""},
-		"on":                 {project("jira: true", jira+", write: true, start_moves_ticket: true"), true, ""},
-		"jira without write": {project("jira: true", jira+", start_moves_ticket: true"), true, "projects.p.tasks.write"},
-		"github":             {project("github: true", "mode: github, boards: [a/b], write: true, start_moves_ticket: true"), true, "no status"},
-		"own boards":         {project("tasks: true", "mode: builtin, start_moves_ticket: true"), true, ""},
+		"off by default":     {project(jira + ", write: true"), false, ""},
+		"on":                 {project(jira + ", write: true, start_moves_ticket: true"), true, ""},
+		"jira without write": {project(jira + ", start_moves_ticket: true"), true, "projects.p.tasks.write"},
+		"github":             {project("mode: github, boards: [a/b], write: true, start_moves_ticket: true"), true, "no status"},
+		"own boards":         {project("mode: builtin, start_moves_ticket: true"), true, ""},
 	} {
 		got, c := ofP(t, one.text)
 		if got.StartMoves != one.on || c.Settings().Projects[0].Tasks.StartMoves != one.on {
@@ -96,17 +117,17 @@ func TestStartingMovesNoTicketUnlessAsked(t *testing.T) {
 			t.Errorf("%s: %q", name, said)
 		}
 	}
-	if _, err := load(t, project("jira: true", jira+", start_moves_ticket: soon")); err == nil {
+	if _, err := load(t, project(jira+", start_moves_ticket: soon")); err == nil {
 		t.Error("accepted a word")
 	}
 }
 
 func TestActionsWithoutTasksWarn(t *testing.T) {
 	const actions = "actions:\n  a: {}\n"
-	if c := loaded(t, "experimental: {jira: true}\n"+actions); len(warned(c)) != 1 || !strings.Contains(warned(c)[0], "no project has any") {
+	if c := loaded(t, actions); len(warned(c)) != 1 || !strings.Contains(warned(c)[0], "no project has any") || len(c.Actions) != 1 {
 		t.Errorf("%q", c.Warnings)
 	}
-	for _, text := range []string{project("jira: true", jiraKeys+`"https://x.example"`) + actions, actions, ""} {
+	for _, text := range []string{project(jiraKeys+`"https://x.example"`) + actions, ""} {
 		if c := loaded(t, text); len(warned(c)) != 0 {
 			t.Errorf("%q", c.Warnings)
 		}
@@ -114,8 +135,7 @@ func TestActionsWithoutTasksWarn(t *testing.T) {
 }
 
 func TestEachProjectHasItsOwnSource(t *testing.T) {
-	c := loaded(t, `experimental: {jira: true, github: true, tasks: true}
-ticket_pattern: "X-[0-9]+"
+	c := loaded(t, `ticket_pattern: "X-[0-9]+"
 projects:
   shop: {folder: /w/shop, tasks: {mode: github, boards: [someone/shop], write: true}}
   office: {folder: /w/office, tasks: {mode: builtin}}
@@ -154,7 +174,7 @@ func TestTheFolderSaysWhichProjectIsMeant(t *testing.T) {
 		}
 	}
 	two := func(a, b, mode string) error {
-		_, err := load(t, "experimental: {tasks: true}\nprojects:\n  a: {folder: "+a+", tasks: {mode: builtin}}\n  b: {folder: "+b+", tasks: {mode: "+mode+"}}\n")
+		_, err := load(t, "projects:\n  a: {folder: "+a+", tasks: {mode: builtin}}\n  b: {folder: "+b+", tasks: {mode: "+mode+"}}\n")
 		return err
 	}
 	for _, other := range []string{main, link, tree, main + "/."} {
@@ -168,15 +188,15 @@ func TestTheFolderSaysWhichProjectIsMeant(t *testing.T) {
 	if err := two(main, filepath.Join(main, "sub"), "builtin"); err != nil {
 		t.Error(err)
 	}
-	if _, err := load(t, "experimental: {tasks: true}\nprojects: {a: {tasks: {mode: builtin}}}\n"); err == nil || !strings.Contains(err.Error(), "projects.a.folder: tickets need it") {
+	if _, err := load(t, "projects: {a: {tasks: {mode: builtin}}}\n"); err == nil || !strings.Contains(err.Error(), "projects.a.folder: tickets need it") {
 		t.Error(err)
 	}
 }
 
 // A file of an older version still starts the daemon, and its token stays out of the sessions.
 func TestTheOldBlockDoesNothing(t *testing.T) {
-	c := loaded(t, "experimental: {jira: true}\ntasks: {"+jiraKeys+"\"https://x.example\"}\nprojects: {AB: {folder: /w/ab}}\n")
-	if c.HasTasks() || len(warned(c)) != 1 || !strings.Contains(warned(c)[0], "projects.NAME.tasks") || !slices.Contains(c.Withheld(), "T") {
+	c := loaded(t, "tasks: {"+jiraKeys+"\"https://x.example\"}\nprojects: {AB: {folder: /w/ab}}\n")
+	if c.HasTasks() || len(warned(c)) != 1 || !strings.Contains(warned(c)[0], "projects.NAME.tasks, with boards: [KEY]") || !slices.Contains(c.Withheld(), "T") {
 		t.Errorf("%q %q", c.Warnings, c.Withheld())
 	}
 }

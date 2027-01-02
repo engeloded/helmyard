@@ -24,7 +24,7 @@ const fileOf = (text: string, choices?: string[]): ConfigFile => ({
   valid: true, problems: [], warnings: [], settings, changed: [], path: '/h/config.yaml', exists: true, revision: 'r1', text, fields: fields(choices), restart: { needed: false, available: true }, started_at: 't1',
 })
 const engine = (more: Partial<Extract<TasksSetup, { supported: true }>> = {}): TasksSetup => ({
-  supported: true, installed: false, usable: false, mcp: false, python: '3.13', problem: '', used_by: [], job: null, ...more,
+  supported: true, installed: false, usable: false, mcp: false, python: '3.13', program: '/bin/sessionbay', problem: '', used_by: [], job: null, ...more,
 })
 const there = { installed: true, usable: true, mcp: true }
 const SHOP = 'projects:\n  shop:\n    folder: /w\n'
@@ -122,11 +122,11 @@ describe('SessionBay Tasks in the Settings', () => {
     expect(await within(at).findByRole('button', { name: 'Install SessionBay Tasks' })).toBeInTheDocument()
   })
 
-  it('leads to the setup where no source of tickets is switched on', async () => {
+  it('says how to use it once it is there', async () => {
     api.get.mockResolvedValue(fileOf(SHOP))
     api.engine.mockResolvedValue(engine(there))
     renderSettings('/settings/projects')
-    expect(await within(await card()).findByRole('link', { name: 'setup' })).toBeInTheDocument()
+    expect(await within(await card()).findByText(/choose it under “Tickets from”/)).toBeInTheDocument()
   })
 
   it('is not asked about in another section', async () => {

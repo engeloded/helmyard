@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from sessionbay_tasks import publication_git
+from sessionbay_tasks import publication_git, publishing
 from tests.support_https import OWNER, READER, HttpsGit
 from tests.support_publish import home, make_remote, published, shop  # noqa: F401  (fixtures)
 
@@ -128,6 +128,77 @@ def test_https_that_is_away_for_a_while(server):
         server.start()
     assert board.run_pass() == "current"
     assert len(board.log()) == 2
+
+
+@pytest.fixture()
+def leads_on(server):
+    """An address that only leads on to the repository. The user's Git may follow it."""
+    login(server, *OWNER)
+    config = server.logins.with_name("gitconfig")
+    config.write_text(config.read_text() + f"""[http]
+ followRedirects = true
+[http "https://localhost:{server.port}/"]
+ followRedirects = true
+""")
+    address = server.address("old.git")
+    server.board.git.allows.add(address)
+    server.leads_on["/old.git"] = f"/{server.board.remote.name}"
+    return address
+
+
+def test_an_address_that_leads_on_is_not_followed(server, leads_on):
+    """Nobody checked the repository that it leads to."""
+    board = server.board
+    for more in ((), ("--private",)):
+        code, answer = board.publish("--remote", leads_on, *more, onto="none")
+        assert code == 1 and "Give the final address" in answer["error"], answer
+    assert board.tip() == "" and board.status()["state"] == "off"
+    assert {path for _user, _method, _service, path in server.asked} == {301}
+    assert turn_on(server)[0] == 0
+    said = board.home.refusal("project", "restore", "shop", "--published", "--remote", leads_on)
+    assert "Give the final address" in said
+
+
+def test_an_address_that_leads_on_by_the_programs_own_repository(server, leads_on):
+    """The configuration of that one wins over the command line, if it is for one address."""
+    board = server.board
+    server.leads_on.clear()
+    board.remote.rename(board.remote.with_name("old.git"))
+    assert board.publish("--remote", leads_on, onto="none")[0] == 0
+    make_remote(board.remote)
+    server.leads_on["/old.git"] = f"/{board.remote.name}"
+    with (publishing.repository_path(board.open().project) / "config").open("a") as config:
+        config.write(f'[http "https://localhost:{server.port}/"]\n followRedirects = true\n')
+    board.ticket("Two")
+    assert board.run_pass() == "failing"
+    assert "Give the final address" in board.status()["reason"] and board.tip() == ""
+
+
+def test_an_address_that_leads_on_later(server, leads_on):
+    board = server.board
+    server.leads_on.clear()
+    board.remote.rename(board.remote.with_name("old.git"))
+    assert board.publish("--remote", leads_on, onto="none")[0] == 0
+    make_remote(board.remote)
+    server.leads_on["/old.git"] = f"/{board.remote.name}"
+    before = sent_rows(board)
+    board.ticket("Two")
+    assert board.run_pass() == "failing"
+    assert "Give the final address" in board.status()["reason"]
+    assert board.tip() == "" and board.open_pushes() == [] and sent_rows(board) == before
+
+
+def test_a_push_alone_that_is_led_on(server, leads_on, monkeypatch):
+    """The look and the push are two questions, and a server can answer them differently."""
+    board = server.board
+    turn_on(server)
+    there, before = board.tip(), sent_rows(board)
+    board.ticket("Two")
+    board.git.before["push"] = lambda: server.leads_on.update({f"/{board.remote.name}": "/new.git"})
+    make_remote(board.remote.with_name("new.git"))
+    assert board.run_pass() == "failing"
+    assert "Give the final address" in board.status()["reason"]
+    assert board.tip() == there and board.open_pushes() == [] and sent_rows(board) == before
 
 
 # ---------------------------------------------------------------------- ssh

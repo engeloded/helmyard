@@ -12,6 +12,7 @@ import json
 import secrets
 import tempfile
 from collections.abc import Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -26,7 +27,7 @@ from sessionbay_tasks.ids import TicketIds
 from sessionbay_tasks.model import Classification, Effort, Priority, Ticket, TicketStatus, TicketType
 from sessionbay_tasks.projects import Places, Registry
 from sessionbay_tasks.publication_git import FAILURES, Failure, Repository
-from sessionbay_tasks.publishing import COMPLETE
+from sessionbay_tasks.publishing import COMPLETE, not_meanwhile
 from sessionbay_tasks.settings import SQLITE, VERSION, Project, Publish, parse_project
 from sessionbay_tasks.sqlite_backend import SqliteBackend
 
@@ -90,7 +91,8 @@ def restore(places: Places, name: str, wish: Wish, *, apply: bool = False) -> di
     _check(wish)
     projects.require_name(name)
     project = _with_database(places, name) if wish.root is None else None
-    with tempfile.TemporaryDirectory(prefix="sessionbay-restore-") as folder:
+    alone = not_meanwhile(project) if apply and project is not None else nullcontext()
+    with alone, tempfile.TemporaryDirectory(prefix="sessionbay-restore-") as folder:
         scratch = Path(folder)
         if wish.backup is not None:
             source, publish = _from_backup(wish.backup, scratch), None

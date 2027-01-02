@@ -44,9 +44,6 @@ func (h *Host) check(ctx context.Context, p paths, withService bool) error {
 	if h.UID == 0 {
 		return errors.New("do not run this as root: it installs for the user who runs it")
 	}
-	if _, err := h.LookPath("bash"); err != nil {
-		return fmt.Errorf("bash is missing: %s", h.hint("bash"))
-	}
 	if withService && h.mac() {
 		if err := h.launchd().Reachable(ctx); err != nil {
 			return fmt.Errorf("%w. Run this in Terminal while logged in at the Mac's desktop. "+
@@ -64,6 +61,9 @@ func (h *Host) check(ctx context.Context, p paths, withService bool) error {
 		}
 	}
 	h.lookForAgents(ctx, p)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return portFree(p)
 }
 
@@ -89,14 +89,14 @@ func (h *Host) lookForAgents(ctx context.Context, p paths) {
 	}
 }
 
-// hasAgent looks where the sessions will: in the PATH of the login shell. On a Mac that is the
-// user's own one, started with the PATH that the service gets.
+// hasAgent looks where the sessions will: in the PATH of the user's login shell. On a Mac that is started
+// with the PATH that the service gets.
 func (h *Host) hasAgent(ctx context.Context, name string, p paths) bool {
+	path := h.Env["PATH"]
 	if h.mac() {
-		return h.FindAgent(name, agentEnv(h, p)["PATH"]) == nil
+		path = agentEnv(h, p)["PATH"]
 	}
-	_, err := h.Run(ctx, "bash", "-lc", "command -v '"+strings.ReplaceAll(name, "'", `'\''`)+"'")
-	return err == nil
+	return h.FindAgent(ctx, name, path) == nil
 }
 
 // portFree refuses an address that another program has on it or on either loopback.

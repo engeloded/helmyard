@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DEVICES, PIXEL, capturePane, chatOfEachTest, codexTalk, launch, log, now, photo, typeIn, viewers } from './chat-talk'
+import { DEVICES, PIXEL, capturePane, chatOfEachTest, claudeTalk, codexTalk, launch, log, now, photo, typeIn, viewers } from './chat-talk'
 import { loadState, tmux } from './helpers'
 
 // The whole way of a message: from the box in Chat, into the agent's own input box, into its
@@ -27,6 +27,30 @@ for (const [device, options] of DEVICES) {
       const confirmation = page.getByText('/office-hours was sent.', { exact: true })
       await expect(confirmation).toBeVisible()
       await expect(confirmation).toHaveCount(0)
+    })
+
+    test('the warning about a message goes away when the agent writes it down late', async ({ page }) => {
+      const talk = await claudeTalk()
+      talk.agent('Ready.')
+      const chat = `**/api/sessions/${talk.id}/chat/messages`
+      let arrived = false
+      await page.route(chat, (route) => {
+        const { id } = route.request().postDataJSON() as { id: string }
+        return route.fulfill({ json: { id, outcome: 'unconfirmed' } })
+      })
+      // The daemon's answer once it has seen the message in the conversation.
+      await page.route(`${chat}/*`, (route) => route.fulfill({ json: { id: path.basename(route.request().url()), outcome: arrived ? 'delivered' : 'unconfirmed' } }))
+      await open(page, { id: talk.id })
+      await page.getByRole('textbox', { name: 'Message' }).fill('look at this')
+      await page.locator('input[type=file]').setInputFiles(photo)
+      await expect(page.getByAltText('Photo to send')).toBeVisible()
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
+      const warning = page.getByText('This message may not have arrived')
+      await expect(warning).toBeVisible()
+
+      arrived = true
+      talk.user('look at this')
+      await expect(warning).toHaveCount(0)
     })
 
     for (const agent of ['claude', 'codex'] as const) {
@@ -159,7 +183,10 @@ for (const [device, options] of DEVICES) {
       await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
       await page.getByRole('button', { name: 'Open Terminal' }).click()
       await expect(page).toHaveURL(new RegExp(session.id))
-      await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
+      // The terminal of a phone has a box of its own, which here writes to the shell.
+      await expect(page.getByPlaceholder('Message the agent')).toHaveCount(0)
+      if (device === 'phone') await expect(page.getByPlaceholder('Type a command')).toBeVisible()
+      else await expect(page.getByRole('textbox', { name: 'Message' })).toHaveCount(0)
     })
 
     test('an agent that is started again in the shell it left goes on in Chat', async ({ page }) => {

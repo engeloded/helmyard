@@ -268,7 +268,7 @@ class _Ticket:
 
     def _list(self, cell: str, stored: list[str]) -> None:
         said = self._cells.get(cell)
-        entries = [entry for part in (said or "").split(",") if (entry := part.strip())]
+        entries = [entry for part in _parts(cell, said or "") if (entry := part.strip())]
         named = [entry for entry in entries if entry != "None"]
         if named and named != entries:
             self._wrong(f"{cell} names both None and entries: {_short(said)}")
@@ -408,6 +408,16 @@ def _has_fields(rows: list[tuple[str, str]]) -> bool:
 
 def _plain_cell(cell: str) -> str:
     return re.sub(r"\\(.)", r"\1", cell)
+
+
+def _parts(cell: str, said: str) -> list[str]:
+    """The entries of a list. In "Depends On" a comma in parentheses belongs to a note: what is in a pair is
+    blanked from the inside out, until only the commas between entries are left."""
+    plain, before = said, ""
+    while cell == "Depends On" and plain != before:
+        plain, before = re.sub(r"\([^()]*\)", lambda pair: "." * len(pair[0]), plain), plain
+    commas = [at for at, char in enumerate(plain) if char == ","]
+    return [said[start:end] for start, end in zip([0, *(at + 1 for at in commas)], [*commas, len(said)])]
 
 
 def _plain(word: str) -> str:

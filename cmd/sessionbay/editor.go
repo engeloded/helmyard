@@ -31,7 +31,7 @@ func editorOf(h *install.Host) (*editor.Editor, error) {
 // editorCommand installs VS Code for the browser, removes it or says how it is.
 func editorCommand(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprint(stderr, usage())
+		fmt.Fprint(stderr, usageText)
 		return exitUsage
 	}
 	flags := flag.NewFlagSet("editor "+args[0], flag.ContinueOnError)
@@ -51,7 +51,7 @@ func editorCommand(args []string, stdout, stderr io.Writer) int {
 	case "status":
 		do = func(ctx context.Context, e *editor.Editor) error { return editorStatus(ctx, e, stdout) }
 	default:
-		fmt.Fprint(stderr, usage())
+		fmt.Fprint(stderr, usageText)
 		return exitUsage
 	}
 	return installer(flags, args[1:], stdout, stderr, func(ctx context.Context, h *install.Host) error {

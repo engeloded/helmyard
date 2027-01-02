@@ -59,7 +59,9 @@ func updateRig(t *testing.T) (*rig, *publisher, *Releases) {
 			if p.pauseDownload.Load() {
 				p.downloadStarted <- struct{}{}
 				<-q.Context().Done()
-				return
+				// A plain return would answer 200 with nothing, which a client that is still
+				// reading takes for the download.
+				panic(http.ErrAbortHandler)
 			}
 			_, _ = w.Write(r.archive)
 		default:
@@ -233,7 +235,7 @@ func TestInterruptedEditorUpdateRecoversFromTheSavedUnit(t *testing.T) {
 	unit, _, err := r.e.readUnit()
 	r.check(err)
 	r.check(r.e.savePending(pendingUpdate{Previous: old, PreviousUnit: unit, Target: nextVersion, WasActive: true}))
-	next, err := unitWithData(Dir(r.e.DataDir), filepath.Join(Dir(r.e.DataDir), trialName), Pin{Version: nextVersion, Commit: strings.Repeat("a", 40)})
+	next, err := unitWith(unitStart, r.program(), Dir(r.e.DataDir), filepath.Join(Dir(r.e.DataDir), trialName), Pin{Version: nextVersion, Commit: strings.Repeat("a", 40)})
 	r.check(err)
 	r.check(writeFile(r.e.unitPath(), next, 0o644))
 	recovered, err := r.e.Recover(t.Context())
@@ -307,7 +309,7 @@ func TestRecoveryRestoresTheDefinitionBeforeRevealingTheOriginalProfile(t *testi
 	r.check(r.e.savePending(pendingUpdate{Previous: old, PreviousUnit: unit, Target: offer.Version, Commit: offer.commit, WasActive: true}))
 	r.check(r.e.stageProfile(t.Context()))
 	r.check(os.WriteFile(settings, []byte("candidate wrote this"), 0o600))
-	candidate, err := unitWithData(Dir(r.e.DataDir), serverData(Dir(r.e.DataDir)), Pin{Version: offer.Version, Commit: offer.commit})
+	candidate, err := unitWith(unitStart, r.program(), Dir(r.e.DataDir), serverData(Dir(r.e.DataDir)), Pin{Version: offer.Version, Commit: offer.commit})
 	r.check(err)
 	r.check(writeFile(r.e.unitPath(), candidate, 0o644))
 	checked := false

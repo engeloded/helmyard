@@ -57,15 +57,29 @@ func (s *Server) LendRows(ctx context.Context, pane Pane, needed, high func(cols
 	if err := s.quiet(ctx, pane); err != nil {
 		return nil, err
 	}
+	window, err := s.windowOf(ctx, pane)
+	if err != nil {
+		return nil, err
+	}
 	// The look and the loan are one step in tmux.
 	free := fmt.Sprintf("#{&&:#{&&:#{session_attached},#{==:#{pane_in_mode},0}},#{e|<:#{window_height},%d}}", needed(p.cols)+p.border)
+	hidden := s.lend(window)
 	out, err := s.borrow(ctx, pane, free, high(p.cols)+p.border)
 	if err != nil || out == "" {
+		hidden.back()
 		return nil, err
 	}
 	return &RowLoan{
-		Keep:     func() (bool, error) { return s.keep(ctx, pane, high) },
-		GiveBack: func() error { return s.giveBack(ctx, pane) },
+		Keep: func() (bool, error) {
+			if !hidden.renew() { // it came too late, and the viewers see the window again
+				hidden = s.lend(window)
+			}
+			return s.keep(ctx, pane, high)
+		},
+		GiveBack: func() error {
+			defer hidden.back()
+			return s.giveBack(ctx, pane, window)
+		},
 	}, nil
 }
 
@@ -104,7 +118,8 @@ func (s *Server) borrow(ctx context.Context, pane Pane, condition string, rows i
 	out, err := s.ask(ctx, "if-shell", "-F", "-t", pane.ID, condition, command)
 	if err != nil {
 		// tmux may have done it all the same.
-		return "", errors.Join(fmt.Errorf("tmux: borrow rows: %w", err), s.giveBack(ctx, pane))
+		window, _ := s.windowOf(ctx, pane) // without it a pinned size is not restored here
+		return "", errors.Join(fmt.Errorf("tmux: borrow rows: %w", err), s.giveBack(ctx, pane, window))
 	}
 	return out, nil
 }

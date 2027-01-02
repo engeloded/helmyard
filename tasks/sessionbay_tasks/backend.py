@@ -146,9 +146,12 @@ class TaskBackend(ABC):
         if target is None:
             raise TicketNotFound(canonical)
         return {
-            "depends_on": [t for t in tickets if t.id in target.depends_on],
-            "depended_on_by": [t for t in tickets if canonical in t.depends_on],
+            "depends_on": [t for t in tickets if t.id in self._waits_for(target)],
+            "depended_on_by": [t for t in tickets if canonical in self._waits_for(t)],
         }
+
+    def _waits_for(self, ticket: Ticket) -> set[str]:
+        return {graph_mod.meant(self.project.ids, entry) for entry in ticket.depends_on}
 
     def _tickets_with(self, roots: Sequence[str]) -> dict[str, Ticket]:
         """All tickets by id. Every root must be one of them."""
@@ -610,10 +613,11 @@ class TaskBackend(ABC):
             seen_ids.add(t.id)
 
             for dep in t.depends_on:
-                if dep and dep.startswith(f"{self.project.ids.prefix}-") and dep not in all_ids:
+                on = all_ids.get(graph_mod.meant(self.project.ids, dep))
+                if dep.startswith(f"{self.project.ids.prefix}-") and on is None:
                     errors.append(f"{t.id}: depends on {dep} which doesn't exist")
-                elif dep in all_ids and all_ids[dep].replaced_by:
-                    errors.append(f"{t.id}: depends on {dep}, which was replaced by {', '.join(all_ids[dep].replaced_by)}")
+                elif on is not None and on.replaced_by:
+                    errors.append(f"{t.id}: depends on {dep}, which was replaced by {', '.join(on.replaced_by)}")
             errors.extend(f"{t.id}: {error}" for error in _redirect_errors(t, all_ids))
 
             if check_required_fields:

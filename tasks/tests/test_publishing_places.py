@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 
 import pytest
 
-from sessionbay_tasks import projects
+from sessionbay_tasks import projects, publishing
 from tests.support import git, make_checkout
 from tests.support_projects import commits
 from tests.support_publish import home, make_remote, published, run_git, shop  # noqa: F401  (fixtures)
@@ -96,3 +97,65 @@ def test_from_files_to_published_and_back(moved):
     for more in ((), ("--apply",)):
         assert "is in files" in home.refusal("project", "publish", "shop", "--off", *more)
     assert "nonsense" in file.read_text()
+
+
+@pytest.mark.parametrize("name", ["shop.publish/look-backup.git", "shop.publish/repository.git", "shop.backups/mine.git"])
+def test_a_repository_among_the_programs_own_files_is_refused(published, tmp_path, name):  # noqa: F811
+    """Things are made and deleted in there, also in the folders of another project."""
+    database = tmp_path / "data/shop.db"
+    database.parent.mkdir(mode=0o700)
+    other = make_checkout(tmp_path / "other")
+    published.home.data_of("project", "add", "other", "--root", other, "--prefix", "OTH", "--database", database)
+    published.home.data_of("project", "add", "third", "--root", make_checkout(tmp_path / "third"), "--prefix", "THI",
+                           "--database", tmp_path / "data/third.db")
+    remote = database.parent / name.replace("shop.backups", "other.backups")
+    remote.parent.mkdir(mode=0o700)
+    make_remote(remote)
+    for project in ("other", "third"):
+        for more in ((), ("--onto", "none", "--apply")):
+            said = published.home.refusal("project", "publish", project, "--remote", remote, "--private", *more)
+            assert "where SessionBay keeps its own files" in said
+    # Also if the settings were written by hand, and accepted by an older version.
+    file = published.home.places.file("other")
+    file.write_text(json.dumps({**json.loads(file.read_text()), "publish": {"remote": str(remote)}}))
+    project = projects.Registry.read(published.home.places).projects["other"]
+    with pytest.raises(publishing.Stop, match="its own files"):
+        publishing._refuse_own_places(project.publish.local_path, [project])
+
+
+def test_only_marked_folders_of_old_looks_are_deleted(published, tmp_path):  # noqa: F811
+    published.ticket()
+    published.on()
+    folder = published.cache.parent
+    look, elsewhere = folder / "look-abcd1234", tmp_path / "elsewhere"
+    for path in (look, elsewhere, folder / "look-backup.git", folder / "look-nomark00", folder / "look-young000",
+                 folder / "look-badmark0", folder / "look-linkmark"):
+        path.mkdir()
+        (path / "ticket.md").write_text("x")
+    for path in (look, elsewhere, folder / "look-backup.git", folder / "look-young000"):
+        publishing.mark_scratch(path)
+    (folder / "look-badmark0" / publishing._MARK).write_text("mine")
+    (folder / "look-linkmark" / publishing._MARK).symlink_to(elsewhere / publishing._MARK)
+    (folder / "look-alink000").symlink_to(elsewhere)
+    before = {path.name for path in folder.glob("look-*")}
+    for path in folder.glob("look-*"):
+        if path.name != "look-young000":
+            os.utime(path, (1, 1))
+    os.utime(elsewhere, (1, 1))
+
+    published.run_pass()
+    assert before - {path.name for path in folder.glob("look-*")} == {look.name}
+    assert (elsewhere / "ticket.md").exists()
+
+
+def test_a_look_is_marked_while_it_lasts(published, monkeypatch):  # noqa: F811
+    published.ticket()
+    make_remote(published.remote)
+    seen = []
+    rehearse = publishing.rehearse
+    monkeypatch.setattr(publishing, "rehearse", lambda *args: (
+        seen.append((publishing._SCRATCH_NAME.fullmatch(args[-1].name), (args[-1] / publishing._MARK).read_text())), rehearse(*args)
+    )[1])
+    assert published.publish("--remote", published.remote, "--private", apply=False)[0] == 0
+    ((named, text),) = seen
+    assert named and text == publishing._MARKED

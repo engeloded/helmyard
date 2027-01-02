@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/engeloded/sessionbay/internal/loginshell"
 )
 
 func write(t *testing.T, path, text string, mode os.FileMode) {
@@ -142,6 +144,7 @@ recovery: {default: ask}
 alerts: {phone: true, ntfy: {enabled: true, include_text: true, server: "https://n.example", topic: t, token_env: N, priority: {needs_you: high, finished: low, limit: min}}}
 public_url: https://x.example
 theme: {palette: iris}
+terminal: {view: tmux, history_limit: 2000, agent_screen: agent}
 updates: {check: false, codex: true}
 shell: [~/bin/fish, -l]
 servers: [{name: a, url: https://a.example}]
@@ -201,7 +204,8 @@ func TestChanged(t *testing.T) {
 }
 
 func TestTheDefaultShellIsTheUsers(t *testing.T) {
-	for env, want := range map[string]string{"/bin/zsh": "/bin/zsh", "": "bash", "fish": "bash"} {
+	other := loginshell.Find("")
+	for env, want := range map[string]string{"/bin/sh": "/bin/sh", "": other, "fish": other, "/usr/sbin/nologin": other} {
 		t.Setenv("SHELL", env)
 		if got := loaded(t, "").ShellSpec().Command; !slices.Equal(got, []string{want}) {
 			t.Errorf("%q: %v", env, got)

@@ -1,8 +1,9 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
+import { SidebarEdge } from '../components/simple/SidebarEdge'
 import { useSidePanel } from '../hooks/useSidePanel'
-import { SIDEBAR_PX, sidebarChoice, SidebarWidth, useSidebar } from '../lib/sidebar'
+import { SIDEBAR_PX, sidebarChoice, SidebarWidth, useSidebar, useSidebarWidth, widthChoice } from '../lib/sidebar'
 import { useWideScreen } from '../lib/useWideScreen'
 import { useSidebarLayout } from '../lib/view'
 import { stubScreen } from './screen'
@@ -10,6 +11,7 @@ import { stubScreen } from './screen'
 beforeEach(() => {
   localStorage.clear()
   sidebarChoice.recall()
+  widthChoice.recall()
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -69,5 +71,54 @@ describe('the room beside the sidebar', () => {
     resize(1100)
     act(() => sidebarChoice.set('collapsed'))
     expect(result.current).toEqual({ fits: true, isOpen: false })
+  })
+})
+
+describe('the edge of the sidebar', () => {
+  const window_ = (width: number) => {
+    stubScreen(width)
+    vi.stubGlobal('innerWidth', width)
+  }
+  const edge = () => screen.getByRole('separator', { name: 'Width of the sidebar' })
+  const now = () => Number(edge().getAttribute('aria-valuenow'))
+  const kept = () => localStorage.getItem('sessionbay-sidebar-width')
+
+  it('moves by the arrow keys within its range, and Home and a double-click reset it', () => {
+    window_(1440)
+    render(<SidebarEdge />)
+    expect(now()).toBe(288)
+    fireEvent.keyDown(edge(), { key: 'ArrowRight' })
+    expect([now(), kept()]).toEqual([304, '304'])
+    for (let i = 0; i < 20; i++) fireEvent.keyDown(edge(), { key: 'ArrowRight' })
+    expect(now()).toBe(480)
+    for (let i = 0; i < 20; i++) fireEvent.keyDown(edge(), { key: 'ArrowLeft' })
+    expect(now()).toBe(232)
+    fireEvent.keyDown(edge(), { key: 'Home' })
+    expect([now(), kept()]).toEqual([288, ''])
+    fireEvent.keyDown(edge(), { key: 'ArrowLeft' })
+    fireEvent.doubleClick(edge())
+    expect(now()).toBe(288)
+  })
+
+  it('keeps the new width only at the end of a drag', () => {
+    window_(1440)
+    render(<SidebarEdge />)
+    edge().setPointerCapture = vi.fn()
+    fireEvent.pointerDown(edge(), { button: 0, clientX: 288, pointerId: 1 })
+    fireEvent.pointerMove(edge(), { clientX: 388, pointerId: 1 })
+    expect([now(), kept()]).toEqual([388, null])
+    fireEvent.pointerUp(edge(), { clientX: 400, pointerId: 1 })
+    expect([now(), kept()]).toEqual([400, '400'])
+  })
+
+  it('leaves room to the page in a smaller window, without forgetting the width', () => {
+    window_(1440)
+    localStorage.setItem('sessionbay-sidebar-width', '460')
+    const { result } = renderHook(useSidebarWidth)
+    expect(result.current).toEqual({ custom: 460, width: 460, max: 480 })
+    vi.stubGlobal('innerWidth', 1024)
+    act(() => void window.dispatchEvent(new Event('resize')))
+    expect(result.current).toEqual({ custom: 384, width: 384, max: 384 })
+    expect(kept()).toBe('460')
   })
 })

@@ -225,7 +225,14 @@ func TestSetters(t *testing.T) {
 	if _, err := s.SetRecovery("a", "sometimes"); err == nil {
 		t.Fatal("accepted an unknown recovery setting")
 	}
-	_, err := s.Rename("missing", "x", nil)
+	for _, on := range []bool{true, false} {
+		if row, err := s.SetTemporary("a", on); err != nil || row.Temporary != on {
+			t.Fatalf("temporary %v: %+v %v", on, row, err)
+		}
+	}
+	_, err := s.SetTemporary("missing", true)
+	wantErr(t, err, ErrNotFound)
+	_, err = s.Rename("missing", "x", nil)
 	wantErr(t, err, ErrNotFound)
 }
 
@@ -269,5 +276,36 @@ func TestOldLinksGetTheirProjectOnce(t *testing.T) {
 		if row, err := s.GetSession(id); err != nil || row.TicketProject != want {
 			t.Errorf("%s: %+v %v", id, row, err)
 		}
+	}
+}
+
+func TestAWriteIsToldOnce(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "ledger.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	told := func() bool {
+		select {
+		case <-s.Changed():
+			return true
+		default:
+			return false
+		}
+	}
+	told() // opening it wrote
+	for _, value := range []string{"one", "two"} {
+		if err := s.SetPreference("x", value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !told() || told() {
+		t.Error("two writes are one change, until that is read")
+	}
+	if _, err := s.Preferences("x"); err != nil || told() {
+		t.Errorf("a read is no change: %v", err)
+	}
+	if err := s.write(func(*sql.Tx, string) error { return errors.New("no") }); err == nil || told() {
+		t.Error("a write that failed is no change")
 	}
 }

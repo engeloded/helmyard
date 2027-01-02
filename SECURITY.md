@@ -68,8 +68,9 @@ their token. The token of the command line, the agents' hook and other SessionBa
 - Browsers use a random name of your install (`<random>.sessionbay.localhost`), because a cookie for `localhost` would be
   sent to every program on every local port.
 - Every request is checked for its `Host` and `Origin`, against other sites and DNS rebinding. Apart from the web app's
-  static files, the login and a bare health check, a request needs a login or the token. The one
-  exception is the hook by which Claude reports what it writes: it has a secret of its session, good for nothing else.
+  static files, the login and a bare health check, a request needs a login or the token. The two
+  exceptions are how Claude reports what it writes, and its model, effort and permission mode. Each has a secret of its session,
+  good for nothing else. Commands that Claude runs do not inherit the second one, since the next start goes by what it reports.
 - The command line uses a token that the daemon makes anew at each start, in its private data folder.
 - Secrets such as API keys are read from `env`, a file or a command. They are not stored in the database or logs.
 
@@ -131,15 +132,16 @@ What this does not cover:
 - VS Code in the browser is optional and is Microsoft's program. It downloads its server from Microsoft when first
   opened, which SessionBay's checksum does not cover. Its web views load from `vscode-cdn.net`. By its source code (not
   measured), the address of your SessionBay page, with your install's secret name, is part of that request.
-- The ticket board is experimental and off by default. `sessionbay tasks install --mcp` downloads the packages of its MCP
+- The ticket board is optional, and nothing of it is installed until you ask. `sessionbay tasks install --mcp` downloads the packages of its MCP
   server from PyPI (or the index your pip is set to), in the versions and with the checksums of
-  [tasks/requirements.txt](tasks/requirements.txt). Without `--mcp` it downloads nothing. The button in the setup and the
+  [tasks/requirements.txt](tasks/requirements.txt), on a Mac
+  [tasks/requirements-macos.txt](tasks/requirements-macos.txt). Without `--mcp` it downloads nothing. The button in the setup and the
   Settings does the same as the command with `--mcp`, and only when you press it.
-- Tickets of Jira or GitHub are experimental and off by default. Turned on, SessionBay asks your Jira site, or github.com through `gh`, with
+- A project has no tickets until it names a source. With Jira or GitHub as the source, SessionBay asks your Jira site, or github.com through `gh`, with
   your login. It changes nothing there unless `write` is on in the `tasks` of that project and you click. With `start_moves_ticket` in a project's `tasks`, off by
   default, your start of a session from a ticket counts as such a click. Titles and texts of tickets are other people's words:
   they are shown without HTML, scripts and remote pictures, and a title goes into an agent's prompt only through an action's template
-  that you can read before the start. See [docs/tasks-contract.md](docs/tasks-contract.md).
+  that you can read before the start. See [docs/configuration.md](docs/configuration.md#tickets).
 - Pull requests are off until you turn them on. SessionBay then asks GitHub, through `gh` and with the login it has, for your
   open pull requests, those that ask for your review and their checks: every five minutes, every minute while checks run, and
   when you ask. It holds no token and only reads. The list is kept in `pulls-cache.json` in the data folder, readable by your

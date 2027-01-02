@@ -53,9 +53,7 @@ type Config struct {
 	Shell []string
 	// OldTasks is the block that once named one source for the whole app. It does nothing; its token
 	// is still kept from the sessions.
-	OldTasks Tasks
-	// Experimental turns on what is not tested enough to be offered.
-	Experimental Experimental
+	OldTasks     Tasks
 	Projects     map[string]Project
 	ProjectOrder []string // the keys of Projects in the file's order
 	Actions      []Action // in the file's order: the first match is the main button
@@ -67,6 +65,7 @@ type Config struct {
 	Alerts        Alerts
 	Theme         Theme
 	Updates       Updates
+	Terminal      Terminal
 	// HookFolders are folders whose sessions report also when the app did not start them.
 	HookFolders []string
 	// Listen is the IP address and the port that the daemon serves, where neither its flag nor its
@@ -77,6 +76,9 @@ type Config struct {
 	PublicURL string
 	// Warnings are problems that do not keep the file from being used.
 	Warnings []string
+	// OldTasksWarning is the one of them about the top-level tasks block, "" without that block. Whoever has only that
+	// has lost the tickets.
+	OldTasksWarning string
 	// Given are the paths of the keys that the file has, such as agents.work.models.
 	Given []string
 }
@@ -102,36 +104,6 @@ type Tasks struct {
 	Write bool
 	// StartMoves moves a ticket to In Progress when the user starts a session from it.
 	StartMoves bool
-}
-
-// Experimental holds the features that are off unless the file turns them on.
-type Experimental struct {
-	// Jira allows a project's tasks.mode jira, and GitHub github.
-	Jira, GitHub bool
-	// Tasks allows the ticket board: sessionbay tasks, sessionbay taskctl and a project's tasks.mode builtin.
-	Tasks bool
-}
-
-// Modes are the values of a project's tasks.mode that are switched on, beside off. Without any, nothing of
-// tickets and their actions is there.
-func (e Experimental) Modes() (modes []string) {
-	for _, one := range e.switches() {
-		if one.on {
-			modes = append(modes, one.mode)
-		}
-	}
-	return modes
-}
-
-type modeSwitch struct {
-	mode, path string
-	on         bool
-}
-
-func (e Experimental) switches() []modeSwitch {
-	return []modeSwitch{
-		{TasksJira, "experimental.jira", e.Jira}, {TasksGitHub, "experimental.github", e.GitHub}, {TasksBuiltin, "experimental.tasks", e.Tasks},
-	}
 }
 
 // Project is a folder to work in, and where its tickets come from, if it has any.
@@ -182,16 +154,17 @@ func defaults() *Config {
 		Agents:        []Agent{{Name: "claude", Harness: store.HarnessClaude}, {Name: "codex", Harness: store.HarnessCodex}},
 		DefaultAgent:  "claude",
 		Shell:         defaultShell(),
-		GroupBy:       []string{"epic", "ticket", "parent_session", "folder"},
+		GroupBy:       []string{"epic", "ticket", "parent_session"},
 		TicketPattern: regexp.MustCompile(defaultTicketPattern),
 		Permissions:   store.PermissionAsk,
 		Recovery:      Recovery{Default: store.RecoveryResume, Helpers: recovery.HelpersWithParent, Prompt: recovery.DefaultPrompt},
 		Alerts: Alerts{Browser: true, HideTitles: true, SeenWithinMinutes: 5, Ntfy: Ntfy{
 			Server: defaultNtfyServer, IncludeText: true, Priority: NtfyPriority{"high", "high", "high"},
 		}},
-		Theme:   Theme{Palette: Palettes[0], Clock: true},
-		Updates: Updates{Check: true},
-		Listen:  DefaultListen,
+		Theme:    Theme{Palette: Palettes[0], Clock: true},
+		Updates:  Updates{Check: true},
+		Terminal: Terminal{View: TerminalViewOwn, HistoryLimit: DefaultHistoryLimit, AgentScreen: AgentScreenNormal},
+		Listen:   DefaultListen,
 	}
 }
 

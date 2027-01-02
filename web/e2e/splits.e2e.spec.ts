@@ -143,7 +143,7 @@ test('panes are nested, resized, enlarged, closed and brought back', async ({ pa
   // Enlarged over the others, and back.
   await inPane(page, 'Recipe box').getByRole('button', { name: 'Enlarge' }).click()
   await expect(panes(page)).toHaveCount(1)
-  await expect(page.getByRole('separator')).toHaveCount(0)
+  await expect(page.getByRole('separator', { name: /of the panes$/ })).toHaveCount(0)
   await inPane(page, 'Recipe box').getByRole('button', { name: 'Back to the split' }).click()
   await expect(panes(page)).toHaveCount(3)
 
@@ -338,7 +338,7 @@ test('Back goes to the page before, in the pane that had it', async ({ page }) =
   await expect(paneOf(page, 'Bakery orders')).toBeVisible()
 })
 
-test('a session that is closed in its pane leads that pane to the list, and no other', async ({ page }) => {
+test('a session that is ended in a split window takes its pane with it, and no other', async ({ page }) => {
   const kiosk = await launch('shell', 'Ferry kiosk')
   await openTwo(page)
   // The last step in the history that the panes share is one of the other pane.
@@ -355,10 +355,25 @@ test('a session that is closed in its pane leads that pane to the list, and no o
   await pane.getByRole('button', { name: 'Session actions' }).click()
   await pane.getByRole('button', { name: 'End session' }).click()
   await pane.getByRole('dialog').getByRole('button', { name: 'End session', exact: true }).click()
-  await expect(paneOf(page, 'Overview')).toBeVisible()
+  await expect(panes(page)).toHaveCount(1)
   await expect(paneOf(page, 'History')).toBeVisible()
-  await expect(panes(page)).toHaveCount(2)
   await expect.poll(() => hasTmux(kiosk.tmux_session)).toBe(false)
+  await expect(page.getByText(/keeps? running/)).toHaveCount(0)
+})
+
+test('a session ended from the sidebar takes its pane with it, also one that is not in use', async ({ page }) => {
+  const stall = await launch('shell', 'Flower stall')
+  await openTwo(page)
+  await sidebar(page).getByRole('link', { name: /Flower stall/ }).click()
+  await expect(paneOf(page, 'Flower stall')).toBeVisible()
+  await inPane(page, 'Harbour lights').locator('.xterm-screen').click()
+  await expectFocused(page, 'Harbour lights')
+  await sidebar(page).getByRole('button', { name: 'Actions for Flower stall' }).click()
+  await page.getByRole('menuitem', { name: 'End session' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'End session', exact: true }).click()
+  await expect(panes(page)).toHaveCount(1)
+  await expect(paneOf(page, 'Harbour lights')).toBeVisible()
+  await expect.poll(() => hasTmux(stall.tmux_session)).toBe(false)
 })
 
 test('without room beside, the new pane goes below', async ({ page }) => {
@@ -459,8 +474,8 @@ test('the panes end above the on-screen keyboard that types into one', async ({ 
   const whole = await end()
   await keyboard(500)
   await expect.poll(end).toBeLessThanOrEqual(500)
-  const terminal = (await inPane(page, 'Bakery orders').locator('.xterm').boundingBox())!
-  expect(terminal.y + terminal.height).toBeLessThanOrEqual(500)
+  // The own view's terminal has its new rows once the daemon has sent them.
+  await expect.poll(async () => { const { y, height } = (await inPane(page, 'Bakery orders').locator('.xterm').boundingBox())!; return y + height }).toBeLessThanOrEqual(500)
   // The search in the same pane is no terminal: the browser shows such a box by itself.
   await inPane(page, 'Bakery orders').getByRole('button', { name: 'Session actions' }).focus()
   await expect.poll(end).toBe(whole)

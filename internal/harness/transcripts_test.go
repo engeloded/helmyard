@@ -33,3 +33,20 @@ func TestOnlyTheOldestTranscriptsAreLeftOut(t *testing.T) {
 		}
 	}
 }
+
+func TestTheFolderOfTheNextConversation(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 31, 10, 0, 0, 0, time.Local)
+	want := codexSessions(dir)
+	for _, name := range []string{"", "2026", "12", "31"} {
+		want = filepath.Join(want, name)
+		if name != "" {
+			if err := os.MkdirAll(want, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := CodexDay(dir, now); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}

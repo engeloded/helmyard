@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/engeloded/sessionbay/internal/config"
@@ -141,21 +140,10 @@ func (s *Server) answerConfig(w http.ResponseWriter, r *http.Request, backup str
 	writeJSON(w, http.StatusOK, body)
 }
 
-// configFields offers only the agents that are on this machine, or all while none is found. The
-// settings of the tickets are offered only with one of the experimental features on that need them.
+// configFields offers only the agents that are on this machine, or all while none is found.
 func (s *Server) configFields() []config.Field {
 	fields := config.Fields()
-	modes := s.cfg.Config.Experimental.Modes()
-	if len(modes) == 0 {
-		fields = slices.DeleteFunc(fields, func(f config.Field) bool {
-			top, _, _ := strings.Cut(f.Path, ".")
-			return top == "actions" || strings.HasPrefix(f.Path, "projects.*.tasks")
-		})
-	}
 	for i, f := range fields {
-		if f.Path == "projects.*.tasks.mode" {
-			fields[i].Choices = append([]string{config.TasksOff}, modes...)
-		}
 		if f.Path != "agents.*.harness" || s.cfg.Programs == nil {
 			continue
 		}

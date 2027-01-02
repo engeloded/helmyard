@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -384,4 +386,60 @@ func TestStepsDoNotHoldUpReaders(t *testing.T) {
 	w.c.Retry()
 	w.mode(jiratest.OK)
 	<-done
+}
+
+// Five projects with one token that Jira refuses send it once, not five times: Atlassian locks accounts.
+func TestARefusedLoginIsSharedBetweenCaches(t *testing.T) {
+	w := newWorld(t)
+	w.f.Accept("another")
+	other := w.o
+	other.File = filepath.Join(t.TempDir(), "other.json")
+	second := NewCache(other)
+	Share([]*Cache{w.c, second})
+	w.c.Step(t.Context())
+	second.Step(t.Context())
+	asked := second.With(t.Context(), func(*Client, Login) error { return nil })
+	if reason(second.State()) != ReasonAuth || asked == nil || w.f.Requests() != 1 {
+		t.Fatalf("%+v, %v, %d requests", second.State().Problem, asked, w.f.Requests())
+	}
+	// Asked for a new look, one sends it; once it is accepted the others try it too.
+	w.f.Accept(jiratest.Token)
+	w.c.Retry()
+	w.c.Step(t.Context())
+	w.now = w.now.Add(10 * time.Minute)
+	second.Step(t.Context())
+	if reason(w.c.State()) != "" || reason(second.State()) != "" {
+		t.Errorf("%+v, %+v", w.c.State().Problem, second.State().Problem)
+	}
+}
+
+// Projects with one login on one site name to Jira's search what any of them wrote lately, at most 50 together.
+func TestTheLatestWritesAreSharedBetweenCaches(t *testing.T) {
+	w := newWorld(t)
+	other := w.o
+	other.File = filepath.Join(t.TempDir(), "other.json")
+	second := NewCache(other)
+	other.Email, other.File = "someone@else.example", filepath.Join(t.TempDir(), "third.json")
+	third := NewCache(other)
+	Share([]*Cache{w.c, second, third})
+	var both sync.WaitGroup
+	for _, c := range []*Cache{w.c, second} {
+		both.Add(1)
+		go func() {
+			defer both.Done()
+			for i := range 40 {
+				c.client.Wrote(strconv.Itoa(1000 + i))
+				c.client.reconcile()
+			}
+		}()
+	}
+	both.Wait()
+	w.c.client.Wrote("7")
+	second.Step(t.Context())
+	if got := w.f.Reconciled(); len(got) == 0 || len(got) > maxReconcile || !slices.Contains(got, 7) {
+		t.Errorf("the other cache named %v", got)
+	}
+	if got := third.client.reconcile(); got != nil {
+		t.Errorf("another login names %v", got)
+	}
 }

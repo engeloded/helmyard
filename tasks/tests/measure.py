@@ -72,7 +72,6 @@ class Home:
 
     def install(self, *options: str, on: bool = True) -> None:
         (self.folder / ".config/sessionbay/tasks").mkdir(parents=True)
-        (self.folder / ".config/sessionbay/config.yaml").write_text(f"experimental: {{ tasks: {str(on).lower()} }}\n")
         if not on:
             return
         said(self._plan["sessionbay"], "tasks", "install", *options, cwd=self.folder, env=self.env)
@@ -470,7 +469,7 @@ def mcp(bench: Bench) -> dict:
 
 
 def idle(bench: Bench) -> dict:
-    """Three daemons side by side: with the board on, off, and on under strace."""
+    """Three daemons side by side: with the engine installed, without it, and with it under strace."""
     ticks = os.sysconf("SC_CLK_TCK")
     trace = bench.scratch / "trace"
     traced = Path(bench.plan["traced"])

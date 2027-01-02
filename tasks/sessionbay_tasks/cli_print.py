@@ -43,6 +43,8 @@ def move_text(data: dict[str, Any], *, undo: bool) -> str:
         lines += _part("Not taken along: INDEX.md, the dates in the lists of members, and", data["left_out"])
     if "written" in data:
         lines += [f"  tickets       {data['tickets']}", f"  files         {data['written']} to write, {data['removed']} to remove"]
+        lines += _part("Files that get another text", data["replaced_files"])
+        lines += _part("Files that go", data["removed_files"])
     lines += _part("Problems, to be corrected in the files" if not undo else "Problems", data["problems"])
     lines += _part("What keeps a write to the files from being made now", data["blocked_by"])
     return "\n".join([*lines, "", *data["notes"]])

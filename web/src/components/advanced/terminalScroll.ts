@@ -67,7 +67,11 @@ interface Drag {
  * daemon scrolls by that many rows: see terminal_input.go. Otherwise xterm's own scrollback
  * moves, or in a full-screen program the arrow keys do.
  */
-export function attachTerminalScroll(host: HTMLElement, term: Terminal): () => void {
+export function attachTerminalScroll(
+  host: HTMLElement,
+  term: Terminal,
+  { ownsHistory = false, sendBytes }: { ownsHistory?: boolean; sendBytes?: (bytes: Uint8Array) => void } = {},
+): () => void {
   let waitingPx = 0;
   let at: Point = { clientX: 0, clientY: 0 };
   let speed = 0; // px/ms, while a flick goes on
@@ -78,23 +82,40 @@ export function attachTerminalScroll(host: HTMLElement, term: Terminal): () => v
   let lastWheel: WheelMove | null = null;
   let wheelEnded = false;
 
+  /** xterm's own scrollback moves, not the program. */
+  const isLocal = () => term.modes.mouseTrackingMode === "none" && term.buffer.active.type === "normal";
   const screenRect = () => host.querySelector(".xterm-screen")?.getBoundingClientRect();
   const rowHeight = () => (screenRect()?.height ?? 0) / term.rows;
 
-  const wheelReport = (button: number) => {
+  /** Whether the program takes mouse reports in the old encoding, as it does unless it asked
+   *  for SGR. xterm has no public word for it. */
+  const isOldEncoding = () =>
+    (term as unknown as { _core?: { coreMouseService?: { activeEncoding?: string } } })._core?.coreMouseService?.activeEncoding === "DEFAULT";
+
+  /** Sends `count` wheel reports for the cell under the pointer. */
+  const reportWheel = (button: number, count: number) => {
     const rect = screenRect();
-    if (!rect) return "";
-    const cell = (offset: number, size: number, count: number) => Math.min(Math.max(Math.floor((offset / size) * count) + 1, 1), count);
+    if (!rect) return;
+    const cell = (offset: number, size: number, cells: number) => Math.min(Math.max(Math.floor((offset / size) * cells) + 1, 1), cells);
     const col = cell(at.clientX - rect.left, rect.width, term.cols);
-    // The last row is tmux's status line, where the wheel would change the window.
-    const row = Math.min(cell(at.clientY - rect.top, rect.height, term.rows), Math.max(term.rows - 1, 1));
-    return `\x1b[<${button};${col};${row}M`;
+    // With an older server the last row of tmux's view can be its status line, where the wheel would change the window.
+    const last = ownsHistory ? term.rows : Math.max(term.rows - 1, 1);
+    const row = Math.min(cell(at.clientY - rect.top, rect.height, term.rows), last);
+    if (sendBytes && isOldEncoding()) {
+      // A byte each, from 32 on, so the last column or row it can name is 223. Past it there is
+      // no report, as xterm does.
+      if (col > 223 || row > 223) return;
+      const report = [0x1b, 0x5b, 0x4d, 32 + button, 32 + col, 32 + row];
+      sendBytes(Uint8Array.from(Array.from({ length: count }, () => report).flat()));
+    } else {
+      term.input(`\x1b[<${button};${col};${row}M`.repeat(count));
+    }
   };
 
   const scrollRows = (rows: number) => {
     const count = Math.abs(rows);
     if (term.modes.mouseTrackingMode !== "none") {
-      term.input(wheelReport(rows < 0 ? WHEEL_UP : WHEEL_DOWN).repeat(count));
+      reportWheel(rows < 0 ? WHEEL_UP : WHEEL_DOWN, count);
     } else if (term.buffer.active.type === "normal") {
       term.scrollLines(rows);
     } else {
@@ -124,7 +145,12 @@ export function attachTerminalScroll(host: HTMLElement, term: Terminal): () => v
       if (Math.abs(speed) < MIN_MOMENTUM_SPEED) speed = 0;
     }
     lastFrame = now;
-    if (now - lastBatch >= BATCH_INTERVAL_MS && Math.abs(waitingPx) >= height) {
+    // The browser's own history: no program waits for it, so the text stays under the finger.
+    if (ownsHistory && isLocal()) {
+      const rows = Math.trunc(waitingPx / height);
+      waitingPx -= rows * height;
+      if (rows !== 0) term.scrollLines(rows);
+    } else if (now - lastBatch >= BATCH_INTERVAL_MS && Math.abs(waitingPx) >= height) {
       lastBatch = now;
       sendBatch(height);
     }
@@ -135,7 +161,8 @@ export function attachTerminalScroll(host: HTMLElement, term: Terminal): () => v
     frame ??= window.requestAnimationFrame(run);
   };
 
-  const bounded = (px: number, height: number) => clamp(px, (MAX_BATCH_ROWS + MAX_WAITING_ROWS) * height);
+  const bounded = (px: number, height: number) =>
+    ownsHistory && isLocal() ? px : clamp(px, (MAX_BATCH_ROWS + MAX_WAITING_ROWS) * height);
 
   const stop = () => {
     speed = 0;
@@ -164,8 +191,10 @@ export function attachTerminalScroll(host: HTMLElement, term: Terminal): () => v
       event.stopPropagation(); // the page moves first, and xterm must not keep it from that
       return;
     }
-    // xterm scrolls its own scrollback well itself.
-    if (term.modes.mouseTrackingMode === "none" && term.buffer.active.type === "normal") return;
+    // xterm's own scrollback. tmux's view leaves the wheel to it. The own view, where it is the
+    // history, scrolls it by the distance, at once: no program waits for it.
+    const local = isLocal();
+    if (local && !ownsHistory) return;
     // Also sideways: xterm would scroll by it, and the browser would go back a page.
     event.preventDefault();
     event.stopPropagation();
@@ -184,6 +213,13 @@ export function attachTerminalScroll(host: HTMLElement, term: Terminal): () => v
     const px = event.deltaY * ({ [WheelEvent.DOM_DELTA_LINE]: height, [WheelEvent.DOM_DELTA_PAGE]: height * term.rows }[event.deltaMode] ?? 1);
     speed = 0;
     at = event;
+    if (local) {
+      waitingPx = (px * waitingPx < 0 ? 0 : waitingPx) + px;
+      const rows = Math.trunc(waitingPx / height);
+      waitingPx -= rows * height;
+      if (rows !== 0) term.scrollLines(rows);
+      return;
+    }
     // A turn forgets the rows that still waited, but not the part of a row.
     waitingPx = bounded((px * waitingPx < 0 ? waitingPx % height : waitingPx) + px, height);
     schedule();

@@ -28,3 +28,33 @@ func TestSame(t *testing.T) {
 		t.Error("nothing is the same as a text")
 	}
 }
+
+// What was typed as plain text is shown as it was typed, and a date is not lost.
+func TestPlainTextStaysPlain(t *testing.T) {
+	for typed, want := range map[string]string{
+		"- not a list":        `\- not a list`,
+		"+ nor this":          `\+ nor this`,
+		"1. nor this":         `1\. nor this`,
+		"12) nor this":        `12\) nor this`,
+		"---":                 `\---`,
+		"- - -":               `\- - -`,
+		"Title\n===":          "Title  \n\\===",
+		"a &amp; b &#38; c":   `a \&amp; b &\#38; c`,
+		"a - b, 1.5 and -x &": "a - b, 1.5 and -x &",
+	} {
+		raw, err := json.Marshal(document(typed))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := markdown(raw); got != want {
+			t.Errorf("%q: %q, want %q", typed, got, want)
+		}
+		if !same(raw, document(typed)) {
+			t.Errorf("%q is not the same as itself", typed)
+		}
+	}
+	dated := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"by "},{"type":"date","attrs":{"timestamp":"1582152559000"}}]}]}`
+	if got := markdown(json.RawMessage(dated)); got != "by 2020-02-19" {
+		t.Errorf("%q", got)
+	}
+}

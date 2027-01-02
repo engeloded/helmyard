@@ -242,21 +242,9 @@ const COLORS = {
   'statusBarItem.warningBackground': '--secondary',
 }
 
-/** What xterm shows for the 16 colours where the app names none, as at night (its ThemeService). */
-const XTERM = {
-  black: '#2e3436', red: '#cc0000', green: '#4e9a06', yellow: '#c4a000',
-  blue: '#3465a4', magenta: '#75507b', cyan: '#06989a', white: '#d3d7cf',
-  brightBlack: '#555753', brightRed: '#ef2929', brightGreen: '#8ae234', brightYellow: '#fce94f',
-  brightBlue: '#729fcf', brightMagenta: '#ad7fa8', brightCyan: '#34e2e2', brightWhite: '#eeeeec',
-}
-
 const byte = (value) => Math.round(value).toString(16).padStart(2, '0')
 
-/** rgba(...) as VS Code takes it. */
-function hexOfRgba(rgba) {
-  const [r, g, b, a] = rgba.match(/[\d.]+/g).map(Number)
-  return `#${[r, g, b, a * 255].map(byte).join('')}`
-}
+const ANSI = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'].flatMap((name) => [name, `bright${name[0].toUpperCase()}${name.slice(1)}`])
 
 /** The terminal in the editor has the colours of the app's own. */
 function terminalColors(isDay, palette) {
@@ -264,10 +252,10 @@ function terminalColors(isDay, palette) {
   return {
     'terminal.background': theme.background,
     'terminal.foreground': theme.foreground,
-    'terminal.selectionBackground': hexOfRgba(theme.selectionBackground),
+    'terminal.selectionBackground': theme.selectionBackground,
     'terminalCursor.foreground': theme.cursor,
     'terminalCursor.background': theme.background,
-    ...Object.fromEntries(Object.entries(XTERM).map(([name, usual]) => [`terminal.ansi${name[0].toUpperCase()}${name.slice(1)}`, theme[name] ?? usual])),
+    ...Object.fromEntries(ANSI.map((name) => [`terminal.ansi${name[0].toUpperCase()}${name.slice(1)}`, theme[name]])),
   }
 }
 

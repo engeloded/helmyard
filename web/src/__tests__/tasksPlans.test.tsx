@@ -216,6 +216,22 @@ describe('epics', () => {
     await waitFor(() => expect(taskApi.apply).toHaveBeenCalledWith('b', { move: { keys: ['A-2', 'A-1'], from: 'A-9', to: 'A-9', before: 'A-3' } }, 'c1'))
   })
 
+  it('asks before an order that is not saved is left for another ticket', async () => {
+    const box = await openEpic()
+    fireEvent.click(within(box).getByRole('button', { name: 'A-1 later' }))
+    fireEvent.click(within(box).getByRole('link', { name: /Third/ }))
+    const asked = await screen.findByRole('dialog', { name: 'Leave without saving?' })
+    fireEvent.click(within(asked).getByRole('button', { name: 'Stay' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(within(box).getByRole('button', { name: 'Save the order' })).toBeInTheDocument()
+  })
+
+  it('has a search of tickets that a finger can hit', async () => {
+    const box = await openEpic()
+    fireEvent.click(within(box).getByRole('button', { name: 'Add a ticket…' }))
+    expect(within(await dialog()).getByRole('searchbox', { name: 'Find a ticket' })).toHaveClass('min-tap-44', 'text-base', 'md:text-sm')
+  })
+
   it('says why an order was not saved, and takes it back', async () => {
     taskApi.look.mockResolvedValue(look({ code: undefined, problems: ['Not like this'] }))
     const box = await openEpic()

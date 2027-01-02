@@ -5,6 +5,7 @@ import * as path from 'node:path'
 import * as readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { startDaemon, stopDaemon } from './daemon'
+import { restartAsked } from './helpers'
 import { makeRun } from './setup'
 import { STATE_ENV } from './state'
 
@@ -90,10 +91,8 @@ async function openTasks(page: Page, isNew = true) {
 }
 
 /** Restarts as the service would, once the daemon wants it. */
-async function restartWanted() {
-  const wanted = inRoot('restart-wanted')
-  await expect.poll(() => fs.existsSync(wanted)).toBe(true)
-  fs.rmSync(wanted)
+async function restartWanted(page: Page) {
+  await restartAsked(page, run!.state.root)
   await stopDaemon(run!.state)
   await startDaemon(run!.state, new URL(run!.state.apiURL).host)
 }
@@ -105,7 +104,7 @@ async function finish(page: Page) {
     await expect(page.getByRole('region', { name })).toBeVisible()
   }
   await page.getByRole('button', { name: 'Finish' }).click()
-  await restartWanted()
+  await restartWanted(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached({ timeout: 20_000 })
 }
 
@@ -150,7 +149,7 @@ test('SessionBay Tasks is installed, and its tickets outlive another choice', as
   const install = page.getByRole('button', { name: 'Install SessionBay Tasks' })
   await expect(install).toBeEnabled()
   await expect(builtin(page)).toHaveAttribute('disabled', '')
-  expect(fs.existsSync(engineFolder())).toBe(false)
+  expect(fs.existsSync(engineFolder()), 'the engine is there before it was installed').toBe(false)
   await shot(page, 'install')
   await install.click()
   // Without a network the boards work, and the page says what does not.
@@ -164,7 +163,7 @@ test('SessionBay Tasks is installed, and its tickets outlive another choice', as
 
   const sessionbay = (...args: string[]) => cp.execFileSync(state.bin, args, { env: state.env, cwd: state.work, stdio: ['ignore', 'pipe', 'pipe'] })
   // The command as the page shows it, in a folder that is no repository.
-  expect(fs.existsSync(path.join(state.work, '.git'))).toBe(false)
+  expect(fs.existsSync(path.join(state.work, '.git')), 'the folder is a repository').toBe(false)
   sessionbay(...command.slice(1))
   sessionbay('taskctl', '--project', 'shop', 'create', '--title', 'Round the sum', '--type', 'Task', '--priority', 'P1', '--component', 'web', '--effort', 'S')
   await shows(page, 'Round the sum')
@@ -239,16 +238,17 @@ test('Jira shows its tickets, and nothing of SessionBay Tasks is installed', asy
 
 test('the Settings install it, offer it only then, and remove it again', async ({ page }) => {
   test.setTimeout(150_000)
-  await newInstall(page, { config: (work) => `experimental: { tasks: true }\nprojects:\n  SHOP:\n    folder: ${work}\n` })
+  await newInstall(page, { config: (work) => `projects:\n  SHOP:\n    folder: ${work}\n` })
   const card = page.getByRole('region', { name: 'SessionBay Tasks' })
-  const source = page.getByRole('radio', { name: 'SessionBay Tasks' })
+  const choose = (mode: string) => page.getByRole('combobox', { name: 'Tickets from' }).selectOption({ label: mode })
+  const source = page.getByRole('option', { name: 'SessionBay Tasks' })
   const open = async () => {
     await page.goto(run!.state.baseURL + '/settings/projects')
     await page.getByRole('button', { name: /^SHOP/ }).click()
   }
   const apply = async () => {
     await page.getByRole('button', { name: 'Save and apply' }).click()
-    await restartWanted()
+    await restartWanted(page)
   }
   await open()
   await expect(source).toBeDisabled()
@@ -258,20 +258,19 @@ test('the Settings install it, offer it only then, and remove it again', async (
   await fits(page)
   await shot(page, 'settings')
   // The daemon refuses it too.
-  const text = `experimental: { tasks: true }\nprojects: { SHOP: { folder: ${run!.state.work}, tasks: { mode: builtin } } }\n`
+  const text = `projects: { SHOP: { folder: ${run!.state.work}, tasks: { mode: builtin } } }\n`
   const check = await page.request.post(run!.state.baseURL + '/api/config/validate', { data: { text }, headers: { Origin: run!.state.baseURL } })
   expect(await check.json()).toMatchObject({ valid: false, problems: [{ path: 'projects.SHOP.tasks.mode' }] })
 
   await card.getByRole('button', { name: 'Install SessionBay Tasks' }).click()
   await expect(source).toBeEnabled({ timeout: 60_000 })
-  await page.locator('label').filter({ hasText: /^SessionBay Tasks$/ }).click()
+  await choose('SessionBay Tasks')
   await apply()
   await open()
   await expect(card).toContainText('Used by SHOP')
   await expect(card.getByRole('button', { name: /^Remove/ })).toHaveCount(0)
   await shot(page, 'settings-used')
-  // By its label, which a click waits for until nothing covers it.
-  await page.locator('label').filter({ hasText: /^Off$/ }).click()
+  await choose('Off (default)')
   await apply()
   await open()
   await card.getByRole('button', { name: 'Remove SessionBay Tasks…' }).click()

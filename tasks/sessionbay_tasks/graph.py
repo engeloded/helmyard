@@ -25,6 +25,12 @@ def canonical_root(ids: TicketIds, ticket_id: str) -> str:
     return ids.canonical(ticket_id.partition("(")[0].strip() or ticket_id)
 
 
+def meant(ids: TicketIds, entry: str) -> str:
+    """What an entry of a list of dependencies stands for: the id of a ticket, or free text as it is. Two entries
+    are compared by this and never as they are written, as one of them can carry a note."""
+    return canonical_root(ids, entry) if ids.looks_like_id(entry) else entry
+
+
 def build_graph(
     ids: TicketIds,
     tickets_by_id: dict[str, Ticket],
@@ -124,6 +130,15 @@ def build_graph(
     return {"nodes": nodes, "edges": edge_list}
 
 
+def reaches(ids: TicketIds, tickets_by_id: dict[str, Ticket], starts: Iterable[str], target: str) -> bool:
+    """Whether one of *starts* is *target* or depends on it, over any number of steps."""
+    forward = _forward_adjacency(ids, tickets_by_id)
+    seen: set[str] = set()
+    for start in starts:
+        _bfs(start, forward, seen)
+    return target in seen
+
+
 def direct_edges(ids: TicketIds, tickets: Iterable[Ticket]) -> list[dict[str, str]]:
     """Each dependency on a ticket as ``{from, to, entry}``: *entry* is how the ticket has it, which
     can carry a note. Free text is left out, and an id without a ticket is not."""
@@ -136,10 +151,7 @@ def direct_edges(ids: TicketIds, tickets: Iterable[Ticket]) -> list[dict[str, st
 def _forward_adjacency(ids: TicketIds, tickets_by_id: dict[str, Ticket]) -> dict[str, list[str]]:
     """Return ``{ticket id: [ids it depends on]}`` with canonical dep ids."""
     return {
-        tid: [
-            canonical_root(ids, dep) if ids.looks_like_id(dep) else dep
-            for dep in ticket.depends_on
-        ]
+        tid: [meant(ids, dep) for dep in ticket.depends_on]
         for tid, ticket in tickets_by_id.items()
     }
 

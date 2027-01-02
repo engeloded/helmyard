@@ -114,8 +114,20 @@ func TestTheHooksMakeAWaitAppearAndGo(t *testing.T) {
 
 	say("user", `{"type":"tool_result","tool_use_id":"toolu_1"}`)
 	r.waitFor("the answer", func() bool { return len(d.Waits()) == 0 })
+
+	// The end of the turn shows at once. Claude's notice a minute later is of the same one.
 	hook("Stop", nil)
-	if len(d.Waits()) != 0 || len(d.Bell().Recent(0)) != 1 {
-		t.Fatal("something waits after the stop")
+	r.waitFor("the end of the turn", func() bool { return len(d.Waits()) == 1 })
+	end := d.Waits()[0]
+	if end.Asks != marker.Message || end.LedgerID != row.ID {
+		t.Fatalf("end = %+v", end)
+	}
+	hook("Notification", map[string]any{"notification_type": "idle_prompt", "message": "Claude is waiting for your input"})
+	time.Sleep(2 * watchEvery)
+	if got := d.Waits(); len(got) != 1 || got[0].Key != end.Key || got[0].TurnKey != end.TurnKey || !got[0].Since.Equal(end.Since) {
+		t.Fatalf("after the notice: %+v, before %+v", got, end)
+	}
+	if bells := d.Bell().Recent(0); len(bells) != 1 {
+		t.Fatalf("alerts: %+v", bells)
 	}
 }

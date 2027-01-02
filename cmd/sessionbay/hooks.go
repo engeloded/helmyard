@@ -13,6 +13,7 @@ import (
 
 	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/supervisor"
 )
@@ -33,7 +34,9 @@ func agentsHere(c *config.Config) (found func(store.Harness) bool, codex func() 
 // asSession gives this process the folders of the agents and the PATH that sessions get, which a command
 // over SSH does not have by itself. What else is in the PATH of this terminal is looked at after that.
 func asSession(stderr io.Writer) error {
-	login, err := supervisor.LoginEnv()
+	var login map[string]string
+	var err error
+	loginshell.UntilSignal(func(ctx context.Context) { login, err = supervisor.LoginEnv(ctx) })
 	if err != nil {
 		fmt.Fprintf(stderr, "warning: your login shell could not be asked (%v). Agents are looked for with this terminal's own\n"+
 			"environment. If your profile sets CLAUDE_CONFIG_DIR or CODEX_HOME, check that the files named here are the right ones.\n", err)
@@ -56,7 +59,7 @@ func asSession(stderr io.Writer) error {
 // hooksCommand installs the agents' hooks, has Codex approve them, removes them or says how they are.
 func hooksCommand(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || !slices.Contains([]string{"install", "approve", "uninstall", "status"}, args[0]) {
-		fmt.Fprint(stderr, usage())
+		fmt.Fprint(stderr, usageText)
 		return exitUsage
 	}
 	action := args[0]
@@ -81,7 +84,7 @@ func hooksCommand(args []string, stdout, stderr io.Writer) int {
 		flags.StringVar(&files[i].Path, name, files[i].Path, usage)
 	}
 	if err := flags.Parse(args[1:]); err != nil || flags.NArg() > 0 {
-		fmt.Fprint(stderr, usage())
+		fmt.Fprint(stderr, usageText)
 		return exitUsage
 	}
 	program, err := hooks.Program(home)

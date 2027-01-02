@@ -158,17 +158,15 @@ def with_bold(text: str) -> str:
 BOLD_ABOVE = "**Depends On:** DEMO-001\n\n## Description\n\nwords"
 
 
-@pytest.mark.parametrize("text, operation", [
-    (with_bold, merge(7, into=5)), (str, change(8, set={"body": BOLD_ABOVE})),
-])
-def test_a_bold_field_never_hides_a_dependency(board, text, operation):
+def test_a_bold_field_never_hides_a_dependency(board):
     for number in (1, 5):
         add(board, number)
     add(board, 7)
     add(board, 8, 7)
-    before = text(body(board, 8))
+    before = with_bold(body(board, 8))
     own(board, 8, before)
-    error = refused(board, operation)
+    assert "'**Depends On:**' above its first section" in refused(board, change(8, set={"body": BOLD_ABOVE}))
+    error = refused(board, merge(7, into=5))
     assert "DEMO-008: inline legacy Depends On 'DEMO-001' conflicts with" in error
     assert "DEMO-008: a reader of files would find another depends on" in error
     assert body(board, 8) == before
@@ -184,8 +182,8 @@ def test_a_difference_that_was_there_before_does_not_block(board):
 
 
 @pytest.mark.parametrize("given, error", [
-    (BOLD_ABOVE, "inline legacy Depends On"),
-    ("# DEMO-077: Another\n\nwords", "begins with the heading of a ticket"),
+    (BOLD_ABOVE, "'**Depends On:**' above its first section"),
+    ("# DEMO-077: Another\n\n| Field | Value |\n|---|---|\n| Ticket | DEMO-077 |\n\nwords", "begins like a whole ticket file"),
     ("words\n\n## Historical detail\n\nThe full historical record is preserved in [the task detail sidecar]"
      f"(../_history/007.md).\n\nDigest: `sha256:{'0' * 64}`.", "historical detail link must target"),
 ])
@@ -206,12 +204,11 @@ def test_a_copied_link_to_a_detail_text_is_refused(board):
     assert "does not fit a detail text" in error
 
 
-def test_what_only_the_proof_of_an_import_sees_is_refused(board):
-    """A bold field that is there twice: one reader takes the last one, and the other refuses."""
+def test_bold_fields_in_a_new_text_are_refused(board):
     add(board, 7)
     text = "**Effort:** M\n\n**Effort:** M (about)\n\n## Description\n\nwords\n"
     error = refused(board, change(7, set={"body": text}))
-    assert "DEMO-007: the bold field effort is there with 'M' and with 'M (about)'" in error
+    assert "'**Effort:**' above its first section" in error
 
 
 def test_a_further_table_that_two_readers_read_otherwise_is_refused(board, monkeypatch):

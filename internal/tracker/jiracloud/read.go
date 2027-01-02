@@ -16,6 +16,7 @@ type answers struct {
 	editable         []string
 	notes            []jira.Note
 	more, canComment bool
+	cut              bool // not all members were read
 }
 
 func (s *Source) ask(ctx context.Context, board, key string) (a answers, err error) {
@@ -29,7 +30,7 @@ func (s *Source) ask(ctx context.Context, board, key string) (a answers, err err
 		if a.notes, a.more, err = c.Notes(ctx, login, a.full.Key); err != nil {
 			return err
 		}
-		if a.members, _, err = c.Search(ctx, login, s.within(`parent = "`+a.full.Key+`"`)+" ORDER BY created ASC"); err != nil {
+		if a.members, a.cut, err = c.Search(ctx, login, s.within(`parent = "`+a.full.Key+`"`)+" ORDER BY created ASC"); err != nil {
 			return err
 		}
 		if a.full.Parent != "" && s.has(a.full.Parent) {
@@ -100,6 +101,12 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 	}
 	for _, note := range a.notes {
 		d.Comments = append(d.Comments, tracker.Comment{ID: note.ID, Author: note.Author, At: when(note.Created), Text: markdown(note.Body)})
+	}
+	if a.cut {
+		d.More = append(d.More, tracker.FieldMembers)
+	}
+	if full.MoreLinks {
+		d.More = append(d.More, tracker.MoreBlocks)
 	}
 	d.MarkAway(func(key string) bool { return s.on(board, key) == nil })
 	return d, nil

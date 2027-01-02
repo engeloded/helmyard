@@ -67,6 +67,8 @@ type File struct {
 	LiveProblem error
 	// Started is when its agent was started, zero when that is not known.
 	Started time.Time
+	// ByHand says that the user started it in the terminal, and not SessionBay.
+	ByHand bool
 	// Launched is what it was told then to run this conversation with.
 	Launched runtime.Setup
 	// subagent says that it is the conversation of a subagent, see SubagentFile. from is the number
@@ -112,6 +114,9 @@ type Page struct {
 	Entries      []Entry `json:"entries"`
 	// Older is the cursor of the page before this one, "" at the start of the conversation.
 	Older string `json:"older,omitempty"`
+	// Prompt is the last message of the user before this page, see PromptBefore. It is not set
+	// after a cursor.
+	Prompt *Prompt `json:"prompt,omitempty"`
 	// Newer is the cursor of what comes after this page. It is not set on an older page.
 	Newer string `json:"newer,omitempty"`
 	// More says that there is already something after Newer.
@@ -128,6 +133,9 @@ type Page struct {
 	// Setup is what the agent runs with at the end of the conversation or, after a cursor, what
 	// changed of that. It is not set on an older page.
 	Setup *Setup `json:"setup,omitempty"`
+	// Reported is what the agent itself said that it runs with now, nil when it does not. It can be
+	// newer than Setup. It is not set on an older page.
+	Reported *runtime.Setup `json:"reported,omitempty"`
 	// Started is when the agent was started. Nothing from before says what it runs with.
 	Started *time.Time `json:"started,omitempty"`
 }
@@ -560,7 +568,8 @@ type Asked struct {
 	Result *Result
 	// Interrupted says that the user stopped the agent instead of answering.
 	Interrupted bool
-	// Over says that the conversation went on without an answer.
+	// Over says that nobody waits for an answer any more: the conversation went on without one, or
+	// the agent was started again.
 	Over bool
 }
 
@@ -577,6 +586,9 @@ func ReadAsked(file File, conversation, id string) (Asked, error) {
 		return Asked{}, ErrNoEntry
 	}
 	out := Asked{Tool: *e.Tool}
+	// A process that is gone took its dialog with it, and left no result. One that the agent did
+	// not wait for is answered with a message, which a new process takes too.
+	out.Over = !e.Tool.Async && e.At != nil && e.At.Before(file.Started)
 	line, _, _ := strings.Cut(id, ".")
 	after := false
 	for next := conversation + "~" + line; ; {
@@ -613,7 +625,7 @@ func MessagesFrom(file File, conversation, id string) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	if first.Kind != KindUser || first.From != "" {
+	if first.Kind != KindUser || first.From != "" || first.Beside {
 		return nil, ErrNoEntry
 	}
 	r, err := open(file, pageLimits)

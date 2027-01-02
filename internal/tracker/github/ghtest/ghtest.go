@@ -36,6 +36,8 @@ type Issue struct {
 	Created   string    `json:"created"`
 	Updated   string    `json:"updated"`
 	Locked    bool      `json:"locked"`
+	// Edits are when the text was edited, the newest first.
+	Edits []string `json:"edits"`
 }
 
 // Key is owner/repo#number.
@@ -51,7 +53,9 @@ type Event struct {
 
 // Repo is a repository.
 type Repo struct {
-	Name       string   `json:"name"`
+	Name string `json:"name"`
+	// Was is the name before a rename or a transfer. GraphQL follows it, and a search does not.
+	Was        string   `json:"was"`
 	Permission string   `json:"permission"`
 	Labels     []string `json:"labels"`
 	Milestones []string `json:"milestones"` // the open ones
@@ -177,6 +181,9 @@ func play(mode string, say func(status, body string, headers ...string)) (code i
 	case "limited_body":
 		say("200 OK", `{"data":null,"errors":[{"type":"RATE_LIMITED"}]}`)
 		return 1, true
+	case "limited_later":
+		say("200 OK", `{"data":null,"errors":[{"type":"RATE_LIMITED"}]}`, "X-RateLimit-Remaining: 0", fmt.Sprint("X-RateLimit-Reset: ", time.Now().Add(20*time.Minute).Unix()))
+		return 1, true
 	case "null":
 		say("200 OK", `{"data":null,"errors":[{"message":"Something went wrong"}]}`)
 		return 1, true
@@ -300,7 +307,7 @@ func (w *World) run(kind string, of []field) (data any, failed string, silent bo
 	root := object{"__typename": "Query", "viewer": object{"__typename": "User", "login": w.Login}}
 	root["repository"] = resolver(func(args map[string]any) any {
 		for _, r := range w.Repos {
-			if strings.EqualFold(r.Name, fmt.Sprint(args["owner"], "/", args["name"])) {
+			if asked := fmt.Sprint(args["owner"], "/", args["name"]); strings.EqualFold(r.Name, asked) || strings.EqualFold(r.Was, asked) {
 				return w.repo(r)
 			}
 		}

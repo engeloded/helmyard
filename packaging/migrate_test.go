@@ -59,7 +59,7 @@ exec "${0%/*}/../state/systemctl" "$@"
 type oldInstall struct {
 	*sandbox
 	state, data, config, script string
-	activity                    string
+	activity, addr              string
 	ids                         []string
 }
 
@@ -114,6 +114,7 @@ func newOldInstall(t *testing.T, web *releases, address string) *oldInstall {
 	check(t, err)
 	o.script, s.data = string(raw), o.path(".local", "share", "sessionbay")
 	addr := value(s.env, "SESSIONBAY_ADDR=")
+	o.addr = addr
 	s.env = without(without(s.env, "SESSIONBAY_DATA_DIR="), "SESSIONBAY_ADDR=")
 	s.env = append(s.env, "SESSIONBAY_RELEASES_URL="+address, "SESSIONBAY_CGROUP_FILE=/dev/null")
 
@@ -130,8 +131,11 @@ func newOldInstall(t *testing.T, web *releases, address string) *oldInstall {
 	write(t, filepath.Join(o.data, "token"), "old-token\n", 0o600)
 	write(t, filepath.Join(o.data, "install.json"), `{"files":{}}`, 0o600)
 	write(t, filepath.Join(o.data, "browser-host"), "0123456789abcdef0123456789abcdef.helmyard.localhost", 0o600)
+	// The plugin of the old program, which the new one does not take along.
+	write(t, filepath.Join(o.data, "claude-mod", "0123456789abcdef", "hooks", "report.ts"), "HELMYARD_SETTINGS_URL\n", 0o600)
 	write(t, filepath.Join(o.data, "chat-results", "said.json"), `"`+o.data+`/x"`, 0o600)
-	write(t, filepath.Join(o.config, "config.yaml"), "listen: "+addr+"\n# kept in "+o.data+"/notes and ~/.config/helmyard, not "+o.data+"-mine\n", 0o600)
+	write(t, filepath.Join(o.config, "config.yaml"), "listen: "+addr+"\n# kept in "+o.data+"/notes and ~/.config/helmyard, not "+o.data+"-mine\n"+
+		"theme: { palette: iris, clock: false }\nterminal:\n  view: tmux\n  history_limit: 12345\n  agent_screen: agent\n", 0o600)
 	check(t, os.Symlink(filepath.Join(o.data, "browser-host"), filepath.Join(o.data, "link")))
 	write(t, o.path(".local", "bin", "helmyard"), oldProgram, 0o700)
 	write(t, o.path(".config", "systemd", "user", "helmyard.service"), "[Service]\nKillMode=process\n", 0o600)
@@ -198,8 +202,9 @@ func (o *oldInstall) seed(web *releases, addr string) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	var list strings.Builder
-	for range 2 {
-		id, _, _ := strings.Cut(o.run(program, "launch", "--cwd", o.home), "\n")
+	// The second one stops by itself once its work is done, which it has not yet.
+	for _, extra := range [][]string{{"--group", "kept-group"}, {"--temporary"}} {
+		id, _, _ := strings.Cut(o.run(program, append([]string{"launch", "--cwd", o.home}, extra...)...), "\n")
 		o.ids = append(o.ids, id)
 		list.WriteString(id + "  running  claude  g  n\n")
 		write(t, filepath.Join(o.state, "show."+id), o.run(program, "show", id), 0o600)
@@ -210,6 +215,34 @@ func (o *oldInstall) seed(web *releases, addr string) {
 	write(t, filepath.Join(o.state, "show.ended-one"), "name:  ended\nagent:  claude\n", 0o600)
 	list.WriteString("ended-one  exited  claude  g  n\n")
 	write(t, filepath.Join(o.state, "sessions"), list.String(), 0o600)
+	// A key that the user gave to a command, which the server keeps.
+	o.shortcuts(addr, http.MethodPatch, `{"keyboard":"other","changes":{"palette":["Mod+KeyJ"]}}`)
+}
+
+// shortcuts asks the daemon at addr for the user's own keys, or changes them, with the token of the data
+// folder that it serves.
+func (o *oldInstall) shortcuts(addr, method, body string) string {
+	t := o.t
+	t.Helper()
+	data := o.data
+	if _, err := os.Stat(filepath.Join(o.sandbox.data, "token")); err == nil {
+		data = o.sandbox.data
+	}
+	token, err := os.ReadFile(filepath.Join(data, "token"))
+	check(t, err)
+	request, err := http.NewRequest(method, "http://"+addr+"/api/shortcuts", strings.NewReader(body))
+	check(t, err)
+	request.Header.Set("X-SessionBay-Token", strings.TrimSpace(string(token)))
+	request.Header.Set("Content-Type", "application/json")
+	response, err := http.DefaultClient.Do(request)
+	check(t, err)
+	defer response.Body.Close()
+	said, err := io.ReadAll(response.Body)
+	check(t, err)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("shortcuts: %s: %s", response.Status, said)
+	}
+	return string(said)
 }
 
 func TestMigration(t *testing.T) {
@@ -367,8 +400,22 @@ func TestMigration(t *testing.T) {
 		if got, err := os.Readlink(o.path(".config", "sessionbay", "tasks", "linked.yaml")); err != nil || got != o.path(".local", "share", "sessionbay", "notes", "linked.yaml") {
 			t.Errorf("a linked project that was made during the move: %q %v", got, err)
 		}
+		// What the server keeps of a session and of the user's choices.
+		for i, want := range []string{"group: name:kept-group", "temporary: yes"} {
+			shown := o.run(program, "show", o.ids[i])
+			if !strings.Contains(strings.Join(strings.Fields(shown), " "), want) {
+				t.Errorf("no %q in the session:\n%s", want, shown)
+			}
+		}
+		if got := o.shortcuts(o.addr, http.MethodGet, ""); !strings.Contains(got, `"palette":["Mod+KeyJ"]`) {
+			t.Errorf("the user's keys: %s", got)
+		}
+		if _, err := os.Stat(o.path(".local", "share", "sessionbay", "claude-mod", "0123456789abcdef")); !os.IsNotExist(err) {
+			t.Errorf("the old plugin was taken along: %v", err)
+		}
 		settings := read(".config", "sessionbay", "config.yaml")
-		for _, want := range []string{o.data[:len(o.data)-len("helmyard")] + "sessionbay/notes", "~/.config/sessionbay,", o.data + "-mine"} {
+		for _, want := range []string{o.data[:len(o.data)-len("helmyard")] + "sessionbay/notes", "~/.config/sessionbay,", o.data + "-mine",
+			"palette: iris, clock: false", "view: tmux", "history_limit: 12345", "agent_screen: agent"} {
 			if !strings.Contains(settings, want) {
 				t.Errorf("no %q in %s", want, settings)
 			}

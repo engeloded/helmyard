@@ -27,10 +27,7 @@ export async function overviewWorld(page: Page) {
   const projects = ['Ops console', 'Archive tool'].map((name) => ({ name, folder: `/fixtures/${name}`, live: sessions.filter((row) => row.group_key === name).length, sessions: 8 }))
   const snapshot: Snapshot = {
     sessions,
-    groups: projects.map(({ name, live: count }) => ({
-      key: name, title: name, kind: 'folder', live: count, needs_you: 0, last_activity: null,
-      session_ids: sessions.filter((row) => row.group_key === name).map(({ id }) => id),
-    })),
+    groups: [],
     needs_you: [
       { ...wait(plan, 'plan', 19, 'Plan to approve'), plan_preview: 'Schedule a weekly report and retry failed deliveries.' },
       wait(permit, 'dialog', 8, 'Run the thumbnail repair?'),

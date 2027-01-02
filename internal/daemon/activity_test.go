@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -162,4 +163,97 @@ func TestACodexTurnRunsOnlyInThisRun(t *testing.T) {
 	if _, got := r.look(row, store.Run{}, nil, nil); got != watcher.Idle {
 		t.Fatalf("no conversation yet: %q", got)
 	}
+}
+
+// What is kept for a while is not known, and the page is told so: it then lets every key
+// through.
+func TestWhatIsHeldIsMarked(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rollout.jsonl")
+	r := newActivityRig(path)
+	row := runningClaude
+	row.Harness = store.HarnessCodex
+	write := func() {
+		t.Helper()
+		line := `{"timestamp":"2030-01-02T03:00:00Z","type":"event_msg","payload":{"type":"task_complete"}}` + "\n"
+		if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	look := func(want watcher.Activity, held bool) {
+		t.Helper()
+		if _, got := r.look(row, store.Run{}, nil, nil); got != want || r.a.heldNow()[row.ID] != held {
+			t.Errorf("%q, held %t", got, r.a.heldNow()[row.ID])
+		}
+	}
+	write()
+	look(watcher.Idle, false)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	look(watcher.Idle, true)
+	look(watcher.Idle, true)
+	write()
+	look(watcher.Idle, false)
+}
+
+// Finding a conversation's file means to look through all days, so that is done only when it goes on in another.
+func TestTheFileOfACodexIsFoundOnce(t *testing.T) {
+	root, searched := t.TempDir(), 0
+	const id, part = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	write := func(day, name string) string {
+		path := filepath.Join(root, "2026", "12", day, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	a := activities{transcript: func(row store.Session) (string, error) {
+		searched++
+		return harness.CodexRollout(root, row.ConversationID)
+	}}
+	row, was := store.Session{ConversationID: id}, ""
+	finds := func(what, want string, searches int) {
+		t.Helper()
+		path, err := a.codexPath(row, was)
+		if err != nil || path != want || searched != searches {
+			t.Errorf("%s: %q after %d searches, %v", what, path, searched, err)
+		}
+		was = path
+	}
+	finds("before its first turn", "", 1)
+	first := write("01", "rollout-2026-12-01T10-00-00-"+id+".jsonl")
+	finds("at first", first, 2)
+	finds("again", first, 2)
+	next := write("02", "rollout-2026-12-02T10-00-00-"+id+"_"+part+".jsonl")
+	finds("after going back", next, 3)
+	finds("and again", next, 3)
+	if err := os.Remove(next); err != nil {
+		t.Fatal(err)
+	}
+	finds("when it is gone", first, 4)
+}
+
+func TestACodexWithoutAFileIsNotLookedForAtEveryLook(t *testing.T) {
+	r := newActivityRig("")
+	searched := 0
+	var fails error
+	r.a.transcript = func(store.Session) (string, error) { searched++; return "", fails }
+	row := runningClaude
+	row.Harness = store.HarnessCodex
+	look := func(after time.Duration, want int, what string) {
+		t.Helper()
+		r.at = r.at.Add(after)
+		if r.look(row, store.Run{}, nil, nil); searched != want {
+			t.Errorf("%s: %d searches, want %d", what, searched, want)
+		}
+	}
+	look(0, 1, "at first")
+	look(150*time.Millisecond, 1, "soon after")
+	look(time.Second, 2, "a second later")
+	fails = errors.New("no")
+	look(time.Second, 3, "when it fails")
+	look(150*time.Millisecond, 3, "soon after that")
 }

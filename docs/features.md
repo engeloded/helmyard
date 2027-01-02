@@ -5,7 +5,9 @@ What SessionBay does, part by part. The [guide](https://engeloded.github.io/sess
 ## Home
 
 The home page starts with what's waiting for you, then what has finished. Below that is the progress that sessions report, if any,
-and then the other live sessions, each with the latest line its agent wrote, grouped by parent session or folder. A session that an agent started stands under the one that started it.
+and then the other live sessions, each with the latest line its agent wrote, grouped by epic, ticket, chosen name or parent session. A session in no group stands on its own, and one that an agent started stands with the one that started it.
+You can choose the group yourself, when you start a session or with **Move to group** in its menu: a group that is there, a new name, or none. What you choose goes before the epic and the ticket.
+The menu of a group also starts a session in it, and **End sessions** ends several at once, after you have seen and ticked which. The idle ones of the list can be ended the same way.
 Your projects are there too, with one click to start an agent or a shell in each.
 
 `Ctrl+K` (`Cmd+K` on a Mac) finds sessions, projects, pages, settings and actions. History keeps every session and can be
@@ -33,7 +35,7 @@ after you looked at it. A finished turn is seen once the page of its session is 
 recently used (you typed, clicked, touched or scrolled there within
 [`alerts.seen_within_minutes`](configuration.md), 5 by default; 0 asks for a visible page only): it then counts as idle on every
 device, it sends no alert if none has gone yet, and its pop-up on the device where you look closes. What was sent through ntfy
-stays. A background command that goes on after a turn counts as running for up to an hour.
+stays. A background command of Claude Code or of its subagents that goes on after a turn counts as running for up to an hour.
 
 ## Overview and Sessions
 
@@ -45,8 +47,22 @@ A wide window keeps the full session list in the sidebar beside the page:
 - `F6` goes from the page to the list and back. There, the arrows and the first letters of a name find a session, and
   `Escape` returns to the open one. In a terminal, `F6` belongs to the program that runs there.
 - The sidebar collapses to a narrow column of initials. In a narrow window it opens over the page.
+  Drag the right edge of the open sidebar to change its width; a double-click there goes back to the default.
+- Once the title of a section or group in the list has scrolled away, it stays at the top. Press it to fold what is under it.
 - On a phone, open **Live sessions** from Overview. The way back from a session leads to that list and says how many others wait.
-- With [connected servers](configuration.md#connected-servers), each row names its server, and a filter shows those of one.
+- With two [projects](configuration.md) or more, or with [connected servers](configuration.md#connected-servers), a button on
+  top of the list, **All sessions** until you choose, opens a menu that shows those of one project, of one server, or both,
+  with a count for each. **X** shows all again, and a note says how many more need you while some are hidden. The choice is
+  kept in this browser.
+- A session belongs to the project whose folder holds its folder, the deepest such one, also from a git worktree of it
+  elsewhere. A group is where its lead is, and without a lead where its oldest session is. Those of no project are under
+  **No project**, which is there while there are any, also what waits from a session that SessionBay did not start.
+  A connected server with an older SessionBay does not tell projects, so all its sessions are there until you update it. Projects of one name on several servers count as one. **New session** starts in the chosen project's folder, and under
+  **No project** in a folder of none.
+- With connected servers, each row names its server.
+- A server that is offline has an icon on that button and in its menu, and in the collapsed sidebar. **Try again** is
+  below it in the menu. Choose the server to see why it is away. The page of one of its sessions says the same. Overview and
+  the Sessions page say it under their own filter.
 
 Use **Rename** in a session's menu to change its name. **Restart** is available from the menu and from **Session actions**
 once an agent has a conversation. It starts the idle agent again in the same conversation without sending a message.
@@ -67,20 +83,43 @@ One window can hold several sessions, on a computer and in any window at least 7
 - The menu of a session, also with the right mouse button, says where it opens. Ctrl or Cmd with a click opens a tab, and Shift
   with a click a window.
 - A session is in a window once, so opening it again goes to it. Closing a pane or a tab never stops a session.
+  A session that you end takes its panes with it.
 - Changes in the settings that you did not save are asked about before their page closes or loads again.
 - A reload brings the tabs and panes back. Each window of the browser has its own.
 
-The shortcuts work in a terminal and in VS Code too. All are with `Alt+Shift`, on a Mac with `Control+Option`. VoiceOver and some
-window managers of a Mac use the same keys, and take them first:
+## Keyboard shortcuts
 
-| Key | What |
-|---|---|
-| `D`, `S` | Split right, split down |
-| `T`, `1` to `9` | New tab, go to a tab |
-| `W`, `Z` | Close the pane, bring back what was closed |
-| `Enter` | Enlarge the pane, and back |
-| Arrows | Go to the pane on that side. VS Code keeps these for itself |
-| `[`, `]` | Go to the pane before or after |
+These work in an ordinary browser tab, in a terminal too. Outside a Mac, and in VS Code, use the ones with `Alt+Shift`
+(on a Mac in VS Code, `Control+Option`).
+
+| What | Mac | Windows and Linux |
+|---|---|---|
+| Split right, split down | `Cmd+D`, `Cmd+Shift+D` | `Alt+Shift+D`, `Alt+Shift+S` |
+| Enlarge the pane, and back | `Cmd+Shift+Enter` | `Alt+Shift+Enter` |
+| Previous, next pane | `Cmd+[`, `Cmd+]` | `Alt+Shift+[`, `Alt+Shift+]` |
+| Pane on that side | `Control+Option+arrow` | `Alt+Shift+arrow` |
+| New tab | `Cmd+Option+T` | `Alt+Shift+T` |
+| Close the pane | `Cmd+Shift+X` | `Alt+Shift+W` |
+| Bring back what was closed | `Control+Option+Z` | `Alt+Shift+Z` |
+| Tab 1 to 9 | `Control+1` to `9` | `Alt+Shift+1` to `9` |
+| New window | `Control+Option+N` | `Alt+Shift+N` |
+| Search or start anything | `Cmd+K` | `Ctrl+K`, in a terminal `Ctrl+Shift+K` |
+| To the list of sessions, and back | `F6`, not in a terminal | `F6`, not in a terminal |
+| Open this list in Settings | `Cmd+/` | `Ctrl+/`, not in a terminal |
+| Rename the tab that has the focus | `F2` | `F2` |
+| Find in the terminal | `Cmd+F` | `Ctrl+F` |
+| To the message before, the next one (terminal) | `Cmd+Up`, `Cmd+Down` | `Ctrl+Up`, `Ctrl+Down` |
+| Full screen of the terminal | `Cmd+Shift+Enter` with one pane, `F11` | `F11`, `Ctrl+Shift+Enter` with one pane |
+| Send now, also what is queued (Chat) | `Cmd+Enter`, `Control+Enter` | `Ctrl+Enter` |
+
+The installed app on a Mac also has `Cmd+T`, `Cmd+W`, `Cmd+Shift+T`, `Cmd+N`, `Cmd+1` to `9`, `Cmd+Option+arrow` and, for the
+previous and next tab, `Cmd+Shift+[` and `]`. In a tab the browser keeps these. The `Control+Option` keys work for the commands of
+tabs and panes, though VoiceOver and some window managers take them first.
+
+Settings, Keyboard, changes them: add keys, remove them, or give them to a command that has none, such as moving a pane to a
+new tab or window. It says when another command has the keys, or when the browser or the system keeps them. Changes count at
+once in every window of this browser, and are kept on the server for each kind of keyboard; other browsers get them at their next
+load. Copy, paste and the keys that move within a list or a text stay as they are.
 
 ## Chat
 
@@ -93,7 +132,11 @@ as diffs. You can:
 - answer its questions and permission requests, and approve a plan or send it back
 - change the model, reasoning effort and permission mode in Chat while an agent works. Models that require a restart
   are available after the turn. Claude also needs to finish the turn if its permission shortcut would pass through a
-  mode more permissive than the current and requested modes
+  mode more permissive than the current and requested modes. When the agent asks before it changes the model, such as
+  because the next answer would cost more, Chat shows its question and changes nothing without your yes.
+  A text that was typed in Terminal and not sent stays there with Claude, which then changes the model without that
+  question. With Codex, send or delete the text first
+- see the model and permission mode that the agent has now, also when you changed them in the terminal during a turn
 - use the agent's own slash commands, skills and MCP server menu
 - follow its subagents and the commands it has running
 - edit an earlier message and go on from there
@@ -105,9 +148,49 @@ Underneath it is still the real Claude Code or Codex in a terminal. You can swit
 
 ## Terminal
 
-A full terminal in the browser with search, copy and paste, photo upload and full screen. On a phone it gets a command line
-and a row of the keys that phones lack, such as Esc, Tab, Ctrl and the arrows. You can also attach from your own terminal:
-the session's menu gives you the tmux command. A session can be a plain shell, without an agent.
+The agent's own screen, in a terminal of SessionBay's own. tmux runs underneath and stays out of sight. The terminal has the
+colours of your palette, by day and by night, and no status line or copy mode of tmux. A session can be a plain shell, without an
+agent. You can also attach from your own terminal: the session's menu gives you the tmux command.
+
+On a computer:
+
+- It scrolls as any page does, with the wheel, the trackpad or the scrollbar. New output does not move you while you read
+  further up: a button says how many lines are new and goes to the end. A program that draws full screen, such as `vim` or
+  `less`, gets the wheel itself.
+- The history is all there after a reload, on another device or after a lost connection. It starts with the last 5,000 lines, and
+  the rest is loaded when you scroll to the top, open the search or select all. How much a session keeps is a
+  [setting](configuration.md#terminal), 50,000 lines by default.
+- Selecting only selects, and a drag past the edge scrolls on. `Ctrl+C` or `Cmd+C` copies and ends the selection. Without one,
+  `Ctrl+C` interrupts as usual. `Ctrl+V` or `Cmd+V` pastes, photos too, and you can drop a photo on the terminal. A right click
+  opens a menu with Copy, Paste and Select all.
+- `Ctrl+F` or `Cmd+F` searches the history, with match case, whole words and regular expressions, and marks on the scrollbar.
+  `Enter` goes up, `Shift+Enter` down.
+- The row over the terminal shows which of your messages the text belongs to. Its buttons, or `Ctrl`/`Cmd` with `Up` and `Down`,
+  go from one message to the next. A click on the message goes to its start. The messages come from the conversation that Chat
+  reads. In a shell the same works for commands, if the shell marks them with OSC 133: those marks do not survive a reload.
+- File names are links to [VS Code](#vs-code-in-the-browser), where it is installed. Web addresses are links too. The name is
+  not checked: a link can point at a file that is not there.
+- `F11` or `Ctrl`/`Cmd+Shift+Enter` is full screen. The keys of search, jumps and full screen are
+  [yours to change](#keyboard-shortcuts). The menu has the text size, reconnect, pause, download and clear.
+
+On a phone, a message box and one row of keys stand under the terminal:
+
+- The box grows with your text, and you can add a photo. The round button says **Send** with text in the box, **Stop** (`Escape`)
+  while the agent works and the box is empty, and **Enter** otherwise, which confirms a dialog.
+- The row has `Esc`, `⇧Tab`, `Tab`, `Ctrl`, the up and down arrows and `⋯`, which opens left and right, `Home`, `End`, the page
+  keys, `Alt`, `Esc Esc` and the text size. Arrows and page keys repeat while held.
+- `Ctrl` and `Alt` hold on. One tap arms the next key from the phone's keyboard, a held finger keeps it down for several, and two
+  quick taps lock it. While `Ctrl` is armed, the row offers the usual keys by name, such as `C` to interrupt.
+- Codex quits at `Ctrl+C` or `Ctrl+D` with an empty prompt, so while it is idle these ask for a second tap.
+- A swipe scrolls and glides. A long press selects a word, dragging on extends it, and two handles correct it. Copy, Select all
+  and Cancel stand next to the selection.
+
+The terminal can differ from what tmux itself draws in a few rare cases, such as a scroll region that does not start at the
+top, until the screen is next taken anew, for instance after a resize.
+
+The browser's view of a tmux client, as SessionBay had before, is still there: set **Terminal in the browser** to tmux in the
+Settings. It is also used with a tmux older than 3.2 and with a [connected server](configuration.md#connected-servers) that
+runs an older SessionBay.
 
 ## Names
 
@@ -134,6 +217,60 @@ conversation the first time and remembers what it found as the conversation grow
 can change what can be confirmed. If several pull requests were created or the URL is outside the part that was checked, use
 Attach PR. You can replace or remove an attachment. Open in SessionBay opens its details, and Open on GitHub opens a browser tab.
 
+## Tickets
+
+A project can show its tickets on a Tasks page, from Jira Cloud, GitHub Issues or SessionBay Tasks. A project has none until you
+[choose its source](configuration.md#tickets). On the page you can:
+
+- see the tickets as a **list** or in **columns**, grouped by state or by any field; as a **tree**, where what holds others stands
+  above it; or in **order**: what can start now, and what comes after it. What waits for a ticket that is not listed never counts
+  as ready, and where the source does not tell all, the page says so
+- filter by words and by the values of the tickets. Labels with a prefix, such as `area:web`, are a field of their own. Filters,
+  view, groups and sorting are in the address
+- open a ticket, change it, comment on it and make a new one, as far as its source and your login allow. Jira and GitHub need
+  `write` for that
+- change many tickets at once, at most 100
+- start a session from a ticket with one of your [actions](configuration.md#actions), and link a session to a ticket by hand
+- use the keyboard: `?` lists the keys
+
+A change is only made if the field still has the value that you saw; else the page shows both and you decide. With Jira and GitHub,
+what somebody changes in the instant between that look and the write is overwritten, and the source's history keeps it.
+SessionBay Tasks compares and writes in one step. It asks you before it changes a ticket that is being worked on.
+
+SessionBay Tasks is [installed by hand](install.md#sessionbay-tasks), and its boards have settings of their own behind the gear of
+the page. [How it works](tasks-design.md) describes it.
+
+### What each source can do
+
+| | SessionBay Tasks | Jira Cloud | GitHub Issues |
+|---|---|---|---|
+| Boards | its projects | my tickets, each project of `boards` | my issues, each repository of `boards` |
+| Change | everything a ticket has: title, type, status, priority, component, effort, labels, models, what it waits for, text | title, status, priority, labels | title, status, labels, assignees, text, milestone, parent, sub-issues, blocked by |
+| New ticket | yes | in a project, for types that ask for no more than the form has | in a repository |
+| Comments | none | read and write | read and write |
+| History | its log, kept since the board had one; boards in files have theirs in Git | changelog | timeline |
+| Closed tickets, search in all texts | yes | in a project | in a repository, my issues too |
+| Many at once | all or none | one after the other | one after the other |
+| Merge, split, order in an epic | yes | no | no |
+
+**Relations on GitHub.** `depends_on`, `members` and `parent` can be changed: an entry is `owner/repo#12`, or `#12` in the issue's own repository.
+What is added has to be in one of `boards` or in the changed issue's own repository, and anything else is refused before GitHub is asked. What
+is there can be taken away wherever it is. A sub-issue that has another parent is not moved by adding it: its own `parent` is changed for that.
+In a repository the open milestones can be chosen. "My issues" spans several, so there the title is typed and looked up. GitHub's Projects are
+not part of this.
+Of an issue in none of `boards` only the key and the address are shown, not its title or status.
+While it is open it still counts as what blocks an issue, and it counts among the closed sub-issues once it is closed.
+
+A list that a source cuts short says so on the opened ticket: its sub-issues, what it waits for, what it blocks and its history.
+A board has no such mark. Where a repository has more than 100 open milestones, the title is typed and looked up, and
+where a project of Jira has more ticket types than the 20 that are looked at, the board says so.
+
+A repository that was renamed or transferred has to be named anew in `boards`: GitHub follows the old name everywhere but in a
+search. Until then its board says the new name and cannot be used, and nothing is written there.
+
+A login that may not do something on one ticket does not get it offered there. In a repository of others you can change your own issues, one
+at a time.
+
 ## Pull requests
 
 SessionBay can show your open pull requests on GitHub and those that wait for your review: which failed, which can be merged,
@@ -152,14 +289,17 @@ once in ten seconds. The list has the 50 pull requests that changed last. Connec
 
 ## Alerts
 
-SessionBay tells you when an agent asks something, when it has finished and waits, when a usage limit has paused it, and when a
-new browser logs in. A request that was refused by a rate limit alone, which names no time, shows on the session at once and alerts only when the agent
-still stands there after five minutes. The alert can come as a browser notification, as web push to your phone, or through [ntfy](https://ntfy.sh). Web push is off
-by default and needs a page that the browser trusts: HTTPS, or localhost on the machine that runs SessionBay. ntfy needs
-neither, so it is the quickest way to reach a phone. The Settings and the setup show whether push works on the device you hold,
-and send a test. The bell speaks of push only when it needs you. By default a web push pop-up says only that a session needs
-you, has finished or is paused, what happened to a pull request, or that a new device logged in. Turn off
-"Hide details in pop-ups" to read the names, titles, questions and folders there.
+SessionBay tells you when an agent asks something, when it has finished and waits, when a usage limit has paused it, and when
+a new browser logs in. A question or a dialog alerts at once, and a finished turn two minutes after it ended, unless you have
+looked. An alert about a dialog of Claude Code can say only that it waits for your answer: Claude tells what it is about some
+seconds later. A request that was refused by a rate limit alone, which names no time, shows on the session at once and alerts
+only when the agent still stands there after five minutes. The alert can come as a browser notification, as web push to your
+phone, or through [ntfy](https://ntfy.sh). Web push is off by default and needs a page that the browser trusts: HTTPS, or
+localhost on the machine that runs SessionBay. ntfy needs neither, so it is the quickest way to reach a phone. The Settings
+and the setup show whether push works on the device you hold, and send a test. The bell speaks of push only when it needs
+you. By default a web push pop-up says only that a session needs you, has finished or is paused, what happened to a pull
+request, or that a new device logged in. Turn off "Hide details in pop-ups" to read the names, titles, questions and folders
+there.
 
 With [connected servers](configuration.md#connected-servers), the main one also tells you what waits on the others.
 
@@ -185,7 +325,9 @@ your machine from the phone first. [Remote access](remote-access.md) says how.
 
 ## Recovery
 
-After a reboot, SessionBay reopens the sessions that were open, each in the same conversation. By default they wait for you.
+After a reboot, SessionBay reopens the sessions that were open, each in the same conversation and with the model, effort and
+permission mode that it had last, also when you changed them in the terminal. A Claude session on the default model stays on that
+model when the default changes. By default they wait for you.
 You can also have them told to go on (the words are yours to edit in the Settings or as `recovery.prompt`), be asked for
 each one, or leave them closed. This can be set for everything or for one session. An agent that crashed is listed with a
 Resume button and is never restarted behind your back.

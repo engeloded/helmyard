@@ -90,6 +90,13 @@ class Registry:
     def names(self) -> list[str]:
         return sorted({*self.projects, *self.refused})
 
+    def databases(self) -> set[Path] | None:
+        """Every file that a project has as its database, or had last. None if that cannot be told, as the settings of
+        one are refused."""
+        if self.refused:
+            return None
+        return {project.sqlite_path.resolve() for project in self.projects.values() if project.sqlite_path is not None}
+
     def choose(self, name: str | None, folder: Path, variable: str | None = None) -> Project:
         """The project of that *name*, else the one that *folder* belongs to. Never a guess.
 
@@ -275,7 +282,7 @@ def check_places(project: Project, places: Places) -> None:
         if not step.is_dir():
             raise BoardError(f"the board must be a folder, and {step} is a file")
         existing = step
-    FilesBackend(folder, project).refuse_links()
+    FilesBackend(folder, project).refuse_linked_folders()
     worktree = git.worktree_root(project.root)
     if git.worktree_root(existing) != worktree:
         raise BoardError(f"the board is in another repository than its project: {folder}")
@@ -330,7 +337,9 @@ def open_backend(project: Project, places: Places) -> TaskBackend:
     )
     backend.check_settings = lambda: require_same_settings(project, places)
     if isinstance(backend, SqliteBackend):
-        backend.before_write = lambda board: backups.daily(project, board)
+        backend.before_write = lambda board: backups.daily(
+            project, board, in_use=lambda: Registry.read(places).databases()
+        )
         backend.before_restructure = lambda: backups.make(project, backups.folder_of(project))
         backend.after_write = lambda: publish_process.start(project.name)
         backend.check_target = lambda: Registry.read(places).refuse_same_target(project, strict=True)
@@ -668,6 +677,8 @@ def problems(project: Project, registry: Registry) -> list[str]:
         lambda: registry.refuse_twins(project),
         lambda: _read_something(open_backend(project, registry.places)),
     )
+    if not found and project.backend == FILES:
+        found += FilesBackend(project.tasks_dir, project).link_errors()
     if project.labels.contract is not None:
         attempt(lambda: load_contract(
             project.labels.contract, project.labels, project.release, project.ids

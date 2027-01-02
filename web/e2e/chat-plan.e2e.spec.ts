@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
@@ -334,8 +334,20 @@ for (const [device, options] of DEVICES) {
         response.url().endsWith('/chat/screen') && response.ok() && (await response.json()).hold === 'plan',
       )
       const oldScreen = await screen.json()
-      await page.route('**/chat/screen', (route) => route.fulfill({ json: oldScreen }))
-      await page.route('**/chat/plan', (route) => (route.request().method() === 'GET' ? route.abort() : route.continue()))
+      // A read that began before its route still gets to the daemon, and could bring the new plan. None is
+      // left once the page had an answer from each route.
+      const kept = (url: string, answer: (route: Route) => Promise<void>) =>
+        new Promise<void>((resolve, reject) => {
+          page.route(url, async (route) => {
+            if (route.request().method() !== 'GET') return route.continue()
+            await answer(route)
+            resolve()
+          }).catch(reject)
+        })
+      await Promise.all([
+        kept('**/chat/screen', (route) => route.fulfill({ json: oldScreen })),
+        kept('**/chat/plan', (route) => route.abort()),
+      ])
       typeIn(talk.tmux, '1')
       await expect.poll(read).toBe(1)
       const replaced = await claudeAsksForPlan(talk, planText('Pay twice'), { box: true })

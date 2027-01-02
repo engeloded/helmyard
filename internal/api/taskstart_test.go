@@ -19,6 +19,8 @@ type oneTicket struct {
 	changes []tracker.Change
 }
 
+func (o *oneTicket) About() tracker.About { return tracker.About{ID: "one", Name: "One"} }
+
 func (o *oneTicket) Boards(context.Context) ([]tracker.Board, error) {
 	o.asked++
 	return []tracker.Board{o.board}, nil
@@ -126,8 +128,8 @@ func TestStartingMovesOnlyInTheProjectThatHasItOn(t *testing.T) {
 	progress := tracker.Status{Name: "In Progress", State: tracker.Doing}
 	on, off := waiting(tracker.Todo, progress), waiting(tracker.Todo, progress)
 	r := newRigFrom(t, func(c string) string {
-		_, c, _ = strings.Cut(startMoves(c), "experimental: {jira: true}\nprojects:\n")
-		return testAgents + "experimental: {jira: true, tasks: true}\nprojects:\n  office: {folder: /w/office, tasks: {mode: builtin}}\n" + c
+		_, c, _ = strings.Cut(startMoves(c), "projects:\n")
+		return testAgents + "projects:\n  office: {folder: /w/office, tasks: {mode: builtin}}\n" + c
 	}, nil, map[string]tracker.Source{"AB": on, "office": off})
 	r.golden("POST", "/api/tasks/started", `{"project":"office","board":"shop","key":"AB-2"}`, 200, `{"moved":false}`)
 	r.golden("POST", "/api/tasks/started", started, 200, `{"moved":true,"status":"In Progress"}`)

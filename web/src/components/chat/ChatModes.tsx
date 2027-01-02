@@ -5,6 +5,7 @@ import { errorMessage } from '@/lib/errorMessage'
 import { asksLess, modeShown, modeWords, shownAs } from '@/lib/permissionModes'
 import { cn } from '@/lib/utils'
 import type { Notice } from './chatOutbox'
+import { menuProblem } from './menuProblem'
 
 const LOOK_MS = 2000
 
@@ -81,7 +82,8 @@ export function ChatModes({ sessionId, shown, Item, blocked, refusal, onNotice, 
     if (outcome === 'after-turn') return 'Wait until the turn ends to make this change. Claude may cycle through a more permissive mode on the way.'
     if (outcome === 'looser' && mode) return `Careful: the agent was left in ${words(mode).name}, which asks you less than ${words(wanted).name}. ${words(mode).about} Change it now, here or in Terminal.`
     if (outcome === 'missing') return `The agent does not offer ${words(wanted).name} in this session.${has}`
-    if (outcome === 'kept') return 'The agent did not show its mode as expected, or Terminal is too small for it, so nothing was changed. Change it in Terminal.'
+    if (outcome === 'kept') return 'The agent did not show which mode it has, so nothing was changed. Change it in Terminal.'
+    if (outcome === 'unopened' || outcome === 'typed') return menuProblem(outcome)
     if (outcome === 'open') return 'A menu of the agent may still be open in Terminal. Close it there, and see which mode the agent has.'
     return `The agent did not confirm ${words(wanted).name}.${has}`
   }

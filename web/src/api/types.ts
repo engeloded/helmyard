@@ -2,6 +2,11 @@ import type { EditorUpdateStatus } from './editor'
 // The shapes of the daemon's API (internal/api), field by field.
 
 import type { UpdateStatus } from './update'
+import type { ModelChosen, ModelQuestion } from './modelChoice'
+import type { QuotaWindow, UsageLimit } from './limits'
+export type { QuotaWindow, UsageLimit }
+
+export type { ModelChosen, ModelQuestion }
 
 export type SessionState = 'pending' | 'running' | 'stopping' | 'dead'
 export type Harness = 'claude' | 'codex'
@@ -42,6 +47,8 @@ export interface Session {
   parent_id?: string
   action?: string
   recovery?: Recovery
+  /** It is stopped once its work is finished and it was idle for a while. */
+  temporary?: boolean
   created_at: string
   updated_at: string
 }
@@ -49,12 +56,16 @@ export interface Session {
 /** A session in the snapshot. */
 export interface LiveSession extends Session {
   activity?: Activity
+  /** `activity` is how the session stood a moment ago, and nothing tells how it stands now. */
+  activity_held?: boolean
   /** The finished turn that can be marked unread. */
   seen_end_key?: string
   /** The live session that looks after this one. */
   helper_of?: string
-  /** The project with tickets that it belongs to. */
+  /** The configured project it belongs to, absent for none and from an older server. */
   project?: string
+  /** The project with tickets that its folder is in, which its ticket can only be of. */
+  board_project?: string
   last_activity?: string
   latest?: LatestOutput
   /** The usage or rate limit that stopped its agent, absent while it can work. */
@@ -63,22 +74,6 @@ export interface LiveSession extends Session {
   quota?: QuotaWindow[]
   /** What waits to be typed into it, in order. */
   mail?: SessionMessage[]
-}
-
-export interface QuotaWindow {
-  window?: 'five_hour' | 'weekly'
-  used_percent: number
-  /** When it starts anew, absent when the agent did not say. */
-  until?: string
-}
-
-export interface UsageLimit {
-  /** It is a rate limit: requests were refused, and nothing tells when that ends. */
-  rate?: boolean
-  window?: 'five_hour' | 'weekly'
-  /** When it resets, absent when the agent did not say. */
-  until?: string
-  since: string
 }
 
 /** What a session or a tool reports of its work. It is shown and means nothing to the app. */
@@ -176,6 +171,7 @@ export interface Snapshot {
   groups: Group[]
   /** Of these groups, the latest first. */
   progress: Progress[]
+  projects?: import('./projects').ProjectFolder[]
   recovery_count: number
   unparseable_count: number
   /** How many sessions of a newer server this page cannot show. The page counts them, not the daemon. */
@@ -257,8 +253,6 @@ export interface Healthz {
   setup?: boolean
   /** Where tickets come from. With "off" there is no Tasks page. */
   tasks?: string
-  /** The experimental Jira is turned on. Without, the pages say nothing of it. */
-  jira?: boolean
   /** theme.palette of the configuration. */
   palette?: string
   /** theme.clock of the configuration: the clock on the home page. */
@@ -470,7 +464,11 @@ export interface LaunchRequest {
   ticket_key?: string
   ticket_project?: string
   ticket_board?: string
+  /** Where the project's tickets came from when the ticket was read. */
+  origin?: string
   group?: string
+  /** The group to start in, as lib/groups says it. Not with group, and unknown to an older server. */
+  join?: string
   action?: string
   recovery?: Recovery
   parent_id?: string
@@ -647,7 +645,7 @@ export interface ConfigProblem {
 /** One key of the file. A * in the path stands for a name that the user chooses. */
 export interface ConfigField {
   path: string
-  type: 'text' | 'number' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'group'
+  type: 'text' | 'number' | 'choice' | 'flag' | 'list' | 'folder' | 'folders' | 'command' | 'pattern' | 'secret' | 'prompt' | 'servers' | 'group'
   choices?: string[]
   /** What holds without the key; absent where that depends on others. */
   default?: string | number | boolean | string[]
@@ -775,6 +773,8 @@ export interface ChatEntry {
   from?: string
   /** A message that is a shell line of the user, "! …". */
   shell?: boolean
+  /** Words that stand with the result of a call. They cannot be edited. */
+  beside?: true
   /** Its texts are longer than what is here: see getChatEntry. */
   cut?: boolean
   photos?: number
@@ -789,6 +789,8 @@ export interface ChatPage {
   entries: ChatEntry[]
   /** The cursor of the page before this one, absent at the start of the conversation. */
   older?: string
+  /** The last message of the user before this page. Not set after a cursor. */
+  prompt?: { id: string; text: string }
   /** The cursor of what comes after this page. */
   newer?: string
   /** There is already something after `newer`. */
@@ -803,6 +805,8 @@ export interface ChatPage {
   draft?: ChatDraft
   /** What the agent runs with, as the conversation tells: after a cursor only what changed. */
   setup?: ChatSetup
+  /** What the agent itself said that it runs with now. It can be newer than its conversation. */
+  reported?: AgentSetup
   /** When the agent was started. */
   started?: string
 }
@@ -859,14 +863,6 @@ export interface AgentModel {
   restart?: boolean
 }
 
-export interface ModelChosen {
-  outcome: 'changed' | 'kept' | 'unconfirmed' | 'open' | 'refused'
-  /** Why nothing was typed. */
-  reason?: ChatRefusal
-  /** What the agent has after the change, absent when that is not known. */
-  effort?: string
-}
-
 export interface ChatModesOffered {
   modes: PermissionMode[]
   /** The one that the agent was started with. */
@@ -880,7 +876,7 @@ export interface ModeChosen {
   /** `unsure`: it asks less than now, which the user has to confirm. `missing`: the agent went
    *  through its modes, and this one is not among them. `looser`: it was left in one on the way,
    *  which asks less than both. */
-  outcome: ModelChosen['outcome'] | 'unsure' | 'missing' | 'looser' | 'after-turn'
+  outcome: Exclude<ModelChosen['outcome'], 'asks' | 'gone'> | 'unsure' | 'missing' | 'looser' | 'after-turn'
   reason?: ChatRefusal
   /** The one that the agent showed last, absent when it did not tell. */
   mode?: PermissionMode
@@ -1030,6 +1026,8 @@ type Letter = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j' | 'k' | 
 export type AgentHold = '' | 'request' | 'message' | 'plan' | 'menu' | 'page' | 'low' | 'unknown'
 
 export interface AgentScreen {
+  /** It is shown with the models, and is no dialog: nothing holds the agent then. */
+  model_question?: ModelQuestion
   hold: AgentHold
   /** The screen, when something holds the agent. */
   text: string
@@ -1037,6 +1035,9 @@ export interface AgentScreen {
   reading?: string
   /** The dialog has just got its answer, and the agent may not have drawn yet what that did. */
   answered?: boolean
+  /** How long the agent still waits before it goes on by itself, such as "1:16". `text` has no
+   *  timer, so that it stays the same while the time runs. */
+  time_left?: string
   /** What the agent runs with, by its message box. */
   now?: AgentSetup
   /** What it said about that when it started, or since. */
@@ -1185,3 +1186,6 @@ export interface AgentVersion {
   /** The configured agents that run it. */
   agents: string[]
 }
+
+/** A view of a session's terminal: SessionBay's own, or tmux's. */
+export type TerminalView = 'own' | 'tmux'

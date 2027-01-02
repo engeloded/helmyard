@@ -1,17 +1,13 @@
 package api
 
 import (
-	"cmp"
-	"context"
 	"errors"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 
-	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/overview"
 	"github.com/engeloded/sessionbay/internal/store"
@@ -131,14 +127,20 @@ type launchBody struct {
 	Prompt         string               `json:"prompt"`
 	Label          string               `json:"label"`
 	TicketKey      string               `json:"ticket_key"`
+	Group          string               `json:"group"`
 	// TicketProject and TicketBoard are where the ticket is, which decides the folder if none is
 	// given. Without them the project is the one of the folder.
-	TicketProject string         `json:"ticket_project"`
-	TicketBoard   string         `json:"ticket_board"`
-	Group         string         `json:"group"`
-	Action        string         `json:"action"`
-	Recovery      store.Recovery `json:"recovery"`
-	ParentID      string         `json:"parent_id"`
+	TicketProject string `json:"ticket_project"`
+	TicketBoard   string `json:"ticket_board"`
+	// Origin is what the project had when the page read the ticket. A page sends it, a script need not.
+	Origin string `json:"origin"`
+	// Join is the key of the group to start in, see joinGroup. Not with Group.
+	Join     *string        `json:"join"`
+	Action   string         `json:"action"`
+	Recovery store.Recovery `json:"recovery"`
+	// Temporary asks that the session be stopped by itself once its work is finished.
+	Temporary bool   `json:"temporary"`
+	ParentID  string `json:"parent_id"`
 	// ByUser is what the app says when a person starts the session there.
 	ByUser bool `json:"by_user"`
 }
@@ -153,6 +155,10 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
+	if err := s.startedFrom(ctx, body.TicketProject, body.TicketBoard, body.Origin); err != nil {
+		writeTrackerError(w, r, err)
+		return
+	}
 	request, err := s.launchRequest(ctx, body)
 	if err != nil {
 		writeError(w, r, err)
@@ -185,91 +191,6 @@ func cleanPrompt(prompt string) string {
 	return harness.AsCleaned(prompt, harness.PlainText(prompt))
 }
 
-// launchRequest fills in what the caller left out. The prompt is only ever the caller's:
-// no action's template starts an agent unseen.
-func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor.LaunchRequest, error) {
-	req := supervisor.LaunchRequest{
-		Effort: body.Effort, PermissionMode: body.PermissionMode, Cwd: body.Cwd, Prompt: cleanPrompt(body.Prompt), Label: body.Label, TicketKey: body.TicketKey,
-		ParentSessionID: body.ParentID, Action: body.Action, Recovery: body.Recovery, ByUser: body.ByUser,
-	}
-	var err error
-	if req.GroupName, err = cleanGroup(body.Group); err != nil {
-		return req, err
-	}
-	cfg := s.cfg.Config
-	var action config.Action
-	if body.Action != "" {
-		i := slices.IndexFunc(cfg.Actions, func(a config.Action) bool { return a.Name == body.Action })
-		if i < 0 {
-			return req, invalidRequest("there is no such action")
-		}
-		action = cfg.Actions[i]
-	}
-	parent, err := s.liveParent(body.ParentID)
-	if err != nil {
-		return req, err
-	}
-	if parent.Harness.IsShell() {
-		// A person typed it there. As a helper it would not come back after a reboot, since a shell
-		// starts nothing again.
-		req.ParentSessionID = ""
-	}
-	if req.Cwd == "" {
-		folder, err := s.launchFolder(ctx, body)
-		if err != nil {
-			return req, err
-		}
-		req.Cwd = cmp.Or(folder, parent.Cwd)
-	}
-	if req.Cwd == "" {
-		return req, invalidRequest("cwd is required")
-	}
-	// What is checked is the very folder that the agent opens in. One that cannot be resolved is refused there.
-	if real, err := filepath.EvalSymlinks(req.Cwd); err == nil && filepath.IsAbs(req.Cwd) {
-		req.Cwd = real
-	}
-	if req.TicketProject, err = s.projectOfTicket(ctx, body, req.Cwd); err != nil {
-		return req, err
-	}
-	if body.Shell {
-		if body.Agent != "" || body.Model != "" || body.Effort != "" || body.PermissionMode != "" || body.Prompt != "" || body.Action != "" {
-			return req, invalidRequest("a shell takes no agent, model, effort, permission_mode, prompt or action")
-		}
-		req.Agent = cfg.ShellSpec()
-		return req, nil
-	}
-	// A helper has the mode of its parent.
-	req.PermissionMode = cmp.Or(req.PermissionMode, parent.PermissionMode, cfg.Permissions)
-	if body.Agent == "" && action.Agent == "" {
-		if err := s.refuseMissingDefault(); err != nil {
-			return req, err
-		}
-	}
-	req.Agent, req.Model, err = s.agentToRun(ctx, cmp.Or(body.Agent, s.usualAgent(action.Agent)), body.Model)
-	if err == nil {
-		err = s.checkEffort(ctx, req.Agent.Name, cmp.Or(req.Model, ownModel), req.Effort)
-	}
-	return req, err
-}
-
-// agentToRun is the configured agent, with the model it is to use: "" for the agent's own.
-func (s *Server) agentToRun(ctx context.Context, name, model string) (supervisor.AgentSpec, string, error) {
-	agent, ok := s.cfg.Config.Agent(name)
-	if !ok {
-		return supervisor.AgentSpec{}, "", invalidRequest("there is no such agent")
-	}
-	if len(agent.Models) > 0 {
-		if model == "" {
-			model = agent.Models[0]
-		}
-		if !slices.Contains(agent.Models, model) {
-			return supervisor.AgentSpec{}, "", invalidRequest("the agent does not list this model")
-		}
-	}
-	spec, err := s.cfg.Config.Resolve(ctx, name)
-	return spec, model, err
-}
-
 // liveParent is the session that starts another one, the zero one without an id.
 func (s *Server) liveParent(id string) (store.Session, error) {
 	if id == "" {
@@ -299,6 +220,35 @@ func cleanGroup(name string) (string, error) {
 	return name, nil
 }
 
+// joinGroup is the group_name that puts the session self, "" for a new one, in the group of that
+// key: "" to leave it to group_by, "none" for no group, name:NAME for a name, old or new, else the
+// key of a group as a session's group_key says it. It is a field of its own beside group, so that an
+// older server refuses it and does not take a key for a name.
+func joinGroup(view *overview.View, self, folder, key string) (string, error) {
+	kind, rest, _ := strings.Cut(key, ":")
+	switch {
+	case key == "":
+		return "", nil
+	case key == "none":
+		return overview.NoGroup, nil
+	case kind == "name":
+		name, err := cleanGroup(rest)
+		if err == nil && name == "" {
+			err = invalidRequest("a group needs a name")
+		}
+		return name, err
+	case kind == "ticket" || kind == "epic":
+		if group, ok := view.Join(self, folder, key); ok {
+			return group, nil
+		}
+	case kind == "parent_session" && rest == self:
+		return "", nil
+	case kind == "parent_session" && view.GroupOf(rest).Key == key:
+		return overview.Joined(rest), nil
+	}
+	return "", invalidRequest("that group is gone")
+}
+
 func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 	row, err := s.cfg.Store.GetSession(r.PathValue("id"))
 	if err != nil {
@@ -311,20 +261,27 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 // ticketLink names a ticket. Two boards can have the same key. A request without a key is a mistake,
 // and not the wish to unlink: that is an empty one.
 type ticketLink struct {
-	Project string  `json:"project"`
-	Board   string  `json:"board"`
-	Key     *string `json:"key"`
+	Project string `json:"project"`
+	// Origin is what the project had when the ticket was read.
+	Origin string  `json:"origin"`
+	Board  string  `json:"board"`
+	Key    *string `json:"key"`
+}
+
+// patchBody is what PATCH /sessions/{id} can change.
+type patchBody struct {
+	Label     *string         `json:"label"`
+	Group     *string         `json:"group"`
+	Join      *string         `json:"join"`
+	Recovery  *store.Recovery `json:"recovery"`
+	Temporary *bool           `json:"temporary"`
+	// Ticket links the session to one; an empty key says that it is about none.
+	Ticket *ticketLink `json:"ticket"`
 }
 
 // patchSession changes what is given; an empty text clears it.
 func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Label    *string         `json:"label"`
-		Group    *string         `json:"group"`
-		Recovery *store.Recovery `json:"recovery"`
-		// Ticket links the session to one; an empty key says that it is about none.
-		Ticket *ticketLink `json:"ticket"`
-	}
+	var body patchBody
 	if !readBody(w, r, &body) {
 		return
 	}
@@ -336,9 +293,9 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	row, err := s.cfg.Store.GetSession(id)
 	// All that can be refused is looked at before anything is changed.
-	var group string
-	if err == nil && body.Group != nil {
-		group, err = cleanGroup(*body.Group)
+	var group *string
+	if err == nil {
+		group, err = s.patchedGroup(row, body)
 	}
 	if err == nil && body.Recovery != nil && !body.Recovery.Valid() {
 		err = invalidRequest("unknown recovery setting")
@@ -349,11 +306,14 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if err == nil && body.Temporary != nil && *body.Temporary && row.Harness.IsShell() {
+		err = invalidRequest("a shell cannot be temporary")
+	}
 	if err == nil && body.Label != nil {
 		row, err = s.cfg.Supervisor.SetLabel(ctx, id, *body.Label)
 	}
-	if err == nil && body.Group != nil {
-		row, err = s.cfg.Store.SetGroup(id, group)
+	if err == nil && group != nil {
+		row, err = s.cfg.Store.SetGroup(id, *group)
 	}
 	if err == nil && body.Recovery != nil {
 		row, err = s.cfg.Store.SetRecovery(id, *body.Recovery)
@@ -361,11 +321,43 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	if err == nil && body.Ticket != nil {
 		row, err = s.cfg.Store.SetTicket(id, body.Ticket.Project, *body.Ticket.Key)
 	}
+	if err == nil && body.Temporary != nil {
+		row, err = s.cfg.Store.SetTemporary(id, *body.Temporary)
+	}
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
 	s.answerSession(w, r, http.StatusOK, row, nil)
+}
+
+// patchedGroup is the group that a change puts a session into, nil where it stays as it is.
+func (s *Server) patchedGroup(row store.Session, body patchBody) (*string, error) {
+	var group string
+	if body.Group != nil {
+		var err error
+		if group, err = cleanGroup(*body.Group); err != nil {
+			return nil, err
+		}
+	}
+	if body.Join == nil {
+		if body.Group == nil {
+			return nil, nil
+		}
+		return &group, nil
+	}
+	if body.Group != nil {
+		return nil, invalidRequest("give group or join, not both")
+	}
+	_, view, err := s.view()
+	// A session that is in the group already stays there as it did.
+	if err != nil || (*body.Join != "" && view.GroupOf(row.ID).Key == *body.Join) {
+		return nil, err
+	}
+	if group, err = joinGroup(view, row.ID, row.Cwd, *body.Join); err != nil {
+		return nil, err
+	}
+	return &group, nil
 }
 
 func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request) {
@@ -406,7 +398,20 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request) {
 		writeSessionError(w, r, result.Session, err)
 		return
 	}
+	if result.Session, err = s.keepResumed(result.Session); err != nil {
+		writeError(w, r, err)
+		return
+	}
 	s.answerSession(w, r, http.StatusOK, result.Session, map[string]any{"already_running": result.AlreadyRunning})
+}
+
+// keepResumed makes a temporary session a normal one, since someone wants it back. Recovery after a
+// reboot does not come through here.
+func (s *Server) keepResumed(row store.Session) (store.Session, error) {
+	if !row.Temporary {
+		return row, nil
+	}
+	return s.cfg.Store.SetTemporary(row.ID, false)
 }
 
 func (s *Server) kill(w http.ResponseWriter, r *http.Request) {

@@ -1,28 +1,28 @@
-import { ChevronDown, ChevronRight, Play } from 'lucide-react'
-import { Fragment, useRef, useState, type ReactNode } from 'react'
+import { Play } from 'lucide-react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { EndSessionsDialog, type EndAsk } from '@/components/EndSessionsDialog'
 import { useSessionDialogs, type ActionsOf } from '@/components/SessionDialogs'
-import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
+import { useFolds } from '@/hooks/useFolds'
 import { useListKeys } from '@/hooks/useListKeys'
 import { useOpenInView } from '@/hooks/useOpenInView'
 import { useOpenSession } from '@/hooks/useOpenSession'
-import { useServerFilter } from '@/hooks/useServerFilter'
-import { useSessionSource, type ListServer, type OutsideWait } from '@/hooks/useSessionSource'
+import { projectNames, useProjectFilter, useServerFilter } from '@/hooks/useServerFilter'
+import { useSessionSource, type ListedSession } from '@/hooks/useSessionSource'
 import { useStill } from '@/hooks/useStill'
 import { useSteadyOrder } from '@/hooks/useSteadyOrder'
-import { plural } from '@/lib/plural'
-import { formatElapsed } from '@/lib/relativeTime'
-import { ARRIVALS, onServer, type Block, type ListGroup } from '@/lib/sessionOrder'
-import { LOOKS } from '@/lib/sessionState'
+import { splitRef } from '@/lib/serverRef'
+import { sessionLabel } from '@/lib/sessionName'
+import { inOrder, isDimmed, NO_PROJECT, onProject, onServer, sectionOf as stateOf, type Block, type ListSection } from '@/lib/sessionOrder'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
-import { AMBER, ListRow, rowLook } from './ListRow'
-import { ServerFilter, ServerNotes } from './ServerFilter'
-import { ServerName } from './ServerName'
-
-/** How many helpers hang under a session before the others are folded, as on the home page. */
-const HELPERS_SHOWN = 3
-const foldOf = ({ item }: Block) => `helpers of ${item.ref}`
+import { FoldedLead, GroupHeading, LeadChevron, SectionHeading } from './GroupLines'
+import type { GroupActions } from './GroupMenu'
+import { ListRow } from './ListRow'
+import { OutsideRow } from './OutsideRow'
+import { PinnedTitle, pinData, sectionPin, usePinnedTitle } from './PinnedTitle'
+import { FilterNotes, ListFilter, projectPart, serverPart } from './ListFilter'
+import { useRowMenu } from './useRowMenu'
 
 interface SessionListProps {
   /** The rows of a phone are made for a thumb, and the page scrolls and not the list. */
@@ -31,8 +31,8 @@ interface SessionListProps {
   inDrawer?: boolean
   pageFilter?: { only: string | null; explicit: boolean; onOnly: (server: string | null) => void }
   heading?: ReactNode
-  /** Starts a session, on that server when one is named. */
-  onNew: (server?: string) => void
+  /** Starts a session, on that server when one is named, in that group of it. */
+  onNew: (server?: string, group?: string) => void
 }
 
 /** The sidebar list owns its action dialogs. */
@@ -44,7 +44,8 @@ export function SessionList(props: SessionListProps) {
 
 /** The rows take their actions from the shell or page that owns the dialogs. */
 export function SessionListContent({ isPhone = false, inDrawer = false, pageFilter, heading, onNew, actionsOf }: SessionListProps & { actionsOf: ActionsOf }) {
-  const { snapshot, daemonStatus } = useShell()
+  const { snapshot, daemonStatus, toast } = useShell()
+  const [ending, setEnding] = useState<EndAsk | null>(null)
   const source = useSessionSource()
   const { servers } = source
   const saved = useServerFilter(servers)
@@ -53,86 +54,142 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
     saved.setFilter(server)
     if (pageFilter?.explicit) pageFilter.onOnly(server)
   }
-  const listed = onServer(source, filter)
+  const names = projectNames(snapshot?.projects)
+  const { filter: project, setFilter: setProject } = useProjectFilter(names)
+  const listed = onProject(onServer(source, filter), project)
   const list = useRef<HTMLDivElement>(null)
   const { isStill, holds } = useStill()
-  const groups = useSteadyOrder(listed, isStill, filter)
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
+  const sections = useSteadyOrder(listed, isStill, `${filter} ${project}`)
+  const { folded, toggle } = useFolds()
   const open = useOpenSession()
 
-  const shownIn = (block: Block) => (unfolded.has(foldOf(block)) ? block.helpers : block.helpers.slice(0, HELPERS_SHOWN))
-  const keysOf = (block: Block) => [block.item.ref, ...shownIn(block).map((helper) => helper.ref), ...(block.helpers.length > HELPERS_SHOWN ? [foldOf(block)] : [])]
-  const items = groups.flatMap((group) => group.blocks.flatMap(keysOf))
-  const { keys, tabIndexOf } = useListKeys(list, items, open)
+  const isFolded = (key: string) => folded.has(key)
+  const keysOf = ({ id, group, lead, items }: Block) => {
+    const isShut = group !== undefined && isFolded(`group ${group.key}`)
+    if (lead) return isShut ? [lead] : items.map(({ ref }) => ref)
+    const rows = isShut ? [] : items.map(({ ref }) => ref)
+    return group ? [`group ${id}`, ...rows] : rows
+  }
+  const items = sections.flatMap((section) => [`section ${section.key}`, ...(isFolded(`section ${section.key}`) ? [] : section.blocks.flatMap(keysOf))])
+  // Tab comes in at the open session, else at the first row, and not at a title.
+  const { keys, tabIndexOf } = useListKeys(list, items, open && items.includes(open) ? open : items.find((key) => !key.includes(' ')))
   useOpenInView(list, items, open, source.isWhole)
 
+  const titleOf = ({ group, lead, items: members }: Block) => {
+    const head = members.find(({ ref }) => ref === lead)
+    return head ? sessionLabel(head.session) : group!.title
+  }
+  // Nothing starts or ends on a server that does not answer.
+  const actionsOfGroup = (block: Block): GroupActions | undefined => {
+    const { group, items: members } = block
+    if (!group || members.every(({ stale }) => stale)) return undefined
+    const title = titleOf(block)
+    return {
+      title,
+      onNew: () => onNew(members[0].server, splitRef(group.key).id),
+      onEnd: () => setEnding({ from: 'group', title, refs: members.map(({ ref }) => ref) }),
+    }
+  }
+  // The menu of a lead has what can be done with its group.
+  const groupLedBy = (ref: string) => {
+    const block = sections.flatMap(({ blocks }) => blocks).find(({ lead }) => lead === ref)
+    return block && actionsOfGroup(block)
+  }
+  const rowMenu = useRowMenu(list, inOrder(sections), actionsOf, groupLedBy)
+
+  // Folding puts another line in the place of the chevron's, which then takes the focus.
+  const refocus = useRef<string>(undefined)
+  useLayoutEffect(() => {
+    if (refocus.current === undefined) return
+    const chevrons = [...(list.current?.querySelectorAll<HTMLElement>('[data-row-fold]') ?? [])]
+    chevrons.find((chevron) => chevron.dataset.rowFold === refocus.current)?.focus()
+    refocus.current = undefined
+  })
+  const toggleLead = (name: string, key: string) => {
+    if (document.activeElement instanceof HTMLElement && document.activeElement.dataset.rowFold === name) refocus.current = name
+    toggle(key)
+  }
+
   const serverOf = (key: string) => (servers.length > 1 ? servers.find((server) => server.key === key) : undefined)
-  const toggle = (fold: string) => setUnfolded((was) => new Set(was.has(fold) ? [...was].filter((one) => one !== fold) : [...was, fold]))
-  const rowOf = (item: Block['item'], isHelper = false) => (
-    <ListRow key={item.ref} item={item} server={serverOf(item.server)} isOpen={item.ref === open} isHelper={isHelper} isPhone={isPhone} tabIndex={tabIndexOf(item.ref)} actions={actionsOf(item.session)} />
+  const rowOf = (item: ListedSession, more?: { isIndented?: boolean; isDimmed?: boolean; chevron?: ReactNode; group?: GroupActions }) => (
+    <ListRow key={item.ref} item={item} server={serverOf(item.server)} isOpen={item.ref === open} isPhone={isPhone} tabIndex={tabIndexOf(item.ref)} menuFrom={rowMenu.openedBy(item.ref)} onMenu={(from, anchor) => rowMenu.show(item.ref, from, anchor)} onMenuClose={rowMenu.close} {...more} />
   )
-  const foldRow = (block: Block) => {
-    const fold = foldOf(block)
-    const isOpen = unfolded.has(fold)
-    const Chevron = isOpen ? ChevronDown : ChevronRight
-    const label = isOpen ? 'Show fewer helpers' : plural(block.helpers.length - HELPERS_SHOWN, 'more helper')
+  const blockOf = (block: Block, section: ListSection) => {
+    const { id, group, lead, items: members } = block
+    if (!group) return members.map((item) => rowOf(item))
+    const fold = `group ${group.key}`
+    const isShut = isFolded(fold)
+    const head = members.find(({ ref }) => ref === lead)
+    const member = (item: ListedSession) => rowOf(item, { isIndented: true, isDimmed: isDimmed(item, section.key) })
+    const actions = actionsOfGroup(block)
+    const line = { items: members, isFolded: isShut, open, isPhone, server: serverOf(members[0].server), actions }
+    if (!head) {
+      return (
+        <section key={id} aria-label={group.title} {...pinData(fold, group.title, members.length, isShut, section.key, true)}>
+          <GroupHeading id={id} title={group.title} tabIndex={tabIndexOf(`group ${id}`)} onToggle={() => toggle(fold)} {...line} />
+          {!isShut && members.map(member)}
+        </section>
+      )
+    }
+    const name = sessionLabel(head.session)
     return (
-      <button key={fold} type="button" data-item={fold} data-name={label} tabIndex={tabIndexOf(fold)} aria-expanded={isOpen} onClick={() => toggle(fold)} className="min-tap-44 ml-5 flex h-8 items-center gap-2 rounded-xl px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-        <Chevron aria-hidden="true" className="h-3.5 w-3.5" />
-        {label}
-      </button>
+      <section key={id} aria-label={name} {...pinData(fold, name, members.length, isShut, section.key, true)}>
+        {isShut
+          ? <FoldedLead lead={head} title={name} tabIndex={tabIndexOf(head.ref)} onToggle={() => toggleLead(name, fold)} {...line} />
+          : <>
+              {rowOf(head, { group: actions, isDimmed: isDimmed(head, section.key), chevron: <LeadChevron name={name} isFolded={false} isPhone={isPhone} onToggle={() => toggleLead(name, fold)} className={cn('absolute left-1.5', isPhone ? 'top-2' : 'top-1.5')} /> })}
+              {members.filter((item) => item !== head).map(member)}
+            </>}
+      </section>
     )
   }
-  const rowsOf = (block: Block) => [rowOf(block.item), ...shownIn(block).map((helper) => rowOf(helper, true)), ...(block.helpers.length > HELPERS_SHOWN ? [foldRow(block)] : [])]
-  const projectRows = (blocks: Block[]) => {
-    const projects = new Map<string, { title?: string; rows: ReactNode[] }>()
-    for (const block of blocks) {
-      const key = block.project ? `project ${block.project.key}` : 'ungrouped'
-      const project = projects.get(key) ?? { title: block.project?.title, rows: [] }
-      projects.set(key, {
-        ...project,
-        rows: [...project.rows, ...rowsOf(block)],
-      })
-    }
-    return [...projects].map(([key, { title, rows }]) => title ? (
-      <section key={key} aria-label={title}>
-        <h3 className="truncate px-2.5 pb-0.5 pt-1 text-xs text-muted-foreground" title={title}>{title}</h3>
-        {rows}
+  const sectionOf = (section: ListSection) => {
+    const fold = `section ${section.key}`
+    const isShut = isFolded(fold)
+    const idle = section.key === 'idle' ? section.blocks.flatMap((block) => block.items).filter((item) => stateOf(item) === 'idle') : []
+    return (
+      <section key={section.key} aria-label={section.title} {...sectionPin(section, fold, isShut, idle.length > 0)}>
+        <SectionHeading section={section} isFolded={isShut} isPhone={isPhone} tabIndex={tabIndexOf(fold)} onToggle={() => toggle(fold)} onEnd={idle.length > 0 ? () => setEnding({ from: 'idle', refs: idle.map(({ ref }) => ref) }) : undefined} />
+        {!isShut && section.blocks.map((block) => blockOf(block, section))}
+        {!isShut && section.outside.map((wait) => (
+          <OutsideRow key={wait.wait.key} {...wait} from={serverOf(wait.server)} isPhone={isPhone} isAmber={section.key === 'needs you'} />
+        ))}
       </section>
-    ) : <Fragment key={key}>{rows}</Fragment>)
+    )
   }
-  const groupOf = (group: ListGroup) => (
-    <section key={group.key} aria-label={group.title}>
-      <h2 className={cn('flex items-center gap-2 px-2.5 pb-1 pt-3 font-medium', isPhone ? 'text-[13px]' : 'text-xs', group.key === 'needs you' ? 'text-warning-foreground' : group.key === 'finished' ? 'text-news-text' : 'text-muted-foreground')}>
-        <span className="min-w-0 truncate" title={group.title}>
-          {group.title}
-        </span>
-        <span className="ml-auto tabular-nums">{group.outside.length + group.blocks.reduce((sum, { helpers }) => sum + 1 + helpers.length, 0)}</span>
-      </h2>
-      {group.key === ARRIVALS ? group.blocks.flatMap(rowsOf) : projectRows(group.blocks)}
-      {group.outside.map((wait) => (
-        <OutsideRow key={wait.wait.key} {...wait} from={serverOf(wait.server)} isPhone={isPhone} isAmber={group.key === 'needs you'} />
-      ))}
-    </section>
-  )
 
+  const { pinned, look, minimize, style } = usePinnedTitle(list, isPhone, toggle)
   const chosen = servers.find((server) => server.key === filter)
+  const parts = [
+    ...(names.length > 0 ? [projectPart(source, names, project, setProject)] : []),
+    ...(servers.length > 1 ? [serverPart(source, filter, setFilter)] : []),
+  ]
+  const clear = () => {
+    setProject(null)
+    setFilter(null)
+  }
+  const where = [project !== null && (project === NO_PROJECT ? 'outside a project' : `in ${project}`), chosen && `on ${chosen.name}`].filter(Boolean).join(' ')
   // The page of a phone has its own words for that, with a way to start.
-  const isEmpty = snapshot !== null && groups.length === 0 && (chosen !== undefined || !isPhone || inDrawer)
+  const isEmpty = snapshot !== null && sections.length === 0 && (where !== '' || !isPhone || inDrawer)
   const scrolls = !isPhone || inDrawer
   return (
     <div className={cn('flex min-h-0 flex-col', scrolls && 'flex-1')}>
-      <div className={cn('shrink-0', scrolls && 'px-3 py-2')}>
-        {heading ?? <p className="text-xs font-medium text-muted-foreground">Active sessions</p>}
-      </div>
-      {servers.length > 1 && (
-        <div className={cn('shrink-0 space-y-1.5 pb-1', scrolls && 'px-3')}>
-          <ServerFilter source={source} filter={filter} onFilter={setFilter} />
-          <ServerNotes source={source} filter={filter} onFilter={setFilter} />
+      {/* With something to choose, the filter is the title of the list. */}
+      {(heading || parts.length === 0) && (
+        <div className={cn('shrink-0', scrolls && 'px-3 py-2')}>
+          {heading ?? <p className="text-xs font-medium text-muted-foreground">Active sessions</p>}
+        </div>
+      )}
+      {parts.length > 0 && (
+        <div className={cn('shrink-0 space-y-1.5 pb-1', scrolls && 'px-3', scrolls && !heading && 'pt-1')}>
+          <ListFilter parts={parts} onClear={clear} />
+          <FilterNotes source={source} shown={listed} server={filter} onClear={clear} />
         </div>
       )}
       <div
         ref={list}
+        onScroll={look}
+        style={scrolls ? style : undefined}
         data-session-list
         role="navigation"
         aria-label="Sessions"
@@ -141,45 +198,28 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
         {...keys}
         {...holds}
       >
-        {groups.map(groupOf)}
+        {pinned && <PinnedTitle pinned={pinned} isPhone={isPhone} onMinimize={minimize} />}
+        {sections.map(sectionOf)}
         {isEmpty && (
           <div className="flex flex-col items-center gap-3 px-4 py-7 text-center text-sm text-muted-foreground">
-            <p>{chosen ? `Nothing runs on ${chosen.name}.` : 'Nothing is running.'}</p>
-            {chosen && (
+            <p>{where ? `Nothing runs ${where}.` : 'Nothing is running.'}</p>
+            {where && (
               <>
-                <Button variant="outline" size="sm" className="gap-2 text-foreground" disabled={!chosen.online} onClick={() => onNew(chosen.key)}>
+                <Button variant="outline" size="sm" className="gap-2 text-foreground" disabled={chosen && !chosen.online} onClick={() => onNew(chosen?.key)}>
                   <Play aria-hidden="true" className="h-4 w-4" />
-                  Start one there
+                  {chosen ? 'Start one there' : 'Start one'}
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => setFilter(null)}>
-                  Show all servers
+                <Button variant="ghost" size="sm" onClick={clear}>
+                  Show all
                 </Button>
               </>
             )}
           </div>
         )}
         {!snapshot && <p className="px-2.5 py-4 text-sm text-muted-foreground">Loading…</p>}
+        {rowMenu.menu}
       </div>
-    </div>
-  )
-}
-
-/** A wait of an agent that the app did not start. There is no page to open, so it says where it is. */
-function OutsideRow({ wait, from, isPhone, isAmber }: OutsideWait & { from?: ListServer; isPhone: boolean; isAmber: boolean }) {
-  return (
-    <div className={cn(rowLook(isPhone), 'mb-px', isAmber && AMBER)} title={`${wait.message}\n${wait.cwd}`}>
-      <StateDot {...LOOKS[isAmber ? 'needs_you' : 'finished']} className="h-5" />
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-sm font-medium leading-5">{wait.name}</span>
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatElapsed(wait.since)}</span>
-        </p>
-        <p className="truncate text-[13px] leading-5">{wait.message}</p>
-        <p className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{wait.cwd}</span>
-          {from && <ServerName server={from} className="max-w-[5.25rem] shrink-0" />}
-        </p>
-      </div>
+      {ending && <EndSessionsDialog {...ending} sessions={source.sessions} serverOf={serverOf} onClose={() => setEnding(null)} onToast={toast} />}
     </div>
   )
 }

@@ -35,7 +35,7 @@ export const field = (id: string, kind: TaskField['kind'], more: Partial<TaskFie
 })
 
 export const boardOf = (more: Partial<TaskBoard> = {}): TaskBoard => ({
-  project: 'P', id: 'b', name: 'Board', parent: 'Epic',
+  project: 'P', id: 'b', origin: 'seen', name: 'Board', parent: 'Epic',
   statuses: [{ name: 'Open', state: 'todo' }, { name: 'Doing', state: 'doing' }, { name: 'Shut', state: 'done' }],
   fields: [
     field('title', 'line', { new: true, required: true }),
@@ -56,7 +56,7 @@ export const readOnly = (): TaskBoard => {
   }
 }
 
-export const boardsOf = (...boards: TaskBoard[]): TaskBoards => ({ source: { id: 's', name: 'A source', none: 'Make one with: make-a-board' }, boards })
+export const boardsOf = (...boards: TaskBoard[]): TaskBoards => ({ source: { id: 's', name: 'A source', none: 'Make one with: `make-a-board`' }, boards })
 
 export const projectOf = (name: string) => ({ name, folder: `/w/${name}`, source: { id: 's', name: 'A source' } })
 

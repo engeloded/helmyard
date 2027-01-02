@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/engeloded/sessionbay/internal/agentname"
+	"github.com/engeloded/sessionbay/internal/editor"
 	"github.com/engeloded/sessionbay/internal/envelope"
 	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/marker"
 	"github.com/engeloded/sessionbay/internal/servers"
 )
@@ -44,7 +45,8 @@ const usageText = `usage:
   sessionbay update [--check] [--yes]        to the newest release, after asking; --check only looks
   sessionbay uninstall [--stop-sessions] [--purge]
   sessionbay version
-  sessionbay doctor [--yes|--no-agents] [--agent NAME] [--json]   what is wrong, and the fix
+  sessionbay doctor [--yes|--no-agents] [--agent NAME] [--fresh] [--json]
+                                             what is wrong, and the fix
   sessionbay serve [--addr 127.0.0.1:7171]   run the daemon; listen in the configuration sets the address too
   sessionbay config check                    check the configuration file
   sessionbay hooks install|approve|uninstall|status   the agents' hooks; --dry-run shows the changes.
@@ -52,6 +54,10 @@ const usageText = `usage:
       [--claude-settings FILE] [--codex-hooks FILE]
   sessionbay editor install|uninstall|status VS Code in the browser [--accept-vscode-license]
   sessionbay browser setup                   install Chromium and offer optional GPU setup
+  sessionbay tasks install|uninstall|status  the ticket engine, installed by hand; --mcp adds its MCP server,
+                                             from the network. uninstall refuses while a project uses it, unless
+                                             --force
+  sessionbay taskctl ...                     tickets of SessionBay Tasks: taskctl --help
   sessionbay login                           a code and links that log a browser in
   sessionbay network                         how to open SessionBay from another computer: directly at one address
                                              of this machine, over plain HTTP, or through SSH
@@ -65,7 +71,9 @@ const usageText = `usage:
   sessionbay show [ID]                       one session, by default the calling one
   sessionbay launch [--agent NAME] [--model M] [--effort E] [--permissions ask|accept_edits|plan|auto|yolo]
       [--cwd DIR] [--label L] [--ticket KEY] [--action NAME] [--group G] [--recovery R] [--no-parent]
-      [--prompt-file F] [-- PROMPT]          launch --help lists the agents' models and efforts
+      [--temporary] [--prompt-file F] [-- PROMPT]
+                                             launch --help lists the agents' models and efforts;
+                                             --temporary stops it once its work is finished
   sessionbay launch --shell [--cwd DIR] [--label L] [--ticket KEY] [--group G] [--recovery R] [--no-parent]
                                              a session that is only a shell
   sessionbay stop ID
@@ -79,6 +87,7 @@ const usageText = `usage:
                                              goes on with the conversation of that id
   sessionbay group NAME | label NAME | recovery resume|continue|ask|off|default
       [--session ID]                         of the calling session, or of that one
+  sessionbay keep [--session ID]               do not stop a --temporary session by itself
   sessionbay events [--after ID] [--session ID] [--group KEY] [--kind K,...] [--follow]
                                              what happened: started, finished (its turn), needs_you,
                                              crashed, stopped, recovered; a line each, the id first
@@ -106,22 +115,6 @@ const usageText = `usage:
   sessionbay bridge [--peer NAME]            what another SessionBay starts here over SSH; not for typing
   login, logout, remote and the session commands take --json.
 `
-
-// tasksUsage is shown before tasksUsageBefore, and only while the ticket board is on.
-const (
-	tasksUsage = `  sessionbay tasks install|uninstall|status  the ticket engine (experimental); --mcp adds its MCP server,
-                                           from the network
-  sessionbay taskctl ...                     tickets (experimental): taskctl --help
-`
-	tasksUsageBefore = "  sessionbay login "
-)
-
-func usage() string {
-	if tasksOn() != nil {
-		return usageText
-	}
-	return strings.Replace(usageText, tasksUsageBefore, tasksUsage+tasksUsageBefore, 1)
-}
 
 var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"install":   installCommand,
@@ -154,6 +147,7 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"label":            labelCommand(),
 
 	"recovery": recoveryCommand(),
+	"keep":     keepCommand(),
 	"events":   eventsCommand(),
 	"wait":     waitCommand(),
 	"progress": progressCommand(),
@@ -172,6 +166,18 @@ func main() {
 	// flags, the configuration or the ledger.
 	if len(os.Args) > 1 && os.Args[1] == envelope.ExecCommand {
 		fmt.Fprintln(os.Stderr, "sessionbay:", envelope.Exec(os.Args[2:]))
+		os.Exit(exitNoExec)
+	}
+	// What a login shell runs when it is asked for its environment.
+	if len(os.Args) > 1 && os.Args[1] == loginshell.ReportCommand {
+		if err := loginshell.Report(os.Stdout); err != nil {
+			os.Exit(exitFailed)
+		}
+		return
+	}
+	// The start of VS Code, by its service.
+	if len(os.Args) > 1 && os.Args[1] == editor.ExecCommand {
+		fmt.Fprintln(os.Stderr, "sessionbay:", editor.Exec(os.Args[2:]))
 		os.Exit(exitNoExec)
 	}
 	// Also before all else: an agent waits for its hook, which must say nothing and not fail.
@@ -193,6 +199,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return command(args[1:], stdout, stderr)
 		}
 	}
-	fmt.Fprint(stderr, usage())
+	fmt.Fprint(stderr, usageText)
 	return exitUsage
 }

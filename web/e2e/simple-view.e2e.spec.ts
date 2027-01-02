@@ -98,7 +98,7 @@ test.describe('on a desktop', () => {
     const talk = keep(await claudeTalk())
     await page.goto(sessionURL(talk.id))
     const aside = page.getByRole('complementary', { name: 'Files and timeline' })
-    await page.getByRole('button', { name: 'Files and timeline' }).click()
+    await page.getByRole('button', { name: /^Git/ }).click()
     await expect(aside).toBeVisible()
     await page.setViewportSize({ width: 1100, height: 800 })
     await expect(aside).toHaveCount(0)
@@ -189,7 +189,7 @@ test.describe('on a wide touchscreen', () => {
     const roster = page.locator('[data-sidebar] [data-session-list]')
     const links = roster.locator('a[data-item]')
     await expect(links).toHaveCount(9)
-    await expect(roster.getByRole('region', { name: 'Starting or stopping' })).toHaveCount(0)
+    await expect(links.filter({ hasText: 'starting' })).toHaveCount(0)
     const touch = await page.context().newCDPSession(page)
     const pointOf = async (link: typeof links) => {
       const box = (await link.boundingBox())!
@@ -217,7 +217,8 @@ test.describe('on a wide touchscreen', () => {
       // The roster can reorder as the fixture sessions settle.
       const ref = await links.last().getAttribute('data-item')
       const link = roster.locator(`a[data-item="${ref}"]`)
-      await link.scrollIntoViewIfNeeded()
+      // It does not retry by itself when the row moves to another group just then.
+      await expect(() => link.scrollIntoViewIfNeeded()).toPass()
       const trigger = link.locator('..').locator('[data-row-menu]')
       await expect(trigger).toBeVisible()
       const anchor = (await trigger.boundingBox())!
@@ -238,7 +239,7 @@ test.describe('on a wide touchscreen', () => {
       await pick(page, paneName)
       await expect(panes(page)).toHaveCount(2)
       await expectFocused(page, paneName)
-      await link.scrollIntoViewIfNeeded()
+      await expect(() => link.scrollIntoViewIfNeeded()).toPass()
       await start(await pointOf(link))
       await page.clock.runFor(600)
       await expect(menu).toBeVisible()
@@ -255,8 +256,101 @@ test.describe('on a wide touchscreen', () => {
   })
 })
 
+/** Scrolls from the top until a title is pinned, and says how far its words are from those of the title it took over from. */
+const takeover = (page: Page) => list(page).evaluate(async (el) => {
+  const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  for (el.scrollTop = 0; el.scrollTop < el.scrollHeight - el.clientHeight; el.scrollTop += 1) {
+    await frame()
+    const pinned = el.querySelector('[data-pinned-title]')
+    if (!pinned) continue
+    const name = pinned.getAttribute('aria-label')!.replace('Minimize ', '')
+    const words = (button: Element) => [...button.querySelectorAll(':scope > span')].map((span) => span.getBoundingClientRect())
+    const [own, count] = words(el.querySelector(`section[aria-label="${name}"] > h2 > button`)!)
+    const [title, number] = words(pinned)
+    return [title.x - own.x, title.y - own.y, number.right - count.right]
+  }
+  return null
+})
+
+test.describe('the title of a long list', () => {
+  test.use({ viewport: { width: 1280, height: 720 } })
+
+  test('stays at the top once it has scrolled away, and folds from there', async ({ page }) => {
+    const sessions = []
+    for (let i = 0; i < 14; i++) sessions.push(keep(await launch('claude', `long ${i}`)))
+    await authenticate(page)
+    const pinned = page.locator('[data-pinned-title]')
+    await expect(row(page, sessions[13].id)).toBeAttached()
+    await expect(pinned).toHaveCount(0)
+    for (const off of (await takeover(page))!) expect(Math.abs(off)).toBeLessThanOrEqual(1.5)
+    await list(page).evaluate((el) => (el.scrollTop = el.scrollHeight))
+    await expect(pinned).toBeVisible()
+    const title = (await pinned.getAttribute('aria-label'))!.replace('Minimize ', '')
+    const [at, box] = [(await pinned.boundingBox())!, (await list(page).boundingBox())!]
+    expect(Math.abs(at.y - box.y)).toBeLessThan(2)
+    // The wheel scrolls from on the title too, as it is part of the list.
+    const scrolled = () => list(page).evaluate((el) => el.scrollTop)
+    const end = await scrolled()
+    await pinned.hover()
+    await page.mouse.wheel(0, -60)
+    await expect.poll(scrolled).toBeLessThan(end)
+    await pinned.click()
+    await expect(group(page, title).getByRole('button', { name: new RegExp(`^${title}`) })).toHaveAttribute('aria-expanded', 'false')
+    await expect(group(page, title).getByRole('button', { name: new RegExp(`^${title}`) })).toBeInViewport()
+    await expect(pinned).toHaveCount(0)
+  })
+})
+
+// A click aimed at a button while its dialog opens has to find it there.
+test('a dialog opens where it stays', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const session = keep(await launch('claude', 'still dialog'))
+  await authenticate(page)
+  const travel = async (role: 'dialog', open: () => Promise<void>) => {
+    await page.evaluate((role) => {
+      const seen: [number, number][] = []
+      Object.assign(window, { seen })
+      const look = () => {
+        const box = document.querySelector(`[role="${role}"]`)?.getBoundingClientRect()
+        if (box) seen.push([box.x + box.width / 2, box.y + box.height / 2])
+        if (seen.length < 30) requestAnimationFrame(look)
+      }
+      look()
+    }, role)
+    await open()
+    await page.waitForFunction(() => (window as unknown as { seen: unknown[] }).seen.length >= 30)
+    const seen = await page.evaluate(() => (window as unknown as { seen: [number, number][] }).seen)
+    const [x, y] = seen.at(-1)!
+    return Math.max(...seen.map(([a, b]) => Math.hypot(a - x, b - y)))
+  }
+  expect(await travel('dialog', () => page.getByRole('button', { name: 'New session', exact: true }).first().click())).toBeLessThan(10)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await row(page, session.id).click({ button: 'right' })
+  expect(await travel('dialog', () => page.getByRole('menuitem', { name: 'End session' }).click())).toBeLessThan(10)
+})
+
 test.describe('on a phone', () => {
   test.use(PHONE)
+
+  test('a long list has its title at the top, high enough for a thumb', async ({ page }) => {
+    const sessions = []
+    for (let i = 0; i < 14; i++) sessions.push(keep(await launch('claude', `thumb ${i}`)))
+    await authenticate(page)
+    await page.locator('[data-phone-sessions]').tap()
+    await expect(row(page, sessions[13].id)).toBeAttached()
+    // The drawer slides in, and new sessions still move between Live and Idle: until both have settled
+    // the title can move or leave under the thumb.
+    const pinned = page.locator('[data-pinned-title]')
+    await expect(async () => {
+      for (const off of (await takeover(page))!) expect(Math.abs(off)).toBeLessThanOrEqual(1.5)
+      await list(page).evaluate((el) => (el.scrollTop = el.scrollHeight))
+      expect((await pinned.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      const title = (await pinned.getAttribute('aria-label'))!.replace('Minimize ', '')
+      await pinned.tap({ timeout: 1000 })
+      await expect(group(page, title).getByRole('button', { name: new RegExp(`^${title}`) })).toHaveAttribute('aria-expanded', 'false', { timeout: 1000 })
+    }).toPass()
+  })
 
   test('@small the phone Overview can fold a group and a session leads back to its place in Sessions', async ({ page }) => {
     const sessions = []

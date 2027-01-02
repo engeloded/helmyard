@@ -43,6 +43,24 @@ const (
 // Rule starts the line that Claude and Codex both draw under their input box.
 const Rule = "─"
 
+// closingRule is the line below a dialog of Claude in a session that has a name: a rule that ends
+// with that name, which a narrow screen cuts off, down to no rule before it at all.
+var closingRule = regexp.MustCompile(`^─* [^ ].* ─$`)
+
+// AboveClosingRule returns the rows above that line, and all of them when the screen does not end
+// with it. Whoever looks for the rule above a dialog from below would take this one for it.
+func AboveClosingRule(rows []string) []string {
+	for i := len(rows) - 1; i >= 0; i-- {
+		if row := strings.TrimRight(rows[i], " "); row != "" {
+			if closingRule.MatchString(row) {
+				return rows[:i:i]
+			}
+			break
+		}
+	}
+	return rows
+}
+
 // BoxMark begins the first row of an input box.
 var BoxMark = regexp.MustCompile(`^[❯›»]`)
 
@@ -106,7 +124,7 @@ var boxCutRule = regexp.MustCompile(`^─+ ↑ \d+ more `)
 // the top. What is in sight of the text is not enough to send it, but in a higher window all of it is.
 // A dialog can look the same.
 func BoxCut(v Screen) bool {
-	rows := v.Rows()
+	rows := v.PlacedRows()
 	if v.Scrolled || v.CursorY < 0 || v.CursorY >= len(rows) {
 		return false
 	}
@@ -145,10 +163,14 @@ type composerBox struct {
 	shell bool
 }
 
+// cursorOnDim is the cursor that Claude draws itself, in inverse colors, on the first letter of its
+// suggestion. That letter was not typed either: the rest is dim, after a space at most.
+var cursorOnDim = regexp.MustCompile(`\x1b\[7m(.)\x1b\[0(?:;2m|m( ?)\x1b\[2m)`)
+
 // findComposer finds the input box the cursor is in. Claude marks its first row with ❯ and
 // Codex with ›, or » at its highest effort; dim text is the agent's own suggestion.
 func findComposer(v Screen) (box composerBox, ok bool) {
-	all, typed := splitDim(v.Styled)
+	all, typed := splitDim(cursorOnDim.ReplaceAllString(v.Styled, "\x1b[2m$1$2"))
 	if v.Scrolled || SubagentShown(v) || v.CursorY < 0 || v.CursorY >= len(all) {
 		return composerBox{}, false
 	}
@@ -194,42 +216,54 @@ func commandComposer(v Screen, command string) (composerBox, bool) {
 		v.CursorX == 2+len(command) && strings.TrimSpace(box.text) == command
 }
 
-// ComposerListsCommand checks the native command picker immediately above the
-// input. A matching line in the transcript does not count as a completion.
+// ComposerListsCommand checks the native command picker right beside the input: its highlighted
+// entry has to be the command. A matching line in the transcript does not count as a completion.
+//
+// Claude draws the picker above the input on a full screen, and below it on the normal one. How many
+// rows it has depends on the skills and commands that the user has, and on the width: names are cut
+// short and descriptions go on in further rows. So all of it is walked through, from the input up or
+// down to the highlighted entry.
 func ComposerListsCommand(v Screen, command string) bool {
 	box, ok := commandComposer(v, command)
-	if !ok || box.top == 0 {
+	if !ok {
 		return false
 	}
-	rows := v.Rows()
-	picker := box.top
-	if strings.HasPrefix(rows[picker-1], Rule) {
-		picker--
+	rows := v.PlacedRows()
+	above := box.top
+	if above > 0 && strings.HasPrefix(rows[above-1], Rule) {
+		above--
 	}
-	if picker == 0 {
-		return false
+	if strings.HasPrefix(rows[box.top], "❯") {
+		picker := commandPicker{rows: rows, selected: rows, marker: "  ❯ ", indent: "    "}
+		return picker.highlights(command, above-1, -1) || strings.HasPrefix(rows[box.bottom], Rule) && picker.highlights(command, box.bottom+1, 1)
 	}
-	listed := func(row, prefix string) bool {
-		desc, ok := strings.CutPrefix(row, prefix+command+"  ")
-		return ok && strings.TrimSpace(desc) != ""
+	// Codex's borderless picker leaves one blank row above the input.
+	if above == box.top && above > 0 && strings.TrimSpace(rows[above-1]) == "" {
+		above--
 	}
-	if !strings.HasPrefix(rows[box.top], "❯") {
-		// Codex's borderless picker leaves one blank row above the input.
-		if picker == box.top && strings.TrimSpace(rows[picker-1]) == "" {
-			picker--
+	// Only the selected entry is inverse. Transcript lines use the same prompt marker, even when they
+	// are close to the input.
+	picker := commandPicker{rows: rows, selected: InverseOnly(v.Styled), marker: "› ", indent: "  "}
+	return picker.highlights(command, above-1, -1)
+}
+
+// commandPicker is how an agent draws its list of commands: marker begins the highlighted entry, which
+// is looked for in selected, and indent all other rows.
+type commandPicker struct {
+	rows, selected []string
+	marker, indent string
+}
+
+// highlights walks from a row on, a step at a time, to the highlighted entry.
+func (p commandPicker) highlights(command string, from, step int) bool {
+	for i := from; i >= 0 && i < len(p.rows); i += step {
+		if strings.HasPrefix(p.selected[i], p.marker) {
+			desc, ok := strings.CutPrefix(p.selected[i], p.marker+command+"  ")
+			return ok && strings.TrimSpace(desc) != ""
 		}
-		// Only the selected popup row is inverse. Transcript lines use the
-		// same prompt marker, even when they are close to the input.
-		return picker > 0 && listed(InverseOnly(v.Styled)[picker-1], "› ")
-	}
-	// Claude highlights one row and can show other suggestions below it.
-	for i := picker - 1; i >= max(0, picker-8); i-- {
-		row := rows[i]
-		if listed(row, "  ❯ ") {
-			return true
-		}
-		if !strings.HasPrefix(row, "    /") && !strings.HasPrefix(row, "            ") {
-			break
+		// Anything else than another row of the picker ends it.
+		if strings.TrimSpace(p.rows[i]) == "" || !strings.HasPrefix(p.rows[i], p.indent) {
+			return false
 		}
 	}
 	return false
@@ -360,10 +394,18 @@ var commandPattern = regexp.MustCompile(`^/[A-Za-z_][\w:-]*(?:\s|$)`)
 // IsCommand reports that an agent takes the text for one of its commands.
 func IsCommand(text string) bool { return commandPattern.MatchString(text) }
 
-// Rows are the lines a screen shows, without their styles.
-func (v Screen) Rows() []string {
+// PlacedRows are the lines a screen shows, without their styles, each in its row: the cursor and the
+// message box are found by these.
+func (v Screen) PlacedRows() []string {
 	all, _ := splitDim(v.Styled)
 	return all
+}
+
+// Rows are what a screen says, without its styles and without a running timer.
+func (v Screen) Rows() []string {
+	all, _ := splitDim(v.Styled)
+	still, _ := withoutTimers(all)
+	return still
 }
 
 // Bare is the text without white space, which agents and terminals change.
