@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
@@ -14,16 +14,23 @@ interface Props {
   draw: (ref: TaskRef) => ReactNode
   onReread: () => Promise<unknown>
   onAdd: () => void
+  /** Whether there is an order that is not saved. */
+  onUnsaved: (isUnsaved: boolean) => void
 }
 
 /** What an epic holds, with buttons for the order. It is saved once, when it is as wanted. */
-export function EpicOrder({ board, epic, draw, onReread, onAdd }: Props) {
+export function EpicOrder({ board, epic, draw, onReread, onAdd, onUnsaved }: Props) {
   const before = epic.members.map(({ key }) => key)
   const [order, setOrder] = useState<{ from: string; keys: string[] } | null>(null)
   const { pending, error, clearError, run } = useDialogAction(() => {})
   // An order of other tickets than it holds now is out of date.
   const keys = order?.from === before.join() ? order.keys : before
   const plan = orderPlan(epic.key, before, keys)
+  const isUnsaved = plan !== null
+  useEffect(() => {
+    onUnsaved(isUnsaved)
+    return () => onUnsaved(false)
+  }, [isUnsaved, onUnsaved])
   const members = new Map(epic.members.map((ref) => [ref.key, ref]))
   const shift = (at: number, step: -1 | 1) => {
     clearError()
