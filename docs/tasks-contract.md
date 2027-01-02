@@ -25,7 +25,9 @@ projects:
 ```
 
 **Each project has its own source**, with its own login, and several work at the same time. A session belongs to the project whose folder it
-is in, also from a worktree of its repository; of two folders inside each other, the inner one counts. So a session can only be about a
+is in, also from a worktree of its repository; of two folders inside each other, the inner one counts. Worktrees
+are known of the repository that the project's folder is in, and of those up to four folders below it; one that was moved without
+`git worktree move` needs `git worktree repair`. So a session can only be about a
 ticket of its own project, and the same key in another project is another ticket. A session keeps the project that it was linked in: if its
 folder belongs to another one after a change of the configuration, or the project has a new name, its ticket is no more than a key until you
 link it again. Two projects with a source cannot share a folder.

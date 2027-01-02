@@ -20,7 +20,7 @@ func TestWorktreesAreOfTheirRepository(t *testing.T) {
 			t.Fatalf("%q: %v %s", args, err, out)
 		}
 	}
-	for _, repo := range []string{in("code", "one"), in("code", "two"), in("other")} {
+	for _, repo := range []string{in("code", "one"), in("code", "two"), in("code", "g", "r"), in("other")} {
 		if err := os.MkdirAll(repo, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -53,9 +53,57 @@ func TestWorktreesAreOfTheirRepository(t *testing.T) {
 	}
 	is(in("tree", "sub"), "sub")
 	git(in("other"), "worktree", "add", "-q", "--detach", in("tree"))
-	clear(trees.repos)
 	is(in("tree", "sub"), "")
+	git(in("code", "g", "r"), "worktree", "add", "-q", "--detach", in("deep"))
+	is(in("deep", "x"), "code")
 	if got := RealFolder(in("foreign", "x")); got != in("other", "x") {
+		t.Error(got)
+	}
+}
+
+// The project that is closest counts, also where another one's worktree is around it.
+func TestAProjectInsideAWorktreeIsItsOwn(t *testing.T) {
+	dir := resolved(t.TempDir())
+	in := func(parts ...string) string { return filepath.Join(append([]string{dir}, parts...)...) }
+	own := in("a", ".git", "worktrees", "wt")
+	for _, err := range []error{
+		os.MkdirAll(own, 0o700), os.MkdirAll(in("wt", "b", ".git"), 0o700),
+		os.WriteFile(filepath.Join(own, "gitdir"), []byte(in("wt", ".git")+"\n"), 0o600),
+		os.WriteFile(in("wt", ".git"), []byte("gitdir: "+own+"\n"), 0o600),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := NewProjects([]Project{{Name: "a", Folder: in("a"), Source: shop{name: "a"}}, {Name: "b", Folder: in("wt", "b"), Source: shop{name: "b"}}})
+	for range 2 {
+		for folder, want := range map[string]string{in("wt"): "a", in("wt", "x"): "a", in("wt", "b"): "b", in("wt", "b", "src"): "b", in("wt", "bb"): "a"} {
+			if got, _ := p.Of(folder); got.Name != want {
+				t.Errorf("%s: %q, not %q", folder, got.Name, want)
+			}
+		}
+		// The worktree is deleted, and git has not noticed.
+		if err := os.Remove(in("wt", ".git")); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+}
+
+// What git is still writing is read again.
+func TestAWorktreeThatIsBeingMadeIsNotMissed(t *testing.T) {
+	dir := resolved(t.TempDir())
+	own := filepath.Join(dir, "a", ".git", "worktrees", "wt")
+	if err := os.MkdirAll(own, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root, tree := filepath.Join(dir, "a"), filepath.Join(dir, "wt")
+	if got := InMain(tree, root); got != tree {
+		t.Error(got)
+	}
+	if err := os.WriteFile(filepath.Join(own, "gitdir"), []byte(tree+"/.git\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := InMain(tree, root); got != root {
 		t.Error(got)
 	}
 }

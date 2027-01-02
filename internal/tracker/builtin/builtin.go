@@ -291,15 +291,17 @@ func (s *Source) Comment(context.Context, string, string, string) error {
 // deepest if several do. A key of another project's form is none of its tickets.
 func (s *Source) Home(board, key, folder string) (tracker.Home, bool) {
 	s.lookSometimes()
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if board == "" {
-		roots := make([]string, 0, len(s.projects))
+		var roots []string
+		s.mu.Lock()
 		for _, p := range s.projects {
 			roots = append(roots, p.Root)
 		}
+		s.mu.Unlock()
 		folder = tracker.InMain(folder, roots...)
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	var of *project
 	for i := range s.projects {
 		p := &s.projects[i]
