@@ -21,7 +21,8 @@ var breaks = map[string]string{
 	"groups by what is no filter": "declared", "takes a made-up move": "move beyond what is asked", "takes a field that is not asked": "move beyond what is asked",
 	"takes any value": "move beyond what is asked", "forgets what is required": "move beyond what is asked", "trusts an old look": "move beyond what is asked",
 	"says what is there in its words": "silent",
-	"writes in a check":               "check", "sends the login elsewhere": "check", "sends a refused login again": "refused login",
+	"lets no ticket change a field":   "change", "drops members": "change",
+	"writes in a check": "check", "sends the login elsewhere": "check", "sends a refused login again": "refused login",
 }
 
 const breakEnv = "TRACKERTEST_BREAK"
@@ -29,6 +30,7 @@ const breakEnv = "TRACKERTEST_BREAK"
 func TestTheFakeKeepsTheRules(t *testing.T) {
 	runMore(t, fakeWorld(""))
 	RunCheck(t, checkWorld(""))
+	changes(t, "")
 	// A case that is not run proves nothing.
 	shared := started(t, fakeWorld(""))
 	for _, c := range mores {
@@ -36,6 +38,12 @@ func TestTheFakeKeepsTheRules(t *testing.T) {
 			t.Errorf("the fake does not try %q", c.name)
 		}
 	}
+}
+
+// changes runs the case "change" alone, as the fake is not whole enough for the other old ones.
+func changes(t *testing.T, broken string) {
+	t.Helper()
+	t.Run("change", started(t, fakeWorld(broken)).change)
 }
 
 // TestBroken runs the cases with a rule switched off, in a process of its own: it has to fail.
@@ -46,6 +54,8 @@ func TestBroken(t *testing.T) {
 		return
 	case "check", "refused login":
 		RunCheck(t, checkWorld(broken))
+	case "change":
+		changes(t, broken)
 	default:
 		runMore(t, fakeWorld(broken))
 	}

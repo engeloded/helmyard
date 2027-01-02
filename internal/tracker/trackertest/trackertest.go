@@ -65,6 +65,9 @@ type World struct {
 	Silence func()
 	// Extras are what the cases of lists, moves with values and forms need.
 	Extras
+	// Holder is a ticket that can hold members, "" where Plain can or nothing does. A field that
+	// Plain cannot change is tried on it.
+	Holder string
 }
 
 type suite struct {

@@ -10,12 +10,26 @@ import (
 	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
+// able is the suite with, as Plain, the ticket that can change the field: a board can change what one
+// ticket cannot, such as the members of one that holds none.
+func (s *suite) able(t *testing.T, field string) *suite {
+	t.Helper()
+	keys := []string{s.Keys.Plain, s.Holder}
+	for _, key := range keys {
+		if key != "" && slices.Contains(s.detail(t, key).Editable, field) {
+			other := *s
+			other.Keys.Plain = key
+			return &other
+		}
+	}
+	t.Fatalf("%s is editable on none of %q", field, keys)
+	return nil
+}
+
 func (s *suite) change(t *testing.T) {
 	s.each(t, func(t *testing.T, f tracker.Field, sample Sample) {
+		s := s.able(t, f.ID)
 		before := s.detail(t, s.Keys.Plain)
-		if !slices.Contains(before.Editable, f.ID) {
-			t.Fatalf("%s is not editable on the plain ticket: %q", f.ID, before.Editable)
-		}
 		if isList(f) {
 			s.changeEntries(t, f, sample)
 		} else {
@@ -88,6 +102,7 @@ func (s *suite) conflict(t *testing.T) {
 		if isList(f) || sample.By == "" {
 			return
 		}
+		s := s.able(t, f.ID)
 		before := s.detail(t, s.Keys.Plain)
 		s.Set(t, s.Keys.Plain, f.ID, sample.By)
 		c := tracker.Change{Key: s.Keys.Plain, Field: f.ID, From: s.value(before, f.ID), To: sample.To}

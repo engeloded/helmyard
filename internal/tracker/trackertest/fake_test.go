@@ -38,7 +38,7 @@ var (
 	users      = map[string]string{"acc-1": "Ann", "acc-2": "Ann", "acc-3": "Ben"}
 	fakeStates = []tracker.Status{{Name: "Todo", State: tracker.Todo}, {Name: "In Progress", State: tracker.Doing}, {Name: "Done", State: tracker.Done}}
 	statusIDs  = []string{"s1", "s2", "s3"}
-	relations  = []string{tracker.FieldDepends, tracker.FieldParent}
+	relations  = []string{tracker.FieldDepends, tracker.FieldParent, tracker.FieldMembers}
 	// options are the values of the fields that have ids, with their words. Two components have one.
 	options = map[string][]tracker.Offer{
 		"status":     {{Value: "s1", Label: "Todo"}, {Value: "s2", Label: "In Progress"}, {Value: "s3", Label: "Done"}},
@@ -113,6 +113,7 @@ func (f *fake) Boards(context.Context) ([]tracker.Board, error) {
 	parent.Find, parent.New = true, true
 	depends := field("depends_on", "Depends on", tracker.Tickets, true)
 	depends.Find, depends.New = true, true
+	members := field("members", "Members", tracker.Tickets, true)
 	text := field("text", "Description", tracker.Text, false)
 	text.New = true
 	lists := &tracker.Lists{
@@ -135,7 +136,7 @@ func (f *fake) Boards(context.Context) ([]tracker.Board, error) {
 		Can: tracker.Can{Create: true, Search: true, Closed: true, Bulk: tracker.Each, Own: true, Ask: true},
 		Fields: []tracker.Field{
 			title, kind, field("status", "Status", tracker.Choice, true), field("priority", "Priority", tracker.Choice, true), labels, people, component, versions,
-			field("reviewer", "Reviewer", tracker.Person, true), field("due", "Due", tracker.Date, true), field("points", "Points", tracker.Number, true), parent, depends, text,
+			field("reviewer", "Reviewer", tracker.Person, true), field("due", "Due", tracker.Date, true), field("points", "Points", tracker.Number, true), parent, depends, members, text,
 		},
 	}}, nil
 }
@@ -446,6 +447,13 @@ func (f *fake) Read(_ context.Context, _, key string) (tracker.Detail, error) {
 		Own:      []tracker.Field{{ID: "own:team", Name: "Team", Kind: tracker.Line, Values: []string{}, Change: true, Seen: r.one("own:team")}},
 	}
 	d.Extra["own:team"] = r["own:team"]
+	// Only an epic holds members.
+	if r.one("type") == "t-epic" && !f.is("lets no ticket change a field") {
+		d.Editable = append(d.Editable, "members")
+	}
+	for _, other := range r["members"] {
+		d.Members = append(d.Members, tracker.Ref{Key: other})
+	}
 	// A relation is removed by an id of its own, which it gets with it.
 	for _, other := range r["depends_on"] {
 		d.DependsOn = append(d.DependsOn, tracker.Ref{Key: other, Entry: "link:" + other})
@@ -514,6 +522,9 @@ func (f *fake) Change(ctx context.Context, _ string, changes []tracker.Change, _
 		}
 		if c.Move != "" {
 			return f.move(r, c)
+		}
+		if c.Field == tracker.FieldMembers && f.is("drops members") {
+			return nil, nil
 		}
 		conflict, back, err := f.set(r, c)
 		backs[c.Key] = back
@@ -705,11 +716,11 @@ func fakeWorld(broken string) func(t *testing.T) World {
 		f := newFake(broken)
 		large := &huge{broken: broken}
 		return World{
-			Source: f, Board: "F", Keys: Keys{Plain: "F-2", Nasty: "F-3", Waiting: "F-4", Closed: "F-5", Epic: "F-1", Missing: "F-99"},
+			Source: f, Board: "F", Holder: "F-1", Keys: Keys{Plain: "F-2", Nasty: "F-3", Waiting: "F-4", Closed: "F-5", Epic: "F-1", Missing: "F-99"},
 			Samples: map[string]Sample{
 				"title": {To: "Mine", By: "Theirs"}, "status": {To: "s3", By: "s2"}, "priority": {To: "p2", By: "p1"}, "labels": {Add: "bug"}, "reviewer": {To: "acc-3", By: "acc-1"},
 				"people": {Add: "acc-3"}, "component": {To: "c2", By: "c1"}, "versions": {Add: "v2"}, "due": {To: "2030-04-01", By: "2030-05-01"}, "points": {To: "5", By: "8"},
-				"parent": {To: "F-3", By: "F-6"}, "depends_on": {Add: "F-3"},
+				"parent": {To: "F-3", By: "F-6"}, "depends_on": {Add: "F-3"}, "members": {Add: "F-6"},
 			},
 			New: map[string][]string{"type": {"t-bug"}, "component": {"c1"}},
 			Set: func(_ *testing.T, key, field, value string) {

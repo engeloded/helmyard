@@ -194,6 +194,7 @@ func entries(all string) []string {
 
 func (s *suite) back(t *testing.T) {
 	s.each(t, func(t *testing.T, f tracker.Field, sample Sample) {
+		s := s.able(t, f.ID)
 		d := s.detail(t, s.Keys.Plain)
 		old := s.Has(t, s.Keys.Plain, f.ID)
 		c := tracker.Change{Key: s.Keys.Plain, Field: f.ID, From: s.value(d, f.ID), To: sample.To}

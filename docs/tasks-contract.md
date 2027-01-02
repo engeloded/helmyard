@@ -286,7 +286,9 @@ A request without a key is refused too, and a key outside `ticket_pattern` is li
 1. A package below `internal/tracker` with a type that has the methods of `Source`. Return a `*tracker.Error` for what the user should read.
 2. A test that calls `trackertest.Run` with a `World`: a fake of the source, and ways to change a ticket behind the adapter's back. A case is
    left out only if the board does not declare the ability, and a declared one without its case fails. `World.Extras` has what the cases of
-   version 2 need. The cases take ids for ids: where a field has options, a `World` gives their values in what it changes and expects. A `Checker` is tried with `trackertest.RunCheck`.
+   version 2 need. The cases take ids for ids: where a field has options, a `World` gives their values in what it changes and expects. A field that the board can change is tried
+   on the plain ticket, or, where that one's `editable` does not name it, on `World.Holder`, a ticket that can hold members. One that neither
+   can change fails. A `Checker` is tried with `trackertest.RunCheck`.
 3. A mode in `internal/config`, and its line in `internal/daemon/tasks.go`.
 
 ## Trying it with real GitHub
