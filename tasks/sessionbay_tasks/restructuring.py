@@ -12,12 +12,12 @@ deleted: a closed one says in ``Replaced By`` where its work is now.
 from __future__ import annotations
 
 import dataclasses
-from collections import defaultdict
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 
 from sessionbay_tasks import document_edit
 from sessionbay_tasks.export import Stored
-from sessionbay_tasks.graph import canonical_root
+from sessionbay_tasks.graph import canonical_root, meant
 from sessionbay_tasks.ids import TicketIds
 from sessionbay_tasks.model import TERMINAL_STATUSES, VALID_TRANSITIONS, Ticket, TicketStatus, TicketType
 from sessionbay_tasks.restructure_plan import CLOSE, EPIC, KEEP, LISTS, Change, Merge, Move, Operation, Part, Request, Split
@@ -379,8 +379,13 @@ def _changed(state: _State, ticket: Ticket, asked: Change) -> Ticket:
         added, taken = asked.set.get(name, asked.add.get(name, ())), asked.remove.get(name, ())
         if name == "depends_on":
             added = _given_dependencies(state, added, ticket.id, already=own)
-            taken = [one if one in own else _maybe_id(state, one) for one in taken]
+            # One that is given as it is written is that one, and an id is every entry for this ticket.
+            wanted = {_maybe_id(state, one) for one in taken if one not in own}
+            taken = [entry for entry in own if entry in taken or meant(state.ids, entry) in wanted]
         left = () if name in asked.set else tuple(entry for entry in own if entry not in taken)
+        if name == "depends_on":
+            there = {meant(state.ids, entry) for entry in left}
+            added = tuple(entry for entry in added if entry in left or meant(state.ids, entry) not in there)
         values[name] = _joined(left, added)
     after = dataclasses.replace(ticket, **values)
     return _with_labels(state, after) if after.labels != ticket.labels else after
@@ -477,13 +482,14 @@ def _refuse_own_row(ticket: Ticket) -> None:
 
 
 def _maybe_id(state: _State, given: str) -> str:
-    return state.id_of(given) if given.startswith("@") else state.ids.canonical(given)
+    return state.id_of(given) if given.startswith("@") else canonical_root(state.ids, given)
 
 
 def _given_dependencies(
     state: _State, given: Iterable[str], owner: str, *, already: Collection[str] = ()
 ) -> tuple[str, ...]:
-    found = []
+    found: list[str] = []
+    known = Counter(meant(state.ids, entry) for entry in already)
     for entry in given:
         if entry in already:
             found.append(entry)
@@ -493,9 +499,12 @@ def _given_dependencies(
         one = state.id_of(entry)
         if one == owner:
             raise _Refused(f"{owner} cannot depend on itself")
-        if one in state.tickets and (places := state.tickets[one].replaced_by):
+        if one not in known and one in state.tickets and (places := state.tickets[one].replaced_by):
             raise _Refused(f"{one} was replaced: depend on {', '.join(places)} in its place")
         found.append(one)
+    for one, count in Counter(meant(state.ids, entry) for entry in found).items():
+        if count > max(1, known[one]):
+            raise _Refused(f"{owner} would depend on {one} twice")
     return tuple(found)
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from sessionbay_tasks.model import TERMINAL_STATUSES, Classification, Effort, Priority, TicketStatus, TicketType
-from sessionbay_tasks.ticket_file import split_list
+from sessionbay_tasks.ticket_file import split_dependency_cell, split_list
 
 CLOSE, KEEP, EPIC = "close", "keep", "epic"
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
@@ -217,10 +217,12 @@ def _texts(where: str, value: object, *, empty: bool = False) -> tuple[str, ...]
 
 
 def _entries(where: str, value: object, *, empty: bool = False) -> tuple[str, ...]:
-    """The entries of a list that a cell of the ticket's table holds, with commas between them."""
+    """The entries of a list that a cell of the ticket's table holds, with commas between them. Only the note of a
+    dependency can have some of its own."""
     found = _texts(where, value, empty=empty)
+    split = split_dependency_cell if where.endswith(": depends_on") else split_list
     for entry in found:
-        if split_list(entry) != (entry,) or len(entry.splitlines()) != 1:
+        if split(entry) != (entry,) or len(entry.splitlines()) != 1:
             raise ValueError(
                 f"{where}: {entry!r} is not one entry. Give each on its own, without commas, line breaks and blanks around it"
             )

@@ -49,7 +49,7 @@ from sessionbay_tasks.release_report import ReleaseReports
 from sessionbay_tasks.settings import Project
 from sessionbay_tasks.sqlite_backend import SqliteBackend
 from sessionbay_tasks.text_check import WHOLE_FILE, refuse_fields_in_text, refuse_new_text
-from sessionbay_tasks.ticket_file import author_text
+from sessionbay_tasks.ticket_file import author_text, dependency_parts
 from sessionbay_tasks.update_validation import given_dependencies
 
 EXIT_OK = 0
@@ -98,7 +98,7 @@ def _create(backend: TaskBackend, args: argparse.Namespace) -> Answer:
         component=args.component,
         created="",
         updated="",
-        depends_on=_entries(args.depends_on),
+        depends_on=(args.depends_on,),
         effort=Effort(args.effort),
         related=args.related,
         body=args.body,
@@ -179,7 +179,7 @@ def _update(backend: TaskBackend, args: argparse.Namespace) -> Answer:
 
 def _dependencies(text: str) -> tuple[str, ...]:
     """Only an empty text means none. An empty entry is kept, for the backend to refuse."""
-    return tuple(entry.strip() for entry in text.split(",")) if text else ()
+    return tuple(dependency_parts(text)) if text else ()
 
 
 def _archive(backend: TaskBackend, args: argparse.Namespace) -> Answer:

@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from sessionbay_tasks import chunk_sidecar, git, index_file
 from sessionbay_tasks.corpus import CorpusReader, Scanned
 from sessionbay_tasks.errors import BoardError
+from sessionbay_tasks.graph import meant
 from sessionbay_tasks.history import DIR_NAME as HISTORY_DIR, HistoryContractError, check_detail
 from sessionbay_tasks.model import TicketType
 from sessionbay_tasks.ticket_check import DOUBT, TABLE, copies, findings, trimmed
@@ -232,7 +233,7 @@ class BoardReader(CorpusReader):
                 for field, named in (
                     ("Depends On", entry.ticket.depends_on), ("Related", in_text.findall(entry.ticket.related)),
                 )
-                if ticket_id in {name.upper() for name in named}
+                if ticket_id in {meant(self.project.ids, name.upper()) for name in named}
             ] + [f"the members of {epic}" for epic, listed in whole.members.items() if ticket_id in listed]
             referring += [f"the list of its members, {chunk_sidecar.DIR_NAME}/{ticket_id}.json"] * (
                 ticket_id in whole.members

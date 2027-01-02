@@ -144,9 +144,13 @@ Without this setting the `release-*` commands do not exist.
   SessionBay data folder inside its own `editor` folder deletes the boards in there too.
 
 **Texts and dependencies that are given.** `create`, `create-from` and `task_create` take only ids of tickets that are there as
-dependencies. An `update` checks what it adds: new dependencies, and the cycles that these close. What is wrong already stays as
-it is, and stops no change of another ticket or field; replace the list of the ticket to repair it. `validate` names a missing
-ticket, not a cycle or an entry that is no id.
+dependencies. An `update` checks what it adds: new dependencies, duplicates, and the cycles that new ones close. What is wrong
+already stays as it is, and stops no change of another ticket or field; replace the list of the ticket to repair it. `validate`
+names a missing ticket, not a cycle or an entry that is no id.
+
+A dependency can carry a note, `TASK-007 (when merged, or later)`. Everywhere it is the ticket of that id: with another note it is no
+new dependency, and beside the bare id it is there twice. A comma in parentheses belongs to the note, and each parenthesis needs its other
+one. A note that would be read back as something else is refused. Line breaks in it become spaces.
 
 `task_read`, and `detail: full` over MCP, give what the author wrote as `text`, without the heading and the table, whose rows
 are the other keys. `task_update` takes that as `body`. A `body` that begins with the ticket's table of fields (for a new ticket
@@ -209,7 +213,8 @@ nothing, in files and in a database. The plan is JSON, and its operations run in
   again. With `was`, the values that were seen, such as `"was": {"priority": "P2"}`, a field that has another value by now stops the plan, and the answer
   names it in `stale`.
 - **Who waits goes on waiting for the same work.** A dependency on a ticket that goes becomes one on all that takes its place. A new
-  cycle is refused. So is a dependency with a note, like `TASK-007 (a note)`, on a ticket that goes: set it right first.
+  cycle is refused. So is a dependency with a note, like `TASK-007 (a note)`, on a ticket that goes, and any in a list that a
+  merge or split has to rewrite: set it right first. `change` keeps a note, and adds none.
 - **Old ids stay.** A ticket that is merged, or split with `close`, is closed as `Rejected` and gets the field `Replaced By`, a row of its table and the
   key `replaced_by`, both only where there is something. It always names where the work is now, also after the next restructuring.
   No new dependency on such a ticket is taken.

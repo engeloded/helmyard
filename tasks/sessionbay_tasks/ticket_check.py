@@ -7,12 +7,13 @@ import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator
 
+from sessionbay_tasks.graph import canonical_root
 from sessionbay_tasks.history import HistoryContractError, check_linked_detail, links_in, parse_history_reference
 from sessionbay_tasks.model import Priority, Ticket
 from sessionbay_tasks.settings import Project
 from sessionbay_tasks.ticket_file import (
     ALL_ROWS, FIELD_RE, REPLACED_BY, REQUIRED_ROWS, fields_of, fields_table, first_table, inline_fields,
-    parse_inline_meta, parse_meta, parse_text, split_list, status_cell, status_of_cell, unescape_cell, unknown_word,
+    parse_inline_meta, parse_meta, parse_text, split_dependency_cell, split_list, status_cell, status_of_cell, unescape_cell, unknown_word,
 )
 
 #: A run of table lines.
@@ -207,17 +208,17 @@ def _doubts(project: Project, ticket: Ticket, meta: dict[str, str]) -> Iterator[
     if "Classification" in meta and not meta["Classification"].strip():
         yield f"Classification is empty"
     for name in ticket.depends_on:
-        meant = ids.canonical(name)
-        if meant != name and ids.looks_like_id(name) and ids.parse(meant.partition("(")[0].strip()) is not None:
+        written, meant = name.partition("(")[0].strip(), canonical_root(ids, name)
+        if meant != written and ids.looks_like_id(name) and ids.parse(meant) is not None:
             yield f"depends on {name!r}, which only some commands take for {meant}. Write the id itself"
-        elif ids.looks_like_id(name) and ids.parse(name) is None and not name.startswith(f"{ids.prefix}-"):
+        elif ids.looks_like_id(name) and ids.parse(written) is None and not name.startswith(f"{ids.prefix}-"):
             yield f"depends on {name!r}, which is no id: they look like {ids.example}"
     table = fields_table(ticket.body) or first_table(ticket.body)
     rows = [(row["key"].strip(), row["val"].strip()) for row in FIELD_RE.finditer(table)]
     yield from (f"the row {name} is there twice, with {values}" for name, values in unequal(rows))
     for cell in LIST_CELLS:
         entries = [part.strip() for part in meta.get(cell, "").split(",") if part.strip()]
-        if "None" in entries and split_list(meta[cell]):
+        if "None" in entries and (split_dependency_cell if cell == "Depends On" else split_list)(meta[cell]):
             yield f"{cell} names both None and entries: {meta[cell]!r}"
     bold = [(name, value) for name, value in inline_fields(project, ticket.body) if name != "Status"]
     yield from (
