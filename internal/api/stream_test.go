@@ -163,7 +163,7 @@ func TestFeeds(t *testing.T) {
 	r.check(r.server.Refresh(0)) // nothing changed: not said again
 	r.add("b", func(s *store.Session) { s.ParentSessionID = "a" })
 	r.check(r.server.Refresh(0))
-	if got := next(); len(got.Sessions) != 2 || got.Sessions[0].HelperOf != "a" || len(got.Groups) != 1 {
+	if got := next(); len(got.Sessions) != 2 || got.Sessions[0].HelperOf != "a" || got.Sessions[0].Under != "a" || len(got.Groups) != 1 {
 		t.Fatalf("%+v", got)
 	}
 	eventually(t, "two clients", func() bool { return r.server.gate.held() == 2 })

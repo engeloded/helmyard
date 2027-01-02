@@ -1,5 +1,5 @@
 import { Play } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { EndSessionsDialog, type EndAsk } from '@/components/EndSessionsDialog'
 import { useSessionDialogs, type ActionsOf } from '@/components/SessionDialogs'
 import { Button } from '@/components/ui/button'
@@ -111,7 +111,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
   }
 
   const serverOf = (key: string) => (servers.length > 1 ? servers.find((server) => server.key === key) : undefined)
-  const rowOf = (item: ListedSession, more?: { isIndented?: boolean; isDimmed?: boolean; chevron?: ReactNode; group?: GroupActions }) => (
+  const rowOf = (item: ListedSession, more?: { place?: ComponentProps<typeof ListRow>['place']; isDimmed?: boolean; chevron?: ReactNode; group?: GroupActions }) => (
     <ListRow key={item.ref} item={item} server={serverOf(item.server)} isOpen={item.ref === open} isPhone={isPhone} tabIndex={tabIndexOf(item.ref)} menuFrom={rowMenu.openedBy(item.ref)} onMenu={(from, anchor) => rowMenu.show(item.ref, from, anchor)} onMenuClose={rowMenu.close} {...more} />
   )
   const blockOf = (block: Block, section: ListSection) => {
@@ -120,7 +120,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
     const fold = `group ${group.key}`
     const isShut = isFolded(fold)
     const head = members.find(({ ref }) => ref === lead)
-    const member = (item: ListedSession) => rowOf(item, { isIndented: true, isDimmed: isDimmed(item, section.key) })
+    const member = (item: ListedSession) => rowOf(item, { place: { ...block.places!.get(item.ref)!, underLead: head !== undefined }, isDimmed: isDimmed(item, section.key) })
     const actions = actionsOfGroup(block)
     const line = { items: members, isFolded: isShut, open, isPhone, server: serverOf(members[0].server), actions }
     if (!head) {

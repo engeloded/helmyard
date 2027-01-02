@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { SquareTerminal, MoreHorizontal } from 'lucide-react'
 import { useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { DepthMark, lineage } from '@/components/DepthMark'
 import { StateDot } from '@/components/StateDot'
 import { TemporaryBadge } from '@/components/TemporaryBadge'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,7 @@ import { sessionLine } from '@/lib/sessionLine'
 import { sessionLabel } from '@/lib/sessionName'
 import { isShell } from '@/lib/sessionKind'
 import { isBlocked } from '@/lib/sessionOrder'
+import type { Place } from '@/lib/sessionTree'
 import { useCanSplit } from '@/lib/workspace/useCanSplit'
 import { cn } from '@/lib/utils'
 import { waitingCount } from '@/lib/waitingCount'
@@ -25,13 +27,21 @@ export const rowLook = (isPhone: boolean) =>
   cn('flex w-full items-start gap-2.5 rounded-xl px-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', isPhone ? 'min-h-[3.75rem] py-2' : 'min-h-[3.25rem] py-1.5')
 export const AMBER = 'bg-warning-soft'
 
+/** One step of the indent is 14px. Below a lead, the dot of the first level is that far right of the lead's. */
+const indentOf = ({ depth, underLead }: { depth: number; underLead: boolean }) => {
+  if (depth === 0) return undefined
+  const isFirst = depth === 1
+  if (underLead) return isFirst ? 'ml-9' : 'ml-[3.125rem]'
+  return isFirst ? 'ml-5' : 'ml-[2.125rem]'
+}
+
 interface ListRowProps {
   item: ListedSession
   /** Its server, where there are several. */
   server?: ListServer
   isOpen: boolean
-  /** It is one of a group, under its line or its lead. */
-  isIndented?: boolean
+  /** Where it stands in its group: below the group's line, or below the lead. */
+  place?: Place<ListedSession> & { underLead: boolean }
   /** It stands with its group in a section that is not its own. */
   isDimmed?: boolean
   /** Folds the group that it leads. */
@@ -47,7 +57,7 @@ interface ListRowProps {
 }
 
 /** ListRow is one session in two lines: its name and how long, and what it asks or did last. */
-export function ListRow({ item, server, isOpen, isIndented, isDimmed, chevron, group, isPhone = false, tabIndex, menuFrom, onMenu, onMenuClose }: ListRowProps) {
+export function ListRow({ item, server, isOpen, place, isDimmed, chevron, group, isPhone = false, tabIndex, menuFrom, onMenu, onMenuClose }: ListRowProps) {
   const { session, ref, wait, stale } = item
   const name = sessionLabel(session)
   const { tone, state, when, what } = sessionLine(item, server)
@@ -69,7 +79,7 @@ export function ListRow({ item, server, isOpen, isIndented, isDimmed, chevron, g
   }
   const hold = useRowHold(hasMenu, showAtButton)
   return (
-    <div data-row data-session={ref} onContextMenu={hasMenu ? onContextMenu : undefined} data-dimmed={isDimmed || undefined} className={cn('group/row relative mb-px', isIndented && 'ml-5', stale && 'opacity-75')}>
+    <div data-row data-session={ref} onContextMenu={hasMenu ? onContextMenu : undefined} data-dimmed={isDimmed || undefined} className={cn('group/row relative mb-px', place && indentOf(place), stale && 'opacity-75')}>
       {chevron}
       <Link
         to="/sessions/$sessionId"
@@ -96,6 +106,7 @@ export function ListRow({ item, server, isOpen, isIndented, isDimmed, chevron, g
         <StateDot tone={tone} label={state} className={isPhone ? 'h-[1.375rem]' : 'h-5'} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">
+            {place && <DepthMark depth={place.depth} {...lineage(session, item.starters ?? [])} className="-mr-0.5" />}
             {isShell(session) && <SquareTerminal aria-hidden="true" className="-mr-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
             <span className={cn('min-w-0 flex-1 truncate', isDimmed ? 'text-muted-foreground' : 'font-medium', isPhone ? 'text-base leading-[1.375rem]' : 'text-sm leading-5')} title={name}>
               {name}

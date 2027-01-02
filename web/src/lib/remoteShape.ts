@@ -56,7 +56,7 @@ const message = shape({
 
 const live = shape({
   ...SESSION,
-  project: maybe(text), helper_of: maybe(id), last_activity: maybe(time), mail: maybe(list(message)),
+  project: maybe(text), helper_of: maybe(id), under: maybe(id), last_activity: maybe(time), mail: maybe(list(message)),
   latest: maybe(shape({ verb: maybe(oneOf(...WORDS.verb)), text })),
   paused: maybe(shape({ rate: maybe(flag), window: maybe(oneOf(...WORDS.window)), until: maybe(time), since: time })),
   activity: maybe(oneOf(...WORDS.activity)), activity_held: maybe(flag), left_running: maybe(flag), seen_end_key: maybe(text),
@@ -94,7 +94,7 @@ const happening = shape({
 })
 
 const about = shape({
-  timeline: list(happening), parent: maybe(related), helpers: list(related), same_work: list(related), nearby: list(related),
+  timeline: list(happening), parent: maybe(related), started_by: maybe(list(related)), helpers: list(related), same_work: list(related), nearby: list(related),
   ticket: maybe(shape({ key: text, title: maybe(text), url: maybe(text) })),
 })
 

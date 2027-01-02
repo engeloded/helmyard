@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -214,6 +215,40 @@ func TestAbout(t *testing.T) {
 		if status, _ := r.call("GET", "/api/sessions/none/"+path, ""); status != 404 {
 			t.Errorf("%s of no session: %d", path, status)
 		}
+	}
+}
+
+func TestAboutNamesAllThatStartedASession(t *testing.T) {
+	r := newRig(t)
+	started := func(by string) func(*store.Session) { return func(s *store.Session) { s.ParentSessionID = by } }
+	r.add("orphan")
+	r.add("top", started("orphan"))
+	r.add("mid", started("top"))
+	r.add("low", started("mid"))
+	r.crash("mid")
+	of := func(id string) (about About, chain []string) {
+		r.readInto("/api/sessions/"+id+"/about", &about)
+		for _, one := range about.StartedBy {
+			chain = append(chain, one.ID)
+		}
+		return about, chain
+	}
+	about, chain := of("low")
+	if !slices.Equal(chain, []string{"orphan", "top", "mid"}) || about.Parent == nil || about.Parent.ID != "mid" || about.StartedBy[2].End == nil {
+		t.Errorf("%v %+v", chain, about)
+	}
+	if len(about.Nearby) != 0 {
+		t.Errorf("one of the chain twice: %+v", about.Nearby)
+	}
+	by := "s0"
+	r.add(by)
+	for i := 1; i <= maxStarters+2; i++ {
+		id := fmt.Sprintf("s%d", i)
+		r.add(id, started(by))
+		by = id
+	}
+	if _, chain := of(by); len(chain) != maxStarters || chain[0] != "s2" || chain[maxStarters-1] != fmt.Sprintf("s%d", maxStarters+1) {
+		t.Errorf("the nearest %d: %v", maxStarters, chain)
 	}
 }
 

@@ -56,14 +56,14 @@ export interface Session {
 /** A session in the snapshot. */
 export interface LiveSession extends Session {
   activity?: Activity
-  /** `activity` is how the session stood a moment ago, and nothing tells how it stands now. */
-  activity_held?: boolean
-  /** It is "working" only by what it left running: no turn of its agent runs. */
-  left_running?: boolean
+  activity_held?: boolean // `activity` is from a moment ago: nothing tells how it stands now
+  left_running?: boolean // "working" only by what it left running: no turn runs
   /** There while the session can be marked unread, and what marking it names. */
   seen_end_key?: string
   /** The live session that looks after this one. */
   helper_of?: string
+  /** The nearest live session above this one. An older server has only `helper_of`. */
+  under?: string
   /** The configured project it belongs to, absent for none and from an older server. */
   project?: string
   last_activity?: string
@@ -375,6 +375,8 @@ export interface RelatedSession {
 export interface About {
   timeline: Happening[]
   parent?: RelatedSession
+  /** All that started it, the ended ones too, the outermost first. An older server has only `parent`. */
+  started_by?: RelatedSession[]
   helpers: RelatedSession[]
   /** Other live ones of the same ticket, and then those of the same epic. */
   same_work: RelatedSession[]

@@ -23,6 +23,8 @@ type Live struct {
 	Session
 	// HelperOf is the live session that looks after this one.
 	HelperOf string `json:"helper_of,omitempty"`
+	// Under is the nearest live session above this one, under which the lists show it.
+	Under string `json:"under,omitempty"`
 	// Project is the name of the configured project it belongs to, that of its group's lead for all in one.
 	Project      string     `json:"project,omitempty"`
 	LastActivity *time.Time `json:"last_activity,omitempty"`
@@ -201,7 +203,8 @@ func (s *Server) Refresh(unparseable int) error {
 	}
 	held, left := s.activitiesHeld(), s.leftRunning()
 	for i, row := range live {
-		one := Live{Session: sessions[i], HelperOf: view.HelperOf(row.ID, exited), Mail: mail[row.ID], Activity: activity[row.ID], ActivityHeld: held[row.ID], LeftRunning: left[row.ID], Project: s.projectOf(row.Cwd)}
+		under, helperOf := view.Above(row.ID, exited)
+		one := Live{Session: sessions[i], HelperOf: helperOf, Under: under, Mail: mail[row.ID], Activity: activity[row.ID], ActivityHeld: held[row.ID], LeftRunning: left[row.ID], Project: s.projectOf(row.Cwd)}
 		if file := s.readTranscript(row); file.path != "" {
 			seen[transcriptKey(row)] = file
 			one.LastActivity, one.Latest = &file.at, file.latest
