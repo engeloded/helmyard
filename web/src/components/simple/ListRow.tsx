@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { SquareTerminal, MoreHorizontal } from 'lucide-react'
 import { useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
-import { DepthMark } from '@/components/DepthMark'
+import { DepthMark, lineage } from '@/components/DepthMark'
 import { StateDot } from '@/components/StateDot'
 import { TemporaryBadge } from '@/components/TemporaryBadge'
 import { Button } from '@/components/ui/button'
@@ -106,7 +106,7 @@ export function ListRow({ item, server, isOpen, place, isDimmed, chevron, group,
         <StateDot tone={tone} label={state} className={isPhone ? 'h-[1.375rem]' : 'h-5'} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-2">
-            {place && <DepthMark depth={place.depth} path={[...place.above, item].map((one) => sessionLabel(one.session))} className="-mr-0.5" />}
+            {place && <DepthMark depth={place.depth} {...lineage(session, item.starters ?? [])} className="-mr-0.5" />}
             {isShell(session) && <SquareTerminal aria-hidden="true" className="-mr-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
             <span className={cn('min-w-0 flex-1 truncate', isDimmed ? 'text-muted-foreground' : 'font-medium', isPhone ? 'text-base leading-[1.375rem]' : 'text-sm leading-5')} title={name}>
               {name}

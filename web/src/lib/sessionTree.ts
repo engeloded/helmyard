@@ -3,6 +3,27 @@
 /** The live session right above one. A server of an older version names only the outermost. */
 export const underOf = ({ under, helper_of }: { under?: string; helper_of?: string }) => under ?? helper_of
 
+interface Above {
+  id: string
+  under?: string
+  helper_of?: string
+}
+
+/** The live sessions above one, the nearest first, as far as all the live ones tell. Where one is not
+ *  among them, as one of a remote server that was left out, the outermost goes on. */
+export function startersOf<T extends Above>(session: T, byId: ReadonlyMap<string, T>): T[] {
+  const starters: T[] = []
+  const seen = new Set([session.id])
+  let one = session
+  for (;;) {
+    const next = byId.get(underOf(one) ?? '') ?? byId.get(one.helper_of ?? '')
+    if (!next || seen.has(next.id)) return starters
+    seen.add(next.id)
+    starters.push(next)
+    one = next
+  }
+}
+
 /** The order in which sessions started. */
 export const byCreation = (a: { id: string; created_at: string }, b: { id: string; created_at: string }) =>
   Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id)
@@ -18,8 +39,8 @@ export interface Place<T> {
 
 interface Tree<T> {
   ref: (item: T) => string
-  /** The ref of the session right above. */
-  under: (item: T) => string | undefined
+  /** The refs of those above, the nearest first. It hangs under the first that is a member. */
+  above: (item: T) => readonly string[]
   /** The order of those below one session. */
   compare: (a: T, b: T) => number
   /** The session at the top of the whole group. */
@@ -29,11 +50,12 @@ interface Tree<T> {
 }
 
 /** Every member once, depth first. Those at the top keep the order in which they came. */
-export function sessionTree<T>(members: readonly T[], { ref, under, compare, lead, gathers }: Tree<T>): Place<T>[] {
+export function sessionTree<T>(members: readonly T[], { ref, above: startersIn, compare, lead, gathers }: Tree<T>): Place<T>[] {
   const byRef = new Map(members.map((item) => [ref(item), item]))
   const parentOf = (item: T): T | undefined => {
     if (item === lead) return undefined
-    const parent = byRef.get(under(item) ?? '')
+    const nearest = startersIn(item).find((one) => byRef.has(one))
+    const parent = byRef.get(nearest ?? '')
     return parent ?? (gathers ? lead : undefined)
   }
   const below = new Map<T, T[]>()

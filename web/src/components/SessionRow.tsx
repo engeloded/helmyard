@@ -5,7 +5,7 @@ import { SquareTerminal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { SessionMenu, SessionMenuItems, type SessionActionHandlers } from '@/components/SessionActions'
 import { ServerLabel } from '@/components/ServerLabel'
-import { DepthMark } from '@/components/DepthMark'
+import { DEEPEST_INDENT, DepthMark, levelWords } from '@/components/DepthMark'
 import { SessionBadge } from '@/components/SessionBadge'
 import { StateDot } from '@/components/StateDot'
 import { TemporaryBadge } from '@/components/TemporaryBadge'
@@ -33,6 +33,8 @@ interface SessionRowProps extends SessionActionHandlers {
   /** How deep it is among those that started each other, and the names down to it. */
   depth?: number
   path?: string[]
+  /** The one that started it, where known. */
+  by?: string
 }
 
 /** What the agent did or said last. It is only ever text. */
@@ -74,7 +76,7 @@ export function SessionFacts({ session, helperOf, children }: SessionFactsProps)
 
 /** SessionRow is the pane of one session in a list: its name and state, its latest output, what tells
  *  it apart, and what can be done with it. All of the pane opens the session. */
-export function SessionRow({ session, view: stands, helperOf, indent = 0, depth = 0, path = [], ...actions }: SessionRowProps) {
+export function SessionRow({ session, view: stands, helperOf, indent = 0, depth = 0, path = [], by, ...actions }: SessionRowProps) {
   const name = sessionLabel(session)
   const isAway = useAway()(session.id)
   const view = isAway ? 'away' : stands
@@ -91,18 +93,19 @@ export function SessionRow({ session, view: stands, helperOf, indent = 0, depth 
       <div className="flex min-h-9 items-center gap-2.5">
         <StateDot tone={LOOKS[view].tone} label={view === 'ended' && session.agent_exited ? 'agent ended' : LOOKS[view].label} />
         {isShell(session) && <SquareTerminal aria-hidden="true" data-shell className="-mr-1 h-4 w-4 shrink-0 text-muted-foreground" />}
-        <DepthMark depth={depth} path={path} className="relative z-[1] -mr-1" />
         <Link
           to="/sessions/$sessionId"
           {...opens(false)}
           params={{ sessionId: session.id }}
           className={cn(
-            'min-w-0 truncate font-semibold tracking-[-0.01em] outline-none after:absolute after:inset-0 after:rounded-[1.375rem] hover:after:bg-foreground/[0.03] focus-visible:after:ring-2 focus-visible:after:ring-ring',
+            'flex min-w-0 items-center gap-1.5 font-semibold tracking-[-0.01em] outline-none after:absolute after:inset-0 after:rounded-[1.375rem] hover:after:bg-foreground/[0.03] focus-visible:after:ring-2 focus-visible:after:ring-ring',
             indent ? 'text-[15px]' : 'text-[17px]',
           )}
-          aria-label={`Open session ${name}`}
+          aria-label={depth > DEEPEST_INDENT ? `Open session ${name}, ${levelWords(depth, by)}` : `Open session ${name}`}
         >
-          {name}
+          {/* Above what covers the pane, so that its title shows. */}
+          <DepthMark depth={depth} path={path} by={by} className="relative z-[1]" />
+          <span className="truncate">{name}</span>
         </Link>
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
           {!isAway && (session.state === 'pending' || session.state === 'stopping') && <Badge variant={LOOKS[session.state === 'pending' ? 'starting' : 'stopping'].badge}>{session.state}</Badge>}

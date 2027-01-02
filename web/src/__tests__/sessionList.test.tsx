@@ -338,7 +338,8 @@ describe('folding', () => {
   })
 
   it('indents two levels, and says the level of what is deeper', async () => {
-    const chain = [session('lead', 1), session('worker', 2, { under: 'lead' }), session('deep', 3, { under: 'worker' }), session('deeper', 4, { under: 'deep' })]
+    const below = (id: string, minute: number, under: string) => session(id, minute, { under, parent_id: under })
+    const chain = [session('lead', 1), below('worker', 2, 'lead'), below('deep', 3, 'worker'), below('deeper', 4, 'deep')]
     world.snapshot = snapshotOf(chain, { groups: [groupOf('parent_session:lead', ['lead', 'worker', 'deep', 'deeper'], { kind: 'parent_session', title: 'lead' })] })
     const { list } = await show()
     const indent = (id: string) => row(list, id).closest('[data-row]')!.className.match(/\bml-\S+/)?.[0]
@@ -348,6 +349,19 @@ describe('folding', () => {
     expect(mark).toHaveTextContent('↳3level 3, started by deep,')
     expect(mark).toHaveAttribute('title', 'lead › worker › deep › deeper')
     expect(row(list, 'deeper')).toHaveAccessibleName(/level 3, started by deep/)
+  })
+
+  it('hangs one whose starter is not of the group below the lead, and names only who started it', async () => {
+    const below = (id: string, minute: number, under?: string, parent_id = under) => session(id, minute, { under, parent_id })
+    // `other` is of no group, and `own` was started by one that has ended: the nearest live one above it is `deep`.
+    const chain = [below('lead', 1), below('other', 2, 'lead'), below('deep', 3, 'other'), below('low', 4, 'deep'), below('own', 5, 'low', 'ended')]
+    world.snapshot = snapshotOf(chain, { groups: [groupOf('parent_session:lead', ['lead', 'deep', 'low', 'own'], { kind: 'parent_session', title: 'lead' })] })
+    const { list } = await show()
+    const indent = (id: string) => row(list, id).closest('[data-row]')!.className.match(/\bml-\S+/)?.[0]
+    expect(['deep', 'low', 'own'].map(indent)).toEqual(['ml-9', 'ml-[3.125rem]', 'ml-[3.125rem]'])
+    const mark = row(list, 'own').querySelector('[data-depth="3"]')!
+    expect(mark).toHaveAttribute('title', 'lead › other › deep › low › own')
+    expect(mark).toHaveTextContent(/level 3,$/)
   })
 
   it('has a heading for the others of a lead that has ended', async () => {

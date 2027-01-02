@@ -76,7 +76,7 @@ export const leadsGroup = (ref: string, server: string, group: { key: string; ki
 function groupBlock(members: ListedSession[], recent: number): Block {
   const group = members[0].group!
   const parent = members.find((item) => leadsGroup(item.ref, item.server, group))
-  const places = sessionTree([...members].sort(byStart), { ref: (item) => item.ref, under: (item) => item.under, compare: byStart, lead: parent, gathers: true })
+  const places = sessionTree([...members].sort(byStart), { ref: (item) => item.ref, above: (item) => item.starters?.map(({ id }) => id) ?? [], compare: byStart, lead: parent, gathers: true })
   const units: ListedSession[][] = []
   for (const { item, above } of places) {
     if (above.length === 0) units.push([item])

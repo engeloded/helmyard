@@ -60,7 +60,7 @@ it('leaves quota out of session cards', async () => {
   expect(container.querySelector('[data-quota]')).toBeNull()
 })
 
-const rows = (region: HTMLElement) => within(region).getAllByRole('link', { name: /^Open session / }).map((link) => link.textContent)
+const rows = (region: HTMLElement) => within(region).getAllByRole('link', { name: /^Open session / }).map((link) => (link.querySelector(':scope > span:last-child') ?? link).textContent)
 
 describe('Overview hierarchy', () => {
   it('puts welcome and urgent requests before the two columns, including when the clock is disabled', async () => {
@@ -241,7 +241,7 @@ describe('HomePage: live', () => {
   })
 
   it('has each helper below its own session, indented twice at most and with its level', async () => {
-    const one = (id: string, under: string | undefined, minute: number) => make({ id, label: id, under, created_at: `2026-06-27T12:0${minute}:00Z` } as never)
+    const one = (id: string, under: string | undefined, minute: number) => make({ id, label: id, under, parent_id: under, created_at: `2026-06-27T12:0${minute}:00Z` } as never)
     world.snapshot = snapshotOf([one('top', undefined, 0), one('a', 'top', 1), one('b', 'top', 2), one('a1', 'a', 3), one('a11', 'a1', 4)], {
       groups: [groupOf('parent_session:top', ['top', 'a', 'b', 'a1', 'a11'], { kind: 'parent_session', title: 'top' })],
     })
@@ -255,7 +255,49 @@ describe('HomePage: live', () => {
     expect(pane('a1')).toHaveClass('ml-14')
     expect(pane('a11')).toHaveClass('ml-14')
     expect(group.querySelectorAll('[data-depth]')).toHaveLength(1)
-    expect(pane('a11').querySelector('[data-depth="3"]')).toHaveAttribute('title', 'top › a › a1 › a11')
+    const mark = pane('a11').querySelector('[data-depth="3"]')!
+    expect(mark).toHaveAttribute('title', 'top › a › a1 › a11')
+    // The mark is a part of the link, above what covers the pane, and the link says the level too.
+    const link = within(group).getByRole('link', { name: 'Open session a11, level 3, started by a1' })
+    expect(link).toContainElement(mark as HTMLElement)
+    expect(mark).toHaveClass('relative', 'z-[1]')
+  })
+
+  it('counts the level of a mark as the indent does where a group has no lead', async () => {
+    const one = (id: string, under?: string) => make({ id, label: id, under, parent_id: under } as never)
+    world.snapshot = snapshotOf([one('a'), one('b', 'a'), one('c', 'b'), one('d', 'c')], { groups: [groupOf('g', ['a', 'b', 'c', 'd'])] })
+    renderSessions()
+    const group = await screen.findByRole('region', { name: 'g' })
+    expect([...group.querySelectorAll('[data-depth]')].map((mark) => `${mark.closest('[data-session]')!.getAttribute('data-session')} ${mark.getAttribute('data-depth')}`)).toEqual(['d 3'])
+  })
+
+  it('keeps what hangs under the top together, before what fell from one that waits', async () => {
+    const one = (id: string, minute: number, under?: string) => make({ id, label: id, under, created_at: `2026-06-27T12:0${minute}:00Z` } as never)
+    const sessions = [one('top', 0), one('mid', 1, 'top'), one('b', 2, 'top'), one('low', 3, 'mid'), one('lower', 4, 'low'), one('b1', 5, 'b')]
+    const ids = sessions.map(({ id }) => id)
+    const groups = [groupOf('parent_session:top', ids, { kind: 'parent_session', title: 'top' })]
+    world.snapshot = snapshotOf(sessions, { groups, needs_you: [waitOf({ ledger_id: 'mid', name: 'mid' })] })
+    const first = renderSessions()
+    let group = await screen.findByRole('region', { name: 'top' })
+    fireEvent.click(within(group).getByRole('button', { name: '1 more helper' }))
+    expect(rows(group)).toEqual(['top', 'b', 'b1', 'low', 'lower'])
+    first.unmount()
+    // Where the top itself waits, each part that fell from it stays together too.
+    world.snapshot = snapshotOf(sessions, { groups, needs_you: [waitOf({ ledger_id: 'top', name: 'top' })] })
+    renderSessions()
+    group = await screen.findByRole('region', { name: 'top' })
+    fireEvent.click(within(group).getByRole('button', { name: '2 more helpers' }))
+    expect(rows(group)).toEqual(['mid', 'low', 'lower', 'b', 'b1'])
+  })
+
+  it('keeps one below the top where the one between them is of another group, and names only who started it', async () => {
+    const one = (id: string, under?: string) => make({ id, label: id, under, parent_id: under } as never)
+    world.snapshot = snapshotOf([one('top'), one('mid', 'top'), one('low', 'mid')], {
+      groups: [groupOf('parent_session:top', ['top', 'low'], { kind: 'parent_session', title: 'top' }), groupOf('other', ['mid'])],
+    })
+    renderSessions()
+    const group = await screen.findByRole('region', { name: 'top' })
+    expect(group.querySelector('[data-session="low"]')).toHaveClass('ml-8')
   })
 
   it('keeps the helpers of one that waits in the middle, which say whom they help', async () => {

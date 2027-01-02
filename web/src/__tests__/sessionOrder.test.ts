@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Asks } from '../api/types'
 import { listedOf, type ListedSession } from '../hooks/useSessionSource'
+import { startersOf } from '../lib/sessionTree'
 import { arrange, countOf, hiddenWaits, inOrder, isDimmed, keepOrder, marksOf, marksText, sectionOf, onServer, waitCount, waitsOn } from '../lib/sessionOrder'
-import { make, snapshotOf, waitOf } from './homeWorld'
+import { groupOf, make, snapshotOf, waitOf } from './homeWorld'
 
 // Where the list puts each session: a group stays together, in the section of its most urgent member.
 
@@ -22,7 +23,7 @@ interface More {
   active?: number
   extra?: Partial<ListedSession['session']>
 }
-const listed = (ref: string, started: number, { asks, since = 0, group = '', kind = 'ticket', helperOf, under = helperOf, server = '', stale, active, extra }: More = {}): ListedSession => ({
+const listed = (ref: string, started: number, { asks, since = 0, group = '', kind = 'ticket', helperOf, under = helperOf, server = '', stale, active, extra }: More = {}): ListedSession & { under?: string } => ({
   ref, server, stale, helperOf, under,
   session: { ...make({ id: ref, name: ref, created_at: at(started) }), ...(active !== undefined && { last_activity: at(active) }), ...extra },
   group: group ? { key: server ? `${server}~${group}` : group, title: group, kind } : undefined,
@@ -31,7 +32,12 @@ const listed = (ref: string, started: number, { asks, since = 0, group = '', kin
 const working = { activity: 'working' } as const
 const quiet = { activity: 'idle' } as const
 const NOW = Date.parse(at(60))
-const sections = (sessions: ListedSession[]) => arrange({ sessions, outside: [] }, NOW)
+// What listedOf tells of those above each.
+const withStarters = (sessions: (ListedSession & { under?: string })[]) => {
+  const byId = new Map(sessions.map((one) => [one.ref, { ...one.session, under: one.under }]))
+  return sessions.map((one) => ({ ...one, starters: startersOf(byId.get(one.ref)!, byId) }))
+}
+const sections = (sessions: ListedSession[]) => arrange({ sessions: withStarters(sessions), outside: [] }, NOW)
 /** Each section with its blocks: a session alone as its ref, a group as the list of its refs. */
 const shape = (sessions: ListedSession[]) =>
   sections(sessions).map(({ title, blocks }) => [title, ...blocks.map(({ group, items }) => (group ? items.map(({ ref }) => ref) : items[0].ref))])
@@ -155,7 +161,21 @@ describe('the tree of a group', () => {
 describe('the session above one', () => {
   it('is the nearest, and from an older server the outermost', () => {
     const snapshot = snapshotOf([make({ id: 'a' }), { ...make({ id: 'b' }), under: 'a', helper_of: 'top' }, { ...make({ id: 'c' }), helper_of: 'a' }])
-    expect(listedOf(snapshot).sessions.map(({ under }) => under)).toEqual([undefined, 'a', 'a'])
+    expect(listedOf(snapshot).sessions.map(({ starters }) => starters!.map(({ id }) => id))).toEqual([[], ['a'], ['a']])
+  })
+
+  it('goes on past one that is not in the group, or not here, and ends at a circle', () => {
+    const one = (id: string, under?: string, helper_of?: string) => ({ ...make({ id }), under, helper_of })
+    const starters = (...sessions: ReturnType<typeof one>[]) => listedOf(snapshotOf(sessions)).sessions.map((s) => s.starters!.map(({ id }) => id))
+    expect(starters(one('lead'), one('mid', 'lead'), one('low', 'mid'))[2]).toEqual(['mid', 'lead'])
+    expect(starters(one('lead'), one('low', 'dropped', 'lead'))[1]).toEqual(['lead'])
+    expect(starters(one('x', 'y'), one('y', 'x'))).toEqual([['y'], ['x']])
+    // The middle one is of another group, or hidden by a filter: what it started stays below the lead.
+    const snapshot = snapshotOf([one('lead'), one('mid', 'lead'), one('low', 'mid')], {
+      groups: [groupOf('parent_session:lead', ['lead', 'low'], { kind: 'parent_session' })],
+    })
+    const [block] = arrange(listedOf(snapshot), NOW)[0].blocks.filter(({ group }) => group)
+    expect(block.items.map(({ ref }) => `${ref} ${block.places!.get(ref)!.depth}`)).toEqual(['lead 0', 'low 1'])
   })
 })
 
