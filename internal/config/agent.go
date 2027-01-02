@@ -10,15 +10,15 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 const (
 	// codexProvider is the name under which a Codex agent's base URL is defined.
-	codexProvider = "helmyard"
+	codexProvider = "sessionbay"
 	// codexKeyEnv is the variable that provider takes its key from.
-	codexKeyEnv = "HELMYARD_AGENT_KEY"
+	codexKeyEnv = "SESSIONBAY_AGENT_KEY"
 	// claudeKeyEnv is the variable that Claude takes its own key from.
 	claudeKeyEnv = "ANTHROPIC_API_KEY"
 )
@@ -40,6 +40,11 @@ func (c *Config) Agent(name string) (Agent, bool) {
 		return Agent{}, false
 	}
 	return c.Agents[i], true
+}
+
+// Names reports whether the file itself names this agent, and not only the defaults.
+func (c *Config) Names(agent string) bool {
+	return slices.Contains(c.Given, "agents."+agent) || slices.Contains(c.Given, "default_agent") && c.DefaultAgent == agent
 }
 
 // Programs are what an agent of this kind can be started with: the program's own name, and those

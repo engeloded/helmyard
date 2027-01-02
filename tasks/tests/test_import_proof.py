@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import import_proof, ticket_file
-from helmyard_tasks.files_backend import FilesBackend
-from helmyard_tasks.projects import Registry
+from sessionbay_tasks import import_proof, ticket_file
+from sessionbay_tasks.files_backend import FilesBackend
+from sessionbay_tasks.projects import Registry
 from tests.support_import import board, full  # noqa: F401  (fixtures)
 from tests.support_projects import home, shop  # noqa: F401  (fixtures)
 from tests.stores import filled_from
@@ -166,6 +166,6 @@ def test_it_uses_none_of_what_it_judges():
     imported = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     imported |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
 
-    assert {name for name in imported if name.startswith("helmyard_tasks")} == {
-        "helmyard_tasks.database", "helmyard_tasks.settings"
+    assert {name for name in imported if name.startswith("sessionbay_tasks")} == {
+        "sessionbay_tasks.database", "sessionbay_tasks.settings"
     }

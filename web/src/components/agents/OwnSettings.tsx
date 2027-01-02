@@ -11,6 +11,7 @@ import { AgentFieldRow } from './AgentFieldRow'
 import { GlobalInstructions } from './GlobalInstructions'
 import { McpServers } from './McpServers'
 import { Tip } from '@/components/ui/tip'
+import { Alert } from '@/components/ui/alert'
 
 /** The cards of an agent's settings. One that no card names is under More. */
 const CARDS = [
@@ -107,18 +108,18 @@ export function OwnSettings({ agents, disabled, chosen, onChoose }: Props) {
         <h3 id={`${OWN_SETTINGS}-title`} className="text-base font-semibold tracking-[-0.01em]">
           The agents’ own settings
         </h3>
-        <p className="max-w-prose text-sm text-muted-foreground">They hold for every session on this machine, also outside Helmyard. A project’s own settings count more.</p>
+        <p className="max-w-prose text-sm text-muted-foreground">They hold for every session on this machine, also outside SessionBay. A project’s own settings count more.</p>
       </div>
 
-      {!config && !failure && <p className="animate-pulse py-10 text-center text-sm text-muted-foreground">Asking the agents for their settings…</p>}
+      {!config && !failure && <p className="py-10 text-center text-sm text-muted-foreground">Asking the agents for their settings…</p>}
       {failure && (
-        <div role="alert" className="space-y-2 break-words rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">
+        <Alert className="space-y-2">
           <p>{failure}</p>
           <Button variant="outline" size="sm" className="text-foreground" disabled={disabled} onClick={() => void load()}>
             Read the files again
           </Button>
           {Object.keys(draft.text).length > 0 && <p>This drops your changes to the instructions. Copy them first.</p>}
-        </div>
+        </Alert>
       )}
       {config?.agents.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Neither Claude Code nor Codex is found on this machine.</p>}
 

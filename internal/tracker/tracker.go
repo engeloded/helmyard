@@ -1,4 +1,4 @@
-// Package tracker is the one contract between Helmyard and whatever keeps the user's tickets.
+// Package tracker is the one contract between SessionBay and whatever keeps the user's tickets.
 // The pages and the API know only what is in here. Each source has an adapter in a package
 // below this one, says itself what its boards can do, and passes the tests of trackertest.
 // docs/tasks-contract.md describes it.
@@ -180,6 +180,8 @@ const (
 	FieldLabels   = "labels"
 	FieldPeople   = "people"
 	FieldDepends  = "depends_on"
+	FieldMembers  = "members" // the tickets that it holds: Detail.Members
+	FieldParent   = "parent"  // the one that holds it: Ticket.Parent
 	FieldText     = "text"
 )
 

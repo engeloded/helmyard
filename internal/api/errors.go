@@ -5,9 +5,10 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/engeloded/helmyard/internal/mail"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/mail"
+	"github.com/engeloded/sessionbay/internal/servers"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 var errDaemonStopping = errors.New("the daemon is stopping")
@@ -25,6 +26,8 @@ type apiError struct {
 	Folders []string `json:"folders,omitempty"`
 	// Unsure says that a change of a ticket was sent and no answer came: it may have happened.
 	Unsure bool `json:"unsure,omitempty"`
+	// Command is what the user runs so that it works the next time.
+	Command string `json:"command,omitempty"`
 }
 
 // invalidRequest is a fault of the request that the API itself found.
@@ -68,6 +71,16 @@ func classify(err error) (int, apiError) {
 		return http.StatusNotFound, apiError{Error: "not found"}
 	case errors.Is(err, supervisor.ErrTooManyViewers):
 		return http.StatusTooManyRequests, apiError{Error: err.Error(), Reason: "too_many_attaches"}
+	case errors.Is(err, servers.ErrUnknown):
+		return http.StatusNotFound, apiError{Error: "there is no such server", Reason: "no_server"}
+	case errors.Is(err, servers.ErrOffline):
+		return http.StatusServiceUnavailable, apiError{Error: "this server is not connected now", Reason: "server_offline"}
+	case errors.Is(err, servers.ErrVersion):
+		return http.StatusConflict, apiError{Error: "the two SessionBays do not fit each other: update the older one", Reason: "server_version"}
+	case errors.Is(err, servers.ErrSelf):
+		return http.StatusConflict, apiError{Error: "that is this SessionBay itself", Reason: "server_self"}
+	case errors.Is(err, store.ErrServerKnown):
+		return http.StatusConflict, apiError{Error: "this server or its name is there already", Reason: "server_known"}
 	case errors.Is(err, errDaemonStopping):
 		return http.StatusServiceUnavailable, apiError{Error: err.Error(), Reason: "daemon_stopping"}
 	case errors.Is(err, supervisor.ErrHostStopping):

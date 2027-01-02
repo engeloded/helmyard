@@ -1,16 +1,16 @@
 # Tickets: one contract for every source
 
 **Experimental and off by default.** The Tasks page, the names of sessions on the home page and the actions of tickets work with one
-source for each project: Helmyard Tasks, Jira Cloud or GitHub Issues. They know only the types in `internal/tracker`. A source says itself what its
+source for each project: SessionBay Tasks, Jira Cloud or GitHub Issues. They know only the types in `internal/tracker`. A source says itself what its
 boards can do, and the page offers exactly that. No page asks which source it has.
 
 ## Turning one on
 
-The browser setup asks for the source of each project and writes what is below. For Helmyard Tasks it also offers to install what that
-needs. It offers Helmyard Tasks, Jira or none; GitHub is set in the file. Another choice later removes no board and no ticket.
+The browser setup asks for the source of each project and writes what is below. For SessionBay Tasks it also offers to install what that
+needs. It offers SessionBay Tasks, Jira or none; GitHub is set in the file. Another choice later removes no board and no ticket.
 
 ```yaml
-experimental: { jira: true }     # or github, or tasks for Helmyard Tasks
+experimental: { jira: true }     # or github, or tasks for SessionBay Tasks
 projects:
   shop:
     folder: ~/work/shop            # says which sessions are of the project; a source needs it
@@ -18,7 +18,7 @@ projects:
       mode: jira                   # off, jira, github or builtin
       site: https://company.atlassian.net
       email: me@company.example
-      token: { file: ~/.config/helmyard/jira-token }
+      token: { file: ~/.config/sessionbay/jira-token }
       boards: [AB, SHOP]           # projects of Jira, or owner/repo on GitHub
       write: true                  # lets you change tickets in Jira and on GitHub; off by default
   tool:
@@ -37,14 +37,14 @@ folder belongs to another one after a change of the configuration, or the projec
 link it again. Two projects with a source cannot share a folder.
 
 With `boards`, your own tickets in Jira are those of these boards, and nothing else of the site is shown or changed. Without it they are
-all that are yours on the site. GitHub needs at least one repository, and shows your issues of those. Helmyard Tasks shows the boards whose
+all that are yours on the site. GitHub needs at least one repository, and shows your issues of those. SessionBay Tasks shows the boards whose
 folder is in that of the project.
 
-The block `tasks:` at the top of the file, which was one source for the whole app, does nothing any more, and Helmyard says so at the
+The block `tasks:` at the top of the file, which was one source for the whole app, does nothing any more, and SessionBay says so at the
 start. Move it under the project that it is for.
 
 `github` needs no login here: it runs `gh`, which has yours (`gh auth login`), and only ever asks github.com. `builtin` needs
-`helmyard tasks install` and a board in the folder (`helmyard taskctl project add`), and neither `boards` nor `write`. `ticket_pattern` of
+`sessionbay tasks install` and a board in the folder (`sessionbay taskctl project add`), and neither `boards` nor `write`. `ticket_pattern` of
 the block finds the keys in the names of its sessions. By default that is `owner/repo#12` with `github`, and else the `ticket_pattern` at the
 top of the file.
 
@@ -56,16 +56,24 @@ the moment between the look and the write.
 
 ## What each source can do
 
-| | Helmyard Tasks | Jira Cloud | GitHub Issues |
+| | SessionBay Tasks | Jira Cloud | GitHub Issues |
 |---|---|---|---|
 | Boards | its projects | my tickets, each project of `boards` | my issues, each repository of `boards` |
-| Change | everything a ticket has: title, type, status, priority, component, effort, labels, models, what it waits for, text | title, status, priority, labels | title, status, labels, assignees, text |
+| Change | everything a ticket has: title, type, status, priority, component, effort, labels, models, what it waits for, text | title, status, priority, labels | title, status, labels, assignees, text, milestone, parent, sub-issues, blocked by |
 | New ticket | yes | in a project, for types that ask for no more than the form has | in a repository |
 | Comments | none | read and write | read and write |
 | History | its log, kept since the board had one; boards in files have theirs in Git | changelog | timeline |
 | Closed tickets, search in all texts | yes | in a project | in a repository, my issues too |
 | Many at once | all or none | one after the other | one after the other |
 | Merge, split, order in an epic | yes | no | no |
+
+**Relations on GitHub.** `depends_on`, `members` and `parent` can be changed: an entry is `owner/repo#12`, or `#12` in the issue's own repository.
+What is added has to be in one of `boards` or in the changed issue's own repository, and anything else is refused before GitHub is asked. What
+is there can be taken away wherever it is. A sub-issue that has another parent is not moved by adding it: its own `parent` is changed for that.
+In a repository the open milestones can be chosen. "My issues" spans several, so there the title is typed and looked up. GitHub's Projects are
+not part of this.
+Of an issue in none of `boards` only the key and the address are shown, not its title or status.
+While it is open it still counts as what blocks an issue, and it counts among the closed sub-issues once it is closed.
 
 A login that may not do something on one ticket does not get it offered there. In a repository of others you can change your own issues, one
 at a time.
@@ -83,7 +91,7 @@ at a time.
 - `projects.go`: `Projects`, the source of each, and which project a folder belongs to.
 - `guard.go`: `Guard` holds every use to what the board declares, so that no adapter has to.
 - `shelf.go`: remembers lists of a source that is slow to ask.
-- `errors.go`: reasons, with words made for the user. They never hold a login, a command line or a ticket's text.
+- `errors.go`: reasons, with words made for the user that also say what to do next. They never hold a login, a command line or a ticket's text.
 - `trackertest`: the tests that every adapter passes.
 
 `GET /api/tasks/projects` names the projects that have tickets. Every other route takes the `project`: `GET /api/tasks`,
@@ -123,7 +131,7 @@ the source is asked with the change, and the page says so.
 At most 100 tickets are changed at once. After a refused login, a request to wait or an end of the time, the others are not tried, and
 each says so.
 
-Helmyard Tasks differs in two ways. The engine compares and writes in one step, so nobody's change is ever overwritten. And what is being
+SessionBay Tasks differs in two ways. The engine compares and writes in one step, so nobody's change is ever overwritten. And what is being
 worked on is changed only after the user said so: the outcome says `confirm`, and the key comes back in `confirmed`.
 
 ## Merge, split and order
@@ -145,9 +153,9 @@ There is no undo. With a database a copy of the board is made before (`copy`); [
 
 ## Keys and folders
 
-A key is unique in its **space**: a project of Helmyard Tasks, or all of Jira and all of GitHub. Two projects can have the same prefix, so board and
+A key is unique in its **space**: a project of SessionBay Tasks, or all of Jira and all of GitHub. Two projects can have the same prefix, so board and
 key always go together. A session belongs to the project whose folder holds its own, the deepest one, worktrees included. If that is not
-clear, it has only its key and no name. Its folder is the project's root with Helmyard Tasks, else that of `projects` in the
+clear, it has only its key and no name. Its folder is the project's root with SessionBay Tasks, else that of `projects` in the
 configuration, by the part of the key before the number.
 
 The ticket of a session is the one it was started for, else the key in its group or name. `PATCH /api/sessions/{id}` with `ticket`
@@ -179,3 +187,17 @@ A request without a key is refused too, and a key outside `ticket_pattern` is li
 2. A test that calls `trackertest.Run` with a `World`: a fake of the source, and ways to change a ticket behind the adapter's back. A case is
    left out only if the board does not declare the ability, and a declared one without its case fails.
 3. A mode in `internal/config` with its own `experimental` switch, and its line in `internal/daemon/tasks.go`.
+
+## Trying it with real GitHub
+
+The fake `gh` of the tests (`internal/tracker/github/ghtest`) cannot notice when GitHub changes. `TestLive` makes every kind of change through the
+adapter on real GitHub, reads each back another way, and tries a missing login, a wrong token and no connection. No CI job has it, since it
+needs a login:
+
+```sh
+gh repo create YOU/sessionbay-throwaway --private
+make test-live-github REPO=YOU/sessionbay-throwaway
+```
+
+It writes only to a private repository with `throwaway` in its name, and uses your own `gh`. Its issues are made up and closed at the end.
+Delete the repository yourself when you are done.

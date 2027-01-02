@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 func TestReadCommands(t *testing.T) {

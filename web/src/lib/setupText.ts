@@ -31,12 +31,12 @@ export interface Draft {
   shell: string[]
   /** One more agent, run by a wrapper. As the default it takes the place of defaultAgent, under
    *  whatever name it gets. */
-  wrapper: { name: string; harness: Harness; command: string[]; isDefault: boolean } | null
+  wrapper: { name: string; harness: Harness; command: string[] | string; isDefault: boolean } | null
   defaultAgent: string
   permissions: string
   browser: boolean
   phone: boolean
-  /** Whether a pop-up of web push says only that a session needs you. */
+  /** Whether a pop-up of web push says only that a session needs you, has finished or has stopped. */
   hideDetails: boolean
   updateCheck: boolean
   palette: string
@@ -161,7 +161,7 @@ function applyFlags(text: string, settings: SetupSettings, projects: ProjectDraf
   const used = new Set<TasksMode>([...kept, ...projects.filter(({ name }) => name !== '').map(({ tasks }) => tasks.mode)])
   used.delete('off')
   const left = new Set(moved.map(({ name }) => old(name)))
-  // The flag of Helmyard Tasks alone keeps its boards published, so it goes too when the last source does.
+  // The flag of SessionBay Tasks alone keeps its boards published, so it goes too when the last source does.
   if (used.size === 0) left.add('builtin')
   for (const mode of Object.keys(FLAGS) as (keyof typeof FLAGS)[]) {
     const path = ['experimental', FLAGS[mode]]
@@ -189,7 +189,7 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
     }
     next = setValue(next, ['agents', wrapper.name, 'harness'], wrapper.harness)
     next = setValue(next, ['agents', wrapper.name, 'command'], wrapper.command)
-    changes.push({ what: `The agent ${wrapper.name} runs`, is: joinCommand(wrapper.command) })
+    changes.push({ what: `The agent ${wrapper.name} runs`, is: joinCommand(wrapper.command as string[]) })
   }
   const flagged = keepOff(applyFlags(next, settings, draft.projects), text, settings, draft.projects)
   next = flagged.text
@@ -209,7 +209,7 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
   const listen = writeListen(draft.listen)
   if (info.listen.by === '' && listen !== settings.listen) {
     next = setValue(next, ['listen'], listen)
-    changes.push({ what: 'Helmyard is served at', is: listen })
+    changes.push({ what: 'SessionBay is served at', is: listen })
   }
   const was = ntfyOf(settings)
   const put = (path: string[], what: string, value: string | boolean, is = String(value)) => {
@@ -245,7 +245,7 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
   }
   const codex = !draft.codexSkipsUpdates
   if (codex !== settings.updates.codex) {
-    put(['updates', 'codex'], 'The update check of Codex in sessions Helmyard starts', codex, codex ? 'kept' : 'skipped')
+    put(['updates', 'codex'], 'The update check of Codex in sessions SessionBay starts', codex, codex ? 'kept' : 'skipped')
   }
   if (draft.recovery !== settings.recovery.default) {
     put(['recovery', 'default'], 'After a reboot', draft.recovery, wordOf(draft.recovery))
@@ -293,6 +293,7 @@ export function wrongDraft({ projects, listen, ntfy, wrapper }: Draft, agents: s
   if (wrapper) {
     const wrong = wrongName('agents', wrapper.name, agents)
     if (wrong) return `The wrapper: ${wrong}`
+    if (typeof wrapper.command === 'string') return 'The command of the wrapper has a quote that is not closed.'
     if (!wrapper.command[0]) return 'The wrapper needs its command.'
   }
   if (ntfy.enabled && ntfy.topic === '') return 'ntfy needs a topic.'

@@ -9,9 +9,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // conversation is one the agent of a session may be in now.
@@ -121,6 +121,28 @@ func (s *Supervisor) Running(ctx context.Context, id string, file chat.File, wit
 	return s.running.List(file, pane.PID, withOutput)
 }
 
+// withResumeStartup distinguishes the old transcript from work in the current run.
+func (s *Supervisor) withResumeStartup(to recipient) recipient {
+	if pid, ready := s.boxSeen.Load(to.row.ID); ready && pid == to.pane.PID {
+		return to
+	}
+	run, err := s.cfg.Store.GetRun(to.runID)
+	if err != nil || to.agent.byHand() || len(to.talks) != 1 || to.talks[0].id != run.ConversationID ||
+		!harness.ResumesConversation(to.row.Harness, run.Argv, run.ConversationID) {
+		return to
+	}
+	to.resumeStarted = run.StartedAt
+	return to
+}
+
+func (to recipient) resumeTranscriptUnchanged() bool {
+	if to.resumeStarted.IsZero() {
+		return false
+	}
+	info, err := os.Stat(to.talks[0].path)
+	return err == nil && info.ModTime().Before(to.resumeStarted)
+}
+
 // agentStarted is when the agent that is in the conversation was started, zero when nobody knows.
 func (s *Supervisor) agentStarted(id string, agent agentPane, talk conversation) time.Time {
 	// Claude itself tells.
@@ -134,7 +156,7 @@ func (s *Supervisor) agentStarted(id string, agent agentPane, talk conversation)
 	return agent.startedAt(run.StartedAt)
 }
 
-// startedByUs is how much later than its run an agent of Helmyard says that it started, at most.
+// startedByUs is how much later than its run an agent of SessionBay says that it started, at most.
 const startedByUs = time.Minute
 
 // launchedWith is what the arguments of the agent say about the conversation, nothing when the user

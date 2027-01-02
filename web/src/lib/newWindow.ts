@@ -11,6 +11,6 @@ export const useNewWindows = () => !useIsMobile()
 
 /** The windows that need no session: the app's home, and the editor on the daemon's usual folder. */
 export const appWindows = (healthz?: Healthz | null) => [
-  { name: 'Helmyard', path: '/' },
+  { name: 'SessionBay', path: '/' },
   ...(healthz?.editor?.installed ? [{ name: 'Editor', path: editorPagePath(healthz.default_cwd) }] : []),
 ]

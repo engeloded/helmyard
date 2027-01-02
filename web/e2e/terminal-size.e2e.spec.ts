@@ -86,7 +86,7 @@ test.describe('terminal size', () => {
     await expect(page.getByRole('button', { name: 'Exit full screen' })).toBeVisible()
     await page.setViewportSize({ width: 390, height: 664 })
     await page.getByRole('button', { name: 'Session actions' }).click()
-    await expect(page.getByRole('dialog').getByRole('link', { name: 'Sessions' })).toBeVisible()
+    await expect(page.getByRole('dialog').getByRole('link', { name: 'Overview' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expectWholeScreen(page)
     await page.setViewportSize(DESKTOP.viewport)
@@ -144,6 +144,10 @@ test.describe('terminal size', () => {
           unusedWidth: main.clientWidth - panel - document.querySelector('.terminal-shell')!.clientWidth,
         }
       })
+      expect((await layout()).panel).toBe(0)
+      await page.getByRole('button', { name: 'Files and timeline' }).click()
+      await expect.poll(async () => (await layout()).panel).toBeGreaterThan(0)
+      await expectWholeScreen(page)
       const beside = await layout()
       expect(beside.scroll).toBe(0)
       expect(beside.panel).toBeGreaterThan(0)
@@ -222,7 +226,7 @@ test.describe('terminal size', () => {
       await input.press('Enter')
       await expect(page.getByRole('button', { name: 'Rename session renamed on a phone' })).toBeVisible()
       await setKeyboard(page, 0)
-      await page.getByRole('button', { name: 'Close' }).tap()
+      await page.getByRole('button', { name: 'Close', exact: true }).tap()
       await expect(page.getByRole('heading', { level: 1, name: 'renamed on a phone' })).toBeVisible()
       await expectWholeScreen(page)
       expect(agentSizes(session)).toEqual(before)
@@ -232,7 +236,7 @@ test.describe('terminal size', () => {
   // The height of the terminal, and where its cursor's row lies in it.
   const cursorView = (page: Page) =>
     page.evaluate(() => {
-      const term = (window as any).__helmyardXterm
+      const term = (window as any).__sessionbayXterm
       const host = document.querySelector('.terminal-shell')!.getBoundingClientRect()
       const screen = document.querySelector('.xterm-screen')!.getBoundingClientRect()
       const row = screen.height / term.rows
@@ -290,10 +294,10 @@ test.describe('terminal size', () => {
     expect(agentSizes(session)).toEqual(before)
 
     await page.keyboard.press('Enter')
-    await expect(sheet.getByRole('link', { name: 'Sessions' })).toBeInViewport({ ratio: 1 })
-    await sheet.getByRole('button', { name: 'Kill' }).focus()
+    await expect(sheet.getByRole('link', { name: 'Overview' })).toBeInViewport({ ratio: 1 })
+    await sheet.getByRole('button', { name: 'End session' }).focus()
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('alertdialog').or(page.getByRole('dialog')).getByText(/kill/i).first()).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'End session' })).toBeVisible()
     await expect(sheet).toBeHidden()
   })
 
@@ -301,7 +305,7 @@ test.describe('terminal size', () => {
     const page = await open(browser, { ...PHONE, viewport: { width: 640, height: 280 } })
     await expect(page.getByRole('banner')).toBeHidden()
     await page.getByRole('button', { name: 'Session actions' }).tap()
-    await page.getByRole('dialog').getByRole('link', { name: 'Sessions' }).tap()
+    await page.getByRole('dialog').getByRole('link', { name: 'Overview' }).tap()
     await expect(page).toHaveURL(loadState().baseURL + '/')
     await expect(page.getByRole('banner')).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Mobile primary' })).toBeVisible()

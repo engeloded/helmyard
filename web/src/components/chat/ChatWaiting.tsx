@@ -52,7 +52,7 @@ interface ChatQuestionsProps {
   questions: ChatQuestion[]
   /** The agent goes on without the answer. */
   calm?: boolean
-  /** Helmyard can type into the session. */
+  /** SessionBay can type into the session. */
   canWrite: boolean
   onTerminal: () => void
 }
@@ -69,7 +69,11 @@ export function ChatQuestions({ sessionId, conversation, entry, questions, calm,
   if (step === 'unsure') {
     return (
       <Card title={declined ? 'The question may still be open' : 'Your answer may not have arrived'} icon={<TriangleAlert className="h-4 w-4 shrink-0" />}>
-        <p className="px-4 pt-3.5">The agent’s conversation does not have it. Look in Terminal to see what the agent has.</p>
+        <p className="px-4 pt-3.5">
+          {declined
+            ? 'The agent’s conversation does not say that it was closed. Look in Terminal to see what the agent has.'
+            : 'The agent’s conversation does not have it. A part of it may be filled in already: look in Terminal, and finish it there.'}
+        </p>
         <Footer>
           <Button size="sm" className="min-tap-44" onClick={onTerminal}>Open Terminal</Button>
           <Button size="sm" variant="ghost" className="min-tap-44" onClick={form.reopen}>Back to the question</Button>
@@ -437,7 +441,7 @@ function DialogControls({ screen, close }: { screen: AgentDialog; close: string 
           </Button>
         ))}
       </div>
-      <CloseDialog screen={screen} does={close} />
+      {dialog?.cancel !== false && <CloseDialog screen={screen} does={close} />}
     </>
   )
 }

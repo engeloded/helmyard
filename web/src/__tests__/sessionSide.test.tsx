@@ -1,11 +1,13 @@
+import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { APIError, type About, type FolderChanges, type Repository } from '../api/types'
 import { renderInRouter } from './renderInRouter'
 import { make } from './sessionFixture'
 
-const mocks = vi.hoisted(() => ({ about: vi.fn(), repository: vi.fn(), diff: vi.fn() }))
+const mocks = vi.hoisted(() => ({ about: vi.fn(), repository: vi.fn(), diff: vi.fn(), pull: vi.fn() }))
 vi.mock('../api/client', () => ({ getAbout: mocks.about, getFolderChanges: mocks.repository, getFileDiff: mocks.diff }))
+vi.mock('../api/sessionPull', () => ({ getSessionPull: mocks.pull }))
 vi.mock('../routes/shellContext', () => ({ useShell: () => ({ toast: vi.fn(), healthz: { editor: { installed: true } } }) }))
 
 import { SessionSide } from '../components/session/SessionSide'
@@ -31,13 +33,37 @@ const onCount = vi.fn()
 const show = (unfolds = false) => renderInRouter(() => <SessionSide session={make({ id: 's', cwd: '/w/app' })} stamp="1" onCount={onCount} unfolds={unfolds} />)
 
 beforeEach(() => {
-  mocks.about.mockResolvedValue(about)
+  mocks.about.mockReset().mockResolvedValue(about)
+  mocks.pull.mockReset().mockResolvedValue({})
   mocks.repository.mockReset().mockResolvedValue(changes)
   mocks.diff.mockReset()
   onCount.mockReset()
 })
 
 describe('SessionSide', () => {
+  it('keeps one PR read while activity updates the open Git panel', async () => {
+    const session = make({ id: 's', cwd: '/w/app' })
+    function Panel() {
+      const [activity, setActivity] = useState(0)
+      return <>
+        <button onClick={() => setActivity((n) => n + 1)}>Stream update</button>
+        <SessionSide session={session} stamp={String(activity)} />
+      </>
+    }
+    renderInRouter(Panel)
+    await screen.findByRole('button', { name: 'Attach PR' })
+    await waitFor(() => expect(mocks.about).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Stream update' }))
+    await waitFor(() => expect(mocks.about).toHaveBeenCalledTimes(2))
+    expect(mocks.pull).toHaveBeenCalledTimes(1)
+  })
+
+  it('says which folder the editor opens where that is another one', async () => {
+    renderInRouter(() => <SessionSide session={make({ id: 's', cwd: '/w/app' })} stamp="1" editor={{ data: { folder: '/w/feat-x', chosen: false, worktrees: [] }, choose: vi.fn() }} />)
+    expect(await screen.findByText('Editor opens feat-x')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open feat-x in VS Code' })).toHaveAttribute('href', '/editor?folder=%2Fw%2Ffeat-x&session=s')
+  })
+
   it('tells the branch, what changed, what happened and who belongs with it', async () => {
     show()
     expect(await screen.findByText('fix-it')).toBeInTheDocument()

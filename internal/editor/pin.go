@@ -35,7 +35,7 @@ const (
 
 	licenseText = `VS Code in the browser is the Microsoft VS Code Server %s.
   License: %s
-  It is Microsoft's program and no part of Helmyard. It may send data to Microsoft.
+  It is Microsoft's program and no part of SessionBay. It may send data to Microsoft.
   Its license is for you alone: do not host it for others or share it with them.
 `
 )

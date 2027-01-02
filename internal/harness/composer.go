@@ -13,6 +13,13 @@ type Screen struct {
 	// Styled is the visible text with its SGR sequences, one line per row.
 	Styled           string
 	CursorX, CursorY int
+	Cols, Height     int // dimensions at capture, zero for a synthetic view
+	// CursorHidden says the application has hidden the terminal cursor.
+	CursorHidden bool
+	// History says that the pane has scrolled text out of its current view.
+	History bool
+	// Alternate says the current display has its own screen without normal scrollback.
+	Alternate bool
 	// Scrolled reports a pane in a tmux mode, where keys do not reach the agent.
 	Scrolled bool
 	// Side is SideUnsure or SideFocused when there is no text because of a side pane.
@@ -91,6 +98,31 @@ func showsEnd(v Screen, box composerBox) bool {
 	return 3*(box.bottom-box.top) >= box.paneRows && v.CursorY == box.bottom-1
 }
 
+// boxCutRule is the rule above Claude's input box when that has no room for the first rows of its text.
+var boxCutRule = regexp.MustCompile(`^─+ ↑ \d+ more `)
+
+// BoxCut reports that the first rows of the input box the cursor is in are not on the screen: Claude leaves
+// them out and says so in the rule above, or, where it does not draw a full screen, has them scroll off at
+// the top. What is in sight of the text is not enough to send it, but in a higher window all of it is.
+// A dialog can look the same.
+func BoxCut(v Screen) bool {
+	rows := v.Rows()
+	if v.Scrolled || v.CursorY < 0 || v.CursorY >= len(rows) {
+		return false
+	}
+	for y := v.CursorY; y >= 0; y-- {
+		row := rows[y]
+		switch {
+		case strings.HasPrefix(row, Rule):
+			return boxCutRule.MatchString(row)
+		case strings.TrimSpace(row) == "", strings.HasPrefix(row, "  "), strings.HasPrefix(row, ShellMark), BoxMark.MatchString(row):
+		default:
+			return false // no text of the box: that is indented
+		}
+	}
+	return slices.ContainsFunc(rows[v.CursorY:], func(row string) bool { return strings.HasPrefix(row, Rule) })
+}
+
 // hasHint reports that the box shows the command and then what can follow it. Claude leaves a
 // gap before that, which nothing typed after the command would have.
 func hasHint(shown, command string) bool {
@@ -131,6 +163,9 @@ func findComposer(v Screen) (box composerBox, ok bool) {
 		}
 		top--
 	}
+	if v.CursorY == top && codexInlineBox(all, top) {
+		return composerBox{text: string([]rune(typed[top])[1:]), top: top, bottom: top + 1, paneRows: len(all)}, true
+	}
 	bottom := top + 1
 	for bottom < len(all) && !strings.HasPrefix(all[bottom], Rule) {
 		bottom++
@@ -144,6 +179,60 @@ func findComposer(v Screen) (box composerBox, ok bool) {
 		box.label = strings.Trim(all[top-1], Rule+" ")
 	}
 	return box, true
+}
+
+// ComposerHasCommand reports that the cursor is immediately after the command
+// in the main input box, with no other text there.
+func ComposerHasCommand(v Screen, command string) bool {
+	_, ok := commandComposer(v, command)
+	return ok
+}
+
+func commandComposer(v Screen, command string) (composerBox, bool) {
+	box, ok := findComposer(v)
+	return box, ok && !box.shell && v.Side != SideFocused && v.CursorY == box.top &&
+		v.CursorX == 2+len(command) && strings.TrimSpace(box.text) == command
+}
+
+// ComposerListsCommand checks the native command picker immediately above the
+// input. A matching line in the transcript does not count as a completion.
+func ComposerListsCommand(v Screen, command string) bool {
+	box, ok := commandComposer(v, command)
+	if !ok || box.top == 0 {
+		return false
+	}
+	rows := v.Rows()
+	picker := box.top
+	if strings.HasPrefix(rows[picker-1], Rule) {
+		picker--
+	}
+	if picker == 0 {
+		return false
+	}
+	listed := func(row, prefix string) bool {
+		desc, ok := strings.CutPrefix(row, prefix+command+"  ")
+		return ok && strings.TrimSpace(desc) != ""
+	}
+	if !strings.HasPrefix(rows[box.top], "❯") {
+		// Codex's borderless picker leaves one blank row above the input.
+		if picker == box.top && strings.TrimSpace(rows[picker-1]) == "" {
+			picker--
+		}
+		// Only the selected popup row is inverse. Transcript lines use the
+		// same prompt marker, even when they are close to the input.
+		return picker > 0 && listed(InverseOnly(v.Styled)[picker-1], "› ")
+	}
+	// Claude highlights one row and can show other suggestions below it.
+	for i := picker - 1; i >= max(0, picker-8); i-- {
+		row := rows[i]
+		if listed(row, "  ❯ ") {
+			return true
+		}
+		if !strings.HasPrefix(row, "    /") && !strings.HasPrefix(row, "            ") {
+			break
+		}
+	}
+	return false
 }
 
 // BoxLabel is what the rule above the input box says. It has to stay the same while a message is

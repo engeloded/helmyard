@@ -7,8 +7,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tip } from '@/components/ui/tip'
 import { StateDot } from '@/components/StateDot'
 import type { BoardAt, Task, TaskRef, TaskState, TicketAction } from '@/api/tasks'
-import type { LiveSession } from '@/api/types'
+import type { LiveSession, Snapshot } from '@/api/types'
+import { useAway } from '@/hooks/useAway'
 import { sessionLabel } from '@/lib/sessionName'
+import { LOOKS, viewOf, waitFor } from '@/lib/sessionState'
 import { foldOf, type TaskLine } from '@/lib/tasks/arrange'
 import { isClosed } from '@/lib/tasks/groups'
 import { isBlocked, partsOf, type Relations } from '@/lib/tasks/relations'
@@ -16,7 +18,8 @@ import { cn } from '@/lib/utils'
 
 export interface TaskContext {
   sessions: ReadonlyMap<string, LiveSession>
-  waiting: ReadonlySet<string>
+  /** What the sessions wait for. */
+  snapshot: Snapshot | null
   onStart: (task: Task, action: TicketAction) => void
 }
 
@@ -91,10 +94,14 @@ export function TaskActions({ task, onStart, tabIndex }: { task: Task; tabIndex?
 }
 
 /** The ticket's sessions, each a link with its state. */
-export function TaskSessions({ task, sessions, waiting, tabIndex }: { task: Task; tabIndex?: number } & Pick<TaskContext, 'sessions' | 'waiting'>) {
+export function TaskSessions({ task, sessions, snapshot, tabIndex }: { task: Task; tabIndex?: number } & Pick<TaskContext, 'sessions' | 'snapshot'>) {
+  const isAway = useAway()
   return task.session_ids.map((id) => {
     const session = sessions.get(id)
-    const state = waiting.has(id) ? 'needs you' : session?.agent_exited ? 'agent ended' : (session?.state ?? 'running')
+    // The tickets name no session that has ended: one that the live list lacks is not known yet.
+    const view = session ? viewOf(session, waitFor(snapshot, id), isAway(id)) : 'away'
+    const { tone, label } = LOOKS[view]
+    const state = session?.agent_exited && view === 'ended' ? 'agent ended' : label
     return (
       <Link
         key={id}
@@ -104,7 +111,7 @@ export function TaskSessions({ task, sessions, waiting, tabIndex }: { task: Task
         tabIndex={tabIndex}
         className="inline-flex min-w-0 max-w-full min-tap-44 items-center gap-1.5 text-xs underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <StateDot tone={waiting.has(id) ? 'waiting' : state === 'running' ? 'live' : 'quiet'} label={state} />
+        <StateDot tone={tone} label={state} />
         <span className="min-w-0 truncate">{session ? sessionLabel(session) : 'session'}</span>
         <span className="text-muted-foreground" aria-hidden="true">
           {state}
@@ -252,7 +259,7 @@ export function TaskRow({ line, ...context }: { line: TaskLine } & RowContext) {
         {line.after && <Place line={line} />}
         {task.session_ids.length > 0 && (
           <div className="relative z-10 mt-1 flex w-fit max-w-full flex-wrap gap-x-4 gap-y-1">
-            <TaskSessions task={task} sessions={context.sessions} waiting={context.waiting} tabIndex={tabIndex} />
+            <TaskSessions task={task} sessions={context.sessions} snapshot={context.snapshot} tabIndex={tabIndex} />
           </div>
         )}
       </div>

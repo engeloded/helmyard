@@ -16,7 +16,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/guard"
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 const (
@@ -105,9 +106,13 @@ func (b *builtinCommands) look(rules harness.CommandRules, program func() (name,
 	}
 	b.looked[usual[0]] = time.Now()
 	go func() {
-		if name, path, err := program(); err == nil { // else the agent is no longer configured
-			b.get(rules, name, path)
-		}
+		_ = guard.Do("the look for built-in commands", func() error {
+			name, path, err := program()
+			if err == nil { // else the agent is no longer configured
+				b.get(rules, name, path)
+			}
+			return nil
+		})
 	}()
 }
 
@@ -137,7 +142,11 @@ func (b *builtinCommands) get(rules harness.CommandRules, agent, path string) (c
 func (b *builtinCommands) readBuild(agent, program string, rules harness.CommandRules, path string) {
 	b.turn.Lock()
 	defer b.turn.Unlock()
-	commands, err := b.read(rules, agent, path, b.home())
+	var commands []harness.Command
+	err := guard.Do("reading built-in commands", func() (err error) {
+		commands, err = b.read(rules, agent, path, b.home())
+		return err
+	})
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	delete(b.reading, agent)

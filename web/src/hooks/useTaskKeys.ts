@@ -18,16 +18,17 @@ export interface TaskKeys {
 const LAYER = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]'
 const FIELD = 'input:not([type="checkbox"],[type="radio"]),textarea,select,[contenteditable="true"]'
 
-/** The keys of the Tasks page. None works while a field has the focus or something lies on top. */
-export function useTaskKeys(keys: TaskKeys) {
-  const latest = useRef(keys)
-  latest.current = keys
+/** The keys of the Tasks page. None works while a field has the focus or something lies on top, nor
+ *  while the page *rests*. */
+export function useTaskKeys(keys: TaskKeys, rests: boolean) {
+  const latest = useRef({ keys, rests })
+  latest.current = { keys, rests }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
+      if (latest.current.rests || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
       const target = event.target as HTMLElement | null
       if (target?.closest?.(FIELD) || document.querySelector(LAYER)) return
-      const { move, select, open, back, filter, choose, fold, create, status, edit, help } = latest.current
+      const { move, select, open, back, filter, choose, fold, create, status, edit, help } = latest.current.keys
       // Inside the open ticket the arrows scroll, and Enter is for what has the focus.
       const inPanel = Boolean(target?.closest?.('[data-task-panel]'))
       // Among choices the arrows go from one to the next.

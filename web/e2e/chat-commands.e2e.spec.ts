@@ -55,8 +55,8 @@ for (const engine of ['webkit', 'chromium'] as const) {
             await press(box(page))
             await box(page).evaluate((el) => el.addEventListener('blur', () => { el.dataset.left = 'yes' }))
             const empty = await at()
-            // The size of the context stands beside Send. What the box is for can still be read in full.
-            expect(empty.width, 'room in the empty box').toBeGreaterThanOrEqual(85)
+            expect(empty.above).toBe(true)
+            expect(empty.width, 'room in the empty box').toBeGreaterThan(250)
             const hint = await box(page).evaluate((el) => {
               const { placeholder, clientWidth } = el as HTMLTextAreaElement
               const style = getComputedStyle(el)
@@ -68,29 +68,25 @@ for (const engine of ['webkit', 'chromium'] as const) {
             expect(hint.spare, 'the hint stands in full').toBeGreaterThanOrEqual(0)
             expect(empty.toEnd).toBeLessThanOrEqual(2)
             const onPhone = screen.includes('phone') && !screen.includes('side')
-            // On a phone the text has a row of its own from the first letter on. The box stays in use,
-            // so the keyboard stays open, and neither Send nor what the user reads moves away.
-            const same = { send: empty.send, hasFocus: true }
+            // Typing and clearing text keep the typing area, toolbar and log in place.
+            const same = { send: empty.send, hasFocus: true, above: true, width: empty.width }
             const lefts = async () => Promise.all([button('Commands'), button(/^Model/)].map(async (b) => Math.round((await b.boundingBox())!.x)))
             const before = await lefts()
             const photo = button('Add a photo')
             if (onPhone) await expect(photo).toHaveCount(0)
+            else await expect(photo).toBeVisible()
             await page.keyboard.type('L')
-            await expect.poll(at).toMatchObject({ ...same, above: onPhone, caret: 1 })
+            await expect.poll(at).toMatchObject({ ...same, caret: 1 })
             await expect.poll(async () => (await at()).toEnd).toBeLessThanOrEqual(2)
             await page.keyboard.type('ook')
             expect(await box(page).inputValue()).toBe('Look')
-            expect((await at()).width, 'room for the text').toBeGreaterThan(250)
-            // The photos have a button there now, right of the others, which stay where they were.
-            await expect(photo).toBeVisible()
             expect(await lefts()).toEqual(before)
-            if (onPhone) expect((await photo.boundingBox())!.x).toBeGreaterThan(before[1])
             await shot('word')
             for (let i = 0; i < 4; i++) await page.keyboard.press('Backspace')
-            await expect.poll(at).toMatchObject({ ...same, above: false, caret: 0 })
+            await expect.poll(at).toMatchObject({ ...same, caret: 0 })
             await expect.poll(async () => (await at()).toEnd).toBeLessThanOrEqual(2)
             await page.keyboard.type('Look')
-            await expect.poll(at).toMatchObject({ ...same, above: onPhone, caret: 4 })
+            await expect.poll(at).toMatchObject({ ...same, caret: 4 })
             expect(await box(page).evaluate((el) => el.dataset.left)).toBeUndefined()
 
             await page.locator('input[type=file]').setInputFiles({ name: 'bike.png', mimeType: 'image/png', buffer: await page.screenshot() })
@@ -105,6 +101,7 @@ for (const engine of ['webkit', 'chromium'] as const) {
             // The agent's own list, the common ones on top. Nothing is typed for it, and no keyboard opens.
             await press(button('Commands'))
             await expect(row(/^\/mcp/)).toBeVisible()
+            if (onPhone) await expect(row('Add a photo')).toBeVisible()
             if (touch) await expect(page.getByRole('searchbox')).not.toBeFocused()
             await expect(row(/^\/hooks/)).toHaveCount(0)
             await shot('menu')

@@ -8,7 +8,7 @@ import os
 
 import pytest
 
-from helmyard_tasks import export
+from sessionbay_tasks import export
 from tests.support_import import board, full  # noqa: F401  (fixtures)
 from tests.support_publish import home, published, shop  # noqa: F401  (fixtures)
 from tests.test_publication_queue import Opened

@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	// maxJobSteps bounds what is kept of a job's output. A failed one of the editor ends with lines of the journal.
+	// maxJobSteps bounds what is kept of a job's output.
 	maxJobSteps = 60
 	// restartWait is how long no job begins after a restart was asked for. A restart can fail without a word,
 	// and then the daemon lives on.
@@ -87,39 +87,24 @@ func (j *installJob) Write(p []byte) (int, error) {
 // runJob begins a job and reports whether it did; else it has answered. The end of the daemon cuts the job off; an
 // install that is asked for again completes it.
 func (s *Server) runJob(w http.ResponseWriter, r *http.Request, job *installJob, what, action string, busy apiError, do func(context.Context) error) bool {
-	done, ok := s.gate.begin()
+	done, ok := s.begin(w, r)
 	if !ok {
-		writeError(w, r, errDaemonStopping)
 		return false
 	}
-	s.jobsMu.Lock()
-	defer s.jobsMu.Unlock()
-	if time.Since(s.restartAsked) < restartWait {
+	if why := s.beginJob(job, action, busy); why != nil {
 		done()
-		writeJSON(w, http.StatusConflict, apiError{Error: "Helmyard restarts: try again in a minute", Reason: "restarting"})
-		return false
-	}
-	if s.cfg.Updates != nil {
-		if update := s.cfg.Updates.Status().Job; update != nil && update.Running {
-			done()
-			writeJSON(w, http.StatusConflict, apiError{Error: "Helmyard is being updated: try again when that is done", Reason: "update_busy"})
-			return false
-		}
-	}
-	if !job.begin(action) {
-		done()
-		writeJSON(w, http.StatusConflict, busy)
+		writeJSON(w, http.StatusConflict, why)
 		return false
 	}
 	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
-	release := s.gate.hold(&canceler{cancel}, false)
+	release := s.gate.hold(&canceler{cancel}, "")
 	go func() {
 		defer done()
 		defer release()
 		defer cancel()
 		err := do(ctx)
 		if err != nil && ctx.Err() != nil {
-			err = errors.New("Helmyard stopped before this was done")
+			err = errors.New("SessionBay stopped before this was done")
 		}
 		if err != nil {
 			log.Printf("api: %s: %v", what, err)
@@ -131,28 +116,35 @@ func (s *Server) runJob(w http.ResponseWriter, r *http.Request, job *installJob,
 	return true
 }
 
-// runningJob is why the daemon must not restart now, nil if it may. Hold jobsMu.
-func (s *Server) runningJob() *apiError {
-	if s.editorJob.isRunning() {
-		return &apiError{Error: "VS Code is being installed or removed: try again when that is done", Reason: "editor_busy"}
-	}
-	if s.tasksJob.isRunning() {
-		return &apiError{Error: "Helmyard Tasks is being installed or removed: try again when that is done", Reason: "tasks_busy"}
+// beginJob says why the job cannot begin, nil once it did. A restart or an update would cut it off.
+func (s *Server) beginJob(job *installJob, action string, busy apiError) *apiError {
+	s.updateMu.Lock()
+	defer s.updateMu.Unlock()
+	switch {
+	case time.Since(s.restartAsked) < restartWait:
+		return &apiError{Error: "SessionBay restarts: try again in a minute", Reason: "restarting"}
+	case s.appUpdateRunning():
+		return &apiError{Error: "SessionBay is updating: try again when it is done", Reason: "update_busy"}
+	case !job.begin(action):
+		return &busy
 	}
 	return nil
 }
 
-// restartUnlessBusy restarts the daemon, which would cut a job off. So it answers a conflict while one runs, and
-// from then on none begins.
-func (s *Server) restartUnlessBusy(ctx context.Context) (*apiError, error) {
-	s.jobsMu.Lock()
-	defer s.jobsMu.Unlock()
-	if busy := s.runningJob(); busy != nil {
-		return busy, nil
-	}
-	if err := s.cfg.Service.Restart(ctx); err != nil {
-		return nil, err
+// reserveRestart lets no install of the ticket engine begin from now on, or answers that one runs. releaseRestart
+// takes it back when nothing restarts.
+func (s *Server) reserveRestart(w http.ResponseWriter) bool {
+	s.updateMu.Lock()
+	defer s.updateMu.Unlock()
+	if s.refuseBusyEditor(w) {
+		return false
 	}
 	s.restartAsked = time.Now()
-	return nil, nil
+	return true
+}
+
+func (s *Server) releaseRestart() {
+	s.updateMu.Lock()
+	defer s.updateMu.Unlock()
+	s.restartAsked = time.Time{}
 }

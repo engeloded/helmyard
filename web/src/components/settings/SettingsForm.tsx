@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { addEntry, moveEntry, removeEntry, setValue, valueAt, type Group, type Named, type Path, type Value } from '@/lib/config/configText'
 import { freshEntry, labelOf, wrongName, type Card, type Part } from '@/lib/config/formPlan'
 import { counts, HOOKS, isKept, rootOf, type Where } from '@/lib/config/roots'
+import { wordOf } from '@/lib/config/words'
 import { randomTopic } from '@/lib/ntfy'
 import { cn } from '@/lib/utils'
 import { canShow, Control } from './controls'
@@ -25,6 +26,15 @@ interface FormContext {
   installed: string[]
   /** Why an agent cannot be used now, by its name. */
   unavailable?: Record<string, string>
+  /** A choice of a setting that cannot be made before something is installed: why, and the id of the card that does it. */
+  notReady?: NotReady
+}
+
+export interface NotReady {
+  field: string
+  choice: string
+  why: string
+  card: string
 }
 
 /** Some keys can only be the name of an agent of the file. */
@@ -54,11 +64,13 @@ function change(text: string, root: Group, path: Path, next: Value | undefined):
   return needsTopic ? setValue(made, ['alerts', 'ntfy', 'topic'], randomTopic()) : made
 }
 
-function FieldRow({ field, path, isIdle, root, saved, problems, edit, openText, installed }: FormContext & { field: ConfigField; path: Path; isIdle?: boolean }) {
+function FieldRow({ field, path, isIdle, root, saved, problems, edit, openText, installed, notReady }: FormContext & { field: ConfigField; path: Path; isIdle?: boolean }) {
   const id = useId()
   const value = valueAt(root, path)
   const wrong = problems.filter((p) => isUnder(p, path.join('.')))
   // A switch stands beside its label also on a phone.
+  // What the file has already can stay.
+  const blocked = notReady?.field === field.path && valueAt(saved, path) !== notReady.choice ? notReady : undefined
   const isFlag = field.type === 'flag' && canShow(field, value)
   return (
     <div
@@ -72,6 +84,7 @@ function FieldRow({ field, path, isIdle, root, saved, problems, edit, openText, 
         </label>
         <p id={`${id}-about`} className="text-xs text-muted-foreground">
           {field.description}
+          {blocked && ` ${wordOf(blocked.choice)} cannot be chosen yet: ${blocked.why}`}
           {field.type === 'command' && ' As on a command line: quotes keep blanks in one argument.'}
         </p>
       </div>
@@ -83,6 +96,7 @@ function FieldRow({ field, path, isIdle, root, saved, problems, edit, openText, 
             field={field}
             value={value}
             isWrong={wrong.length > 0}
+            blocked={blocked?.choice}
             isSaved={valueAt(saved, path) !== undefined}
             choices={NAMES_AN_AGENT.test(field.path) ? agentsOf(root, installed) : undefined}
             onSet={(next: Value | undefined, below?: string) => edit((text) => change(text, root, below ? [...path, below] : path, next))}
@@ -91,6 +105,11 @@ function FieldRow({ field, path, isIdle, root, saved, problems, edit, openText, 
           <Button variant="outline" size="sm" id={id} onClick={() => openText()}>
             Change this one in the file
           </Button>
+        )}
+        {blocked && (
+          <button type="button" className="min-tap-44 text-xs text-foreground underline underline-offset-2" onClick={() => document.getElementById(blocked.card)?.scrollIntoView?.({ block: 'start' })}>
+            Go to the install of {wordOf(blocked.choice)}
+          </button>
         )}
         <Problems list={wrong} />
         {isIdle && <p className="text-xs text-muted-foreground">It is not in use as things are chosen, but it has to be right before anything can be saved.</p>}
@@ -240,7 +259,11 @@ function Kept({ paths }: { paths: string[] }) {
   return <p className="py-3 text-xs text-muted-foreground">Not in use now, but kept in the config file: {paths.map(labelOf).join(', ')}.</p>
 }
 
-type Given = Omit<FormContext, 'installed'> & { fields: ConfigField[]; cards: Card[]; extras?: Record<string, ReactNode> }
+type Given = Omit<FormContext, 'installed'> & {
+  fields: ConfigField[]
+  cards: Card[]
+  extras?: Record<string, ReactNode>
+}
 
 /** SettingsForm shows the keys of one section that count as things are chosen, and changes the text
  *  of the file. One that does not count is shown all the same while it is wrong. */

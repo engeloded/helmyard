@@ -24,11 +24,11 @@ const read = (...parts: string[]) => fs.readFileSync(inHome(...parts), 'utf8')
 
 test.beforeEach(async ({ context }) => {
   shared = process.env[STATE_ENV]
-  bin = fs.mkdtempSync('/tmp/helmyard-bin-')
+  bin = fs.mkdtempSync('/tmp/sessionbay-bin-')
   fs.symlinkSync(path.join(INTERNAL, 'agentconf/testdata/fake-claude.py'), path.join(bin, 'claude'))
   fs.symlinkSync(path.join(INTERNAL, 'hooks/testdata/fake-codex.py'), path.join(bin, 'codex'))
   const PATH = `${bin}:/usr/local/bin:/usr/bin:/bin`
-  run = await makeRun(() => '', { PATH, HELMYARD_SESSION_PATH: PATH, HELMYARD_CONFIG: '' })
+  run = await makeRun(() => '', { PATH, SESSIONBAY_SESSION_PATH: PATH, SESSIONBAY_CONFIG: '' })
   fs.mkdirSync(inHome('.claude'))
   fs.mkdirSync(inHome('.codex'))
   fs.writeFileSync(inHome('.claude', 'settings.json'), SETTINGS)
@@ -46,12 +46,12 @@ test.afterEach(async () => {
 })
 
 const choose = (page: Page, agent: string) => page.getByRole('group', { name: 'Agent', exact: true }).getByRole('button', { name: agent }).click()
-const shot = (page: Page, name: string) => (process.env.HELMYARD_SHOTS ? page.screenshot({ path: `${process.env.HELMYARD_SHOTS}/${name}-${test.info().project.name}.png` }) : undefined)
+const shot = (page: Page, name: string) => (process.env.SESSIONBAY_SHOTS ? page.screenshot({ path: `${process.env.SESSIONBAY_SHOTS}/${name}-${test.info().project.name}.png` }) : undefined)
 const fits = (page: Page) => page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)
 
 test('the settings of both agents are changed in their own files, after a look at what changes', async ({ page }) => {
   await page.goto(run.state.baseURL + '/settings')
-  await page.getByRole('link', { name: 'Agents', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: /^Agents(,|$)/ }).click()
   // None is chosen at first. Each has its own settings, and nothing of the other's.
   await expect(page.getByText('Choose an agent to see its settings.')).toBeVisible()
   await shot(page, 'own-none')
@@ -89,10 +89,10 @@ test('the settings of both agents are changed in their own files, after a look a
   await expect(dialog).toContainText('permissions.deny: add Agent')
   await expect(dialog).toContainText('mcp_servers.docs.enabled: true → false')
   expect(read('.claude', 'settings.json')).toBe(SETTINGS)
-  if (process.env.HELMYARD_SHOTS) await page.screenshot({ path: `${process.env.HELMYARD_SHOTS}/plan-${test.info().project.name}.png` })
+  if (process.env.SESSIONBAY_SHOTS) await page.screenshot({ path: `${process.env.SESSIONBAY_SHOTS}/plan-${test.info().project.name}.png` })
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Unsaved changes')).toHaveCount(0)
-  if (process.env.HELMYARD_SHOTS) await page.screenshot({ path: `${process.env.HELMYARD_SHOTS}/page-${test.info().project.name}.png`, fullPage: true })
+  if (process.env.SESSIONBAY_SHOTS) await page.screenshot({ path: `${process.env.SESSIONBAY_SHOTS}/page-${test.info().project.name}.png`, fullPage: true })
 
   expect(read('.claude', 'settings.json')).toContain('"zeta": [1,2],\n    "env": {"MY_KEY": "SECRET"}')
   expect(JSON.parse(read('.claude', 'settings.json'))).toMatchObject({ model: 'haiku', permissions: { deny: ['Agent'] } })
@@ -103,8 +103,8 @@ test('the settings of both agents are changed in their own files, after a look a
 })
 
 test('a new session is offered the same models as the settings', async ({ page }) => {
-  fs.mkdirSync(inHome('.config', 'helmyard'), { recursive: true })
-  fs.writeFileSync(inHome('.config', 'helmyard', 'config.yaml'), 'permissions: ask\n')
+  fs.mkdirSync(inHome('.config', 'sessionbay'), { recursive: true })
+  fs.writeFileSync(inHome('.config', 'sessionbay', 'config.yaml'), 'permissions: ask\n')
   const listed: Record<string, string[]> = {}
   for (const [agent, name] of [['claude', 'Claude Code'], ['codex', 'Codex']]) {
     await page.goto(`${run.state.baseURL}/settings/agents?agent=${agent}`)
@@ -162,8 +162,8 @@ test('a file that somebody else changed is not overwritten, and a missing agent 
   await expect(page.getByLabel('Model, Codex', { exact: true })).toBeVisible()
   await expect(page.locator('main').getByText('Claude Code', { exact: true })).toHaveCount(0)
   // With a configuration it is no new install, which would open its setup here.
-  fs.mkdirSync(inHome('.config', 'helmyard'), { recursive: true })
-  fs.writeFileSync(inHome('.config', 'helmyard', 'config.yaml'), 'permissions: ask\n')
+  fs.mkdirSync(inHome('.config', 'sessionbay'), { recursive: true })
+  fs.writeFileSync(inHome('.config', 'sessionbay', 'config.yaml'), 'permissions: ask\n')
   await page.goto(run.state.baseURL + '/')
   await page.getByRole('button', { name: 'Choose the folder, the model and the first message' }).click()
   await expect(page.getByLabel('Agent', { exact: true }).locator('option')).toHaveText(['codex'])

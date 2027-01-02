@@ -10,8 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // serviceTimeout bounds a question to the service manager.
@@ -77,7 +78,9 @@ type configBody struct {
 	Fields    []config.Field `json:"fields"`
 	Restart   configRestart  `json:"restart"`
 	StartedAt time.Time      `json:"started_at"`
-	Backup    string         `json:"backup,omitempty"`
+	// RemoteOrigin is an address that the remote access adds to those of the text.
+	RemoteOrigin string `json:"remote_origin,omitempty"`
+	Backup       string `json:"backup,omitempty"`
 }
 
 // check parses a text. An error is one of the daemon, not of the text.
@@ -120,6 +123,9 @@ func (s *Server) answerConfig(w http.ResponseWriter, r *http.Request, backup str
 		configCheck: check, Path: s.cfg.ConfigPath, Exists: file.Exists, Revision: file.Revision, Text: string(file.Text),
 		Fields: s.configFields(), StartedAt: s.started, Backup: backup,
 		Restart: configRestart{Needed: !check.Valid || len(check.Changed) > 0, Look: s.cfg.ServiceLook},
+	}
+	if s.cfg.Remote != nil {
+		body.RemoteOrigin = s.cfg.Remote.Origin
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), serviceTimeout)
 	defer cancel()
@@ -164,7 +170,7 @@ func (s *Server) configFields() []config.Field {
 }
 
 func byHand(err error) string {
-	return err.Error() + ": end helmyard serve and start it again; the sessions live on"
+	return err.Error() + ": end sessionbay serve and start it again; the sessions live on"
 }
 
 func (s *Server) supervised(ctx context.Context) error {
@@ -237,7 +243,7 @@ func (s *Server) saveConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, invalidRequest("text and revision are required"))
 		return
 	}
-	_, done, ok := s.act(w, r)
+	ctx, done, ok := s.act(w, r)
 	if !ok {
 		return
 	}
@@ -253,7 +259,7 @@ func (s *Server) saveConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
-	if s.refuseShutOut(w, r, check) || s.refuseListen(w, r, check) {
+	if s.refuseShutOut(w, r, check) || s.refuseOtherPort(ctx, w, check, nil) || s.refuseListen(w, r, check) {
 		return
 	}
 	why, err := s.withheld(r.Context())
@@ -304,8 +310,7 @@ func (s *Server) withheld(ctx context.Context) (string, error) {
 // refuseShutOut refuses a configuration under which the page that asks would be turned away, so
 // that nobody locks themselves out. This machine's own names are always let in.
 func (s *Server) refuseShutOut(w http.ResponseWriter, r *http.Request, check configCheck) bool {
-	next := newGuard("", cookieCredential{}, s.cfg.BrowserHost, check.Settings.AllowedOrigins, nil, nil, nil)
-	if next.origin(r.Header.Get("Origin")) || ownIP(r) != nil && next.own(r) {
+	if s.letsIn(r, remote.Origins(check.Settings.AllowedOrigins, s.recordNow())) {
 		return false
 	}
 	writeJSON(w, http.StatusConflict, apiError{
@@ -313,6 +318,12 @@ func (s *Server) refuseShutOut(w http.ResponseWriter, r *http.Request, check con
 		Reason: "origin_not_allowed",
 	})
 	return true
+}
+
+// letsIn reports that the page that asks would be let in with these other addresses.
+func (s *Server) letsIn(r *http.Request, origins []string) bool {
+	next := newGuard("", cookieCredential{}, s.cfg.BrowserHost, origins, nil, nil, nil)
+	return next.origin(r.Header.Get("Origin")) || ownIP(r) != nil && next.own(r)
 }
 
 // applyConfig restarts the daemon, since its parts take the configuration at the start. It does
@@ -332,40 +343,15 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	s.configMu.Lock() // no save is halfway
 	defer s.configMu.Unlock()
-	file, err := config.ReadFile(s.cfg.ConfigPath)
-	if err != nil {
-		writeError(w, r, err)
-		return
-	}
-	if body.Revision != nil && *body.Revision != file.Revision {
-		writeJSON(w, http.StatusConflict, apiError{Error: "the file was changed since it was read: read it again", Reason: "config_changed"})
-		return
-	}
-	next, check, _, err := s.checkConfig(file.Text)
-	if err != nil {
-		writeError(w, r, err)
-		return
-	}
-	if next != nil {
-		s.refuseBrokenAgents(&check, next, s.cfg.Config)
-		if err := s.refuseMissingEngine(ctx, &check, next, s.cfg.Config); err != nil {
-			writeError(w, r, err)
-			return
-		}
-	}
-	if !file.Exists && s.cfg.ConfigNamed {
-		check.Valid = false
-		check.Problems = append(check.Problems, configProblem{Reason: "the file is named by a variable and does not exist"})
-	}
-	if !check.Valid {
-		refuseConfig(w, http.StatusConflict, check)
+	check, ok := s.nextConfig(w, r, body.Revision)
+	if !ok {
 		return
 	}
 	if len(check.Changed) == 0 {
 		writeJSON(w, http.StatusOK, map[string]any{"restarting": false, "started_at": s.started})
 		return
 	}
-	if s.refuseShutOut(w, r, check) || s.refuseListen(w, r, check) {
+	if s.refuseShutOut(w, r, check) || s.refuseOtherPort(ctx, w, check, nil) || s.refuseListen(w, r, check) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, serviceTimeout)
@@ -374,15 +360,66 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, apiError{Error: byHand(err), Reason: "no_service"})
 		return
 	}
+	if !s.reserveRestart(w) {
+		return
+	}
 	log.Printf("api: restarting to apply the configuration, changed: %v", check.Changed)
-	busy, err := s.restartUnlessBusy(ctx)
-	if err != nil {
+	if err := s.cfg.Service.Restart(ctx); err != nil {
+		s.releaseRestart()
 		writeError(w, r, err)
 		return
 	}
-	if busy != nil {
-		writeJSON(w, http.StatusConflict, busy)
-		return
-	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"restarting": true, "started_at": s.started})
+}
+
+// nextConfig is what the next start will read, or an answer that it could not start with that. The
+// caller holds configMu. With a revision, only that one will do.
+func (s *Server) nextConfig(w http.ResponseWriter, r *http.Request, revision *string) (configCheck, bool) {
+	file, err := config.ReadFile(s.cfg.ConfigPath)
+	if err != nil {
+		writeError(w, r, err)
+		return configCheck{}, false
+	}
+	if revision != nil && *revision != file.Revision {
+		writeJSON(w, http.StatusConflict, apiError{Error: "the file was changed since it was read: read it again", Reason: "config_changed"})
+		return configCheck{}, false
+	}
+	next, check, _, err := s.checkConfig(file.Text)
+	if err != nil {
+		writeError(w, r, err)
+		return configCheck{}, false
+	}
+	if next != nil {
+		s.refuseBrokenAgents(&check, next, s.cfg.Config)
+		if err := s.refuseMissingEngine(r.Context(), &check, next, s.cfg.Config); err != nil {
+			writeError(w, r, err)
+			return configCheck{}, false
+		}
+	}
+	if !file.Exists && s.cfg.ConfigNamed {
+		check.Valid = false
+		check.Problems = append(check.Problems, configProblem{Reason: "the file is named by a variable and does not exist"})
+	}
+	if !check.Valid {
+		refuseConfig(w, http.StatusConflict, check)
+		return configCheck{}, false
+	}
+	return check, true
+}
+
+// refuseBusyEditor refuses a restart that would cut an install off, of the editor or of another part.
+func (s *Server) refuseBusyEditor(w http.ResponseWriter) bool {
+	if s.browser != nil && s.browser.RuntimeBusy() {
+		writeJSON(w, http.StatusConflict, apiError{Error: "A Browser runtime operation is in progress: try again when it is done", Reason: "browser_busy"})
+		return true
+	}
+	if s.tasksJob.isRunning() {
+		writeJSON(w, http.StatusConflict, apiError{Error: "SessionBay Tasks is being installed or removed: try again when that is done", Reason: "tasks_busy"})
+		return true
+	}
+	if !s.editorJob.isRunning() {
+		return false
+	}
+	writeJSON(w, http.StatusConflict, apiError{Error: "A VS Code operation is in progress: try again when it is done", Reason: "editor_busy"})
+	return true
 }

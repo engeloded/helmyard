@@ -4,6 +4,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { BoardAt, TaskLook, TaskPlan, TaskRef } from '@/api/tasks'
 import { useTaskPlan } from '@/hooks/useTaskPlan'
+import { useUnsaved } from '@/lib/workspace/edits'
 import { LoseTextDialog } from './TaskQuestions'
 
 const Key = ({ of }: { of: string }) => <span className="whitespace-nowrap font-mono text-xs">{of}</span>
@@ -73,6 +74,14 @@ export function PlanDialog({ board, title, description, plan, missing, verb, isD
   const [isSure, setSure] = useState(false)
   const [isLeaving, setLeaving] = useState(false)
   const agree = useId()
+  useUnsaved(Boolean(isDirty), '/tasks?')
+  // Back asks by itself, and a reload would not.
+  useEffect(() => {
+    if (!isDirty) return
+    const hold = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', hold)
+    return () => window.removeEventListener('beforeunload', hold)
+  }, [isDirty])
   const asked = active.join()
   // An answer is for the tickets that it was asked about.
   useEffect(() => setSure(false), [asked])
@@ -98,7 +107,7 @@ export function PlanDialog({ board, title, description, plan, missing, verb, isD
           </fieldset>
           <section aria-label="What will happen" aria-live="polite" className="min-w-0 space-y-2 break-words rounded-xl border border-border bg-background/60 p-3 text-sm">
             {!plan && <p className="text-muted-foreground">{missing}</p>}
-            {isLooking && <p className="animate-pulse text-muted-foreground">Looking at what will happen…</p>}
+            {isLooking && <p className="text-muted-foreground">Looking at what will happen…</p>}
             {error && (
               <div role="alert" className="flex flex-wrap items-center gap-3 text-destructive-text">
                 <span className="min-w-0 flex-1">{error}</span>

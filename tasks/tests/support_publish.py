@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import git, projects, publication_check, publication_status, publish_process, publishing
-from helmyard_tasks import publication_state as state
-from helmyard_tasks.projects import Registry
-from helmyard_tasks.sqlite_backend import SqliteBackend
+from sessionbay_tasks import git, projects, publication_check, publication_status, publish_process, publishing
+from sessionbay_tasks import publication_state as state
+from sessionbay_tasks.projects import Registry
+from sessionbay_tasks.sqlite_backend import SqliteBackend
 from tests import write_guard
 from tests.support import make_ticket
 from tests.support_projects import Home, home, shop  # noqa: F401  (fixtures)

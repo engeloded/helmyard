@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from helmyard_tasks import publication_git
+from sessionbay_tasks import publication_git
 from tests.support_https import OWNER, READER, HttpsGit
 from tests.support_publish import home, make_remote, published, shop  # noqa: F401  (fixtures)
 

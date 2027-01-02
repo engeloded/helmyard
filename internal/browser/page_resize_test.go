@@ -1,0 +1,256 @@
+package browser
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"image"
+	"image/jpeg"
+	"testing"
+	"time"
+)
+
+func TestResizeRefreshesStaticPaneWithoutTouchingPeer(t *testing.T) {
+	manager := New(t.TempDir())
+	t.Cleanup(manager.cancel)
+	commandRead, commandWrite := graphicsTestPipe(t)
+	responseRead, _ := graphicsTestPipe(t)
+	pipe := newCDPPipe(commandWrite, responseRead)
+	defer pipe.close()
+	child := &chromium{pipe: pipe}
+	view := managerFixtureView(manager, "resized", child)
+	peer := managerFixtureView(manager, "peer", child)
+	old := frameTestImage(t, 0)
+	for _, v := range []*View{view, peer} {
+		v.p.keepImageLocked(old, 2, 2, 1000, 492)
+		v.Snapshot()
+	}
+	if err := commandRead.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(commandRead)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		view.Send(t.Context(), Command{Kind: "resize", Width: 1200, Height: 590})
+	}()
+	defer func() { pipe.close(); <-done }()
+	getWindow := readManagerCommand(t, reader, "Browser.getWindowForTarget", "")
+	pipe.deliver(cdpMessage{ID: getWindow.ID, Result: json.RawMessage(`{"windowId":3}`)})
+	setBounds := readManagerCommand(t, reader, "Browser.setWindowBounds", "")
+	pipe.deliver(cdpMessage{ID: setBounds.ID})
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("resize waited for a screenshot")
+	}
+
+	select {
+	case <-view.Updates():
+	default:
+	}
+	layout := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
+	pipe.deliver(cdpMessage{ID: layout.ID, Result: json.RawMessage(`{"cssVisualViewport":{"clientWidth":1200,"clientHeight":590}}`)})
+	capture := readManagerCommand(t, reader, "Page.captureScreenshot", view.ID)
+	var jpegData bytes.Buffer
+	if err := jpeg.Encode(&jpegData, image.NewGray(image.Rect(0, 0, 1200, 590)), nil); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(map[string]string{"data": base64.StdEncoding.EncodeToString(jpegData.Bytes())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pipe.deliver(cdpMessage{ID: capture.ID, Result: payload})
+	verified := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
+	pipe.deliver(cdpMessage{ID: verified.ID, Result: json.RawMessage(`{"cssVisualViewport":{"clientWidth":1200,"clientHeight":590}}`)})
+	select {
+	case <-view.Updates():
+	case <-time.After(time.Second):
+		t.Fatal("resize refresh did not publish the new frame")
+	}
+	_, frame, _, _ := view.Snapshot()
+	if !bytes.Equal(frame, jpegData.Bytes()) {
+		t.Fatal("pane did not publish the screenshot at its resized viewport")
+	}
+	if _, frame, _, _ := peer.Snapshot(); frame != nil {
+		t.Fatal("resizing one pane published a frame in its peer")
+	}
+}
+
+func TestResizeRefreshKeepsNewerContext(t *testing.T) {
+	for _, interrupt := range []string{"newer frame", "old-sized frame", "navigation", "new document", "viewport override"} {
+		t.Run(interrupt, func(t *testing.T) {
+			testResizeRefreshKeepsNewerContext(t, interrupt)
+		})
+	}
+}
+
+func testResizeRefreshKeepsNewerContext(t *testing.T, interrupt string) {
+	t.Helper()
+	manager := New(t.TempDir())
+	t.Cleanup(manager.cancel)
+	commandRead, commandWrite := graphicsTestPipe(t)
+	responseRead, _ := graphicsTestPipe(t)
+	pipe := newCDPPipe(commandWrite, responseRead)
+	defer pipe.close()
+	view := managerFixtureView(manager, "resized", &chromium{pipe: pipe})
+	manager.mu.Lock()
+	view.p.scheduleResizeRefreshLocked()
+	manager.mu.Unlock()
+	if err := commandRead.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(commandRead)
+	layout := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
+	pipe.deliver(cdpMessage{ID: layout.ID, Result: json.RawMessage(`{"cssVisualViewport":{"clientWidth":1200,"clientHeight":590}}`)})
+	capture := readManagerCommand(t, reader, "Page.captureScreenshot", view.ID)
+
+	newer := frameTestImage(t, 30)
+	width, height := 1200.0, 590.0
+	manager.mu.Lock()
+	switch interrupt {
+	case "newer frame":
+		view.p.captureRevision++
+	case "old-sized frame":
+		view.p.captureRevision++
+		width, height = 1000, 492
+	case "navigation":
+		view.p.navigationEpoch++
+	case "new document":
+		view.p.documentEpoch++
+	}
+	view.p.keepImageLocked(newer, 2, 2, width, height)
+	manager.mu.Unlock()
+	still := frameTestImage(t, 0)
+	payload, err := json.Marshal(map[string]string{"data": base64.StdEncoding.EncodeToString(still)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pipe.deliver(cdpMessage{ID: capture.ID, Result: payload})
+	verified := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
+	metrics := json.RawMessage(`{"cssVisualViewport":{"clientWidth":1200,"clientHeight":590}}`)
+	if interrupt == "viewport override" {
+		metrics = json.RawMessage(`{"cssVisualViewport":{"clientWidth":375,"clientHeight":667}}`)
+	}
+	pipe.deliver(cdpMessage{ID: verified.ID, Result: metrics})
+	if interrupt == "old-sized frame" {
+		retryLayout := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
+		pipe.deliver(cdpMessage{ID: retryLayout.ID, Result: metrics})
+		retryCapture := readManagerCommand(t, reader, "Page.captureScreenshot", view.ID)
+		pipe.deliver(cdpMessage{ID: retryCapture.ID, Result: payload})
+		retryVerified := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
+		pipe.deliver(cdpMessage{ID: retryVerified.ID, Result: metrics})
+	}
+	waitResizeRefresh(t, view)
+	_, frame, _, _ := view.Snapshot()
+	if interrupt == "old-sized frame" {
+		if !bytes.Equal(frame, still) {
+			t.Fatal("late old-sized frame prevented the viewport refresh")
+		}
+		return
+	}
+	if !bytes.Equal(frame, newer) {
+		t.Fatal("resize screenshot replaced the displayed frame despite a newer context")
+	}
+}
+
+func TestResizeRefreshSkipsScreenshotForMatchingScreencast(t *testing.T) {
+	manager := New(t.TempDir())
+	t.Cleanup(manager.cancel)
+	commandRead, commandWrite := graphicsTestPipe(t)
+	responseRead, _ := graphicsTestPipe(t)
+	pipe := newCDPPipe(commandWrite, responseRead)
+	defer pipe.close()
+	view := managerFixtureView(manager, "resized", &chromium{pipe: pipe})
+	manager.mu.Lock()
+	view.p.keepImageLocked(frameTestImage(t, 0), 2, 2, 1200, 590)
+	view.p.scheduleResizeRefreshLocked()
+	manager.mu.Unlock()
+	if err := commandRead.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(commandRead)
+	layout := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
+	pipe.deliver(cdpMessage{ID: layout.ID, Result: json.RawMessage(`{"cssVisualViewport":{"clientWidth":1200,"clientHeight":590}}`)})
+	waitResizeRefresh(t, view)
+}
+
+func waitResizeRefresh(t *testing.T, view *View) {
+	t.Helper()
+	deadline := time.After(time.Second)
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		p := view.p
+		p.mu.Lock()
+		completed := p.resizeRefresh == nil
+		p.mu.Unlock()
+		if completed {
+			return
+		}
+		select {
+		case <-deadline:
+			t.Fatal("resize refresh did not complete")
+		case <-tick.C:
+		}
+	}
+}
+
+func TestPendingWindowResizeRejectsOldDocumentStill(t *testing.T) {
+	manager := New(t.TempDir())
+	t.Cleanup(manager.cancel)
+	commandRead, commandWrite := graphicsTestPipe(t)
+	responseRead, _ := graphicsTestPipe(t)
+	pipe := newCDPPipe(commandWrite, responseRead)
+	defer pipe.close()
+	view := managerFixtureView(manager, "resized", &chromium{pipe: pipe})
+	view.p.keepImageLocked(frameTestImage(t, 64), 2, 2, 1000, 492)
+	view.Snapshot()
+	view.p.refreshPaint = true
+	documentDone := make(chan struct{})
+	go func() {
+		defer close(documentDone)
+		manager.mu.Lock()
+		defer manager.mu.Unlock()
+		view.p.refreshDocumentLocked()
+	}()
+	defer func() { pipe.close(); <-documentDone }()
+
+	if err := commandRead.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(commandRead)
+	answer := func(method, session string, result json.RawMessage) {
+		command := readManagerCommand(t, reader, method, session)
+		pipe.deliver(cdpMessage{ID: command.ID, Result: result})
+	}
+	answer("Page.getNavigationHistory", view.ID, json.RawMessage(`{}`))
+	metrics := json.RawMessage(`{"cssVisualViewport":{"clientWidth":1000,"clientHeight":492}}`)
+	answer("Page.getLayoutMetrics", view.ID, metrics)
+	capture := readManagerCommand(t, reader, "Page.captureScreenshot", view.ID)
+
+	resizeDone := make(chan struct{})
+	go func() {
+		defer close(resizeDone)
+		view.Send(t.Context(), Command{Kind: "resize", Width: 1200, Height: 590})
+	}()
+	defer func() { pipe.close(); <-resizeDone }()
+	getWindow := readManagerCommand(t, reader, "Browser.getWindowForTarget", "")
+	payload, err := json.Marshal(map[string]string{"data": base64.StdEncoding.EncodeToString(frameTestImage(t, 0))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pipe.deliver(cdpMessage{ID: capture.ID, Result: payload})
+	answer("Page.getLayoutMetrics", view.ID, metrics)
+	select {
+	case <-documentDone:
+	case <-time.After(time.Second):
+		t.Fatal("old document still did not complete")
+	}
+	if _, frame, _, _ := view.Snapshot(); frame != nil {
+		t.Fatal("document still published its old layout while resize was pending")
+	}
+	pipe.deliver(cdpMessage{ID: getWindow.ID, Result: json.RawMessage(`{"windowId":3}`)})
+	answer("Browser.setWindowBounds", "", nil)
+}

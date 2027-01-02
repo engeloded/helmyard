@@ -51,13 +51,18 @@ test.describe('chat where room is short', () => {
       await expect(log(page).getByText('An answer.').last()).toBeVisible()
       const box = page.getByRole('textbox', { name: 'Message' })
       await box.fill(Array.from({ length: 9 }, (_, n) => `line ${n}`).join('\n'))
-      await page.locator('input[type=file]').setInputFiles(photo)
-      await expect(page.getByAltText('Photo to send')).toBeVisible()
+      const width = (await box.boundingBox())!.width
+      await page.locator('input[type=file]').setInputFiles(Array.from({ length: 6 }, (_, i) => ({ ...photo, name: `photo-${i}.png` })))
+      const photos = page.getByRole('list', { name: 'Photos to send' })
+      await expect(photos.getByAltText('Photo to send')).toHaveCount(6)
+      expect(await photos.getByRole('listitem').evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top - items[0].getBoundingClientRect().top))).toEqual(Array(6).fill(0))
+      expect((await box.boundingBox())!.width).toBeCloseTo(width)
       await page.getByRole('button', { name: 'Send', exact: true }).click({ trial: true })
       await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeInViewport({ ratio: 1 })
       await expect(page.getByRole('button', { name: /^Back to your message/ })).toBeHidden()
-      await page.getByRole('button', { name: 'Remove the photo' }).click()
-      await expect(page.getByAltText('Photo to send')).toHaveCount(0)
+      const remove = photos.getByRole('button', { name: 'Remove the photo' })
+      await remove.last().click()
+      await expect(remove).toHaveCount(5)
     })
   }
 

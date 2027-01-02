@@ -84,7 +84,7 @@ def test_by_option_by_variable_and_by_the_deepest_folder(home, two, monkeypatch,
     assert _which(home, at=link) == "STOCK"
     assert _which(home, "--project", "shop", at=inner) == "TASK"
     assert _which(home, "--project=stock", at=tmp_path) == "STOCK"
-    monkeypatch.setenv("HELMYARD_TASKS_PROJECT", "stock")
+    monkeypatch.setenv("SESSIONBAY_TASKS_PROJECT", "stock")
     assert _which(home, at=tmp_path) == "STOCK"
     assert _which(home, at=inner) == "STOCK"
     before = commits(shop)
@@ -143,7 +143,7 @@ def test_an_option_after_the_command_or_shortened_is_refused_and_not_ignored(hom
 
 
 def test_two_projects_in_one_process_keep_their_own_settings(home, two):
-    from helmyard_tasks.projects import Registry, open_backend
+    from sessionbay_tasks.projects import Registry, open_backend
 
     shop, inner = two
     registry = Registry.read(home.places)
@@ -170,7 +170,7 @@ def test_add_refuses_a_bad_name_a_bad_prefix_and_a_second_time(home, shop, tmp_p
     assert sorted(p.name for p in home.places.settings.iterdir()) == ["shop.json"]
 
 
-def test_no_board_in_helmyards_own_folders(home, shop):
+def test_no_board_in_sessionbays_own_folders(home, shop):
     inside = make_checkout(home.data / "editor" / "project")
     assert "own folder" in home.refusal("project", "add", "inside", "--root", inside)
     (shop / "tasks").symlink_to(home.data / "editor")

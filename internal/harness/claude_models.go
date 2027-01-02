@@ -251,7 +251,8 @@ var (
 const claudeTitleRows = 3
 
 func claudeShown(rows []string) SetupShown {
-	var now, began Setup
+	now := claudeModelNotice(rows)
+	var began Setup
 	for _, row := range underBox(rows) {
 		if m := claudeMode.FindStringSubmatch(row); m != nil {
 			now.Mode = m[1]
@@ -309,15 +310,77 @@ func claudeAnswered(rows []string) (set Setup, sessionOnly bool) {
 	return Setup{}, false
 }
 
-func claudeChosen(rows []string, want ModelChoice) bool {
-	asked := -1
+// In an active turn, Claude shows the session-only choice just above its composer
+// instead of writing a /model command and its answer into the scrollback.
+func claudeModelNotice(rows []string) Setup {
+	for i, row := range slices.Backward(rows) {
+		if i == 0 || !strings.HasPrefix(row, "────") || i+1 >= len(rows) || !strings.HasPrefix(rows[i+1], "❯") {
+			continue
+		}
+		for j := i - 1; j >= max(0, i-6); j-- {
+			line := strings.TrimSpace(rows[j])
+			if strings.HasPrefix(line, "Set model to ") {
+				notice := strings.Join(strings.Fields(strings.Join(rows[j:i], " ")), " ")
+				if strings.Contains(notice, " for this session only") {
+					return ClaudeCommandSetup(notice)
+				}
+				break
+			}
+			if line == "" || !strings.HasPrefix(rows[j], "  ") {
+				break
+			}
+		}
+		break
+	}
+	return Setup{}
+}
+
+type claudeModelReply struct {
+	setup       Setup
+	sessionOnly bool
+	commands    int
+}
+
+func claudeModelReplyOf(rows []string) (reply claudeModelReply) {
+	last := -1
 	for i, row := range rows {
 		if strings.TrimRight(row, " ") == "❯ "+ModelMenuCommand {
-			asked = i
+			last = i
+			reply.commands++
 		}
 	}
-	set, sessionOnly := claudeAnswered(rows[asked+1:])
-	return asked >= 0 && sessionOnly && set.Model == want.Model.Runs && (want.Model.Window == "" || set.Window == want.Model.Window) && (want.Effort == "" || set.Effort == "" || set.Effort == want.Effort)
+	if last >= 0 {
+		reply.setup, reply.sessionOnly = claudeAnswered(rows[last+1:])
+	}
+	return reply
+}
+
+// claudeViewportWidth reads the width of the rule below the composer.
+func claudeViewportWidth(rows []string) int {
+	for _, row := range slices.Backward(rows) {
+		if strings.HasPrefix(row, "────") {
+			return len(strings.TrimRight(row, " "))
+		}
+	}
+	return 0
+}
+
+func claudeChosen(before, rows []string, want ModelChoice) bool {
+	matches := func(set Setup) bool {
+		return set.Model == want.Model.Runs && (want.Model.Window == "" || set.Window == want.Model.Window) &&
+			(want.Effort == "" || set.Effort == want.Effort)
+	}
+	if live := claudeModelNotice(rows); live.Model != "" {
+		return live != claudeModelNotice(before) && matches(live)
+	}
+	// Resizing can expose or reflow an older command in scrollback. In that
+	// case only the live notice above can prove the selection.
+	if len(before) > 0 && (len(rows) != len(before) || claudeViewportWidth(rows) != claudeViewportWidth(before)) {
+		return false
+	}
+	reply, previous := claudeModelReplyOf(rows), claudeModelReplyOf(before)
+	fresh := reply.commands > previous.commands || reply.setup != previous.setup || !previous.sessionOnly
+	return fresh && reply.sessionOnly && matches(reply.setup)
 }
 
 // claudeModes are the names on Claude's screen for the modes in its transcript.

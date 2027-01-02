@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // healthz is what a caller with a credential gets; the guard answers the others.
@@ -18,14 +18,20 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 	if s.cfg.Hooks != nil {
 		body["hooks"] = s.cfg.Hooks()
 	}
+	if missing := s.missingHooks(); missing != nil {
+		body["missing_hooks"] = missing // for "sessionbay servers" on another machine
+	}
 	if s.setupPending() {
 		body["setup"] = true
 	}
-	alerts := map[string]any{"browser": s.cfg.Config.Alerts.Browser, "push": s.cfg.Push != nil}
+	alerts := map[string]any{"browser": s.cfg.Config.Alerts.Browser, "push": s.cfg.Push != nil, "seen_within_minutes": s.cfg.Config.Alerts.SeenWithinMinutes}
 	if s.cfg.Config.Alerts.Ntfy.Enabled {
 		alerts["ntfy"] = true
 	}
 	body["alerts"] = alerts
+	if status := s.pullStatus(); status != pullsMissing {
+		body["github"] = status
+	}
 	body["tasks"] = "off"
 	if s.cfg.Config.HasTasks() {
 		body["tasks"] = "on"
@@ -35,10 +41,10 @@ func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 	}
 	body["palette"] = s.cfg.Config.Theme.Palette
 	body["clock"] = s.cfg.Config.Theme.Clock
-	if servers := s.cfg.Config.Servers; len(servers) > 0 {
-		body["servers"] = servers
-	}
 	body["editor"] = s.editorHealth()
+	if s.cfg.EditorReleases != nil {
+		body["editor_update"] = s.editorReleaseStatus(s.editorState().Version, s.editorJob.view())
+	}
 	if s.cfg.Updates != nil {
 		body["update"] = s.cfg.Updates.Status()
 	}

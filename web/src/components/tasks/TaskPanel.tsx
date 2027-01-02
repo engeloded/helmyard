@@ -1,20 +1,22 @@
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useBlocker } from '@tanstack/react-router'
+import { Link, useBlocker, useRouterState } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, ExternalLink, Lock, MoreHorizontal, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
 import type { BoardAt, Task, TaskBoard, TaskDetail, TaskRef } from '@/api/tasks'
 import type { SaveTask } from '@/hooks/useTaskChanges'
-import { offersOf } from '@/lib/tasks/fields'
+import { offersFor, refsOf } from '@/lib/tasks/fields'
 import type { LineStore } from '@/lib/tasks/lines'
 import { isClosed } from '@/lib/tasks/groups'
 import { holdersOf, isBlocked, type Relations } from '@/lib/tasks/relations'
 import { cn } from '@/lib/utils'
+import { useUnsaved, withinOf } from '@/lib/workspace/edits'
 import { EpicOrder } from './EpicOrder'
 import type { PlanWish } from './PlanDialogs'
-import { FieldEdit, LineEdit } from './TaskFields'
+import { FieldEdit, LineEdit, ListField } from './TaskFields'
 import { LoseTextDialog } from './TaskQuestions'
 import { nameOfRef, Progress, StateMark, TaskActions, type TaskContext } from './TaskRow'
 import { TaskSessionLinks } from './TaskSessionLinks'
@@ -130,11 +132,17 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
   const leaving = useBlocker({
     shouldBlockFn: ({ current, next }) => {
       const at = (place: { pathname: string; search: object }) => JSON.stringify([place.pathname, 'ticket' in place.search && place.search.ticket, 'project' in place.search && place.search.project, 'board' in place.search && place.search.board])
-      return isDirty && next.pathname !== '/login' && at(current) !== at(next)
+      // UnsavedTasks asks when Tasks itself is left.
+      return isDirty && next.pathname === current.pathname && at(current) !== at(next)
     },
     enableBeforeUnload: () => isDirty,
     withResolver: true,
   })
+  useEffect(() => {
+    allLines.setText(isDirty)
+    return () => allLines.setText(false)
+  }, [allLines, isDirty])
+  useUnsaved(isDirty, useRouterState({ select: (s) => withinOf(s.location.href, ['project', 'board', 'ticket']) }))
 
   const fields = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -159,7 +167,15 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
       <Progress task={{ ...task, parts: task.parts ?? { total: task.members.length, closed: task.members.filter((one) => isClosed(one.state)).length } }} relations={relations} />
     </p>
   )
-  const waitsFor = new Map(task.depends_on.map((ref) => [ref.entry ?? ref.key, ref]))
+  /** How a field shows a ticket that it names. */
+  const drawn = (id: string) => {
+    if (id === 'parent') return (key: string) => <RefLink to={task.epic?.key === key ? task.epic : (relations.known.get(key) ?? { key, away: true })} />
+    if (id !== 'depends_on' && id !== 'members') return undefined
+    const refs = new Map(refsOf(task, id).map((ref) => [ref.entry ?? ref.key, ref]))
+    return (entry: string) => <RefLink to={refs.get(entry) ?? { key: '', entry }} />
+  }
+  // What it holds has a section of its own, so it is not among the other fields.
+  const members = board.fields.find((field) => field.id === 'members')
   return (
     <OfBoard.Provider value={board}>
       <div className="space-y-5">
@@ -178,11 +194,11 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
           )}
           <TaskActions task={task} onStart={context.onStart} />
         </div>
-        <TaskSessionLinks board={board} task={task} sessions={context.sessions} waiting={context.waiting} onLinked={onReread} />
+        <TaskSessionLinks board={board} task={task} sessions={context.sessions} snapshot={context.snapshot} onLinked={onReread} />
         <Refs title="Replaced by" refs={task.replaced_by} />
         <div ref={fields} className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
           {board.fields
-            .filter((field) => field.id !== 'title' && field.kind !== 'text')
+            .filter((field) => field.id !== 'title' && field.id !== 'members' && field.kind !== 'text')
             .map((field) => (
               <FieldEdit
                 key={field.id}
@@ -191,8 +207,8 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
                 canEdit={task.editable.includes(field.id)}
                 save={save}
                 lines={lines}
-                offers={field.kind === 'tickets' ? tasks.filter((one) => one.key !== task.key).map((one) => one.key) : offersOf(board, field.id, tasks)}
-                draw={field.id === 'depends_on' ? (entry) => <RefLink to={waitsFor.get(entry) ?? { key: '', entry }} /> : undefined}
+                offers={offersFor(board, field, tasks, task.key)}
+                draw={drawn(field.id)}
               />
             ))}
         </div>
@@ -202,6 +218,12 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
             <h3 className="text-sm font-semibold">Tickets in it</h3>
             {task.members.length > 0 && progress}
             <EpicOrder board={board} epic={task} draw={(ref) => <RefLink to={ref} />} onReread={onReread} onAdd={() => onPlan({ kind: 'fill', epic: task })} />
+          </section>
+        ) : members && task.editable.includes(members.id) ? (
+          <section aria-label="Tickets in it" className="min-w-0 space-y-1">
+            <h3 className="text-sm font-semibold">Tickets in it</h3>
+            {task.members.length > 0 && progress}
+            <ListField task={task} field={members} canEdit save={save} offers={offersFor(board, members, tasks, task.key)} draw={drawn(members.id)} bare />
           </section>
         ) : (
           <Refs title="Tickets in it" refs={task.members}>
@@ -301,14 +323,14 @@ export function TaskPanel({ task, taskKey, error, alone, onCopyLink, onClose, ..
         )}
       </div>
       {error && (
-        <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 text-sm text-destructive-text">
+        <Alert size="compact" className="mb-3 flex flex-wrap items-center gap-3">
           <span className="min-w-0 flex-1 break-words">{error}</span>
           <Button size="sm" variant="outline" className="min-tap-44" onClick={() => void rest.onReread()}>
             Try again
           </Button>
-        </div>
+        </Alert>
       )}
-      {task ? <Body key={`${rest.board.project} ${rest.board.id} ${task.key}`} task={task} alone={alone} {...rest} /> : !error && <p className="animate-pulse py-6 text-sm text-muted-foreground">Loading the ticket…</p>}
+      {task ? <Body key={`${rest.board.project} ${rest.board.id} ${task.key}`} task={task} alone={alone} {...rest} /> : !error && <p className="py-6 text-sm text-muted-foreground">Loading the ticket…</p>}
     </section>
   )
 }

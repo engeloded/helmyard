@@ -20,16 +20,11 @@ type StartWait struct {
 // A login, a first setup and what is not known yet need the terminal.
 func (w StartWait) InChat() bool {
 	switch w.Kind {
-	case "trust", "key", "bypass", "hooks", HeldKind:
+	case "trust", "key", "bypass", "hooks", StartupChoiceKind, HeldKind:
 		return true
 	}
 	return false
 }
-
-// NumberMoves reports that the number of a line does not choose it for certain: in Codex 0.180 it only
-// takes the cursor there, or does nothing. Enter on the line does, in every question that Chat answers.
-// The choices about a held message have no numbers.
-func (w StartWait) NumberMoves() bool { return w.InChat() && w.Kind != HeldKind }
 
 // hooksReview is all of the screen on which Codex 0.180 asks about its hooks, without white space.
 var hooksReview = regexp.MustCompile(`(?i)^hooksneedreview\d+hooks?(is|are)neworchanged\.hookscanrunoutsidethesandboxafteryoutrust(it|them)\.›?1\.reviewhooks›?2\.trustallandcontinue›?3\.continuewithouttrusting\(hookswon['’]trun\)enterconfirm·escskip$`)
@@ -69,6 +64,9 @@ var held = StartWait{HeldKind, "deliver or decline a message from another Claude
 
 var logIn = StartWait{"login", "log in to the agent, in its terminal"}
 
+// Enter on the first line updates Codex, which then quits.
+var updateWait = StartWait{"update", "its update question. In its terminal choose Skip: Update now closes Codex and ends this session"}
+
 // startQuestions are the questions as Claude 2.1 and Codex 0.18 write them, and as they did
 // before. All patterns of one have to match. They are for a text without white space, since a
 // narrow terminal wraps it anywhere.
@@ -82,13 +80,17 @@ var startQuestions = []struct {
 	{StartWait{"bypass", "let it work without asking?"}, all(`runninginbypasspermissionsmode`, `yes,iaccept`)},
 	{StartWait{"hooks", "review its hooks"}, all(`hooksneedreview`)},
 	{StartWait{"setup", "finish its first setup, in its terminal"}, all(`choosethetextstyle`)},
-	// Enter on its first line updates Codex, which then quits.
-	{StartWait{"update", "its update question. In its terminal choose Skip: Update now closes Codex and ends this session"},
-		all(`updateavailable`, `skipuntilnextversion`)},
+	{updateWait, all(`updateavailable`, `skipuntilnextversion`)},
 	{logIn, all(`selectloginmethod|signinwith(chatgpt|devicecode)`)},
-	// One that is not known yet. A question in a conversation says "enter to select".
-	{StartWait{"other", "a question at its start. Answer in its terminal"}, all(`enter(to)?(confirm|continue)\b`)},
 }
+
+// TerminalStartupWait describes a startup prompt that needs the live terminal.
+func TerminalStartupWait() StartWait {
+	return StartWait{"other", "a question at its start. Answer in its terminal"}
+}
+
+// A confirmation footer alone can signal a wait, but it does not establish what Enter would do.
+var otherStart = regexp.MustCompile(`(?i)enter(to)?(confirm|continue)\b`)
 
 func all(patterns ...string) []*regexp.Regexp {
 	out := make([]*regexp.Regexp, len(patterns))
@@ -114,13 +116,34 @@ func ReadStart(v Screen) StartScreen {
 	if ShowsHeldMessage(v) {
 		return StartScreen{Wait: held}
 	}
+	choice, _, framed, choiceOK := ReadScreenChoice(v)
 	text := Bare(strings.Join(rows, "\n"))
+	if choiceOK && framed {
+		visible := Bare(strings.Join(choice, "\n"))
+		// A Codex update closes its session. Its heading can be above the rule, but
+		// the update's own skip option has to belong to the visible selector.
+		if keepsUpdateTitle(visible, text) {
+			return StartScreen{Wait: updateWait}
+		}
+		text = visible
+	}
 	for _, q := range startQuestions {
 		if matchesAll(q.patterns, text) {
 			return StartScreen{Wait: q.wait}
 		}
 	}
+	if choiceOK {
+		return StartScreen{Wait: StartWait{StartupChoiceKind, "choose how the agent continues"}}
+	}
+	if otherStart.MatchString(text) {
+		return StartScreen{Wait: TerminalStartupWait()}
+	}
 	return StartScreen{}
+}
+
+func keepsUpdateTitle(visible, screen string) bool {
+	return strings.Contains(strings.ToLower(visible), "skipuntilnextversion") &&
+		strings.Contains(strings.ToLower(screen), "updateavailable")
 }
 
 func matchesAll(patterns []*regexp.Regexp, text string) bool {

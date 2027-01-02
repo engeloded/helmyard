@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/procfs"
 )
 
 func TestSessionLocks(t *testing.T) {
@@ -126,15 +126,19 @@ func TestLoginEnv(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte(profile), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got := loginEnv()
-	if filepath.SplitList(got["PATH"])[0] != "/of/the/profile" || got["CODEX_HOME"] != "/with a\nbreak" || got["CLAUDE_CONFIG_DIR"] != "/of/the/daemon" {
+	got, err := LoginEnv()
+	if err != nil || filepath.SplitList(got["PATH"])[0] != "/of/the/profile" || got["CODEX_HOME"] != "/with a\nbreak" || got["CLAUDE_CONFIG_DIR"] != "/of/the/daemon" {
 		t.Fatalf("%q", got)
 	}
 	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte("exit 3\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := loginEnv(); got["CODEX_HOME"] != "/of/the/daemon" || got["PATH"] == "" {
+	if got, err := LoginEnv(); err == nil || got["CODEX_HOME"] != "/of/the/daemon" || got["PATH"] == "" {
 		t.Fatalf("without an answer: %q", got)
+	}
+	t.Setenv("SESSIONBAY_SESSION_PATH", "/pinned")
+	if got, err := LoginEnv(); err == nil || got["PATH"] != "/pinned" || got["CODEX_HOME"] != "/of/the/daemon" {
+		t.Fatalf("with a pinned PATH: %q", got)
 	}
 }
 

@@ -171,6 +171,15 @@ func (f *Fake) find(jql string) (keys []string, ok bool) {
 	return keys, true
 }
 
+// has tells whether there is such a ticket, or such a project.
+func (f *Fake) has(key string) bool {
+	project, _, isIssue := strings.Cut(key, "-")
+	if _, there := f.tickets[key]; isIssue && !there {
+		return false
+	}
+	return slices.ContainsFunc(f.sorted(), func(key string) bool { return strings.HasPrefix(key, project+"-") })
+}
+
 func (f *Fake) site(w http.ResponseWriter, r *http.Request) {
 	name, parts := route(r)
 	f.mu.Lock()
@@ -181,13 +190,9 @@ func (f *Fake) site(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(body)
 		}
 	}
-	gone := func() { answer(http.StatusNotFound, m{"errorMessages": []string{"gone"}}) }
-	if len(parts) > 1 {
-		project, _, isIssue := strings.Cut(parts[1], "-")
-		if _, there := f.tickets[parts[1]]; isIssue && !there || !slices.ContainsFunc(f.sorted(), func(key string) bool { return strings.HasPrefix(key, project+"-") }) {
-			gone()
-			return
-		}
+	if len(parts) > 1 && !f.has(parts[1]) {
+		answer(http.StatusNotFound, m{"errorMessages": []string{"gone"}})
+		return
 	}
 	if r.Method != http.MethodGet {
 		f.write(w, r, name, parts, answer)
@@ -199,6 +204,11 @@ func (f *Fake) site(w http.ResponseWriter, r *http.Request) {
 		answer(http.StatusTooManyRequests, nil)
 		return
 	}
+	f.read(name, parts, answer)
+}
+
+// read answers a question. The lock is held.
+func (f *Fake) read(name string, parts []string, answer func(int, any)) {
 	switch name {
 	case "GET priority":
 		out := []m{}
@@ -229,15 +239,7 @@ func (f *Fake) site(w http.ResponseWriter, r *http.Request) {
 		}
 		answer(http.StatusOK, m{"total": len(fields), "fields": fields})
 	case "GET issue":
-		one := f.wire([]string{parts[1]})[0].(map[string]any)
-		one["fields"].(map[string]any)["description"] = nil
-		if text := f.tickets[parts[1]].Text; text != "" {
-			one["fields"].(map[string]any)["description"] = paragraphs(text)
-		}
-		if doc := f.tickets[parts[1]].Doc; doc != nil {
-			one["fields"].(map[string]any)["description"] = doc
-		}
-		answer(http.StatusOK, one)
+		answer(http.StatusOK, f.whole(parts[1]))
 	case "GET comment":
 		all := f.tickets[parts[1]].Comments
 		out := []m{}
@@ -252,14 +254,7 @@ func (f *Fake) site(w http.ResponseWriter, r *http.Request) {
 		}
 		answer(http.StatusOK, m{"fields": fields})
 	case "GET transitions":
-		out := []m{}
-		for i, s := range Statuses {
-			if !f.readOnly {
-				out = append(out, m{"id": strconv.Itoa(i), "name": "Go", "to": m{"name": s[0], "statusCategory": m{"key": s[1]}},
-					"fields": m{"resolution": m{"required": s[0] == askingStatus}}})
-			}
-		}
-		answer(http.StatusOK, m{"transitions": out})
+		answer(http.StatusOK, m{"transitions": f.moves()})
 	case "GET changelog":
 		log := f.tickets[parts[1]].Log
 		start, _ := strconv.Atoi(parts[2])
@@ -269,6 +264,31 @@ func (f *Fake) site(w http.ResponseWriter, r *http.Request) {
 		}
 		answer(http.StatusOK, m{"total": len(log), "values": out})
 	}
+}
+
+// whole is a ticket with its description. The lock is held.
+func (f *Fake) whole(key string) map[string]any {
+	one := f.wire([]string{key})[0].(map[string]any)
+	one["fields"].(map[string]any)["description"] = nil
+	if text := f.tickets[key].Text; text != "" {
+		one["fields"].(map[string]any)["description"] = paragraphs(text)
+	}
+	if doc := f.tickets[key].Doc; doc != nil {
+		one["fields"].(map[string]any)["description"] = doc
+	}
+	return one
+}
+
+// moves are the transitions that the login may make, whatever the ticket's status.
+func (f *Fake) moves() []m {
+	out := []m{}
+	for i, s := range Statuses {
+		if !f.readOnly {
+			out = append(out, m{"id": strconv.Itoa(i), "name": "Go", "to": m{"name": s[0], "statusCategory": m{"key": s[1]}},
+				"fields": m{"resolution": m{"required": s[0] == askingStatus}}})
+		}
+	}
+	return out
 }
 
 // write does what was asked, all or nothing. The lock is held.
@@ -325,30 +345,7 @@ func (f *Fake) write(w http.ResponseWriter, r *http.Request, name string, parts 
 			said = m{"id": "1"}
 		}
 	case "POST issue":
-		project := body.Fields["project"].(map[string]any)["key"].(string)
-		n := 0
-		for key := range f.tickets {
-			if p, number, _ := strings.Cut(key, "-"); p == project {
-				i, _ := strconv.Atoi(number)
-				n = max(n, i)
-			}
-		}
-		t = Ticket{Key: project + "-" + strconv.Itoa(n+1), Type: body.Fields["issuetype"].(map[string]any)["name"].(string), Status: "To Do", Category: "new"}
-		if doc, ok := body.Fields["description"].(map[string]any); ok {
-			if next == "cut" {
-				doc = first(doc).(map[string]any)
-			}
-			t.Text, t.Doc = plain(doc), doc
-		}
-		if labels, ok := body.Fields["labels"].([]any); ok {
-			for _, label := range labels {
-				t.Labels = append(t.Labels, label.(string))
-			}
-		}
-		for _, done := range []string{"project", "issuetype", "description", "labels"} {
-			delete(body.Fields, done)
-		}
-		f.edit(&t, body.Fields, nil)
+		t = f.create(body.Fields, next == "cut")
 		status, said = http.StatusCreated, m{"id": "1", "key": t.Key}
 	}
 	if next != "drop" {
@@ -359,6 +356,35 @@ func (f *Fake) write(w http.ResponseWriter, r *http.Request, name string, parts 
 	}
 	f.limit = next == "limit"
 	answer(status, said)
+}
+
+// create makes the ticket, and keeps it only when its caller does. The lock is held.
+func (f *Fake) create(fields map[string]any, cut bool) Ticket {
+	project := fields["project"].(map[string]any)["key"].(string)
+	n := 0
+	for key := range f.tickets {
+		if p, number, _ := strings.Cut(key, "-"); p == project {
+			i, _ := strconv.Atoi(number)
+			n = max(n, i)
+		}
+	}
+	t := Ticket{Key: project + "-" + strconv.Itoa(n+1), Type: fields["issuetype"].(map[string]any)["name"].(string), Status: "To Do", Category: "new"}
+	if doc, ok := fields["description"].(map[string]any); ok {
+		if cut {
+			doc = first(doc).(map[string]any)
+		}
+		t.Text, t.Doc = plain(doc), doc
+	}
+	if labels, ok := fields["labels"].([]any); ok {
+		for _, label := range labels {
+			t.Labels = append(t.Labels, label.(string))
+		}
+	}
+	for _, done := range []string{"project", "issuetype", "description", "labels"} {
+		delete(fields, done)
+	}
+	f.edit(&t, fields, nil)
+	return t
 }
 
 // first is a document with only its first paragraph.

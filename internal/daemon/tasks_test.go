@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/service"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tasks"
-	"github.com/engeloded/helmyard/internal/tracker/github/ghtest"
-	engine "github.com/engeloded/helmyard/tasks"
+	"github.com/engeloded/sessionbay/internal/service"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tasks"
+	"github.com/engeloded/sessionbay/internal/tracker/github/ghtest"
+	engine "github.com/engeloded/sessionbay/tasks"
 )
 
 // The program gh is found and runs as the daemon calls it, and names the group of a session.
@@ -45,7 +45,7 @@ func TestGitHubThroughTheDaemon(t *testing.T) {
 	}))
 }
 
-func TestHelmyardTasksThroughTheDaemon(t *testing.T) {
+func TestSessionBayTasksThroughTheDaemon(t *testing.T) {
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip(err)
 	}
@@ -72,8 +72,8 @@ func TestHelmyardTasksThroughTheDaemon(t *testing.T) {
 	d, stop := r.serve()
 	defer func() { stop() }()
 	_, err = d.Store().CreateLaunch(store.Session{ID: "a", Agent: "wrapped", Harness: store.HarnessClaude, PermissionMode: store.PermissionAsk,
-		Cwd: work, TmuxSession: "helmyard-a", ConversationID: "c", TicketKey: "SHOP-001"},
-		store.Run{ID: "run", SessionID: "a", Kind: store.RunLaunch, Argv: []string{"claude"}, ConversationID: "c"})
+		Cwd: work, TmuxSession: "sessionbay-a", ConversationID: "c", TicketKey: "SHOP-001"},
+		store.Run{ID: "run", SessionID: "a", Kind: store.RunLaunch, Argv: []string{"claude"}, ConversationID: "c"}, nil)
 	r.check(err)
 	_, raw := r.get(d, "/api/tasks/tickets?project=store&board=shop")
 	if !strings.Contains(raw, "marker-title") || !strings.Contains(raw, `"session_ids":["a"]`) {

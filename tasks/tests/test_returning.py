@@ -7,8 +7,8 @@ import re
 
 import pytest
 
-from helmyard_tasks import projects
-from helmyard_tasks.errors import BoardError
+from sessionbay_tasks import projects
+from sessionbay_tasks.errors import BoardError
 from tests.support import git
 from tests.support_import import board, document, full  # noqa: F401  (fixtures)
 from tests.support_projects import NEW, home, shop  # noqa: F401  (fixtures)

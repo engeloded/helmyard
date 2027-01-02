@@ -16,7 +16,16 @@ import (
 )
 
 // DaemonName is the daemon's unit.
-const DaemonName = "helmyard.service"
+const DaemonName = "sessionbay.service"
+
+// With these statuses "sessionbay serve" says that starting it again does not help, and the unit names
+// them for that. Neither may be 2, with which Go ends a program that panics.
+const (
+	// ExitRefused is for a configuration or an address that is refused.
+	ExitRefused = 78
+	// ExitInUse is for a data folder that another daemon has.
+	ExitInUse = 69
+)
 
 // Runner runs a command and returns all that it printed.
 type Runner func(ctx context.Context, name string, args ...string) (string, error)
@@ -27,18 +36,18 @@ func Run(ctx context.Context, name string, args ...string) (string, error) {
 	return string(out), err
 }
 
-const daemonUnit = `# Written by helmyard install, which replaces it. Changes belong in
-# systemctl --user edit helmyard
+const daemonUnit = `# Written by sessionbay install, which replaces it. Changes belong in
+# systemctl --user edit sessionbay
 [Unit]
-Description=Helmyard
+Description=SessionBay
 
 [Service]
 Type=exec
 # The login shell gives the daemon, and so the agents, what a terminal has.
-ExecStart=/bin/bash -lc 'exec "$$0" serve' "%%h/.local/bin/helmyard"
+ExecStart=/bin/bash -lc 'exec "$$0" serve' "%%h/.local/bin/sessionbay"
 Restart=on-failure
 RestartSec=5
-RestartPreventExitStatus=2 3
+RestartPreventExitStatus=78 69
 KillMode=process
 TimeoutStopSec=90
 OOMPolicy=continue
@@ -136,6 +145,12 @@ func (m Manager) DisableNow(ctx context.Context, unit string) error {
 func (m Manager) Active(ctx context.Context, unit string) bool {
 	_, err := m.Run(ctx, "systemctl", "--user", "is-active", unit)
 	return err == nil
+}
+
+// Failed reports whether the unit ended with an error, also when systemd is about to try again.
+func (m Manager) Failed(ctx context.Context, unit string) bool {
+	out, err := m.Run(ctx, "systemctl", "--user", "show", unit, "--property=ActiveState,SubState")
+	return err == nil && (strings.Contains(out, "ActiveState=failed") || strings.Contains(out, "SubState=auto-restart"))
 }
 
 // Journal are the unit's last lines.

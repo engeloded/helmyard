@@ -21,9 +21,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/service"
-	engine "github.com/engeloded/helmyard/tasks"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/service"
+	engine "github.com/engeloded/sessionbay/tasks"
 )
 
 // boards is a rig with a publisher whose processes are only noted.
@@ -217,7 +217,7 @@ func TestAnEngineThatIsNotThereOrFails(t *testing.T) {
 }
 
 func TestAProcessApart(t *testing.T) {
-	const file = "HELMYARD_TEST_APART"
+	const file = "SESSIONBAY_TEST_APART"
 	if out := os.Getenv(file); out != "" { // the process itself
 		folder, _ := os.Getwd()
 		session, _ := unix.Getsid(0)
@@ -358,7 +358,7 @@ func (r *realRig) createAlone(title string) {
 	if at < 0 {
 		r.t.Fatalf("another command: %q", cmd.Args)
 	}
-	code := "import sys; sys.path.insert(0, sys.argv.pop(1)); from helmyard_tasks import cli, publish_process; " +
+	code := "import sys; sys.path.insert(0, sys.argv.pop(1)); from sessionbay_tasks import cli, publish_process; " +
 		"publish_process.start = lambda name: None; sys.exit(cli.main())"
 	cmd.Args = append([]string{cmd.Args[0], "-B", "-c", code, filepath.Dir(cmd.Args[at])}, cmd.Args[at+1:]...)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -482,7 +482,7 @@ func TestANewEngineWaitsForThePushOfTheOldOne(t *testing.T) {
 
 func TestTheEngineAgreesOnPublishing(t *testing.T) {
 	read := func(name string) string {
-		return string(must(fs.ReadFile(engine.Files, "helmyard_tasks/"+name)))
+		return string(must(fs.ReadFile(engine.Files, "sessionbay_tasks/"+name)))
 	}
 	steps := regexp.MustCompile(`(?s)\nSTEPS[^=]*= \((.*?)\n\)`).FindStringSubmatch(read("schema.py"))
 	if steps == nil || len(regexp.MustCompile(`(?m)^    \(|^    _?[A-Z]\w*,`).FindAllString(steps[1], -1))+1 != boardVersion {

@@ -1,0 +1,52 @@
+/* The colours of autumn's art (lichen.tsx). The golden trees are brown, away from the amber of what needs the user. */
+:root[data-palette='lichen'] {
+    --art-leaf-00: #7e2f17;
+    --art-leaf-01: #ac481f;
+    --art-leaf-02: #c96c38;
+    --art-leaf-10: #5a3b26;
+    --art-leaf-11: #774f30;
+    --art-leaf-12: #987049;
+    --art-leaf-20: #541824;
+    --art-leaf-21: #7c2838;
+    --art-leaf-22: #a4424f;
+    --art-leaf-30: #55301a;
+    --art-leaf-31: #7c4826;
+    --art-leaf-32: #96603a;
+    --art-trunk: #4a3024;
+    --art-pine: #3f4a35;
+    --art-fallen-0: #a8461f;
+    --art-fallen-1: #a8612f;
+    --art-fallen-2: #7c2b3a;
+    --art-fallen-3: #7d5a34;
+    --art-fallen-4: #7b3f22;
+    --art-fog: #f4efe4;
+    --art-fog-strength: 1;
+    --art-reed: #86653c;
+    --art-reed-head: #4a2a18;
+}
+
+:root.dark[data-palette='lichen'] {
+    --art-leaf-00: #7a361c;
+    --art-leaf-01: #a84e24;
+    --art-leaf-02: #cc7038;
+    --art-leaf-10: #5c4130;
+    --art-leaf-11: #80593c;
+    --art-leaf-12: #a27652;
+    --art-leaf-20: #63202f;
+    --art-leaf-21: #8e3045;
+    --art-leaf-22: #b44a5e;
+    --art-leaf-30: #61391f;
+    --art-leaf-31: #89532f;
+    --art-leaf-32: #ac7043;
+    --art-trunk: #2e1d16;
+    --art-pine: #222c20;
+    --art-fallen-0: #b0552e;
+    --art-fallen-1: #b06c3c;
+    --art-fallen-2: #93404f;
+    --art-fallen-3: #8d6a40;
+    --art-fallen-4: #8a5030;
+    --art-fog: #c3b3a2;
+    --art-fog-strength: 0.45;
+    --art-reed: #5a4630;
+    --art-reed-head: #34200f;
+}

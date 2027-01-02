@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 func load(t *testing.T, content string) (*Config, error) {
@@ -62,7 +62,7 @@ func TestExample(t *testing.T) {
 	if other.APIKey == nil || other.APIKey.Env != "OTHER_API_KEY" || other.BaseURL != "https://example.com/anthropic" {
 		t.Errorf("other %+v", other)
 	}
-	if c.DefaultAgent != "claude-work" || c.Projects["PROJ"].Tasks.Mode != TasksJira || c.Projects["PROJ"].Tasks.Token.File != "/home/someone/.config/helmyard/jira-token" {
+	if c.DefaultAgent != "claude-work" || c.Projects["PROJ"].Tasks.Mode != TasksJira || c.Projects["PROJ"].Tasks.Token.File != "/home/someone/.config/sessionbay/jira-token" {
 		t.Errorf("default %q tasks %+v", c.DefaultAgent, c.Projects)
 	}
 	if c.Projects["PROJ"].Folder != "/home/someone/code/main-app" || !slices.Equal(c.HookFolders, []string{"/home/someone/code"}) || !slices.Equal(c.ProjectOrder, []string{"PROJ"}) {
@@ -72,7 +72,7 @@ func TestExample(t *testing.T) {
 		t.Errorf("group %v %v", c.GroupBy, c.Permissions)
 	}
 	if c.Recovery.Default != store.RecoveryResume || c.Recovery.Helpers != recovery.HelpersWithParent ||
-		c.Alerts != (Alerts{Browser: true, HideTitles: true, Ntfy: defaults().Alerts.Ntfy}) {
+		c.Alerts != (Alerts{Browser: true, HideTitles: true, SeenWithinMinutes: 5, Ntfy: defaults().Alerts.Ntfy}) {
 		t.Errorf("%+v %+v", c.Recovery, c.Alerts)
 	}
 	if len(c.Warnings) != 2 || !strings.Contains(c.Warnings[0], "projects.PROJ.folder") {
@@ -117,7 +117,7 @@ func TestNoConfig(t *testing.T) {
 		}
 		if len(c.Agents) != 2 || c.DefaultAgent != "claude" || c.Agents[1].Harness != store.HarnessCodex ||
 			c.HasTasks() || !c.TicketPattern.MatchString("AB-1") || c.Recovery.Default != store.RecoveryResume ||
-			c.Theme.Palette != "fern" {
+			c.Theme.Palette != "bay" {
 			t.Errorf("%s: %+v", name, c)
 		}
 	}
@@ -193,7 +193,7 @@ func TestBadFiles(t *testing.T) {
 		{"pattern matches nothing", "ticket_pattern: \"a*\"\n", "config.yaml:1: ticket_pattern: must not match empty text"},
 		{"permissions", "permissions: all\n", "config.yaml:1: permissions: \"all\" is not one of"},
 		{"helpers", "recovery: {helpers: x}\n", "config.yaml:1: recovery.helpers: \"x\" is not one of"},
-		{"palette", "theme: {palette: green}\n", "config.yaml:1: theme.palette: \"green\" is not one of fern, lichen, lagoon, iris, paper, graphite"},
+		{"palette", "theme: {palette: green}\n", "config.yaml:1: theme.palette: \"green\" is not one of seasons, bay, fern, lichen, lagoon, iris, paper, graphite"},
 		{"theme key", "theme: {colour: fern}\n", "config.yaml:1: theme.colour: unknown key"},
 		{"theme is a word", "theme: fern\n", "config.yaml:1: theme: needs a mapping"},
 		{"clock", "theme: {clock: maybe}\n", "config.yaml:1: theme.clock: needs true or false"},
@@ -247,5 +247,33 @@ func TestTheNameOfAVariableIsNotLogged(t *testing.T) {
 	agent, _ := c.Agent("a")
 	if shown := fmt.Sprintf("%v %+v %#v", agent.APIKey, *agent.APIKey, agent.APIKey); strings.Contains(shown, key) {
 		t.Fatal(shown)
+	}
+}
+
+// How long after the last input a page still counts as looked at.
+func TestTheMinutesOfWhatCountsAsSeen(t *testing.T) {
+	for text, want := range map[string]int{"": 5, "alerts: {seen_within_minutes: 0}\n": 0, "alerts: {seen_within_minutes: 1440}\n": 1440} {
+		c, err := parsed(t, text)
+		if err != nil || c.Alerts.SeenWithinMinutes != want || c.Settings().Alerts.SeenWithinMinutes != want {
+			t.Errorf("%q: %v %+v", text, err, c)
+		}
+	}
+	for _, value := range []string{"-1", "1441", "1.5", "soon", "true", `"5"`, "[5]"} {
+		_, err := parsed(t, "alerts: {seen_within_minutes: "+value+"}\n")
+		if err == nil || !strings.Contains(err.Error(), "alerts.seen_within_minutes: needs a whole number of minutes from 0 to 1440") {
+			t.Errorf("%s: %v", value, err)
+		}
+	}
+}
+
+func TestNamesTellsAConfiguredAgentFromABuiltInOne(t *testing.T) {
+	for content, want := range map[string][2]bool{
+		"": {false, false}, "listen: 127.0.0.1:7272\n": {false, false}, "default_agent: codex\n": {false, true},
+		"agents:\n  claude: {harness: claude}\n": {true, false},
+	} {
+		c := loaded(t, content)
+		if got := [2]bool{c.Names("claude"), c.Names("codex")}; got != want {
+			t.Errorf("%q: %v", content, got)
+		}
 	}
 }

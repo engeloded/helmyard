@@ -42,7 +42,7 @@ export function ListenFields({ listen, network, port, onChange }: Props) {
   return (
     <div className="space-y-3 text-sm">
       <fieldset className="space-y-2">
-        <legend className="sr-only">Who can open Helmyard in a browser?</legend>
+        <legend className="sr-only">Who can open SessionBay in a browser?</legend>
         {choice('this', 'Only this machine', 'At 127.0.0.1. From elsewhere, use an SSH tunnel.', THIS_MACHINE)}
         {choice('every', 'Everyone on its networks', 'At 0.0.0.0, which is every address the machine has.', EVERY_ADDRESS)}
         {choice('one', 'One address', 'Such as the one of a VPN.', network[0] ?? '')}
@@ -64,7 +64,7 @@ export function ListenFields({ listen, network, port, onChange }: Props) {
       </label>
       {port !== undefined && listen.port !== port && (
         <p className="text-xs text-muted-foreground">
-          With another port every browser has to log in anew: run <code className="font-mono text-foreground">helmyard login</code> on the machine after the restart.
+          With another port every browser has to log in anew: run <code className="font-mono text-foreground">sessionbay login</code> on the machine after the restart.
         </p>
       )}
       {!isLoopback(listen.host) && <NetworkWarning />}
@@ -72,13 +72,27 @@ export function ListenFields({ listen, network, port, onChange }: Props) {
   )
 }
 
+/** Says that the address is not served, while this machine does not have it. */
+export function ListenWaits({ info }: { info: SetupInfo }) {
+  if (!info.listen.waits_for) return null
+  return (
+    <p className="break-words text-sm">
+      SessionBay waits for <code className="font-mono">{info.listen.waits_for}</code>, an address that this machine does not have now (a VPN that is not up?), and will answer there once the address is there. Until then it is reached
+      directly only from this machine, and from elsewhere through the remote access or an SSH tunnel, if you have one.
+    </p>
+  )
+}
+
 /** What sets the address over the configuration. */
 export function ListenOverride({ info }: { info: SetupInfo }) {
   return (
-    <p className="break-words text-sm">
-      Helmyard is served at <code className="font-mono">{info.listen.address}</code>. That is set by <code className="font-mono">{info.listen.by}</code> on the machine, which counts more than the configuration, so it cannot be
-      changed here.
-    </p>
+    <div className="space-y-3">
+      <ListenWaits info={info} />
+      <p className="break-words text-sm">
+        The address of SessionBay is <code className="font-mono">{info.listen.address}</code>. That is set by <code className="font-mono">{info.listen.by}</code> on the machine, which counts more than the configuration, so it cannot be
+        changed here.
+      </p>
+    </div>
   )
 }
 
@@ -120,6 +134,7 @@ export function ListenControl({ value, isWrong, onSet }: ControlProps) {
           <code className="font-mono">{info.listen.by}</code> on the machine sets the address now, but the one in the file has to be right before anything can be saved.
         </p>
       )}
+      {info && <ListenWaits info={info} />}
       <ListenFields
         listen={readListen(value)}
         network={info?.listen.network ?? []}

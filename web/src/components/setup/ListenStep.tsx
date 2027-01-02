@@ -1,5 +1,5 @@
 import type { SetupInfo } from '@/api/setup'
-import { ListenFields, ListenOverride } from '@/components/settings/ListenFields'
+import { ListenFields, ListenOverride, ListenWaits } from '@/components/settings/ListenFields'
 import { NetworkWarning } from '@/components/settings/NetworkWarning'
 import { isLoopback, readListen, type Listen } from '@/lib/listen'
 
@@ -15,7 +15,8 @@ export function ListenStep({ info, listen, onChange }: { info: SetupInfo; listen
   }
   return (
     <div className="space-y-2 text-sm">
-      <p>Who can open Helmyard in a browser?</p>
+      <ListenWaits info={info} />
+      <p>Who can open SessionBay in a browser?</p>
       <ListenFields listen={listen} network={info.listen.network} port={now.port} onChange={onChange} />
     </div>
   )

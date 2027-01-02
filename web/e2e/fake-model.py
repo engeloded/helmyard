@@ -121,7 +121,13 @@ class Agent:
         rows = [*top, "", *self.said.split("\n"), "", "─" * width, *box, "─" * width, below]
         at = (2 + len(lines[-1]), len(rows) - 3)
         if re.fullmatch(r"/[a-z]*", self.text):
-            rows += [f"  {name:<16}{says}" for name, says in BUILTIN[self.name].items() if name.startswith(self.text)]
+            matches = [(name, says) for name, says in BUILTIN[self.name].items() if name.startswith(self.text)]
+            if self.name == "claude":
+                suggestions = [f"  {mark if n == 0 else ' '} {name:<16}{says}" for n, (name, says) in enumerate(matches)]
+            else:
+                suggestions = [f"\x1b[7m{mark} {name}  {says}\x1b[0m" for name, says in matches[:1]]
+            rows[at[1] - len(box):at[1] - len(box)] = suggestions
+            at = (at[0], at[1] + len(suggestions))
         return rows, at
 
     def status(self, width):
@@ -144,6 +150,7 @@ class Agent:
 class Claude(Agent):
     name = "claude"
     sign, model = "❯", 1
+    live_model_notice = ""
     modes = ["⏵⏵ bypass permissions", "⏵⏵ auto mode", "⏸ manual mode", "⏵⏵ accept edits", "⏸ plan mode"]
 
     def in_short(self):
@@ -174,6 +181,7 @@ class Claude(Agent):
         self.says("idle")
 
     def message(self, text):
+        self.live_model_notice = ""
         write({"type": "user", "message": {"role": "user", "content": text}})
         if self.works(text):
             return self.says("busy")
@@ -192,7 +200,10 @@ class Claude(Agent):
 
     def box(self, width):
         top = [" ▐▛███▛█   Claude Code v2.1.358", f"▝▜██████▀  {CLAUDE[1][0]} with medium effort · Claude Max"]
-        return self.box_rows(width, top, "❯", self.below(width))
+        rows, at = self.box_rows(width, top, "❯", self.below(width))
+        if self.until and self.live_model_notice and not self.text:
+            rows[at[1] - 2] = f"  {self.live_model_notice}"
+        return rows, at
 
     def below(self, width):
         """The row of the mode, which tells that something runs, but only while the box is empty."""
@@ -290,8 +301,13 @@ class Claude(Agent):
         if self.page == "switch":
             if key == "\r":
                 self.model, self.effort, self.page = self.picked, self.pick_effort, "box"
-                self.said = f"❯ /model\n  ⎿  Set model to {CLAUDE[self.model][0]} for this session only with {EFFORTS[self.effort]} effort"
-                write({"type": "system", "subtype": "local_command", "content": f"<local-command-stdout>Set model to `{CLAUDE[self.model][0]}` for this session only with `{EFFORTS[self.effort]}` effort</local-command-stdout>"})
+                model, effort = CLAUDE[self.model][0], EFFORTS[self.effort]
+                notice = f"Set model to {model} for this session only with {effort} effort"
+                if self.until:
+                    self.live_model_notice = notice
+                else:
+                    self.said = f"❯ /model\n  ⎿  {notice}"
+                    write({"type": "system", "subtype": "local_command", "content": f"<local-command-stdout>Set model to `{model}` for this session only with `{effort}` effort</local-command-stdout>"})
             elif key == "\x1b":
                 self.page = "menu"
         elif key == "\x1b":

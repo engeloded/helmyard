@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/marker"
 )
 
 type published struct {
@@ -92,7 +92,7 @@ func TestNtfyBoundsTheTextAndDropsControlCharacters(t *testing.T) {
 	_ = n.Send(t.Context(), ev)
 	p := <-got
 	title, message := p.body["title"].(string), p.body["message"].(string)
-	if len([]rune(title)) > ntfyMaxTitle || len([]rune(message)) > ntfyMaxText || strings.ContainsAny(title+message, "\x1b\x00\r\n\u202e") || !strings.HasPrefix(message, "one two") {
+	if len([]rune(title)) > maxTitle || len([]rune(message)) > ntfyMaxText || strings.ContainsAny(title+message, "\x1b\x00\r\n\u202e") || !strings.HasPrefix(message, "one two") {
 		t.Fatalf("%q %q", title, message)
 	}
 }
@@ -152,6 +152,21 @@ func TestNtfyFailuresNameNoTopicServerOrToken(t *testing.T) {
 		err := NewNtfy(c, "https://SECRET.example").Test(t.Context())
 		if err == nil || strings.Contains(err.Error(), "SECRET") || strings.Contains(err.Error(), "127.0.0.1") {
 			t.Fatal(name, err)
+		}
+	}
+}
+
+func TestNtfyLinksANewDeviceToTheList(t *testing.T) {
+	for _, include := range []bool{true, false} {
+		url, got := ntfyServer(t, 200)
+		n := NewNtfy(config.Ntfy{Enabled: true, Server: url, Topic: "t", IncludeText: include}, "https://yard.example/")
+		if err := n.Send(t.Context(), DeviceEvent("id", "Safari on iPhone", false)); err != nil {
+			t.Fatal(err)
+		}
+		body := (<-got).body
+		if body["click"] != "https://yard.example/settings/remote" || body["title"] != "A new device logged in" ||
+			strings.Contains(body["message"].(string), "Safari") != include {
+			t.Errorf("include_text %v: %v", include, body)
 		}
 	}
 }

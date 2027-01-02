@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, type RefObject } from 'react'
 import { getChat } from '@/api/client'
 import { APIError, type ChatPage } from '@/api/types'
+import { onBack } from '@/lib/networkBack'
 import { errorMessage } from '@/lib/errorMessage'
 import { addNewer, addOlder, openWindow, turnRuns, type ChatWindow, type Reader } from './chatWindow'
 import { withDraft } from './chatDraft'
@@ -29,7 +30,7 @@ type Action =
   | { type: 'opened'; page: ChatPage }
   // `from` is the cursor it was read from. The page may have moved on meanwhile.
   | { type: 'older'; from: string; page: ChatPage; reader: Reader | null }
-  | { type: 'newer'; from: string; page: ChatPage; reader: Reader | null }
+  | { type: 'newer'; from: string; page: ChatPage; reader: Reader | null; keepFollowing?: boolean }
   | { type: 'none'; reason: string }
   | { type: 'loading-older'; loading: boolean }
   | { type: 'failed'; problem: string }
@@ -46,7 +47,7 @@ function reduce(state: State, action: Action): State {
     case 'newer':
       if (action.from !== state.window?.newer) return state
       if (bringsNothing(state.window, action.page)) return state.problem ? { ...state, problem: null } : state
-      return { ...state, window: withDraft(addNewer(state.window, action.page, action.reader), action.page.draft), problem: null }
+      return { ...state, window: withDraft(addNewer(state.window, action.page, action.reader, action.keepFollowing), action.page.draft), problem: null }
     case 'loading-older':
       return { ...state, loadingOlder: action.loading }
     case 'failed':
@@ -116,10 +117,10 @@ export function useChat(sessionId: string, reader: RefObject<Reader | null>, liv
         const queue = live && (!window || cursor === null || turnRuns(window) || window.queued?.length !== 0)
         const page = await getChat(sessionId, cursor === null ? undefined : { after: cursor }, queue, agent)
         if (closed) return
-        dispatch(cursor === null ? { type: 'opened', page } : { type: 'newer', from: cursor, page, reader: reader.current })
+        dispatch(cursor === null ? { type: 'opened', page } : { type: 'newer', from: cursor, page, reader: reader.current, keepFollowing: true })
         retryMs = FOLLOW_MS
         if (page.draft) wait = WRITING_MS
-        if (page.more) wait = 0
+        if (page.more && page.newer && page.newer !== cursor) wait = 0
       } catch (error) {
         if (closed) return
         const reason = reasonOf(error)
@@ -147,13 +148,13 @@ export function useChat(sessionId: string, reader: RefObject<Reader | null>, liv
     }
     const onOnline = () => void step()
     document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('online', onOnline)
+    const stopHearing = onBack(onOnline)
     void step()
     return () => {
       closed = true
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('online', onOnline)
+      stopHearing()
     }
   }, [sessionId, reader, agent])
 

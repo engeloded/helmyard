@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 // ownModel is how Claude lists the model that runs without a choice.

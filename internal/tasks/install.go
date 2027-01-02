@@ -81,9 +81,9 @@ func (t *Tasks) Install(ctx context.Context, mcp bool) error {
 	if err != nil {
 		return err
 	}
-	t.say("Helmyard Tasks is installed, with Python %s (%s).", found.version, found.path)
+	t.say("SessionBay Tasks is installed, with Python %s (%s).", found.version, found.path)
 	if _, err := os.Stat(server.python()); err != nil {
-		t.say("For the MCP server, which needs packages from the network: helmyard tasks install --mcp")
+		t.say("For the MCP server, which needs packages from the network: sessionbay tasks install --mcp")
 	}
 	return nil
 }

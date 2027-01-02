@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 func TestPlaces(t *testing.T) {
@@ -18,7 +18,7 @@ func TestPlaces(t *testing.T) {
 		return fmt.Sprintf(`{"type":"user","cwd":%q,"message":{"content":[{"type":"tool_result","tool_use_id":"t","content":""}]},"toolUseResult":{"filePath":%q,"structuredPatch":[{"oldStart":1,"oldLines":0,"newStart":1,"newLines":1,"lines":["+a"]}]}}`, cwd, path) + "\n"
 	}
 	codex := func(cwd, command string) string {
-		return fmt.Sprintf(`{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"c","cwd":%q,"command":["bash","-lc",%q],"parsed_cmd":[]}}}`, cwd, command) + "\n"
+		return fmt.Sprintf(`{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"c","cwd":%q,"command":["bash","-lc",%q],"parsed_cmd":[]}}}`, "file://"+cwd, command) + "\n"
 	}
 	codexEdit := func(_, path string) string {
 		return fmt.Sprintf(`{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","id":"c","status":"completed","changes":{%q:{"type":"add","content":"a\n"}}}}}`, path) + "\n"

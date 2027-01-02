@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"log"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (

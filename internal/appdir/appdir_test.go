@@ -10,9 +10,9 @@ import (
 func TestPaths(t *testing.T) {
 	t.Setenv("HOME", "/h")
 	for _, tc := range []struct{ data, xdgData, config, xdgConfig, wantData, wantConfig string }{
-		{wantData: "/h/.local/share/helmyard", wantConfig: "/h/.config/helmyard/config.yaml"},
-		{xdgData: "/x", xdgConfig: "/y", wantData: "/x/helmyard", wantConfig: "/y/helmyard/config.yaml"},
-		{xdgData: "rel", xdgConfig: "rel", wantData: "/h/.local/share/helmyard", wantConfig: "/h/.config/helmyard/config.yaml"},
+		{wantData: "/h/.local/share/sessionbay", wantConfig: "/h/.config/sessionbay/config.yaml"},
+		{xdgData: "/x", xdgConfig: "/y", wantData: "/x/sessionbay", wantConfig: "/y/sessionbay/config.yaml"},
+		{xdgData: "rel", xdgConfig: "rel", wantData: "/h/.local/share/sessionbay", wantConfig: "/h/.config/sessionbay/config.yaml"},
 		{data: "/d", xdgData: "/x", config: "/c.yaml", xdgConfig: "/y", wantData: "/d", wantConfig: "/c.yaml"},
 	} {
 		t.Setenv(DataEnv, tc.data)
@@ -104,10 +104,10 @@ func TestTheBrowserHostIsPrivateAndStays(t *testing.T) {
 		t.Fatal("two installs have one name", err)
 	}
 	// A name that others can guess is not taken from the file.
-	if err := os.WriteFile(filepath.Join(dir, "browser-host"), []byte("helmyard.localhost"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "browser-host"), []byte("sessionbay.localhost"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := BrowserHost(dir); err == nil || strings.Contains(err.Error(), "helmyard.localhost") {
+	if _, err := BrowserHost(dir); err == nil || strings.Contains(err.Error(), "sessionbay.localhost") {
 		t.Fatal(err)
 	}
 }
@@ -169,5 +169,25 @@ func TestADaemonRecordedWithTheOlderBootIDIsAlive(t *testing.T) {
 	info.Boot, _, _ = strings.Cut(info.Boot, "/")
 	if alive, err := info.Alive(); err != nil || !alive {
 		t.Errorf("%v %v", alive, err)
+	}
+}
+
+func TestServerIDStays(t *testing.T) {
+	dir := t.TempDir()
+	first, err := ServerID(dir)
+	if err != nil || len(first) != 32 {
+		t.Fatalf("%q %v", first, err)
+	}
+	if again, err := ServerID(dir); err != nil || again != first {
+		t.Errorf("%q %v", again, err)
+	}
+	if other, err := ServerID(t.TempDir()); err != nil || other == first {
+		t.Errorf("%q %v", other, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, serverFile), []byte("nonsense"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ServerID(dir); err == nil {
+		t.Errorf("took %q", got)
 	}
 }

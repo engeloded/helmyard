@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	browserruntime "github.com/engeloded/sessionbay/internal/browser/runtime"
 )
 
 // Removal is one uninstall.
@@ -23,13 +25,16 @@ type Removal struct {
 
 // removal is one run of Uninstall, with the answers to what it asked.
 type removal struct {
-	h         *Host
-	p         paths
-	m         *manifest
-	installed bool // there is a manifest
-	sessions  []string
-	lingerOff bool
-	purge     *purge // nil without --purge
+	h             *Host
+	p             paths
+	m             *manifest
+	installed     bool // there is a manifest
+	sessions      []string
+	lingerOff     bool
+	purge         *purge // nil without --purge
+	remote        remoteSetup
+	peers         peerKeys
+	editorRemoval func(context.Context, bool) error
 }
 
 // Uninstall takes out what the manifest lists, and the app's hooks wherever they are. It works
@@ -39,7 +44,7 @@ type removal struct {
 // uninstall that fails can be run again.
 func Uninstall(ctx context.Context, h *Host, r Removal) error {
 	if h.Env[sessionEnv] != "" {
-		return errors.New("this runs inside a Helmyard session, which the uninstall would end halfway: run it in another terminal")
+		return errors.New("this runs inside a SessionBay session, which the uninstall would end halfway: run it in another terminal")
 	}
 	if err := h.OutsideEditor(); err != nil {
 		return err
@@ -48,14 +53,23 @@ func Uninstall(ctx context.Context, h *Host, r Removal) error {
 	if err := u.prepare(ctx, r); err != nil {
 		return err
 	}
+	if h.Editor != nil {
+		remove, release, err := h.Editor.BeginUninstall(ctx)
+		if err != nil {
+			return fmt.Errorf("remove VS Code: %w", err)
+		}
+		defer release()
+		u.editorRemoval = remove
+	}
 	for _, s := range []struct {
 		name string
 		do   func(context.Context) error
 	}{
-		{"sessions", u.stopSessions}, {"unit", u.removeUnit}, {"hooks", func(context.Context) error { return h.removeHooks(u.m) }},
+		{"sessions", u.stopSessions}, {"unit", u.removeUnit}, {"remote", u.undoRemote}, {"hooks", func(context.Context) error { return h.removeHooks(u.m) }},
 		{"tmux", func(ctx context.Context) error { return h.endTmux(ctx, u.p) }}, {"editor", u.removeEditor},
+		{"browser", func(context.Context) error { return browserruntime.New(u.p.data).Remove() }},
 		{"tasks", u.removeTasks},
-		{"linger", u.undoLinger}, {"data", u.deleteData}, {"program", u.removeProgram},
+		{"linger", u.undoLinger}, {"peers", func(context.Context) error { u.removePeers(); return nil }}, {"data", u.deleteData}, {"program", u.removeProgram},
 	} {
 		if err := s.do(ctx); err != nil {
 			return err
@@ -78,8 +92,10 @@ func (u *removal) prepare(ctx context.Context, r Removal) error {
 	}
 	if u.installed = u.m != nil; !u.installed {
 		u.m = &manifest{}
-		u.h.say("Helmyard is not installed here: there is no %s.", u.p.manifest())
+		u.h.say("SessionBay is not installed here: there is no %s.", u.p.manifest())
 	}
+	u.remote = readRemote(u.p.data)
+	u.peers = readPeerKeys(u.h.Home, u.p.program)
 	if info, alive := daemon(u.p); alive && !u.ownsUnit() {
 		return stillRuns(info.PID)
 	}
@@ -90,8 +106,9 @@ func (u *removal) prepare(ctx context.Context, r Removal) error {
 		return err
 	}
 	u.askLinger(ctx)
+	u.sayUnread(r.Purge)
 	if r.Purge {
-		u.purge, err = u.h.confirmPurge(u.p)
+		u.purge, err = u.h.confirmPurge(u.p, u.peers)
 	}
 	return err
 }
@@ -114,6 +131,10 @@ func (u *removal) deleteData(context.Context) error {
 	if info, alive := daemon(u.p); alive {
 		return stillRuns(info.PID)
 	}
+	if u.remote.stuck != "" {
+		return fmt.Errorf("the service of the tunnel may still run, so --purge keeps the data: stop it with %q and run this again",
+			u.remote.stuck)
+	}
 	return u.purge.delete()
 }
 
@@ -126,6 +147,8 @@ func (u *removal) finish() error {
 			return err
 		}
 	}
+	u.sayRemote()
+	u.sayPeers()
 	for _, dir := range slices.Backward(u.m.Dirs) {
 		_ = os.Remove(dir) // only an empty folder goes
 	}
@@ -133,7 +156,7 @@ func (u *removal) finish() error {
 		u.h.say("Kept: the configuration in %s and the data in %s. --purge removes them.", filepath.Dir(u.p.config), u.p.data)
 	}
 	if u.installed {
-		u.h.say("Helmyard is uninstalled.")
+		u.h.say("SessionBay is uninstalled.")
 	}
 	return nil
 }
@@ -292,10 +315,10 @@ func stillRuns(pid int) error {
 }
 
 func (u *removal) removeEditor(ctx context.Context) error {
-	if u.h.Editor == nil {
+	if u.editorRemoval == nil {
 		return nil
 	}
-	if err := u.h.Editor.Uninstall(ctx, u.purge != nil); err != nil {
+	if err := u.editorRemoval(ctx, u.purge != nil); err != nil {
 		return fmt.Errorf("remove VS Code: %w", err)
 	}
 	return nil

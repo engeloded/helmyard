@@ -11,7 +11,7 @@ interface Props {
   onChange: (next: Draft) => void
 }
 
-/** Where Helmyard is served, its shell, and how it looks and updates. */
+/** Where SessionBay is served, its shell, and how it looks and updates. */
 export function MachineStep({ info, fields, draft, onChange }: Props) {
   return (
     <div className="space-y-5">

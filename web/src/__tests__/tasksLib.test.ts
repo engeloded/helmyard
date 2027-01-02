@@ -13,9 +13,9 @@ describe('the pages of tickets', () => {
   it('know no source by name', () => {
     const src = join(import.meta.dirname, '..')
     const inside = (dir: string) => readdirSync(join(src, dir), { encoding: 'utf8' }).filter((name) => /\.tsx?$/.test(name)).map((name) => join(dir, name))
-    const files = [...inside('components/tasks'), ...inside('lib/tasks'), ...inside('hooks'), 'api/tasks.ts', 'routes/pages/TasksPage.tsx', 'routes/pages/TasksRoute.tsx']
+    const files = [...inside('components/tasks'), ...inside('lib/tasks'), ...inside('hooks').filter((name) => name !== join('hooks', 'usePulls.ts')), 'api/tasks.ts', 'routes/pages/TasksPage.tsx', 'routes/pages/TasksRoute.tsx']
     expect(files.length).toBeGreaterThan(15)
-    expect(files.filter((file) => /jira|github|builtin|helmyard tasks/i.test(readFileSync(join(src, file), 'utf8')))).toEqual([])
+    expect(files.filter((file) => /jira|github|builtin|sessionbay tasks/i.test(readFileSync(join(src, file), 'utf8')))).toEqual([])
   })
 })
 

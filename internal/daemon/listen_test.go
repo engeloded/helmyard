@@ -2,17 +2,20 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/client"
 )
 
 func needIPv6(t *testing.T) {
@@ -85,6 +88,49 @@ func takenOnly(t *testing.T, taken, free string) (net.Listener, string) {
 	t.Fatalf("no port is free on %s while taken on %s", free, taken)
 	return nil, ""
 }
+
+// A tunnel, a program beside it and the command line go on over the loopbacks, whichever one address of
+// the network is served.
+func TestOneAddressKeepsTheLoopbacks(t *testing.T) {
+	needIPv6(t)
+	free, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := free.Addr().(*net.TCPAddr).Port
+	_ = free.Close()
+	at := func(host string) string { return net.JoinHostPort(host, strconv.Itoa(port)) }
+	var asked []string
+	listeners, err := listen(at("10.8.0.20"), func(network, address string) (net.Listener, error) {
+		asked = append(asked, network+" "+address)
+		if address == at("10.8.0.20") {
+			return elsewhere{&net.TCPAddr{IP: net.ParseIP("10.8.0.20"), Port: port}}, nil
+		}
+		return net.Listen(network, address)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeAll(listeners) }()
+	if want := []string{"tcp4 " + at("10.8.0.20"), "tcp4 " + at("127.0.0.1"), "tcp6 " + at("::1")}; !slices.Equal(asked, want) {
+		t.Errorf("%q, not %q", asked, want)
+	}
+	if got := localAddr(listeners); got != at("127.0.0.1") {
+		t.Errorf("the command line goes to %s", got)
+	}
+	to, err := net.Dial("tcp4", at("127.0.0.1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = to.Close()
+}
+
+// elsewhere is a listener at an address that this machine does not have.
+type elsewhere struct{ at net.Addr }
+
+func (elsewhere) Accept() (net.Conn, error) { return nil, net.ErrClosed }
+func (elsewhere) Close() error              { return nil }
+func (e elsewhere) Addr() net.Addr          { return e.at }
 
 func TestATakenOtherLoopbackStopsTheStart(t *testing.T) {
 	needIPv6(t)
@@ -183,6 +229,7 @@ func TestAMissingAddressIsTakenOnceItIsThere(t *testing.T) {
 		}
 		return l, err
 	}
+	r.opts.HasAddress = func(ip net.IP) bool { return ip.String() == "192.0.2.1" && isThere.Load() }
 	d, stop := r.serve()
 	_, port, _ := net.SplitHostPort(d.Addr())
 	answers := func(address string) {
@@ -197,7 +244,29 @@ func TestAMissingAddressIsTakenOnceItIsThere(t *testing.T) {
 	if port == "0" || d.Addr() != "192.0.2.1:"+port {
 		t.Fatal(d.Addr())
 	}
+	told := func(want bool) {
+		t.Helper()
+		says := ""
+		if want {
+			says = d.Addr()
+		}
+		var got struct {
+			Listen struct {
+				Address string `json:"address"`
+				Waits   string `json:"waits_for"`
+			} `json:"listen"`
+		}
+		api, err := client.Open(d.dataDir)
+		r.check(err)
+		raw, err := api.Do(t.Context(), "GET", "/api/setup", nil)
+		r.check(err)
+		r.check(json.Unmarshal(raw, &got))
+		if d.WaitsFor() != says || got.Listen.Waits != says || got.Listen.Address != d.Addr() {
+			t.Errorf("%q, %+v; want %q", d.WaitsFor(), got, says)
+		}
+	}
 	answers("127.0.0.1:" + port)
+	told(true)
 	isThere.Store(true)
 	select {
 	case got := <-came:
@@ -206,12 +275,30 @@ func TestAMissingAddressIsTakenOnceItIsThere(t *testing.T) {
 			t.Error(asked)
 		}
 		answers(at)
+		told(false)
+		// It goes away again under the listener, which stays, and comes back.
+		isThere.Store(false)
+		told(true)
+		answers(at)
+		isThere.Store(true)
+		told(false)
 		stop()
 		if _, err := http.Get("http://" + at); !errors.Is(err, syscall.ECONNREFUSED) {
 			t.Errorf("it still listens: %v", err)
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("it was not tried again")
+	}
+}
+
+func TestWhetherThisMachineHasAnAddress(t *testing.T) {
+	for ip, want := range map[string]bool{"127.0.0.1": true, "192.0.2.1": false} {
+		if hasAddress(net.ParseIP(ip)) != want {
+			t.Error(ip)
+		}
+	}
+	if !hasAddress(nil) {
+		t.Error("a look that fails says that an address is missing")
 	}
 }
 

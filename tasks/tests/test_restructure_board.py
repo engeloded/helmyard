@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import backups, database, document_edit, projects, sqlite_backend as store
-from helmyard_tasks.errors import BoardError, TaskCoreError
-from helmyard_tasks.projects import Registry
+from sessionbay_tasks import backups, database, document_edit, projects, sqlite_backend as store
+from sessionbay_tasks.errors import BoardError, TaskCoreError
+from sessionbay_tasks.projects import Registry
 from tests.stores import TODAY
 from tests.support import COMPONENTS, make_ticket, sqlite_backend
 from tests.support_projects import NEW, home, shop  # noqa: F401  (fixtures)
@@ -215,7 +215,7 @@ def test_what_only_the_proof_of_an_import_sees_is_refused(board):
 
 
 def test_a_further_table_that_two_readers_read_otherwise_is_refused(board, monkeypatch):
-    from helmyard_tasks import import_proof
+    from sessionbay_tasks import import_proof
 
     add(board, 7, body="words")
     copies = import_proof._Ticket._copies
@@ -411,7 +411,7 @@ def test_the_command_from_a_file_and_from_standard_input(till, shop, tmp_path, m
     assert "no undo" in done["copy_note"]
     assert till.data_of("read", "2", at=shop)["replaced_by"] == ["TASK-001"]
     assert till.data_of("read", "3", at=shop)["depends_on"] == ["TASK-001"]
-    from helmyard_tasks import cli
+    from sessionbay_tasks import cli
 
     capsys.readouterr()
     assert cli.main(["read", "2"]) == 0
@@ -419,7 +419,7 @@ def test_the_command_from_a_file_and_from_standard_input(till, shop, tmp_path, m
 
 
 def test_the_text_of_the_command(till, shop, tmp_path, monkeypatch, capsys):  # noqa: F811
-    from helmyard_tasks import cli
+    from sessionbay_tasks import cli
 
     file = shop_plan(
         tmp_path, TILL_MERGE, {"op": "split", "ticket": "3", "original": "epic", "parts": [{"title": "Part", "name": "p"}]},
@@ -453,7 +453,7 @@ def test_a_plan_that_is_no_plan(till, shop, tmp_path, text, error):  # noqa: F81
 
 def test_the_tool_does_the_same(till, shop, tmp_path):  # noqa: F811
     pytest.importorskip("mcp")
-    from helmyard_tasks.mcp_server import TaskTools
+    from sessionbay_tasks.mcp_server import TaskTools
 
     project = Registry.read(till.places).projects["shop"]
     tools = TaskTools(project, lambda: projects.open_backend(project, till.places))

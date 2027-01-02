@@ -16,8 +16,11 @@ export interface SetupInfo {
   pending: boolean
   /** program is "" for an agent that is not found. */
   agents: { harness: Harness; program: string }[]
-  /** by names what sets the address over the configuration. network has this machine's addresses. */
-  listen: { address: string; by: string; network: string[] }
+  /**
+   * by names what sets the address over the configuration. waits_for is the address while this machine does
+   * not have it, and "" when it is served. network has this machine's addresses.
+   */
+  listen: { address: string; by: string; waits_for: string; network: string[] }
   /** The settings that Jira needs. The configuration offers them only once tickets are on. */
   jira_fields: ConfigField[]
 }
@@ -59,7 +62,7 @@ export type SetupSettings = Omit<ConfigSettings, 'agents' | 'alerts' | 'theme' |
   permissions: PermissionMode
   listen: string
   public_url: string
-  alerts: { browser: boolean; phone: boolean; hide_titles: boolean; ntfy: NtfySettings }
+  alerts: { browser: boolean; phone: boolean; hide_titles: boolean; seen_within_minutes: number; ntfy: NtfySettings }
   theme: { palette: string }
   updates: { check: boolean; codex: boolean }
   recovery: { default: Recovery; prompt: string }

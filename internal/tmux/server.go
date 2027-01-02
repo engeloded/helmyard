@@ -16,17 +16,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/appdir"
 )
 
 const (
 	// DirEnv overrides the folder that holds the server's socket.
 	DirEnv = appdir.TmuxEnv
 	// SessionEnv and RunEnv tell an agent, and all it starts, which session and run it is.
-	SessionEnv = "HELMYARD_SESSION_ID"
-	RunEnv     = "HELMYARD_RUN_ID"
+	SessionEnv = "SESSIONBAY_SESSION_ID"
+	RunEnv     = "SESSIONBAY_RUN_ID"
 
-	appName = "helmyard"
+	appName = "sessionbay"
 	// askTimeout bounds one command to tmux, which answers within milliseconds.
 	askTimeout = 10 * time.Second
 	// oomProperty is what a scope of an older systemd refuses.
@@ -36,6 +36,9 @@ const (
 // ErrUnreachable means tmux could not be asked. It never means that a session is gone.
 var ErrUnreachable = errors.New("tmux: server cannot be reached")
 
+// errSilent is ErrUnreachable for a server that runs but did not answer on its socket.
+var errSilent = fmt.Errorf("%w: it runs, but its socket file is gone or silent", ErrUnreachable)
+
 // Server is the app's tmux server. It need not be running.
 type Server struct {
 	bin        string
@@ -43,6 +46,7 @@ type Server struct {
 	useSystemd bool
 	startMu    sync.Mutex
 	without    []string
+	pause      func(time.Duration) <-chan time.Time // time.After, but for a test
 }
 
 // Options configures a Server.
@@ -73,7 +77,7 @@ func New(o Options) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("tmux: %w", err)
 	}
-	s := &Server{bin: bin, dir: filepath.Clean(o.Dir), useSystemd: !o.NoSystemd && systemdAvailable(), without: o.Without}
+	s := &Server{bin: bin, dir: filepath.Clean(o.Dir), useSystemd: !o.NoSystemd && systemdAvailable(), without: o.Without, pause: time.After}
 	if n := len(s.Socket()); n > maxSocketPath {
 		return nil, fmt.Errorf("tmux: socket path of %d bytes is too long, the limit is %d", n, maxSocketPath)
 	}
@@ -183,7 +187,7 @@ func (s *Server) gone(err error) (bool, error) {
 		return false, ownErr
 	}
 	if owned {
-		return false, fmt.Errorf("%w: it runs, but its socket file is gone or silent: %w", ErrUnreachable, err)
+		return false, fmt.Errorf("%w: %w", errSilent, err)
 	}
 	return true, nil
 }

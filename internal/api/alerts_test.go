@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/photos"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/photos"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 type fixedKey string

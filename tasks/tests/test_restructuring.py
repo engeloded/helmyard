@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from helmyard_tasks.model import Classification, Effort, Priority, TicketType
+from sessionbay_tasks.model import Classification, Effort, Priority, TicketType
 from tests.stores import TODAY
 from tests.support import sqlite_backend
 from tests.support_restructure import (

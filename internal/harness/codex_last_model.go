@@ -9,7 +9,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // EffortNeedsModel reports a harness that goes on with its default model, and not with that of the

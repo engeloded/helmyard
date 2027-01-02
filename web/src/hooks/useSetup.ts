@@ -20,7 +20,7 @@ const saidBy = (problems: ConfigProblem[]) => problems.map((p) => `${p.path ? `$
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 /** useSetup reads what the setup starts from and saves what the user made of it. */
-export function useSetup(onDone: () => void) {
+export function useSetup(onDone: () => void, onSkip: () => void) {
   const [info, setInfo] = useState<SetupInfo | null>(null)
   const [file, setFile] = useState<ConfigFile | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -146,7 +146,7 @@ export function useSetup(onDone: () => void) {
     } catch {
       // Then it is offered again, and the user leaves it all the same.
     }
-    onDone()
+    onSkip()
   }
 
   return { info, file, settings, draft, setDraft, failure, saving, outcome, load, check, finish, skip }

@@ -27,13 +27,15 @@ test.describe('on an iPhone in a tab', () => {
 
   test('installing is recommended until "Not now"', async ({ page }) => {
     await authenticate(page)
-    const nudge = page.getByRole('complementary', { name: 'Install Helmyard' })
+    const nudge = page.getByRole('complementary', { name: 'Install SessionBay' })
     await expect(nudge).toContainText('Add to Home Screen')
+    const welcome = (await page.getByRole('main').getByText(/^Welcome /).boundingBox())!
+    expect((await nudge.boundingBox())!.y).toBeGreaterThan(welcome.y + welcome.height)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
     await nudge.getByRole('button', { name: 'Not now' }).tap()
     await expect(nudge).toHaveCount(0)
     await page.reload()
-    await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
     await expect(nudge).toHaveCount(0)
   })
 })

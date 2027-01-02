@@ -36,8 +36,8 @@ const toastVariants = cva(
       variant: {
         default: 'border border-border bg-card text-foreground',
         destructive:
-          'destructive group border-destructive bg-destructive text-destructive-foreground',
-        warning: 'border-warning bg-warning-soft text-warning-foreground',
+          'destructive group border-destructive-border bg-destructive-soft text-destructive-text',
+        warning: 'border-warning-border bg-warning-soft text-warning-foreground',
       },
     },
     defaultVariants: {
@@ -68,7 +68,7 @@ const ToastAction = React.forwardRef<
   <ToastPrimitives.Action
     ref={ref}
     className={cn(
-      'inline-flex h-8 shrink-0 items-center justify-center rounded-md border bg-transparent px-3 text-sm font-medium ring-offset-background transition-colors hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 group-[.destructive]:border-muted/40 group-[.destructive]:hover:border-destructive/30 group-[.destructive]:hover:bg-destructive group-[.destructive]:hover:text-destructive-foreground group-[.destructive]:focus:ring-destructive',
+      'inline-flex h-8 shrink-0 items-center justify-center rounded-md border bg-transparent px-3 text-sm font-medium ring-offset-background transition-colors hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 group-[.destructive]:border-destructive-border group-[.destructive]:hover:bg-card group-[.destructive]:focus:ring-destructive',
       className
     )}
     {...props}
@@ -83,7 +83,7 @@ const ToastClose = React.forwardRef<
   <ToastPrimitives.Close
     ref={ref}
     className={cn(
-      'min-tap-44 absolute right-2 top-2 inline-flex items-center justify-center rounded-md p-1 text-foreground/70 transition-colors hover:text-foreground focus:outline-none focus:ring-2 group-[.destructive]:text-destructive-foreground group-[.destructive]:hover:text-destructive-foreground group-[.destructive]:focus:ring-destructive group-[.destructive]:focus:ring-offset-destructive',
+      'min-tap-44 absolute right-2 top-2 inline-flex items-center justify-center rounded-md p-1 text-foreground/70 transition-colors hover:text-foreground focus:outline-none focus:ring-2 group-[.destructive]:text-destructive-text group-[.destructive]:hover:text-destructive-text group-[.destructive]:focus:ring-destructive',
       className
     )}
     toast-close=""

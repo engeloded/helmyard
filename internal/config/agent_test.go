@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 var ctx = context.Background()
@@ -50,8 +50,8 @@ func TestResolve(t *testing.T) {
     command: [wrap, codex]
     base_url: http://127.0.0.1:1/v1
 `)
-	options := []string{"-c", "model_provider=helmyard", "-c", "model_providers.helmyard.name=helmyard",
-		"-c", `model_providers.helmyard.base_url="https://example.com/v1"`, "-c", "model_providers.helmyard.env_key=HELMYARD_AGENT_KEY"}
+	options := []string{"-c", "model_provider=sessionbay", "-c", "model_providers.sessionbay.name=sessionbay",
+		"-c", `model_providers.sessionbay.base_url="https://example.com/v1"`, "-c", "model_providers.sessionbay.env_key=SESSIONBAY_AGENT_KEY"}
 	for _, tc := range []struct {
 		name           string
 		command, unset []string
@@ -70,9 +70,9 @@ func TestResolve(t *testing.T) {
 		{name: "own-key", harness: store.HarnessClaude, env: map[string]string{"ANTHROPIC_BASE_URL": "https://example.com"},
 			secrets: map[string]string{"ANTHROPIC_API_KEY": planted}},
 		{name: "codex", harness: store.HarnessCodex, command: append([]string{"codex"}, options...),
-			secrets: map[string]string{"HELMYARD_AGENT_KEY": planted}},
-		{name: "local", harness: store.HarnessCodex, command: []string{"wrap", "codex", "-c", "model_provider=helmyard",
-			"-c", "model_providers.helmyard.name=helmyard", "-c", `model_providers.helmyard.base_url="http://127.0.0.1:1/v1"`}},
+			secrets: map[string]string{"SESSIONBAY_AGENT_KEY": planted}},
+		{name: "local", harness: store.HarnessCodex, command: []string{"wrap", "codex", "-c", "model_provider=sessionbay",
+			"-c", "model_providers.sessionbay.name=sessionbay", "-c", `model_providers.sessionbay.base_url="http://127.0.0.1:1/v1"`}},
 	} {
 		got, err := c.Resolve(ctx, tc.name)
 		if err != nil {

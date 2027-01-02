@@ -55,6 +55,8 @@ export interface MobileTerminalChromeProps {
   onPhotos?: (photos: File[]) => void;
   /** Makes the terminal's text larger or smaller. */
   onZoom?: (delta: number) => void;
+  /** Navigation shares the command row so it stays visible without reducing terminal height. */
+  pageBack?: ReactNode;
   /** The page's own buttons. The first one stays in view on the narrowest phone. */
   pageControl?: ReactNode;
   className?: string;
@@ -114,6 +116,7 @@ export function MobileTerminalChrome({
   onPhotos,
   onZoom,
   cursorKeyMode = () => true,
+  pageBack,
   pageControl,
   className,
 }: MobileTerminalChromeProps) {
@@ -292,6 +295,7 @@ export function MobileTerminalChrome({
           but they are hints a keyboard may ignore, so composition is also tracked
           explicitly (see isComposingRef) rather than trusted away. */}
       <form onSubmit={handleCommandSubmit} className="flex min-w-0 items-center gap-2 landscape:flex-1">
+        {pageBack}
         {onPhotos && <PhotoButton onPhotos={onPhotos} />}
         <input
           key={inputGeneration}

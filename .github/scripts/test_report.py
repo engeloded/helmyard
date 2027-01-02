@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from pathlib import Path
 
-MODULE = "github.com/engeloded/helmyard/"
+MODULE = "github.com/engeloded/sessionbay/"
 EXPECTED = Path(__file__).resolve().parent.parent / "expected-skips.txt"
 
 
@@ -101,8 +101,10 @@ def e2e(results, listed):
         elif test["status"] != "expected":
             problems.append(f"{test['status']}: {name}")
     # Counted, since the same line can make several tests of one title.
-    lacking = Counter(name for name, _ in browser_tests(listed)) - Counter(name for name, _ in ran)
-    problems += [f"no shard ran [{name[0]}] {name[1]}:{name[2]} {name[3]}" for name in sorted(lacking.elements())]
+    planned = Counter(name for name, _ in browser_tests(listed))
+    actual = Counter(name for name, _ in ran)
+    for detail, difference in (("no shard ran", planned - actual), ("unexpected extra run", actual - planned)):
+        problems += [f"{detail} [{name[0]}] {name[1]}:{name[2]} {name[3]}" for name in sorted(difference.elements())]
     print(f"{len(ran)} tests")
     return finish(problems, skipped, expected("e2e"))
 

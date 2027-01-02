@@ -11,15 +11,15 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/jira"
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tasks"
-	"github.com/engeloded/helmyard/internal/tracker"
-	"github.com/engeloded/helmyard/internal/tracker/builtin"
-	"github.com/engeloded/helmyard/internal/tracker/github"
-	"github.com/engeloded/helmyard/internal/tracker/jiracloud"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/jira"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tasks"
+	"github.com/engeloded/sessionbay/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker/builtin"
+	"github.com/engeloded/sessionbay/internal/tracker/github"
+	"github.com/engeloded/sessionbay/internal/tracker/jiracloud"
 )
 
 // taskEngine is the ticket engine for the setup, nil where it cannot be installed. It looks for Python as a session

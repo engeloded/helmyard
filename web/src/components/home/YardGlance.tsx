@@ -12,13 +12,13 @@ function Days({ days }: { days: Home['days'] }) {
   // Noon, so that no time zone makes another day of it.
   const say = (d: Home['days'][number]) => `${dayName(`${d.day}T12:00:00`)}: ${plural(d.started, 'session')} started`
   return (
-    <div>
-      <div className="flex items-end justify-between gap-4">
-        <p>
-          <span className="block text-[2rem] font-semibold leading-none tracking-[-0.035em] tabular-nums">{today}</span>
-          <span className="text-xs text-muted-foreground">started today</span>
-        </p>
-        <ol aria-label={`${total} sessions started in ${days.length} days`} className="flex h-12 flex-1 items-end justify-end gap-[3px]">
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
+        <p className="font-semibold">Sessions started</p>
+        <p className="tabular-nums text-muted-foreground">{today} today · {total} in {days.length} days</p>
+      </div>
+      {days.length > 0 && (
+        <ol aria-label={`${total} sessions started in ${days.length} days`} className="flex h-5 items-end gap-[3px]">
           {days.map((d, i) => (
             <li key={d.day} title={say(d)} className="flex h-full w-full max-w-3 items-end">
               <span className="sr-only">{say(d)}</span>
@@ -30,10 +30,7 @@ function Days({ days }: { days: Home['days'] }) {
             </li>
           ))}
         </ol>
-      </div>
-      <p className="mt-1 text-right text-xs text-muted-foreground">
-        {total} in {days.length} days
-      </p>
+      )}
     </div>
   )
 }
@@ -89,7 +86,7 @@ function Host({ host }: { host: HostLoad }) {
 /** YardGlance is the state of the yard in a few numbers: what was started, and how busy the machine is. */
 export function YardGlance({ home }: { home: Home }) {
   return (
-    <div className="glass space-y-4 rounded-[1.375rem] px-4 py-4">
+    <div className="glass space-y-3 rounded-[0.875rem] px-3.5 py-3">
       <Days days={home.days} />
       {home.host && <Host host={home.host} />}
     </div>

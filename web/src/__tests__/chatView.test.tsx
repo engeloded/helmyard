@@ -5,7 +5,7 @@ import { MAX_NEAR } from '@/components/chat/chatWindow'
 import { ChatView } from '@/components/chat/ChatView'
 
 const api = vi.hoisted(() => ({ getChat: vi.fn(), getChatEntry: vi.fn(), getChatPhoto: vi.fn(), getTerminalScreen: vi.fn(),
-  askChatAgent: vi.fn(), getChatResult: vi.fn(), forgetChatResult: vi.fn(async () => {}), sendChatMessage: vi.fn(), getChatMessage: vi.fn(), uploadChatPhoto: vi.fn(), getUploadedChatPhoto: vi.fn() }))
+  askChatAgent: vi.fn(), getChatResult: vi.fn(), forgetChatResult: vi.fn(async () => {}), sendChatMessage: vi.fn(), getChatMessage: vi.fn(), uploadChatPhoto: vi.fn(), getUploadedChatPhoto: vi.fn(), getChatCommands: vi.fn() }))
 vi.mock('@/api/client', () => api)
 
 const AT = '2026-01-01T12:00:00Z'
@@ -44,6 +44,19 @@ afterEach(() => {
 })
 
 describe('reading', () => {
+  it('follows all pending pages from the live end', async () => {
+    api.getChat
+      .mockResolvedValueOnce(page([entry('text', { text: 'At the end' })]))
+      .mockResolvedValueOnce(page([entry('text', { text: 'First batch' })], { more: true }))
+      .mockResolvedValueOnce(page([entry('text', { text: 'Second batch' })]))
+      .mockImplementation(async () => nothing())
+    await show()
+    await pass(1000)
+    await pass(1)
+    expect(log().getByText('First batch')).toBeInTheDocument()
+    expect(log().getByText('Second batch')).toBeInTheDocument()
+  })
+
   it('shows text as text, and only links that are safe', async () => {
     api.getChat.mockResolvedValueOnce(page([
       entry('user', { text: '<b>hi</b> **x**' }),
@@ -64,7 +77,7 @@ describe('reading', () => {
     expect(container.querySelector('details, summary')).toBeNull()
   })
 
-  it('leads to the terminal where Helmyard cannot type', async () => {
+  it('leads to the terminal where SessionBay cannot type', async () => {
     api.getChat.mockResolvedValueOnce(page([entry('user', { text: 'hi' })])).mockImplementation(async () => nothing())
     await show()
     expect(screen.queryByRole('textbox')).toBeNull()
@@ -267,5 +280,48 @@ describe('waiting', () => {
     rerender(<ChatView {...base} state="dead" />)
     expect(screen.getByText('This session has ended')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Terminal/ })).toBeNull()
+  })
+})
+
+describe('what Chat cannot show', () => {
+  it('says once, however many entries of it follow each other', async () => {
+    api.getChat.mockResolvedValueOnce(page([entry('user', { text: 'hi' }), entry('unknown'), entry('unknown'), entry('text', { text: 'there' }), entry('unknown')])).mockImplementation(async () => nothing())
+    await show()
+    expect(log().getAllByText('Something here cannot be shown. See Terminal.')).toHaveLength(2)
+  })
+})
+
+describe('a usage limit', () => {
+  const later = () => new Date(Date.now() + 3_600_000).toISOString()
+
+  it('clears a sent skill confirmation while the weekly limit remains visible', async () => {
+    api.getChat.mockResolvedValueOnce(page([entry('user', { text: 'hi' })], { turn: 'ended' })).mockImplementation(async () => nothing())
+    api.getChatCommands.mockResolvedValue({ commands: [] })
+    api.sendChatMessage.mockResolvedValue({ id: 'sent', outcome: 'delivered' })
+    await show({ sessionId: 'skill-pause', canWrite: true, paused: { since: AT, window: 'weekly', until: later() } })
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: '/office-hours' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await pass(0)
+    expect(screen.getByText('/office-hours was sent.')).toBeInTheDocument()
+    await pass(3000)
+    expect(screen.queryByText('/office-hours was sent.')).toBeNull()
+    expect(screen.getByText(/^Paused by its weekly usage limit until /)).toBeInTheDocument()
+  })
+
+  it('is said at the message box before anything is written, and sending stays possible', async () => {
+    api.getChat.mockResolvedValueOnce(page([entry('user', { text: 'hi' })], { turn: 'ended' })).mockImplementation(async () => nothing())
+    await show({ canWrite: true, state: 'running', paused: { since: AT, window: 'five_hour', until: later() } })
+    expect(screen.getByText(/Paused by its 5-hour usage limit until .*\. The agent cannot answer before then\./)).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'go on' } })
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+  })
+
+  it('that has reset says to tell the agent to go on, and one without a time says less', async () => {
+    api.getChat.mockResolvedValue(page([entry('user', { text: 'hi' })], { turn: 'ended' }))
+    const view = await show({ canWrite: true, paused: { since: AT, until: AT } })
+    expect(screen.getByText('Stopped by a usage limit, which has reset. Tell it to go on.')).toBeInTheDocument()
+    view.rerender(<ChatView {...base} canWrite paused={{ since: AT }} />)
+    expect(screen.getByText('Paused by a usage limit. The agent cannot answer until it resets.')).toBeInTheDocument()
   })
 })

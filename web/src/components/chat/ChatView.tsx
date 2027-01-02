@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { Bot, ChevronDown, ChevronUp, FileText } from 'lucide-react'
 import { getChatEntry } from '@/api/client'
-import type { AgentScreen, AgentSetup, ChatEntry, ChatSubagent, ScreenAnswer, SessionState, Wait, WaitingLine } from '@/api/types'
+import type { AgentScreen, AgentSetup, ChatEntry, ChatSubagent, ScreenAnswer, UsageLimit, SessionState, Wait, WaitingLine } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { StateDot } from '@/components/StateDot'
 import { useBackLayer } from '@/lib/backLayers'
 import { errorMessage } from '@/lib/errorMessage'
+import { pausedText } from '@/lib/pause'
 import { cn } from '@/lib/utils'
 import { isAnswered, formatDuration, runningAgents, toBlocks, type ChatBlock, type ChatCall } from './chatBlocks'
 import { ChatCalls } from './ChatCalls'
@@ -19,10 +20,11 @@ import { ChatModels } from './ChatModels'
 import { outboxOf, type Editing } from './chatOutbox'
 import { CopyMessage } from './ChatCopy'
 import { ChatSession } from './ChatPhotos'
-import { ChatAnswers, ChatEdit, ChatRow } from './ChatRow'
+import { ChatAnswers, ChatEdit, ChatRow, Clock } from './ChatRow'
 import { useAgentDialog } from './chatDialog'
 import { useAgentPlan } from './planForm'
 import { ChatBesidePanel } from './ChatBeside'
+import { ChatPartBoundary, ChatRowBoundary } from './ChatBoundary'
 import { useBeside } from './besideFile'
 import { SubagentBar, SubagentList, SubagentState } from './ChatSubagents'
 import { ChatAgent, countRunning, openedNow, OpenSubagent, subagentOf, useSubagents, type Subagent } from './subagentList'
@@ -40,6 +42,8 @@ import { useKeyboardCloses } from './useKeyboardCloses'
 import { useNow } from './useNow'
 import { BeforeChange, READ_ON_PX, useReadingPosition } from './useReadingPosition'
 import { Tip } from '@/components/ui/tip'
+import { BayShore } from '@/components/scene/BayShore'
+import { LOOKS } from '@/lib/sessionState'
 
 const READ_ON_MS = 2000
 const NONE: string[] = []
@@ -58,12 +62,16 @@ const SIZED = '[zoom:var(--chat-text-size,1)] [--chat-height:calc(100cqh/var(--c
 interface ChatViewProps {
   sessionId: string
   state: SessionState
+  /** The usage limit that stopped the agent. */
+  paused?: UsageLimit
   /** How the agent ended, when only its terminal is left. */
   ended?: string
   /** What the session waits for. */
   wait?: Wait
-  /** Helmyard can type into the session. */
+  /** SessionBay can type into the session. */
   canWrite: boolean
+  /** Its server cannot be reached, so nobody knows what it asks. */
+  isAway?: boolean
   /** The agent takes no messages, in the terminal neither. */
   headless?: boolean
   /** The folder the session runs in. */
@@ -93,7 +101,7 @@ const SHELL_OVER_MS = 5000
 
 /** ChatView is a session's conversation, and where the user goes on with it. It opens no
  *  connection to the terminal. */
-export function ChatView({ sessionId, state: terminalState, ended, wait: waits, canWrite, headless, cwd, onTerminal, besideOpen = false, onBeside = noop, onSetup, reading }: ChatViewProps) {
+export function ChatView({ sessionId, state: terminalState, ended, paused, wait: waits, canWrite, isAway, headless, cwd, onTerminal, besideOpen = false, onBeside = noop, onSetup, reading }: ChatViewProps) {
   // Without its agent a session answers nothing here, though its terminal still runs.
   const state = ended ? 'dead' : terminalState
   const told = ended ? undefined : waits
@@ -154,7 +162,7 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
   const announced = (live || unstarted) && wait && wait.asks !== 'message' && !holds ? wait : undefined
   const canHold = state === 'running' && !holds && (live || unstarted)
   const turn = held?.entries.findLast((e) => e.kind === 'user')?.id
-  const { setup, context, onScreen, onMode } = useAgentSetup(sessionId, { state, canWrite, told: held?.setup, turn })
+  const { setup, context, onScreen, onMode, onModel } = useAgentSetup(sessionId, { state, canWrite, told: held?.setup, turn })
   useEffect(() => {
     onSetup?.(setup)
     return () => onSetup?.(null)
@@ -173,7 +181,8 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
     onScreen(shown)
   }, [onScreen])
   const { said, closeSaid, onLook } = useSaid(lookAt)
-  const screen = useAgentDialog(sessionId, { active: announced !== undefined || (canWrite && canHold), canWrite: canWrite && !announced?.in_terminal, announced: announced !== undefined, menu: box.menu, sending: box.outgoing?.state === 'sending', onMenuGone: outbox.menuGone, onScreen: onLook })
+  const seen = useAgentDialog(sessionId, { active: announced !== undefined || (canWrite && canHold), canWrite: canWrite && !announced?.in_terminal, announced: announced !== undefined, menu: box.menu, sending: box.outgoing?.state === 'sending', onMenuGone: outbox.menuGone, onScreen: onLook })
+  const screen = isAway ? { ...seen, hold: '' as const, dialog: null, isMenu: false } : seen
   const dialog = announced !== undefined || screen.hold !== ''
   // What is on the screen wins over what was announced: any other dialog there gets its own card.
   // So with the card of a plan there is no dialog that a key could go to.
@@ -234,6 +243,9 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
 
   // A plan, or another file that the agent shows the user.
   const beside = useBeside(sessionId, held !== null && !reading, state === 'running')
+  // What went wrong beside the conversation is said here once that is closed.
+  const besideNotice = (beside && besideOpen) || box.besideNotice?.calm ? null : box.besideNotice
+  const composerNotice = box.notice ?? besideNotice ?? box.commandConfirmation ?? null
   // A panel that is open for nothing would keep the other one of the page closed.
   const hadBeside = useRef(false)
   const hasBeside = beside !== null
@@ -342,7 +354,10 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
           <>
             <ChatRow entry={block.entry} conversation={conversation} />
             {block.message && held && isWhole(block.message, held) && (
-              <CopyMessage entries={block.message} conversation={conversation} what="this message" className="-mb-2.5 ml-auto bg-background pointer-coarse:after:-bottom-1 pointer-coarse:after:-top-4" />
+              <div className="-mb-2.5 flex items-center justify-end gap-1">
+                {block.entry.at && <Clock at={block.entry.at} />}
+                <CopyMessage entries={block.message} conversation={conversation} what="this message" className="bg-background pointer-coarse:after:-bottom-1 pointer-coarse:after:-top-4" />
+              </div>
             )}
           </>
         )
@@ -381,10 +396,10 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
     <ChatAgent.Provider value={reading?.agent.id ?? ''}>
     <OpenSubagent.Provider value={openCall}>
       {/* The box and the lines around it go by the height that is left, also beside a keyboard. */}
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       {reading && <SubagentBar agent={reading.agent} asks={reading.asks} onBack={() => reading.onOpen(null)} />}
-      <div data-chat inert={opened !== null} style={{ '--chat-pin': pin.text ? '44px' : '0px' } as CSSProperties} className="relative flex min-h-0 flex-1 flex-col [container-type:size]">
+      <div data-chat inert={opened !== null} style={{ '--chat-pin': pin.text ? '44px' : '0px' } as CSSProperties} className="relative isolate flex min-h-0 flex-1 flex-col [container-type:size]">
         {pin.text && (
           <div className="absolute inset-x-0 top-0 z-10 border-b border-border bg-background [@container_(max-height:320px)]:hidden">
             <div className={COLUMN}>
@@ -407,6 +422,7 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
           aria-label="Conversation"
           aria-live="off"
           aria-busy={held === null && !chat.none}
+          data-chat-log
           className="min-h-0 flex-1 select-text overflow-y-auto overscroll-contain [overflow-anchor:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <div ref={content} className={cn(COLUMN, SIZED, 'space-y-3.5 pb-7 pt-3.5 md:pt-5')}>
@@ -447,7 +463,7 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
                 const id = held?.drafted.get(block.id) ?? block.id
                 return (
                   <div key={id} data-row={id} data-entry={block.id} className={cn('group/row', startsPart(block) && 'pt-[22px] first:pt-0')}>
-                    {row(block)}
+                    <ChatRowBoundary of={block} draw={() => row(block)} />
                   </div>
                 )
               })}
@@ -464,7 +480,8 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
             )}
           </div>
         </div>
-        <div className="relative flex max-h-[100cqh] shrink-0 flex-col pb-[max(0.5rem,env(safe-area-inset-bottom))] md:pointer-fine:pb-3">
+        <div className="relative flex max-h-[100cqh] shrink-0 flex-col pb-[max(0.5rem,env(safe-area-inset-bottom))] md:pointer-fine:pb-3 [@media_(max-height:240px)_and_(pointer:fine)]:pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+          <BayShore />
           <div className={cn(COLUMN, SIZED, 'relative flex min-h-0 flex-col')}>
             {(position.far || held?.atEnd === false) && (
               <Tip label="Go to the latest message">
@@ -544,9 +561,9 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
             {showsBox && (
               <ChatComposer
                 sessionId={sessionId}
+                paused={paused && !ended ? pausedText(paused) : undefined}
                 outbox={outbox}
-                // What went wrong beside the conversation is said here once that is closed.
-                box={(beside && besideOpen) || box.notice || box.besideNotice?.calm ? box : { ...box, notice: box.besideNotice }}
+                box={{ ...box, notice: composerNotice }}
                 blocked={blocked}
                 line={line}
                 onSend={(now) => {
@@ -586,9 +603,11 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
                     setup={setup}
                     open={modelsOpen}
                     onOpen={setModelsOpen}
-                    blocked={starting ? 'You can change the model when the agent is ready.' : !writes ? 'You can change the model when the session runs.' : awaited ? `You can change the model when ${screen.hold === 'low' ? 'the terminal is larger or closed' : screen.hold === 'page' ? 'the page is closed' : 'the agent has your answer'}.` : working || runs ? 'The agent works. You can change the model when it is done.' : null}
+                    blocked={starting ? 'You can change the model when the agent is ready.' : !writes ? 'You can change the model when the session runs.' : awaited ? `You can change the model when ${screen.hold === 'low' ? 'the terminal is larger or closed' : screen.hold === 'page' ? 'the page is closed' : 'the agent has your answer'}.` : box.outgoing ? 'A message is on its way.' : null}
+                    restartBlocked={working || runs}
                     onNotice={outbox.say}
                     onMode={onMode}
+                    onModel={onModel}
                   />
                 }
               />
@@ -599,11 +618,15 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
       {/* It lies over the main conversation, which stays where the user reads. */}
       {opened && (
         <div className="absolute inset-0 z-20 flex bg-background">
-          <ReadingAlong sessionId={sessionId} state={state} opened={opened} agents={listed} asks={Boolean(wait || question) || dialog} onOpen={setOpened} />
+          <ChatPartBoundary of={opened} title="This subagent cannot be shown" leave={{ words: 'Back to the main agent', onClick: () => setOpened(null) }} className="flex-1">
+            <ReadingAlong sessionId={sessionId} state={state} opened={opened} agents={listed} asks={Boolean(wait || question) || dialog} onOpen={setOpened} />
+          </ChatPartBoundary>
         </div>
       )}
       </div>
       {beside && besideOpen && (
+        // Where it stands over the conversation as a sheet, what takes its place covers that too.
+        <ChatPartBoundary of={beside} title="This file cannot be shown" leave={{ words: 'Close', onClick: closeBeside }} className="absolute inset-0 z-30 bg-background md:static md:w-72 md:shrink-0 md:border-l md:border-border">
         <ChatBesidePanel
           outbox={outbox}
           box={box}
@@ -612,6 +635,7 @@ export function ChatView({ sessionId, state: terminalState, ended, wait: waits, 
           isBusy={working || Boolean(box.outgoing)}
           onClose={closeBeside}
         />
+        </ChatPartBoundary>
       )}
       </div>
       <ChatGoBack open={asksFor !== undefined && asksFor === box.editing} blocked={blocked} later={messagesAfter(box.editing?.entry, held)} subagents={agents} onClose={() => setAsksFor(undefined)} onSend={() => send(false)} />
@@ -707,7 +731,7 @@ function ChatState({ problem, state, ended, starting, known, loaded, waiting, fo
   if (working) {
     return (
       <>
-        <StateDot tone="live" label="" />
+        <StateDot tone={LOOKS.running.tone} label="" />
         <span>Working</span>
         {Number.isFinite(since) && <span className="tabular-nums text-muted-foreground" aria-hidden="true">{formatDuration(Math.max(1000, now - since))}</span>}
         {helpers && !hasList && <span className={quiet}>{helpers}</span>}
@@ -717,7 +741,7 @@ function ChatState({ problem, state, ended, starting, known, loaded, waiting, fo
   if (waiting && !forMessage) {
     return (
       <>
-        <StateDot tone="waiting" label="" />
+        <StateDot tone={LOOKS.needs_you.tone} label="" />
         <span className="truncate">Waiting for your answer</span>
       </>
     )
@@ -725,7 +749,7 @@ function ChatState({ problem, state, ended, starting, known, loaded, waiting, fo
   if (helpers) {
     return (
       <>
-        <StateDot tone="live" label="" />
+        <StateDot tone={LOOKS.running.tone} label="" />
         <span className="truncate">{hasList ? 'Agents' : helpers} still working</span>
       </>
     )

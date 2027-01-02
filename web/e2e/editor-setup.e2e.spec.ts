@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import * as fs from 'node:fs'
+import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeRun } from './setup'
@@ -9,6 +10,9 @@ import { STATE_ENV } from './state'
 // is run or downloaded: the program is in its folder already, as after a download, and systemctl is a
 // script that starts the stand-in (fake-editor.mjs) in place of the service.
 
+// Only Linux replaces the daemon's service manager with this fixture.
+test.skip(process.platform !== 'linux', 'This fixture replaces systemd on Linux.')
+
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fake-editor.mjs')
 /** The version that the program pins. */
 const VERSION = /Version: "([\d.]+)"/.exec(fs.readFileSync(new URL('../../internal/editor/pin.go', import.meta.url), 'utf8'))![1]
@@ -16,14 +20,14 @@ const systemctl = (root: string) => `#!/usr/bin/python3
 import os, signal, subprocess, sys
 root, args = ${JSON.stringify(root)}, sys.argv[1:]
 pid = os.path.join(root, "editor.pid")
-socket = os.path.join(root, "run", "helmyard-editor", "editor.sock")
+socket = os.path.join(root, "run", "sessionbay-editor", "editor.sock")
 if "is-system-running" in args:
     print("running")
-elif "helmyard-editor.service" in args and "restart" in args:
+elif "sessionbay-editor.service" in args and "restart" in args:
     os.makedirs(os.path.dirname(socket), 0o700, exist_ok=True)
     child = subprocess.Popen([${JSON.stringify(process.execPath)}, ${JSON.stringify(FAKE)}, socket], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     open(pid, "w").write(str(child.pid))
-elif "helmyard-editor.service" in args and "disable" in args:
+elif "sessionbay-editor.service" in args and "disable" in args:
     os.kill(int(open(pid).read()), signal.SIGTERM)
     os.remove(pid)
     os.remove(socket)
@@ -32,14 +36,14 @@ elif "helmyard-editor.service" in args and "disable" in args:
 let run: Awaited<ReturnType<typeof makeRun>>
 let shared: string | undefined
 let bin: string
-const inData = (...parts: string[]) => path.join(run.state.env.HELMYARD_DATA_DIR, 'editor', ...parts)
+const inData = (...parts: string[]) => path.join(run.state.env.SESSIONBAY_DATA_DIR, 'editor', ...parts)
 
 test.beforeAll(async () => {
   shared = process.env[STATE_ENV]
-  bin = fs.mkdtempSync('/tmp/helmyard-bin-')
+  bin = fs.mkdtempSync(path.join(os.tmpdir(), 'hy-bin-'))
   fs.mkdirSync(path.join(bin, 'run'), { mode: 0o700 })
   fs.writeFileSync(path.join(bin, 'systemctl'), systemctl(bin), { mode: 0o755 })
-  run = await makeRun(() => '', { PATH: `${bin}:/usr/local/bin:/usr/bin:/bin`, XDG_RUNTIME_DIR: path.join(bin, 'run') })
+  run = await makeRun(() => 'updates: { check: false }\n', { PATH: `${bin}:/usr/local/bin:/usr/bin:/bin`, XDG_RUNTIME_DIR: path.join(bin, 'run') })
   fs.mkdirSync(inData('cli', VERSION), { recursive: true, mode: 0o700 })
   fs.writeFileSync(inData('cli', VERSION, 'code'), '', { mode: 0o700 })
 })

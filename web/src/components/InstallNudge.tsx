@@ -4,13 +4,13 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { installSteps, runsInstalled } from '@/lib/installHelp'
 import type { InstallPromptState } from '@/lib/useInstallPrompt'
+import { cn } from '@/lib/utils'
 
-const STORAGE_KEY = 'helmyard-install-nudge-dismissed'
+const STORAGE_KEY = 'sessionbay-install-nudge-dismissed'
 
-// Recommends installing to a browser tab, until "Not now". It takes its own line under the header,
-// so it covers nothing, and it stays away from the pages that need the whole height for a terminal,
-// a chat or the editor, and from the setup, which has questions of its own.
-export function InstallNudge({ available, onInstall }: InstallPromptState) {
+// Recommends installing to a browser tab, until "Not now". It takes its own row and keeps away
+// from terminals, Chat, the editor and setup.
+export function InstallNudge({ available, onInstall, className }: InstallPromptState & { className?: string }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const [hidden, setHidden] = useState(() => runsInstalled() || window.localStorage.getItem(STORAGE_KEY) === '1')
 
@@ -32,12 +32,12 @@ export function InstallNudge({ available, onInstall }: InstallPromptState) {
 
   return (
     <aside
-      aria-label="Install Helmyard"
-      className="relative z-10 mx-3 mb-1 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-primary/25 bg-card/80 px-4 py-2 text-sm"
+      aria-label="Install SessionBay"
+      className={cn('relative z-10 mx-3 mb-1 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-primary/25 bg-card/80 px-4 py-2 text-sm', className)}
     >
       <Download aria-hidden className="h-4 w-4 shrink-0 text-primary" />
       <p className="min-w-0 flex-1 basis-48">
-        <span className="font-medium">Install Helmyard</span>{' '}
+        <span className="font-medium">Install SessionBay</span>{' '}
         <span className="text-muted-foreground">{available ? 'to open it in a window of its own.' : steps}</span>
       </p>
       <div className="ml-auto flex items-center gap-1">

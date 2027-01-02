@@ -12,8 +12,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/tasks"
-	"github.com/engeloded/helmyard/internal/update"
+	"github.com/engeloded/sessionbay/internal/tasks"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 // taskHost has a fake Python and a tiny engine.
@@ -169,9 +169,9 @@ func TestAnInstallOfTheTicketEngineAndARestartKeepApart(t *testing.T) {
 		t.Errorf("during a restart: %d %s", status, body)
 	}
 	// A restart that failed late does not refuse for ever.
-	r.server.jobsMu.Lock()
+	r.server.updateMu.Lock()
 	r.server.restartAsked = time.Now().Add(-restartWait)
-	r.server.jobsMu.Unlock()
+	r.server.updateMu.Unlock()
 	r.tasksAnswer("POST", "/api/setup/tasks/install", 202)
 	r.tasksDone()
 }
@@ -192,7 +192,7 @@ func TestTheSetupNamesWhatJiraNeeds(t *testing.T) {
 	}
 }
 
-func TestHelmyardTasksCanOnlyBeChosenOnceItIsInstalled(t *testing.T) {
+func TestSessionBayTasksCanOnlyBeChosenOnceItIsInstalled(t *testing.T) {
 	r := newRig(t)
 	h := r.taskHost()
 	raw, err := os.ReadFile(r.configPath())

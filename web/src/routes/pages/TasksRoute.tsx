@@ -8,7 +8,7 @@ const TasksPage = lazy(() => import('./TasksPage').then((m) => ({ default: m.Tas
 
 const TaskSettingsPage = lazy(() => import('./TaskSettingsPage').then((m) => ({ default: m.TaskSettingsPage })))
 
-const loading = <p className="animate-pulse py-10 text-center text-sm text-muted-foreground">Loading…</p>
+const loading = <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
 
 /** A page about tickets: there is none unless the daemon says so. */
 function WithTasks({ children }: { children: ReactNode }) {

@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Issues are public. Remove tokens, paths, company names and anything from your work before you paste.
-        [How to report a bug](https://github.com/engeloded/helmyard/blob/develop/docs/reporting-bugs.md) says where to find
+        [How to report a bug](https://github.com/engeloded/sessionbay/blob/develop/docs/reporting-bugs.md) says where to find
         all of this. Security problems go to the Security tab, not here.
   - type: textarea
     id: steps
@@ -30,8 +30,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Helmyard version and commit
-      description: "`helmyard version`"
+      label: SessionBay version and commit
+      description: "`sessionbay version`"
     validations:
       required: true
   - type: input
@@ -54,14 +54,14 @@ body:
   - type: textarea
     id: doctor
     attributes:
-      label: helmyard doctor
-      description: "`helmyard doctor --no-agents`"
+      label: sessionbay doctor
+      description: "`sessionbay doctor --no-agents`"
       render: text
   - type: textarea
     id: log
     attributes:
       label: Log lines
-      description: "Linux: `journalctl --user -u helmyard -n 100 --no-pager`. Mac: `tail -n 100 ~/.local/share/helmyard/daemon.log`."
+      description: "Linux: `journalctl --user -u sessionbay -n 100 --no-pager`. Mac: `tail -n 100 ~/.local/share/sessionbay/daemon.log`."
       render: text
   - type: textarea
     id: more

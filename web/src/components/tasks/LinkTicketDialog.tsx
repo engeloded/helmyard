@@ -171,7 +171,7 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
             ))}
           </ul>
           {list && found.length === 0 && !list.loading && !list.problem && !list.truncated && <p className="text-sm text-muted-foreground">No open ticket has that.</p>}
-          {(!list || (list.loading && found.length === 0)) && !problem && <p className="animate-pulse text-sm text-muted-foreground">Loading tickets…</p>}
+          {(!list || (list.loading && found.length === 0)) && !problem && <p className="text-sm text-muted-foreground">Loading tickets…</p>}
           {found.length > count && (
             <Button variant="ghost" size="sm" className="min-tap-44" onClick={() => setCount(count + SHOWN)}>
               Show more of {found.length}

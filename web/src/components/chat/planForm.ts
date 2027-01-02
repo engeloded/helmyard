@@ -24,7 +24,7 @@ export interface PlanState {
 
 const CHANGED = 'This plan is not on the agent’s screen now, so nothing was sent.'
 const REFUSALS: Partial<Record<ChatRefusal, string>> = {
-  'not-found': 'Helmyard cannot type into this session. Answer in Terminal.',
+  'not-found': 'SessionBay cannot type into this session. Answer in Terminal.',
   dead: 'The session has ended.',
   question: CHANGED,
   busy: 'Somebody types in Terminal, or something else is on its way to this session, so nothing was sent. Try again in a moment.',

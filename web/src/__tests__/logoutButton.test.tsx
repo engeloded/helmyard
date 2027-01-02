@@ -22,7 +22,7 @@ describe('LogoutButton', () => {
   it('forgets what was typed for the terminals, also what an earlier page left', async () => {
     logOut.mockResolvedValue(undefined)
     navigate.mockReset()
-    sessionStorage.setItem('helmyard-command-draft:old', JSON.stringify({ text: 'old', sending: [], returned: false }))
+    sessionStorage.setItem('sessionbay-command-draft:old', JSON.stringify({ text: 'old', sending: [], returned: false }))
     sessionStorage.setItem('another', 'kept')
     changeDraft('s1', (draft) => lineSent(draft, 7, 'secret'))
     render(<LogoutButton toast={toast} />)
@@ -37,7 +37,7 @@ describe('LogoutButton', () => {
   it('forgets what was written in Chat, also what an earlier page left', async () => {
     logOut.mockResolvedValue(undefined)
     navigate.mockReset()
-    localStorage.setItem('helmyard-chat-draft:old', JSON.stringify({ text: 'old', photos: [] }))
+    localStorage.setItem('sessionbay-chat-draft:old', JSON.stringify({ text: 'old', photos: [] }))
     localStorage.setItem('another', 'kept')
     const box = outboxOf('s1')
     box.write('secret')

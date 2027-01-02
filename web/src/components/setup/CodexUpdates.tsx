@@ -9,7 +9,7 @@ export function CodexUpdates({ skips, onChange }: { skips: boolean; onChange: (s
     <fieldset className="space-y-2">
       <legend className="font-medium">Codex’s update check</legend>
       <p className="text-muted-foreground">
-        Accepting an update inside a session closes it. This is only for sessions that Helmyard starts, and nothing is written into Codex’s config.
+        Accepting an update inside a session closes it. This is only for sessions that SessionBay starts, and nothing is written into Codex’s config.
       </p>
       {CHOICES.map((choice) => (
         <label key={choice.label} className="flex min-h-11 cursor-pointer items-start gap-2 py-1">

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import projects, restoring
+from sessionbay_tasks import projects, restoring
 from tests.support import git
 from tests.support_projects import NEW, home, shop  # noqa: F401  (fixtures)
 from tests.support_publish import published, run_git  # noqa: F401  (fixtures)

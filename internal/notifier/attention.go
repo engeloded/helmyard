@@ -14,13 +14,19 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/guard"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/marker"
 )
 
 const (
 	// keep is how long a wait that is not seen is remembered, so that one that shows again,
 	// such as after a file could not be read, alerts no second time.
 	keep = 7 * 24 * time.Hour
+	// keepFar is the same for one of another server, which can be away for long while it waits there, and
+	// maxFar how many of a server are remembered besides those that wait now.
+	keepFar = 90 * 24 * time.Hour
+	maxFar  = 200
 	// saveSeen is how often the last sighting of a long wait is stored.
 	saveSeen = 24 * time.Hour
 	// A refused send is retried from retryMin, doubling to retryMax.
@@ -32,8 +38,12 @@ const (
 type record struct {
 	LastSeen  time.Time `json:"last_seen"`
 	Announced bool      `json:"announced,omitempty"`
+	Server    string    `json:"server,omitempty"` // where it waits, "" for this machine
 	// Delivered lists the destinations that accepted it, so a retry repeats none.
 	Delivered map[string]bool `json:"delivered,omitempty"`
+	// Tried is the switch of an alert whose send has begun and not succeeded everywhere. It is
+	// stored, so that turning the kind off drops the retry also after a restart.
+	Tried marker.Kind `json:"tried,omitempty"`
 
 	open      bool
 	sending   map[string]bool // background destinations that have not answered
@@ -56,6 +66,8 @@ type Notifier struct {
 	wake chan struct{}
 	// sending counts the sends to background transports.
 	sending sync.WaitGroup
+	// telling counts those of Tell, which can come after Run has ended.
+	telling sync.WaitGroup
 
 	mu      sync.Mutex // guards what follows; not held during a send
 	records map[string]*record
@@ -73,16 +85,26 @@ func New(cfg Config) *Notifier {
 	if err := n.load(); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		log.Printf("notifier: what was announced cannot be read, starting over: %v", err)
 	}
+	if cfg.Switches != nil {
+		cfg.Switches.dropped = n.drop
+	}
 	return n
 }
 
 func (n *Notifier) observe(open []item, waits []Wait, paused map[string]harness.Limit) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	now := n.cfg.Now()
 	n.waits, n.paused = waits, maps.Clone(paused)
+	n.see("", open)
+}
+
+// see takes open as all that waits at one server, "" for this machine. It needs the lock.
+func (n *Notifier) see(server string, open []item) {
+	now := n.cfg.Now()
 	for _, r := range n.records {
-		r.open = false
+		if r.Server == server {
+			r.open = false
+		}
 	}
 	for _, one := range open {
 		r := n.records[one.event.Key]
@@ -96,13 +118,16 @@ func (n *Notifier) observe(open []item, waits []Wait, paused map[string]harness.
 		if now.Sub(r.LastSeen) >= saveSeen {
 			r.LastSeen, n.dirty = now, true
 		}
-		r.open, r.item = true, one
+		r.Server, r.open, r.item = server, true, one
 	}
 	for key, r := range n.records {
-		if !r.open && now.Sub(r.LastSeen) >= keep {
+		if !r.open && (now.Sub(r.LastSeen) >= keepFar || r.Server == "" && now.Sub(r.LastSeen) >= keep) {
 			delete(n.records, key)
 			n.dirty = true
 		}
+	}
+	if server != "" {
+		n.thin(server)
 	}
 	n.save()
 }
@@ -117,8 +142,15 @@ func (n *Notifier) deliver(ctx context.Context) bool {
 		if !r.open || !r.item.alerts || r.Announced || now.Sub(r.firstSeen) < r.item.settle || now.Before(r.nextTry) {
 			continue
 		}
+		if !n.cfg.Switches.Wants(r.item.event.Asks, r.item.event.SessionID) {
+			// Dealt with, so that turning the kind on again does not ring for what is old.
+			r.Announced, r.Delivered, n.dirty = true, nil, true
+			n.save()
+			return true
+		}
+		r.Tried = switchOf(r.item.event.Asks, r.item.event.SessionID)
 		if n.send(ctx, r) {
-			r.Announced, r.Delivered = true, nil
+			r.Announced, r.Delivered, r.Tried = true, nil, ""
 		} else {
 			r.backoff = min(max(r.backoff*2, retryMin), retryMax)
 			r.nextTry = now.Add(r.backoff)
@@ -128,6 +160,18 @@ func (n *Notifier) deliver(ctx context.Context) bool {
 		return true
 	}
 	return false
+}
+
+// drop deals with every alert of a kind that has been tried and would be tried again.
+func (n *Notifier) drop(kind marker.Kind) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, r := range n.records {
+		if r.Tried == kind && !r.Announced {
+			r.Announced, r.Delivered, r.Tried, n.dirty = true, nil, "", true
+		}
+	}
+	n.save()
 }
 
 // send reports whether every destination has accepted the alert. It is called with the lock
@@ -140,12 +184,12 @@ func (n *Notifier) send(ctx context.Context, r *record) (all bool) {
 		if r.Delivered[destination] {
 			return
 		}
-		if !r.open {
+		if !r.open || r.Announced {
 			all = false
 			return
 		}
 		n.mu.Unlock()
-		err := send()
+		err := guard.Do("sending an alert", send) // a panic would find the lock released
 		n.mu.Lock()
 		if err != nil {
 			log.Printf("notifier: %s: %v", destination, err)
@@ -159,6 +203,9 @@ func (n *Notifier) send(ctx context.Context, r *record) (all bool) {
 		n.save()
 	}
 	for i, t := range n.cfg.Transports {
+		if _, ok := t.(*InApp); ok && ev.Server != "" {
+			continue // Import has put it there
+		}
 		name := fmt.Sprintf("%T#%d", t, i)
 		if _, ok := t.(background); ok {
 			if !r.Delivered[name] {
@@ -182,7 +229,7 @@ func (n *Notifier) send(ctx context.Context, r *record) (all bool) {
 // sendAside sends to a background transport. It is called with the lock held. Stopping the
 // daemon does not cut the send off, which the transport's own timeout bounds.
 func (n *Notifier) sendAside(ctx context.Context, r *record, destination string, t Transport) {
-	if !r.open || r.sending[destination] {
+	if !r.open || r.Announced || r.sending[destination] {
 		return
 	}
 	if r.sending == nil {
@@ -192,7 +239,7 @@ func (n *Notifier) sendAside(ctx context.Context, r *record, destination string,
 	ev := r.item.event
 	ctx = context.WithoutCancel(ctx)
 	n.sending.Go(func() {
-		err := t.Send(ctx, ev)
+		err := guard.Do("sending an alert", func() error { return t.Send(ctx, ev) })
 		n.mu.Lock()
 		defer n.mu.Unlock()
 		delete(r.sending, destination)

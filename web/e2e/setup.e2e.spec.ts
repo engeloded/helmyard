@@ -1,6 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
+import * as https from 'node:https'
+import * as http from 'node:http'
 import * as net from 'node:net'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -32,7 +34,7 @@ const inHome = (...parts: string[]) => inRoot('home', ...parts)
 
 test.beforeEach(async () => {
   shared = process.env[STATE_ENV]
-  bin = fs.mkdtempSync('/tmp/helmyard-bin-')
+  bin = fs.mkdtempSync('/tmp/sessionbay-bin-')
   const PATH = `${path.join(bin, 'now')}:/usr/local/bin:/usr/bin:/bin`
   run = await makeRun((root) => {
     const own = path.join(root, 'bin')
@@ -42,7 +44,7 @@ test.beforeEach(async () => {
     fs.symlinkSync(FAKE_CODEX, path.join(own, 'codex'))
     fs.symlinkSync(own, path.join(bin, 'now'))
     return ''
-  }, { PATH, HELMYARD_SESSION_PATH: PATH, HELMYARD_CONFIG: '' })
+  }, { PATH, SESSIONBAY_SESSION_PATH: PATH, SESSIONBAY_CONFIG: '' })
 })
 
 test.afterEach(async () => {
@@ -55,6 +57,18 @@ test.afterEach(async () => {
 })
 
 const step = (page: Page, name: string) => page.getByRole('region', { name })
+/** Pictures of a state in both themes, for who looks at the change. */
+async function shot(page: Page, name: string) {
+  const folder = process.env.SESSIONBAY_SHOTS
+  if (!folder) return
+  const width = page.viewportSize()!.width
+  for (const mode of ['dark', 'light']) {
+    await page.evaluate((mode) => (document.documentElement.className = mode), mode)
+    await page.screenshot({ path: `${folder}/${name}-${width}-${mode}.png`, animations: 'disabled' })
+  }
+  await page.evaluate(() => (document.documentElement.className = 'dark'))
+}
+
 async function restarted(ask: () => Promise<void>, address: string) {
   await ask()
   await expect.poll(() => fs.existsSync(inRoot('restart-wanted'))).toBe(true)
@@ -90,7 +104,7 @@ test('a new install opens its setup, installs the hooks on a click and has Codex
   await page.getByRole('button', { name: 'Install hooks' }).click()
   await page.getByRole('button', { name: 'Approve in Codex' }).click()
   await expect(page.getByText('The hooks are in place')).toBeVisible()
-  expect(fs.readFileSync(inHome('.claude', 'settings.json'), 'utf8')).toContain('helmyard-hook')
+  expect(fs.readFileSync(inHome('.claude', 'settings.json'), 'utf8')).toContain('sessionbay-hook')
   expect(fs.readFileSync(inHome('.codex', 'hooks.json'), 'utf8')).toContain('[{"type": "command", "command": "other"}]')
   const trust = fs.readFileSync(inHome('.codex', 'config.toml'), 'utf8')
   expect(trust.match(/trusted_hash/g)).toHaveLength(2)
@@ -100,24 +114,54 @@ test('a new install opens its setup, installs the hooks on a click and has Codex
   await page.getByRole('textbox', { name: /^Shell/ }).fill('bash --norc')
   await fits()
   await next()
+  const devices = step(page, 'Other devices')
+  await expect(devices.getByRole('radio', { name: /^Not now/ })).toBeChecked()
+  await fits()
+  await shot(page, 'setup-devices')
+  await devices.getByRole('radio', { name: /^Tailscale/ }).check()
+  await next()
+  await expect(step(page, 'Finish')).toContainText('Then: set up Tailscale')
+  await shot(page, 'setup-finish')
   await restarted(() => page.getByRole('button', { name: 'Finish' }).click(), new URL(run.state.apiURL).host)
-  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached({ timeout: 20_000 })
-  const written = fs.readFileSync(inHome('.config', 'helmyard', 'config.yaml'), 'utf8')
+  // The guided steps of the way that was chosen.
+  await expect(page).toHaveURL(/\/settings\/remote$/, { timeout: 20_000 })
+  const address = page.getByRole('region', { name: 'Address' })
+  await expect(address.getByRole('radio', { name: /^Tailscale/ })).toBeChecked()
+  await expect(address).toContainText('Sign this computer in to Tailscale')
+  await shot(page, 'setup-then-remote')
+  // Taken once: a page that is loaded anew asks Tailscale nothing.
+  await page.reload()
+  await expect(address.getByRole('radio', { name: /^Tailscale/ })).not.toBeChecked()
+  const written = fs.readFileSync(inHome('.config', 'sessionbay', 'config.yaml'), 'utf8')
   expect(written).toContain('recovery:\n  default: continue\n')
   expect(written).toContain('shell: [bash, --norc]\n')
 
   // It does not open again by itself, and the Settings lead back. All is well with the hooks.
   await page.goto(run.state.baseURL + '/settings')
   await expect(page.getByRole('link', { name: 'Open the setup' })).toBeVisible()
-  await page.getByRole('link', { name: 'Hooks', exact: true }).click()
-  await expect(page.getByText('The hooks of Claude Code and Codex are installed.')).toBeVisible()
+  await page.getByRole('link', { name: 'Agents', exact: true }).click()
+  const hooks = page.getByRole('region', { name: 'Agent hooks' })
+  await expect(hooks.getByText('The hooks of Claude Code and Codex are installed.')).toBeVisible()
+  await page.goto(run.state.baseURL + '/settings/hooks')
+  await expect(page).toHaveURL(/\/settings\/agents#agent-hooks$/)
+  await expect(hooks).toBeVisible()
+  await fits()
   fs.rmSync(inHome('.claude', 'settings.json'))
   await page.reload()
   await expect(page.getByRole('button', { name: 'Install hooks' })).toBeVisible()
   await page.goto(run.state.baseURL + '/settings')
-  await expect(page.getByRole('link', { name: 'Hooks, To do' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Agents, To do' })).toBeVisible()
   await page.getByRole('link', { name: 'Open the setup' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Setup' })).toBeVisible()
+})
+
+test('a setup at which the page was loaded can be left', async ({ page, context }) => {
+  await context.addCookies(run.cookies)
+  await page.goto(run.state.baseURL + '/setup')
+  await expect(step(page, 'Agents')).toContainText('Claude Code')
+  await page.getByRole('button', { name: 'Skip the setup' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
+  await expect(page.getByRole('heading', { level: 1, name: 'Setup' })).toBeHidden()
 })
 
 const freePort = () =>
@@ -132,7 +176,7 @@ test('the address can be opened to the network, where a browser still has to log
   const ip = Object.values(os.networkInterfaces()).flat().find((one) => one?.family === 'IPv4' && !one.internal)?.address
   test.skip(!ip, 'this machine is on no network')
   const port = await freePort()
-  const file = inHome('.config', 'helmyard', 'config.yaml')
+  const file = inHome('.config', 'sessionbay', 'config.yaml')
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, `listen: 127.0.0.1:${port}\n`)
   await stopDaemon(run.state)
@@ -145,15 +189,16 @@ test('the address can be opened to the network, where a browser still has to log
   }
   expect(links()).toHaveLength(1)
   await logIn(links()[0])
-  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
   await page.goto(new URL('/setup', links()[0]).href)
   await expect(step(page, 'Agents')).toContainText('Claude Code')
   for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('radio', { name: /Everyone/ }).check()
   await expect(page.getByRole('note')).toContainText('plain HTTP')
   await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Next' }).click()
   await restarted(() => page.getByRole('button', { name: 'Finish' }).click(), '')
-  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached({ timeout: 20_000 })
   expect(fs.readFileSync(file, 'utf8')).toBe(`listen: "0.0.0.0:${port}"\n`)
 
   await context.clearCookies()
@@ -162,8 +207,96 @@ test('the address can be opened to the network, where a browser still has to log
   const asked = await page.request.get(`http://${ip}:${port}/api/config`)
   expect(asked.status()).toBe(401)
   await logIn(there!)
-  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
   await page.goto(`http://${ip}:${port}/settings/network`)
   await expect(page.getByRole('radio', { name: /Everyone/ })).toBeChecked()
   await expect(page.getByLabel('Port', { exact: true })).toHaveValue(String(port))
+})
+
+const NAME = 'sessionbay.example.com'
+
+/** An https proxy on this computer, as the user's own would be: it passes the Host on unchanged. */
+async function proxyTo(port: number, folder: string) {
+  const [key, cert] = [path.join(folder, 'key.pem'), path.join(folder, 'cert.pem')]
+  cp.execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', `/CN=${NAME}`, '-keyout', key, '-out', cert], { stdio: 'ignore' })
+  const server = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (asked, answer) => {
+    const on = http.request({ host: '127.0.0.1', port, path: asked.url, method: asked.method, headers: asked.headers }, (got) => {
+      answer.writeHead(got.statusCode!, got.headers)
+      got.pipe(answer)
+    })
+    on.on('error', () => answer.writeHead(502).end())
+    asked.pipe(on)
+  })
+  server.on('upgrade', (asked, socket, head) => {
+    const on = net.connect(port, '127.0.0.1', () => {
+      const headers = asked.rawHeaders.reduce((all, word, i) => all + word + (i % 2 ? '\r\n' : ': '), '')
+      on.write(`${asked.method} ${asked.url} HTTP/1.1\r\n${headers}\r\n`)
+      on.write(head)
+      on.pipe(socket).pipe(on)
+    })
+    on.on('error', () => socket.destroy())
+    socket.on('error', () => on.destroy())
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  const close = () => {
+    server.closeAllConnections()
+    server.close()
+  }
+  return { port: (server.address() as net.AddressInfo).port, close }
+}
+
+for (const from of ['Home', 'the Settings']) test(`logged in at the https address, one button on ${from} closes the plain one`, async ({ browser }, info) => {
+  const where = from === 'Home' ? '' : 'settings/remote'
+  const ip = Object.values(os.networkInterfaces()).flat().find((one) => one?.family === 'IPv4' && !one.internal)?.address
+  test.skip(!ip, 'this machine is on no network')
+  const port = await freePort()
+  const file = inHome('.config', 'sessionbay', 'config.yaml')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, `# mine\nlisten: 0.0.0.0:${port}\n`)
+  fs.writeFileSync(path.join(run.state.env.SESSIONBAY_DATA_DIR, 'remote.json'), JSON.stringify({ version: 1, way: 'other', origin: `https://${NAME}` }))
+  await stopDaemon(run.state)
+  await startDaemon(run.state, '')
+  const proxy = await proxyTo(port, inRoot())
+  // A browser of its own, which finds the name at the proxy.
+  const own = await browser.browserType().launch({ args: [`--host-resolver-rules=MAP ${NAME}:443 127.0.0.1:${proxy.port}`, '--no-proxy-server'] })
+  try {
+    const { viewport, userAgent, isMobile, hasTouch } = info.project.use
+    const page = await (await own.newContext({ viewport, userAgent, isMobile, hasTouch, ignoreHTTPSErrors: true, serviceWorkers: 'block' })).newPage()
+    const { code } = JSON.parse(cp.execFileSync(run.state.bin, ['login', '--json'], { env: run.state.env }).toString()) as { code: string }
+    await page.goto(`https://${NAME}/login#code=${code}`)
+    await page.getByRole('button', { name: 'Log in' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
+    const card = page.getByRole('region', { name: 'Plain address' })
+    const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+    await expect(card).toContainText(`plain http at port ${port}.`)
+    await expect(card).toContainText(`https://${NAME} and the computer that runs SessionBay lead here`)
+    expect(await fits()).toBe(true)
+    await shot(page, 'close-home')
+    await page.goto(`https://${NAME}/settings/remote`)
+    await expect(card).toBeVisible()
+    await expect(card.getByRole('button', { name: 'Not now' })).toHaveCount(0)
+    expect(await fits()).toBe(true)
+    await shot(page, 'close-settings')
+    await page.goto(`https://${NAME}/${where}`)
+    expect((await fetch(`http://${ip}:${port}/api/healthz`)).ok).toBe(true)
+
+    await card.getByRole('button', { name: 'Close the plain address' }).click()
+    await expect(card).toContainText('SessionBay restarts')
+    await shot(page, `close-restarting${where && '-settings'}`)
+    await restarted(async () => {}, '')
+    await expect(page.getByText('The plain address is closed', { exact: true })).toBeVisible({ timeout: 20_000 })
+    await expect(card).toHaveCount(0)
+    // The written file is taken for the page's own, so nothing asks to undo the close.
+    await expect(page.getByRole('button', { name: 'Keep my text' })).toHaveCount(0)
+    await expect(page.getByText(/unsaved changes/i)).toHaveCount(0)
+    await shot(page, `close-done${where && '-settings'}`)
+    expect(fs.readFileSync(file, 'utf8')).toBe(`# mine\nlisten: "127.0.0.1:${port}"\n`)
+    await expect(fetch(`http://${ip}:${port}/api/healthz`)).rejects.toThrow()
+    await page.goto(`https://${NAME}/`)
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
+    await expect(card).toHaveCount(0)
+  } finally {
+    await own.close()
+    proxy.close()
+  }
 })

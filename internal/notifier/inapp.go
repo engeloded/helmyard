@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/sessionbay/internal/marker"
 )
 
 const (
@@ -34,6 +34,13 @@ type Bell struct {
 	Prompt     string      `json:"prompt,omitempty"`
 	Message    string      `json:"message"`
 	InTerminal bool        `json:"in_terminal,omitempty"`
+	// Server is the key of the SessionBay where it rang, absent for this one. The key of the wait has it
+	// in front, and the ids belong to that server.
+	Server string `json:"server,omitempty"`
+	// Page is the path that it leads to, absent for one of a session.
+	Page string `json:"page,omitempty"`
+	// Own is set in an answer to the browser whose login it tells of. It is not kept.
+	Own bool `json:"own,omitempty"`
 }
 
 // History keeps the bells across restarts; the ledger does.
@@ -41,8 +48,18 @@ type History interface {
 	LoadBell(keep int) ([]uint64, [][]byte, error)
 	LastBellID() (uint64, error)
 	AddBell(id uint64, body []byte, keep int) error
+	AddBellFrom(server string, mark, id uint64, body []byte, keep int) error
 	DeleteBell(id uint64) error
 	ClearBell() error
+}
+
+// edgeOf is how urgent a page takes an alert of this kind: a finished turn does not stay on the screen
+// until it is dealt with.
+func edgeOf(asks marker.Kind) string {
+	if asks == marker.Message {
+		return "finished"
+	}
+	return "needs_human"
 }
 
 // InApp is the Transport of the bell. A write of the history that fails is logged: the bell
@@ -85,16 +102,11 @@ func (a *InApp) Send(_ context.Context, ev Event) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := time.Now().UTC()
-	a.last = max(a.last+1, uint64(now.UnixMicro()))
 	b := Bell{
-		ID: a.last, Key: ev.Key, Timestamp: now, Edge: "needs_human", Title: ev.Title, LedgerID: ev.LedgerID, SessionID: ev.SessionID,
+		ID: max(a.last+1, uint64(now.UnixMicro())), Key: ev.Key, Timestamp: now, Edge: ev.edge(), Title: ev.Title, LedgerID: ev.LedgerID, SessionID: ev.SessionID,
 		Cwd: ev.Cwd, TicketKey: ev.TicketKey, Asks: ev.Asks, Prompt: ev.Prompt, Message: ev.Message,
-		InTerminal: ev.InTerminal,
+		InTerminal: ev.InTerminal, Page: ev.Page,
 	}
-	if len(a.bells) >= a.size {
-		a.bells = slices.Delete(a.bells, 0, len(a.bells)-a.size+1)
-	}
-	a.bells = append(a.bells, b)
 	body, err := json.Marshal(b)
 	if err == nil {
 		err = a.history.AddBell(b.ID, body, a.size)
@@ -102,6 +114,17 @@ func (a *InApp) Send(_ context.Context, ev Event) error {
 	if err != nil {
 		log.Printf("notifier: bell history: %v", err)
 	}
+	a.add(b)
+	return nil
+}
+
+// add shows a bell and hands it on. It needs the lock.
+func (a *InApp) add(b Bell) {
+	a.last = b.ID
+	if len(a.bells) >= a.size {
+		a.bells = slices.Delete(a.bells, 0, len(a.bells)-a.size+1)
+	}
+	a.bells = append(a.bells, b)
 	for listener := range a.listeners {
 		select {
 		case listener <- b:
@@ -110,7 +133,6 @@ func (a *InApp) Send(_ context.Context, ev Event) error {
 			close(listener)
 		}
 	}
-	return nil
 }
 
 // Recent returns up to limit bells, newest first; all of them for 0.
@@ -133,11 +155,16 @@ func (a *InApp) Dismiss(id uint64) bool {
 	if i < 0 {
 		return false
 	}
+	a.remove(i)
+	return true
+}
+
+func (a *InApp) remove(i int) {
+	id := a.bells[i].ID
 	a.bells = slices.Delete(a.bells, i, i+1)
 	if err := a.history.DeleteBell(id); err != nil {
 		log.Printf("notifier: bell history: %v", err)
 	}
-	return true
 }
 
 // Clear empties the history.

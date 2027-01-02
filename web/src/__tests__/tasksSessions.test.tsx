@@ -9,6 +9,7 @@ import { boardOf, boardsOf, detailOf, field, listOf, onScreen, serve, taskApi, t
 import { openPage } from './tasksHarness'
 import type { LiveSession } from '../api/types'
 
+vi.mock('../api/tasks', async () => (await import('./tasksWorld')).taskClient)
 vi.mock('../api/client', async () => (await import('./tasksWorld')).taskClient)
 vi.mock('../routes/shellContext', async () => {
   const { world } = await import('./homeWorld')
@@ -46,6 +47,13 @@ describe('the sessions of a ticket', () => {
     fireEvent.click(within(sessions).getByRole('button', { name: 'Unlink worker' }))
     expect(await within(sessions).findByRole('alert')).toHaveTextContent('It works elsewhere.')
     expect(taskApi.link).toHaveBeenLastCalledWith('s1', null)
+  })
+
+  it('offers no session of another server, whose tickets are not these', async () => {
+    world.snapshot = snapshotOf([{ ...make({ id: 's2', label: 'free one' }), project: 'P' }, { ...make({ id: 'abcdef~s9', label: 'far one' }), project: 'P' }])
+    openPage('?ticket=T-3')
+    const choice = await screen.findByRole('combobox', { name: 'Link a session' })
+    expect(within(choice).getAllByRole('option').map((one) => one.textContent)).toEqual(['Link a session…', 'free one'])
   })
 
   it('shows the way up, and the dates', async () => {

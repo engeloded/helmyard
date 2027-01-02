@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useBlocker, useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, useBlocker, useNavigate, useRouterState, useSearch } from '@tanstack/react-router'
 import { ChevronLeft } from 'lucide-react'
 import { Fold } from '@/components/Fold'
 import { LeaveDialog, PowerDialog } from '@/components/settings/SettingsNotes'
@@ -17,11 +17,12 @@ import { lastProject } from '@/lib/tasks/lastProject'
 import { parseTasksSearch } from '@/lib/tasks/search'
 import { fieldLook } from '@/lib/tasks/look'
 import { cn } from '@/lib/utils'
+import { useUnsaved, withinOf } from '@/lib/workspace/edits'
 import { useShell } from '../shellContext'
 
 const note = 'py-10 text-center text-sm text-muted-foreground'
 const link = 'min-tap-44 underline underline-offset-2'
-const banner = 'space-y-2 break-words px-4 py-3 text-sm'
+const banner = 'space-y-2'
 
 /** The input for what is refused, as near to it as there is one. */
 function goToSetting(key: string, field: string) {
@@ -51,6 +52,7 @@ function Settings({ board }: { board: BoardAt }) {
     enableBeforeUnload: () => hasDraft,
     withResolver: true,
   })
+  useUnsaved(hasDraft, useRouterState({ select: (s) => withinOf(s.location.href, ['project', 'board']) }))
 
   const command = joinCommand(commandOf(settings))
   const isNewCommand = command !== '' && command !== joinCommand(commandOf(readSettings(file?.text ?? '')))
@@ -67,12 +69,12 @@ function Settings({ board }: { board: BoardAt }) {
 
   if (state.loadError && !file) {
     return (
-      <p role="alert" className="text-sm text-destructive-text">
+      <Alert>
         The settings could not be read: {state.loadError}{' '}
         <button type="button" className={link} onClick={() => void state.load()}>
           Try again
         </button>
-      </p>
+      </Alert>
     )
   }
   if (!file) return <p className={note}>Loading the settings…</p>
@@ -135,7 +137,7 @@ function Settings({ board }: { board: BoardAt }) {
           </Alert>
         )}
         {fault && !theirs && (
-          <Alert variant="destructive" className={cn(banner, 'text-destructive-text')}>
+          <Alert variant="destructive" className={banner}>
             <p>
               {fault.again ? 'The daemon could not take this just now. You can save again. ' : dirty ? 'This cannot be saved yet. ' : 'The board cannot be used with these settings. '}
               {fault.key && <code className="font-mono text-[13px]">{fault.key}: </code>}
@@ -206,7 +208,7 @@ export function TaskSettingsPage() {
           Tasks
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 ref={heading} tabIndex={-1} className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] outline-none md:text-[2.625rem]">
+          <h1 ref={heading} tabIndex={-1} className="text-[1.75rem] font-display font-normal leading-[1.08] tracking-[-0.02em] outline-none md:text-[2.625rem]">
             Board settings
           </h1>
           {projects && projects.length > 1 && (
@@ -241,12 +243,12 @@ export function TaskSettingsPage() {
         </p>
       </header>
       {error && !(projects && told) && (
-        <p role="alert" className="text-sm text-destructive-text">
+        <Alert>
           The boards could not be read: {error}{' '}
           <button type="button" className={link} onClick={() => void again()}>
             Try again
           </button>
-        </p>
+        </Alert>
       )}
       {!error && (!projects || (project && !told)) && <p className={note}>Loading…</p>}
       {projects?.length === 0 && <p className={note}>No board here has settings of its own.</p>}

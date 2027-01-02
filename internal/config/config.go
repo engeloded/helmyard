@@ -16,8 +16,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // maxFile is far more than a configuration needs.
@@ -32,7 +32,10 @@ const (
 )
 
 // Palettes are the colours the pages can have. The first is the default.
-var Palettes = []string{"fern", "lichen", "lagoon", "iris", "paper", "graphite"}
+var Palettes = []string{"bay", "fern", "lichen", "lagoon", "iris", "paper", "graphite"}
+
+// PaletteChoices are the palettes, and the choice that has the pages take the one of the season.
+var PaletteChoices = append([]string{"seasons"}, Palettes...)
 
 // DefaultListen is reached from this machine only.
 const DefaultListen = "127.0.0.1:7171"
@@ -72,8 +75,6 @@ type Config struct {
 	AllowedOrigins []string
 	// PublicURL is the address that links to the app open, "" to take one from the others.
 	PublicURL string
-	// Servers are other Helmyards that the pages link to, in the file's order.
-	Servers []Server
 	// Warnings are problems that do not keep the file from being used.
 	Warnings []string
 	// Given are the paths of the keys that the file has, such as agents.work.models.
@@ -107,7 +108,7 @@ type Tasks struct {
 type Experimental struct {
 	// Jira allows a project's tasks.mode jira, and GitHub github.
 	Jira, GitHub bool
-	// Tasks allows the ticket board: helmyard tasks, helmyard taskctl and a project's tasks.mode builtin.
+	// Tasks allows the ticket board: sessionbay tasks, sessionbay taskctl and a project's tasks.mode builtin.
 	Tasks bool
 }
 
@@ -160,7 +161,10 @@ type Recovery struct {
 // Alerts says how the user is told that a session needs them.
 type Alerts struct {
 	Browser, Phone, HideTitles bool
-	Ntfy                       Ntfy
+	// SeenWithinMinutes is how long after the last input a page still counts as looked at, so
+	// that a finished turn on it is seen; 0 means that a visible page is enough.
+	SeenWithinMinutes int
+	Ntfy              Ntfy
 }
 
 // Theme says how the pages look.
@@ -182,7 +186,7 @@ func defaults() *Config {
 		TicketPattern: regexp.MustCompile(defaultTicketPattern),
 		Permissions:   store.PermissionAsk,
 		Recovery:      Recovery{Default: store.RecoveryResume, Helpers: recovery.HelpersWithParent, Prompt: recovery.DefaultPrompt},
-		Alerts: Alerts{Browser: true, HideTitles: true, Ntfy: Ntfy{
+		Alerts: Alerts{Browser: true, HideTitles: true, SeenWithinMinutes: 5, Ntfy: Ntfy{
 			Server: defaultNtfyServer, IncludeText: true, Priority: NtfyPriority{"high", "high", "high"},
 		}},
 		Theme:   Theme{Palette: Palettes[0], Clock: true},

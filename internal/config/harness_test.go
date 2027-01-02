@@ -3,7 +3,7 @@ package config
 import (
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 func TestAgentCommandOfAnotherHarnessIsWarnedOf(t *testing.T) {

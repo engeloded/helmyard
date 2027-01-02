@@ -7,13 +7,14 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 	"unicode/utf8"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // LiveLog is a file in which an agent writes its text piece by piece, beside much else. It does
@@ -79,7 +80,7 @@ func readCodexLog(line string) (logEvent, string, time.Time) {
 		case '0':
 			return "\x00"
 		case 'u':
-			code, err := strconv.ParseUint(escape[3:len(escape)-1], 16, 32)
+			code, err := strconv.ParseUint(escape[3:len(escape)-1], 16, 31)
 			isKnown = isKnown && err == nil && utf8.ValidRune(rune(code))
 			return string(rune(code))
 		}
@@ -298,6 +299,7 @@ func othersWrote(file File, since time.Time) bool {
 // lastTurn is the newest turn of a conversation.
 type lastTurn struct {
 	plans bool      // it is in Plan mode, known while it runs
+	began time.Time // zero once it has ended
 	ended time.Time // zero while it runs
 }
 
@@ -314,6 +316,24 @@ const (
 
 // Within a text the quotes would be escaped, so these are only found where an event says them.
 var codexTurnMarks = [][]byte{[]byte(`"type":"task_started"`), []byte(`"type":"task_complete"`), []byte(`"type":"turn_aborted"`)}
+
+// CodexTurn says whether a turn of the conversation in the file runs, and since when. known is false
+// when the file cannot tell: it cannot be read, or the turn is further back than is read. A file
+// without any turn is known, and nothing runs.
+func CodexTurn(path string) (runs bool, began time.Time, known bool) {
+	if turn, ok := lastCodexTurn(path); ok {
+		return turn.ended.IsZero(), turn.began, true
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxTurnRead {
+		return false, time.Time{}, false
+	}
+	text, err := os.ReadFile(path)
+	if err != nil || slices.ContainsFunc(codexTurnMarks, func(mark []byte) bool { return bytes.Contains(text, mark) }) {
+		return false, time.Time{}, false
+	}
+	return false, time.Time{}, true
+}
 
 // lastCodexTurn looks from the end for the last line that begins or ends a turn, without reading
 // the lines after it as what they are.
@@ -369,7 +389,7 @@ func codexTurnAt(f *os.File, mark int64) (lastTurn, bool) {
 	}
 	if at[2] != nil {
 		line, _, _ = bytes.Cut(line, []byte("\n"))
-		return lastTurn{plans: bytes.Contains(line, []byte(`"collaboration_mode_kind":"plan"`))}, true
+		return lastTurn{plans: bytes.Contains(line, []byte(`"collaboration_mode_kind":"plan"`)), began: written}, true
 	}
 	return lastTurn{ended: written}, true
 }

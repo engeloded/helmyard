@@ -24,7 +24,7 @@ ENGINE = 'execve("/usr/bin/python3", ["/usr/bin/python3", "-I", "/x/taskctl.py",
 
 
 @pytest.mark.parametrize(("lines", "wanted"), [
-    (['7 execve("/b/helmyard", ["helmyard", "taskctl", "list"], 0x1 /* 3 vars */) = 0', f"7 {ENGINE}"], Started(1, 0)),
+    (['7 execve("/b/sessionbay", ["sessionbay", "taskctl", "list"], 0x1 /* 3 vars */) = 0', f"7 {ENGINE}"], Started(1, 0)),
     (['7 execve("/x/bin/taskctl", ["/x/bin/taskctl", "list"], 0x1 /* 3 vars */) = 0'], Started(1, 0)),
     ([f"9 {ENGINE.partition(' = 0')[0].removesuffix(')')} <pid changed to 7 ...>", "7     +++ superseded by execve in pid 9 +++", "7     <... execve resumed>) = 0"],
      Started(1, 0)),

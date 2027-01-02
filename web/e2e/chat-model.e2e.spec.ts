@@ -67,7 +67,7 @@ for (const engine of ['webkit', 'chromium'] as const) {
           await page.goto(`${sessionURL(talk.id)}?view=chat`)
 
           // What runs is in sight, without a tap.
-          await expect(line(page)).toHaveText(`${touch ? '' : agent === 'claude' ? 'Claude · ' : 'Codex · '}${first} · medium · ${mode}`)
+          await expect(line(page)).toHaveText(`${touch ? '' : `${agent}-talk · `}${first} · medium · ${mode}`)
           if (touch) {
             // Each part is there as a whole or not at all, and model and effort always fit.
             const parts = await line(page).evaluate((p) => {
@@ -80,6 +80,12 @@ for (const engine of ['webkit', 'chromium'] as const) {
           await expect(line(page)).toBeInViewport()
           await expect(context(page)).toContainText(`84K / ${limit}`)
           await expect(context(page)).toHaveAttribute('data-chat-context', 'calm')
+          const textarea = (await box(page).boundingBox())!
+          const frame = (await page.locator('[data-chat-box] .glass').boundingBox())!
+          expect(textarea.width).toBeGreaterThan(frame.width * 0.9)
+          for (const control of [modelButton(page, first), context(page), page.getByRole('button', { name: 'Send', exact: true })]) {
+            expect((await control.boundingBox())!.y).toBeGreaterThanOrEqual(textarea.y + textarea.height - 1)
+          }
           await shot('idle')
           expect(await chipClash(page)).toEqual([])
           await press(context(page))
@@ -191,7 +197,45 @@ for (const engine of ['webkit', 'chromium'] as const) {
   }
 }
 
-test('the size of the context takes no row, also beside a keyboard', async ({ playwright }) => {
+for (const agent of ['claude', 'codex'] as const) {
+  test(`${agent}: changes the model and effort during an active turn`, async ({ playwright }) => {
+    const talk = await start(agent)
+    const phone = agent === 'claude'
+    const browser = await (phone ? playwright.webkit : playwright.chromium).launch()
+    try {
+      const ctx = await browser.newContext({ ...SCREENS[phone ? 'phone' : 'desktop'], storageState: process.env[STORAGE_ENV] })
+      const page = await ctx.newPage()
+      await page.goto(`${sessionURL(talk.id)}?view=chat`)
+      const { first, second } = talk.models
+      await expect(modelButton(page, first)).toBeVisible()
+      if (agent === 'claude') {
+        keys(talk, 'BTab')
+        await expect(line(page)).toContainText('Auto')
+      }
+      typeIn(talk.tmux, 'work 45')
+      await expect(page.getByRole('log')).toContainText('work 45')
+      await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+      await modelButton(page, first).click()
+      const choice = (name: string | RegExp) => page.getByRole(phone ? 'radio' : 'menuitemradio', { name })
+      await choice(new RegExp(`^${second}`)).click()
+      await expect(choice(new RegExp(`^${second}`)).first()).toHaveAttribute('aria-checked', 'true')
+      await choice('high').click()
+      await expect(choice('high')).toHaveAttribute('aria-checked', 'true')
+      if (agent === 'claude') {
+        await choice('Manual').click()
+        await expect(choice('Manual')).toHaveAttribute('aria-checked', 'true')
+      }
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+      expect(fs.readFileSync(talk.file, 'utf8')).not.toMatch(/turn_aborted|Request interrupted by user|Answer to work 45/)
+    } finally {
+      await browser.close()
+      await kill(talk.id)
+    }
+  })
+}
+
+test('the context meter stays below the text and beside Send with a keyboard open', async ({ playwright }) => {
   const talk = await start('claude')
   const browser = await playwright.webkit.launch()
   try {
@@ -201,10 +245,12 @@ test('the size of the context takes no row, also beside a keyboard', async ({ pl
       await page.goto(`${sessionURL(talk.id)}?view=chat`)
       await expect(context(page)).toContainText('84K')
       await box(page).focus()
-      const height = () => page.getByRole('log').evaluate((el) => el.clientHeight)
-      const before = await height()
-      await context(page).evaluate((el) => { el.parentElement!.style.display = 'none' })
-      expect(await height()).toBe(before)
+      const text = (await box(page).boundingBox())!
+      const meter = (await context(page).boundingBox())!
+      const send = (await page.getByRole('button', { name: 'Send', exact: true }).boundingBox())!
+      expect(meter.y).toBeGreaterThanOrEqual(text.y + text.height - 1)
+      expect(meter.x + meter.width).toBeLessThanOrEqual(send.x)
+      expect(meter.y).toBeCloseTo(send.y)
       const wide = await page.evaluate(() => document.documentElement.scrollWidth)
       expect(wide).toBeLessThanOrEqual(viewport.width)
       await ctx.close()

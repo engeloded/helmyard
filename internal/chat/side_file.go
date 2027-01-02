@@ -17,8 +17,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/engeloded/helmyard/internal/gitview"
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/gitview"
+	"github.com/engeloded/sessionbay/internal/guard"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 const (
@@ -129,7 +130,8 @@ func firstBeside(file File) beside {
 }
 
 // linesFrom gives the whole lines between two offsets and returns where the first one begins that
-// is not whole yet. A start within a line gives the rest of that line, which is no JSON.
+// is not whole yet. A start within a line gives the rest of that line, which is no JSON. A line that
+// next panics on is passed over.
 func linesFrom(f io.ReaderAt, start, end int64, next func([]byte)) (int64, error) {
 	var rest []byte
 	for at := start; at < end; {
@@ -144,7 +146,7 @@ func linesFrom(f io.ReaderAt, start, end int64, next func([]byte)) (int64, error
 			continue
 		}
 		for line := range bytes.Lines(append(rest, chunk[:whole]...)) {
-			next(line)
+			_ = guard.Do("reading a line for the side panel", func() error { next(line); return nil })
 			start += int64(len(line))
 		}
 		rest = chunk[whole:]

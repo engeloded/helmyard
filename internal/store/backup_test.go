@@ -51,6 +51,15 @@ var oldRows = [][]string{
 		`INSERT INTO progress(session_id,report,updated_at) VALUES('z','{}','` + oldTime + `')`},
 	{`INSERT INTO sessions(rowid,id,agent,harness,permission_mode,cwd,tmux_session,state,created_at,updated_at,own_subagents) VALUES(12,'cx','b','codex','ask','/w','t3','running','` + oldTime + `','` + oldTime + `',1)`},
 	{`INSERT INTO sessions(rowid,id,agent,harness,permission_mode,cwd,tmux_session,state,created_at,updated_at) VALUES(13,'pl','a','claude','plan','/w','t4','dead','` + oldTime + `','` + oldTime + `')`},
+	{`UPDATE sessions SET effort='high' WHERE id='pl'`},
+	{`INSERT INTO servers(key,server_id,name,transport,address,credential,created_at) VALUES('boxbox','id','box','ssh','box','own_key','` + oldTime + `')`},
+	{`UPDATE servers SET bell_mark=7 WHERE key='boxbox'`},
+	{`UPDATE logins SET name='a browser' WHERE id='l'`},
+	{`INSERT INTO preferences VALUES('test-choice','on','` + oldTime + `')`},
+	{`INSERT INTO seen_turns VALUES('z','c-z','` + oldTime + `')`},
+	{`INSERT INTO editor_folders VALUES('z','/w')`},
+	{`INSERT INTO agent_names(session_id, seen) VALUES('z','agent title')`},
+	{`INSERT INTO session_pulls(session_id, url) VALUES('z','https://example.test/pull/1')`},
 	{`INSERT INTO sessions(rowid,id,agent,harness,permission_mode,cwd,tmux_session,state,ticket_key,created_at,updated_at) VALUES(14,'ti','a','claude','ask','/w','t5','dead','AB-1','` + oldTime + `','` + oldTime + `')`},
 }
 

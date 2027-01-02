@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 
-from helmyard_tasks.labels import EnforcementMode, LabelFilter
-from helmyard_tasks.model import Classification, Effort, Priority, Ticket, TicketStatus, TicketType
+from sessionbay_tasks.labels import EnforcementMode, LabelFilter
+from sessionbay_tasks.model import Classification, Effort, Priority, Ticket, TicketStatus, TicketType
 from tests.support import (
     PROJECT,
     canonicalize_managed_labels,

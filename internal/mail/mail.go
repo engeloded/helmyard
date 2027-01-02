@@ -16,8 +16,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/guard"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
@@ -143,7 +144,7 @@ var (
 
 func invalid(why string) error { return fmt.Errorf("%w: %s", ErrInvalid, why) }
 
-// madeUpID is an id that a sender may choose. Helmyard's own notices quote it, so it cannot hold words.
+// madeUpID is an id that a sender may choose. SessionBay's own notices quote it, so it cannot hold words.
 var madeUpID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 
 // Send accepts a message. It fails with store.ErrNotFound when there is no such recipient.
@@ -300,8 +301,8 @@ func (r *Room) pass(ctx context.Context) error {
 		}
 		r.work.Go(func() {
 			started := time.Now()
-			err := r.attend(ctx, to, queues[to])
-			r.finish(to, max(lookPause, lookShare*time.Since(started)))
+			defer func() { r.finish(to, max(lookPause, lookShare*time.Since(started))) }()
+			err := guard.Do("delivering mail", func() error { return r.attend(ctx, to, queues[to]) })
 			if err != nil && ctx.Err() == nil {
 				log.Printf("mail: to session %s: %v", to, err)
 			}
@@ -365,11 +366,19 @@ func (r *Room) attend(ctx context.Context, to string, queue []store.Mail) error 
 	}
 	batch := firstOf(queue)
 	claimed := false
-	outcome, why, err := r.cfg.Deliver(ctx, to, compose(batch), func() error {
-		err := r.cfg.Store.ClaimMail(ids(batch))
-		claimed = err == nil
+	var outcome store.MessageOutcome
+	var why store.MessageRefusal
+	err = guard.Do("typing mail", func() (err error) {
+		outcome, why, err = r.cfg.Deliver(ctx, to, compose(batch), func() error {
+			err := r.cfg.Store.ClaimMail(ids(batch))
+			claimed = err == nil
+			return err
+		})
 		return err
 	})
+	if guard.IsCrash(err) && !claimed {
+		why = store.RefusedUnchecked
+	}
 	switch {
 	case errors.Is(err, store.ErrMailMoved):
 		return nil // one was cancelled: the rest go next time

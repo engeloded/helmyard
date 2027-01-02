@@ -3,9 +3,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 import type { Agents, Conversation, ConversationList } from '../api/types'
 
+const there = vi.hoisted((): unknown[] => [])
 const api = vi.hoisted(() => ({ agents: vi.fn(), config: vi.fn(), models: vi.fn(), find: vi.fn(), resume: vi.fn(), toast: vi.fn() }))
 vi.mock('../api/client', () => ({ getAgents: api.agents, getAgentConfig: api.config, getAgentModels: api.models, findConversations: api.find, resumeConversation: api.resume }))
-vi.mock('../routes/shellContext', () => ({ useShell: () => ({ toast: api.toast }) }))
+vi.mock('../routes/shellContext', () => ({ useShell: () => ({ toast: api.toast, servers: there, selfName: 'laptop' }) }))
 
 import { offeredOf, settingsOf } from './homeWorld'
 import { ResumePicker } from '../components/ResumePicker'
@@ -33,6 +34,7 @@ const row = (id: string) => screen.findByRole('button', { name: new RegExp(`titl
 beforeEach(() => {
   Object.values(api).forEach((mock) => mock.mockReset())
   onClose.mockReset()
+  there.length = 0
   api.agents.mockResolvedValue(both)
   api.config.mockResolvedValue({ agents: [settingsOf('claude'), settingsOf('codex')], fields: [] })
   api.models.mockImplementation((agent: string) => Promise.resolve(offeredOf(agent === 'claude' ? 'fable' : 'sol')))
@@ -51,7 +53,7 @@ describe('ResumePicker', () => {
     fireEvent.change(screen.getByLabelText('Permission mode'), { target: { value: 'accept_edits' } })
     fireEvent.click(found)
     await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/s1'))
-    expect(api.resume).toHaveBeenCalledWith('a', { by_user: true, agent: 'claude', permission_mode: 'accept_edits' })
+    expect(api.resume).toHaveBeenCalledWith('a', { by_user: true, agent: 'claude', permission_mode: 'accept_edits' }, '')
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -65,7 +67,7 @@ describe('ResumePicker', () => {
     expect(screen.getByLabelText('Model')).toHaveValue('')
     fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'sol' } })
     fireEvent.click(await row('a'))
-    await waitFor(() => expect(api.resume).toHaveBeenCalledWith('a', { by_user: true, agent: 'codex', model: 'sol' }))
+    await waitFor(() => expect(api.resume).toHaveBeenCalledWith('a', { by_user: true, agent: 'codex', model: 'sol' }, ''))
   })
 
   it('goes to the resumed session without a note', async () => {
@@ -82,7 +84,7 @@ describe('ResumePicker', () => {
     await row('a')
     fireEvent.change(await screen.findByLabelText('Effort'), { target: { value: 'max' } })
     fireEvent.click(await row('a'))
-    await waitFor(() => expect(api.resume).toHaveBeenCalledWith('a', { by_user: true, agent: 'claude', effort: 'max' }))
+    await waitFor(() => expect(api.resume).toHaveBeenCalledWith('a', { by_user: true, agent: 'claude', effort: 'max' }, ''))
   })
 
   it('searches those of the chosen program', async () => {
@@ -139,7 +141,7 @@ describe('ResumePicker', () => {
     expect(await row('a')).toHaveTextContent('Its session keeps the mode Bypass permissions.')
     fireEvent.change(screen.getByLabelText('Permission mode'), { target: { value: 'yolo' } })
     fireEvent.click(await row('a'))
-    await waitFor(() => expect(api.resume).toHaveBeenCalledWith('a', { by_user: true, agent: 'claude', permission_mode: 'yolo' }))
+    await waitFor(() => expect(api.resume).toHaveBeenCalledWith('a', { by_user: true, agent: 'claude', permission_mode: 'yolo' }, ''))
   })
 
   it('offers what the chosen program has', async () => {
@@ -156,7 +158,7 @@ describe('ResumePicker', () => {
   it('leaves the mode to the daemon when none was chosen', async () => {
     open()
     fireEvent.click(await row('a'))
-    await waitFor(() => expect(api.resume).toHaveBeenCalledWith('a', { by_user: true, agent: 'claude' }))
+    await waitFor(() => expect(api.resume).toHaveBeenCalledWith('a', { by_user: true, agent: 'claude' }, ''))
   })
 
   it('stays open and says why when it was refused', async () => {
@@ -166,4 +168,19 @@ describe('ResumePicker', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Not resumed: it is open')
     expect(onClose).not.toHaveBeenCalled()
   })
+})
+
+it('finds and resumes the conversations of another server there', async () => {
+  there.push({ key: 'kf3x9a', name: 'my-vm', address: 'box', state: 'online' })
+  api.resume.mockResolvedValue({ session: { id: 'kf3x9a~s1' }, attach_command: '' })
+  const router = open()
+  await row('a')
+  api.find.mockResolvedValue(listOf([one('b')]))
+  fireEvent.change(screen.getByLabelText('Server'), { target: { value: 'kf3x9a' } })
+  expect(screen.queryByRole('button', { name: /title a/ })).toBeNull()
+  fireEvent.click(await row('b'))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/kf3x9a~s1'))
+  expect(api.agents).toHaveBeenLastCalledWith('kf3x9a')
+  expect(api.find.mock.lastCall?.[4]).toBe('kf3x9a')
+  expect(api.resume).toHaveBeenCalledWith('b', { by_user: true, agent: 'claude' }, 'kf3x9a')
 })

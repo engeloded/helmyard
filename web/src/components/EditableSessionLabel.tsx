@@ -5,6 +5,7 @@ import { updateSessionLabel } from '@/api/client'
 import type { Session } from '@/api/types'
 import type { ToastFn } from '@/routes/shellContext'
 import { errorMessage } from '@/lib/errorMessage'
+import { isShell } from '@/lib/sessionKind'
 import { sessionLabel } from '@/lib/sessionName'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
 import { cn } from '@/lib/utils'
@@ -180,7 +181,7 @@ export function EditableSessionLabel({
       type="button"
       onClick={startEdit}
       className={cn(NAME_LINE, 'group flex items-center gap-1.5 min-w-0 max-w-full text-left')}
-      title="Click to edit label"
+      title={isShell(session) ? 'Click to edit label' : 'Click to edit label: the agent gets the name too'}
       aria-label={`Rename session ${displayValue}`}
     >
       <span className="truncate">{displayValue}</span>

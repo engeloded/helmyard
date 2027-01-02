@@ -1,6 +1,6 @@
 package doctor
 
-import "github.com/engeloded/helmyard/internal/tasks"
+import "github.com/engeloded/sessionbay/internal/tasks"
 
 // tasks says nothing without the ticket engine, which is an option.
 func (h *Host) tasks() []Check {
@@ -15,13 +15,13 @@ func (h *Host) tasks() []Check {
 			return nil
 		}
 		return []Check{{Area: "tasks", Level: OK,
-			Message: "installed, but switched off in config.yaml; helmyard tasks uninstall removes it"}}
+			Message: "installed, but switched off in config.yaml; sessionbay tasks uninstall removes it"}}
 	case err != nil:
-		return []Check{{"tasks", Fail, err.Error(), "helmyard tasks install"}}
+		return []Check{{"tasks", Fail, err.Error(), "sessionbay tasks install"}}
 	case !status.Installed:
 		return nil
 	case status.Missing:
-		return []Check{{"tasks", Fail, "the Python that runs it is gone: " + status.Python, "helmyard tasks install"}}
+		return []Check{{"tasks", Fail, "the Python that runs it is gone: " + status.Python, "sessionbay tasks install"}}
 	}
 	message := "installed, with Python " + status.Version
 	if status.MCP {

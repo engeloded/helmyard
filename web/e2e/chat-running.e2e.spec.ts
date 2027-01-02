@@ -123,11 +123,19 @@ for (const engine of ['chromium', 'webkit'] as const) {
 
 /** The size of the conversation, on the border of the message box, covers no button above it. */
 async function clearOfContext(page: Page) {
-  const chip = (await page.locator('[data-chat-context]').boundingBox())!
-  for (const button of await page.getByRole('button', { name: /running command|agents?$|^Stop/ }).all()) {
-    const box = (await button.boundingBox())!
-    expect(box.y + box.height, `${await button.textContent()} stands clear of the context`).toBeLessThanOrEqual(chip.y + 1)
-  }
+  const buttons = page.getByRole('button', { name: /running command|agents?$|^Stop/ })
+  // Resize updates the composer and the controls. Measure them together as the layout settles.
+  await expect.poll(() => buttons.evaluateAll((controls) => {
+    const [chip, duplicate] = document.querySelectorAll('[data-chat-context]')
+    if (!chip?.getClientRects().length || duplicate || controls.length === 0) {
+      return ['Exactly one visible context chip and at least one control are required']
+    }
+    const top = chip.getBoundingClientRect().top
+    return controls.flatMap((control) => {
+      const overlap = control.getBoundingClientRect().bottom - top
+      return overlap > 1 ? [`${control.textContent?.trim()} overlaps the context by ${overlap}px`] : []
+    })
+  })).toEqual([])
 }
 
 /** The list takes the focus of the Tab key, and Escape closes it. */

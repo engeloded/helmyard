@@ -216,7 +216,8 @@ const AGENTS = [['Claude', claudeTalk], ['Codex', codexTalk]] as const
 
 for (const [device, options] of DEVICES) {
   test.describe(`beside a conversation on a ${device}`, () => {
-    test.use(options)
+    // Leave enough room for an inline plan beside Chat and the open sidebar.
+    test.use(device === 'desktop' ? { ...options, viewport: { width: 1440, height: 900 } } : options)
     const { open } = chatOfEachTest()
 
     for (const [agent, start] of AGENTS) {

@@ -8,11 +8,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"regexp"
 	"runtime"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/service"
+	"github.com/engeloded/sessionbay/internal/tailscale"
 )
 
 // API calls a running daemon.
@@ -27,7 +31,7 @@ type Editor interface {
 	// asked. It writes nothing.
 	License(accept bool) (bool, error)
 	Install(ctx context.Context, acceptLicense bool) error
-	Uninstall(ctx context.Context, purge bool) error
+	BeginUninstall(ctx context.Context) (remove func(context.Context, bool) error, release func(), err error)
 }
 
 // Tasks removes the ticket engine. A nil one means that the program has none.
@@ -42,7 +46,10 @@ type Host struct {
 	Home, User string
 	UID        int
 	// Env holds those of Variables that are set.
-	Env      map[string]string
+	Env map[string]string
+	// LoginEnv is what the user's login shell says of the agents' folders, as the sessions get it. A nil
+	// one is not asked.
+	LoginEnv func() (map[string]string, error)
 	Run      service.Runner
 	LookPath func(string) (string, error)
 	// FindAgent looks for a program as the sessions of a daemon with this PATH would. Only
@@ -61,7 +68,15 @@ type Host struct {
 	// Open finds the daemon of the data folder.
 	Open   func(dataDir string) (API, error)
 	Editor Editor
-	Tasks  Tasks
+	// Browser provisions the optional native Chromium runtime.
+	Browser func(context.Context, string) error
+	Tasks   Tasks
+	// Tailscale takes away what it serves for SessionBay. With nil the user is told the command.
+	Tailscale *tailscale.Program
+	// Cloudflared deletes a tunnel that SessionBay made, and Tunnel is the service that runs the one whose
+	// files are in a folder. With nil the user is told what to do.
+	Cloudflared *cloudflared.Program
+	Tunnel      func(folder string) *cloudflared.Service
 
 	lines *bufio.Reader
 }
@@ -85,6 +100,49 @@ func (h *Host) serviceRuns(ctx context.Context, p paths) bool {
 }
 
 func (h *Host) manager() service.Manager { return service.Manager{Run: h.Run} }
+
+// RestartDaemon has the service manager start the daemon anew, also one that is down.
+func (h *Host) RestartDaemon(ctx context.Context) error {
+	p, err := h.resolve(h.Env)
+	if err != nil {
+		return err
+	}
+	if h.mac() {
+		return h.launchd().Load(ctx, p.unit)
+	}
+	return h.manager().Restart(ctx, unitName(p))
+}
+
+// ownLine is one of the daemon in the journal, after the time and the machine. The unit starts it through
+// bash, whose name it keeps there. The lines of systemd itself say less.
+var ownLine = regexp.MustCompile(`^\S+ \S+ \S+ \S+ (?:bash|` + appName + `)\[[0-9]+\]: (.*\S)`)
+
+// DaemonFailed is why the service ended instead of starting, "" while that is not certain. launchd does not
+// tell an earlier failure from one of now, so on a Mac it never is.
+func (h *Host) DaemonFailed(ctx context.Context) string {
+	p, err := h.resolve(h.Env)
+	if err != nil || h.mac() || !h.manager().Failed(ctx, unitName(p)) {
+		return ""
+	}
+	why := "it ended right after its start"
+	for line := range strings.Lines(h.manager().Journal(ctx, unitName(p), journalLines)) {
+		if found := ownLine.FindStringSubmatch(line); found != nil {
+			why = found[1]
+		}
+	}
+	return why
+}
+
+// StartCommand is what starts the service of this user, "" when there is none.
+func StartCommand(goos, home string) string {
+	if _, err := os.Stat(appdir.UnitFileOn(goos, home)); err != nil {
+		return ""
+	}
+	if goos == "darwin" {
+		return service.LaunchdRestart
+	}
+	return service.SystemdStart
+}
 
 // Line reads one answer, in lower case. The editor asks through it too, since both read the
 // same input.
@@ -145,7 +203,7 @@ func step(after func(string) error, name string) error {
 // itself halfway.
 func (h *Host) OutsideEditor() error {
 	if h.InEditor {
-		return errors.New("this runs inside Helmyard's VS Code, which it could end halfway: run it in another terminal")
+		return errors.New("this runs inside SessionBay's VS Code, which it could end halfway: run it in another terminal")
 	}
 	return nil
 }

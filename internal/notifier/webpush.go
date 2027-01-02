@@ -22,8 +22,8 @@ import (
 
 	"github.com/SherClockHolmes/webpush-go"
 
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
@@ -114,6 +114,9 @@ func NewWebPush(cfg WebPushConfig) *WebPush {
 // PublicKey is what a browser subscribes with.
 func (w *WebPush) PublicKey() string { return w.cfg.Keys.Public }
 
+// Contact is whom the push services are told to ask.
+func (w *WebPush) Contact() string { return w.cfg.Contact }
+
 // destination names a device without telling its endpoint, which is a secret.
 func destination(endpoint string) string {
 	sum := sha256.Sum256([]byte(endpoint))
@@ -174,7 +177,7 @@ func (w *WebPush) Test(ctx context.Context, endpoint string) error {
 	// The words are ours, so there is nothing to hide.
 	plain := *w
 	plain.cfg.HideTitles = false
-	if err := plain.push(ctx, subs[i], Event{Title: "Helmyard", Message: "Push works on this device."}); err != nil {
+	if err := plain.push(ctx, subs[i], Event{Title: "SessionBay", Message: "Push works on this device."}); err != nil {
 		return err
 	}
 	// The service says that a device is gone by dropping it, which push does not report.
@@ -206,12 +209,35 @@ func refusal(answer *http.Response) string {
 	return said
 }
 
-// deepLink is the path of the alert's session, "" for one the app has no page of.
+// sessionRef is what the pages call the event's session.
+func sessionRef(ev Event) string {
+	if ev.LedgerID == "" || ev.Server == "" {
+		return ev.LedgerID
+	}
+	return ev.Server + "~" + ev.LedgerID
+}
+
+// titleOf is the title in one line, with the name of another server at its end, which is not cut off.
+func titleOf(ev Event) string {
+	end := ""
+	if ev.ServerName != "" {
+		end = " · " + Plain(ev.ServerName, maxTitle/2)
+	}
+	return Plain(ev.Title, maxTitle-len([]rune(end))) + end
+}
+
+// deepLink is the path of the alert's session or of the list of devices, "" for one the app has no page of.
 func deepLink(ev Event) string {
+	if ev.Page != "" {
+		return ev.Page
+	}
+	if ev.Asks == NewDevice {
+		return devicePage
+	}
 	if ev.LedgerID == "" {
 		return ""
 	}
-	link := "/sessions/" + url.PathEscape(ev.LedgerID)
+	link := "/sessions/" + url.PathEscape(sessionRef(ev))
 	if ev.Asks != marker.Message && ev.Asks != Limited && !ev.InTerminal {
 		link += "?view=chat"
 	}
@@ -239,10 +265,18 @@ func (w *WebPush) payload(ev Event) ([]byte, error) {
 	} else if len(folder) > 0 {
 		body += "\n" + ev.Cwd
 	}
-	return json.Marshal(map[string]string{
-		"title": oneLine(ev.Title, maxTitle), "body": body, "edge": "needs_human", "ledger_id": ev.LedgerID,
+	said := map[string]string{
+		"title": titleOf(ev), "body": body, "edge": ev.edge(), "ledger_id": sessionRef(ev),
 		"session_id": ev.SessionID, "deep_link": link,
-	})
+	}
+	// Without a session the service worker would let every such alert replace the one before.
+	if ev.About != "" {
+		said["tag"] = ev.About
+	}
+	if ev.Asks == NewDevice {
+		said["tag"] = ev.Key // one must not take the place of another
+	}
+	return json.Marshal(said)
 }
 
 func (w *WebPush) push(ctx context.Context, sub store.PushSubscription, ev Event) (failure error) {

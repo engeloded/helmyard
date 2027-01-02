@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/doctor"
-	"github.com/engeloded/helmyard/internal/editor"
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/doctor"
+	"github.com/engeloded/sessionbay/internal/editor"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 type machine struct {
@@ -31,9 +31,9 @@ func healthy(t *testing.T) *machine {
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	m := &machine{Host: doctor.Host{
 		OS:  "linux", // the tests of macOS set theirs
-		UID: 1000, DataDir: filepath.Join(dir, "data"), ConfigFile: filepath.Join(dir, "config.yaml"),
-		Socket: filepath.Join(dir, "tmux.sock"), UnitFile: filepath.Join(dir, "helmyard.service"), ProcDir: filepath.Join(dir, "proc"),
-		Program: filepath.Join(dir, "helmyard"), Version: "1.0.0", Commit: "abc",
+		UID: 1000, User: "someone", DataDir: filepath.Join(dir, "data"), ConfigFile: filepath.Join(dir, "config.yaml"),
+		Socket: filepath.Join(dir, "tmux.sock"), UnitFile: filepath.Join(dir, "sessionbay.service"), ProcDir: filepath.Join(dir, "proc"),
+		Program: filepath.Join(dir, "sessionbay"), Version: "1.0.0", Commit: "abc",
 		HookFiles: []hooks.File{{Harness: store.HarnessClaude, Path: filepath.Join(dir, "settings.json")}},
 	}}
 	m.answers = map[string]string{
@@ -41,8 +41,8 @@ func healthy(t *testing.T) *machine {
 		"systemctl --version":                "systemd 257 (257.1)\n+PAM",
 		"systemctl --user is-system-running": "running",
 		"loginctl show-user 1000 --property=Linger --value":  "yes",
-		"systemctl --user is-enabled helmyard.service":       "enabled",
-		"systemctl --user is-active helmyard.service":        "active",
+		"systemctl --user is-enabled sessionbay.service":     "enabled",
+		"systemctl --user is-active sessionbay.service":      "active",
 		"tmux -S " + m.Socket + " display-message -p #{pid}": "4321",
 	}
 	m.Run = func(_ context.Context, name string, args ...string) (string, error) {
@@ -111,17 +111,17 @@ func TestHostFaults(t *testing.T) {
 		"no tmux":     {func(m *machine) { delete(m.answers, "tmux -V") }, "tmux", doctor.Fail, "missing"},
 		"old tmux":    {func(m *machine) { m.answers["tmux -V"] = "tmux 3.1c" }, "tmux", doctor.Fail, "3.2"},
 		"no systemd":  {func(m *machine) { delete(m.answers, "systemctl --user is-system-running") }, "systemd", doctor.Warn, "does not answer"},
-		"no linger":   {func(m *machine) { m.answers["loginctl show-user 1000 --property=Linger --value"] = "no" }, "linger", doctor.Warn, "boot"},
+		"no linger":   {func(m *machine) { m.answers["loginctl show-user 1000 --property=Linger --value"] = "no" }, "linger", doctor.Warn, "stop when you log out of this machine, and nothing starts at bootsudo loginctl enable-linger someone"},
 		"no unit":     {func(m *machine) { _ = os.Remove(m.UnitFile) }, "service", doctor.Warn, "not installed"},
-		"disabled":    {func(m *machine) { delete(m.answers, "systemctl --user is-enabled helmyard.service") }, "service", doctor.Fail, "enabled"},
-		"inactive":    {func(m *machine) { delete(m.answers, "systemctl --user is-active helmyard.service") }, "service", doctor.Fail, "does not run"},
+		"disabled":    {func(m *machine) { delete(m.answers, "systemctl --user is-enabled sessionbay.service") }, "service", doctor.Fail, "enabled"},
+		"inactive":    {func(m *machine) { delete(m.answers, "systemctl --user is-active sessionbay.service") }, "service", doctor.Fail, "does not run"},
 		"other build": {func(m *machine) { m.Commit = "def" }, "service", doctor.Fail, "restart"},
 		"new config": {func(m *machine) {
 			later := time.Now().Add(time.Hour)
 			_ = os.Chtimes(m.ConfigFile, later, later)
 		}, "config", doctor.Warn, "changed"},
 		"tmux in the service": {func(m *machine) {
-			_ = os.WriteFile(filepath.Join(m.ProcDir, "4321", "cgroup"), []byte("0::/user.slice/app.slice/helmyard.service\n"), 0o600)
+			_ = os.WriteFile(filepath.Join(m.ProcDir, "4321", "cgroup"), []byte("0::/user.slice/app.slice/sessionbay.service\n"), 0o600)
 		}, "tmux server", doctor.Fail, "restart"},
 		"other program's hooks": {func(m *machine) { m.Program += "-moved" }, "hooks claude", doctor.Warn, "not"},
 	} {
@@ -152,11 +152,11 @@ func TestTheApprovalOfCodex(t *testing.T) {
 			t.Errorf("%+v", got)
 		}
 	}
-	want(doctor.Warn, "helmyard hooks install")
+	want(doctor.Warn, "sessionbay hooks install")
 	if _, err := hooks.Install(file, m.Program, false); err != nil {
 		t.Fatal(err)
 	}
-	want(doctor.Warn, "helmyard hooks approve")
+	want(doctor.Warn, "sessionbay hooks approve")
 	if _, err := codex.Approve(context.Background(), file, m.Program); err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestVSCodeIsCheckedWhenInstalled(t *testing.T) {
 		}
 	}
 	record(editor.Pinned.Version)
-	if c := m.checks(t, true)["vs code"]; c.Level != doctor.Fail || !strings.Contains(c.Fix, "helmyard-editor") {
+	if c := m.checks(t, true)["vs code"]; c.Level != doctor.Fail || !strings.Contains(c.Fix, "sessionbay-editor") {
 		t.Errorf("%+v", c)
 	}
 	m.answers["systemctl --user is-active "+editor.UnitName] = "active"

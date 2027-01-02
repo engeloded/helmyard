@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { HelmDial } from './HelmDial'
 
 const MINUTE_MS = 60_000
@@ -30,17 +30,18 @@ function useMinute() {
   return minute
 }
 
-/** The time and the date beside a ship's wheel that shows it too, at the top of the home page. */
-export function HomeClock() {
+/** A ship's wheel that tells the time, beside the time and date in words and what the page says under
+ *  them. On a narrow page the wheel is small and stands beside the time alone. */
+export function HomeClock({ children }: { children?: ReactNode }) {
   const now = new Date(useMinute())
   return (
-    <div className="flex items-center gap-4 px-0.5 md:gap-6">
-      <HelmDial hours={now.getHours()} minutes={now.getMinutes()} className="h-24 w-24 shrink-0 md:h-32 md:w-32" />
-      <div className="min-w-0">
-        <time data-clock dateTime={now.toISOString()} className="-ml-0.5 block text-5xl font-light leading-none tracking-[-0.04em] tabular-nums md:text-7xl">
+    <div data-overview-clock className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-2 @[40rem]:grid-rows-[auto_auto] @[40rem]:gap-x-5 @[40rem]:gap-y-1">
+      <HelmDial hours={now.getHours()} minutes={now.getMinutes()} className="h-11 w-11 @[40rem]:row-span-2 @[40rem]:h-[4.75rem] @[40rem]:w-[4.75rem]" />
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+        <time data-clock dateTime={now.toISOString()} className="font-display text-[clamp(1.375rem,2.6cqw,1.75rem)] leading-none tracking-[-0.01em] tabular-nums">
           {TIME.formatToParts(now).map(({ type, value }) =>
             type === 'dayPeriod' ? (
-              <span key={type} className="text-[0.42em] font-normal tracking-normal text-muted-foreground">
+              <span key={type} className="font-sans text-[0.5em] tracking-normal text-muted-foreground">
                 {value}
               </span>
             ) : (
@@ -48,11 +49,11 @@ export function HomeClock() {
             ),
           )}
         </time>
-        <p className="mt-2 text-base leading-tight md:mt-2.5 md:text-xl">
-          <span className="font-semibold tracking-[-0.015em]">{WEEKDAY.format(now)}</span>{' '}
-          <span className="text-muted-foreground">{DAY.format(now)}</span>
+        <p className="text-sm leading-tight text-muted-foreground">
+          {WEEKDAY.format(now)}, {DAY.format(now)}
         </p>
       </div>
+      <div className="col-span-2 min-w-0 @[40rem]:col-span-1">{children}</div>
     </div>
   )
 }

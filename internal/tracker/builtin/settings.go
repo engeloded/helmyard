@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // ReadSettings gives the settings file of a project, also of one that the engine refuses.

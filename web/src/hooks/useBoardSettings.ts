@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { checkTaskSettings, getTaskSettings, saveTaskSettings } from '@/api/client'
-import type { BoardAt, BoardSettings, SettingsFault } from '@/api/tasks'
+import { checkTaskSettings, getTaskSettings, saveTaskSettings, type BoardAt, type BoardSettings, type SettingsFault } from '@/api/tasks'
 import { APIError } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
 

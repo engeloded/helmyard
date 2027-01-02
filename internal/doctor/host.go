@@ -1,17 +1,21 @@
 package doctor
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
-	"github.com/engeloded/helmyard/internal/editor"
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/service"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/editor"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/service"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tailscale"
 )
 
 var tmuxVersion = regexp.MustCompile(`^tmux (?:next-)?(\d+)\.(\d+)`)
@@ -22,6 +26,8 @@ type Host struct {
 	OS  string
 	Run service.Runner
 	UID int
+	// User is the name for the commands that are shown.
+	User string
 	// DataDir, ConfigFile, Socket (tmux's) and UnitFile are where the app keeps these.
 	DataDir, ConfigFile, Socket, UnitFile string
 	// Lookup resolves a name as the system does; nil is the system's own.
@@ -38,6 +44,13 @@ type Host struct {
 	// turns the board off.
 	Tasks    TasksStatus
 	TasksOff bool
+	// Tailscale is the program that serves an address of the remote access, nil to leave it alone.
+	// TailscaleWait bounds what is asked of it; 0 is the usual time.
+	Tailscale     *tailscale.Program
+	TailscaleWait time.Duration
+	// Cloudflared and Tunnel are the program and the service of a tunnel, nil to leave it alone.
+	Cloudflared *cloudflared.Program
+	Tunnel      *cloudflared.Service
 }
 
 // Checks looks at the host. running is nil without a daemon.
@@ -51,6 +64,8 @@ func (h *Host) Checks(ctx context.Context, running *Running) []Check {
 		out = append(out, h.browserName(ctx)...)
 		out = append(out, h.hooks(ctx)...)
 		out = append(out, h.vsCode(ctx)...)
+		out = append(out, h.tailscaleEntry(ctx)...)
+		out = append(out, h.tunnel(ctx, running)...)
 		return append(out, h.tasks()...)
 	}
 	out = append(out, h.systemd(ctx)...)
@@ -59,6 +74,8 @@ func (h *Host) Checks(ctx context.Context, running *Running) []Check {
 	out = append(out, h.tmuxServer(ctx))
 	out = append(out, h.hooks(ctx)...)
 	out = append(out, h.vsCode(ctx)...)
+	out = append(out, h.tailscaleEntry(ctx)...)
+	out = append(out, h.tunnel(ctx, running)...)
 	return append(out, h.tasks()...)
 }
 
@@ -93,7 +110,8 @@ func (h *Host) systemd(ctx context.Context) []Check {
 	}
 	linger := Check{Area: "linger", Level: OK, Message: "on: the daemon starts at boot"}
 	if !(service.Manager{Run: h.Run}).Linger(ctx, h.UID) {
-		linger = Check{"linger", Warn, "off: nothing starts at boot, and a logout ends the sessions", "loginctl enable-linger"}
+		linger = Check{"linger", Warn, "off: SessionBay and its sessions stop when you log out of this machine, and nothing starts at boot",
+			"sudo loginctl enable-linger " + cmp.Or(h.User, `"$USER"`)}
 	}
 	return []Check{check, linger}
 }
@@ -118,10 +136,10 @@ func (h *Host) service(ctx context.Context, running *Running) []Check {
 	restart := h.restart()
 	out := h.otherBuild(running)
 	if _, err := os.Stat(h.UnitFile); err != nil {
-		return append(out, Check{"service", Warn, "the service is not installed: nothing starts at boot", "helmyard install"})
+		return append(out, Check{"service", Warn, "the service is not installed: nothing starts at boot", "sessionbay install"})
 	}
 	if _, err := h.ask(ctx, "systemctl", "--user", "is-enabled", service.DaemonName); err != nil {
-		out = append(out, Check{"service", Fail, "the unit is not enabled", "systemctl --user enable helmyard"})
+		out = append(out, Check{"service", Fail, "the unit is not enabled", "systemctl --user enable sessionbay"})
 	}
 	if !(service.Manager{Run: h.Run}).Active(ctx, service.DaemonName) {
 		out = append(out, Check{"service", Fail, "the unit does not run", restart})
@@ -159,7 +177,7 @@ func (h *Host) tmuxServer(ctx context.Context) Check {
 		return Check{Area: "tmux server", Level: Warn, Message: "its control group cannot be read: " + err.Error()}
 	case strings.Contains(string(cgroup), service.DaemonName):
 		return Check{"tmux server", Fail, "it runs inside the service, not in a scope of its own",
-			"stop the sessions and end that tmux server, then systemctl --user restart helmyard"}
+			"stop the sessions and end that tmux server, then systemctl --user restart sessionbay"}
 	}
 	return Check{Area: "tmux server", Level: OK, Message: "runs outside the service"}
 }
@@ -174,11 +192,11 @@ func (h *Host) hooks(ctx context.Context) []Check {
 		area := "hooks " + string(one.Harness)
 		switch one.State {
 		case hooks.StateBroken:
-			out = append(out, Check{area, Warn, one.Why, "helmyard hooks install"})
+			out = append(out, Check{area, Warn, one.Why, "sessionbay hooks install"})
 		case hooks.StateMissing:
-			out = append(out, Check{area, Warn, `not installed for this program, so "needs you" does not work`, "helmyard hooks install"})
+			out = append(out, Check{area, Warn, `not installed for this program, so "needs you" does not work`, "sessionbay hooks install"})
 		case hooks.StateUnapproved:
-			out = append(out, Check{area, Warn, `installed, but not approved in Codex, so "needs you" does not work`, "helmyard hooks approve"})
+			out = append(out, Check{area, Warn, `installed, but not approved in Codex, so "needs you" does not work`, "sessionbay hooks approve"})
 		case hooks.StateOff:
 			out = append(out, Check{area, Warn, `installed, but turned off in Codex, so "needs you" does not work`, byHand})
 		case hooks.StateUnknown:
@@ -199,18 +217,18 @@ func (h *Host) vsCode(ctx context.Context) []Check {
 	state, err := editor.Read(h.DataDir)
 	switch {
 	case err != nil:
-		return []Check{{"vs code", Fail, err.Error(), "helmyard editor install"}}
+		return []Check{{"vs code", Fail, err.Error(), "sessionbay editor install"}}
 	case !state.Installed:
 		return nil
 	}
-	restart, active := "systemctl --user restart helmyard-editor", func() bool { return service.Manager{Run: h.Run}.Active(ctx, editor.UnitName) }
+	restart, active := "systemctl --user restart sessionbay-editor", func() bool { return service.Manager{Run: h.Run}.Active(ctx, editor.UnitName) }
 	if h.mac() {
 		restart, active = editor.LaunchdRestart, func() bool { return service.Launchd{Run: h.Run, UID: h.UID, Label: editor.Label}.PID(ctx) != 0 }
 	}
 	var out []Check
 	if state.Version != editor.Pinned.Version {
 		out = append(out, Check{"vs code", Warn,
-			"version " + state.Version + " is installed, this program pins " + editor.Pinned.Version, "helmyard editor install"})
+			"version " + state.Version + " is installed, this program pins " + editor.Pinned.Version, "sessionbay editor install"})
 	}
 	switch {
 	case !active():

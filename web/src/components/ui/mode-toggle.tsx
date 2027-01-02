@@ -10,16 +10,14 @@ import { Tip } from '@/components/ui/tip'
 // before the routed shell). ModeToggle only flips the theme; see
 // src/components/ui/theme-provider.tsx for the meta-sync effect.
 export function ModeToggle() {
-    const { mode, setTheme } = useTheme()
+    const { mode, flip } = useTheme()
 
     return (
         <Tip label={mode === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
           <Button
               variant="ghost"
               size="icon"
-              onClick={() => {
-                  setTheme(mode === "dark" ? "light" : "dark")
-              }}
+              onClick={flip}
               className="min-tap-44 text-muted-foreground hover:bg-secondary/50 group"
               aria-label={mode === "dark" ? "Switch to light mode" : "Switch to dark mode"}
           >

@@ -29,7 +29,7 @@ let shared: string | undefined
 let bin: string
 let asked: string[]
 
-async function newInstall(page: Page, { env = {}, oldPython = false }: { env?: Record<string, string>; oldPython?: boolean } = {}) {
+async function newInstall(page: Page, { env = {}, oldPython = false, config }: { env?: Record<string, string>; oldPython?: boolean; config?: (work: string) => string } = {}) {
   const PATH = `${path.join(bin, 'now')}:/usr/local/bin:/usr/bin:/bin`
   run = await makeRun((root) => {
     const own = path.join(root, 'bin')
@@ -39,15 +39,15 @@ async function newInstall(page: Page, { env = {}, oldPython = false }: { env?: R
     program('claude', '#!/bin/sh\nexit 1\n')
     if (oldPython) PYTHONS.forEach((name) => program(name, '#!/bin/sh\necho 3 9 /usr/bin/python3\n'))
     fs.symlinkSync(own, path.join(bin, 'now'))
-    return ''
-  }, { PATH, HELMYARD_SESSION_PATH: PATH, HELMYARD_CONFIG: '', PIP_NO_INDEX: '1', GIT_CONFIG_GLOBAL: '/dev/null', ...env })
+    return config?.(path.join(root, 'work')) ?? ''
+  }, { PATH, SESSIONBAY_SESSION_PATH: PATH, ...(config ? {} : { SESSIONBAY_CONFIG: '' }), PIP_NO_INDEX: '1', GIT_CONFIG_GLOBAL: '/dev/null', ...env })
   await page.context().addCookies(run.cookies)
   return run.state
 }
 
 test.beforeEach(({ page }) => {
   shared = process.env[STATE_ENV]
-  bin = fs.mkdtempSync('/tmp/helmyard-bin-')
+  bin = fs.mkdtempSync('/tmp/sessionbay-bin-')
   asked = []
   page.on('request', (request) => asked.push(new URL(request.url()).pathname))
 })
@@ -64,9 +64,9 @@ test.afterEach(async () => {
 
 const inRoot = (...parts: string[]) => path.join(run!.state.root, ...parts)
 const choice = (page: Page) => page.getByLabel('Tasks of SHOP')
-const builtin = (page: Page) => choice(page).getByRole('option', { name: 'Helmyard Tasks' })
+const builtin = (page: Page) => choice(page).getByRole('option', { name: 'SessionBay Tasks' })
 const next = (page: Page) => page.getByRole('button', { name: 'Next' })
-const shot = (page: Page, name: string) => (process.env.HELMYARD_SHOTS ? page.screenshot({ path: `${process.env.HELMYARD_SHOTS}/setup-${name}-${test.info().project.name}.png`, fullPage: true }) : undefined)
+const shot = (page: Page, name: string) => (process.env.SESSIONBAY_SHOTS ? page.screenshot({ path: `${process.env.SESSIONBAY_SHOTS}/setup-${name}-${test.info().project.name}.png`, fullPage: true }) : undefined)
 
 /** A new install opens the setup by itself. Later the Settings lead there. */
 async function openTasks(page: Page, isNew = true) {
@@ -82,19 +82,24 @@ async function openTasks(page: Page, isNew = true) {
   }
 }
 
-/** Goes to the last step, finishes, and restarts as the service would. */
-async function finish(page: Page) {
-  for (const name of ['Alerts', 'After a reboot', 'Hooks', 'This machine', 'Finish']) {
-    await next(page).click()
-    await expect(page.getByRole('region', { name })).toBeVisible()
-  }
-  await page.getByRole('button', { name: 'Finish' }).click()
+/** Restarts as the service would, once the daemon wants it. */
+async function restartWanted() {
   const wanted = inRoot('restart-wanted')
   await expect.poll(() => fs.existsSync(wanted)).toBe(true)
   fs.rmSync(wanted)
   await stopDaemon(run!.state)
   await startDaemon(run!.state, new URL(run!.state.apiURL).host)
-  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached({ timeout: 20_000 })
+}
+
+/** Goes to the last step, finishes, and restarts as the service would. */
+async function finish(page: Page) {
+  for (const name of ['Alerts', 'After a reboot', 'Hooks', 'This machine', 'Other devices', 'Finish']) {
+    await next(page).click()
+    await expect(page.getByRole('region', { name })).toBeVisible()
+  }
+  await page.getByRole('button', { name: 'Finish' }).click()
+  await restartWanted()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached({ timeout: 20_000 })
 }
 
 /** The Tasks page shows the ticket in the project's only board. */
@@ -110,7 +115,7 @@ const engineFolder = () => inRoot('data', 'tasks')
 /** Nothing was asked about tasks since asked began. */
 async function hasNoTasks(page: Page) {
   await page.goto(run!.state.baseURL + '/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
   await expect(page.getByRole('link', { name: 'Tasks' })).toHaveCount(0)
   await page.goto(run!.state.baseURL + '/tasks')
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
@@ -131,18 +136,18 @@ test('without tasks nothing is installed, shown or asked', async ({ page }) => {
   expect(fs.existsSync(engineFolder())).toBe(false)
 })
 
-test('Helmyard Tasks is installed, and its tickets outlive another choice', async ({ page }) => {
+test('SessionBay Tasks is installed, and its tickets outlive another choice', async ({ page }) => {
   test.setTimeout(150_000)
   const state = await newInstall(page)
   await openTasks(page)
-  const install = page.getByRole('button', { name: 'Install Helmyard Tasks' })
+  const install = page.getByRole('button', { name: 'Install SessionBay Tasks' })
   await expect(install).toBeEnabled()
   await expect(builtin(page)).toHaveAttribute('disabled', '')
   expect(fs.existsSync(engineFolder())).toBe(false)
   await shot(page, 'install')
   await install.click()
   // Without a network the boards work, and the page says what does not.
-  await expect(page.getByRole('status')).toContainText('Helmyard Tasks is installed', { timeout: 60_000 })
+  await expect(page.getByRole('region', { name: 'SessionBay Tasks' }).getByRole('status')).toContainText('SessionBay Tasks is installed', { timeout: 60_000 })
   await expect(page.getByRole('alert')).toContainText('agents cannot use them yet')
   await choice(page).selectOption('builtin')
   await fits(page)
@@ -150,11 +155,11 @@ test('Helmyard Tasks is installed, and its tickets outlive another choice', asyn
   const command = (await page.locator('code', { hasText: 'taskctl project add' }).innerText()).split(' ')
   await finish(page)
 
-  const helmyard = (...args: string[]) => cp.execFileSync(state.bin, args, { env: state.env, cwd: state.work, stdio: ['ignore', 'pipe', 'pipe'] })
+  const sessionbay = (...args: string[]) => cp.execFileSync(state.bin, args, { env: state.env, cwd: state.work, stdio: ['ignore', 'pipe', 'pipe'] })
   // The command as the page shows it, in a folder that is no repository.
   expect(fs.existsSync(path.join(state.work, '.git'))).toBe(false)
-  helmyard(...command.slice(1))
-  helmyard('taskctl', '--project', 'shop', 'create', '--title', 'Round the sum', '--type', 'Task', '--priority', 'P1', '--component', 'web', '--effort', 'S')
+  sessionbay(...command.slice(1))
+  sessionbay('taskctl', '--project', 'shop', 'create', '--title', 'Round the sum', '--type', 'Task', '--priority', 'P1', '--component', 'web', '--effort', 'S')
   await shows(page, 'Round the sum')
 
   await openTasks(page, false)
@@ -183,9 +188,9 @@ test('a missing Python is said plainly', async ({ page }) => {
   expect(fs.existsSync(engineFolder())).toBe(false)
 })
 
-test('Jira shows its tickets, and nothing of Helmyard Tasks is installed', async ({ page }) => {
+test('Jira shows its tickets, and nothing of SessionBay Tasks is installed', async ({ page }) => {
   test.setTimeout(150_000)
-  const dir = fs.mkdtempSync('/tmp/helmyard-jira-')
+  const dir = fs.mkdtempSync('/tmp/sessionbay-jira-')
   const cert = path.join(dir, 'cert.pem')
   const program = path.join(dir, 'fakejira')
   cp.execFileSync('go', ['build', '-p', '2', '-o', program, './web/e2e/fakejira'], { cwd: REPO, stdio: 'inherit' })
@@ -223,4 +228,47 @@ test('Jira shows its tickets, and nothing of Helmyard Tasks is installed', async
     fake.stdin.end()
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('the Settings install it, offer it only then, and remove it again', async ({ page }) => {
+  test.setTimeout(150_000)
+  await newInstall(page, { config: (work) => `experimental: { tasks: true }\nprojects:\n  SHOP:\n    folder: ${work}\n` })
+  const card = page.getByRole('region', { name: 'SessionBay Tasks' })
+  const source = page.getByRole('radio', { name: 'SessionBay Tasks' })
+  const open = async () => {
+    await page.goto(run!.state.baseURL + '/settings/projects')
+    await page.getByRole('button', { name: /^SHOP/ }).click()
+  }
+  const apply = async () => {
+    await page.getByRole('button', { name: 'Save and apply' }).click()
+    await restartWanted()
+  }
+  await open()
+  await expect(source).toBeDisabled()
+  await expect(page.getByText(/cannot be chosen yet: it is not installed/)).toBeVisible()
+  await page.getByRole('button', { name: 'Go to the install of SessionBay Tasks' }).click()
+  await expect(card).toBeInViewport()
+  await fits(page)
+  await shot(page, 'settings')
+  // The daemon refuses it too.
+  const text = `experimental: { tasks: true }\nprojects: { SHOP: { folder: ${run!.state.work}, tasks: { mode: builtin } } }\n`
+  const check = await page.request.post(run!.state.baseURL + '/api/config/validate', { data: { text }, headers: { Origin: run!.state.baseURL } })
+  expect(await check.json()).toMatchObject({ valid: false, problems: [{ path: 'projects.SHOP.tasks.mode' }] })
+
+  await card.getByRole('button', { name: 'Install SessionBay Tasks' }).click()
+  await expect(source).toBeEnabled({ timeout: 60_000 })
+  await page.locator('label').filter({ hasText: /^SessionBay Tasks$/ }).click()
+  await apply()
+  await open()
+  await expect(card).toContainText('Used by SHOP')
+  await expect(card.getByRole('button', { name: /^Remove/ })).toHaveCount(0)
+  await shot(page, 'settings-used')
+  // By its label, which a click waits for until nothing covers it.
+  await page.locator('label').filter({ hasText: /^Off$/ }).click()
+  await apply()
+  await open()
+  await card.getByRole('button', { name: 'Remove SessionBay Tasks…' }).click()
+  await card.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(card.getByRole('button', { name: 'Install SessionBay Tasks' })).toBeVisible()
+  await expect(source).toBeDisabled()
 })

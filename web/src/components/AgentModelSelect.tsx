@@ -16,6 +16,8 @@ interface AgentModelSelectProps {
   id?: string
   className: string
   agent: Agent | undefined
+  /** The server that has the agent, '' or none for this one. */
+  server?: string
   value: ModelChoice
   disabled?: boolean
   onSet: (choice: ModelChoice) => void
@@ -23,15 +25,15 @@ interface AgentModelSelectProps {
 
 /** The model that a session starts with, the agent's own or another that it can run, and how much
  *  that one thinks. */
-export function AgentModelSelect({ id, className, agent, value, disabled, onSet }: AgentModelSelectProps) {
-  const { own, list, note, effortsOf } = useAgentModels(agent)
+export function AgentModelSelect({ id, className, agent, server, value, disabled, onSet }: AgentModelSelectProps) {
+  const { own, list, note, effortsOf } = useAgentModels(agent, server)
   const efforts = effortsOf(value.model)
   return (
     <div className="min-w-0 space-y-1">
       <div className="flex flex-wrap items-start gap-2">
         <div className="min-w-0 flex-[2_1_12rem]">
           <ModelSelect
-            key={agent?.name}
+            key={`${server} ${agent?.name}`}
             id={id}
             label="Model"
             className={className}

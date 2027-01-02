@@ -117,7 +117,7 @@ export const ChatChangeRow = memo(function ChatChangeRow({ conversation, entry, 
         {head}
       </button>
       {view.open && (
-        <div className="border-t border-border bg-background/60">
+        <div data-code className="border-t border-border bg-background/60">
           <Diff diff={view.whole ?? change.diff ?? ''} limit={view.whole === undefined ? limit : DIFF_LINES_SHOWN} total={total} path={name} />
           {view.whole === undefined && total > Math.min(limit, here) && (
             <button type="button" aria-expanded={false} aria-busy={loading} disabled={loading} onClick={() => void loadAll()} className={cn('mx-1 min-h-9 rounded-sm px-2 text-[13px] font-medium text-primary min-tap-44', focusRing)}>
@@ -177,8 +177,8 @@ export function Diff({ diff, path, limit = DIFF_LINES_SHOWN, total }: DiffProps)
                 data-line={row.line}
                 className={cn(
                   'flex whitespace-pre pr-3 before:w-11 before:shrink-0 before:pr-3 before:text-right before:text-muted-foreground before:content-[attr(data-line)]',
-                  row.sign === '+' && 'bg-success/15',
-                  row.sign === '-' && 'bg-destructive/15 dark:bg-destructive/20',
+                  row.sign === '+' && 'bg-success-soft',
+                  row.sign === '-' && 'bg-destructive-soft',
                 )}
               >
                 <span className="w-4 shrink-0">{row.sign === '-' ? '−' : row.sign}</span>

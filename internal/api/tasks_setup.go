@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/tasks"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/tasks"
 )
 
 // pythonTimeout bounds the look for a Python that can run the ticket engine.
@@ -32,7 +32,7 @@ func jiraFields() []config.Field {
 }
 
 // tasksSetup says how the ticket engine is. It asks a Python for its version, so a page asks only once the user
-// chose Helmyard Tasks.
+// chose SessionBay Tasks.
 func (s *Server) tasksSetup(w http.ResponseWriter, r *http.Request) {
 	s.answerTasksSetup(w, r, http.StatusOK)
 }
@@ -60,7 +60,7 @@ func (s *Server) answerTasksSetup(w http.ResponseWriter, r *http.Request, code i
 // configuration turns tickets on only when the setup is finished.
 func (s *Server) installTasks(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.TaskEngine == nil {
-		writeJSON(w, http.StatusNotFound, apiError{Error: "Helmyard Tasks cannot be installed here"})
+		writeJSON(w, http.StatusNotFound, apiError{Error: "SessionBay Tasks cannot be installed here"})
 		return
 	}
 	engine := s.cfg.TaskEngine(&s.tasksJob)
@@ -71,13 +71,13 @@ func (s *Server) installTasks(w http.ResponseWriter, r *http.Request) {
 // that only fails, so it has to leave first.
 func (s *Server) uninstallTasks(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.TaskEngine == nil {
-		writeJSON(w, http.StatusNotFound, apiError{Error: "Helmyard Tasks cannot be installed here"})
+		writeJSON(w, http.StatusNotFound, apiError{Error: "SessionBay Tasks cannot be installed here"})
 		return
 	}
 	s.configMu.Lock() // no save is halfway
 	defer s.configMu.Unlock()
 	if used := s.builtinProjects(); len(used) > 0 {
-		writeJSON(w, http.StatusConflict, apiError{Error: "Helmyard Tasks is used by " + strings.Join(used, ", ") + ": choose something else there first, and apply it", Reason: "tasks_in_use"})
+		writeJSON(w, http.StatusConflict, apiError{Error: "SessionBay Tasks is used by " + strings.Join(used, ", ") + ": choose something else there first, and apply it", Reason: "tasks_in_use"})
 		return
 	}
 	engine := s.cfg.TaskEngine(&s.tasksJob)
@@ -85,13 +85,13 @@ func (s *Server) uninstallTasks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) runTasksJob(w http.ResponseWriter, r *http.Request, action string, do func(context.Context) error) {
-	busy := apiError{Error: "Helmyard Tasks is being installed or removed already", Reason: "tasks_busy"}
+	busy := apiError{Error: "SessionBay Tasks is being installed or removed already", Reason: "tasks_busy"}
 	if s.runJob(w, r, &s.tasksJob, "ticket engine "+action, action, busy, do) {
 		s.answerTasksSetup(w, r, http.StatusAccepted)
 	}
 }
 
-// builtinProjects are the projects with Helmyard Tasks, in force or saved.
+// builtinProjects are the projects with SessionBay Tasks, in force or saved.
 func (s *Server) builtinProjects() []string {
 	out := []string{}
 	for _, c := range []*config.Config{s.cfg.Config, s.fileConfig()} {
@@ -107,7 +107,7 @@ func (s *Server) builtinProjects() []string {
 	return out
 }
 
-// refuseMissingEngine refuses Helmyard Tasks for a project that did not have it, unless it can start. It is never
+// refuseMissingEngine refuses SessionBay Tasks for a project that did not have it, unless it can start. It is never
 // installed by itself. A project that has it keeps it, so that other settings can still be saved.
 func (s *Server) refuseMissingEngine(ctx context.Context, check *configCheck, next, before *config.Config) error {
 	var chosen []string
@@ -119,7 +119,7 @@ func (s *Server) refuseMissingEngine(ctx context.Context, check *configCheck, ne
 	if len(chosen) == 0 {
 		return nil
 	}
-	why := "Helmyard Tasks cannot be installed here"
+	why := "SessionBay Tasks cannot be installed here"
 	if s.cfg.TaskEngine != nil {
 		ctx, cancel := context.WithTimeout(ctx, pythonTimeout)
 		defer cancel()
@@ -130,9 +130,9 @@ func (s *Server) refuseMissingEngine(ctx context.Context, check *configCheck, ne
 		if ready.Usable {
 			return nil
 		}
-		why = "Helmyard Tasks is not installed: install it first, under Settings > Projects or with helmyard tasks install"
+		why = "SessionBay Tasks is not installed: install it first, under Settings > Projects or with sessionbay tasks install"
 		if ready.Problem != "" {
-			why = "Helmyard Tasks cannot start: " + ready.Problem
+			why = "SessionBay Tasks cannot start: " + ready.Problem
 		}
 	}
 	check.Valid, check.Settings, check.Changed = false, nil, []string{}
@@ -146,7 +146,7 @@ func (s *Server) refuseMissingEngine(ctx context.Context, check *configCheck, ne
 func plainInstall(err error) error {
 	var command *tasks.CommandError
 	if errors.As(err, &command) {
-		return errors.New(command.What + " (once Helmyard Tasks is turned on, helmyard tasks install --mcp in a terminal says more)")
+		return errors.New(command.What + " (once SessionBay Tasks is turned on, sessionbay tasks install --mcp in a terminal says more)")
 	}
 	return err
 }

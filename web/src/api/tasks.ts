@@ -1,3 +1,5 @@
+import { change, get } from './client'
+
 // The contract for tickets as the page sees it: the types of internal/tracker, which
 // docs/tasks-contract.md describes. The pages know no source by name. What a board can do is in it.
 
@@ -280,4 +282,75 @@ export interface StartedMove {
   /** No answer came, so it may have been moved. */
   unsure?: boolean
   why?: string
+}
+
+// --- Tickets; these routes exist only with tasks on ---
+
+const inBoard = ({ project, id }: BoardAt) => ({ project, board: id })
+const at = (board: BoardAt, more: Record<string, string> = {}) => new URLSearchParams({ ...inBoard(board), ...more }).toString()
+
+/** The projects that have tickets. No source is asked. */
+export async function getTaskProjects(): Promise<TaskProject[]> {
+  return (await get<{ projects: TaskProject[] }>('/tasks/projects')).projects
+}
+
+/** The source of a project's tickets and what each of its boards can do. */
+export async function getTaskBoards(project: string): Promise<TaskBoards> {
+  const told = await get<TaskBoards>(`/tasks?${new URLSearchParams({ project })}`)
+  return { ...told, boards: told.boards.map((board) => ({ ...board, project })) }
+}
+
+/** The tickets of a board. `fresh` asks the source again, and waits for it. */
+export function getTasks({ board, closed, q }: TaskQuery, fresh = false): Promise<TaskListing> {
+  return get(`/tasks/tickets?${at(board, { ...(closed && { closed: 'true' }), ...(q && { q }), ...(fresh && { fresh: 'true' }) })}`)
+}
+
+export function getTask(board: BoardAt, key: string): Promise<TaskDetail> {
+  return get(`/tasks/ticket?${at(board, { key })}`)
+}
+
+export function getTaskHistory(board: BoardAt, key: string): Promise<TaskHistory> {
+  return get(`/tasks/history?${at(board, { key })}`)
+}
+
+export function createTask(board: BoardAt, fields: Record<string, string[]>): Promise<TaskMade> {
+  return change('POST', '/tasks/create', { ...inBoard(board), fields })
+}
+
+/** `confirmed` are the keys that may be changed although somebody works on them. */
+export async function changeTasks(board: BoardAt, changes: TaskChange[], confirmed: string[] = []): Promise<TaskOutcome[]> {
+  return (await change<{ outcomes: TaskOutcome[] }>('POST', '/tasks/change', { ...inBoard(board), changes, confirmed })).outcomes
+}
+
+/** What the plan would do. Nothing changes. */
+export function lookTasks(board: BoardAt, plan: TaskPlan): Promise<TaskLook> {
+  return change('POST', '/tasks/look', { ...inBoard(board), ...plan })
+}
+
+/** Does what the look with this code told. If the board has changed since, it only looks again. */
+export function applyTasks(board: BoardAt, plan: TaskPlan, code: string, confirmed: string[] = []): Promise<TaskLook> {
+  return change('POST', '/tasks/apply', { ...inBoard(board), ...plan, code, confirmed })
+}
+
+export async function commentTask(board: BoardAt, key: string, text: string): Promise<void> {
+  await change('POST', '/tasks/comment', { ...inBoard(board), key, text })
+}
+
+/** Tells that a session was started from the ticket, which a setting then moves. */
+export function startedTask(board: BoardAt, key: string): Promise<StartedMove> {
+  return change('POST', '/tasks/started', { ...inBoard(board), key })
+}
+
+export function getTaskSettings(board: BoardAt): Promise<BoardSettings> {
+  return get(`/tasks/settings?${at(board)}`)
+}
+
+/** Rejects with what is wrong, and writes nothing. */
+export async function checkTaskSettings(board: BoardAt, text: string, revision: string): Promise<void> {
+  await change('POST', '/tasks/settings/check', { ...inBoard(board), text, revision })
+}
+
+/** Gives the new revision. */
+export function saveTaskSettings(board: BoardAt, text: string, revision: string): Promise<{ revision: string }> {
+  return change('PUT', '/tasks/settings', { ...inBoard(board), text, revision })
 }

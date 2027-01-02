@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // MessageRef names a message of the user as the page of its conversation does.
@@ -114,7 +114,9 @@ func (s *Supervisor) goBack(ctx context.Context, to recipient, ref MessageRef) (
 		r.leave(ctx)
 		return false, store.RefusedUnfound, nil
 	}
-	if r.awaitText(ctx, messages[0]) {
+	room := s.roomForBox(to)
+	defer room.closeDrawn() // the new message follows
+	if r.awaitText(ctx, room, messages[0]) {
 		if !s.clearBox(ctx, to) {
 			return true, store.RefusedDraft, nil
 		}
@@ -357,10 +359,20 @@ func (r rewinding) restore(ctx context.Context, message chat.Entry) error {
 	return errors.New("supervisor: going back: the agent does not offer to restore only the conversation")
 }
 
-// awaitText waits until the agent has gone back: then its message box has the text of the message.
-func (r rewinding) awaitText(ctx context.Context, message chat.Entry) bool {
+// awaitText waits until the agent has gone back: then its message box has the text of the message. A box
+// that is cut off gets room, since the message is given up by now.
+func (r rewinding) awaitText(ctx context.Context, room *boxRoom, message chat.Entry) bool {
+	var asked time.Time
 	return r.await(ctx, func(shown harness.Screen) bool {
-		return !r.isOpen(shown) && harness.ComposerHolds(shown, message.Text, 0)
+		if r.isOpen(shown) {
+			return false
+		}
+		if harness.BoxCut(shown) && time.Since(asked) >= keepPoll {
+			room.grow(ctx)
+			asked = time.Now()
+			return false // the next look has it
+		}
+		return harness.ComposerHolds(shown, message.Text, 0)
 	}) == nil
 }
 

@@ -1,19 +1,26 @@
+import { useAway } from '@/hooks/useAway'
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { AppWindow, History, Moon, Play, RotateCcw, Server, Settings2, Sparkles, SquareTerminal, Sun, SunMoon, MessageCircleQuestion } from 'lucide-react'
+import { CircleCheck, AppWindow, ArrowDown, History, MonitorDot, Moon, PanelLeft, Play, RotateCcw, Settings2, Sparkles, SquareTerminal, Sun, SunMoon, MessageCircleQuestion } from 'lucide-react'
 import { getHistory, getHome } from '@/api/client'
-import type { Home, PastSession, Session } from '@/api/types'
+import type { Home, PastSession, Session, Wait } from '@/api/types'
 import { useTheme } from '@/components/ui/theme-provider'
 import { OWN_SETTINGS, SECTIONS } from '@/lib/config/sections'
 import { folderName } from '@/lib/folderName'
 import type { PaletteItem } from '@/lib/paletteItems'
 import { formatRelative } from '@/lib/relativeTime'
 import { isShell, kindOf } from '@/lib/sessionKind'
+import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { appWindows, openInNewWindow, useNewWindows } from '@/lib/newWindow'
-import { openServer } from '@/lib/servers'
+import { inOrder, arrange } from '@/lib/sessionOrder'
+import { sidebarChoice, useSidebar } from '@/lib/sidebar'
+import { useSidebarLayout } from '@/lib/view'
 import { navItems } from '@/routes/Nav'
+import { isQuestion, LOOKS, questionsOf, viewOf } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
+import { useOpenSession } from './useOpenSession'
+import { useSessionSource } from './useSessionSource'
 import { startersOf, useAgents, useQuickStart } from './useQuickStart'
 
 /** How long typing must pause before the daemon is asked. */
@@ -61,8 +68,9 @@ function useProjects(): Home['projects'] {
 /** usePaletteItems is everything that the command palette offers. */
 export function usePaletteItems(query: string, onNew: () => void, onResume: () => void): PaletteItem[] {
   const navigate = useNavigate()
-  const { snapshot, healthz } = useShell()
-  const { theme, mode, setTheme } = useTheme()
+  const { snapshot, browser, healthz, servers = [], selfName } = useShell()
+  const serverName = (ref: string) => (servers.length === 0 ? '' : (servers.find((s) => s.key === serverOf(ref))?.name ?? selfName ?? ''))
+  const { theme, mode, setTheme, flip } = useTheme()
   const ended = useEnded(query.trim())
   const projects = useProjects()
   const starters = startersOf(useAgents())
@@ -71,24 +79,42 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
 
   const open = (sessionId: string, chat = false) => void navigate({ to: '/sessions/$sessionId', params: { sessionId }, search: chat ? { view: 'chat' } : {} })
   const iconOf = (s: Session) => (isShell(s) ? SquareTerminal : Sparkles)
-  const waits = (snapshot?.needs_you ?? []).filter((wait) => wait.ledger_id)
+  const isAway = useAway()
+  const waits = (snapshot?.needs_you ?? []).filter((wait) => wait.ledger_id && !isAway(wait.key))
   const waiting = new Set(waits.map((wait) => wait.ledger_id))
+  const waitItem = ({ key, ledger_id, name, message, in_terminal }: Wait, urgent: boolean): PaletteItem => ({
+    id: `wait ${key}`, section: urgent ? 'Needs you' : 'Finished', label: name, hint: [serverName(key), message].filter(Boolean).join(': '), icon: urgent ? MessageCircleQuestion : CircleCheck, ...(urgent && { urgent }), run: () => open(ledger_id!, !in_terminal),
+  })
+  const asking = questionsOf(snapshot)
   const dark = mode === 'dark'
 
+  // The palette offers other sessions, leaving out the open one.
+  const hasSidebar = useSidebarLayout()
+  const sidebar = useSidebar()
+  const source = useSessionSource()
+  const here = useOpenSession()
+  const order = inOrder(arrange(source))
+  const next = order[(order.findIndex((item) => item.ref === here) + 1) % order.length]
+  const navigation: PaletteItem[] = [
+    ...(next && next.ref !== here
+      ? [{ id: 'next', section: 'Actions', label: 'Next session', hint: sessionLabel(next.session), words: 'switch list', icon: ArrowDown, run: () => open(next.ref) }]
+      : []),
+    ...(hasSidebar && sidebar.fits
+      ? [{ id: 'sidebar', section: 'Actions', label: sidebar.isOpen ? 'Collapse the sidebar' : 'Open the sidebar', words: 'expand hide', icon: PanelLeft, run: () => sidebarChoice.set(sidebar.isOpen ? 'collapsed' : 'open') }]
+      : []),
+    { id: 'page /sessions', section: 'Go to', label: 'Live sessions', words: 'page list all', icon: MonitorDot, run: () => void navigate({ to: '/sessions' }) },
+  ]
+
   return [
-    ...waits.map(({ key, ledger_id, name, message, in_terminal }): PaletteItem => ({
-      id: `wait ${key}`, section: 'Needs you', label: name, hint: message, icon: MessageCircleQuestion, urgent: true, run: () => open(ledger_id!, !in_terminal),
-    })),
+    ...waits.filter((wait) => wait.ledger_id !== here && isQuestion(wait)).map((wait) => waitItem(wait, true)),
+    ...waits.filter((wait) => wait.ledger_id !== here && !isQuestion(wait) && !asking.has(wait.ledger_id!)).map((wait) => waitItem(wait, false)),
     ...(snapshot?.sessions ?? [])
-      .filter((s) => !waiting.has(s.id))
-      .map((s): PaletteItem => ({ id: `live ${s.id}`, section: 'Live', label: sessionLabel(s), hint: `${kindOf(s)}, ${folderName(s.cwd)}`, words: wordsOf(s), icon: iconOf(s), run: () => open(s.id) })),
+      .filter((s) => !waiting.has(s.id) && s.id !== here)
+      .map((s): PaletteItem => ({ id: `live ${s.id}`, section: 'Live', label: sessionLabel(s), hint: [LOOKS[viewOf(s, undefined, isAway(s.id))].label, kindOf(s), folderName(s.cwd), serverName(s.id)].filter(Boolean).join(', '), words: `${wordsOf(s)} ${serverName(s.id)}`, icon: iconOf(s), run: () => open(s.id) })),
     { id: 'new', section: 'Actions', label: 'New session…', hint: 'Choose the agent, the folder and the first message', words: 'start launch', icon: Play, run: onNew },
     { id: 'resume', section: 'Actions', label: 'Resume a conversation…', hint: 'Any past one of Claude or Codex on this machine', words: 'continue past old', icon: RotateCcw, run: onResume },
     ...(windows ? appWindows(healthz) : []).map(({ name, path }): PaletteItem => ({
       id: `window ${name}`, section: 'Actions', label: `New ${name === 'Editor' ? 'editor' : name} window`, words: 'open another', icon: AppWindow, run: () => openInNewWindow(path),
-    })),
-    ...(healthz?.servers ?? []).map(({ name, url }): PaletteItem => ({
-      id: `server ${name}`, section: 'Servers', label: name, hint: url, words: 'switch open other helmyard', icon: Server, href: url, run: () => openServer(url),
     })),
     ...projects.flatMap((project, i) =>
       starters.map((starter): PaletteItem => ({
@@ -108,8 +134,10 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
     ...(query.trim()
       ? [{ id: 'history', section: 'Ended', label: `Search the history for “${query.trim()}”`, icon: History, last: true, run: () => void navigate({ to: '/history', search: { q: query.trim() } }) }]
       : []),
-    ...navItems(healthz).map((nav): PaletteItem => ({ id: `page ${nav.to}`, section: 'Go to', label: nav.label, words: 'page', icon: nav.icon, run: () => void navigate({ to: nav.to }) })),
-    { id: 'theme', section: 'Actions', label: dark ? 'Switch to light mode' : 'Switch to dark mode', words: 'theme look', icon: dark ? Sun : Moon, run: () => setTheme(dark ? 'light' : 'dark') },
+    ...navItems(healthz, browser?.canBrowse).map((nav): PaletteItem => ({ id: `page ${nav.to}`, section: 'Go to', label: nav.label, words: 'page', icon: nav.icon, run: () => void navigate({ to: nav.to }) })),
+    ...navigation,
+    { id: 'theme', section: 'Actions', label: dark ? 'Switch to light mode' : 'Switch to dark mode', words: 'theme look', icon: dark ? Sun : Moon, run: flip },
+    ...(theme === 'auto' ? [] : [{ id: 'theme-auto', section: 'Actions', label: 'Day and night by the time', words: 'theme look automatic', icon: SunMoon, hidden: true, run: () => setTheme('auto') } satisfies PaletteItem]),
     ...(theme === 'system' ? [] : [{ id: 'theme-system', section: 'Actions', label: 'Follow the light and dark mode of the system', words: 'theme look automatic', icon: SunMoon, hidden: true, run: () => setTheme('system') } satisfies PaletteItem]),
     ...SECTIONS.map(({ id, title, groups, words }): PaletteItem => ({
       id: `settings ${id}`, section: 'Settings', label: title, words: `${groups.flatMap((group) => [group.title, ...group.keys]).join(' ').replaceAll('_', ' ')} ${words ?? ''}`, icon: Settings2, hidden: true, run: () => void navigate({ to: '/settings/$section', params: { section: id } }),

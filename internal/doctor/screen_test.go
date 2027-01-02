@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/doctor"
+	"github.com/engeloded/sessionbay/internal/doctor"
 )
 
 func TestTheScreenShowsNoKeys(t *testing.T) {

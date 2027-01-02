@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
@@ -18,6 +18,8 @@ const (
 	ModeUnsure ModelOutcome = "unsure"
 	// ModeMissing means that the agent went through all of its modes, and this one is not among them.
 	ModeMissing ModelOutcome = "missing"
+	// ModeAfterTurn means the live key cycle would pass through a more permissive mode.
+	ModeAfterTurn ModelOutcome = "after-turn"
 	// ModeLooser means that the agent was last seen in a mode on the way, which asks less than both
 	// the one before and the wanted one.
 	ModeLooser ModelOutcome = "looser"
@@ -103,11 +105,7 @@ func (s *Supervisor) changeMode(ctx context.Context, id string, modes harness.Mo
 		return ModeResult{Outcome: ModelRefused, Reason: store.RefusedBusy}, nil
 	}
 	defer release()
-	e := errand{over: turnOver, byUser: true}
-	if modes.Command != "" {
-		e.text = UserMessage{Text: modes.Command}.typed()
-	}
-	c := modeChange{s: s, modes: modes, id: id, want: want, sure: sure, errand: e}
+	c := modeChange{s: s, modes: modes, id: id, want: want, sure: sure, errand: settingsErrand(modes.Command)}
 	if refusal := c.ready(ctx); refusal != "" {
 		return ModeResult{Outcome: ModelRefused, Reason: refusal}, nil
 	}
@@ -131,7 +129,7 @@ type modeChange struct {
 	errand errand
 }
 
-// ready finds the agent idle at its empty message box, or says why nothing can be pressed.
+// ready finds the agent at its empty message box, or says why nothing can be pressed.
 func (c *modeChange) ready(ctx context.Context) store.MessageRefusal {
 	to, refusal, err := c.s.idleRecipient(ctx, c.id, c.errand)
 	if err != nil {
@@ -192,6 +190,10 @@ func (c *modeChange) byKey(ctx context.Context) ModeResult {
 			}
 			now, isKnown = seen, true
 		}
+		live, blocked := c.checkModeKey(ctx, start, now)
+		if blocked.Outcome != "" {
+			return blocked
+		}
 		if err := c.s.input.Press(ctx, c.to.pane, c.modes.Key); err != nil {
 			log.Printf("choose mode: session=%s: %v", c.id, err)
 		}
@@ -205,6 +207,8 @@ func (c *modeChange) byKey(ctx context.Context) ModeResult {
 			return c.halfway(start, now, false)
 		case next == c.want:
 			return ModeResult{Outcome: ModelChanged, Mode: next}
+		case live && c.morePermissive(start, next):
+			return c.halfway(start, next, true)
 		case slices.Contains(passed, next):
 			if got := c.halfway(start, next, true); got.Outcome == ModeLooser {
 				return got
@@ -216,11 +220,31 @@ func (c *modeChange) byKey(ctx context.Context) ModeResult {
 	return c.halfway(start, now, isKnown)
 }
 
+// checkModeKey makes sure cycling during work cannot pass a looser mode.
+func (c *modeChange) checkModeKey(ctx context.Context, start, now store.PermissionMode) (live bool, blocked ModeResult) {
+	busy, err := c.s.hasWork(ctx, c.to)
+	if !busy && err == nil {
+		return false, ModeResult{}
+	}
+	if !c.modes.CanCycleWhileWorking(start, now, c.want) {
+		return true, ModeResult{Outcome: ModeAfterTurn, Mode: now}
+	}
+	shown, err := c.s.input.View(ctx, c.to.pane)
+	if err != nil || harness.ReadComposer(shown) != harness.ComposerEmpty || c.modes.Now(shown.Rows()) != now {
+		return true, c.halfway(start, now, false)
+	}
+	return true, ModeResult{}
+}
+
+func (c *modeChange) morePermissive(start, now store.PermissionMode) bool {
+	return harness.AsksLess(start, now) && harness.AsksLess(c.want, now)
+}
+
 // halfway is the end of a change that did not reach the wanted mode. now is the mode that was seen
 // last, and isKnown says that no key was pressed since.
 func (c *modeChange) halfway(start, now store.PermissionMode, isKnown bool) ModeResult {
 	switch {
-	case harness.AsksLess(start, now) && harness.AsksLess(c.want, now):
+	case c.morePermissive(start, now):
 		log.Printf("choose mode: session=%s: left in %s, on the way from %s to %s", c.id, now, start, c.want)
 		return ModeResult{Outcome: ModeLooser, Mode: now}
 	case !isKnown:
@@ -289,13 +313,10 @@ func (c *modeChange) openMenu(ctx context.Context, choose bool) (outcome ModelOu
 			}
 			return c.modes.NextKey(rows, c.want)
 		},
-		Chosen: func(rows []string, _ harness.ModelChoice) bool { return c.modes.Chosen(rows, c.want) },
+		Chosen: func(_, rows []string, _ harness.ModelChoice) bool { return c.modes.Chosen(rows, c.want) },
 	}}
-	if err := c.s.submit(ctx, c.to, c.errand); err != nil {
-		log.Printf("choose mode: session=%s: menu not opened: %v", c.id, err)
-		if shown, err := c.s.input.View(ctx, c.to.pane); err == nil && harness.ComposerHolds(shown, c.errand.text, 0) {
-			c.s.clearBox(ctx, c.to)
-		}
+	if outcome := c.s.openSettings(ctx, c.to, c.errand); outcome != "" {
+		return outcome, ""
 	}
 	outcome, _ = menu.walk(ctx)
 	return outcome, now

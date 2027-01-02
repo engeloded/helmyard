@@ -10,7 +10,7 @@ import { renderInRouter } from './renderInRouter'
 const api = vi.hoisted(() => ({
   getSetup: vi.fn(), finishSetup: vi.fn(), getHooks: vi.fn(), installHooks: vi.fn(), approveHooks: vi.fn(),
   getConfig: vi.fn(), validateConfig: vi.fn(), saveConfig: vi.fn(), applyConfig: vi.fn(), testNtfy: vi.fn(),
-  getFolders: vi.fn(), getEditorSetup: vi.fn(), installEditor: vi.fn(), uninstallEditor: vi.fn(),
+  getFolders: vi.fn(), getRemote: vi.fn(), getAgentVersions: vi.fn(), getEditorSetup: vi.fn(), installEditor: vi.fn(), uninstallEditor: vi.fn(),
   getTasksSetup: vi.fn(), installTasks: vi.fn(), uninstallTasks: vi.fn(),
 }))
 vi.mock('../api/client', () => api)
@@ -19,7 +19,7 @@ vi.mock('../routes/shellContext', () => ({ useShell: () => ({ healthz: null }) }
 
 const field = (path: string, type: ConfigField['type'] = 'text'): ConfigField => ({ path, type, description: '' })
 const info: SetupInfo = {
-  pending: true, agents: [{ harness: 'claude', program: '/bin/claude' }], listen: { address: '127.0.0.1:7171', by: '', network: [] },
+  pending: true, agents: [{ harness: 'claude', program: '/bin/claude' }], listen: { address: '127.0.0.1:7171', by: '', waits_for: '', network: [] },
   jira_fields: [field('projects.*.tasks.site'), field('projects.*.tasks.cloud_id'), field('projects.*.tasks.email'), field('projects.*.tasks.token', 'secret')],
 }
 type Tasks = Partial<ProjectTasks>
@@ -30,7 +30,7 @@ const settingsWith = (...projects: Tasks[]): SetupSettings => ({
   allowed_origins: [], listen: '127.0.0.1:7171',
   projects: projects.map((tasks, i) => ({ name: ['AB', 'CD'][i], folder: `/w/${i}`, tasks: { ...NONE, ...tasks } })), public_url: '',
   updates: { check: true, codex: false }, recovery: { default: 'resume', prompt: 'Go on.' }, theme: { palette: 'fern' },
-  alerts: { browser: true, phone: false, hide_titles: true, ntfy: { enabled: false, server: '', topic: '', token_env: '', include_text: true } },
+  alerts: { browser: true, phone: false, hide_titles: true, seen_within_minutes: 5, ntfy: { enabled: false, server: '', topic: '', token_env: '', include_text: true } },
 })
 const file = (text = '', projects: Tasks[] = [{}], restart: Partial<ConfigFile['restart']> = {}): ConfigFile => ({
   valid: true, problems: [], warnings: [], settings: settingsWith(...projects), changed: [], path: '/h/config.yaml', exists: text !== '', revision: 'r1', text,
@@ -124,6 +124,8 @@ describe('The step about tasks', () => {
     api.finishSetup.mockResolvedValue(undefined)
     api.getFolders.mockResolvedValue({ path: '/', folders: [], truncated: false })
     api.getTasksSetup.mockResolvedValue(engine())
+    api.getRemote.mockResolvedValue(null)
+    api.getAgentVersions.mockResolvedValue([])
   })
 
   const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
@@ -136,19 +138,19 @@ describe('The step about tasks', () => {
   }
   const choose = (mode: string, project = 'AB') => fireEvent.change(screen.getByLabelText(`Tasks of ${project}`), { target: { value: mode } })
 
-  const builtin = () => screen.getByRole('option', { name: 'Helmyard Tasks' })
+  const builtin = () => screen.getByRole('option', { name: 'SessionBay Tasks' })
 
   it('has no tasks chosen, offers three ways, and installs nothing', async () => {
     await open()
     expect(screen.getByLabelText('Tasks of AB')).toHaveValue('off')
-    expect(screen.getAllByRole('option').map((one) => one.textContent)).toEqual(['No tasks', 'Jira', 'Helmyard Tasks'])
+    expect(screen.getAllByRole('option').map((one) => one.textContent)).toEqual(['No tasks', 'Jira', 'SessionBay Tasks'])
     choose('jira')
     expect(next()).toBeDisabled()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(api.installTasks).not.toHaveBeenCalled()
   })
 
-  it('asks nothing about Helmyard Tasks without a project, or on another step', async () => {
+  it('asks nothing about SessionBay Tasks without a project, or on another step', async () => {
     await open()
     await screen.findByText(/it is not installed/)
     press('Back')
@@ -171,7 +173,7 @@ describe('The step about tasks', () => {
     expect(screen.getByRole('region', { name: 'Tasks' })).toBeInTheDocument()
   })
 
-  it('installs Helmyard Tasks on a click, and goes on once it is there', async () => {
+  it('installs SessionBay Tasks on a click, and goes on once it is there', async () => {
     await open()
     await screen.findByText(/runs with Python 3.13/)
     expect(builtin()).toBeDisabled()
@@ -180,7 +182,7 @@ describe('The step about tasks', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       api.installTasks.mockResolvedValue(engine({ job: { action: 'install', running: true, steps: ['Downloading'] } }))
-      press('Install Helmyard Tasks')
+      press('Install SessionBay Tasks')
       expect(await screen.findByText('Downloading')).toBeInTheDocument()
       expect(builtin()).toBeDisabled()
       api.getTasksSetup.mockResolvedValue(engine({ installed: true, usable: true, mcp: true, job: { action: 'install', running: false, steps: [] } }))
@@ -191,7 +193,7 @@ describe('The step about tasks', () => {
     expect(screen.getByText(/is installed, with Python 3.13/)).toBeInTheDocument()
     expect(builtin()).toBeEnabled()
     choose('builtin')
-    expect(screen.getByText('helmyard taskctl project add ab --root /w/0 --prefix AB --database')).toBeInTheDocument()
+    expect(screen.getByText('sessionbay taskctl project add ab --root /w/0 --prefix AB --database')).toBeInTheDocument()
     expect(next()).toBeEnabled()
   })
 
@@ -204,7 +206,7 @@ describe('The step about tasks', () => {
     expect(screen.queryByRole('button', { name: /Install/ })).toBeNull()
     api.getTasksSetup.mockResolvedValue(engine())
     press('Look again')
-    expect(await screen.findByRole('button', { name: 'Install Helmyard Tasks' })).toBeEnabled()
+    expect(await screen.findByRole('button', { name: 'Install SessionBay Tasks' })).toBeEnabled()
   })
 
   it('goes on without what only agents need', async () => {
@@ -216,11 +218,11 @@ describe('The step about tasks', () => {
     expect(next()).toBeEnabled()
   })
 
-  it('keeps Helmyard Tasks where it is set, also while it does not start', async () => {
+  it('keeps SessionBay Tasks where it is set, also while it does not start', async () => {
     api.getConfig.mockResolvedValue(file('', [{ mode: 'builtin' }, {}]))
     await open()
     await screen.findByText(/it is not installed/)
-    expect(screen.getAllByRole('option', { name: 'Helmyard Tasks' }).map((one) => (one as HTMLOptionElement).disabled)).toEqual([false, true])
+    expect(screen.getAllByRole('option', { name: 'SessionBay Tasks' }).map((one) => (one as HTMLOptionElement).disabled)).toEqual([false, true])
     expect(next()).toBeEnabled()
   })
 
@@ -256,7 +258,7 @@ describe('The step about tasks', () => {
     api.getConfig.mockResolvedValue(file('', [{}], { needed: true }))
     api.applyConfig.mockResolvedValue({ restarting: true })
     await open()
-    for (let i = 0; i < 5; i++) press('Next')
+    for (let i = 0; i < 6; i++) press('Next')
     expect(screen.getByText(/saved, but not in force yet/)).toBeInTheDocument()
     press('Finish')
     await waitFor(() => expect(api.applyConfig).toHaveBeenCalled())

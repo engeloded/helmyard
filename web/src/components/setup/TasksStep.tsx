@@ -7,7 +7,7 @@ import { ENGINE_CARD, EngineSetup } from './EngineSetup'
 import { SetupField } from './SetupField'
 
 const WHY = 'setup-tasks-why'
-const NAMES: Record<TasksMode, string> = { off: 'No tasks', jira: 'Jira', builtin: 'Helmyard Tasks', github: 'GitHub Issues' }
+const NAMES: Record<TasksMode, string> = { off: 'No tasks', jira: 'Jira', builtin: 'SessionBay Tasks', github: 'GitHub Issues' }
 
 const ABOUT: { mode: TasksMode; about: string }[] = [
   { mode: 'jira', about: 'the tickets of your Jira Cloud, on a Tasks page here. You need an API token.' },
@@ -22,7 +22,7 @@ interface Props {
   onChange: (next: Draft) => void
   /** The projects as they are in force. */
   was: SetupSettings['projects']
-  /** Whether the file turns on the command line of Helmyard Tasks. */
+  /** Whether the file turns on the command line of SessionBay Tasks. */
   hasCommand: boolean
   engine: ReturnType<typeof useTasksSetup>
 }
@@ -32,7 +32,7 @@ const boardCommand = ({ name, folder }: ProjectDraft) => {
   const board = name.toLowerCase()
   const prefix = /^[A-Z][A-Z0-9]*$/.test(name) ? ` --prefix ${name}` : ''
   // A board of files would need a Git repository, and not every project is one.
-  return `helmyard taskctl project add ${/^[a-z0-9][a-z0-9_-]*$/.test(board) ? board : 'NAME'} --root ${/^[\w~./-]+$/.test(folder) ? folder : 'FOLDER'}${prefix} --database`
+  return `sessionbay taskctl project add ${/^[a-z0-9][a-z0-9_-]*$/.test(board) ? board : 'NAME'} --root ${/^[\w~./-]+$/.test(folder) ? folder : 'FOLDER'}${prefix} --database`
 }
 
 /** How the user manages the tasks of each project. */
@@ -59,7 +59,7 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
     <div className="space-y-5 text-sm">
       <div className="space-y-2">
         <p className="font-medium">How do you want to manage tasks?</p>
-        <p className="text-muted-foreground">Each project has its own tickets. Jira and Helmyard Tasks are experimental.</p>
+        <p className="text-muted-foreground">Each project has its own tickets. Jira and SessionBay Tasks are experimental.</p>
         <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
           {ABOUT.map(({ mode, about }) => (
             <li key={mode}>
@@ -70,12 +70,14 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
       </div>
       {projects.length === 0 && <p>Tickets belong to a project. To have some, go back and add a project with its folder. Without one there are no tasks.</p>}
       {projects.length > 0 && engine.why && (
-        <p id={WHY} className="break-words text-muted-foreground">
-          Helmyard Tasks cannot be chosen yet: {engine.why}{' '}
+        <div>
+          <p id={WHY} className="break-words text-muted-foreground">
+            SessionBay Tasks cannot be chosen yet: {engine.why}
+          </p>
           <button type="button" className="min-tap-44 font-medium text-foreground underline underline-offset-2" onClick={() => document.getElementById(ENGINE_CARD)?.scrollIntoView?.({ block: 'start' })}>
             Go to its install
           </button>
-        </p>
+        </div>
       )}
       {projects.map((project) => {
         const { name, folder, tasks } = project
@@ -106,14 +108,14 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
         )
       })}
       {projects.length > 0 && (
-        <section id={ENGINE_CARD} aria-label="Helmyard Tasks" className="scroll-mt-4 space-y-2 rounded-xl border border-border p-4">
-          <h3 className="font-medium">Helmyard Tasks</h3>
+        <section id={ENGINE_CARD} aria-label="SessionBay Tasks" className="scroll-mt-4 space-y-2 rounded-xl border border-border p-4">
+          <h3 className="font-medium">SessionBay Tasks</h3>
           <EngineSetup engine={engine} commands={own.map(boardCommand)} />
         </section>
       )}
-      {isLeft && <p className="text-muted-foreground">Boards and tickets stay on this machine, for when you choose Helmyard Tasks again. A change that is being sent to Git right now is still sent.</p>}
+      {isLeft && <p className="text-muted-foreground">Boards and tickets stay on this machine, for when you choose SessionBay Tasks again. A change that is being sent to Git right now is still sent.</p>}
       {hasCommand && [...projects.map(({ tasks }) => tasks.mode), ...projects.map(({ name }) => before(name))].every((mode) => mode === 'off') && (
-        <p className="text-muted-foreground">The configuration turns on the command line of Helmyard Tasks. That stays as it is.</p>
+        <p className="text-muted-foreground">The configuration turns on the command line of SessionBay Tasks. That stays as it is.</p>
       )}
       <p className="text-muted-foreground">You can change this later: the Settings lead back to this setup.</p>
     </div>

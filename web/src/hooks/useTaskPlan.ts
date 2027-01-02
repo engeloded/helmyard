@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { applyTasks, lookTasks } from '@/api/client'
+import { applyTasks, lookTasks } from '@/api/tasks'
 import type { BoardAt, TaskLook, TaskPlan } from '@/api/tasks'
 import { errorMessage } from '@/lib/errorMessage'
 import { failureText, isRefusal } from './useTaskChanges'

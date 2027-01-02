@@ -6,9 +6,9 @@ import json
 
 import pytest
 
-from helmyard_tasks import cli
-from helmyard_tasks.branch import check_branch
-from helmyard_tasks.settings import FilesSettings
+from sessionbay_tasks import cli
+from sessionbay_tasks.branch import check_branch
+from sessionbay_tasks.settings import FilesSettings
 from tests.support import git, make_checkout, use_board
 
 

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/jira/jiratest"
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/jira/jiratest"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // oneTicket is a source with one ticket, which counts how it is used.

@@ -1,4 +1,6 @@
 import { Button } from "@/components/ui/button";
+import { alertVariants } from "@/components/ui/alert";
+import { cn } from "@/lib/utils";
 import type { TerminalLinkState } from "./terminalLink";
 
 interface ConnectionBannerProps {
@@ -16,10 +18,12 @@ export function ConnectionBanner({ state, isInputRefused, onReconnect }: Connect
   return (
     <div role="status" className="flex justify-end p-2 pb-0 text-xs">
       <div
-        className={
-          "flex max-w-full items-center gap-2 rounded-md border bg-card px-3 py-1.5 shadow-lg " +
-          (isStopped || isInputRefused ? "border-warning text-foreground" : "border-border text-muted-foreground")
-        }
+        className={cn(
+          "flex max-w-full items-center gap-2 shadow-lg",
+          isStopped || isInputRefused
+            ? cn(alertVariants({ variant: "warning", size: "compact" }), "py-1.5 text-xs text-foreground")
+            : "rounded-lg border border-border bg-card px-3 py-1.5 text-muted-foreground",
+        )}
       >
         <span>
           {text}

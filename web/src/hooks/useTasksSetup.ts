@@ -5,7 +5,7 @@ import { errorMessage } from '@/lib/errorMessage'
 
 const ASK_EVERY_MS = 2000
 
-/** Why Helmyard Tasks cannot be chosen now, "" when it can. */
+/** Why the ticket engine cannot be chosen now, "" when it can. */
 function whyNot(setup: TasksSetup | null, failure: string | null): string {
   if (!setup) return failure ?? 'looking whether it is installed…'
   if (!setup.supported) return 'it cannot be installed here.'
@@ -14,8 +14,9 @@ function whyNot(setup: TasksSetup | null, failure: string | null): string {
   return (setup.problem && `${setup.problem.split(' (')[0]}.`) || (setup.installed ? 'its install is not complete.' : 'it is not installed.')
 }
 
-/** The ticket engine on the daemon's machine. Nothing is asked where the page does not need it. */
-export function useTasksSetup(isWanted: boolean) {
+/** The ticket engine on the daemon's machine. Nothing is asked where the page does not need it, and it is asked again
+ *  with another stamp. */
+export function useTasksSetup(isWanted: boolean, stamp = '') {
   const [setup, setSetup] = useState<TasksSetup | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
@@ -42,7 +43,7 @@ export function useTasksSetup(isWanted: boolean) {
       setSetup(null)
       setFailure(null)
     }
-  }, [isWanted, ask])
+  }, [isWanted, stamp, ask])
 
   const isWorking = isWanted && setup?.supported === true && setup.job?.running === true
   useEffect(() => {

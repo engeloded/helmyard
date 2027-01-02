@@ -120,7 +120,7 @@ func (p *Publisher) end(name string, err error) {
 	defer p.mu.Unlock()
 	delete(p.running, name)
 	if err != nil {
-		p.failed[name] = fmt.Errorf("project %s: publish: %w: see helmyard taskctl --project %s publication", name, err, name)
+		p.failed[name] = fmt.Errorf("project %s: publish: %w: see sessionbay taskctl --project %s publication", name, err, name)
 	}
 }
 

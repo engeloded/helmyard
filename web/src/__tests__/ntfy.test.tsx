@@ -14,14 +14,15 @@ const show = (text: string, edit = vi.fn()) => render(<NtfySettings text={text} 
 
 describe('ntfy', () => {
   it('suggests a long topic that is new each time', () => {
-    expect(randomTopic()).toMatch(/^helmyard-[a-z2-7]{26}$/)
+    expect(randomTopic()).toMatch(/^sessionbay-[a-z2-7]{26}$/)
     expect(randomTopic()).not.toBe(randomTopic())
   })
 
   it('takes the address of links as the daemon does', () => {
-    expect(linkBase('https://a.example/', ['https://b.example'], '127.0.0.1:7171')).toEqual({ base: 'https://a.example', from: 'Address in links' })
-    expect(linkBase('', ['https://b.example'], '127.0.0.1:7171')).toEqual({ base: 'https://b.example', from: 'the first of Other addresses' })
-    expect(linkBase('', [], '127.0.0.1:7171')).toEqual({ base: 'http://127.0.0.1:7171', from: 'the listen address' })
+    expect(linkBase('https://a.example/', ['https://b.example'], 'https://r.example', '127.0.0.1:7171')).toEqual({ base: 'https://a.example', from: 'Address in links' })
+    expect(linkBase('', ['https://b.example'], 'https://r.example', '127.0.0.1:7171')).toEqual({ base: 'https://b.example', from: 'the first of Other addresses' })
+    expect(linkBase('', [], 'https://r.example', '127.0.0.1:7171')).toEqual({ base: 'https://r.example', from: 'the address of Remote access' })
+    expect(linkBase('', [], '', '127.0.0.1:7171')).toEqual({ base: 'http://127.0.0.1:7171', from: 'the listen address' })
   })
 
   it('is offered on the Settings page only while it is on', () => {
@@ -44,7 +45,7 @@ describe('ntfy', () => {
     const edit = vi.fn()
     show(ON, edit)
     fireEvent.click(screen.getByRole('button', { name: 'Use a random topic' }))
-    expect(edit.mock.calls[0][0](ON)).toMatch(/topic: helmyard-[a-z2-7]{26}/)
+    expect(edit.mock.calls[0][0](ON)).toMatch(/topic: sessionbay-[a-z2-7]{26}/)
   })
 
   it('is listed among what a save lets reach out', () => {

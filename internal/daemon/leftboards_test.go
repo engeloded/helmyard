@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/config"
+	"github.com/engeloded/sessionbay/internal/config"
 )
 
 func TestBoardsOfAProjectThatLeftAreNotSent(t *testing.T) {

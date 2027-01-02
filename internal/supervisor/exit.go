@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // paneScript runs in the pane. It keeps the terminal open after the agent ends, so its last
@@ -24,7 +24,7 @@ import (
 // The agent is no part of the script's text, so nothing of it is ever read by the shell. The
 // trap keeps Ctrl+C from ending the script along with an agent that ends on it.
 const paneScript = recordScript + `
-printf '\n[helmyard] The agent ended with status %d. This shell stays until the session is stopped.\n' "$status"
+printf '\n[sessionbay] The agent ended with status %d. This shell stays until the session is stopped.\n' "$status"
 exec bash -l -i`
 
 // recordScript is all of it for a shell: when that ends, the session is over.
@@ -40,7 +40,7 @@ func paneArgv(h store.Harness, record, runID string, command []string) []string 
 	if h.IsShell() {
 		script = recordScript
 	}
-	return append([]string{"/bin/bash", "-lc", script, "helmyard-session", record, runID}, command...)
+	return append([]string{"/bin/bash", "-lc", script, "sessionbay-session", record, runID}, command...)
 }
 
 // exitRecord is what the pane's script writes. It holds nothing of the agent's.

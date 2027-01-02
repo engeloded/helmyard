@@ -30,6 +30,8 @@ export function toBlocks(entries: ChatEntry[]): ChatBlock[] {
   entries.forEach((entry, i) => {
     if (entry.kind !== 'tool') {
       const before = blocks.at(-1)
+      // Once says it for all that follow each other.
+      if (entry.kind === 'unknown' && before?.type === 'entry' && before.entry.kind === 'unknown') return
       const block: ChatBlock = { type: 'entry', id: entry.id, entry }
       if (entry.kind === 'text') {
         block.message = [entry]
