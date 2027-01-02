@@ -129,18 +129,21 @@ func (s *Server) listFolders(ctx context.Context, dir string, hidden bool, prefi
 func (s *Server) foldersAmong(ctx context.Context, dir string, entries []fs.DirEntry) []Folder {
 	ctx, cancel := context.WithTimeout(ctx, childWait)
 	defer cancel()
+	// Takes only names below dir, without "..", and still follows links to anywhere.
+	inside := os.DirFS(dir)
 	looks := make([]*job[folderChild], len(entries))
 	for i, entry := range entries {
-		full, isDir := filepath.Join(dir, entry.Name()), entry.IsDir()
+		name, isDir := entry.Name(), entry.IsDir()
+		full := filepath.Join(dir, name)
 		looks[i] = s.looks.children.run(full, func() folderChild {
 			s.looks.touching(full)
 			if !isDir {
-				target, err := os.Stat(full)
+				target, err := fs.Stat(inside, name)
 				if err != nil || !target.IsDir() {
 					return folderChild{}
 				}
 			}
-			_, err := os.Stat(filepath.Join(full, ".git"))
+			_, err := fs.Stat(inside, name+"/.git")
 			return folderChild{dir: true, git: err == nil}
 		})
 	}

@@ -82,6 +82,28 @@ func TestFolders(t *testing.T) {
 	}
 }
 
+// Names may have dots in them, and links may lead out of the folder.
+func TestFoldersWithDotsAndLinksOut(t *testing.T) {
+	r := newRig(t)
+	root, outside := t.TempDir(), t.TempDir()
+	mkdirs(t, root, "a..b/.git", "c..")
+	mkdirs(t, outside, "repo/.git")
+	up, err := filepath.Rel(root, outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for link, to := range map[string]string{"far": filepath.Join(outside, "repo"), "up": filepath.Join(up, "repo"), "x..y": outside} {
+		if err := os.Symlink(to, filepath.Join(root, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status, raw := r.call("GET", "/api/folders?path="+url.QueryEscape(root), "")
+	want := `"folders":[{"name":"a..b","git":true},{"name":"c.."},{"name":"far","git":true},{"name":"up","git":true},{"name":"x..y"}]`
+	if status != 200 || !strings.Contains(raw, want) {
+		t.Error(status, raw)
+	}
+}
+
 // touched counts the looks at each folder, and lets those at the hung ones wait until the test ends.
 func touched(t *testing.T, r *rig, hung ...string) func(folder string) int {
 	t.Helper()
