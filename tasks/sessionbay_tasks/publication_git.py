@@ -98,7 +98,8 @@ _SWITCHES = tuple(
     ) for part in ("-c", setting)
 )
 _NO_GC = ("-c", "gc.auto=0")
-_GC = ("-c", "gc.autoDetach=false")
+#: The environment of a pass says gc.auto=0, with which ``gc --auto`` does nothing: this is Git's own default.
+_GC = ("-c", "gc.autoDetach=false", "-c", "gc.auto=6700")
 
 
 def _run(

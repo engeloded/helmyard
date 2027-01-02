@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import http.server
+import itertools
 import json
 import os
 import subprocess
@@ -11,6 +13,7 @@ import threading
 import pytest
 
 from sessionbay_tasks import cli, publication_address, publication_git, publication_words, publishing
+from sessionbay_tasks.settings import Publish
 from tests.support_fake_git import fake_git
 from tests.support_publish import home, make_remote, published, run_git, shop  # noqa: F401  (fixtures)
 
@@ -479,3 +482,24 @@ def test_only_this_module_and_git_know_the_options():
     source = (publication_git.Path(publication_git.__file__)).read_text(encoding="utf-8")
     assert source.count('"push",') == 1 and '"--force"' in source.split("def push")[0]  # fast-import's own
     assert "--force-with-lease=" in source.split("def push")[1]
+
+
+def test_tidy_packs_what_gathered(tmp_path):
+    """The frozen environment says gc.auto=0, which also turns off ``gc --auto``."""
+    repository = publication_git.Repository(tmp_path / "cache.git", Publish(str(tmp_path / "remote.git")))
+
+    def local(*args: str, text: str = "") -> str:
+        command = ["git", "-C", str(repository.path), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args]
+        return subprocess.run(command, input=text, check=True, capture_output=True, text=True).stdout.strip()
+
+    # Git guesses how many loose objects there are from those whose id begins with 17.
+    texts = (str(number) for number in itertools.count())
+    chosen = itertools.islice(
+        (one for one in texts if hashlib.sha1(b"blob %d\0%s" % (len(one), one.encode())).hexdigest().startswith("17")), 40
+    )
+    entries = [f"100644 blob {local('hash-object', '-w', '--stdin', text=one)}\t{one}" for one in chosen]
+    tree = local("mktree", text="\n".join(entries) + "\n")
+    local("update-ref", "refs/published", local("commit-tree", tree, "-m", "many"))
+    assert list(repository.path.glob("objects/pack/*.pack")) == []
+    repository.tidy()
+    assert len(list(repository.path.glob("objects/pack/*.pack"))) == 1
