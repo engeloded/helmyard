@@ -5,10 +5,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -23,6 +20,9 @@ type Source struct {
 	Engine *Engine
 	// Settings is the folder with a settings file for each project.
 	Settings string
+	// Owns says whether a board with this root is one of the project; nil takes all. A board whose
+	// root is not known is nobody's.
+	Owns func(root string) bool
 
 	listing  sync.Mutex // held while the projects are asked for
 	mu       sync.Mutex
@@ -44,8 +44,8 @@ type kept struct {
 
 // About names the source.
 func (s *Source) About() tracker.About {
-	return tracker.About{ID: "builtin", Name: "Helmyard Tasks", Note: "Boards on this machine, one for each project.",
-		None: "Make one with: helmyard taskctl project add NAME --root FOLDER --prefix KEY"}
+	return tracker.About{ID: "builtin", Name: "Helmyard Tasks", Note: "Boards on this machine, in the folder of the project.",
+		None: "Make one with: helmyard taskctl project add NAME --root FOLDER --prefix KEY, where FOLDER is the project's folder or one in it."}
 }
 
 // Changed moves whenever a list may have changed.
@@ -74,6 +74,8 @@ func (s *Source) known(ctx context.Context) ([]project, error) {
 	if err := s.Engine.ask(ctx, "", nil, &projects, "project", "list"); err != nil {
 		return nil, err
 	}
+	// One with an error stays, so that the page can say what is wrong with it.
+	projects = slices.DeleteFunc(projects, func(p project) bool { return s.Owns != nil && (p.Root == "" || !s.Owns(p.Root)) })
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.projects, s.stamped, s.changed = projects, stamp, time.Now().UTC()
@@ -290,7 +292,13 @@ func (s *Source) Comment(context.Context, string, string, string) error {
 func (s *Source) Home(board, key, folder string) (tracker.Home, bool) {
 	s.lookSometimes()
 	if board == "" {
-		folder = inMain(folder)
+		var roots []string
+		s.mu.Lock()
+		for _, p := range s.projects {
+			roots = append(roots, p.Root)
+		}
+		s.mu.Unlock()
+		folder = tracker.InMain(folder, roots...)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -298,7 +306,7 @@ func (s *Source) Home(board, key, folder string) (tracker.Home, bool) {
 	for i := range s.projects {
 		p := &s.projects[i]
 		switch {
-		case p.Error != nil || board != "" && p.Name != board || board == "" && !within(folder, p.Root):
+		case p.Error != nil || board != "" && p.Name != board || board == "" && !tracker.Within(folder, p.Root):
 		case of == nil || len(p.Root) > len(of.Root):
 			of = p
 		}
@@ -324,35 +332,6 @@ func (s *Source) Home(board, key, folder string) (tracker.Home, bool) {
 		home.Epic = k.board.ref(key) // it is in the group of its own tickets
 	}
 	return home, true
-}
-
-// inMain is where a folder of a linked git worktree is in the main one, so that it belongs to the
-// same project. Every other folder stays as it is.
-func inMain(folder string) string {
-	for dir := filepath.Clean(folder); filepath.IsAbs(dir); dir = filepath.Dir(dir) {
-		git := filepath.Join(dir, ".git")
-		info, err := os.Lstat(git)
-		if err == nil && info.Mode().IsRegular() && info.Size() < 1<<12 {
-			raw, _ := os.ReadFile(git)
-			at, isLink := strings.CutPrefix(strings.TrimSpace(string(raw)), "gitdir: ")
-			main, _, isWorktree := strings.Cut(at, "/.git/worktrees/")
-			if rel, err := filepath.Rel(dir, folder); isLink && isWorktree && filepath.IsAbs(main) && err == nil {
-				return filepath.Join(main, rel)
-			}
-		}
-		if err == nil || dir == filepath.Dir(dir) {
-			break
-		}
-	}
-	return folder
-}
-
-func within(folder, root string) bool {
-	if folder == "" || root == "" {
-		return false
-	}
-	rel, err := filepath.Rel(root, folder)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
 }
 
 // lookSometimes has the boards looked at in the background, so that the names of sessions follow.

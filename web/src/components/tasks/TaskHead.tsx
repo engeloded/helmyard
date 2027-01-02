@@ -5,7 +5,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Tip } from '@/components/ui/tip'
-import type { TaskBoard } from '@/api/tasks'
+import type { TaskBoard, TaskProject } from '@/api/tasks'
 import { cn } from '@/lib/utils'
 import { Segmented } from '@/components/ui/segmented'
 import { sortsOf } from '@/lib/tasks/arrange'
@@ -15,6 +15,8 @@ import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { ChosenFilters, TaskFilter } from './TaskFilter'
 
 interface Props {
+  projects: TaskProject[]
+  project?: TaskProject
   boards: TaskBoard[]
   board?: TaskBoard
   search: TasksSearch
@@ -70,7 +72,7 @@ function Arrangement({ board, facets, search, onSearch, named }: { board: TaskBo
 }
 
 /** The name of the page, its board, and how the tickets are shown. */
-export function TaskHead({ boards, board, search, onSearch, words, onWords, filter, facets, choosing, onChoosing, read, busy, onRefresh, onNew, onKeys }: Props) {
+export function TaskHead({ projects, project, boards, board, search, onSearch, words, onWords, filter, facets, choosing, onChoosing, read, busy, onRefresh, onNew, onKeys }: Props) {
   const { q: _, ...withoutQ } = search
   // The words go to the source: as a filter they would hide what it finds in the texts.
   const everywhere = () => {
@@ -78,12 +80,24 @@ export function TaskHead({ boards, board, search, onSearch, words, onWords, filt
     onSearch({ ...search, q: words.trim(), filter: undefined })
     onWords('')
   }
+  /** Another board has other tickets and other values. */
+  const elsewhere = { ...withoutQ, ticket: undefined, where: undefined, every: undefined, group: undefined }
   return (
     <header className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">Tasks</h1>
+        {projects.length > 1 && (
+          <select aria-label="Project" className={chooser} value={project?.name ?? ''} onChange={(event) => onSearch(project || search.project ? { ...elsewhere, project: event.target.value, board: undefined, closed: undefined } : { ...search, project: event.target.value })}>
+            {!project && <option value="">Choose a project</option>}
+            {projects.map(({ name }) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        )}
         {boards.length > 1 && (
-          <select aria-label="Board" className={chooser} value={board?.id ?? ''} onChange={(event) => onSearch({ ...withoutQ, ticket: undefined, where: undefined, every: undefined, group: undefined, board: event.target.value, closed: boards.find((one) => one.id === event.target.value)?.can.closed ? search.closed : undefined })}>
+          <select aria-label="Board" className={chooser} value={board?.id ?? ''} onChange={(event) => onSearch({ ...elsewhere, project: project?.name, board: event.target.value, closed: boards.find((one) => one.id === event.target.value)?.can.closed ? search.closed : undefined })}>
             {boards.map((one) => (
               <option key={one.id} value={one.id}>
                 {one.name}
@@ -102,7 +116,7 @@ export function TaskHead({ boards, board, search, onSearch, words, onWords, filt
           )}
           {board?.settings && (
             <Tip label="Board settings">
-              <Link to="/tasks/settings" search={{ board: board.id }} aria-label="Board settings" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), icon)}>
+              <Link to="/tasks/settings" search={{ project: board.project, board: board.id }} aria-label="Board settings" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), icon)}>
                 <Settings2 aria-hidden="true" className="h-4 w-4" />
               </Link>
             </Tip>

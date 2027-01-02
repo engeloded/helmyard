@@ -3,7 +3,7 @@ import { screen, fireEvent, within, waitFor, act } from '@testing-library/react'
 import type { TaskOutcome } from '../api/tasks'
 import { APIError } from '../api/types'
 import { resetWorld, world } from './homeWorld'
-import { boardOf, detailOf, field, onScreen, serve, taskApi, taskOf } from './tasksWorld'
+import { boardOf, detailOf, field, onScreen, projectOf, serve, taskApi, taskOf } from './tasksWorld'
 import { openPage } from './tasksHarness'
 import { createBrowserHistory, createMemoryHistory } from '@tanstack/react-router'
 import { TasksPage } from '../routes/pages/TasksPage'
@@ -130,6 +130,35 @@ describe('changing one ticket', () => {
     fireEvent.keyDown(dialog, { key: 'Escape' })
     await waitFor(() => expect(within(panel).getByRole('alert')).toHaveTextContent('Not saved'))
     expect(within(panel).getByRole('textbox', { name: 'Text' })).toHaveValue('Long words')
+  })
+
+  it.each(['before', 'after', 'after coming back once'])('asks nothing about it on the board of another project, when the answer comes %s the page goes there', async (when) => {
+    taskApi.projects.mockResolvedValue([projectOf('P'), projectOf('Q')])
+    let answer = (_: TaskOutcome[]) => {}
+    taskApi.change.mockReturnValue(new Promise<TaskOutcome[]>((resolve) => { answer = resolve }))
+    openPage('?project=P&ticket=A-1')
+    const panel = await screen.findByRole('region', { name: 'Ticket A-1' })
+    await within(panel).findByLabelText('Status')
+    fireEvent.change(within(panel).getByLabelText('Status'), { target: { value: 'Doing' } })
+    const leave = () => fireEvent.change(screen.getByRole('combobox', { name: 'Project', hidden: true }), { target: { value: 'Q' } })
+    const isThere = () => waitFor(() => expect(taskApi.boards).toHaveBeenCalledWith('Q'))
+    if (when !== 'before') {
+      leave()
+      await isThere()
+    }
+    if (when === 'after coming back once') {
+      const before = taskApi.boards.mock.calls.length
+      fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: 'P' } })
+      await waitFor(() => expect(taskApi.boards.mock.calls.length).toBeGreaterThan(before))
+    }
+    await act(async () => answer([{ key: 'A-1', done: false, conflict }]))
+    if (when === 'before') {
+      expect(await screen.findByText('Somebody else changed this')).toBeInTheDocument()
+      leave()
+      await isThere()
+    }
+    await waitFor(() => expect(screen.queryByText('Somebody else changed this')).toBeNull())
+    expect(taskApi.change).toHaveBeenCalledTimes(1)
   })
 
   it('asks one question after the other when two fields meet a conflict', async () => {

@@ -65,21 +65,26 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// diagnoseJira logs in and reads the site's ticket types and statuses.
+// diagnoseJira logs in for each project with Jira and reads the ticket types and statuses of its site.
 func (s *Server) diagnoseJira(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), diagnoseTimeout)
 	defer cancel()
-	t := s.cfg.Config.Tasks
-	out := doctor.JiraState{Mode: t.Mode}
-	if t.Mode == config.TasksJira {
-		if err := s.askJira(ctx, t, &out); err != nil {
+	out := []doctor.JiraState{}
+	for _, name := range s.cfg.Config.ProjectOrder {
+		t := s.cfg.Config.Projects[name].Tasks
+		if t.Mode != config.TasksJira {
+			continue
+		}
+		state := doctor.JiraState{Project: name}
+		if err := s.askJira(ctx, t, &state); err != nil {
 			var problem *jira.Error
 			if errors.As(err, &problem) {
-				out.Problem = problem.Message()
+				state.Problem = problem.Message()
 			} else {
-				out.Problem = err.Error() // of the token's reference, which holds none of it
+				state.Problem = err.Error() // of the token's reference, which holds none of it
 			}
 		}
+		out = append(out, state)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

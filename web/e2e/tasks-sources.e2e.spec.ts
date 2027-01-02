@@ -4,6 +4,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import * as readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { daemonApi } from './helpers'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
 
@@ -25,7 +26,7 @@ interface Source {
   second: Ticket
   evil: Ticket
   /** Starts the fakes in that folder, and says how the daemon is to be set up. */
-  start: (dir: string) => Promise<{ lines: string[]; env?: Record<string, string>; programs?: string }>
+  start: (dir: string) => Promise<{ flag: string; tasks: string; env?: Record<string, string>; programs?: string }>
   /** Makes the board, once the daemon runs. */
   fill?: (run: Run) => void
   /** Puts the tickets back as they were. */
@@ -72,7 +73,7 @@ function jira(): Source {
       const token = path.join(dir, 'token')
       fs.writeFileSync(token, at.token, { mode: 0o600 })
       return {
-        lines: ['experimental: { jira: true }', `tasks: { mode: jira, site: "${at.site}", email: ${at.email}, token: { file: ${JSON.stringify(token)} }, boards: [AB], write: true }`],
+        flag: 'jira', tasks: `{ mode: jira, site: "${at.site}", email: ${at.email}, token: { file: ${JSON.stringify(token)} }, boards: [AB], write: true }`,
         env: { SSL_CERT_FILE: cert },
       }
     },
@@ -99,7 +100,7 @@ function gitHub(): Source {
       fs.mkdirSync(programs)
       build(programs, 'gh', './internal/tracker/github/ghtest/fakegh')
       save(issues())
-      return { lines: ['experimental: { github: true }', `tasks: { mode: github, boards: [${repo}], write: true }`], env: { GHTEST_WORLD: world }, programs }
+      return { flag: 'github', tasks: `{ mode: github, boards: [${repo}], write: true }`, env: { GHTEST_WORLD: world }, programs }
     },
     reset: async () => save(issues()),
     relate: async () => {
@@ -120,7 +121,7 @@ function builtin(): Source {
   let backup = ''
   return {
     name: 'Helmyard Tasks', board: 'shop', first: all[0], second: all[1], evil: all[2],
-    start: async () => ({ lines: ['experimental: { tasks: true }', 'tasks: { mode: builtin }'], env: { GIT_CONFIG_GLOBAL: '/dev/null' } }),
+    start: async () => ({ flag: 'tasks', tasks: '{ mode: builtin }', env: { GIT_CONFIG_GLOBAL: '/dev/null' } }),
     fill: ({ state }) => {
       helmyard = (...args) => cp.execFileSync(state.bin, args, { env: state.env, cwd: state.work, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })
       helmyard('tasks', 'install')
@@ -156,8 +157,8 @@ for (const source of [jira(), gitHub(), builtin()]) {
       test.setTimeout(180_000)
       dir = fs.mkdtempSync('/tmp/helmyard-source-')
       shared = process.env[STATE_ENV]
-      const { lines, env, programs } = await source.start(dir)
-      run = await makeRun(() => [config(), ...lines, ''].join('\n'), env, programs)
+      const { flag, tasks, env, programs } = await source.start(dir)
+      run = await makeRun((root) => [config(), `experimental: { ${flag}: true }`, `projects: { SHOP: { folder: ${JSON.stringify(path.join(root, 'work'))}, tasks: ${tasks} } }`, ''].join('\n'), env, programs)
       source.fill?.(run)
     })
 
@@ -181,7 +182,7 @@ for (const source of [jira(), gitHub(), builtin()]) {
     const dialog = (page: Page) => page.getByRole('dialog')
 
     async function open(page: Page, more = '') {
-      await page.goto(`${run.state.baseURL}/tasks?board=${encodeURIComponent(source.board)}${more}`)
+      await page.goto(`${run.state.baseURL}/tasks?project=SHOP&board=${encodeURIComponent(source.board)}${more}`)
       await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible()
       // The source is asked now, not what an earlier test left.
       await page.getByRole('button', { name: 'Read again' }).click()
@@ -483,3 +484,86 @@ for (const source of [jira(), gitHub(), builtin()]) {
     })
   })
 }
+
+test.describe('with a source for each of two projects', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+
+  const [one, other] = [jira(), gitHub()]
+  let run: Run
+  let dir: string
+  let shared: string | undefined
+
+  test.beforeAll(async () => {
+    test.setTimeout(180_000)
+    dir = fs.mkdtempSync('/tmp/helmyard-sources-')
+    shared = process.env[STATE_ENV]
+    const [first, second] = [await one.start(dir), await other.start(dir)]
+    await one.reset()
+    run = await makeRun(
+      (root) => {
+        const project = (name: string, tasks?: string) => {
+          const folder = path.join(root, name)
+          fs.mkdirSync(folder)
+          return `  ${name}: { folder: ${JSON.stringify(folder)}${tasks ? `, tasks: ${tasks}` : ''} }`
+        }
+        return [config(), 'experimental: { jira: true, github: true }', 'projects:', project('bank', first.tasks), project('shop', second.tasks), project('none'), 'actions:', '  chat: { label: Chat, prompt: "Read {key} and wait.", agent: claude }', ''].join('\n')
+      },
+      { ...first.env, ...second.env },
+      second.programs,
+    )
+  })
+
+  test.afterAll(async () => {
+    try {
+      await run?.teardown()
+    } finally {
+      one.stop?.()
+      process.env[STATE_ENV] = shared
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test.beforeEach(({ context }) => context.addCookies(run.cookies))
+
+  test('shows the tickets of each, and a session gets those of its own project', async ({ page, isMobile }) => {
+    const row = ({ key }: Ticket) => page.locator(`[data-ticket="${key}"]`)
+    await page.goto(`${run.state.baseURL}/tasks`)
+    const chooser = page.getByRole('combobox', { name: 'Project' })
+    await expect(chooser.getByRole('option')).toHaveText(['bank', 'shop'])
+    await expect(chooser).toHaveValue('bank')
+    await page.goto(`${run.state.baseURL}/tasks?project=bank&board=AB`)
+    await expect(row(one.first)).toBeVisible()
+    await expect(row(other.first)).toHaveCount(0)
+    await chooser.selectOption('shop')
+    await page.goto(`${run.state.baseURL}/tasks?project=shop&board=${encodeURIComponent(other.board)}`)
+    await expect(row(other.first)).toBeVisible()
+    await expect(row(one.first)).toHaveCount(0)
+    expect(await page.locator('#main-content').evaluate((m) => m.scrollWidth - m.clientWidth)).toBeLessThanOrEqual(0)
+    await shot(page, 'two-projects')
+    // The last one is there again without a word in the address.
+    await page.goto(`${run.state.baseURL}/tasks`)
+    await expect(chooser).toHaveValue('shop')
+
+    await page.goto(`${run.state.baseURL}/tasks?project=shop&board=${encodeURIComponent(other.board)}`)
+    await row(other.first).getByRole('button', { name: 'Chat' }).click()
+    await expect(page.getByRole('dialog').getByLabel('Folder')).toHaveValue(/\/shop$/)
+    await page.getByRole('dialog').getByRole('button', { name: 'Launch' }).click()
+    await expect(page).toHaveURL(/\/sessions\/[^/]+$/)
+    const id = new URL(page.url()).pathname.split('/').pop()!
+    if (isMobile) {
+      await page.getByRole('button', { name: 'Session actions' }).click()
+      await page.getByRole('button', { name: 'Files and timeline' }).click()
+    }
+    const side = isMobile ? page.getByRole('dialog', { name: 'Files and timeline' }) : page.getByRole('complementary', { name: 'Files and timeline' })
+    const ticket = side.getByRole('region', { name: 'Ticket' })
+    await expect(ticket.getByRole('link', { name: other.first.title, exact: true })).toHaveAttribute('href', /project=shop/)
+    await ticket.getByRole('button', { name: 'Unlink' }).click()
+    await ticket.getByRole('button', { name: 'Link a ticket' }).click()
+    const choice = page.getByRole('dialog', { name: 'Link a ticket' })
+    await choice.getByRole('combobox', { name: 'Board' }).selectOption(other.board)
+    await expect(choice.getByRole('button', { name: new RegExp(other.second.title) })).toBeVisible()
+    await expect(choice).not.toContainText(one.second.key)
+    await page.keyboard.press('Escape')
+    await daemonApi().post(`/sessions/${id}/kill`)
+  })
+})

@@ -347,3 +347,56 @@ func TestMarkdown(t *testing.T) {
 		t.Errorf("a very deep text: %q", got)
 	}
 }
+
+func keysOf(refs []tracker.Ref) (out []string) {
+	for _, r := range refs {
+		out = append(out, r.Key)
+	}
+	return out
+}
+
+// With only the named projects of Jira, a ticket of another one is not there, also by the key that it had before.
+func TestOnlyTheTicketsOfTheProject(t *testing.T) {
+	fake := newFake(t)
+	fake.Put(jiratest.Ticket{Key: "OTHER-1", Title: "Theirs", Type: "Task"}, jiratest.Ticket{Key: "SHOP-90", Title: "Goes away", Type: "Task"})
+	fake.Move("SHOP-90", "OTHER-90")
+	fake.Put(jiratest.Ticket{Key: "SHOP-91", Title: "Ours", Type: "Task", Parent: "OTHER-1"}, jiratest.Ticket{Key: "OTHER-2", Title: "Theirs too", Type: "Task", Parent: "SHOP-1"})
+	s := newSource(t, fake, true)
+	ctx := context.Background()
+	all, err := s.Read(ctx, "SHOP", "SHOP-1")
+	if err != nil || !slices.Contains(keysOf(all.Members), "OTHER-2") {
+		t.Fatalf("%+v, %v", all.Members, err)
+	}
+	ours := slices.DeleteFunc(keysOf(all.Members), func(key string) bool { return key == "OTHER-2" })
+	s.Only = true
+	s.Projects = append(s.Projects, "ALSO")
+	if d, err := s.Read(ctx, "SHOP", "SHOP-91"); err != nil || d.Parent != "OTHER-1" || d.Epic != nil {
+		t.Errorf("%+v, %v", d, err)
+	}
+	if d, err := s.Read(ctx, "SHOP", "SHOP-1"); err != nil || strings.Join(keysOf(d.Members), " ") != strings.Join(ours, " ") {
+		t.Errorf("%+v, %v", d.Members, err)
+	}
+	if got := s.ticket(jira.Issue{Key: "SHOP-9", Links: []jira.Link{{Key: "OTHER-1", StatusCategory: "new"}, {Key: "SHOP-2", StatusCategory: "new"}}}); strings.Join(keysOf(got.BlockedBy), " ") != "SHOP-2" || !slices.Contains(got.More, tracker.FieldDepends) {
+		t.Errorf("%+v", got)
+	}
+	if got := s.ticket(jira.Issue{Key: "SHOP-9", Links: []jira.Link{{Key: "OTHER-1", StatusCategory: "done"}}}); len(got.BlockedBy) != 0 || slices.Contains(got.More, tracker.FieldDepends) {
+		t.Errorf("blocked by what is done: %+v", got)
+	}
+	if got := s.linked(jira.Link{Key: "OTHER-1", Title: "Theirs"}); got.Title != "" || got.Key != "OTHER-1" {
+		t.Errorf("%+v", got)
+	}
+	if home, ok := s.Home("", "OTHER-1", ""); ok || home.Board != "" {
+		t.Errorf("%+v", home)
+	}
+	for _, key := range []string{"OTHER-1", "SHOP-90"} {
+		if d, err := s.Read(ctx, mine, key); err == nil {
+			t.Errorf("%s: read %+v", key, d)
+		}
+		if out, err := s.Change(ctx, mine, []tracker.Change{{Key: key, Field: tracker.FieldTitle, From: "Goes away", To: "Mine"}}, nil); err != nil || out[0].Done || out[0].Error == "" {
+			t.Errorf("%s: %+v, %v", key, out, err)
+		}
+		if err := s.Comment(ctx, mine, key, "x"); err == nil {
+			t.Errorf("%s: commented", key)
+		}
+	}
+}

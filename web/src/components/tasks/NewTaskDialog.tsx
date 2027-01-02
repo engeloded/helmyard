@@ -86,7 +86,7 @@ export function NewTaskDialog({ board, tasks, draft, onDraft, title = 'New ticke
     run(async () => {
       const filled = fields.map((field) => [field.id, valuesOf(field).map((value) => (field.kind === 'text' ? value : value.trim())).filter(Boolean)] as const)
       try {
-        onMade(await createTask(board.id, Object.fromEntries(filled.filter(([, values]) => values.length > 0))))
+        onMade(await createTask(board, Object.fromEntries(filled.filter(([, values]) => values.length > 0))))
       } catch (failure) {
         throw new Error(failureText(failure), { cause: failure })
       }

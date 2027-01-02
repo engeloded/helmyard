@@ -73,7 +73,7 @@ What this does not cover:
   server from PyPI (or the index your pip is set to), in the versions and with the checksums of
   [tasks/requirements.txt](tasks/requirements.txt). Without `--mcp` it downloads nothing.
 - Tickets of Jira or GitHub are experimental and off by default. Turned on, Helmyard asks your Jira site, or github.com through `gh`, with
-  your login. It changes nothing there unless `tasks.write` is on and you click. With `tasks.start_moves_ticket`, off by
+  your login. It changes nothing there unless `write` is on in the `tasks` of that project and you click. With `start_moves_ticket` in a project's `tasks`, off by
   default, your start of a session from a ticket counts as such a click. Titles and texts of tickets are other people's words:
   they are shown without HTML, scripts and remote pictures, and a title goes into an agent's prompt only through an action's template
   that you can read before the start. See [docs/tasks-contract.md](docs/tasks-contract.md).

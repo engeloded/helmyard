@@ -40,6 +40,8 @@ type Source struct {
 	Site string
 	// Projects are the boards beside "My tickets", by their keys.
 	Projects []string
+	// Only says that tickets of other projects of Jira are none of this source.
+	Only bool
 	// Write lets the user change tickets.
 	Write bool
 
@@ -71,7 +73,7 @@ func (s *Source) Changed() time.Time {
 	return at
 }
 
-const readOnly = "Tickets can only be read here. To change them, set tasks.write: true in the configuration."
+const readOnly = "Tickets can only be read here. To change them, set write: true in the tasks of this project in the configuration."
 
 // problem says in the contract's words why Jira did not do it.
 func problem(err error) error {
@@ -327,12 +329,18 @@ func (s *Source) ticket(i jira.Issue) tracker.Ticket {
 		}
 		t.Priority = &tracker.Priority{Name: i.Priority, Rank: rank}
 	}
+	moreLinks := i.MoreLinks
 	for _, link := range i.Links {
-		if !link.Blocks && !stateOf(link.StatusCategory).Closed() {
+		if link.Blocks || stateOf(link.StatusCategory).Closed() {
+			continue
+		}
+		if !s.has(link.Key) {
+			moreLinks = true // it blocks, but is none of the project's tickets
+		} else {
 			t.BlockedBy = append(t.BlockedBy, s.linked(link))
 		}
 	}
-	if i.MoreLinks {
+	if moreLinks {
 		t.More = append(t.More, tracker.FieldDepends)
 	}
 	return t
@@ -370,7 +378,7 @@ func (s *Source) List(ctx context.Context, board string, q tracker.Query) (track
 			truncated = more
 			for _, issue := range found {
 				t := s.ticket(issue)
-				t.MarkAway(func(key string) bool { return on(board, key) == nil })
+				t.MarkAway(func(key string) bool { return s.on(board, key) == nil })
 				out = append(out, t)
 			}
 			if err == nil && len(found) == 0 {
@@ -401,7 +409,7 @@ func (s *Source) listOwn(q tracker.Query) tracker.Listing {
 	}
 	add := func(key string) {
 		issue, ok := state.Issues[key]
-		if !ok || slices.ContainsFunc(out.Items, func(t tracker.Ticket) bool { return t.Key == key }) {
+		if !ok || !s.has(key) || slices.ContainsFunc(out.Items, func(t tracker.Ticket) bool { return t.Key == key }) {
 			return
 		}
 		t := s.ticket(issue)
@@ -417,12 +425,29 @@ func (s *Source) listOwn(q tracker.Query) tracker.Listing {
 	return out
 }
 
+// linked names another ticket. Of one that is none of the project only the key is told.
 func (s *Source) linked(l jira.Link) tracker.Ref {
+	if !s.has(l.Key) {
+		return tracker.Ref{Key: l.Key, URL: s.url(l.Key)}
+	}
 	return tracker.Ref{Key: l.Key, Title: l.Title, Status: l.Status, State: stateOf(l.StatusCategory), URL: s.url(l.Key)}
 }
 
 func (s *Source) ref(i jira.Issue) tracker.Ref {
 	return tracker.Ref{Key: i.Key, Title: i.Title, Status: i.Status, State: stateOf(i.StatusCategory), URL: s.url(i.Key)}
+}
+
+// has reports that the ticket is one of the project.
+func (s *Source) has(key string) bool {
+	return !s.Only || slices.ContainsFunc(s.Projects, func(project string) bool { return strings.HasPrefix(key, project+"-") })
+}
+
+// within holds a query to the tickets of the project.
+func (s *Source) within(jql string) string {
+	if !s.Only {
+		return jql
+	}
+	return `project in ("` + strings.Join(s.Projects, `", "`) + `") AND ` + jql
 }
 
 func valid(key string) error {
@@ -432,9 +457,12 @@ func valid(key string) error {
 	return nil
 }
 
-func on(board, key string) error {
+func (s *Source) on(board, key string) error {
 	if err := valid(key); err != nil {
 		return err
+	}
+	if !s.has(key) {
+		return tracker.Fail(tracker.NotFound, "That ticket is in none of the Jira projects of this project.")
 	}
 	if board != mine && !strings.HasPrefix(key, board+"-") {
 		return tracker.Fail(tracker.NotFound, "That ticket is not on this board.")
@@ -442,9 +470,21 @@ func on(board, key string) error {
 	return nil
 }
 
+// still refuses a ticket that was moved off the board: Jira finds it by its old key too.
+func (s *Source) still(ctx context.Context, c *jira.Client, login jira.Login, board, key string) error {
+	if !s.Only && board == mine {
+		return nil
+	}
+	full, err := c.Read(ctx, login, key)
+	if err != nil {
+		return err
+	}
+	return s.on(board, full.Key)
+}
+
 // Read asks for the ticket, what it holds and where it can go.
 func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, error) {
-	if err := on(board, key); err != nil {
+	if err := s.on(board, key); err != nil {
 		return tracker.Detail{}, err
 	}
 	var full jira.Full
@@ -457,13 +497,16 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 		if full, err = c.Read(ctx, login, key); err != nil {
 			return err
 		}
+		if err = s.on(board, full.Key); err != nil {
+			return err // it was moved, and has another key now
+		}
 		if notes, more, err = c.Notes(ctx, login, full.Key); err != nil {
 			return err
 		}
-		if members, _, err = c.Search(ctx, login, `parent = "`+full.Key+`" ORDER BY created ASC`); err != nil {
+		if members, _, err = c.Search(ctx, login, s.within(`parent = "`+full.Key+`"`)+" ORDER BY created ASC"); err != nil {
 			return err
 		}
-		if full.Parent != "" {
+		if full.Parent != "" && s.has(full.Parent) {
 			if parents, err = c.Fetch(ctx, login, []string{full.Parent}); err != nil {
 				return err
 			}
@@ -486,9 +529,12 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 		ReplacedBy: []tracker.Ref{}, Moves: []tracker.Status{}, Comments: []tracker.Comment{}, MoreComments: more, CanComment: canComment, Editable: []string{},
 	}
 	for _, i := range members {
+		if !s.has(i.Key) {
+			continue
+		}
 		d.Members = append(d.Members, s.ref(i))
 	}
-	if len(parents) == 1 {
+	if len(parents) == 1 && s.has(parents[0].Key) {
 		epic := s.ref(parents[0])
 		d.Epic = &epic
 	}
@@ -519,7 +565,7 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 	for _, note := range notes {
 		d.Comments = append(d.Comments, tracker.Comment{ID: note.ID, Author: note.Author, At: when(note.Created), Text: markdown(note.Body)})
 	}
-	d.MarkAway(func(key string) bool { return on(board, key) == nil })
+	d.MarkAway(func(key string) bool { return s.on(board, key) == nil })
 	return d, nil
 }
 
@@ -530,11 +576,11 @@ var inJira = map[string]string{tracker.FieldTitle: "summary", tracker.FieldPrior
 func (s *Source) Change(ctx context.Context, board string, changes []tracker.Change, _ []string) ([]tracker.Outcome, error) {
 	defer s.outdate()
 	return tracker.OneByOne(ctx, changes, func(ctx context.Context, c tracker.Change) (conflict *tracker.Conflict, err error) {
-		if err := on(board, c.Key); err != nil {
+		if err := s.on(board, c.Key); err != nil {
 			return nil, err
 		}
 		err = s.Cache.With(ctx, func(client *jira.Client, login jira.Login) (err error) {
-			conflict, err = change(ctx, client, login, c)
+			conflict, err = change(ctx, client, login, c, func(key string) error { return s.on(board, key) })
 			return err
 		})
 		var told *tracker.Error
@@ -582,7 +628,7 @@ const noSpaces = "A label in Jira has no spaces."
 func spaced(label string) bool { return strings.ContainsFunc(label, unicode.IsSpace) }
 
 // change makes one. What Jira itself refuses goes back as Jira's error, which the cache has to see.
-func change(ctx context.Context, client *jira.Client, login jira.Login, c tracker.Change) (*tracker.Conflict, error) {
+func change(ctx context.Context, client *jira.Client, login jira.Login, c tracker.Change, here func(key string) error) (*tracker.Conflict, error) {
 	// The ways to other statuses are asked first, so that nothing comes between the look at the
 	// ticket and the change.
 	var moves []jira.Move
@@ -593,6 +639,9 @@ func change(ctx context.Context, client *jira.Client, login jira.Login, c tracke
 		}
 	}
 	full, err := client.Read(ctx, login, c.Key)
+	if err == nil {
+		err = here(full.Key) // it can have been moved
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -738,12 +787,15 @@ func (s *Source) Create(ctx context.Context, board string, n tracker.New) (track
 
 // Comment adds one, as it was typed.
 func (s *Source) Comment(ctx context.Context, board, key, text string) error {
-	if err := on(board, key); err != nil {
+	if err := s.on(board, key); err != nil {
 		return err
 	}
 	body := document(text)
 	var stored json.RawMessage
 	err := s.Cache.With(ctx, func(c *jira.Client, login jira.Login) (err error) {
+		if err = s.still(ctx, c, login, board, key); err != nil {
+			return err
+		}
 		stored, err = c.Say(ctx, login, key, body)
 		return err
 	})
@@ -755,11 +807,14 @@ func (s *Source) Comment(ctx context.Context, board, key, text string) error {
 
 // History is Jira's changelog.
 func (s *Source) History(ctx context.Context, board, key string) (tracker.History, error) {
-	if err := on(board, key); err != nil {
+	if err := s.on(board, key); err != nil {
 		return tracker.History{}, err
 	}
 	out := tracker.History{Events: []tracker.Event{}}
 	err := s.Cache.With(ctx, func(c *jira.Client, login jira.Login) error {
+		if err := s.still(ctx, c, login, board, key); err != nil {
+			return err
+		}
 		steps, more, err := c.Changelog(ctx, login, key)
 		out.Truncated = more
 		for _, step := range slices.Backward(steps) {
@@ -783,6 +838,9 @@ func (s *Source) History(ctx context.Context, board, key string) (tracker.Histor
 
 // Home is what the cache knows of a session's ticket. A key is the same ticket on every board.
 func (s *Source) Home(_, key, _ string) (tracker.Home, bool) {
+	if !s.has(key) {
+		return tracker.Home{}, false
+	}
 	state := s.Cache.State()
 	issue, ok := state.Issues[key]
 	if !ok {

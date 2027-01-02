@@ -9,9 +9,11 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useBoardSettings } from '@/hooks/useBoardSettings'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { useTaskBoards } from '@/hooks/useTasks'
+import type { BoardAt } from '@/api/tasks'
+import { useTaskBoards, useTaskProjects } from '@/hooks/useTasks'
 import { joinCommand } from '@/lib/commandLine'
 import { commandOf, fieldOfKey, readSettings, withSetting, writeSettings } from '@/lib/tasks/boardSettings'
+import { lastProject } from '@/lib/tasks/lastProject'
 import { parseTasksSearch } from '@/lib/tasks/search'
 import { fieldLook } from '@/lib/tasks/look'
 import { cn } from '@/lib/utils'
@@ -29,7 +31,7 @@ function goToSetting(key: string, field: string) {
 }
 
 /** The settings of one board. Each board has its own, so that nothing typed moves to another. */
-function Settings({ board }: { board: string }) {
+function Settings({ board }: { board: BoardAt }) {
   const { toast } = useShell()
   const state = useBoardSettings(board)
   const { file, text, dirty, fault, theirs, saving } = state
@@ -151,7 +153,7 @@ function Settings({ board }: { board: string }) {
         {!settings && <p className={note}>The fields cannot read the text as it stands. Correct it below.</p>}
         {shown && (
           <fieldset disabled={!settings} className="min-w-0 space-y-6 disabled:opacity-60">
-            <BoardFields name={board} settings={shown} fixed={file.fixed} fault={fault} onSet={(path, next) => state.change(writeSettings(withSetting(shown, path, next)))} onBroken={mark} />
+            <BoardFields name={board.id} settings={shown} fixed={file.fixed} fault={fault} onSet={(path, next) => state.change(writeSettings(withSetting(shown, path, next)))} onBroken={mark} />
           </fieldset>
         )}
         <section aria-label="As text" className="space-y-2">
@@ -170,27 +172,36 @@ function Settings({ board }: { board: string }) {
   )
 }
 
-/** The settings of the boards that have some. The address has the board. */
+/** The settings of the boards that have some. The address has the project and the board. */
 export function TaskSettingsPage() {
   const navigate = useNavigate()
   const { snapshot } = useShell()
   const address = useSearch({ strict: false }) as Record<string, unknown>
-  const wanted = parseTasksSearch(address).board
-  const { told, error, again } = useTaskBoards(String(snapshot?.tickets_updated_at))
+  const { project: wantedProject, board: wanted } = parseTasksSearch(address)
+  const all = useTaskProjects()
+  const projects = all.projects?.filter(({ source }) => source.id === 'builtin')
+  const [last] = useState(lastProject)
+  // A board without its project can be in several, and is then not guessed.
+  const isVague = !wantedProject && Boolean(wanted) && (projects?.length ?? 0) > 1
+  const project = wantedProject ? projects?.find(({ name }) => name === wantedProject) : isVague ? undefined : (projects?.find(({ name }) => name === last) ?? projects?.[0])
+  const { told, error: boardsError, again: againBoards } = useTaskBoards(project?.name, String(snapshot?.tickets_updated_at))
+  const error = projects ? boardsError : all.error
+  const again = projects ? againBoards : all.again
   const boards = told?.boards.filter((one) => one.settings) ?? []
   const board = wanted ? boards.find((one) => one.id === wanted) : undefined
   // The address names the board from the start, so that a new one in the list never takes its place.
+  const named = project?.name
   const first = boards[0]?.id
   useEffect(() => {
-    if (!wanted && first) void navigate({ to: '/tasks/settings', search: { board: first }, replace: true })
-  }, [wanted, first, navigate])
+    if (!wanted && named && first) void navigate({ to: '/tasks/settings', search: { project: named, board: first }, replace: true })
+  }, [wanted, named, first, navigate])
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus({ preventScroll: true }), [])
   usePageTitle(board ? `${board.name} · Board settings` : 'Board settings')
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <header className="space-y-2">
-        <Link to="/tasks" search={board ? { board: board.id } : {}} className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-full pr-3 text-sm font-medium text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <Link to="/tasks" search={board ? { project: board.project, board: board.id } : {}} className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-full pr-3 text-sm font-medium text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <ChevronLeft aria-hidden="true" className="h-4 w-4" />
           Tasks
         </Link>
@@ -198,8 +209,18 @@ export function TaskSettingsPage() {
           <h1 ref={heading} tabIndex={-1} className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] outline-none md:text-[2.625rem]">
             Board settings
           </h1>
+          {projects && projects.length > 1 && (
+            <select aria-label="Project" className={cn(fieldLook, 'w-auto max-w-[14rem] py-1.5')} value={named ?? ''} onChange={(event) => void navigate({ to: '/tasks/settings', search: { project: event.target.value, ...(isVague && { board: wanted }) } })}>
+              {!project && <option value="">Choose a project</option>}
+              {projects.map(({ name }) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
           {boards.length > 1 ? (
-            <select aria-label="Board" className={cn(fieldLook, 'w-auto max-w-[14rem] py-1.5')} value={board?.id ?? ''} onChange={(event) => void navigate({ to: '/tasks/settings', search: { board: event.target.value } })}>
+            <select aria-label="Board" className={cn(fieldLook, 'w-auto max-w-[14rem] py-1.5')} value={board?.id ?? ''} onChange={(event) => void navigate({ to: '/tasks/settings', search: { project: named, board: event.target.value } })}>
               {!board && <option value="">Choose a board</option>}
               {boards.map((one) => (
                 <option key={one.id} value={one.id}>
@@ -212,14 +233,14 @@ export function TaskSettingsPage() {
           )}
         </div>
         <p className="text-sm text-muted-foreground">
-          Where tickets come from, and whether starting a session moves its ticket, is set for all boards under{' '}
-          <Link to="/settings/$section" params={{ section: 'projects' }} hash="tasks.mode" className={cn(link, 'text-foreground')}>
+          Where tickets come from, and whether starting a session moves its ticket, is set for each project under{' '}
+          <Link to="/settings/$section" params={{ section: 'projects' }} className={cn(link, 'text-foreground')}>
             Settings, Projects
           </Link>
           .
         </p>
       </header>
-      {error && !told && (
+      {error && !(projects && told) && (
         <p role="alert" className="text-sm text-destructive-text">
           The boards could not be read: {error}{' '}
           <button type="button" className={link} onClick={() => void again()}>
@@ -227,10 +248,12 @@ export function TaskSettingsPage() {
           </button>
         </p>
       )}
-      {!told && !error && <p className={note}>Loading…</p>}
+      {!error && (!projects || (project && !told)) && <p className={note}>Loading…</p>}
+      {projects?.length === 0 && <p className={note}>No board here has settings of its own.</p>}
+      {projects && projects.length > 0 && !project && <p className={note}>{isVague ? 'Several projects have boards. Choose the one that is meant.' : all.projects?.some(({ name }) => name === wantedProject) ? 'This project has no boards with settings of their own.' : 'There is no project of that name.'}</p>}
       {told && boards.length === 0 && <p className={note}>No board here has settings of its own.</p>}
       {told && boards.length > 0 && wanted && !board && <p className={note}>There is no board of that name.</p>}
-      {board && <Settings key={board.id} board={board.id} />}
+      {board && <Settings key={JSON.stringify([board.project, board.id])} board={board} />}
     </div>
   )
 }

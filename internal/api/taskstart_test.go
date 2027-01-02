@@ -46,7 +46,9 @@ func startMoves(c string) string {
 	return strings.Replace(c, "mode: jira,", "mode: jira, start_moves_ticket: true,", 1)
 }
 
-const started = `{"board":"shop","key":"AB-2"}`
+const testAgents = "agents:\n  main: {harness: claude}\n  other: {harness: codex}\n"
+
+const started = `{"project":"AB","board":"shop","key":"AB-2"}`
 
 func TestStartingMovesATicket(t *testing.T) {
 	status := func(name string, state tracker.State) tracker.Status { return tracker.Status{Name: name, State: state} }
@@ -112,9 +114,29 @@ func TestStartingWritesToJiraOnlyWithTasksWrite(t *testing.T) {
 		r.jira.Put(jiratest.Ticket{Key: "AB-2", Title: "Pay by card", Type: "Story", Status: "To Do", Category: "new"})
 		r.jira.Mine("AB-2")
 		r.load()
-		status, raw := r.call("POST", "/api/tasks/started", `{"board":"mine","key":"AB-2"}`)
-		if status != 200 || strings.Contains(raw, `"moved":true`) != write || !write && !strings.Contains(raw, "tasks.write") {
+		status, raw := r.call("POST", "/api/tasks/started", `{"project":"AB","board":"mine","key":"AB-2"}`)
+		if status != 200 || strings.Contains(raw, `"moved":true`) != write || !write && !strings.Contains(raw, "write: true") {
 			t.Errorf("write %v: %d %s", write, status, raw)
+		}
+	}
+}
+
+// The setting of one project says nothing about another, whose source is not asked either.
+func TestStartingMovesOnlyInTheProjectThatHasItOn(t *testing.T) {
+	progress := tracker.Status{Name: "In Progress", State: tracker.Doing}
+	on, off := waiting(tracker.Todo, progress), waiting(tracker.Todo, progress)
+	r := newRigFrom(t, func(c string) string {
+		_, c, _ = strings.Cut(startMoves(c), "experimental: {jira: true}\nprojects:\n")
+		return testAgents + "experimental: {jira: true, tasks: true}\nprojects:\n  office: {folder: /w/office, tasks: {mode: builtin}}\n" + c
+	}, nil, map[string]tracker.Source{"AB": on, "office": off})
+	r.golden("POST", "/api/tasks/started", `{"project":"office","board":"shop","key":"AB-2"}`, 200, `{"moved":false}`)
+	r.golden("POST", "/api/tasks/started", started, 200, `{"moved":true,"status":"In Progress"}`)
+	if off.asked != 0 || len(off.changes) != 0 || len(on.changes) != 1 {
+		t.Errorf("%+v %+v", off, on)
+	}
+	for body, status := range map[string]int{`{"board":"shop","key":"AB-2"}`: 400, `{"project":"none","board":"shop","key":"AB-2"}`: 404} {
+		if got, raw := r.call("POST", "/api/tasks/started", body); got != status {
+			t.Error(got, raw)
 		}
 	}
 }

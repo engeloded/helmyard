@@ -2,16 +2,20 @@ import { createMemoryHistory } from '@tanstack/react-router'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BoardSettings } from '../api/tasks'
+import type { BoardSettings, TaskBoards } from '../api/tasks'
 import { APIError } from '../api/types'
 import { TaskSettingsPage } from '../routes/pages/TaskSettingsPage'
 import { renderInRouter } from './renderInRouter'
-import { boardOf, boardsOf } from './tasksWorld'
+import { boardOf, boardsOf, projectOf } from './tasksWorld'
 
-const api = vi.hoisted(() => ({ boards: vi.fn(), read: vi.fn(), check: vi.fn(), save: vi.fn() }))
+const api = vi.hoisted(() => ({ projects: vi.fn(), boards: vi.fn(), read: vi.fn(), check: vi.fn(), save: vi.fn() }))
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('../api/client', () => ({
-  getTaskBoards: () => api.boards(),
+  getTaskProjects: () => api.projects(),
+  getTaskBoards: async (project: string) => {
+    const told = (await api.boards(project)) as TaskBoards
+    return { ...told, boards: told.boards.map((board) => ({ ...board, project })) }
+  },
   getTaskSettings: (...args: unknown[]) => api.read(...args),
   checkTaskSettings: (...args: unknown[]) => api.check(...args),
   saveTaskSettings: (...args: unknown[]) => api.save(...args),
@@ -25,9 +29,13 @@ const fileOf = (settings: object | string, more: Partial<BoardSettings> = {}): B
 })
 const refusal = (reason: string, key: string, message: string) => new APIError(message, 422, { reason, key })
 
+const ofBoards = (name: string) => ({ ...projectOf(name), source: { id: 'builtin', name: 'Helmyard Tasks' } })
+
 beforeEach(() => {
   Object.values(api).forEach((call) => call.mockReset())
   toast.mockReset()
+  localStorage.clear()
+  api.projects.mockResolvedValue([ofBoards('store')])
   api.boards.mockResolvedValue(boardsOf(boardOf({ id: 'shop', name: 'shop', settings: true }), boardOf({ id: 'plain', name: 'plain' })))
   api.read.mockResolvedValue(fileOf(START))
   api.check.mockResolvedValue(undefined)
@@ -50,7 +58,7 @@ describe('the settings of a board', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Settings saved' })))
     expect(saved()).toEqual({ ...START, backup: { keep: 3 } })
-    expect(api.save.mock.calls[0].slice(0, 1).concat(api.save.mock.calls[0][2])).toEqual(['shop', 'r1'])
+    expect(api.save.mock.calls[0].slice(0, 1).concat(api.save.mock.calls[0][2])).toEqual([{ project: 'store', id: 'shop' }, 'r1'])
   })
 
   it('shows what is fixed, with the reason, and no field of the other store', async () => {
@@ -147,6 +155,46 @@ describe('the settings of a board', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 
+  it('shows the boards of the project that is chosen, and never guesses one', async () => {
+    api.projects.mockResolvedValue([projectOf('jira'), ofBoards('store'), ofBoards('till')])
+    const history = createMemoryHistory({ initialEntries: ['/tasks/settings?board=shop'] })
+    renderInRouter(TaskSettingsPage, '/tasks/settings', undefined, history)
+    expect(await screen.findByText(/Choose the one that is meant/)).toBeInTheDocument()
+    expect(api.boards).not.toHaveBeenCalled()
+    const chooser = screen.getByRole('combobox', { name: 'Project' })
+    expect(within(chooser).queryByRole('option', { name: 'jira' })).toBeNull()
+    await userEvent.selectOptions(chooser, 'till')
+    await screen.findByRole('textbox', { name: 'Settings as text' })
+    expect(api.read).toHaveBeenCalledWith({ project: 'till', id: 'shop' })
+    await waitFor(() => expect(history.location.search).toBe('?project=till&board=shop'))
+    expect(screen.getByRole('link', { name: 'Tasks' })).toHaveAttribute('href', '/tasks?project=till&board=shop')
+  })
+
+  it('keeps the board of the address when its project is chosen, and not when another one is', async () => {
+    api.projects.mockResolvedValue([ofBoards('store'), ofBoards('garden')])
+    api.boards.mockResolvedValue(boardsOf(boardOf({ id: 'beds', name: 'beds', settings: true }), boardOf({ id: 'trees', name: 'trees', settings: true })))
+    const history = createMemoryHistory({ initialEntries: ['/tasks/settings?board=trees'] })
+    renderInRouter(TaskSettingsPage, '/tasks/settings', undefined, history)
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Project' }), 'garden')
+    await screen.findByRole('textbox', { name: 'Settings as text' })
+    expect(history.location.search).toBe('?project=garden&board=trees')
+    expect(api.read.mock.calls).toEqual([[{ project: 'garden', id: 'trees' }]])
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'store')
+    await waitFor(() => expect(history.location.search).toBe('?project=store&board=beds'))
+  })
+
+  it('names a project that is not there', async () => {
+    renderInRouter(TaskSettingsPage, '/tasks/settings', '/tasks/settings?project=gone')
+    expect(await screen.findByText('There is no project of that name.')).toBeInTheDocument()
+  })
+
+  it('has nothing for a project whose tickets come from elsewhere', async () => {
+    api.projects.mockResolvedValue([projectOf('jira'), ofBoards('store')])
+    renderInRouter(TaskSettingsPage, '/tasks/settings', '/tasks/settings?project=jira')
+    expect(await screen.findByText('This project has no boards with settings of their own.')).toBeInTheDocument()
+    expect(api.boards).not.toHaveBeenCalled()
+  })
+
   it('says so where no board has settings', async () => {
     api.boards.mockResolvedValue(boardsOf(boardOf()))
     renderInRouter(TaskSettingsPage, '/tasks/settings')
@@ -217,6 +265,21 @@ describe('the settings of a board', () => {
     const history = createMemoryHistory({ initialEntries: ['/tasks/settings'] })
     renderInRouter(TaskSettingsPage, '/tasks/settings', undefined, history)
     await screen.findByRole('textbox', { name: 'Settings as text' })
-    expect(history.location.search).toBe('?board=shop')
+    expect(history.location.search).toBe('?project=store&board=shop')
+  })
+
+  it('names the error of the switch of an axis', async () => {
+    api.check.mockRejectedValue(refusal('settings_invalid', 'labels.axes[0].required', 'must be true or false'))
+    await open()
+    await userEvent.click(screen.getByRole('button', { name: 'Add an axis' }))
+    await screen.findByRole('alert')
+    expect(screen.getByRole('switch', { name: 'Every new ticket needs one' })).toHaveAccessibleDescription(/must be true or false/)
+  })
+
+  it('leaves a command alone that a field would change', async () => {
+    api.read.mockResolvedValue(fileOf({ ...START, test_labels: { command: ['./names', 'a\r\nb'] } }))
+    await open()
+    expect(screen.getByRole('textbox', { name: 'Command that knows them' })).toHaveAttribute('readonly')
+    expect(screen.getByText(/change the command in the text below/)).toBeInTheDocument()
   })
 })

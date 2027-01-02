@@ -19,7 +19,7 @@ function Axis({ axis, at, faultKey, faultId, onSet, onRemove }: Wrong & { axis: 
   // By its key in the file, so that what is refused can be gone to.
   const path = `labels.axes[${at}]`
   const idOf = (key: string) => `setting-${path}.${key}`
-  const refused = (key: string) => (isAt(faultKey, `${path}.${key}`) ? { 'aria-invalid': true, 'aria-describedby': faultId } : {})
+  const refused = (key: string) => (isAt(faultKey, `${path}.${key}`) ? { 'aria-invalid': true, 'aria-describedby': faultId } : { 'aria-describedby': undefined })
   const name = words(axis.name)
   const set = (key: string, value: Json | undefined) => onSet(withSetting(axis, key, value))
   const title = name || `Axis ${at + 1}`
@@ -55,7 +55,7 @@ function Axis({ axis, at, faultKey, faultId, onSet, onRemove }: Wrong & { axis: 
         <label htmlFor={idOf('required')} className="text-sm">
           Every new ticket needs one
         </label>
-        <Switch id={idOf('required')} checked={axis.required === true} onChange={(next) => onSet(next ? { ...axis, required: true } : withSetting(withSetting(axis, 'required', undefined), 'fallback', undefined))} />
+        <Switch id={idOf('required')} aria-describedby={refused('required')['aria-describedby']} checked={axis.required === true} onChange={(next) => onSet(next ? { ...axis, required: true } : withSetting(withSetting(axis, 'required', undefined), 'fallback', undefined))} />
       </div>
       {(axis.required === true || axis.fallback !== undefined) && (
         <div className="space-y-1">

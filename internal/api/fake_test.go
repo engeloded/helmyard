@@ -227,7 +227,8 @@ type rig struct {
 	later   atomic.Int64 // how far the clock was moved
 	jira    *fakeJira
 	service *fakeService
-	tickets tracker.Source // instead of that Jira
+	tickets tracker.Source            // instead of that Jira
+	sources map[string]tracker.Source // by the project
 }
 
 // fakeService stands in for systemd.
@@ -252,9 +253,10 @@ const testConfig = `agents:
     api_key: {env: HY_TEST_KEY}
   other: {harness: codex}
 experimental: {jira: true}
-tasks: {mode: jira, site: "https://tracker.example", email: me@example.com, token: {env: HY_TEST_KEY}}
 projects:
-  AB: {folder: %FOLDER%}
+  AB:
+    folder: %FOLDER%
+    tasks: {mode: jira, site: "https://tracker.example", email: me@example.com, token: {env: HY_TEST_KEY}}
 actions:
   build:
     label: Build
@@ -284,10 +286,15 @@ func newRigWith(t *testing.T, change func(string) string) *rig {
 // newRigOf is a rig with another source of tickets than its Jira.
 func newRigOf(t *testing.T, change func(string) string, other tracker.Source) *rig {
 	t.Helper()
+	return newRigFrom(t, change, other, nil)
+}
+
+func newRigFrom(t *testing.T, change func(string) string, other tracker.Source, sources map[string]tracker.Source) *rig {
+	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("HY_TEST_KEY", "planted-secret-0123456789")
 	path := filepath.Join(dir, "config.yaml")
-	r := &rig{t: t, dir: dir, service: &fakeService{}, rec: &fakeRecovery{}, tickets: other}
+	r := &rig{t: t, dir: dir, service: &fakeService{}, rec: &fakeRecovery{}, tickets: other, sources: sources}
 	writeFile(t, path, change(strings.ReplaceAll(testConfig, "%FOLDER%", dir)))
 	cfg, err := config.Load(path, dir)
 	r.check(err)
@@ -299,15 +306,23 @@ func newRigOf(t *testing.T, change func(string) string, other tracker.Source) *r
 	r.sup = &fakeSupervisor{store: r.store, exited: map[string]bool{}}
 	r.mail = mail.New(mail.Config{Store: r.store, Ended: r.sup.AgentEnded, Alert: func(mail.Failure) {}, Now: r.now})
 	r.jira = newTracker(t, r)
-	var tickets tracker.Source
-	if cfg.Tasks.Mode == config.TasksJira {
-		tickets = &jiracloud.Source{Cache: r.jira.cache, Site: "https://tracker.example", Projects: cfg.Tasks.Boards, Write: cfg.Tasks.Write}
-	}
-	if r.tickets != nil {
-		tickets = r.tickets
+	var projects []tracker.Project
+	for _, name := range cfg.ProjectOrder {
+		p := cfg.Projects[name]
+		one := tracker.Project{Name: name, Folder: p.Folder, Pattern: p.Tasks.Pattern}
+		switch {
+		case p.Tasks.Mode == config.TasksOff:
+		case r.sources[name] != nil:
+			one.Source = r.sources[name]
+		case r.tickets != nil:
+			one.Source = r.tickets
+		case p.Tasks.Mode == config.TasksJira:
+			one.Source = &jiracloud.Source{Cache: r.jira.cache, Site: "https://tracker.example", Projects: p.Tasks.Boards, Only: p.Tasks.OnlyBoards, Write: p.Tasks.Write}
+		}
+		projects = append(projects, one)
 	}
 	r.server, err = New(Config{
-		Tickets: tickets,
+		Tickets: tracker.NewProjects(projects),
 		Token:   testToken, DraftKey: testDraftKey, Config: cfg, Store: r.store, Supervisor: r.sup, Recovery: r.rec,
 		Waits: func() []notifier.Wait { return r.waits }, Bell: r.bell, Mail: r.mail, Home: "/home/user",
 		Hooks:      func() map[string]bool { return map[string]bool{"claude": true, "codex": false} },

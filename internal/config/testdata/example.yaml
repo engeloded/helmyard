@@ -16,16 +16,19 @@ agents:
 default_agent: claude-work
 shell: [zsh, -l]                     # sessions without an agent; default: your $SHELL, else bash
 
-tasks:
-  mode: jira                         # off (default) | jira | builtin (later)
-  site: https://example.atlassian.net
-  email: me@example.com
-  # cloud_id: <cloud id>             # optional, needed for a token with scopes
-  token: { file: ~/.config/helmyard/jira-token }
-  my_tickets: "assignee = currentUser() AND statusCategory != Done"
-
-projects:
-  PROJ: { folder: ~/code/main-app }  # where a ticket's session opens
+projects:                            # folders to work in, each under a name of your choice
+  PROJ:
+    folder: ~/code/main-app
+    tasks:                           # where its tickets come from; without it, it has none
+      mode: jira                     # off (default) | jira | github | builtin
+      site: https://example.atlassian.net
+      email: me@example.com
+      # cloud_id: <cloud id>         # optional, needed for a token with scopes
+      token: { file: ~/.config/helmyard/jira-token }
+      my_tickets: "assignee = currentUser() AND statusCategory != Done"
+      # boards: [PROJ]               # projects of Jira, or owner/repo of GitHub, which needs one
+      # write: true                  # change tickets in Jira and on GitHub; off by default
+      # ticket_pattern: "..."        # where this project's keys look different
 
 actions:                             # order matters: first match is the main button
   build:

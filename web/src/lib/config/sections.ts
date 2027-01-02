@@ -26,7 +26,7 @@ export const SECTIONS: Section[] = [
   },
   {
     id: 'projects', title: 'Projects', about: 'Folders to start in', words: '',
-    groups: [{ title: 'Projects', keys: ['projects'] }, { title: 'Tickets', keys: ['tasks'] }, { title: 'Ticket buttons', keys: ['actions'] }],
+    groups: [{ title: 'Projects', keys: ['projects'] }, { title: 'Ticket buttons', keys: ['actions'] }],
   },
   {
     id: 'notifications', title: 'Notifications', about: 'How you hear that an agent needs you', words: 'alerts push phone public url',

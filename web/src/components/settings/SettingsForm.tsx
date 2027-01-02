@@ -107,12 +107,17 @@ function brief(entry: Value): string {
 }
 
 function Entry({ group, name, at, count, fields, ...context }: FormContext & { group: Named; name: string; at: number; count: number; fields: ConfigField[] }) {
-  const { root, problems, edit } = context
+  const { root, problems, edit, hasHooks } = context
   const path = [group, name]
   const wrong = problems.some((p) => isUnder(p, path.join('.')))
   const [toggled, setToggled] = useState(false)
   const open = toggled || wrong
   const icon = 'h-9 w-9 p-0'
+  // As in the form itself: one that does not count is not shown, unless it is wrong.
+  const where: Where = { root, fields, hasHooks, entry: name }
+  const pathIn = (field: ConfigField) => [...path, ...field.path.split('.').slice(2)]
+  const isIdle = (field: ConfigField) => !counts(field.path, where)
+  const isWrong = (field: ConfigField) => problems.some((p) => isUnder(p, pathIn(field).join('.')))
   return (
     <li id={path.join('.')} className="scroll-mt-32 md:scroll-mt-20 rounded-xl border border-border bg-background/40">
       <div className="flex items-center gap-0.5 pr-1">
@@ -150,9 +155,12 @@ function Entry({ group, name, at, count, fields, ...context }: FormContext & { g
       {open && (
         <div className="divide-y divide-border border-t border-border px-3">
           <Problems list={problems.filter((p) => p.path === path.join('.'))} />
-          {fields.map((field) => (
-            <FieldRow key={field.path} field={field} path={[...path, ...field.path.split('.').slice(2)]} {...context} />
-          ))}
+          {fields
+            .filter((field) => !isIdle(field) || isWrong(field))
+            .map((field) => (
+              <FieldRow key={field.path} field={field} path={pathIn(field)} isIdle={isIdle(field)} {...context} />
+            ))}
+          <Kept paths={fields.filter((field) => isIdle(field) && !isWrong(field) && isKept(field.path, where)).map((field) => field.path)} />
         </div>
       )}
     </li>

@@ -23,7 +23,7 @@ import { useUnavailableAgents } from '@/hooks/useUnavailableAgents'
 import { readConfig, setValue, valueAt } from '@/lib/config/configText'
 import { planOf } from '@/lib/config/formPlan'
 import { changedSections, placeOf } from '@/lib/config/places'
-import { rootOf } from '@/lib/config/roots'
+import { anyHasBoards, anyHasJira, rootOf } from '@/lib/config/roots'
 import { isSettingsPath, OWN_SETTINGS, agentOf, sectionAt, SECTIONS, titleOf, type SectionId } from '@/lib/config/sections'
 import { errorMessage } from '@/lib/errorMessage'
 import { setPalette } from '@/lib/palette'
@@ -88,7 +88,7 @@ export function SettingsPage() {
   const cards = useMemo(() => planOf(file?.fields ?? []), [file?.fields])
 
   // Of the tickets, only Jira's token can be a command. Its settings are offered only where the feature is on.
-  const hasJira = !!file?.fields.some((field) => field.path === 'tasks.mode') && valueAt(root, ['tasks', 'mode']) === 'jira'
+  const hasJira = !!file?.fields.some((field) => field.path === 'projects.*.tasks.mode') && anyHasJira(valueAt(root, ['projects']))
   const isDirty = settings.dirty || agents.dirty
   const leaving = useBlocker({
     shouldBlockFn: ({ next }) => isDirty && !isSettingsPath(next.pathname) && next.pathname !== '/login',
@@ -232,7 +232,7 @@ export function SettingsPage() {
                 {WITH_COMMANDS.includes(id) && (id !== 'projects' || hasJira) && <CommandWarning />}
                 {id === 'hooks' && <HooksPanel hooks={hooks} />}
                 {formOf(id)}
-                {id === 'projects' && healthz?.tasks === 'builtin' && (
+                {id === 'projects' && healthz?.tasks === 'on' && anyHasBoards(valueAt(savedRoot, ['projects'])) && (
                   <p className="px-1.5 text-sm text-muted-foreground">
                     Each board has settings of its own:{' '}
                     <Link to="/tasks/settings" className="min-tap-44 text-foreground underline underline-offset-2">

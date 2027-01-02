@@ -100,8 +100,13 @@ export interface TaskField {
   default?: string
 }
 
-export interface TaskBoard {
+/** A board of a project. Two projects can have a board of the same name. */
+export interface BoardAt {
+  project: string
   id: string
+}
+
+export interface TaskBoard extends BoardAt {
   name: string
   /** The source's word for a ticket that holds others. */
   parent: string
@@ -127,6 +132,20 @@ export interface TaskBoard {
   settings?: boolean
 }
 
+/** A ticket, as a session is linked to it. */
+export interface TicketAt {
+  project: string
+  board: string
+  key: string
+}
+
+/** A project with tickets. */
+export interface TaskProject {
+  name: string
+  folder: string
+  source: TaskBoards['source']
+}
+
 export interface TaskBoards {
   /** `none` says how to make a board where there is none. */
   source: { id: string; name: string; note?: string; none?: string }
@@ -150,7 +169,7 @@ export interface TaskListing {
 }
 
 export interface TaskQuery {
-  board: string
+  board: BoardAt
   closed?: boolean
   q?: string
 }

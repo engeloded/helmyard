@@ -326,6 +326,7 @@ func (w *World) search(query string) []object {
 		words, rest, quoted = before+end, strings.ToLower(inside), true
 	}
 	keep := func(*Issue) bool { return true }
+	repos := []string{} // one of them
 	for _, word := range strings.Fields(words) {
 		last := keep
 		switch {
@@ -335,14 +336,15 @@ func (w *World) search(query string) []object {
 		case word == "assignee:@me":
 			keep = func(i *Issue) bool { return last(i) && slices.Contains(i.People, w.Login) }
 		case strings.HasPrefix(word, "repo:"):
-			keep = func(i *Issue) bool { return last(i) && strings.EqualFold(i.Repo, word[5:]) }
+			repos = append(repos, word[5:])
 		default:
 			panic("a search with the word " + word)
 		}
 	}
 	found := []*Issue{}
 	for _, i := range w.Issues {
-		if keep(i) && (!quoted || strings.Contains(strings.ToLower(i.Title+"\n"+i.Body), rest)) {
+		in := len(repos) == 0 || slices.ContainsFunc(repos, func(r string) bool { return strings.EqualFold(r, i.Repo) })
+		if in && keep(i) && (!quoted || strings.Contains(strings.ToLower(i.Title+"\n"+i.Body), rest)) {
 			found = append(found, i)
 		}
 	}

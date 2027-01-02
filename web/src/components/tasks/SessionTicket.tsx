@@ -17,6 +17,8 @@ import { TaskQuestions } from './TaskQuestions'
 interface Props {
   session: Session
   ticket?: About['ticket']
+  /** The project with tickets that the session belongs to. */
+  project?: string
   /** Changes when the tickets do. */
   stamp: string
   /** The session has another ticket now, or none. */
@@ -26,11 +28,12 @@ interface Props {
 }
 
 /** The ticket that a session works on: its title, its status to change, and the link itself. */
-export function SessionTicket({ session, ticket, stamp, onLinked, onLeave }: Props) {
-  const { told } = useTaskBoards(stamp)
+export function SessionTicket({ session, ticket, project, stamp, onLinked, onLeave }: Props) {
+  const { told } = useTaskBoards(project, stamp)
   const board = told?.boards.find((one) => one.id === ticket?.board)
-  const { task, error, reread } = useTask(ticket?.board, ticket?.key, stamp)
-  const { asking, save } = useTaskChanges(ticket?.board, reread)
+  const at = ticket?.project && ticket.board ? { project: ticket.project, id: ticket.board } : undefined
+  const { task, error, reread } = useTask(at, ticket?.key, stamp)
+  const { asking, save } = useTaskChanges(at, reread)
   const [lines] = useState(() => new LineStore())
   const [isLinking, setLinking] = useState(false)
   const [failure, setFailure] = useState('')
@@ -54,7 +57,7 @@ export function SessionTicket({ session, ticket, stamp, onLinked, onLeave }: Pro
           <div className="flex min-w-0 items-start gap-2">
             <div className="min-w-0 flex-1">
               {ticket.board ? (
-                <Link to="/tasks" search={{ board: ticket.board, ticket: ticket.key }} onClick={onLeave} className="inline-flex min-tap-44 max-w-full items-center break-words font-medium underline-offset-2 hover:underline">
+                <Link to="/tasks" search={{ project: ticket.project, board: ticket.board, ticket: ticket.key }} onClick={onLeave} className="inline-flex min-tap-44 max-w-full items-center break-words font-medium underline-offset-2 hover:underline">
                   {title || ticket.key}
                 </Link>
               ) : (
@@ -74,7 +77,7 @@ export function SessionTicket({ session, ticket, stamp, onLinked, onLeave }: Pro
               </Tip>
             )}
           </div>
-          {board && task && status && <FieldEdit task={task} field={status} canEdit={task.editable.includes('status')} save={save} lines={lines.of(board.id, task.key)} offers={[]} />}
+          {board && task && status && <FieldEdit task={task} field={status} canEdit={task.editable.includes('status')} save={save} lines={lines.of(board, task.key)} offers={[]} />}
           {ticket.board && error && !task && <p className="break-words text-xs text-muted-foreground">{error}</p>}
           <Button variant="ghost" size="sm" className="min-tap-44 -ml-2 h-8 px-2 text-xs" onClick={() => void unlink()}>
             Unlink
