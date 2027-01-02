@@ -15,6 +15,8 @@ export interface ChatWindow {
   entries: ChatEntry[]
   /** The cursor of what is before the first entry, undefined at the start of the conversation. */
   older?: string
+  /** The last message of the user before the first entry, when that is known. */
+  prompt?: ChatPage['prompt']
   newer: string
   /** The last entry is the last there is, as far as the page knows, and new ones are followed. */
   atEnd: boolean
@@ -59,6 +61,7 @@ export function openWindow(page: ChatPage): ChatWindow {
     conversation: page.conversation,
     entries: page.entries,
     older: page.older,
+    prompt: page.prompt,
     newer: page.newer ?? '',
     atEnd: !page.more,
     turn: page.turn,
@@ -105,7 +108,7 @@ const nearUpTo = (entries: ChatEntry[], reader?: Reader | null) => (reader ? ind
 /** addOlder puts a page before the first entry. It lets the end go, unless the user is near it. */
 export function addOlder(window: ChatWindow, page: ChatPage, reader?: Reader | null): ChatWindow {
   const entries = [...page.entries, ...window.entries]
-  const next = { ...window, entries, older: page.older }
+  const next = { ...window, entries, older: page.older, prompt: page.prompt }
   if (entries.length <= MAX_ENTRIES) return next
   // A line can hold several entries, so cut before its first entry.
   let end = MAX_ENTRIES
@@ -136,5 +139,16 @@ export function addNewer(window: ChatWindow, page: ChatPage, reader?: Reader | n
   }
   while (start < entries.length && lineOf(entries[start]) === lineOf(entries[start - 1])) start++
   const first = entries[start]
-  return { ...next, entries: entries.slice(start), older: first.older ?? cursorAt(window.conversation, first) }
+  const gone = entries.slice(0, start).findLast((e) => e.kind === 'user' && !e.from)
+  const prompt = gone ? { id: gone.id, text: (gone.text ?? '').slice(0, 200) } : window.prompt
+  return { ...next, entries: entries.slice(start), older: first.older ?? cursorAt(window.conversation, first), prompt }
+}
+
+/** The cursor from which a page begins with that message. */
+export const promptCursor = (window: ChatWindow, id: string) => `${window.conversation}~${id.split('.')[0]}`
+
+/** openAt goes to a part of the conversation that the page does not hold: what comes after the
+ *  cursor of one of its messages. */
+export function openAt(window: ChatWindow, cursor: string, page: ChatPage): ChatWindow {
+  return { ...window, entries: page.entries, older: cursor, prompt: undefined, newer: page.newer ?? cursor, atEnd: !page.more, draft: undefined }
 }

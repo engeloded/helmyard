@@ -285,3 +285,23 @@ for (const engine of ['webkit', 'chromium'] as const) {
     }
   })
 }
+
+test.describe('a turn longer than what the page reads at first', () => {
+  test.use({ serviceWorkers: 'block' })
+  const { visit } = chatOfEachTest()
+
+  for (const [name, viewport] of [['a phone', { width: 390, height: 664 }], ['a desktop', { width: 1280, height: 800 }]] as const) {
+    test(`on ${name} it still has the message that began it, and goes there`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      const talk = await claudeTalk()
+      talk.user('Build all of it')
+      // Far more entries than the page reads to fill the screen.
+      for (let n = 0; n < 3100; n++) talk.line('assistant', [{ type: 'text', text: `Step ${n} is done.` }])
+      await visit(page, talk)
+      await expect(log(page).getByText('Step 3099 is done.')).toBeVisible()
+      await page.getByRole('button', { name: 'Back to your message: Build all of it' }).click()
+      await expect(log(page).getByText('Build all of it')).toBeInViewport()
+      await expect(log(page).getByText('Step 0 is done.')).toBeInViewport()
+    })
+  }
+})

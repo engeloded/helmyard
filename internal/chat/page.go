@@ -114,6 +114,9 @@ type Page struct {
 	Entries      []Entry `json:"entries"`
 	// Older is the cursor of the page before this one, "" at the start of the conversation.
 	Older string `json:"older,omitempty"`
+	// Prompt is the last message of the user before this page, nil when there is none. It is not
+	// set after a cursor.
+	Prompt *Prompt `json:"prompt,omitempty"`
 	// Newer is the cursor of what comes after this page. It is not set on an older page.
 	Newer string `json:"newer,omitempty"`
 	// More says that there is already something after Newer.
@@ -277,6 +280,9 @@ func (r *reading) latest() (Page, error) {
 	if older, no := parseCursor(p.Older); err == nil && no == nil && !older.within {
 		err = r.setupBefore(older.offset, p.Setup)
 	}
+	if err == nil {
+		p.Prompt, err = r.promptBefore(p.Older)
+	}
 	return p, err
 }
 
@@ -287,6 +293,9 @@ func (r *reading) before(older string) (Page, error) {
 	}
 	p, err := r.back(c.offset, c.within)
 	p.Newer, p.Setup = "", nil
+	if err == nil {
+		p.Prompt, err = r.promptBefore(p.Older)
+	}
 	return p, err
 }
 

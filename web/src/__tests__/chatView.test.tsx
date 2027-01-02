@@ -93,6 +93,22 @@ describe('reading', () => {
     expect(screen.queryByRole('button', { name: 'Write in Terminal' })).toBeNull()
   })
 
+  it('goes to the message before all that it holds', async () => {
+    api.getChat.mockImplementation(async (_: string, at?: { before?: string; after?: string }) => {
+      if (at?.after === 'c~1~5') return page([entry('user', { id: '5.0', text: 'Build it' }), entry('text', { id: '7.0', text: 'Starting' })], { more: true })
+      const more = { older: 'c~1~900', prompt: { id: '5.0', text: 'Build it' } }
+      if (at) return { ...nothing(), ...(at.before && more) }
+      return page([entry('text', { id: '900.0', text: 'Still at it' })], more)
+    })
+    // Nothing has a height here, so the page must not read on by itself.
+    await show()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to your message: Build it' }))
+    await pass(0)
+    expect(log().getByText('Build it')).toBeInTheDocument()
+    expect(log().getByText('Starting')).toBeInTheDocument()
+    expect(log().queryByText('Still at it')).toBeNull()
+  })
+
   it('fills the screen by itself, up to a limit', async () => {
     let before = 100_000
     let asked = 0
