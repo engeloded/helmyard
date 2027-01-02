@@ -177,9 +177,15 @@ export const hiddenWaits = (whole: Listed, shown: Listed): number => waitCount(w
 export const onServer = <T extends Listed>(listed: T, filter: string | null): Listed =>
   filter === null ? listed : { sessions: listed.sessions.filter(({ server }) => server === filter), outside: listed.outside.filter(({ server }) => server === filter) }
 
-/** Those of a project, null for all. One that the app did not start is of none. */
+/** The choice of those that are of no project. No project has an empty name. */
+export const NO_PROJECT = ''
+
+/** Those of a project or of none, null for all. One that the app did not start is of none. */
 export const onProject = <T extends Listed>(listed: T, project: string | null): Listed =>
-  project === null ? listed : { sessions: listed.sessions.filter(({ session }) => session.project === project), outside: [] }
+  project === null ? listed : {
+    sessions: listed.sessions.filter(({ session }) => (session.project ?? NO_PROJECT) === project),
+    outside: project === NO_PROJECT ? listed.outside : [],
+  }
 
 /** Whether something needs an answer on a server. */
 export const waitsOn = (listed: Listed, server: string) => {

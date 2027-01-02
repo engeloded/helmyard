@@ -47,8 +47,9 @@ const maxCodexMeta = 2 << 20
 
 // CodexConversations returns the conversations that Codex has open below the pane. The open
 // file is what links the process to its transcript: the folder and the time are not enough
-// to tell two sessions apart. There is none before the first turn.
-func CodexConversations(dir string, panePID int, cwd string) ([]string, error) {
+// to tell two sessions apart. There is none before the first turn. The current one, if any, counts
+// in whatever folder it began: that may have been renamed since.
+func CodexConversations(dir string, panePID int, cwd, current string) ([]string, error) {
 	tree, err := procfs.Tree(panePID)
 	if err != nil {
 		return nil, err
@@ -62,7 +63,7 @@ func CodexConversations(dir string, panePID int, cwd string) ([]string, error) {
 	}
 	var ids []string
 	for _, t := range open {
-		id, err := t.conversation(cwd)
+		id, err := t.conversation(cwd, current)
 		if err != nil {
 			return nil, err
 		}
@@ -77,7 +78,7 @@ func CodexConversations(dir string, panePID int, cwd string) ([]string, error) {
 // user can move to another with /new or /resume. With several open nothing says which one
 // is the session's, so it stays in the current one if that is among them.
 func CodexConversation(dir string, panePID int, cwd, current string) (string, error) {
-	ids, err := CodexConversations(dir, panePID, cwd)
+	ids, err := CodexConversations(dir, panePID, cwd, current)
 	switch {
 	case err != nil || len(ids) == 0:
 		return "", err
@@ -97,7 +98,7 @@ type openTranscript struct {
 	file string
 }
 
-func (t openTranscript) conversation(cwd string) (string, error) {
+func (t openTranscript) conversation(cwd, current string) (string, error) {
 	f, err := os.Open(t.file)
 	if err != nil {
 		return "", nil // closed since it was listed
@@ -110,16 +111,16 @@ func (t openTranscript) conversation(cwd string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("harness: read open Codex transcript: %w", err)
 	}
-	return codexIDFromMeta(line, t.path, cwd)
+	return codexIDFromMeta(line, t.path, cwd, current)
 }
 
 func isTranscriptIn(root, path string) bool {
 	return strings.HasPrefix(path, root+"/") && strings.HasSuffix(path, ".jsonl")
 }
 
-// codexIDFromMeta accepts only a conversation the user has in a terminal, in this folder:
-// Codex keeps those of its own helper agents in the same place.
-func codexIDFromMeta(line []byte, path, cwd string) (string, error) {
+// codexIDFromMeta accepts only a conversation the user has in a terminal, in this folder or
+// already known as the session's: Codex keeps those of its own helper agents in the same place.
+func codexIDFromMeta(line []byte, path, cwd, current string) (string, error) {
 	var meta struct {
 		Type    string `json:"type"`
 		Payload struct {
@@ -135,7 +136,7 @@ func codexIDFromMeta(line []byte, path, cwd string) (string, error) {
 		return "", fmt.Errorf("harness: parse open Codex transcript: %w", err)
 	}
 	p := meta.Payload
-	if meta.Type != "session_meta" || p.Cwd != cwd || p.Originator != "codex-tui" || string(p.Source) != `"cli"` || p.ThreadSource != "user" {
+	if meta.Type != "session_meta" || p.Cwd != cwd && (current == "" || p.ID != current) || p.Originator != "codex-tui" || string(p.Source) != `"cli"` || p.ThreadSource != "user" {
 		return "", nil
 	}
 	if _, err := uuid.Parse(p.ID); err != nil || (p.SessionID != "" && p.SessionID != p.ID) || !isRolloutOf(path, p.ID) {
