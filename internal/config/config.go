@@ -99,6 +99,8 @@ type Tasks struct {
 	Pattern *regexp.Regexp
 	// Write lets the pages change tickets in Jira and on GitHub.
 	Write bool
+	// StartMoves moves a ticket to In Progress when the user starts a session from it.
+	StartMoves bool
 }
 
 // Experimental holds the features that are off unless the file turns them on.

@@ -26,6 +26,7 @@ from helmyard_tasks.errors import (
     BoardError,
     DefaultMappingMissingError,
     ProjectChoiceError,
+    SettingsRefused,
     TaskCoreError,
     TicketNotFound,
 )
@@ -440,13 +441,17 @@ def _project_command(args: argparse.Namespace) -> int:
         return _restore(args, places)
     if args.action == "publish":
         return _project_publish(args, places)
+    if args.action in ("settings", "configure"):
+        return _configure(args, places)
     registry = Registry.read(places)
     if args.action == "list":
+        from helmyard_tasks.configuring import root_of_refused, without_login
+
         found = [
             {"name": name, "root": str(project.root), "board": _place(project), "error": None, "backend": project.backend,
              "prefix": project.ids.prefix, "label_axes": [axis.name for axis in project.labels.axes]}
             if (project := registry.projects.get(name)) is not None
-            else {"name": name, "root": None, "board": None, "error": str(registry.refused[name])}
+            else {"name": name, "root": root_of_refused(places, name), "board": None, "error": without_login(str(registry.refused[name]))}
             for name in registry.names
         ]
         lines = [f"  {p['name']}  {p['error'] or p['root']}" for p in found]
@@ -517,6 +522,17 @@ def _project_publish(args: argparse.Namespace, places: Places) -> int:
     code, answer = _publish_commands().project_publish(places, args)
     _done(args, answer, publish_text(answer))
     return code
+
+
+def _configure(args: argparse.Namespace, places: Places) -> int:
+    from helmyard_tasks import configuring
+
+    if args.action == "settings":
+        found = configuring.read(places, args.name)
+        return _done(args, found, found["text"] or found["withheld"] or str(found["error"]))
+    data = sys.stdin.buffer.read(configuring.MAX_BYTES + 1)
+    answer = configuring.configure(places, args.name, data, args.if_revision, check=args.check)
+    return _done(args, answer, "these settings are right" if args.check else "the settings are saved")
 
 
 def _publish(project: Project, args: argparse.Namespace, places: Places) -> int:
@@ -676,6 +692,8 @@ def _told(use_json: bool, work: Callable[[], int]) -> int:
     """The exit code of *work*. What is wrong is told and not raised."""
     try:
         return work()
+    except SettingsRefused as exc:
+        return _fail(str(exc), EXIT_ERROR, use_json, code=exc.code, key=exc.key, reason=exc.reason)
     except TaskCoreError as exc:
         return _fail(str(exc), EXIT_NOT_FOUND if isinstance(exc, TicketNotFound) else EXIT_ERROR, use_json)
     except (KeyError, ValueError, TypeError) as exc:
@@ -735,9 +753,9 @@ def _warn_of_backup(backend: TaskBackend) -> None:
         print(f"note: {backend.backup_failure}", file=sys.stderr)
 
 
-def _fail(message: str, exit_code: int, use_json: bool) -> int:
+def _fail(message: str, exit_code: int, use_json: bool, **more: str) -> int:
     if use_json:
-        print(json.dumps({"ok": False, "error": message}))
+        print(json.dumps({"ok": False, "error": message, **more}))
     else:
         print(f"error: {message}", file=sys.stderr)
     return exit_code

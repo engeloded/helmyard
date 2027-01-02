@@ -5,7 +5,7 @@ import { PAGE_ID } from '@/lib/pageUse'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { HookStatus, SetupInfo, TasksSetup } from './setup'
-import type { TicketAt, BoardAt, TaskBoards, TaskChange, TaskDetail, TaskHistory, TaskListing, TaskLook, TaskMade, TaskOutcome, TaskPlan, TaskProject, TaskQuery } from './tasks'
+import type { BoardAt, BoardSettings, StartedMove, TaskBoards, TaskChange, TaskDetail, TaskHistory, TaskListing, TaskLook, TaskMade, TaskOutcome, TaskPlan, TaskProject, TaskQuery, TicketAt } from './tasks'
 import type { UpdateStatus } from './update'
 import { APIError } from './types'
 import type {
@@ -441,6 +441,25 @@ export async function commentTask(board: BoardAt, key: string, text: string): Pr
 
 export function getActionPrompt(action: string, ticket: { key: string; board: BoardAt }, agent?: string): Promise<ActionPrompt> {
   return change<ActionPrompt>('POST', `/actions/${encodeURIComponent(action)}/prompt`, { ticket_key: ticket.key, ticket_project: ticket.board.project, ticket_board: ticket.board.id, agent })
+}
+
+/** Tells that a session was started from the ticket, which a setting then moves. */
+export function startedTask(board: BoardAt, key: string): Promise<StartedMove> {
+  return change('POST', '/tasks/started', { ...inBoard(board), key })
+}
+
+export function getTaskSettings(board: BoardAt): Promise<BoardSettings> {
+  return get(`/tasks/settings?${at(board)}`)
+}
+
+/** Rejects with what is wrong, and writes nothing. */
+export async function checkTaskSettings(board: BoardAt, text: string, revision: string): Promise<void> {
+  await change('POST', '/tasks/settings/check', { ...inBoard(board), text, revision })
+}
+
+/** Gives the new revision. */
+export function saveTaskSettings(board: BoardAt, text: string, revision: string): Promise<{ revision: string }> {
+  return change('PUT', '/tasks/settings', { ...inBoard(board), text, revision })
 }
 
 // --- Terminal ---

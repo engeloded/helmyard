@@ -4,6 +4,8 @@ import type { BoardAt, TaskChange } from '@/api/tasks'
 export interface LineDraft {
   change: TaskChange
   text: string
+  /** What stood there when the writing began. */
+  first: string
   error: string
   /** It is on its way: nothing else is written in it until the answer is there. */
   busy?: boolean
@@ -22,6 +24,18 @@ export class LineStore {
   private drafts = new Map<string, LineDraft>()
   private listeners = new Set<() => void>()
 
+  subscribe = (told: () => void) => {
+    this.listeners.add(told)
+    return () => void this.listeners.delete(told)
+  }
+
+  /** What would be lost by leaving the page: a line on its way, or one that is not saved. */
+  open = (): 'busy' | 'unsaved' | null => {
+    const all = [...this.drafts.values()]
+    if (all.some((draft) => draft.busy)) return 'busy'
+    return all.some((draft) => draft.error || draft.text.trim() !== draft.first.trim()) ? 'unsaved' : null
+  }
+
   of({ project, id }: BoardAt, ticket: string): LineKeeper {
     const at = (field: string) => JSON.stringify([project, id, ticket, field])
     return {
@@ -31,10 +45,7 @@ export class LineStore {
         else this.drafts.delete(at(field))
         this.listeners.forEach((told) => told())
       },
-      subscribe: (told) => {
-        this.listeners.add(told)
-        return () => this.listeners.delete(told)
-      },
+      subscribe: this.subscribe,
     }
   }
 }

@@ -70,7 +70,7 @@ func TestHelmyardTasksThroughTheDaemon(t *testing.T) {
 	}
 	r.tasks("experimental: {tasks: true}\nprojects: {store: {folder: " + filepath.Join(r.dir, "work") + ", tasks: {mode: builtin}}}\n")
 	d, stop := r.serve()
-	defer stop()
+	defer func() { stop() }()
 	_, err = d.Store().CreateLaunch(store.Session{ID: "a", Agent: "wrapped", Harness: store.HarnessClaude, PermissionMode: store.PermissionAsk,
 		Cwd: work, TmuxSession: "helmyard-a", ConversationID: "c", TicketKey: "SHOP-001"},
 		store.Run{ID: "run", SessionID: "a", Kind: store.RunLaunch, Argv: []string{"claude"}, ConversationID: "c"})
@@ -83,6 +83,15 @@ func TestHelmyardTasksThroughTheDaemon(t *testing.T) {
 		_, raw := r.get(d, "/api/sessions/derived")
 		return strings.Contains(raw, `"key":"ticket:store/shop/SHOP-001"`) && strings.Contains(raw, `"title":"marker-title"`)
 	})
+	// The link has no project, like one of an older version. The next start names it.
+	if row, err := d.Store().GetSession("a"); err != nil || row.TicketProject != "" {
+		t.Fatalf("%q, %v", row.TicketProject, err)
+	}
+	stop()
+	d, stop = r.serve()
+	if row, err := d.Store().GetSession("a"); err != nil || row.TicketProject != "store" {
+		t.Errorf("%q, %v", row.TicketProject, err)
+	}
 }
 
 // The name of the data folder is no pattern.

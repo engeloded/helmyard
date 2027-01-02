@@ -102,7 +102,7 @@ func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 	}
 	out := []tracker.Board{}
 	for _, p := range projects {
-		b := tracker.Board{ID: p.Name, Name: p.Name, Parent: "Epic", Statuses: statuses, Can: tracker.Can{
+		b := tracker.Board{ID: p.Name, Name: p.Name, Parent: "Epic", Statuses: statuses, Settings: true, Can: tracker.Can{
 			Create: true, Closed: true, Search: true, Merge: true, Split: true, Order: true, Bulk: tracker.Together,
 			History: p.Backend == "sqlite", // that of files is in their repository
 		}}
@@ -138,6 +138,7 @@ func (s *Source) look(ctx context.Context, p project, fresh bool) (*snapshot, *k
 	defer k.asking.Unlock()
 	stamp := p.stamp() // before the read, so that a change during it is seen the next time
 	s.mu.Lock()
+	stamp += " " + s.stamped // the settings say how labels and components are read
 	board, same := k.board, k.stamp == stamp && k.problem == nil
 	s.mu.Unlock()
 	if board != nil && same && !fresh {
@@ -291,7 +292,13 @@ func (s *Source) Comment(context.Context, string, string, string) error {
 func (s *Source) Home(board, key, folder string) (tracker.Home, bool) {
 	s.lookSometimes()
 	if board == "" {
-		folder = tracker.InMain(folder)
+		var roots []string
+		s.mu.Lock()
+		for _, p := range s.projects {
+			roots = append(roots, p.Root)
+		}
+		s.mu.Unlock()
+		folder = tracker.InMain(folder, roots...)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -216,8 +216,9 @@ func (r *reader) tasks(n *yaml.Node, f field, t *Tasks) {
 				t.Boards = append(t.Boards, value)
 			})
 		},
-		"write":          r.flag(&t.Write),
-		"ticket_pattern": func(n *yaml.Node, f field) { t.Pattern = r.pattern(n, f) },
+		"write":              r.flag(&t.Write),
+		"start_moves_ticket": r.flag(&t.StartMoves),
+		"ticket_pattern":     func(n *yaml.Node, f field) { t.Pattern = r.pattern(n, f) },
 	})
 }
 
@@ -245,6 +246,19 @@ func (r *reader) check(c *Config) {
 		}
 	}
 	r.checkTasks(c)
+}
+
+// noStartMove says why no ticket moves when a session is started from it, although that is on.
+func noStartMove(block field, t Tasks) string {
+	switch {
+	case !t.StartMoves:
+		return ""
+	case t.Mode == TasksGitHub:
+		return "GitHub issues have no status for work in progress, so this does nothing"
+	case t.Mode == TasksJira && !t.Write:
+		return "it does nothing in Jira without " + block.child("write").path + ": true"
+	}
+	return ""
 }
 
 // maxBoards is how many boards can be named: each one is asked about when the page opens.
@@ -302,7 +316,7 @@ func inBoards(boards []string, jql string) string {
 	quote := byte(0)
 	for i := 0; i < len(jql); i++ {
 		switch c := jql[i]; {
-		case quote != 0 && c == '\\':
+		case c == '\\':
 			i++
 		case quote != 0:
 			if c == quote {
@@ -310,7 +324,7 @@ func inBoards(boards []string, jql string) string {
 			}
 		case c == '"' || c == '\'':
 			quote = c
-		case (i == 0 || strings.ContainsRune(" \t\r\n)", rune(jql[i-1]))) && orderBy.MatchString(jql[i:]):
+		case (i == 0 || strings.ContainsRune(" \t\r\n)\"'", rune(jql[i-1]))) && orderBy.MatchString(jql[i:]):
 			what, order = jql[:i], " "+jql[i:]
 			i = len(jql)
 		}
@@ -329,6 +343,9 @@ func (r *reader) checkSource(c *Config, project field, t *Tasks) {
 	f := block.child("boards")
 	at := r.at[f.path]
 	pattern := c.TicketPattern
+	if why := noStartMove(block, *t); why != "" {
+		r.warnings = append(r.warnings, r.file+": "+block.child("start_moves_ticket").path+": "+why)
+	}
 	valid, shape := jiracloud.ValidProject, "is not the key of a project, such as AB"
 	switch t.Mode {
 	case TasksBuiltin:

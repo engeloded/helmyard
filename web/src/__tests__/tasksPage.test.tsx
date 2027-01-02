@@ -94,6 +94,13 @@ describe('the projects', () => {
     expect(taskApi.boards).not.toHaveBeenCalledWith('gone')
   })
 
+  it('keeps what a link without a project names when its project is chosen above', async () => {
+    two()
+    openPage('?board=b&ticket=PROJ-3')
+    fireEvent.change(await chooser(), { target: { value: 'Q' } })
+    await waitFor(() => expect(taskApi.ticket).toHaveBeenCalledWith('Q/b', 'PROJ-3'))
+  })
+
   it('asks which one a link without a project is for, and asks no source before', async () => {
     two()
     window.localStorage.setItem('tasks-project', 'Q')
@@ -505,6 +512,33 @@ describe('starting a ticket action', () => {
     expect(calls.launch.mock.calls[0][0]).toMatchObject({
       prompt: ' mine\nsecond ', ticket_key: 'PROJ-2', ticket_project: 'P', ticket_board: 'b', action: 'build', label: 'PROJ-2 Build', cwd: '/w', agent: 'work',
     })
+  })
+
+  it.each([
+    ['moved', () => Promise.resolve({ moved: true, status: 'In Progress' }), { title: 'PROJ-2 is now In Progress' }],
+    ['left, with the reason', () => Promise.resolve({ moved: false, why: 'Turn it on.' }), { title: 'PROJ-2 was not moved', description: 'Turn it on.', variant: 'warning' }],
+    ['left, as the source failed', () => Promise.reject(new Error('No answer.')), { title: 'PROJ-2 may not have been moved', description: 'No answer.', variant: 'warning' }],
+    ['left without a word, with the setting off', () => Promise.resolve({ moved: false }), null],
+  ])('tells once the session runs, and the ticket is %s', async (_what, done, told) => {
+    taskApi.prompt.mockResolvedValue(answer())
+    taskApi.started.mockImplementation(done)
+    calls.launch.mockResolvedValue({ session: make({ id: 'new' }), attach_command: 'a' })
+    const { dialog } = await openStart()
+    expect(taskApi.started).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
+    await waitFor(() => expect(taskApi.started).toHaveBeenCalledWith('b', 'PROJ-2'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    if (told) await waitFor(() => expect(world.toast).toHaveBeenCalledWith(told))
+    else expect(world.toast).not.toHaveBeenCalled()
+  })
+
+  it('moves no ticket when the session did not start', async () => {
+    taskApi.prompt.mockResolvedValue(answer())
+    calls.launch.mockRejectedValue(new Error('no tmux'))
+    const { dialog } = await openStart()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
+    await waitFor(() => expect(dialog).toHaveTextContent('no tmux'))
+    expect(taskApi.started).not.toHaveBeenCalled()
   })
 
   it('reads another prompt for another agent only while it is untouched', async () => {

@@ -331,11 +331,12 @@ func (s *Source) ticket(i jira.Issue) tracker.Ticket {
 	}
 	moreLinks := i.MoreLinks
 	for _, link := range i.Links {
-		if !link.Blocks && !s.has(link.Key) {
-			moreLinks = true // how one that is none of the project stands is not told
+		if link.Blocks || stateOf(link.StatusCategory).Closed() {
 			continue
 		}
-		if !link.Blocks && !stateOf(link.StatusCategory).Closed() {
+		if !s.has(link.Key) {
+			moreLinks = true // it blocks, but is none of the project's tickets
+		} else {
 			t.BlockedBy = append(t.BlockedBy, s.linked(link))
 		}
 	}

@@ -5,7 +5,7 @@ import type { BoardAt, Task, TaskBoard, TaskBoards, TaskDetail, TaskField, TaskL
 // The mocks import this file, so it imports no code of the app.
 
 export const taskApi = {
-  projects: vi.fn(), boards: vi.fn(), list: vi.fn(), ticket: vi.fn(), history: vi.fn(), create: vi.fn(), change: vi.fn(), comment: vi.fn(), prompt: vi.fn(), link: vi.fn(), look: vi.fn(), apply: vi.fn(),
+  projects: vi.fn(), boards: vi.fn(), list: vi.fn(), ticket: vi.fn(), history: vi.fn(), create: vi.fn(), change: vi.fn(), comment: vi.fn(), prompt: vi.fn(), link: vi.fn(), look: vi.fn(), started: vi.fn(), apply: vi.fn(),
 }
 
 /** The tests name a board of the project P by its id, and one of another by both. */
@@ -26,6 +26,7 @@ export const taskClient = {
   applyTasks: (board: BoardAt, ...args: unknown[]) => taskApi.apply(nameOf(board), ...args),
   commentTask: (board: BoardAt, ...args: unknown[]) => taskApi.comment(nameOf(board), ...args),
   linkSession: (...args: unknown[]) => taskApi.link(...args),
+  startedTask: (board: BoardAt, ...args: unknown[]) => taskApi.started(nameOf(board), ...args),
   getActionPrompt: (action: string, ticket: { key: string; board: BoardAt }, agent?: string) => taskApi.prompt(action, { ...ticket, board: nameOf(ticket.board) }, agent),
 }
 

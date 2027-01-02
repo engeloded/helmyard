@@ -75,6 +75,32 @@ func TestEachSourceNeedsItsSwitch(t *testing.T) {
 	}
 }
 
+func TestStartingMovesNoTicketUnlessAsked(t *testing.T) {
+	const jira = jiraKeys + `"https://x.example"`
+	for name, one := range map[string]struct {
+		text string
+		on   bool
+		warn string
+	}{
+		"off by default":     {project("jira: true", jira+", write: true"), false, ""},
+		"on":                 {project("jira: true", jira+", write: true, start_moves_ticket: true"), true, ""},
+		"jira without write": {project("jira: true", jira+", start_moves_ticket: true"), true, "projects.p.tasks.write"},
+		"github":             {project("github: true", "mode: github, boards: [a/b], write: true, start_moves_ticket: true"), true, "no status"},
+		"own boards":         {project("tasks: true", "mode: builtin, start_moves_ticket: true"), true, ""},
+	} {
+		got, c := ofP(t, one.text)
+		if got.StartMoves != one.on || c.Settings().Projects[0].Tasks.StartMoves != one.on {
+			t.Errorf("%s: %v", name, got.StartMoves)
+		}
+		if said := strings.Join(warned(c), " "); one.warn == "" && said != "" || !strings.Contains(said, one.warn) {
+			t.Errorf("%s: %q", name, said)
+		}
+	}
+	if _, err := load(t, project("jira: true", jira+", start_moves_ticket: soon")); err == nil {
+		t.Error("accepted a word")
+	}
+}
+
 func TestActionsWithoutTasksWarn(t *testing.T) {
 	const actions = "actions:\n  a: {}\n"
 	if c := loaded(t, "experimental: {jira: true}\n"+actions); len(warned(c)) != 1 || !strings.Contains(warned(c)[0], "no project has any") {
@@ -176,6 +202,8 @@ func TestAQueryIsHeldToTheBoards(t *testing.T) {
 		`a = 1 OR b = 2 order  by "My rank"`:     ` AND (a = 1 OR b = 2) order  by "My rank"`,
 		`text ~ "the \" order by hand" OR b = 2`: ` AND (text ~ "the \" order by hand" OR b = 2)`,
 		`(a = 1)ORDER BY key`:                    ` AND ((a = 1)) ORDER BY key`,
+		`a = "To Do"ORDER BY key`:                ` AND (a = "To Do") ORDER BY key`,
+		`a ~ it\'s ORDER BY key`:                 ` AND (a ~ it\'s) ORDER BY key`,
 		`ORDER BY key`:                           ` ORDER BY key`,
 	} {
 		if got := inBoards([]string{"AB"}, jql); got != `project in ("AB")`+want {

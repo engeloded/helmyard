@@ -1,6 +1,7 @@
 import { useId, type RefObject } from 'react'
-import { HelpCircle, Plus, RefreshCw, Search, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Link } from '@tanstack/react-router'
+import { HelpCircle, Plus, RefreshCw, Search, Settings2, X } from 'lucide-react'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Tip } from '@/components/ui/tip'
@@ -86,7 +87,7 @@ export function TaskHead({ projects, project, boards, board, search, onSearch, w
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">Tasks</h1>
         {projects.length > 1 && (
-          <select aria-label="Project" className={chooser} value={project?.name ?? ''} onChange={(event) => onSearch({ ...elsewhere, project: event.target.value, board: undefined, closed: undefined })}>
+          <select aria-label="Project" className={chooser} value={project?.name ?? ''} onChange={(event) => onSearch(project || search.project ? { ...elsewhere, project: event.target.value, board: undefined, closed: undefined } : { ...search, project: event.target.value })}>
             {!project && <option value="">Choose a project</option>}
             {projects.map(({ name }) => (
               <option key={name} value={name}>
@@ -111,6 +112,13 @@ export function TaskHead({ projects, project, boards, board, search, onSearch, w
               <Button variant="ghost" size="sm" className={icon} aria-label="Read again" disabled={busy} onClick={onRefresh}>
                 <RefreshCw aria-hidden="true" className={cn('h-4 w-4', busy && 'animate-spin')} />
               </Button>
+            </Tip>
+          )}
+          {board?.settings && (
+            <Tip label="Board settings">
+              <Link to="/tasks/settings" search={{ project: board.project, board: board.id }} aria-label="Board settings" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), icon)}>
+                <Settings2 aria-hidden="true" className="h-4 w-4" />
+              </Link>
             </Tip>
           )}
           <Tip label="Keys">

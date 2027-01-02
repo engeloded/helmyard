@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -239,6 +240,13 @@ func TestLaunchDefaults(t *testing.T) {
 	// An action's agent, and no prompt that the caller did not send.
 	if got, status, _ = launch(`{"ticket_key":"AB-1","action":"chat"}`); status != 201 || got.Agent.Name != "other" || got.Model != "" || got.Prompt != "" || got.Action != "chat" {
 		t.Fatalf("%d %+v", status, got)
+	}
+	// A relative folder is refused by what starts the session, so it is not made into another one here.
+	real := t.TempDir()
+	t.Chdir(t.TempDir())
+	r.check(os.Symlink(real, "link"))
+	if got, _, _ = launch(`{"cwd":"link"}`); filepath.IsAbs(got.Cwd) {
+		t.Errorf("a relative folder became %q", got.Cwd)
 	}
 	if got, status, _ = launch(`{"parent_id":"p"}`); status != 201 || got.Cwd != "/parent" || got.PermissionMode != store.PermissionYolo {
 		t.Fatalf("helper: %d %+v", status, got)

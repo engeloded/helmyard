@@ -74,7 +74,8 @@ What this does not cover:
   [tasks/requirements.txt](tasks/requirements.txt). Without `--mcp` it downloads nothing. The button in the browser setup does
   the same as the command with `--mcp`, and only when you press it.
 - Tickets of Jira or GitHub are experimental and off by default. Turned on, Helmyard asks your Jira site, or github.com through `gh`, with
-  your login. It changes nothing there unless `write` is on for that project and you click. Titles and texts of tickets are other people's words:
+  your login. It changes nothing there unless `write` is on in the `tasks` of that project and you click. With `start_moves_ticket` in a project's `tasks`, off by
+  default, your start of a session from a ticket counts as such a click. Titles and texts of tickets are other people's words:
   they are shown without HTML, scripts and remote pictures, and a title goes into an agent's prompt only through an action's template
   that you can read before the start. See [docs/tasks-contract.md](docs/tasks-contract.md).
 - Phone alerts, if turned on, go through your browser vendor's push service. Titles are hidden by default.

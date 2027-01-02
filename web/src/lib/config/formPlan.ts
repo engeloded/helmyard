@@ -21,6 +21,7 @@ const LABELS: Record<string, string> = {
   'projects.*.tasks.email': 'Jira email',
   'projects.*.tasks.boards': 'Boards beside your tickets',
   'projects.*.tasks.write': 'Change tickets from here',
+  'projects.*.tasks.start_moves_ticket': 'Starting moves the ticket',
   'actions.*.label': 'Button text',
   'actions.*.for.type': 'For ticket types',
   'actions.*.for.project': 'For projects',

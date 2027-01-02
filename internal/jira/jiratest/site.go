@@ -147,7 +147,7 @@ func (f *Fake) sorted() (out []string) {
 
 var (
 	projectJQL = regexp.MustCompile(`^project = "([A-Z]+)"( AND statusCategory != Done)?(?: AND text ~ "([\pL\pN ]+)")? ORDER BY updated DESC$`)
-	membersJQL = regexp.MustCompile(`^(?:project in \("([A-Z]+)"\) AND )?parent = "([A-Z]+-\d+)" ORDER BY created ASC$`)
+	membersJQL = regexp.MustCompile(`^(?:project in \(("[A-Z]+"(?:, "[A-Z]+")*)\) AND )?parent = "([A-Z]+-\d+)" ORDER BY created ASC$`)
 )
 
 // find answers the queries of the Tasks page; the user's own is answered by Mine. The lock is held.
@@ -160,7 +160,7 @@ func (f *Fake) find(jql string) (keys []string, ok bool) {
 		t := f.tickets[key]
 		switch {
 		case members != nil:
-			if t.Parent == members[2] && (members[1] == "" || strings.HasPrefix(key, members[1]+"-")) {
+			if t.Parent == members[2] && (members[1] == "" || strings.Contains(members[1], `"`+key[:strings.Index(key, "-")]+`"`)) {
 				keys = append(keys, key)
 			}
 		case strings.HasPrefix(key, project[1]+"-") && (project[2] == "" || t.Category != "done") &&
