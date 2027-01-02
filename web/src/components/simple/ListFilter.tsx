@@ -16,8 +16,9 @@ const ALL = '*'
 /** One way to narrow the list, and a part of the menu. */
 export interface FilterPart {
   title: string
-  /** What the choice of all of them says. */
+  /** What the choice of all of them says, and how many that is, where it says so. */
   all: string
+  total?: { count: number; waits: number }
   /** Null for all. */
   value: string | null
   options: { value: string; name: string; count: number; waits?: number; offline?: boolean }[]
@@ -34,7 +35,8 @@ export const serverPart = (source: SessionSource, value: string | null, onChoose
 
 export const projectPart = (source: SessionSource, names: string[], value: string | null, onChoose: FilterPart['onChoose']): FilterPart => ({
   title: 'Project',
-  all: 'All projects',
+  all: 'All',
+  total: { count: source.sessions.length + source.outside.length, waits: waitCount(source) },
   value,
   onChoose,
   options: [...names, NO_PROJECT].flatMap((key) => {
@@ -83,41 +85,48 @@ export function ListFilter({ parts, onClear }: { parts: FilterPart[]; onClear: (
   )
 }
 
-function Part({ title, all, value, options, onChoose }: FilterPart) {
+function Part({ title, all, total, value, options, onChoose }: FilterPart) {
   const row = 'min-tap-44 gap-2'
   return (
     <DropdownMenuRadioGroup aria-label={title} value={value ?? ALL} onValueChange={(next) => onChoose(next === ALL ? null : next)} className="border-border [&+&]:mt-1 [&+&]:border-t [&+&]:pt-1">
       <DropdownMenuLabel className="px-2.5 pb-1 pt-1.5 text-xs font-semibold">{title}</DropdownMenuLabel>
       <DropdownMenuRadioItem value={ALL} className={row}>
         <span className="min-w-0 flex-1 truncate">{all}</span>
+        {total && <Counts {...total} />}
       </DropdownMenuRadioItem>
       {options.map((option) => (
         <Fragment key={option.value}>
           <DropdownMenuRadioItem value={option.value} className={row}>
             <span className="min-w-0 flex-1 truncate" title={option.name}>{option.name}</span>
-            <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
-              {option.offline ? (
-                <>
-                  <ServerOff aria-hidden="true" className="h-3.5 w-3.5" />
-                  offline
-                </>
-              ) : (
-                <span className="tabular-nums">{option.count}</span>
-              )}
-              {/* Apart from the total, with a count of its own: as a folded group says it. */}
-              {option.waits ? (
-                <span className="flex items-center gap-1 text-warning-foreground">
-                  <StateDot tone={LOOKS.needs_you.tone} label="" />
-                  <span className="tabular-nums">{option.waits}</span>
-                  <span className="sr-only">{option.waits === 1 ? 'needs' : 'need'} you</span>
-                </span>
-              ) : null}
-            </span>
+            <Counts {...option} />
           </DropdownMenuRadioItem>
           {option.offline && <TryAgainItem of={option.value} className="min-tap-44 pl-5 text-muted-foreground" />}
         </Fragment>
       ))}
     </DropdownMenuRadioGroup>
+  )
+}
+
+/** How many a choice has, and apart from that how many of them wait: as a folded group says it. */
+function Counts({ count, waits, offline }: { count: number; waits?: number; offline?: boolean }) {
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
+      {offline ? (
+        <>
+          <ServerOff aria-hidden="true" className="h-3.5 w-3.5" />
+          offline
+        </>
+      ) : (
+        <span className="tabular-nums">{count}</span>
+      )}
+      {waits ? (
+        <span className="flex items-center gap-1 text-warning-foreground">
+          <StateDot tone={LOOKS.needs_you.tone} label="" />
+          <span className="tabular-nums">{waits}</span>
+          <span className="sr-only">{waits === 1 ? 'needs' : 'need'} you</span>
+        </span>
+      ) : null}
+    </span>
   )
 }
 

@@ -118,6 +118,8 @@ describe('the project filter', () => {
     const { list } = await show()
     await openFilter('All sessions')
     const option = screen.getByRole('menuitemradio', { name: /^No project\s*2\s*1\s*needs you$/ })
+    // All is the sum of the projects and of none.
+    expect(screen.getByRole('menuitemradio', { name: /^All\s*5\s*2\s*need you$/ })).toBeInTheDocument()
     fireEvent.click(option)
     expect(list).toHaveTextContent('delta')
     expect(list).toHaveTextContent('by hand')
