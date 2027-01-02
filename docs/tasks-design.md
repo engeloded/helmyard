@@ -331,11 +331,15 @@ nothing running. If a push fails, SessionBay's daemon tries again: it looks at i
 and starts nothing otherwise. Without a daemon the next write or `taskctl publish` tries again. The daemon may lack what a terminal
 has, such as an SSH agent.
 
-`--off` waits for an attempt that runs, so nothing begins to send after it. Each change of the settings needs a new start of an MCP server
+Copies for a single look lie in `look-…` folders in `.publish`. One that a cut left is deleted after two hours, and only if it has the mark
+that SessionBay puts in there first. One of a version before the mark stays, and can be deleted by hand.
+
+`--off` waits for an attempt that runs, so nothing begins to send after it. A command that waited looks again which database the settings
+name, as a restore can have changed it, and then waits for that one's turn. Each change of the settings needs a new start of an MCP server
 that runs.
 
 **The address.** `https`, `ssh`, `user@host:path`, `file://` or a folder's full path, and no login in it. Refused: a folder in the
-project's root, the project's own repository by whatever path, and an address that your Git configuration changes (`insteadOf`): write the one that Git uses. A new address, or a new
+project's root or in a `.publish` or `.backups` folder beside a board's database, the project's own repository by whatever path, and an address that your Git configuration changes (`insteadOf`): write the one that Git uses. A new address, or a new
 branch, needs the owner's word again, also when the settings were edited by hand. It then gets the waiting changes and the whole board.
 If a ticket comes first on such a branch, its commit also holds a `board.json`, with the next settings that are sent or those in
 force. Older ones are not kept, since they could be what the owner has dropped.

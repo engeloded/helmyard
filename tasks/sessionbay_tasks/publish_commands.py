@@ -85,10 +85,13 @@ def _in_background(places: Places, name: str) -> int:
         return int(found in (publication_status.FAILING, publication_status.STOPPED))
 
 
-def _scratch(places: Places, name: str) -> tempfile.TemporaryDirectory:
+@contextmanager
+def _scratch(places: Places, name: str) -> Iterator[str]:
     """Beside the database, where a copy of the tickets is as private as they are."""
-    folder = publish_process.private_folder(_folder(places, name))
-    return tempfile.TemporaryDirectory(prefix=publishing.SCRATCH, dir=folder)
+    beside = publish_process.private_folder(_folder(places, name))
+    with tempfile.TemporaryDirectory(prefix=publishing.SCRATCH, dir=beside) as folder:
+        publishing.mark_scratch(Path(folder))
+        yield folder
 
 
 def publication(backend: object) -> Answer:
