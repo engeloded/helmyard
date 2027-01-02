@@ -2,14 +2,14 @@ import { useState } from 'react'
 import { X } from 'lucide-react'
 import { Tip } from '@/components/ui/tip'
 import { linkSession } from '@/api/client'
-import type { Task } from '@/api/tasks'
+import type { BoardAt, Task, TicketAt } from '@/api/tasks'
 import { errorMessage } from '@/lib/errorMessage'
 import { sessionLabel } from '@/lib/sessionName'
 import { fieldLook } from '@/lib/tasks/look'
 import { TaskSessions, type TaskContext } from './TaskRow'
 
 interface Props extends Pick<TaskContext, 'sessions' | 'waiting'> {
-  board: string
+  board: BoardAt
   task: Task
   /** Reads the ticket again. Of two quick changes the snapshot can show only the second. */
   onLinked: () => Promise<unknown>
@@ -19,8 +19,9 @@ interface Props extends Pick<TaskContext, 'sessions' | 'waiting'> {
 export function TaskSessionLinks({ board, task, sessions, waiting, onLinked }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const free = [...sessions.values()].filter((session) => !session.ticket_key && !session.helper_of)
-  const link = async (session: string, ticket: { board: string; key: string } | null) => {
+  // The daemon refuses a ticket of a project that the session is not in.
+  const free = [...sessions.values()].filter((session) => session.project === board.project && !session.ticket_key && !session.helper_of)
+  const link = async (session: string, ticket: TicketAt | null) => {
     setBusy(true)
     setError('')
     try {
@@ -61,7 +62,7 @@ export function TaskSessionLinks({ board, task, sessions, waiting, onLinked }: P
         </ul>
       )}
       {free.length > 0 && (
-        <select aria-label="Link a session" className={fieldLook} value="" disabled={busy} onChange={(event) => void link(event.target.value, { board, key: task.key })}>
+        <select aria-label="Link a session" className={fieldLook} value="" disabled={busy} onChange={(event) => void link(event.target.value, { project: board.project, board: board.id, key: task.key })}>
           <option value="">Link a session…</option>
           {free.map((session) => (
             <option key={session.id} value={session.id}>

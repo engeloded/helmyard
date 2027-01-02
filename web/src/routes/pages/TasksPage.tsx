@@ -5,21 +5,25 @@ import { LaunchDialog } from '@/components/LaunchDialog'
 import { BulkBar } from '@/components/tasks/BulkBar'
 import { KeysDialog } from '@/components/tasks/KeysDialog'
 import { NewTaskDialog, type NewTask } from '@/components/tasks/NewTaskDialog'
+import { PlanDialogs, type PlanWish } from '@/components/tasks/PlanDialogs'
 import { TaskGroups } from '@/components/tasks/TaskGroups'
 import { TaskHead } from '@/components/tasks/TaskHead'
 import { TaskNotes } from '@/components/tasks/TaskNotes'
 import { TaskPanel, type PanelWish } from '@/components/tasks/TaskPanel'
-import { TaskQuestions } from '@/components/tasks/TaskQuestions'
-import type { TaskMade } from '@/api/tasks'
+import { LoseTextDialog, TaskQuestions } from '@/components/tasks/TaskQuestions'
+import type { Task, TaskMade } from '@/api/tasks'
 import type { TicketStart } from '@/hooks/useActionPrompt'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { useTask, useTaskBoards, useTaskList } from '@/hooks/useTasks'
+import { useTask, useTaskBoards, useTaskList, useTaskProjects } from '@/hooks/useTasks'
 import { useTaskChanges } from '@/hooks/useTaskChanges'
 import { useTaskKeys } from '@/hooks/useTaskKeys'
+import { plural } from '@/lib/plural'
+import { MAX_CHANGES } from '@/lib/tasks/fields'
 import { formatRelative } from '@/lib/relativeTime'
 import { arrange, foldOf, isOrderPartial } from '@/lib/tasks/arrange'
 import { asksForClosed, facetsOf } from '@/lib/tasks/facets'
 import { relate } from '@/lib/tasks/relations'
+import { keepProject, lastProject } from '@/lib/tasks/lastProject'
 import { LineStore } from '@/lib/tasks/lines'
 import { parseTasksSearch, type TasksSearch } from '@/lib/tasks/search'
 import { useMediaQuery } from '@/lib/useMediaQuery'
@@ -45,21 +49,27 @@ export function TasksPage() {
 
   // The daemon announces new tickets; the sessions of a ticket change with the live ones.
   const stamp = `${snapshot?.tickets_updated_at} ${snapshot?.sessions.map((s) => `${s.id} ${s.ticket_key ?? ''}`).join()}`
-  const { told, error: boardsError, again } = useTaskBoards(String(snapshot?.tickets_updated_at))
+  const { projects, error: projectsError, again: againProjects } = useTaskProjects()
+  const [last] = useState(lastProject)
+  // Two projects can have a board or a ticket of that name, and the last project would be a guess.
+  const isVague = !search.project && Boolean(search.board || search.ticket) && (projects?.length ?? 0) > 1
+  const project = search.project ? projects?.find(({ name }) => name === search.project) : isVague ? undefined : (projects?.find(({ name }) => name === last) ?? projects?.[0])
+  const { told, error: boardsError, again } = useTaskBoards(project?.name, String(snapshot?.tickets_updated_at))
   const boards = told?.boards ?? []
   const board = search.board ? boards.find((one) => one.id === search.board) : boards[0]
-  const { list, error, refresh, asking, reread } = useTaskList(board && !board.problem ? { board: board.id, closed: asksForClosed(board, search) || undefined, q: board.can.search ? search.q : undefined } : undefined, stamp)
+  const { list, error, refresh, asking, reread } = useTaskList(board && !board.problem ? { board, closed: asksForClosed(board, search) || undefined, q: board.can.search ? search.q : undefined } : undefined, stamp)
   const open = search.ticket
-  const { task, error: taskError, reread: rereadTask } = useTask(board?.id, open, stamp)
-  const { asking: question, save, saveMany } = useTaskChanges(board?.id, () => Promise.all([reread(), rereadTask()]))
-  const openNow = useRef(open)
-  openNow.current = open
+  const { task, error: taskError, reread: rereadTask } = useTask(board, open, stamp)
+  const { asking: question, save, saveMany } = useTaskChanges(board, () => Promise.all([reread(), rereadTask()]))
+  const ticketAt = (key?: string) => JSON.stringify([board?.project, board?.id, key])
+  const openNow = useRef('')
+  openNow.current = ticketAt(open)
   /** The lines that are being written or were not saved. They outlive the panel. */
   const [typed] = useState(() => new LineStore())
   /** Leaving a field saves it, so its ticket can be closed by the time that it fails. */
   const saveOne: typeof save = async (change) => {
     const saved = await save(change)
-    if (!saved.done && !saved.kept && openNow.current !== change.key) {
+    if (!saved.done && !saved.kept && openNow.current !== ticketAt(change.key)) {
       const isKept = board?.fields.some((field) => field.id === change.field && field.kind === 'line')
       toast({ title: `${change.key} was not changed`, description: `${saved.error}${isKept ? ' What you typed is still there when you open it.' : ''}`, variant: 'destructive' })
     }
@@ -76,12 +86,20 @@ export function TasksPage() {
   const [choosing, setChoosing] = useState(false)
   const [dialog, setDialog] = useState<'new' | 'keys' | null>(null)
   const [draft, setDraft] = useState<NewTask>({})
+  const [plan, setPlan] = useState<PlanWish | null>(null)
+  /** What a new epic is made for, and what is filled in for it. */
+  const [gather, setGather] = useState<{ tasks: Task[]; draft: NewTask; isLeaving?: boolean } | null>(null)
+  useEffect(() => {
+    if (project) keepProject(project.name)
+  }, [project])
   useEffect(() => {
     setSelected(NONE)
     setCurrent(undefined)
     setFolded(NONE)
     setDraft({})
-  }, [board?.id])
+    setPlan(null)
+    setGather(null)
+  }, [board?.project, board?.id])
 
   const items = useMemo(() => list?.items ?? [], [list])
   const relations = useMemo(() => relate(items), [items])
@@ -152,7 +170,7 @@ export function TasksPage() {
   const openTicket = (key: string | undefined) => {
     if (!key) return
     keepFilter()
-    go({ ...search, filter: words, board: board?.id, ticket: key }, Boolean(open) && isWide)
+    go({ ...search, filter: words, project: project?.name, board: board?.id, ticket: key }, Boolean(open) && isWide)
   }
 
   const anchor = useRef<string>(undefined)
@@ -214,16 +232,33 @@ export function TasksPage() {
     openTicket(ticket.key)
   }
 
+  const rereadAll = () => Promise.all([reread(), rereadTask()])
+  const canGather = Boolean(board?.can.create) && board?.fields.some((field) => field.id === 'type' && field.new && field.values.includes(board.parent))
+  const gatherThem = () => {
+    if (chosen.length > MAX_CHANGES) toast({ title: `At most ${MAX_CHANGES} tickets can be moved at once`, variant: 'warning' })
+    else setGather({ tasks: chosen, draft: { type: [board!.parent] } })
+  }
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href)
+      toast({ title: 'The link is copied' })
+    } catch {
+      toast({ title: 'The link could not be copied', description: 'Copy it from the address bar.', variant: 'destructive' })
+    }
+  }
+
   const context = {
     sessions: new Map(snapshot?.sessions.map((s) => [s.id, s])),
     waiting: waitingIn(snapshot),
-    onStart: (ticket: TicketStart['ticket'], action: TicketStart['action']) => board && setStart({ board: board.id, ticket, action }),
+    onStart: (ticket: TicketStart['ticket'], action: TicketStart['action']) => board && setStart({ board, ticket, action }),
   }
   const isFirstLoad = list ? list.loading && !list.fetched_at && !list.problem && items.length === 0 : !error
   return (
     <div className="space-y-5">
       <div hidden={alone} className="space-y-5">
         <TaskHead
+          projects={projects ?? []}
+          project={project}
           boards={boards}
           board={board}
           search={search}
@@ -248,12 +283,40 @@ export function TasksPage() {
             </button>
           </p>
         )}
-        {!told && !boardsError && <p className={`animate-pulse ${note}`}>Loading…</p>}
+        {projectsError && (
+          <p role="alert" className="text-sm text-destructive-text">
+            The projects could not be read: {projectsError}{' '}
+            <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => void againProjects()}>
+              Try again
+            </button>
+          </p>
+        )}
+        {projects && isVague && (
+          <p className={note}>
+            This link does not say which project it is for.{' '}
+            {projects.map(({ name }) => (
+              <button key={name} type="button" className="min-tap-44 mx-1 underline underline-offset-2" onClick={() => go({ ...search, project: name })}>
+                Open it in {name}
+              </button>
+            ))}
+          </p>
+        )}
+        {projects && !project && !isVague && (
+          <p className={note}>
+            {projects.length === 0 ? 'No project has tickets.' : 'There is no project of that name with tickets.'}{' '}
+            {projects.length > 0 && (
+              <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => go({ project: projects[0].name })}>
+                Go to {projects[0].name}
+              </button>
+            )}
+          </p>
+        )}
+        {(project ? !told && !boardsError : !projects && !projectsError) && <p className={`animate-pulse ${note}`}>Loading…</p>}
         {told && boards.length === 0 && <p className={note}>There is no board yet. {told.source.none}</p>}
         {told && boards.length > 0 && !board && (
           <p className={note}>
             There is no board of that name.{' '}
-            <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => go({ board: boards[0].id })}>
+            <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => go({ project: project?.name, board: boards[0].id })}>
               Go to {boards[0].name}
             </button>
           </p>
@@ -311,8 +374,8 @@ export function TasksPage() {
               <p className="text-sm text-muted-foreground">Not every ticket or dependency is known here, so something can come later than it shows.</p>
             )}
             <TaskGroups
-              key={`${board.id} ${search.view} ${search.group}`}
-              board={board.id}
+              key={`${board.project} ${board.id} ${search.view} ${search.group}`}
+              board={board}
               sections={sections}
               relations={relations}
               folded={folded}
@@ -340,7 +403,9 @@ export function TasksPage() {
               lines={typed}
               wish={wish?.key === open ? wish : null}
               save={saveOne}
-              onReread={() => Promise.all([reread(), rereadTask()])}
+              onReread={rereadAll}
+              onPlan={setPlan}
+              onCopyLink={() => void copyLink()}
               onClose={close}
               {...context}
             />
@@ -349,7 +414,7 @@ export function TasksPage() {
       )}
       {board && !alone && (
         <BulkBar
-          key={board.id}
+          key={`${board.project} ${board.id}`}
           board={board}
           tasks={chosen}
           all={shown}
@@ -357,10 +422,45 @@ export function TasksPage() {
           onAll={() => setSelected(new Set(shown.map((one) => one.key)))}
           onNone={() => setSelected(NONE)}
           onDone={(failed) => setSelected(new Set(failed))}
+          onPlan={setPlan}
+          onGather={canGather ? gatherThem : undefined}
         />
       )}
       <TaskQuestions asking={question} board={board} />
       {board && dialog === 'new' && <NewTaskDialog board={board} tasks={items} draft={draft} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
+      {board && gather && (
+        <NewTaskDialog
+          // It has to be able to hold them.
+          board={{ ...board, fields: board.fields.map((field) => (field.id === 'type' ? { ...field, values: [board.parent], default: board.parent, required: true } : field)) }}
+          tasks={items}
+          title={`New ${board.parent.toLowerCase()} of ${plural(gather.tasks.length, 'ticket')}`}
+          draft={gather.draft}
+          // Cancel empties the draft before it closes.
+          onDraft={(next) => setGather(Object.keys(next).length > 0 ? { ...gather, draft: next } : null)}
+          onMade={({ ticket }) => {
+            setGather(null)
+            toast({ title: `${ticket.key} is created`, description: 'Now move the tickets into it.' })
+            void reread()
+            setPlan({ kind: 'move', tasks: gather.tasks, to: ticket })
+          }}
+          onClose={() => setGather((last) => (last && Object.keys(last.draft).some((id) => id !== 'type') ? { ...last, isLeaving: true } : null))}
+        />
+      )}
+      {gather?.isLeaving && <LoseTextDialog onLeave={() => setGather(null)} onStay={() => setGather({ ...gather, isLeaving: false })} />}
+      {board && plan && (
+        <PlanDialogs
+          wish={plan}
+          board={board}
+          all={items}
+          onChanged={rereadAll}
+          onDone={(words) => {
+            toast({ title: words })
+            setPlan(null)
+            setSelected(NONE)
+          }}
+          onClose={() => setPlan(null)}
+        />
+      )}
       {dialog === 'keys' && <KeysDialog onClose={() => setDialog(null)} />}
       {start && <LaunchDialog start={start} onClose={() => setStart(null)} />}
     </div>

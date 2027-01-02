@@ -96,11 +96,11 @@ async function finish(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached({ timeout: 20_000 })
 }
 
-/** The project's first board has the ticket. */
+/** The Tasks page shows the ticket in the project's only board. */
 async function shows(page: Page, title: string) {
-  const ask = async (what: string) => (await page.request.get(`${run!.state.baseURL}/api/tasks${what}`)).json() as Promise<{ boards: { id: string }[]; items: { title: string }[] }>
-  const { boards } = await ask('?project=SHOP')
-  await expect.poll(async () => (await ask(`/tickets?project=SHOP&board=${encodeURIComponent(boards[0].id)}`)).items?.map((one) => one.title)).toContain(title)
+  await page.goto(`${run!.state.baseURL}/tasks?project=SHOP`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible()
+  await expect(page.getByRole('link', { name: title })).toBeVisible({ timeout: 20_000 })
 }
 
 const fits = (page: Page) => expect.poll(() => page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)

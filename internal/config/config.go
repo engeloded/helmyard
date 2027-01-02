@@ -92,8 +92,8 @@ type Tasks struct {
 	// Boards are the projects of Jira or the repositories of GitHub that the page offers beside
 	// the user's own tickets.
 	Boards []string
-	// OnlyBoards says that no ticket outside Boards is one of the project. Without it the user asked for others
-	// too, by a query or by naming no board.
+	// OnlyBoards says that no ticket outside Boards is one of the project. It is false only for a
+	// Jira without boards, whose tickets are all that the login can see.
 	OnlyBoards bool
 	// Pattern finds the keys of the project's tickets in the names of its sessions.
 	Pattern *regexp.Regexp

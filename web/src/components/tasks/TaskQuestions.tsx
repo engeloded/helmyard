@@ -74,7 +74,7 @@ export function LoseTextDialog({ onLeave, onStay }: { onLeave: () => void; onSta
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Leave without saving?</DialogTitle>
-          <DialogDescription>What you wrote on this ticket is not saved, and would be lost.</DialogDescription>
+          <DialogDescription>What you wrote is not saved, and would be lost.</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" className="min-tap-44" onClick={onStay}>

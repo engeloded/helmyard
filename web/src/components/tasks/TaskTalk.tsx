@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ChatText } from '@/components/chat/ChatText'
 import { commentTask } from '@/api/client'
-import type { TaskBoard, TaskDetail, TaskEvent } from '@/api/tasks'
+import type { BoardAt, TaskBoard, TaskDetail, TaskEvent } from '@/api/tasks'
 import { useTaskHistory } from '@/hooks/useTasks'
 import { failureText, isRefusal } from '@/hooks/useTaskChanges'
 import { formatRelative, formatTime } from '@/lib/relativeTime'
@@ -18,7 +18,7 @@ const When = ({ at }: { at: string }) => (
 )
 
 /** A comment being written and sent. It lives above the tabs, which drop what is in the hidden one. */
-export function useComment(board: string, key: string, onSent: () => Promise<unknown>) {
+export function useComment(board: BoardAt, key: string, onSent: () => Promise<unknown>) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -95,7 +95,7 @@ function eventText({ what, from, to, quiet: hidden }: TaskEvent): string {
   return from ? `${what}: ${from} removed` : what
 }
 
-function History({ board, taskKey, stamp }: { board: string; taskKey: string; stamp: string }) {
+function History({ board, taskKey, stamp }: { board: BoardAt; taskKey: string; stamp: string }) {
   const { history, error, again } = useTaskHistory(board, taskKey, stamp)
   if (error && !history) {
     return (
@@ -146,7 +146,7 @@ export function TaskTalk(props: TalkProps) {
       )}
       {history && (
         <TabsContent value="history">
-          <History board={board.id} taskKey={task.key} stamp={`${task.updated} ${task.status} ${task.title}`} />
+          <History board={board} taskKey={task.key} stamp={JSON.stringify({ ...task, session_ids: [], actions: [] })} />
         </TabsContent>
       )}
     </Tabs>

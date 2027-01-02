@@ -100,8 +100,13 @@ export interface TaskField {
   default?: string
 }
 
-export interface TaskBoard {
+/** A board of a project. Two projects can have a board of the same name. */
+export interface BoardAt {
+  project: string
   id: string
+}
+
+export interface TaskBoard extends BoardAt {
   name: string
   /** The source's word for a ticket that holds others. */
   parent: string
@@ -123,6 +128,20 @@ export interface TaskBoard {
   why_not?: string
   /** Why this board cannot be used. */
   problem?: string
+}
+
+/** A ticket, as a session is linked to it. */
+export interface TicketAt {
+  project: string
+  board: string
+  key: string
+}
+
+/** A project with tickets. */
+export interface TaskProject {
+  name: string
+  folder: string
+  source: TaskBoards['source']
 }
 
 export interface TaskBoards {
@@ -148,7 +167,7 @@ export interface TaskListing {
 }
 
 export interface TaskQuery {
-  board: string
+  board: BoardAt
   closed?: boolean
   q?: string
 }
@@ -205,4 +224,31 @@ export interface TaskMade {
   lost: string[]
   /** It is made and could not be read back: nobody knows what was lost. */
   unread?: boolean
+}
+
+/** Changes how tickets hang together: one of the three. */
+export interface TaskPlan {
+  merge?: { keys: string[]; into: string }
+  /** Closed it leads to the parts, kept it goes on beside them, and as a holder it holds them. */
+  split?: { key: string; original: 'close' | 'keep' | 'hold'; parts: { title: string; text?: string }[] }
+  /** Into an epic in this order, before another ticket there or at the end. To '' takes them out. */
+  move?: { keys: string[]; /** The only one that they leave. The same as `to` it is a new order. */ from?: string; to: string; before?: string }
+}
+
+/** What a plan would do, or did. */
+export interface TaskLook {
+  /** Needed to have it done, and not there while a problem is in the way. */
+  code?: string
+  done: boolean
+  created: TaskRef[]
+  closed: (TaskRef & { by: string[] })[]
+  changed: (TaskRef & { fields: string[] })[]
+  /** The epics whose list changes, with what they hold then. */
+  holders: (TaskRef & { holds: string[] })[]
+  /** Somebody works on these: they have to be confirmed. */
+  active: TaskRef[]
+  notes: string[]
+  problems: string[]
+  /** The source keeps a copy of the whole board from before. */
+  copy?: boolean
 }

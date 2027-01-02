@@ -6,7 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
 import { StateDot } from '@/components/StateDot'
-import type { Task, TaskRef, TaskState, TicketAction } from '@/api/tasks'
+import type { BoardAt, Task, TaskRef, TaskState, TicketAction } from '@/api/tasks'
 import type { LiveSession } from '@/api/types'
 import { sessionLabel } from '@/lib/sessionName'
 import { foldOf, type TaskLine } from '@/lib/tasks/arrange'
@@ -21,8 +21,8 @@ export interface TaskContext {
 }
 
 export interface RowContext extends TaskContext {
-  /** The board's id. A link names it, since the first board can be another one tomorrow. */
-  board: string
+  /** A link names it, since the first board can be another one tomorrow. */
+  board: BoardAt
   /** The tickets of the list, and how they hang together. */
   relations: Relations
   /** The sections and the branches of the tree that are folded away. */
@@ -234,7 +234,7 @@ export function TaskRow({ line, ...context }: { line: TaskLine } & RowContext) {
       <div className="min-w-0 flex-1">
         <Link
           to="/tasks"
-          search={(last: object) => ({ ...last, board, ticket: task.key })}
+          search={(last: object) => ({ ...last, project: board.project, board: board.id, ticket: task.key })}
           replace={replaces}
           data-row={task.key}
           tabIndex={tabIndex}

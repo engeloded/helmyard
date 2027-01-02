@@ -11,7 +11,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from helmyard_tasks.model import Classification, Effort, Priority, TicketStatus, TicketType
+from helmyard_tasks.model import TERMINAL_STATUSES, Classification, Effort, Priority, TicketStatus, TicketType
 from helmyard_tasks.ticket_file import split_list
 
 CLOSE, KEEP, EPIC = "close", "keep", "epic"
@@ -60,6 +60,8 @@ class Change:
     set: Mapping[str, Any]
     add: Mapping[str, tuple[str, ...]]
     remove: Mapping[str, tuple[str, ...]]
+    #: What the caller saw in fields of ``set``. Another value by now keeps it from being written.
+    was: Mapping[str, str] = dataclasses.field(default_factory=dict)
 
 
 Operation = Merge | Split | Move | Change
@@ -143,7 +145,7 @@ def _move(where: str, given: object) -> Move:
 
 
 def _change(where: str, given: object) -> Change:
-    found = _keys(where, given, needed=("op", "tickets"), others=("set", "add", "remove"))
+    found = _keys(where, given, needed=("op", "tickets"), others=("set", "add", "remove", "was"))
     tickets = _texts(f"{where}: tickets", found["tickets"])
     said = [key for key in ("set", "add", "remove") if key in found]
     if not said:
@@ -161,7 +163,18 @@ def _change(where: str, given: object) -> Change:
     for name in ("title", "body"):
         if name in values["set"] and len(tickets) > 1:
             raise ValueError(f"{where}: {name} can be set for one ticket only")
-    return Change(tickets, values["set"], values["add"], values["remove"])
+    return Change(tickets, values["set"], values["add"], values["remove"], _was(where, found, values["set"]))
+
+
+def _was(where: str, given: Mapping[str, Any], values: Mapping[str, Any]) -> dict[str, str]:
+    single = tuple(name for name in _FIELDS if name not in LISTS)
+    found = _keys(f"{where}: was", given.get("was", {}), others=single)
+    for name, value in found.items():
+        if name not in values:
+            raise ValueError(f"{where}: was: {name} is not in set")
+        if not isinstance(value, str):
+            raise ValueError(f"{where}: was: {name}: has to be a text")
+    return found
 
 
 _READERS: dict[str, Callable[[str, object], Operation]] = {
@@ -233,8 +246,21 @@ _FIELDS: dict[str, Callable[[str, object], Any]] = {
 }
 
 
+_OF_A_NEW = ("status", "body", "related", "depends_on", "classification", "labels", "allowed_models")
+
+
+def read_new(given: object) -> dict[str, Any]:
+    """The fields of a new ticket, as strictly as those of a change."""
+    where = "the ticket"
+    found = _keys(where, given, needed=("title", "type", "priority", "component", "effort"), others=_OF_A_NEW)
+    values = {name: _FIELDS[name](f"{where}: {name}", value) for name, value in found.items()}
+    if values.get("status") in TERMINAL_STATUSES:
+        raise ValueError(f"{where}: status: a new ticket is not finished yet")
+    return values
+
+
 def from_file(name: str) -> Any:
-    """The JSON of a plan from a file, or with ``-`` from standard input."""
+    """The JSON of a plan or a new ticket from a file, or with ``-`` from standard input."""
     text = sys.stdin.read() if name == "-" else Path(name).read_text(encoding="utf-8")
     return json.loads(text, object_pairs_hook=_no_key_twice)
 
@@ -242,5 +268,5 @@ def from_file(name: str) -> Any:
 def _no_key_twice(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     found = dict(pairs)
     if len(found) != len(pairs):
-        raise ValueError("the plan has a key twice in one object: " + ", ".join(key for key, _value in pairs))
+        raise ValueError("an object has a key twice: " + ", ".join(key for key, _value in pairs))
     return found

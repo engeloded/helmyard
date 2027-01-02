@@ -3,10 +3,10 @@ import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import type { Task, TaskBoard, TaskMade } from '@/api/tasks'
+import type { Task, TaskBoard, TaskMade, TicketAt } from '@/api/tasks'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { useTaskList } from '@/hooks/useTasks'
-import { matches } from '@/lib/tasks/groups'
+import { fitting } from '@/lib/tasks/groups'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { NewTaskDialog, type NewTask } from './NewTaskDialog'
 import { TaskNotes } from './TaskNotes'
@@ -27,19 +27,13 @@ function likely(tasks: Task[], name: string): Task[] {
   return [...tasks].sort((a, b) => shared.get(b.key)! - shared.get(a.key)!)
 }
 
-/** The ticket that has the typed key comes before those that only mention it. */
-function fitting(tasks: Task[], words: string): Task[] {
-  const isIt = ({ key }: Task) => Number(key.toLowerCase() === words.toLowerCase())
-  return tasks.filter((task) => matches(task, words)).sort((a, b) => isIt(b) - isIt(a))
-}
-
 interface Props {
   boards: TaskBoard[]
   /** What the session is called. */
   name: string
   /** The ticket that it has by now. */
   linked?: string
-  onLink: (ticket: { board: string; key: string }) => Promise<void>
+  onLink: (ticket: TicketAt) => Promise<void>
   onClose: () => void
 }
 
@@ -56,14 +50,14 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
   const [isLeaving, setLeaving] = useState(false)
   const { pending, error, run, onOpenChange } = useDialogAction(onClose)
   const board = boards.find((one) => one.id === id)
-  const { list, error: listError, refresh, asking } = useTaskList(board && { board: board.id }, '')
+  const { list, error: listError, refresh, asking } = useTaskList(board && { board }, '')
   const found = useMemo(() => {
     const tasks = list?.items ?? []
     return words.trim() ? fitting(tasks, words.trim()) : likely(tasks, name)
   }, [list, words, name])
   const link = (key: string, isWhole = true) =>
     run(async () => {
-      await onLink({ board: board!.id, key })
+      await onLink({ project: board!.project, board: board!.id, key })
       setLinked(true)
       if (isWhole) onClose()
     })

@@ -42,8 +42,9 @@ type Rules struct {
 	// Pattern finds the keys of tickets in the names of sessions in the folder; nil finds none.
 	Pattern func(folder string) *regexp.Regexp
 	// Ticket is what the source of the tickets knows of a key that a session in the folder is
-	// about; nil knows nothing of any.
-	Ticket func(key, folder string) tracker.Home
+	// about; nil knows nothing of any. project is the one that the session was linked in, if somebody did:
+	// the folder can belong to another one by now, where the key is another ticket.
+	Ticket func(key, folder, project string) tracker.Home
 }
 
 // Group is sessions that belong together.
@@ -187,7 +188,7 @@ func wordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 func (v *View) About(row store.Session) (key string, home tracker.Home) {
 	key = v.Ticket(row)
 	if key != "" && v.rules.Ticket != nil {
-		home = v.rules.Ticket(key, row.Cwd)
+		home = v.rules.Ticket(key, row.Cwd, row.TicketProject)
 	}
 	return key, home
 }

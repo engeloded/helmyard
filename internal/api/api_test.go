@@ -155,7 +155,8 @@ func TestShapes(t *testing.T) {
 	var snapshot map[string]any
 	r.check(json.Unmarshal([]byte(raw), &snapshot))
 	updated := fmt.Sprintf("%q", snapshot["updated_at"])
-	r.golden("GET", "/api/sessions/derived", "", 200, `{"sessions":[`+sessionJSON+`],"progress":[],"recovery_count":1,"unparseable_count":2,
+	live := strings.TrimSuffix(sessionJSON, "}") + `,"project":"AB"}`
+	r.golden("GET", "/api/sessions/derived", "", 200, `{"sessions":[`+live+`],"progress":[],"recovery_count":1,"unparseable_count":2,
 		"needs_you":[{"key":"k","name":"AB-1 fix","ledger_id":"a","session_id":"conversation-a","cwd":"DIR","ticket_key":"AB-1",
 			"group_key":"ticket:AB/AB-1","asks":"question","prompt":"Go?","message":"Question: Go?","since":"0001-01-01T00:00:00Z","outside":false}],
 		"groups":[{"key":"ticket:AB/AB-1","kind":"ticket","title":"AB-1","ticket_key":"AB-1","project":"AB","board":"mine","url":"https://tracker.example/browse/AB-1",

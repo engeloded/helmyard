@@ -12,6 +12,7 @@ import hashlib
 import os
 import signal
 import subprocess
+import tempfile
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -342,7 +343,11 @@ def commit(path: Path, folder: Path, message: str, expected: Iterable[Path]) -> 
         raise UnexpectedChangesError(f"the commit would not hold exactly this write: {others}")
     # The hooks of the repository run, as for any commit. They can say anything, and only the
     # exit code tells whether the commit is made.
-    done = _run(path, "commit", "-m", message, *from_input, stdin=names, errors="replace")
+    # The message has the ticket's title, and other users of the machine can read arguments.
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", prefix="taskctl-message-") as file:
+        file.write(message)
+        file.flush()
+        done = _run(path, "commit", "-F", file.name, *from_input, stdin=names, errors="replace")
     if done.returncode != 0:
         raise CommitError(_detail(done, "git commit"))
 

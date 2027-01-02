@@ -329,12 +329,17 @@ func (s *Source) ticket(i jira.Issue) tracker.Ticket {
 		}
 		t.Priority = &tracker.Priority{Name: i.Priority, Rank: rank}
 	}
+	moreLinks := i.MoreLinks
 	for _, link := range i.Links {
+		if !link.Blocks && !s.has(link.Key) {
+			moreLinks = true // how one that is none of the project stands is not told
+			continue
+		}
 		if !link.Blocks && !stateOf(link.StatusCategory).Closed() {
 			t.BlockedBy = append(t.BlockedBy, s.linked(link))
 		}
 	}
-	if i.MoreLinks {
+	if moreLinks {
 		t.More = append(t.More, tracker.FieldDepends)
 	}
 	return t
@@ -419,7 +424,11 @@ func (s *Source) listOwn(q tracker.Query) tracker.Listing {
 	return out
 }
 
+// linked names another ticket. Of one that is none of the project only the key is told.
 func (s *Source) linked(l jira.Link) tracker.Ref {
+	if !s.has(l.Key) {
+		return tracker.Ref{Key: l.Key, URL: s.url(l.Key)}
+	}
 	return tracker.Ref{Key: l.Key, Title: l.Title, Status: l.Status, State: stateOf(l.StatusCategory), URL: s.url(l.Key)}
 }
 
@@ -430,6 +439,14 @@ func (s *Source) ref(i jira.Issue) tracker.Ref {
 // has reports that the ticket is one of the project.
 func (s *Source) has(key string) bool {
 	return !s.Only || slices.ContainsFunc(s.Projects, func(project string) bool { return strings.HasPrefix(key, project+"-") })
+}
+
+// within holds a query to the tickets of the project.
+func (s *Source) within(jql string) string {
+	if !s.Only {
+		return jql
+	}
+	return `project in ("` + strings.Join(s.Projects, `", "`) + `") AND ` + jql
 }
 
 func valid(key string) error {
@@ -485,10 +502,10 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 		if notes, more, err = c.Notes(ctx, login, full.Key); err != nil {
 			return err
 		}
-		if members, _, err = c.Search(ctx, login, `parent = "`+full.Key+`" ORDER BY created ASC`); err != nil {
+		if members, _, err = c.Search(ctx, login, s.within(`parent = "`+full.Key+`"`)+" ORDER BY created ASC"); err != nil {
 			return err
 		}
-		if full.Parent != "" {
+		if full.Parent != "" && s.has(full.Parent) {
 			if parents, err = c.Fetch(ctx, login, []string{full.Parent}); err != nil {
 				return err
 			}
@@ -511,9 +528,12 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 		ReplacedBy: []tracker.Ref{}, Moves: []tracker.Status{}, Comments: []tracker.Comment{}, MoreComments: more, CanComment: canComment, Editable: []string{},
 	}
 	for _, i := range members {
+		if !s.has(i.Key) {
+			continue
+		}
 		d.Members = append(d.Members, s.ref(i))
 	}
-	if len(parents) == 1 {
+	if len(parents) == 1 && s.has(parents[0].Key) {
 		epic := s.ref(parents[0])
 		d.Epic = &epic
 	}

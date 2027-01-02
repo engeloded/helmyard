@@ -45,7 +45,7 @@ the link is a random one that belongs to your install, so plain `localhost` will
 says why.
 
 A new install opens a short setup. It shows the agents it found, and you can add one that runs through a wrapper. Then it asks
-about permissions, your project folders, alerts, what happens to sessions after a reboot, the address to listen on, the shell
+about permissions, your project folders, where the tickets of each project come from, alerts, what happens to sessions after a reboot, the address to listen on, the shell
 and the colours. You can pass each step by. It offers VS Code in the browser, whose license you accept there. It also offers to
 install the hooks. Please take the hooks: they are how Claude Code and Codex tell
 Helmyard that they finished or need an answer. You see every line before it is written, and hooks of other tools are left

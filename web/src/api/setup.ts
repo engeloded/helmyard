@@ -51,7 +51,7 @@ export interface ProjectTasks {
 }
 
 /** What the setup shows of the settings, beyond what the Settings page needs. */
-export type SetupSettings = Omit<ConfigSettings, 'agents' | 'alerts' | 'theme'> & {
+export type SetupSettings = Omit<ConfigSettings, 'agents' | 'alerts' | 'theme' | 'projects'> & {
   agents: { name: string; harness: Harness; command: string[]; base_url: string; api_key: ConfigSettings['agents'][number]['api_key'] }[]
   default_agent: string
   permissions: PermissionMode

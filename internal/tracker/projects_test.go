@@ -30,7 +30,7 @@ func TestTheProjectOfAFolder(t *testing.T) {
 		os.MkdirAll(in("a", "off", "b"), 0o700), os.MkdirAll(in("a", ".git", "worktrees", "w"), 0o700), os.MkdirAll(in("a", "off", "tree"), 0o700), os.MkdirAll(in("w", "sub"), 0o700),
 		os.WriteFile(in("w", ".git"), []byte("gitdir: "+in("a", ".git", "worktrees", "w")+"\n"), 0o600),
 		os.WriteFile(in("a", "off", "tree", ".git"), []byte("gitdir: ../../.git/worktrees/w\n"), 0o600),
-		os.Symlink(in("a"), in("link")),
+		os.Symlink(in("a"), in("link")), os.Symlink(in("a", "off", "b"), in("w", "sub", "to")),
 	} {
 		if err != nil {
 			t.Fatal(err)
@@ -44,7 +44,7 @@ func TestTheProjectOfAFolder(t *testing.T) {
 	find := p.Finder()
 	for folder, want := range map[string]string{
 		in("a"): "a", in("a", "x", "gone"): "a", in("link", "x"): "a", in("w", "sub"): "a", in("a", "off"): "", in("a", "off", "x"): "",
-		in("a", "off", "b", "c"): "b", in("a", "off", "tree"): "a", in("other"): "", "": "", in("ab"): "",
+		in("a", "off", "b", "c"): "b", in("a", "off", "tree"): "a", in("other"): "", in("w", "sub", "to") + "/..": "", "": "", in("ab"): "",
 	} {
 		for range 2 {
 			if got, ok := find(folder); ok != (want != "") || ok && got.Name != want {

@@ -17,7 +17,7 @@ type Project struct {
 }
 
 // Tickets is the project's source, held to what its boards declare. Source has it as it is, for what only some sources can.
-func (p Project) Tickets() Source { return Guard{p.Source} }
+func (p Project) Tickets() Guard { return Guard{p.Source} }
 
 // IsKey reports that the whole text is the key of a ticket, as the project's tickets have them.
 func (p Project) IsKey(text string) bool {

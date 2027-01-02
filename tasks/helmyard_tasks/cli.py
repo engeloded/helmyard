@@ -46,7 +46,7 @@ from helmyard_tasks.projects import Places, Registry
 from helmyard_tasks.release_report import ReleaseReports
 from helmyard_tasks.settings import Project
 from helmyard_tasks.sqlite_backend import SqliteBackend
-from helmyard_tasks.ticket_file import author_text
+from helmyard_tasks.ticket_file import as_stored, author_text, inline_fields
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -102,6 +102,27 @@ def _create(backend: TaskBackend, args: argparse.Namespace) -> Answer:
         labels=_entries(args.labels),
         allowed_models=_entries(args.allowed_models),
     )
+    return EXIT_OK, ticket_to_dict(backend.create_next(template, commit=not args.no_commit))
+
+
+def _create_from(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    """A new ticket whose fields are JSON, as its text can be longer than an argument."""
+    from helmyard_tasks import document_edit, restructure_plan
+
+    values = restructure_plan.read_new(restructure_plan.from_file(args.file))
+    project = backend.project
+    template = Ticket(**{
+        "id": project.ids.placeholder, "status": TicketStatus.TODO, "created": "", "updated": "", "depends_on": (),
+        "related": "None", "body": "", **values,
+    })
+    if text := document_edit.without_blank_ends(template.body):
+        document = as_stored(project, template, body_is_document=False)
+        stored = author_text(project.ids, document)[0]
+        if fields := [one for one in inline_fields(project, document.body) if one[0] != "Status"]:
+            # A reader of files takes them for the ticket's own, in place of those that were given. Only of the status the table's counts.
+            raise ValueError(f"the ticket: body has '**{fields[0][0]}:**' above its first section, where it counts as a field. Put a section above it")
+        if not stored.endswith(text.rstrip()):
+            raise ValueError("the ticket: body begins like a whole ticket file. Give only the text below the fields")
     return EXIT_OK, ticket_to_dict(backend.create_next(template, commit=not args.no_commit))
 
 
@@ -281,6 +302,12 @@ def _history(backend: TaskBackend, args: argparse.Namespace) -> Answer:
     return EXIT_OK, {"ticket_id": detail.ticket_id, "detail": detail.text}
 
 
+def _log(backend: TaskBackend, args: argparse.Namespace) -> Answer:
+    if not isinstance(backend, SqliteBackend):
+        raise BoardError("this board is in files, whose changes their own repository keeps")
+    return EXIT_OK, backend.log(args.ticket_id)
+
+
 def _board(backend: TaskBackend, _args: argparse.Namespace) -> Answer:
     return EXIT_OK, backend.board()
 
@@ -354,6 +381,7 @@ def _backup(backend: TaskBackend, args: argparse.Namespace) -> Answer:
 
 COMMANDS: dict[str, Callable[[TaskBackend, argparse.Namespace], Answer]] = {
     "create": _create,
+    "create-from": _create_from,
     "chunk-create": _chunk_create,
     "chunk-attach-members": _chunk_attach_members,
     "read": _read,
@@ -373,6 +401,7 @@ COMMANDS: dict[str, Callable[[TaskBackend, argparse.Namespace], Answer]] = {
     "chunk-members": _chunk_members,
     "board-snapshot": _board_snapshot,
     "history": _history,
+    "log": _log,
     "board": _board,
     "status": _board,
     "release-rollup": _release_rollup,

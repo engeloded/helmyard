@@ -22,7 +22,11 @@ const low = taskOf('T-3', { title: 'Refund twice', parent: 'T-2', created: '2026
 beforeEach(() => {
   resetWorld()
   Object.values(taskApi).forEach((call) => call.mockReset())
-  world.snapshot = snapshotOf([make({ id: 's1', label: 'worker', ticket_key: 'T-2' }), make({ id: 's2', label: 'free one' }), { ...make({ id: 's3', label: 'a helper' }), helper_of: 's2' } satisfies LiveSession])
+  const live: LiveSession[] = [
+    { ...make({ id: 's1', label: 'worker', ticket_key: 'T-2' }), project: 'P' }, { ...make({ id: 's2', label: 'free one' }), project: 'P' }, { ...make({ id: 's3', label: 'a helper' }), project: 'P', helper_of: 's2' },
+    { ...make({ id: 's4', label: 'of another project' }), project: 'Q' }, make({ id: 's5', label: 'of none' }),
+  ]
+  world.snapshot = snapshotOf(live)
   onScreen(true)
   serve([top, middle, low])
   taskApi.link.mockResolvedValue({})
@@ -36,7 +40,7 @@ describe('the sessions of a ticket', () => {
     const choice = within(sessions).getByRole('combobox', { name: 'Link a session' })
     expect(within(choice).getAllByRole('option').map((one) => one.textContent)).toEqual(['Link a session…', 'free one'])
     fireEvent.change(choice, { target: { value: 's2' } })
-    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { board: 'b', key: 'T-2' }))
+    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { project: 'P', board: 'b', key: 'T-2' }))
     taskApi.link.mockRejectedValue(new Error('It works elsewhere.'))
     await waitFor(() => expect(within(sessions).getByRole('button', { name: 'Unlink worker' })).toBeEnabled())
     fireEvent.click(within(sessions).getByRole('button', { name: 'Unlink worker' }))
@@ -64,12 +68,12 @@ describe('the sessions of a ticket', () => {
 describe('the ticket of a session', () => {
   const onLinked = vi.fn()
   const session = make({ id: 's2', label: 'Stop double refunds' })
-  const show = (ticket?: About['ticket']) => renderInRouter(() => <SessionTicket session={session} ticket={ticket} stamp="1" onLinked={onLinked} />)
+  const show = (ticket?: About['ticket']) => renderInRouter(() => <SessionTicket session={session} project="P" ticket={ticket} stamp="1" onLinked={onLinked} />)
   beforeEach(() => onLinked.mockReset())
 
   it('leads to the ticket, changes its status and lets go of it', async () => {
     taskApi.change.mockResolvedValue([{ key: 'T-2', done: true }])
-    show({ key: 'T-2', title: 'Double refunds', board: 'b' })
+    show({ key: 'T-2', title: 'Double refunds', project: 'P', board: 'b' })
     expect(await screen.findByRole('link', { name: 'Double refunds' })).toHaveAttribute('href', expect.stringContaining('ticket=T-2'))
     fireEvent.change(await screen.findByRole('combobox', { name: 'Status' }), { target: { value: 'Doing' } })
     await waitFor(() => expect(taskApi.change).toHaveBeenCalledWith('b', [{ key: 'T-2', field: 'status', from: 'Open', to: 'Doing' }], []))
@@ -88,7 +92,7 @@ describe('the ticket of a session', () => {
     fireEvent.change(within(dialog).getByRole('searchbox', { name: 'Find a ticket' }), { target: { value: 'twice' } })
     expect(await offered()).toHaveLength(1)
     fireEvent.click(within(dialog).getByRole('button', { name: /Refund twice/ }))
-    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { board: 'b', key: 'T-3' }))
+    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { project: 'P', board: 'b', key: 'T-3' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
@@ -99,7 +103,7 @@ describe('the ticket of a session', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'New ticket from this session' }))
     expect(await screen.findByLabelText('Title')).toHaveValue('Stop double refunds')
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
-    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { board: 'b', key: 'T-9' }))
+    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { project: 'P', board: 'b', key: 'T-9' }))
   })
 
   const makeOne = async () => {
@@ -136,7 +140,7 @@ describe('the ticket of a session', () => {
     expect(dialog).toHaveTextContent('look whether all is there')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Link again' }))
     await waitFor(() => expect(dialog).toHaveTextContent('The session is linked to it.'))
-    expect(taskApi.link).toHaveBeenLastCalledWith('s2', { board: 'b', key: 'T-9' })
+    expect(taskApi.link).toHaveBeenLastCalledWith('s2', { project: 'P', board: 'b', key: 'T-9' })
     expect(taskApi.create).toHaveBeenCalledTimes(1)
   })
 
@@ -145,7 +149,7 @@ describe('the ticket of a session', () => {
     taskApi.link.mockRejectedValue(new Error('The line broke.'))
     const Page = () => {
       const [key, setKey] = useState<string>()
-      return <SessionTicket session={session} ticket={key ? { key, board: 'b' } : undefined} stamp="1" onLinked={() => setKey('T-9')} />
+      return <SessionTicket session={session} project="P" ticket={key ? { key, project: 'P', board: 'b' } : undefined} stamp="1" onLinked={() => setKey('T-9')} />
     }
     renderInRouter(Page)
     fireEvent.click(await screen.findByRole('button', { name: 'Link a ticket' }))
@@ -189,6 +193,12 @@ describe('the ticket of a session', () => {
     expect(within(dialog).getAllByRole('listitem')[0]).toHaveTextContent(/T-9$/)
     fireEvent.change(find, { target: { value: 'nowhere' } })
     expect(within(dialog).queryByText('No open ticket has that.')).toBeNull()
+  })
+
+  it('asks nobody where the session is in no project with tickets', async () => {
+    renderInRouter(() => <SessionTicket session={session} stamp="1" onLinked={onLinked} />)
+    expect(await screen.findByText('No ticket is linked.')).toBeInTheDocument()
+    expect(taskApi.boards).not.toHaveBeenCalled()
   })
 
   it('offers nothing where no board can be used', async () => {

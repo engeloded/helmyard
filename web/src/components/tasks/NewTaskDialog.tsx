@@ -23,6 +23,7 @@ interface Props {
   /** Kept by the page, so that a slip beside the dialog loses nothing. */
   draft: NewTask
   onDraft: (draft: NewTask) => void
+  title?: string
   onMade: (made: TaskMade) => void
   onClose: () => void
 }
@@ -81,7 +82,7 @@ function NewField({ field, values, offers, onValues }: { field: TaskField; value
 }
 
 /** Asks for the fields that the board takes for a new ticket. */
-export function NewTaskDialog({ board, tasks, draft, onDraft, onMade, onClose }: Props) {
+export function NewTaskDialog({ board, tasks, draft, onDraft, title = 'New ticket', onMade, onClose }: Props) {
   const { pending, error, clearError, run, onOpenChange } = useDialogAction(onClose)
   const fields = board.fields.filter((field) => field.new)
   const valuesOf = (field: TaskField) => draft[field.id] ?? firstOf(field)
@@ -89,7 +90,7 @@ export function NewTaskDialog({ board, tasks, draft, onDraft, onMade, onClose }:
     run(async () => {
       const filled = fields.map((field) => [field.id, valuesOf(field).map((value) => (field.kind === 'text' ? value : value.trim())).filter(Boolean)] as const)
       try {
-        onMade(await createTask(board.id, Object.fromEntries(filled.filter(([, values]) => values.length > 0))))
+        onMade(await createTask(board, Object.fromEntries(filled.filter(([, values]) => values.length > 0))))
       } catch (failure) {
         throw new Error(failureText(failure), { cause: failure })
       }
@@ -98,7 +99,7 @@ export function NewTaskDialog({ board, tasks, draft, onDraft, onMade, onClose }:
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="scroll-pb-28">
         <DialogHeader>
-          <DialogTitle>New ticket</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription>In {board.name}.</DialogDescription>
         </DialogHeader>
         <form

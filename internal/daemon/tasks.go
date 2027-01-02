@@ -85,6 +85,18 @@ func (d *Daemon) tasks(opts Options) (*tracker.Projects, error) {
 		}
 		return opts.Config.TicketPattern
 	}
+	// A link of an older version has no project. It gets the one that it is shown in now, once, and then
+	// stays with it like any other.
+	find := out.Finder()
+	err := d.store.AdoptTickets(func(row store.Session) string {
+		if p, ok := find(row.Cwd); ok && p.IsKey(row.TicketKey) {
+			return p.Name
+		}
+		return ""
+	})
+	if err != nil {
+		return nil, fmt.Errorf("daemon: %w", err)
+	}
 	return out, nil
 }
 
@@ -96,20 +108,28 @@ func (d *Daemon) github(t config.Tasks) tracker.Source {
 func (d *Daemon) jiraOf(opts Options, t config.Tasks, file string, keys func() ([]string, error)) tracker.Source {
 	cache := jira.NewCache(jira.Options{
 		Site: t.Site, CloudID: t.CloudID, Email: t.Email, JQL: t.MyTickets, Token: t.Token.Read,
-		Keys: keys, File: file, Transport: opts.JiraTransport,
+		Only: onlyOf(t), Keys: keys, File: file, Transport: opts.JiraTransport,
 	})
 	d.jira = append(d.jira, cache)
 	return &jiracloud.Source{Cache: cache, Site: t.Site, Projects: t.Boards, Only: t.OnlyBoards, Write: t.Write}
 }
 
+// onlyOf are the projects of Jira that tickets are read of, nil for all.
+func onlyOf(t config.Tasks) []string {
+	if t.OnlyBoards {
+		return t.Boards
+	}
+	return nil
+}
+
 // removeCaches removes what is kept of Jira, but for the files named.
 func (d *Daemon) removeCaches(keep []string) error {
-	files, err := filepath.Glob(filepath.Join(d.dataDir, jiraCaches))
+	files, err := os.ReadDir(d.dataDir)
 	for _, file := range files {
-		if slices.Contains(keep, filepath.Base(file)) {
+		if ours, _ := filepath.Match(jiraCaches, file.Name()); !ours || slices.Contains(keep, file.Name()) {
 			continue
 		}
-		if gone := os.Remove(file); gone != nil && !errors.Is(gone, fs.ErrNotExist) {
+		if gone := os.Remove(filepath.Join(d.dataDir, file.Name())); gone != nil && !errors.Is(gone, fs.ErrNotExist) {
 			err = errors.Join(err, gone)
 		}
 	}
@@ -129,7 +149,7 @@ func (d *Daemon) ticketKeys(projects *tracker.Projects, name string) ([]string, 
 	var keys []string
 	for _, row := range rows {
 		p, ok := find(row.Cwd)
-		if !ok || p.Name != name {
+		if !ok || p.Name != name || row.LinkedElsewhere(name) {
 			continue
 		}
 		if key := view.Ticket(row); p.IsKey(key) {

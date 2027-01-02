@@ -296,6 +296,34 @@ func (r *reader) checkSwitch(e Experimental, project field, t *Tasks) bool {
 	return false
 }
 
+// inBoards holds a query to some projects of Jira, so that others take no room in the answer.
+func inBoards(boards []string, jql string) string {
+	what, order := jql, ""
+	quote := byte(0)
+	for i := 0; i < len(jql); i++ {
+		switch c := jql[i]; {
+		case quote != 0 && c == '\\':
+			i++
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case (i == 0 || strings.ContainsRune(" \t\r\n)", rune(jql[i-1]))) && orderBy.MatchString(jql[i:]):
+			what, order = jql[:i], " "+jql[i:]
+			i = len(jql)
+		}
+	}
+	out := `project in ("` + strings.Join(boards, `", "`) + `")`
+	if what = strings.TrimSpace(what); what != "" {
+		out += " AND (" + what + ")"
+	}
+	return out + order
+}
+
+var orderBy = regexp.MustCompile(`(?i)^order\s+by\s`)
+
 func (r *reader) checkSource(c *Config, project field, t *Tasks) {
 	block := project.child("tasks")
 	f := block.child("boards")
@@ -310,9 +338,10 @@ func (r *reader) checkSource(c *Config, project field, t *Tasks) {
 		valid = nil
 	case TasksJira:
 		r.checkJira(block, t)
-		if len(t.Boards) > 0 && r.at[block.child("my_tickets").path] == nil {
-			t.OnlyBoards = true
-			t.MyTickets = "project in (\"" + strings.Join(t.Boards, "\", \"") + "\") AND " + defaultMyTickets
+		// Also with a query of the user's own: of what it finds, only the tickets of these boards are shown.
+		t.OnlyBoards = len(t.Boards) > 0
+		if t.OnlyBoards {
+			t.MyTickets = inBoards(t.Boards, t.MyTickets)
 		}
 	case TasksGitHub:
 		valid, shape = github.ValidRepo, "is not a repository, such as owner/repo"

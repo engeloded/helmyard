@@ -1,37 +1,62 @@
 # Tickets: one contract for every source
 
 **Experimental and off by default.** The Tasks page, the names of sessions on the home page and the actions of tickets work with one
-source: Helmyard Tasks, Jira Cloud or GitHub Issues. They know only the types in `internal/tracker`. A source says itself what its
+source for each project: Helmyard Tasks, Jira Cloud or GitHub Issues. They know only the types in `internal/tracker`. A source says itself what its
 boards can do, and the page offers exactly that. No page asks which source it has.
 
 ## Turning one on
 
+The browser setup asks for the source of each project and writes what is below. For Helmyard Tasks it also offers to install what that
+needs. It offers Helmyard Tasks, Jira or none; GitHub is set in the file. Another choice later removes no board and no ticket.
+
 ```yaml
 experimental: { jira: true }     # or github, or tasks for Helmyard Tasks
-tasks:
-  mode: jira                     # off, jira, github or builtin
-  site: https://company.atlassian.net
-  email: me@company.example
-  token: { file: ~/.config/helmyard/jira-token }
-  boards: [AB, SHOP]             # projects of Jira, or owner/repo on GitHub, beside your own tickets
-  write: true                    # lets you change tickets in Jira and on GitHub; off by default
+projects:
+  shop:
+    folder: ~/work/shop            # says which sessions are of the project; a source needs it
+    tasks:
+      mode: jira                   # off, jira, github or builtin
+      site: https://company.atlassian.net
+      email: me@company.example
+      token: { file: ~/.config/helmyard/jira-token }
+      boards: [AB, SHOP]           # projects of Jira, or owner/repo on GitHub
+      write: true                  # lets you change tickets in Jira and on GitHub; off by default
+  tool:
+    folder: ~/work/tool
+    tasks: { mode: github, boards: [demo/tool] }
+  notes: { folder: ~/notes }       # no tickets, and nobody is asked for any
 ```
 
+**Each project has its own source**, with its own login, and several work at the same time. A session belongs to the project whose folder it
+is in, also from a worktree of its repository; of two folders inside each other, the inner one counts. So a session can only be about a
+ticket of its own project, and the same key in another project is another ticket. A session keeps the project that it was linked in: if its
+folder belongs to another one after a change of the configuration, or the project has a new name, its ticket is no more than a key until you
+link it again. Two projects with a source cannot share a folder.
+
+With `boards`, your own tickets in Jira are those of these boards, and nothing else of the site is shown or changed. Without it they are
+all that are yours on the site. GitHub needs at least one repository, and shows your issues of those. Helmyard Tasks shows the boards whose
+folder is in that of the project.
+
+The block `tasks:` at the top of the file, which was one source for the whole app, does nothing any more, and Helmyard says so at the
+start. Move it under the project that it is for.
+
 `github` needs no login here: it runs `gh`, which has yours (`gh auth login`), and only ever asks github.com. `builtin` needs
-`helmyard tasks install` and a project (`helmyard taskctl project add`), and neither `boards` nor `write`. `ticket_pattern` finds the
-keys in the names of sessions, and is `owner/repo#12` by default with `github`.
+`helmyard tasks install` and a board in the folder (`helmyard taskctl project add`), and neither `boards` nor `write`. `ticket_pattern` of
+the block finds the keys in the names of its sessions. By default that is `owner/repo#12` with `github`, and else the `ticket_pattern` at the
+top of the file.
 
 ## What each source can do
 
 | | Helmyard Tasks | Jira Cloud | GitHub Issues |
 |---|---|---|---|
 | Boards | its projects | my tickets, each project of `boards` | my issues, each repository of `boards` |
-| Change | nothing yet | title, status, priority, labels | title, status, labels, assignees, text |
-| New ticket | not yet | in a project, for types that ask for no more than the form has | in a repository |
+| Change | everything a ticket has: title, type, status, priority, component, effort, labels, models, what it waits for, text | title, status, priority, labels | title, status, labels, assignees, text |
+| New ticket | yes | in a project, for types that ask for no more than the form has | in a repository |
 | Comments | none | read and write | read and write |
-| History | not yet | changelog | timeline |
+| History | its log, kept since the board had one; boards in files have theirs in Git | changelog | timeline |
 | Closed tickets, search in all texts | yes | in a project | in a repository, my issues too |
-| Many at once | not yet | one after the other | one after the other |
+| Many at once | all or none | one after the other | one after the other |
+| Merge, split, order in an epic | yes | no | no |
 
 A login that may not do something on one ticket does not get it offered there. In a repository of others you can change your own issues, one
 at a time.
@@ -45,14 +70,17 @@ at a time.
 - What hangs together is the same everywhere: `parent` holds a ticket, at any depth, and the board's `parent` is the source's word for
   that. `parts` counts what it holds, where a list of the source says so. `blocked_by` names what it waits for and what is not done;
   with `depends_on` in `more` there is more of it than the source told. The tree, the order and the filters of the page come from these alone.
+- `plan.go`: `Plan` and `Look`, for a source that can merge, split or order (`Restructurer`).
+- `projects.go`: `Projects`, the source of each, and which project a folder belongs to.
 - `guard.go`: `Guard` holds every use to what the board declares, so that no adapter has to.
 - `shelf.go`: remembers lists of a source that is slow to ask.
 - `errors.go`: reasons, with words made for the user. They never hold a login, a command line or a ticket's text.
 - `trackertest`: the tests that every adapter passes.
 
-The API is `GET /api/tasks`, `/api/tasks/tickets`, `/ticket` and `/history` with `board` and `key` as parameters (`fresh=true` has the
+`GET /api/tasks/projects` names the projects that have tickets. Every other route takes the `project`: `GET /api/tasks`,
+`/api/tasks/tickets`, `/ticket` and `/history` with `board` and `key` as parameters (`fresh=true` has the
 tickets read anew), and `POST
-/api/tasks/create`, `/change` and `/comment`. With `tasks.mode: off` there is none of it.
+/api/tasks/create`, `/change`, `/look`, `/apply` and `/comment`. Where no project has a source there is none of it.
 
 ## Changes and conflicts
 
@@ -83,6 +111,26 @@ the source is asked with the change, and the page says so.
 At most 100 tickets are changed at once. After a refused login, a request to wait or an end of the time, the others are not tried, and
 each says so.
 
+Helmyard Tasks differs in two ways. The engine compares and writes in one step, so nobody's change is ever overwritten. And what is being
+worked on is changed only after the user said so: the outcome says `confirm`, and the key comes back in `confirmed`.
+
+## Merge, split and order
+
+`POST /api/tasks/look` takes a project, a board and one of these, and changes nothing:
+
+- `merge`: `keys` close `into` another one, which takes in what they say. Who waits for them waits for that one.
+- `split`: `key` becomes `parts`, and is closed and leads to them (`close`), goes on beside them (`keep`) or holds them (`hold`).
+- `move`: `keys` go `to` an epic in this order, `before` another ticket there or at the end. They leave every other open epic, or
+  only the one in `from`; with `from` the same as `to` it is a new order in there, which asks about nobody's work. An empty `to` takes them out of
+  every open epic, and goes without `from`.
+
+The answer tells all that would happen: what is made, what closes and where it leads, which fields of which tickets change, who is being worked on, and what is
+in the way. `POST /api/tasks/apply` takes the same and the `code` of the look, and does exactly that. If a ticket that it touches has changed since, nothing
+happens, and the answer is a new look with `done: false`. All of it happens or nothing. The page shows the look before every merge, split and move, and keeps
+an order in the page until it is saved.
+
+There is no undo. With a database a copy of the board is made before (`copy`); [tasks-design.md](tasks-design.md) says how to go back to it.
+
 ## Keys and folders
 
 A key is unique in its **space**: a project of Helmyard Tasks, or all of Jira and all of GitHub. Two projects can have the same prefix, so board and
@@ -110,7 +158,7 @@ A request without a key is refused too, and a key outside `ticket_pattern` is li
 - GitHub's login stays with `gh`. Names and texts go to it on standard input, never as arguments, which other users of the machine could
   see.
 - Texts, comments and history are read when a ticket is opened and never written to disk. Titles of your Jira tickets are kept in
-  `jira-cache.json` in the private data folder.
+  `jira-cache-….json` in the private data folder, a file for each project, which goes when the project has no Jira any more.
 - What others wrote is shown as Markdown without HTML, scripts or remote pictures. Control characters are taken out.
 
 ## Adding a source

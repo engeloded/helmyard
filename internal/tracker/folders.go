@@ -12,6 +12,10 @@ func RealFolder(folder string) string {
 	if folder == "" {
 		return ""
 	}
+	// As it is written: what is before a ".." can be a link, and then that leads elsewhere than it looks.
+	if real, err := filepath.EvalSymlinks(folder); err == nil {
+		return InMain(real)
+	}
 	folder = filepath.Clean(folder)
 	// Of a folder that is gone, such as that of an old session, the part that is there counts.
 	for there, gone := folder, ""; ; there, gone = filepath.Dir(there), filepath.Join(filepath.Base(there), gone) {

@@ -1,6 +1,6 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { changeTasks } from '@/api/client'
-import type { TaskChange, TaskConflict, TaskOutcome } from '@/api/tasks'
+import type { BoardAt, TaskChange, TaskConflict, TaskOutcome } from '@/api/tasks'
 import { APIError } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
 
@@ -39,41 +39,59 @@ export const outcomeText = (outcome: TaskOutcome): string => {
 }
 
 /** useTaskChanges sends changes, and asks where somebody else was faster or works on the ticket. */
-export function useTaskChanges(board: string | undefined, onChanged: () => Promise<unknown>) {
+export function useTaskChanges(board: BoardAt | undefined, onChanged: () => Promise<unknown>) {
+  // The object is a new one with every answer of the daemon. What was begun goes on with its own board.
+  const { project = '', id = '' } = board ?? {}
   // Two fields can be saved at the same time, so there can be a question behind the first.
   const [questions, setQuestions] = useState<Asking[]>([])
+  /** What each open question comes to when the page goes on to another board: nothing is decided. */
+  const dropped = useRef(new Map<number, () => void>())
+  /** Counts how often the page came to a board: coming back to it is another visit. */
+  const visit = useRef(0)
+  useEffect(() => {
+    visit.current++
+    const open = dropped.current
+    return () => {
+      for (const drop of [...open.values()]) drop()
+    }
+  }, [project, id])
   const asked = useRef(0)
   const changed = useRef(onChanged)
   changed.current = onChanged
 
   /** Puts a question behind those that are open, and takes it away with its answer. */
-  const ask = useCallback(<A,>(question: (n: number, answer: (what: A) => void) => Asking) => {
+  const ask = useCallback(<A,>(began: number, none: A, question: (n: number, answer: (what: A) => void) => Asking) => {
+    // The answer came after the page went on: it would be asked about another board.
+    if (visit.current !== began) return Promise.resolve(none)
     const n = ++asked.current
     return new Promise<A>((resolve) => {
       const answer = (what: A) => {
+        dropped.current.delete(n)
         setQuestions((open) => open.filter((one) => one.n !== n))
         resolve(what)
       }
+      dropped.current.set(n, () => answer(none))
       const next = question(n, answer)
       setQuestions((open) => [...open, next])
     })
   }, [])
-  const askActive = useCallback((keys: string[]) => ask<boolean>((n, answer) => ({ kind: 'active', n, keys, answer })), [ask])
+  const askActive = useCallback((began: number, keys: string[]) => ask<boolean>(began, false, (n, answer) => ({ kind: 'active', n, keys, answer })), [ask])
 
   /** Changes one ticket. The promise settles when the page shows how it is now. */
   const save = useCallback(
     async (first: TaskChange): Promise<Saved> => {
+      const began = visit.current
       let change = first
       let confirmed: string[] = []
       try {
         for (;;) {
-          const [outcome] = await changeTasks(board!, [change], confirmed)
+          const [outcome] = await changeTasks({ project, id }, [change], confirmed)
           if (outcome.done) {
             await changed.current()
             return { done: true }
           }
           if (outcome.confirm) {
-            if (!(await askActive([outcome.key]))) return { done: false, error: 'Not changed: it is being worked on.' }
+            if (!(await askActive(began, [outcome.key]))) return { done: false, error: 'Not changed: it is being worked on.' }
             confirmed = [outcome.key]
             continue
           }
@@ -82,7 +100,7 @@ export function useTaskChanges(board: string | undefined, onChanged: () => Promi
             return { done: false, error: wordsOf(outcome) }
           }
           const conflict = outcome.conflict
-          const answer = await ask<ConflictAnswer>((n, answer) => ({ kind: 'conflict', n, key: outcome.key, conflict, answer }))
+          const answer = await ask<ConflictAnswer>(began, 'later', (n, answer) => ({ kind: 'conflict', n, key: outcome.key, conflict, answer }))
           if (answer !== 'mine') {
             await changed.current()
             return answer === 'theirs' ? { done: false, kept: true } : { done: false, error: 'Not saved: somebody else changed it.' }
@@ -95,16 +113,17 @@ export function useTaskChanges(board: string | undefined, onChanged: () => Promi
         return { done: false, error: failureText(failure) }
       }
     },
-    [board, ask, askActive],
+    [project, id, ask, askActive],
   )
 
   /** Changes many. Those that somebody works on are asked about once, all together. */
   const saveMany = useCallback(
     async (changes: TaskChange[], together: boolean): Promise<TaskOutcome[]> => {
+      const began = visit.current
       // Without an answer each of them may have happened. What an earlier answer said stays.
       const send = async (some: TaskChange[], confirmed?: string[]): Promise<TaskOutcome[]> => {
         try {
-          return await (confirmed ? changeTasks(board!, some, confirmed) : changeTasks(board!, some))
+          return await (confirmed ? changeTasks({ project, id }, some, confirmed) : changeTasks({ project, id }, some))
         } catch (failure) {
           if (isRefusal(failure) && !confirmed) throw failure
           const unsure = !isRefusal(failure)
@@ -114,7 +133,7 @@ export function useTaskChanges(board: string | undefined, onChanged: () => Promi
       try {
         const first = await send(changes)
         const active = first.filter((outcome) => outcome.confirm).map((outcome) => outcome.key)
-        if (active.length === 0 || !(await askActive(active))) return first
+        if (active.length === 0 || !(await askActive(began, active))) return first
         // All or none: then none has happened yet, and all are sent again.
         const again = together ? changes : changes.filter((change) => active.includes(change.key))
         const second = await send(again, active)
@@ -123,7 +142,7 @@ export function useTaskChanges(board: string | undefined, onChanged: () => Promi
         await changed.current()
       }
     },
-    [board, askActive],
+    [project, id, askActive],
   )
 
   return { asking: questions.at(0) ?? null, save, saveMany }

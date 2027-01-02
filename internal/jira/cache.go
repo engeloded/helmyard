@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -83,6 +84,8 @@ type Options struct {
 	Site, CloudID, Email, JQL string
 	// Token reads the secret; it may take a while, since a command can ask the user.
 	Token func(context.Context) (string, error)
+	// Only are the projects of Jira that tickets are kept of, nil for all.
+	Only []string
 	// Keys are those of sessions, the newest first.
 	Keys func() ([]string, error)
 	// File is where the data is kept between runs.
@@ -104,6 +107,7 @@ type Cache struct {
 	token  func(context.Context) (string, error)
 	keys   func() ([]string, error)
 	jql    string
+	only   []string
 	file   string
 	hash   string
 	now    func() time.Time
@@ -151,14 +155,19 @@ func NewCache(o Options) *Cache {
 			}
 			return anyCase.ReplaceAllLiteralString(text, "(email)")
 		},
-		token: o.Token, keys: o.Keys, jql: o.JQL, file: o.File, now: o.Now, jitter: o.Jitter,
-		hash: sourceHash(o.Site, o.CloudID, o.Email, o.JQL), wake: make(chan struct{}, 1), asking: make(chan struct{}, 1),
+		token: o.Token, keys: o.Keys, jql: o.JQL, only: o.Only, file: o.File, now: o.Now, jitter: o.Jitter,
+		hash: sourceHash(o.Site, o.CloudID, o.Email, o.JQL+" only "+strings.Join(o.Only, ",")), wake: make(chan struct{}, 1), asking: make(chan struct{}, 1),
 	}
 	c.state.Data = load(c.file, c.hash)
 	if !c.state.FetchedAt.IsZero() {
 		c.state.ChangedAt = o.Now().UTC()
 	}
 	return c
+}
+
+// keeps reports that the ticket is of a project that tickets are kept of.
+func (c *Cache) keeps(key string) bool {
+	return c.only == nil || slices.ContainsFunc(c.only, func(project string) bool { return strings.HasPrefix(key, project+"-") })
 }
 
 // State is what is known now.

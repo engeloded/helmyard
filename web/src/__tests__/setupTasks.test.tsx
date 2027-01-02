@@ -26,7 +26,7 @@ const NONE: ProjectTasks = { mode: 'off', site: '', cloud_id: '', email: '', tok
 /** One project AB, and more when they are given. */
 const settingsWith = (...projects: Tasks[]): SetupSettings => ({
   agents: [{ name: 'claude', harness: 'claude', command: ['claude'], base_url: '', api_key: null }], default_agent: 'claude', shell: ['sh'], permissions: 'ask',
-  tasks: { token: null }, allowed_origins: [], listen: '127.0.0.1:7171',
+  allowed_origins: [], listen: '127.0.0.1:7171',
   projects: projects.map((tasks, i) => ({ name: ['AB', 'CD'][i], folder: `/w/${i}`, tasks: { ...NONE, ...tasks } })), public_url: '',
   updates: { check: true, codex: false }, recovery: { default: 'resume', prompt: 'Go on.' }, theme: { palette: 'fern' },
   alerts: { browser: true, phone: false, hide_titles: true, ntfy: { enabled: false, server: '', topic: '', token_env: '', include_text: true } },

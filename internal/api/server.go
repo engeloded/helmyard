@@ -407,12 +407,12 @@ func (s *Server) rules() overview.Rules {
 		return c.TicketPattern
 	}}
 	// One view asks for the same key again and again, and each is used by one request only.
-	known := map[[2]string]tracker.Home{}
-	rules.Ticket = func(key, folder string) tracker.Home {
-		at := [2]string{key, folder}
+	known := map[[3]string]tracker.Home{}
+	rules.Ticket = func(key, folder, project string) tracker.Home {
+		at := [3]string{key, folder, project}
 		home, ok := known[at]
 		if !ok {
-			if p, ok := find(folder); ok {
+			if p, ok := find(folder); ok && (project == "" || project == p.Name) {
 				home, _ = p.Home("", key, folder)
 			}
 			known[at] = home
