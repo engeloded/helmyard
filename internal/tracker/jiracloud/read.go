@@ -84,7 +84,7 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 	}
 	for _, move := range a.moves {
 		to := tracker.Status{Name: move.To, State: stateOf(move.Category)}
-		if !move.Asks && to.Name != full.Status && !slices.Contains(d.Moves, to) {
+		if !move.Asks && to.Name != full.Status && !slices.ContainsFunc(d.Moves, func(m tracker.Status) bool { return m.Name == to.Name && m.State == to.State }) {
 			d.Moves = append(d.Moves, to)
 		}
 	}

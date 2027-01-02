@@ -196,6 +196,21 @@ describe('epics', () => {
     await waitFor(() => expect(taskApi.look).toHaveBeenCalledWith('b', { move: { keys: ['A-1', 'A-3'], to: 'A-20' } }))
   })
 
+  it('moves nothing into a new one that is not on the board, and keeps what was typed', async () => {
+    taskApi.create.mockResolvedValue({ ticket: taskOf('', { title: 'New' }), lost: [], unread: true })
+    const bar = await select('A-1', 'A-3')
+    openMenu(within(bar).getByRole('button', { name: 'More…' }))
+    await choose('New epic of these…')
+    const form = await dialog()
+    fireEvent.change(within(form).getByLabelText('Title'), { target: { value: 'New' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(world.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'The ticket is created, but it is not on this board.', description: 'What you wrote is still in the form for a new ticket.' })))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(taskApi.look).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'New ticket' }))
+    expect(within(await dialog()).getByLabelText('Title')).toHaveValue('New')
+  })
+
   const holding = (...holds: string[]) => look({ holders: [{ ...ref(epic), holds }] })
   const openEpic = async () => {
     taskApi.ticket.mockResolvedValue(detailOf(epic, { members: [ref(one), ref(two), ref(three)] }))

@@ -149,7 +149,7 @@ func TestRelationsThatGitHubDropped(t *testing.T) {
 	} {
 		w := newWorld(t)
 		w.update(func(g *ghtest.World) { g.Next = "drop" })
-		if o := one(t, w.source(true, repo), c); o.Done || !strings.Contains(o.Error, "could not be confirmed") {
+		if o := one(t, w.source(true, repo), c); o.Done || !strings.Contains(o.Error, "could not be confirmed") || o.Conflict == nil || o.Conflict.Field != c.Field {
 			t.Errorf("%+v: %+v", c, o)
 		}
 	}

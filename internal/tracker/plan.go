@@ -189,7 +189,8 @@ func (g Guard) Look(ctx context.Context, board string, p Plan) (Look, error) {
 	if err != nil {
 		return Look{}, err
 	}
-	return r.Look(ctx, board, p)
+	out, err := r.Look(ctx, board, p)
+	return out, told(err)
 }
 
 // Apply is Restructurer.Apply for what the board can do.
@@ -201,5 +202,6 @@ func (g Guard) Apply(ctx context.Context, board string, p Plan, code string) (Lo
 	if code == "" {
 		return Look{}, Fail(Invalid, "Look at what would happen first.")
 	}
-	return r.Apply(ctx, board, p, code)
+	out, err := r.Apply(ctx, board, p, code)
+	return out, told(err)
 }

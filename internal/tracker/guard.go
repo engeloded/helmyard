@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +14,16 @@ import (
 
 // MaxChanges is how many tickets one request can change.
 const MaxChanges = 100
+
+// MaxReason is the longest reason of a refused field, in characters.
+const MaxReason = 500
+
+// The bounds of what one request can name.
+const (
+	maxNamed   = 100  // values of one filter, fields of a move, and refused fields
+	maxFilters = 50   // filters of one query
+	maxAfter   = 4096 // bytes of a Query.After
+)
 
 // Guard holds every use of a source to what its boards declare, so that no adapter has to
 // check it and none can forget to.
@@ -44,17 +55,10 @@ func offered(b Board, can bool) error {
 	return Fail(Unsupported, "This board cannot do that.")
 }
 
-// List is Source.List for what the board can list.
-func (g Guard) List(ctx context.Context, board string, q Query) (Listing, error) {
-	b, err := g.board(ctx, board)
-	if err != nil {
-		return Listing{}, err
-	}
-	q.Text = Clean(q.Text, MaxTitle)
-	if q.Closed && !b.Can.Closed || q.Text != "" && !b.Can.Search {
-		return Listing{}, offered(b, false)
-	}
-	return g.Source.List(ctx, board, q)
+// Boards is Source.Boards.
+func (g Guard) Boards(ctx context.Context) ([]Board, error) {
+	boards, err := g.Source.Boards(ctx)
+	return boards, told(err)
 }
 
 // Read is Source.Read on a board that is there.
@@ -62,7 +66,8 @@ func (g Guard) Read(ctx context.Context, board, key string) (Detail, error) {
 	if _, err := g.board(ctx, board); err != nil {
 		return Detail{}, err
 	}
-	return g.Source.Read(ctx, board, key)
+	out, err := g.Source.Read(ctx, board, key)
+	return out, told(err)
 }
 
 // History is Source.History where the board has one.
@@ -74,7 +79,8 @@ func (g Guard) History(ctx context.Context, board, key string) (History, error) 
 	if err != nil {
 		return History{}, err
 	}
-	return g.Source.History(ctx, board, key)
+	out, err := g.Source.History(ctx, board, key)
+	return out, told(err)
 }
 
 // Comment is Source.Comment where the board takes them.
@@ -92,38 +98,7 @@ func (g Guard) Comment(ctx context.Context, board, key, text string) error {
 	if err := prose("The comment", text); err != nil {
 		return err
 	}
-	return g.Source.Comment(ctx, board, key, text)
-}
-
-// Create is Source.Create with fields that the board takes and wants.
-func (g Guard) Create(ctx context.Context, board string, n New) (Made, error) {
-	b, err := g.board(ctx, board)
-	if err == nil {
-		err = offered(b, b.Can.Create)
-	}
-	if err != nil {
-		return Made{}, err
-	}
-	for id, values := range n.Fields {
-		f, ok := b.Field(id)
-		if !ok || !f.New {
-			return Made{}, Fail(Unsupported, fmt.Sprintf("A new ticket here has no field %q.", Clean(id, MaxWord)))
-		}
-		if len(values) > 1 && f.Kind != List && f.Kind != Tickets {
-			return Made{}, Fail(Invalid, f.Name+" takes one value.")
-		}
-		for _, value := range values {
-			if err := fits(f, value); err != nil {
-				return Made{}, err
-			}
-		}
-	}
-	for _, f := range b.Fields {
-		if f.New && f.Required && strings.TrimSpace(strings.Join(n.Fields[f.ID], "")) == "" {
-			return Made{}, Fail(Invalid, f.Name+" is missing.")
-		}
-	}
-	return g.Source.Create(ctx, board, n)
+	return told(g.Source.Comment(ctx, board, key, text))
 }
 
 // Change is Source.Change with changes that the board offers.
@@ -150,18 +125,34 @@ func (g Guard) Change(ctx context.Context, board string, changes []Change, confi
 			return nil, err
 		}
 	}
-	return g.Source.Change(ctx, board, changes, confirmed)
+	outcomes, err := g.Source.Change(ctx, board, changes, confirmed)
+	for i := range outcomes {
+		if outcomes[i].Fields != nil {
+			outcomes[i].Fields = reasons(outcomes[i].Fields)
+		}
+	}
+	return outcomes, told(err)
 }
 
 func changeable(b Board, c Change, bulk bool) error {
+	if c.Move != "" || c.With != nil {
+		if err := asking(b, c, bulk); err != nil {
+			return err
+		}
+	}
 	f, ok := b.Field(c.Field)
+	// A field that only some tickets have is not one of the board's. Its adapter holds the value to
+	// what the ticket says of it.
+	if !ok && len(c.Field) > len(OwnPrefix) && strings.HasPrefix(c.Field, OwnPrefix) && b.Can.Own && !bulk {
+		return own(c)
+	}
 	if !ok || !f.Change || bulk && !f.Bulk {
 		if b.WhyNot != "" {
 			return offered(b, false)
 		}
 		return Fail(Unsupported, fmt.Sprintf("%q cannot be changed here.", Clean(c.Field, MaxWord)))
 	}
-	if f.Kind == List || f.Kind == Tickets {
+	if f.Kind.Many() {
 		if (c.Add == "") == (c.Remove == "") || c.From != "" || c.To != "" {
 			return Fail(Invalid, f.Name+" gets one entry or loses one.")
 		}
@@ -189,12 +180,37 @@ func fits(f Field, value string) error {
 		return Fail(Invalid, f.Name+" is one line, without control characters.")
 	case utf8.RuneCountInString(value) > MaxTitle:
 		return Fail(Invalid, fmt.Sprintf("%s has at most %d characters.", f.Name, MaxTitle))
-	case f.Kind == List && strings.TrimSpace(value) == "":
+	case (f.Kind == List || f.Kind == People) && strings.TrimSpace(value) == "":
 		return Fail(Invalid, f.Name+" has an empty entry.")
-	case f.Kind == Choice && f.ID != FieldStatus && value != "" && !slices.Contains(f.Values, value):
+	case f.Kind == Date && value != "" && !date(value):
+		return Fail(Invalid, f.Name+" is a date, such as 2030-01-31.")
+	case f.Kind == Number && value != "" && !number.MatchString(value):
+		return Fail(Invalid, f.Name+" is a number, such as -1.5.")
+	case !chosen(f, value):
 		return Fail(Invalid, fmt.Sprintf("%s has no value %q.", f.Name, Clean(value, MaxWord)))
 	}
 	return nil
+}
+
+var number = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
+
+func date(value string) bool {
+	_, err := time.Parse(time.DateOnly, value)
+	return err == nil
+}
+
+// chosen reports that the value is one that the field can have: any, unless it is a Choice, a List
+// or one of people with Options, and not Free.
+func chosen(f Field, value string) bool {
+	switch {
+	case f.Free || f.ID == FieldStatus:
+		return true
+	case value == "" && (f.Kind == Choice || f.Kind == Person):
+		return true
+	case f.Options != nil && (f.Kind == Choice || f.Kind == List || f.Kind == Person || f.Kind == People):
+		return slices.ContainsFunc(f.Options, func(o Offer) bool { return o.Value == value })
+	}
+	return f.Kind != Choice || slices.Contains(f.Values, value)
 }
 
 func prose(name, text string) error {
@@ -237,8 +253,10 @@ func Editable(exact string) bool {
 }
 
 // NotConfirmed is the error for a write that the source took, after which it has something else.
-func NotConfirmed(now string) *Error {
-	return Fail(Broken, fmt.Sprintf("The change could not be confirmed. There now: %q. Look at the ticket again.", Clean(now, MaxWord)))
+// What is there now can be a ticket's title, so it is not in the words: an adapter gives it in a
+// Conflict beside the error.
+func NotConfirmed(_ string) *Error {
+	return Fail(Broken, "The change could not be confirmed. Look at the ticket again.")
 }
 
 // oneChange is the time that has to be left for one more change.
@@ -264,7 +282,8 @@ func OneByOne(ctx context.Context, changes []Change, change func(context.Context
 			continue
 		}
 		e := As(err)
-		out = append(out, Outcome{Key: c.Key, Error: e.Message, Unsure: e.Unsure})
+		// A conflict beside an error tells what is there now.
+		out = append(out, Outcome{Key: c.Key, Error: e.Message, Unsure: e.Unsure, Fields: e.Fields, Conflict: conflict})
 		switch e.Reason {
 		case Login, Limited, NotSetUp, Unreachable, Timeout:
 			stopped = e

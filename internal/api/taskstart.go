@@ -53,8 +53,12 @@ func moveToDoing(ctx context.Context, tickets tracker.Source, board, key string)
 		why, err := whyNoMove(ctx, tickets, board)
 		return startedMove{Why: why}, err
 	}
-	from := cmp.Or(ticket.Seen[tracker.FieldStatus], ticket.Status)
-	outcomes, err := tickets.Change(ctx, board, []tracker.Change{{Key: ticket.Key, Field: tracker.FieldStatus, From: from, To: to}}, nil)
+	value, err := statusValues(ctx, tickets, board)
+	if err != nil {
+		return startedMove{}, err
+	}
+	from := cmp.Or(ticket.Seen[tracker.FieldStatus], value(ticket.Status))
+	outcomes, err := tickets.Change(ctx, board, []tracker.Change{{Key: ticket.Key, Field: tracker.FieldStatus, From: from, To: value(to)}}, nil)
 	if err != nil {
 		return startedMove{}, err
 	}
@@ -62,20 +66,22 @@ func moveToDoing(ctx context.Context, tickets tracker.Source, board, key string)
 		switch {
 		case o.Done:
 			return startedMove{Moved: true, Status: to}, nil
+		case o.Error != "": // also with a conflict, which then only says what is there
+			return startedMove{Unsure: o.Unsure, Why: o.Error}, nil
 		case o.Conflict != nil:
 			return startedMove{Why: "Somebody else changed its status meanwhile."}, nil
-		case o.Error != "":
-			return startedMove{Unsure: o.Unsure, Why: o.Error}, nil
 		}
 	}
 	return startedMove{Why: "Its status was not changed."}, nil
 }
 
-// doingMove is the status to move to, "" when none is meant without a doubt.
+// doingMove is the status to move to, "" when none is meant without a doubt. A move that requires
+// a value is the user's to make.
 func doingMove(moves []tracker.Status) string {
 	var doing []string
 	for _, m := range moves {
-		if m.State == tracker.Doing {
+		required := slices.ContainsFunc(m.Asks, func(f tracker.Field) bool { return f.Required })
+		if m.State == tracker.Doing && !required && !slices.Contains(doing, m.Name) {
 			doing = append(doing, m.Name)
 		}
 	}
@@ -86,6 +92,33 @@ func doingMove(moves []tracker.Status) string {
 		return doing[0]
 	}
 	return ""
+}
+
+// statusValues gives what a change says for a status: where the field has Options, the value of the
+// one with that name, if one alone has it.
+func statusValues(ctx context.Context, tickets tracker.Source, board string) (func(name string) string, error) {
+	boards, err := tickets.Boards(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var options []tracker.Offer
+	for _, b := range boards {
+		if f, ok := b.Field(tracker.FieldStatus); ok && b.ID == board {
+			options = f.Options
+		}
+	}
+	return func(name string) string {
+		var values []string
+		for _, o := range options {
+			if o.Label == name {
+				values = append(values, o.Value)
+			}
+		}
+		if len(values) == 1 {
+			return values[0]
+		}
+		return name
+	}, nil
 }
 
 func whyNoMove(ctx context.Context, tickets tracker.Source, board string) (string, error) {

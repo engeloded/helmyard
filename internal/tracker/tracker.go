@@ -33,10 +33,12 @@ type Priority struct {
 
 // Ticket is what a list shows of one. Its texts are of one line, cleaned and cut.
 type Ticket struct {
-	Key      string    `json:"key"` // unique on its board
-	URL      string    `json:"url,omitempty"`
-	Title    string    `json:"title"`
-	Type     string    `json:"type,omitempty"`
+	Key   string `json:"key"` // unique on its board
+	URL   string `json:"url,omitempty"`
+	Title string `json:"title"`
+	Type  string `json:"type,omitempty"` // the name of its Type
+	// Level is that of its type: see Type. IsEpic says that it is 1 or more.
+	Level    int       `json:"level,omitempty"`
 	IsEpic   bool      `json:"is_epic"`
 	Status   string    `json:"status"`
 	State    State     `json:"state"`
@@ -106,6 +108,8 @@ type Ref struct {
 	// Entry is what a change gives to remove it from a field, where that is not the key: a note
 	// can stand beside the key, or there is only text and no ticket.
 	Entry string `json:"entry,omitempty"`
+	// Words say how it is related, such as "is blocked by", where a list holds more than one kind.
+	Words string `json:"words,omitempty"`
 	// Away says that it is not on this board, so that only URL leads to it.
 	Away bool `json:"away,omitempty"`
 }
@@ -144,6 +148,13 @@ type Detail struct {
 	Comments   []Comment `json:"comments"`
 	// MoreComments says that there are older ones, which only the source shows.
 	MoreComments bool `json:"more_comments,omitempty"`
+	// Own are the fields that this ticket has beside the board's, with ids that begin with
+	// OwnPrefix. Their values are in Extra. A change of one needs Can.Own.
+	Own []Field `json:"own,omitempty"`
+	// Fixed holds, by field, why it cannot be edited on this ticket.
+	Fixed map[string]string `json:"fixed,omitempty"`
+	// Up are the tickets that hold it, the nearest first.
+	Up []Ref `json:"up,omitempty"`
 }
 
 // MarkAway marks the tickets that are not on the board.
@@ -151,7 +162,7 @@ func (d *Detail) MarkAway(here func(key string) bool) {
 	if d.Epic != nil {
 		d.Epic.Away = !here(d.Epic.Key)
 	}
-	for _, refs := range [][]Ref{d.Members, d.DependsOn, d.Blocks, d.ReplacedBy, d.Related, d.BlockedBy} {
+	for _, refs := range [][]Ref{d.Members, d.DependsOn, d.Blocks, d.ReplacedBy, d.Related, d.BlockedBy, d.Up} {
 		markAway(refs, here)
 	}
 }
@@ -160,19 +171,31 @@ func (d *Detail) MarkAway(here func(key string) bool) {
 type Status struct {
 	Name  string `json:"name"`
 	State State  `json:"state"`
+	// Asks and Move are said of a move of a ticket only. Asks are the fields that can or have to be
+	// given with it, in Change.With. Move is the source's opaque id of this one way to the status.
+	Asks []Field `json:"asks,omitempty"`
+	Move string  `json:"move,omitempty"`
 }
 
 // Kind says how a field is shown and changed.
 type Kind string
 
-// The kinds. A value of List and Tickets is changed by adding and removing, all others by From and To.
+// The kinds. A value of List, Tickets and People is changed by adding and removing, all others by
+// From and To.
 const (
 	Choice  Kind = "choice"  // one of Values
 	Line    Kind = "line"    // one line, with Values as offers
 	Text    Kind = "text"    // Markdown
 	List    Kind = "list"    // several words, with Values as offers
 	Tickets Kind = "tickets" // keys of the same board
+	Date    Kind = "date"    // YYYY-MM-DD
+	Number  Kind = "number"  // a decimal number, such as "-1.5"
+	Person  Kind = "person"  // one person, by the source's opaque value
+	People  Kind = "people"  // several persons, by the source's opaque values
 )
+
+// Many reports that a field of this kind has several entries.
+func (k Kind) Many() bool { return k == List || k == Tickets || k == People }
 
 // The ids of the fields that each source has by the same name. Others are in Ticket.Extra.
 const (
@@ -186,7 +209,13 @@ const (
 	FieldMembers  = "members" // the tickets that it holds: Detail.Members
 	FieldParent   = "parent"  // the one that holds it: Ticket.Parent
 	FieldText     = "text"
+	// FieldRelated is a Line where it is free text, and of kind Tickets where its entries are links:
+	// Ref.Entry is then the opaque id of one relation.
+	FieldRelated = "related"
 )
+
+// OwnPrefix begins the id of a field that only some tickets have: see Detail.Own.
+const OwnPrefix = "own:"
 
 // Field is one that the board's tickets have.
 type Field struct {
@@ -198,9 +227,26 @@ type Field struct {
 	Change bool `json:"change"`
 	Bulk   bool `json:"bulk"`
 	New    bool `json:"new"`
-	// Required holds for a new ticket. Default is what the form begins with.
+	// Required holds for a new ticket, or for the move that asks for it. Default is what the form
+	// begins with.
 	Required bool   `json:"required"`
 	Default  string `json:"default,omitempty"`
+	// Options are the values of a Choice, a closed List or a field of people where each has an id
+	// beside its words:
+	// a change gives Offer.Value, Default is one, and the page shows Offer.Label, which two can
+	// share. A source without ids leaves them out, and Values count.
+	Options []Offer `json:"options,omitempty"`
+	// Free says that values outside the Options are taken, as for labels. Without it they are the
+	// only ones.
+	Free bool `json:"free,omitempty"`
+	// Find says that values are looked up while the user types: see Finder.
+	Find bool `json:"find,omitempty"`
+	// Me is the value that means this login.
+	Me string `json:"me,omitempty"`
+	// Now and Seen are told in Status.Asks and Detail.Own: what the ticket has there, and what a
+	// change gives as From.
+	Now  []Offer `json:"now,omitempty"`
+	Seen string  `json:"seen,omitempty"`
 }
 
 // The ways in which many tickets are changed.
@@ -222,6 +268,21 @@ type Can struct {
 	Order    bool `json:"order"` // moves tickets between epics and orders them there
 	// Bulk is Together, Each, or "" when many cannot be changed at once.
 	Bulk string `json:"bulk,omitempty"`
+	// Own changes fields of Detail.Own. Ask takes moves with their values: Change.Move and With.
+	Own bool `json:"own,omitempty"`
+	Ask bool `json:"ask,omitempty"`
+}
+
+// Type is a kind of ticket, as the source names it. Where it has an ID, that tells it apart: it is
+// the value of the type filter, of Ticket.Seen and of a new ticket's type. Else the name is.
+type Type struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Level is 0 for normal work, 1 for what holds that, 2 and more for what holds those, and below 0
+	// for a part of normal work.
+	Level int `json:"level"`
+	// Hidden types are left out of lists until asked for: see Query.Hidden.
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // Board is a set of tickets that are looked at together.
@@ -232,13 +293,19 @@ type Board struct {
 	Parent   string   `json:"parent"`
 	Statuses []Status `json:"statuses"` // those known without a ticket, in the source's order
 	Fields   []Field  `json:"fields"`
-	Can      Can      `json:"can"`
+	// Types are the kinds of tickets that it has, where the source tells them.
+	Types []Type `json:"types,omitempty"`
+	Can   Can    `json:"can"`
 	// WhyNot says what turns on what the board could do and does not, "" when nothing is held back.
 	WhyNot string `json:"why_not,omitempty"`
 	// Problem is why this board cannot be used, while others can.
 	Problem string `json:"problem,omitempty"`
 	// Settings says that the source is a SettingsKeeper for this board.
 	Settings bool `json:"settings,omitempty"`
+	// Note is what the user should know of this board although nothing is broken.
+	Note string `json:"note,omitempty"`
+	// Lists says how the board's tickets can be asked for, where the source answers that itself.
+	Lists *Lists `json:"lists,omitempty"`
 }
 
 // Field returns the board's field of that id.
@@ -261,13 +328,6 @@ type About struct {
 	None string `json:"none,omitempty"`
 }
 
-// Query says which tickets of a board are asked for.
-type Query struct {
-	Closed bool   // closed ones too
-	Text   string // only those that hold it, anywhere
-	Fresh  bool   // the user asked for a new look
-}
-
 // Listing is the answer to a Query. With a Problem it holds what was known before.
 type Listing struct {
 	Items     []Ticket   `json:"items"`
@@ -275,6 +335,15 @@ type Listing struct {
 	FetchedAt *time.Time `json:"fetched_at,omitempty"`
 	Loading   bool       `json:"loading"` // a newer answer is on its way: ask again soon
 	Problem   *Problem   `json:"problem,omitempty"`
+	// Next is the Query.After of the next page, "" at the end. A page can be shorter than the limit
+	// and still have one.
+	Next string `json:"next,omitempty"`
+	// Total counts all that the query finds, nil where nobody knows, as for a list that is cut.
+	Total *int `json:"total,omitempty"`
+	// Looked is, with Truncated, how many tickets were looked at.
+	Looked int `json:"looked,omitempty"`
+	// Places are told by key, and only in the tree and the order of work.
+	Places map[string]Place `json:"places,omitempty"`
 }
 
 // Event is one change of a ticket.
@@ -301,12 +370,25 @@ type Change struct {
 	Field string `json:"field"`
 	// A single value goes From what the user saw To a new one. From is the value shown, or what
 	// Ticket.Seen has for the field.
-	From string `json:"from,omitempty"`
-	To   string `json:"to,omitempty"`
+	// Both are always written, as an empty one is a value too: see ChangeIn.
+	From string `json:"from"`
+	To   string `json:"to"`
 	// A List or Tickets field gets one entry or loses one, so that two people's changes do not collide.
 	// What is removed is named exactly: see Ticket.Names.
 	Add    string `json:"add,omitempty"`
 	Remove string `json:"remove,omitempty"`
+	// A change of the status can name its move, Status.Move, and then give what the move asks for,
+	// by field. A field that the user did not touch is left out of With, and keeps its value. Both
+	// are for one ticket, on a board with Can.Ask.
+	Move string           `json:"move,omitempty"`
+	With map[string]Given `json:"with,omitempty"`
+}
+
+// Given is one value that goes with a move: From what the user saw, Field.Seen, To the new ones.
+// An empty To clears the field. It is not the same as none, which is refused.
+type Given struct {
+	From string   `json:"from"`
+	To   []string `json:"to"`
 }
 
 // Conflict is a field that somebody else changed since the user saw it.
@@ -329,6 +411,11 @@ type Outcome struct {
 	Confirm bool `json:"confirm,omitempty"`
 	// Unsure says that no answer came: it may have happened or not.
 	Unsure bool `json:"unsure,omitempty"`
+	// Fields are the source's reasons for refused fields, by field: see Error.Fields.
+	Fields map[string]string `json:"fields,omitempty"`
+	// Back is the change that puts the old value back, made from what the adapter read before and
+	// after the write. Without it there is no way back, and nobody else works one out.
+	Back *Change `json:"back,omitempty"`
 }
 
 // New is a ticket to make: its fields by id. A List or Tickets field has several values.
@@ -339,12 +426,17 @@ type New struct {
 // One returns the value of a field that has one.
 func (n New) One(field string) string { return strings.Join(n.Fields[field], "") }
 
-// Made is a new ticket. Lost are the names of the fields that the source did not take.
+// Made is a new ticket. Lost are the ids of the fields that the source did not take.
 type Made struct {
 	Ticket Ticket   `json:"ticket"`
 	Lost   []string `json:"lost"`
 	// Unread says that it is made and could not be read back, so that nobody knows what was lost.
+	// Ticket has no Key and no URL where the source took it out of the project's boards at once: a
+	// key of outside them is not shown.
 	Unread bool `json:"unread,omitempty"`
+	// LostNames are the words for Lost, for the page of today, which looks fields up by name. Guard
+	// fills them in.
+	LostNames []string `json:"-"`
 }
 
 // Source is one keeper of tickets. Its methods can be called at the same time. An error is an

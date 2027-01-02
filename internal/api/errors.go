@@ -27,6 +27,9 @@ type apiError struct {
 	Folders []string `json:"folders,omitempty"`
 	// Unsure says that a change of a ticket was sent and no answer came: it may have happened.
 	Unsure bool `json:"unsure,omitempty"`
+	// Fields are a source's own reasons for the fields of a ticket that it refused, by field. They
+	// are for the reader alone: never logged, and not kept.
+	Fields map[string]string `json:"fields,omitempty"`
 	// Command is what the user runs so that it works the next time.
 	Command string `json:"command,omitempty"`
 }

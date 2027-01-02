@@ -63,6 +63,11 @@ type World struct {
 	Drop func()
 	// Silence makes the source take the next write and give no answer, nil if it cannot happen.
 	Silence func()
+	// Extras are what the cases of lists, moves with values and forms need.
+	Extras
+	// Holder is a ticket that can hold members, "" where Plain can or nothing does. A field that
+	// Plain cannot change is tried on it.
+	Holder string
 }
 
 type suite struct {
@@ -99,10 +104,11 @@ func Run(t *testing.T, world func(t *testing.T) World) {
 			c.run(s, t)
 		})
 	}
+	runMore(t, world)
 }
 
 // tried are the abilities that have a case here. A new one needs one.
-var tried = []string{"Create", "Comment", "Comments", "History", "Closed", "Search", "Bulk", "Merge", "Split", "Order"}
+var tried = []string{"Create", "Comment", "Comments", "History", "Closed", "Search", "Bulk", "Merge", "Split", "Order", "Own", "Ask"}
 
 func (s *suite) boards(t *testing.T) {
 	about := s.Source.About()
@@ -264,46 +270,6 @@ func reason(err error) tracker.Reason {
 	return tracker.As(err).Reason
 }
 
-// seen is what a page sends as From.
-func seen(d tracker.Ticket, field, shown string) string {
-	if exact, ok := d.Seen[field]; ok {
-		return exact
-	}
-	return shown
-}
-
-func (s *suite) value(d tracker.Detail, field string) string {
-	switch field {
-	case tracker.FieldTitle:
-		return seen(d.Ticket, field, d.Title)
-	case tracker.FieldStatus:
-		return d.Status
-	case tracker.FieldType:
-		return d.Type
-	case tracker.FieldText:
-		return d.Text
-	case tracker.FieldPriority:
-		if d.Priority == nil {
-			return ""
-		}
-		return d.Priority.Name
-	case tracker.FieldParent:
-		return d.Parent
-	}
-	return seen(d.Ticket, field, strings.Join(d.Extra[field], ", "))
-}
-
-// named are the tickets that a relation of Plain shows, where the field is one.
-func (s *suite) named(t *testing.T, field string) ([]tracker.Ref, bool) {
-	switch field {
-	case tracker.FieldMembers:
-		return s.detail(t, s.Keys.Plain).Members, true
-	case tracker.FieldDepends:
-		return s.detail(t, s.Keys.Plain).DependsOn, true
-	}
-	return nil, false
-}
-
 func (s *suite) do(t *testing.T, changes ...tracker.Change) []tracker.Outcome {
 	t.Helper()
 	out, err := s.guard.Change(context.Background(), s.Board, changes, nil)
@@ -367,7 +333,7 @@ func (s *suite) each(t *testing.T, run func(t *testing.T, f tracker.Field, sampl
 	}
 }
 
-func isList(f tracker.Field) bool { return f.Kind == tracker.List || f.Kind == tracker.Tickets }
+func isList(f tracker.Field) bool { return f.Kind.Many() }
 
 func (s *suite) history(t *testing.T) {
 	ctx := context.Background()

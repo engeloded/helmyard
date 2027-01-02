@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { BulkBar } from '@/components/tasks/BulkBar'
 import { KeysDialog } from '@/components/tasks/KeysDialog'
-import { NewTaskDialog, type NewTask } from '@/components/tasks/NewTaskDialog'
+import { Failed } from '@/components/tasks/Failed'
+import { GatherDialog, NewTaskDialog, type NewTask } from '@/components/tasks/NewTaskDialog'
 import { PlanDialogs, type PlanWish } from '@/components/tasks/PlanDialogs'
 import { TaskGroups } from '@/components/tasks/TaskGroups'
 import { TaskHead } from '@/components/tasks/TaskHead'
@@ -19,8 +20,7 @@ import { useTask, useTaskBoards, useTaskList, type useTaskProjects } from '@/hoo
 import { useTaskChanges } from '@/hooks/useTaskChanges'
 import { useTaskKeys } from '@/hooks/useTaskKeys'
 import { useListStep } from '@/hooks/useListStep'
-import { plural } from '@/lib/plural'
-import { MAX_CHANGES, typedIn } from '@/lib/tasks/fields'
+import { holderType, NOT_HERE, MAX_CHANGES, typedIn } from '@/lib/tasks/fields'
 import { formatRelative } from '@/lib/relativeTime'
 import { arrange, foldOf, isOrderPartial } from '@/lib/tasks/arrange'
 import { asksForClosed, facetsOf } from '@/lib/tasks/facets'
@@ -33,7 +33,6 @@ import { useMediaQuery } from '@/lib/useMediaQuery'
 import { errorMessage } from '@/lib/errorMessage'
 import { cn } from '@/lib/utils'
 import { useShell } from '../shellContext'
-import { Alert } from '@/components/ui/alert'
 
 const note = 'py-10 text-center text-sm text-muted-foreground'
 const NONE: ReadonlySet<string> = new Set()
@@ -45,15 +44,6 @@ const GATHERED = ''
 
 /** The rows as they are drawn, without those of a closed group. */
 const rowsIn = (list: HTMLElement | null) => [...(list?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
-
-const Failed = ({ children, onAgain }: { children: ReactNode; onAgain: () => void }) => (
-  <Alert>
-    {children}{' '}
-    <button type="button" className="min-tap-44 underline underline-offset-2" onClick={onAgain}>
-      Try again
-    </button>
-  </Alert>
-)
 
 export type Drafts = Record<string, NewTask>
 
@@ -272,19 +262,37 @@ export function ProjectTickets({ all: { projects, error: projectsError, again: a
     const isKept = !isGone.current && (unread || board?.fields.some((field) => (field.kind === 'text' || field.kind === 'line') && lost.includes(field.name)))
     if (!isKept && !isGone.current) setDraft({})
     const kept = isKept ? ' What you wrote is still in the form for a new ticket.' : ''
-    if (unread) toast({ title: `${ticket.key} is created`, description: `It could not be read back, so look whether all is there.${kept}`, variant: 'warning', sticky: true })
+    if (!ticket.key) toast({ title: NOT_HERE, description: kept.trim() || undefined, variant: 'warning', sticky: true })
+    else if (unread) toast({ title: `${ticket.key} is created`, description: `It could not be read back, so look whether all is there.${kept}`, variant: 'warning', sticky: true })
     else toast(lost.length > 0 ? { title: `${ticket.key} is created`, description: `Not taken over: ${lost.join(', ')}.${kept}`, variant: 'warning', sticky: true } : { title: `${ticket.key} is created` })
     // The answer came after the page went on, maybe to another source with a ticket of that key.
     if (isGone.current) return
     void reread()
-    openTicket(ticket.key)
+    if (ticket.key) openTicket(ticket.key)
+  }
+
+  const gathered = ({ ticket }: TaskMade) => {
+    if (!ticket.key) {
+      // Nothing can be moved into it. What was typed goes to the form for a new ticket, where that is
+      // empty; else its own form stays open.
+      const isFree = Object.keys(drafts[draftAt] ?? {}).length === 0
+      if (isFree && gather) setDraft(gather.draft)
+      if (isFree) setGather(null)
+      toast({ title: NOT_HERE, description: isFree ? 'What you wrote is still in the form for a new ticket.' : 'What you wrote is still in this form.', variant: 'warning', sticky: true })
+      void reread()
+      return
+    }
+    setPlan({ kind: 'move', tasks: gather!.tasks, to: ticket })
+    setGather(null)
+    toast({ title: `${ticket.key} is created`, description: 'Now move the tickets into it.' })
+    void reread()
   }
 
   const rereadAll = () => Promise.all([reread(), rereadTask()])
-  const canGather = Boolean(board?.can.create) && board?.fields.some((field) => field.id === 'type' && field.new && field.values.includes(board.parent))
+  const holder = board?.can.create ? holderType(board) : undefined
   const gatherThem = () => {
     if (chosen.length > MAX_CHANGES) toast({ title: `At most ${MAX_CHANGES} tickets can be moved at once`, variant: 'warning' })
-    else setGather({ tasks: chosen, draft: { type: [board!.parent] } })
+    else setGather({ tasks: chosen, draft: { type: [holder!.value] } })
   }
   const copyLink = async () => {
     try {
@@ -448,27 +456,23 @@ export function ProjectTickets({ all: { projects, error: projectsError, again: a
           onNone={() => setSelected(NONE)}
           onDone={(failed) => setSelected(new Set(failed))}
           onPlan={setPlan}
-          onGather={canGather ? gatherThem : undefined}
+          onGather={holder ? gatherThem : undefined}
         />
       )}
       <TaskQuestions asking={question} board={board} isLeaving={isLeaving} />
       <UnsavedTasks lines={typed} drafts={gather && board ? { ...drafts, [JSON.stringify([board.project, GATHERED])]: { ...gather.draft, type: [] } } : drafts} isAsking={question !== null} />
-      {board && dialog === 'new' && <NewTaskDialog board={board} tasks={items} draft={drafts[draftAt] ?? {}} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
-      {board && gather && (
-        <NewTaskDialog
-          // It has to be able to hold them.
-          board={{ ...board, fields: board.fields.map((field) => (field.id === 'type' ? { ...field, values: [board.parent], default: board.parent, required: true } : field)) }}
+      {board && dialog === 'new' && <NewTaskDialog board={board} source={project?.source.name} tasks={items} draft={drafts[draftAt] ?? {}} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
+      {board && gather && holder && (
+        <GatherDialog
+          board={board}
+          holder={holder}
+          source={project?.source.name}
           tasks={items}
-          title={`New ${board.parent.toLowerCase()} of ${plural(gather.tasks.length, 'ticket')}`}
+          count={gather.tasks.length}
           draft={gather.draft}
           // Cancel empties the draft before it closes.
           onDraft={(next) => setGather(Object.keys(next).length > 0 ? { ...gather, draft: next } : null)}
-          onMade={({ ticket }) => {
-            setGather(null)
-            toast({ title: `${ticket.key} is created`, description: 'Now move the tickets into it.' })
-            void reread()
-            setPlan({ kind: 'move', tasks: gather.tasks, to: ticket })
-          }}
+          onMade={gathered}
           onClose={() => setGather((last) => (last && Object.keys(last.draft).some((id) => id !== 'type') ? { ...last, isLeaving: true } : null))}
         />
       )}

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -61,6 +62,12 @@ func TestStartingMovesATicket(t *testing.T) {
 	conflict.outcome = tracker.Outcome{Key: "AB-2", Conflict: &tracker.Conflict{Field: tracker.FieldStatus}}
 	unsure := waiting(tracker.Todo, progress)
 	unsure.outcome = tracker.Outcome{Key: "AB-2", Error: "No answer.", Unsure: true}
+	unconfirmed := waiting(tracker.Todo, progress)
+	unconfirmed.outcome = tracker.Outcome{Key: "AB-2", Error: "Not confirmed.", Conflict: &tracker.Conflict{Field: tracker.FieldStatus, Now: "Ready"}}
+	ids := waiting(tracker.Todo, progress)
+	ids.board.Fields[0].Options = []tracker.Offer{{Value: "s1", Label: "Ready"}, {Value: "s3", Label: "In progress"}}
+	twins := waiting(tracker.Todo, progress)
+	twins.board.Fields[0].Options = []tracker.Offer{{Value: "s2", Label: "In progress"}, {Value: "s3", Label: "In progress"}}
 	cut := waiting(tracker.Todo, progress)
 	cut.ticket.Seen = map[string]string{tracker.FieldStatus: "sha256:1"}
 	for name, one := range map[string]struct {
@@ -68,15 +75,21 @@ func TestStartingMovesATicket(t *testing.T) {
 		want     string
 		from, to string
 	}{
-		"by its name":       {waiting(tracker.Todo, review, progress), `{"moved":true,"status":"In progress"}`, "Ready", "In progress"},
-		"the only one":      {waiting(tracker.Later, status("Done", tracker.Done), status("Doing", tracker.Doing)), `{"moved":true,"status":"Doing"}`, "Ready", "Doing"},
-		"its exact value":   {cut, `{"moved":true,"status":"In progress"}`, "sha256:1", "In progress"},
-		"two that could be": {waiting(tracker.Todo, review, status("Testing", tracker.Doing)), `{"moved":false,"why":"It has no one status that means in progress to go to."}`, "", ""},
-		"under way":         {waiting(tracker.Doing, progress), `{"moved":false}`, "", ""},
-		"closed":            {waiting(tracker.Done, progress), `{"moved":false}`, "", ""},
-		"read only":         {readOnly, `{"moved":false,"why":"Turn it on."}`, "", ""},
-		"no answer":         {unsure, `{"moved":false,"unsure":true,"why":"No answer."}`, "Ready", "In progress"},
-		"changed meanwhile": {conflict, `{"moved":false,"why":"Somebody else changed its status meanwhile."}`, "Ready", "In progress"},
+		"it requires a value": {waiting(tracker.Todo, asking("In Progress", true)), `{"moved":false,"why":"It has no one status that means in progress to go to."}`, "", ""},
+		"one that does not":   {waiting(tracker.Todo, asking("In Progress", true), asking("Doing", false)), `{"moved":true,"status":"Doing"}`, "Ready", "Doing"},
+		"two ways there":      {waiting(tracker.Todo, progress, progress), `{"moved":true,"status":"In progress"}`, "Ready", "In progress"},
+		"not confirmed":       {unconfirmed, `{"moved":false,"why":"Not confirmed."}`, "Ready", "In progress"},
+		"with ids":            {ids, `{"moved":true,"status":"In progress"}`, "s1", "s3"},
+		"two of one name":     {twins, `{"moved":true,"status":"In progress"}`, "Ready", "In progress"},
+		"by its name":         {waiting(tracker.Todo, review, progress), `{"moved":true,"status":"In progress"}`, "Ready", "In progress"},
+		"the only one":        {waiting(tracker.Later, status("Done", tracker.Done), status("Doing", tracker.Doing)), `{"moved":true,"status":"Doing"}`, "Ready", "Doing"},
+		"its exact value":     {cut, `{"moved":true,"status":"In progress"}`, "sha256:1", "In progress"},
+		"two that could be":   {waiting(tracker.Todo, review, status("Testing", tracker.Doing)), `{"moved":false,"why":"It has no one status that means in progress to go to."}`, "", ""},
+		"under way":           {waiting(tracker.Doing, progress), `{"moved":false}`, "", ""},
+		"closed":              {waiting(tracker.Done, progress), `{"moved":false}`, "", ""},
+		"read only":           {readOnly, `{"moved":false,"why":"Turn it on."}`, "", ""},
+		"no answer":           {unsure, `{"moved":false,"unsure":true,"why":"No answer."}`, "Ready", "In progress"},
+		"changed meanwhile":   {conflict, `{"moved":false,"why":"Somebody else changed its status meanwhile."}`, "Ready", "In progress"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRigOf(t, startMoves, one.source)
@@ -88,11 +101,16 @@ func TestStartingMovesATicket(t *testing.T) {
 				return
 			}
 			want := tracker.Change{Key: "AB-2", Field: tracker.FieldStatus, From: one.from, To: one.to}
-			if len(one.source.changes) != 1 || one.source.changes[0] != want {
+			if len(one.source.changes) != 1 || !reflect.DeepEqual(one.source.changes[0], want) {
 				t.Errorf("changed %+v", one.source.changes)
 			}
 		})
 	}
+}
+
+// asking is a move to work under way that asks for a field.
+func asking(name string, required bool) tracker.Status {
+	return tracker.Status{Name: name, State: tracker.Doing, Move: "1", Asks: []tracker.Field{{ID: "x", Name: "X", Required: required}}}
 }
 
 func TestStartingAsksNobodyWhenOff(t *testing.T) {

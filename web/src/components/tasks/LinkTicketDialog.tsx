@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import type { Task, TaskBoard, TaskMade, TicketAt } from '@/api/tasks'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { useTaskList } from '@/hooks/useTasks'
-import { typedIn } from '@/lib/tasks/fields'
+import { labelOf, NOT_HERE, typedIn } from '@/lib/tasks/fields'
 import { fitting } from '@/lib/tasks/groups'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { useTyped } from '@/lib/tasks/origins'
@@ -40,6 +40,8 @@ interface Props {
   name: string
   /** The ticket that it has by now. */
   linked?: string
+  /** The name of the source of these boards. */
+  source?: string
   onLink: (ticket: TicketAt) => Promise<void>
   onClose: () => void
 }
@@ -49,7 +51,7 @@ const isWritten = (draft: NewTask, name: string) =>
   Object.entries(draft).some(([id, values]) => values.some((value) => value.trim() !== '' && !(id === 'title' && value === name)))
 
 /** Links a session to a ticket that is there, or to a new one. */
-export function LinkTicketDialog({ boards, id, onBoard, name, linked, onLink, onClose }: Props) {
+export function LinkTicketDialog({ boards, id, onBoard, name, linked, source, onLink, onClose }: Props) {
   const [words, setWords] = useState('')
   const [count, setCount] = useState(SHOWN)
   const [isNew, setNew] = useState(false)
@@ -78,6 +80,8 @@ export function LinkTicketDialog({ boards, id, onBoard, name, linked, onLink, on
   const isWhole = ({ lost, unread }: TaskMade) => lost.length === 0 && !unread
   // What the source dropped or may have dropped is nowhere else.
   const kept = made && board ? board.fields.filter(({ id, name: called }) => (made.unread || made.lost.includes(called)) && draft[id]?.length) : []
+  /** What was chosen or typed, as the user read it. */
+  const wordsIn = (id: string) => draft[id].map((value) => labelOf(board?.fields.find((field) => field.id === id), value)).join(', ')
   /** There is text that would be lost with the dialog. Once a ticket is made, only what it did not take. */
   const isUnsaved = made ? kept.length > 0 : Object.values(drafts).some((one) => isWritten(one, name))
   useUnsaved(isUnsaved, useRouterState({ select: (s) => withinOf(s.location.href, []) }))
@@ -92,7 +96,7 @@ export function LinkTicketDialog({ boards, id, onBoard, name, linked, onLink, on
     if (project === boards[0]?.project) setDrafts((last) => Object.fromEntries(Object.entries(last).filter(([at]) => at !== (ended ?? at))))
   }
   useTyped(() => {
-    if (made) return kept.map(({ id, name: called }) => ({ label: `${made.ticket.key}, ${called}`, text: draft[id].join(', ') }))
+    if (made) return kept.map(({ id, name: called }) => ({ label: `${made.ticket.key || 'New ticket'}, ${called}`, text: wordsIn(id) }))
     return isUnsaved ? Object.entries(drafts).flatMap(([at, one]) => typedIn(one).map((text) => ({ ...text, board: at }))) : []
   }, dropDraft)
   // A slip beside the dialog, or Escape, would lose the only copy of a text.
@@ -100,13 +104,15 @@ export function LinkTicketDialog({ boards, id, onBoard, name, linked, onLink, on
   const leaving = isLeaving && <LoseTextDialog onLeave={onClose} onStay={() => setLeaving(false)} />
   if (board && made) {
     const { ticket, lost, unread } = made
-    const isThere = isLinked || linked === ticket.key
+    // One that is not on this board has no key, and no session is linked to nothing.
+    const isAway = !ticket.key
+    const isThere = !isAway && (isLinked || linked === ticket.key)
     return (
       <Dialog open onOpenChange={close}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{ticket.key} is created</DialogTitle>
-            <DialogDescription>{isThere ? 'The session is linked to it.' : pending ? 'Linking the session…' : 'It could not be confirmed that the session is linked to it.'}</DialogDescription>
+            <DialogTitle>{isAway ? NOT_HERE : `${ticket.key} is created`}</DialogTitle>
+            <DialogDescription>{isAway ? 'The session is not linked to it.' : isThere ? 'The session is linked to it.' : pending ? 'Linking the session…' : 'It could not be confirmed that the session is linked to it.'}</DialogDescription>
           </DialogHeader>
           <div className="min-w-0 space-y-3 text-sm">
             {error && !isThere && (
@@ -114,14 +120,14 @@ export function LinkTicketDialog({ boards, id, onBoard, name, linked, onLink, on
                 {error}
               </p>
             )}
-            {unread && <p>It could not be read back, so look whether all is there.</p>}
+            {unread && !isAway && <p>It could not be read back, so look whether all is there.</p>}
             {!unread && lost.length > 0 && <p>Not taken over: {lost.join(', ')}.</p>}
             {kept.length > 0 && (
               <dl className="max-h-72 space-y-2 overflow-y-auto">
                 {kept.map(({ id, name: called }) => (
                   <div key={id}>
                     <dt className={labelLook}>{called}, as you wrote it</dt>
-                    <dd className="whitespace-pre-wrap break-words">{draft[id].join(', ')}</dd>
+                    <dd className="whitespace-pre-wrap break-words">{wordsIn(id)}</dd>
                   </div>
                 ))}
               </dl>
@@ -131,7 +137,7 @@ export function LinkTicketDialog({ boards, id, onBoard, name, linked, onLink, on
             <Button variant={isThere ? 'default' : 'outline'} className="min-tap-44" disabled={pending} onClick={onClose}>
               Close
             </Button>
-            {!isThere && (
+            {!isThere && !isAway && (
               <Button className="min-tap-44" disabled={pending} onClick={() => void link(ticket.key, isWhole(made))}>
                 {pending ? 'Linking…' : 'Link again'}
               </Button>
@@ -146,12 +152,13 @@ export function LinkTicketDialog({ boards, id, onBoard, name, linked, onLink, on
     return (
       <NewTaskDialog
         board={board}
+        source={source}
         tasks={list?.items ?? []}
         draft={draft}
         onDraft={setDraft}
         onMade={(next) => {
           setMade(next)
-          void link(next.ticket.key, isWhole(next))
+          if (next.ticket.key) void link(next.ticket.key, isWhole(next))
         }}
         onClose={() => setNew(false)}
       />

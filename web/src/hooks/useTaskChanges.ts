@@ -33,7 +33,8 @@ const wordsOf = (outcome: TaskOutcome): string => (outcome.unsure ? [outcome.err
 /** What one outcome says to the user, "" if it is done. */
 export const outcomeText = (outcome: TaskOutcome): string => {
   if (outcome.done) return ''
-  if (outcome.conflict) return `Somebody else changed it to "${outcome.conflict.now}".`
+  // An error beside a conflict is a write that could not be confirmed: the conflict only says what is there.
+  if (outcome.conflict) return outcome.error ? `${wordsOf(outcome)} There now: "${outcome.conflict.now}".` : `Somebody else changed it to "${outcome.conflict.now}".`
   if (outcome.confirm) return 'It is being worked on, so it was left as it is.'
   return wordsOf(outcome)
 }
@@ -101,9 +102,9 @@ export function useTaskChanges(board: BoardRead | undefined, onChanged: () => Pr
             confirmed = [outcome.key]
             continue
           }
-          if (!outcome.conflict) {
+          if (!outcome.conflict || outcome.error) {
             if (outcome.unsure) await changed.current()
-            return { done: false, error: wordsOf(outcome) }
+            return { done: false, error: outcomeText(outcome) }
           }
           const conflict = outcome.conflict
           const answer = await ask<ConflictAnswer>(began, 'later', (n, answer) => ({ kind: 'conflict', n, key: outcome.key, conflict, answer }))

@@ -1,6 +1,7 @@
 package trackertest
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -9,12 +10,26 @@ import (
 	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
+// able is the suite with, as Plain, the ticket that can change the field: a board can change what one
+// ticket cannot, such as the members of one that holds none.
+func (s *suite) able(t *testing.T, field string) *suite {
+	t.Helper()
+	keys := []string{s.Keys.Plain, s.Holder}
+	for _, key := range keys {
+		if key != "" && slices.Contains(s.detail(t, key).Editable, field) {
+			other := *s
+			other.Keys.Plain = key
+			return &other
+		}
+	}
+	t.Fatalf("%s is editable on none of %q", field, keys)
+	return nil
+}
+
 func (s *suite) change(t *testing.T) {
 	s.each(t, func(t *testing.T, f tracker.Field, sample Sample) {
+		s := s.able(t, f.ID)
 		before := s.detail(t, s.Keys.Plain)
-		if !slices.Contains(before.Editable, f.ID) {
-			t.Fatalf("%s is not editable on the plain ticket: %q", f.ID, before.Editable)
-		}
 		if isList(f) {
 			s.changeEntries(t, f, sample)
 		} else {
@@ -50,6 +65,7 @@ func (s *suite) changeEntries(t *testing.T, f tracker.Field, sample Sample) {
 		return strings.FieldsFunc(s.Has(t, s.Keys.Plain, f.ID), func(r rune) bool { return r == ',' })
 	}
 	old := has()
+	before, _ := s.named(t, f.ID)
 	if o := s.do(t, tracker.Change{Key: s.Keys.Plain, Field: f.ID, Add: sample.Add})[0]; !o.Done || !slices.Contains(has(), sample.Add) {
 		t.Fatalf("adding: %+v, now %q", o, has())
 	}
@@ -61,9 +77,24 @@ func (s *suite) changeEntries(t *testing.T, f tracker.Field, sample Sample) {
 			t.Errorf("%q was lost by adding another", value)
 		}
 	}
-	if o := s.do(t, tracker.Change{Key: s.Keys.Plain, Field: f.ID, Remove: sample.Add})[0]; !o.Done || !slices.Equal(has(), old) {
+	remove := sample.Add
+	if refs, ok := s.named(t, f.ID); ok {
+		remove = cmp.Or(entryOf(before, refs), remove)
+	}
+	if o := s.do(t, tracker.Change{Key: s.Keys.Plain, Field: f.ID, Remove: remove})[0]; !o.Done || !slices.Equal(has(), old) {
 		t.Errorf("removing: %+v, now %q, before %q", o, has(), old)
 	}
+}
+
+// entryOf is what removes the relation that is in refs and was not before: a source can give it an
+// id of its own only with it. "" where what added it removes it.
+func entryOf(before, refs []tracker.Ref) string {
+	for _, r := range refs {
+		if !slices.Contains(before, r) {
+			return r.Entry
+		}
+	}
+	return ""
 }
 
 func (s *suite) conflict(t *testing.T) {
@@ -71,6 +102,7 @@ func (s *suite) conflict(t *testing.T) {
 		if isList(f) || sample.By == "" {
 			return
 		}
+		s := s.able(t, f.ID)
 		before := s.detail(t, s.Keys.Plain)
 		s.Set(t, s.Keys.Plain, f.ID, sample.By)
 		c := tracker.Change{Key: s.Keys.Plain, Field: f.ID, From: s.value(before, f.ID), To: sample.To}
@@ -78,7 +110,7 @@ func (s *suite) conflict(t *testing.T) {
 		if o.Done || o.Conflict == nil {
 			t.Fatalf("another's change was not noticed: %+v", o)
 		}
-		if o.Conflict.Now != sample.By || o.Conflict.To != sample.To || o.Conflict.Field != f.ID || o.Conflict.Seen == "" {
+		if o.Conflict.Now != s.label(f.ID, sample.By) || o.Conflict.To != sample.To || o.Conflict.Field != f.ID || o.Conflict.Seen == "" {
 			t.Errorf("the conflict is %+v", o.Conflict)
 		}
 		if got := s.Has(t, s.Keys.Plain, f.ID); got != sample.By {
@@ -159,15 +191,17 @@ func (s *suite) moves(t *testing.T) {
 			t.Errorf("a move to %+v from %s", move, d.Status)
 		}
 	}
-	o := s.do(t, tracker.Change{Key: s.Keys.Plain, Field: tracker.FieldStatus, From: d.Status, To: "No such status"})[0]
-	if o.Done || o.Error == "" || s.Has(t, s.Keys.Plain, tracker.FieldStatus) != d.Status {
+	from := s.value(d, tracker.FieldStatus)
+	o := s.do(t, tracker.Change{Key: s.Keys.Plain, Field: tracker.FieldStatus, From: from, To: "No such status"})[0]
+	if o.Done || o.Error == "" || s.Has(t, s.Keys.Plain, tracker.FieldStatus) != from {
 		t.Errorf("a status that there is not: %+v", o)
 	}
 	for _, move := range d.Moves {
 		if !move.State.Closed() {
 			continue
 		}
-		if o := s.do(t, tracker.Change{Key: s.Keys.Plain, Field: tracker.FieldStatus, From: d.Status, To: move.Name})[0]; !o.Done {
+		to := s.option(tracker.FieldStatus, move.Name)
+		if o := s.do(t, tracker.Change{Key: s.Keys.Plain, Field: tracker.FieldStatus, From: from, To: to})[0]; !o.Done {
 			t.Fatalf("closing it: %+v", o)
 		}
 		if got := s.detail(t, s.Keys.Plain); got.Status != move.Name || got.State != move.State {

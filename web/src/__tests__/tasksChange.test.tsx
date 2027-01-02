@@ -121,6 +121,14 @@ describe('changing one ticket', () => {
     await waitFor(() => expect(taskApi.change).toHaveBeenLastCalledWith('b', [{ key: 'A-1', field: 'status', from: 'now-digest', to: 'Doing' }], []))
   })
 
+  it('asks nothing after a write that could not be confirmed, and says what is there', async () => {
+    const panel = await openTicket()
+    answers([{ key: 'A-1', done: false, conflict, error: 'The change could not be confirmed.' }])
+    fireEvent.change(within(panel).getByRole('combobox', { name: 'Status' }), { target: { value: 'Doing' } })
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('The change could not be confirmed. There now: "Shut".')
+    expect(screen.queryByRole('button', { name: 'Keep what is there' })).toBeNull()
+  })
+
   it('keeps what is there, and reads it', async () => {
     const panel = await openTicket()
     answers([{ key: 'A-1', done: false, conflict }])
@@ -503,6 +511,23 @@ describe('a new ticket', () => {
     await waitFor(() => expect(taskApi.create).toHaveBeenCalledWith('b', { title: ['Fresh'], type: ['Bug'] }))
     expect(await screen.findByRole('region', { name: 'Ticket A-2' })).toBeInTheDocument()
     expect(world.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'A-2 is created', description: 'Not taken over: Labels.' }))
+  })
+})
+
+describe('a new ticket that left the board', () => {
+  it('is said to be created elsewhere, is not opened, and stays in the form', async () => {
+    serve([one, two])
+    openPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'New ticket' }))
+    fireEvent.change(within(await screen.findByRole('dialog')).getByLabelText('Title'), { target: { value: 'Fresh' } })
+    taskApi.create.mockResolvedValue({ ticket: taskOf(''), lost: [], unread: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(world.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'The ticket is created, but it is not on this board.', description: 'What you wrote is still in the form for a new ticket.' })))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByRole('region', { name: /^Ticket/ })).toBeNull()
+    expect(taskApi.ticket).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'New ticket' }))
+    expect(within(await screen.findByRole('dialog')).getByLabelText('Title')).toHaveValue('Fresh')
   })
 })
 

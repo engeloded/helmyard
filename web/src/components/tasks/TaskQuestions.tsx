@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { TaskBoard } from '@/api/tasks'
 import type { Asking } from '@/hooks/useTaskChanges'
+import { labelOf } from '@/lib/tasks/fields'
 
 const Value = ({ title, text }: { title: string; text: string }) => (
   <div className="min-w-0 space-y-1">
@@ -45,7 +46,8 @@ export function TaskQuestions({ asking, board, isLeaving = false }: QuestionsPro
     )
   }
   const { key, conflict } = asking
-  const name = board?.fields.find((field) => field.id === conflict.field)?.name ?? conflict.field
+  const field = board?.fields.find(({ id }) => id === conflict.field)
+  const name = field?.name ?? conflict.field
   return (
     <Dialog key={asking.n} open backCloses={!isLeaving} onOpenChange={(open) => !open && asking.answer('later')}>
       <DialogContent>
@@ -57,9 +59,9 @@ export function TaskQuestions({ asking, board, isLeaving = false }: QuestionsPro
         </DialogHeader>
         <dl className="space-y-3">
           {/* A digest stands for a value that cannot be shown as it is. */}
-          {!conflict.from.startsWith('sha256:') && <Value title="You saw" text={conflict.from} />}
-          <Value title="There now" text={conflict.now} />
-          <Value title="You wrote" text={conflict.to} />
+          {!conflict.from.startsWith('sha256:') && <Value title="You saw" text={labelOf(field, conflict.from)} />}
+          <Value title="There now" text={labelOf(field, conflict.now)} />
+          <Value title="You wrote" text={labelOf(field, conflict.to)} />
         </dl>
         <DialogFooter>
           <Button variant="outline" className="min-tap-44" onClick={() => asking.answer('theirs')}>

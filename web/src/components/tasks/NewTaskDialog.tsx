@@ -2,10 +2,11 @@ import { useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { createTask } from '@/api/tasks'
-import type { Task, TaskBoard, TaskField, TaskMade } from '@/api/tasks'
+import type { Task, TaskBoard, TaskField, TaskMade, TaskOption } from '@/api/tasks'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { failureText } from '@/hooks/useTaskChanges'
-import { isListed, offersFor, type Offer } from '@/lib/tasks/fields'
+import { plural } from '@/lib/plural'
+import { choicesOf, isEdited, isListed, labelOf, offersFor, valueOf, type Offer } from '@/lib/tasks/fields'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { Entries, Offers } from './TaskFields'
 
@@ -14,7 +15,14 @@ export type NewTask = Record<string, string[]>
 
 const firstOf = (field: TaskField): string[] => {
   if (field.default) return [field.default]
-  return field.kind === 'choice' && field.required && field.values.length > 0 ? [field.values[0]] : []
+  const [first] = choicesOf(field)
+  return field.kind === 'choice' && field.required && first ? [first.value] : []
+}
+
+/** What goes to the source for what is filled in. A line holds what was typed, which can be a label. */
+const sent = (field: TaskField, value: string) => {
+  if (field.kind === 'text') return value
+  return field.kind === 'line' ? valueOf(field, value.trim()) : value.trim()
 }
 
 interface Props {
@@ -24,6 +32,8 @@ interface Props {
   draft: NewTask
   onDraft: (draft: NewTask) => void
   title?: string
+  /** The source's name, for what has to be set there. */
+  source?: string
   onMade: (made: TaskMade) => void
   onClose: () => void
 }
@@ -38,10 +48,11 @@ function NewField({ field, values, offers, onValues }: { field: TaskField; value
         <p className={labelLook}>{field.name}</p>
         <Entries
           name={field.name}
-          entries={values.map((entry) => ({ entry, label: entry }))}
-          offers={offers}
+          entries={values.map((entry) => ({ entry, label: labelOf(field, entry) }))}
+          offers={field.options ? offers.filter((offer) => !values.some((entry) => labelOf(field, entry) === offer)) : offers}
           canEdit
-          onAdd={(entry) => {
+          onAdd={(words) => {
+            const entry = valueOf(field, words)
             onValues([...values.filter((one) => one !== entry), entry])
             return true
           }}
@@ -59,9 +70,9 @@ function NewField({ field, values, offers, onValues }: { field: TaskField; value
       {field.kind === 'choice' ? (
         <select id={id} required={field.required} className={fieldLook} value={value} onChange={(event) => set(event.target.value)}>
           {!field.required && <option value="">None</option>}
-          {field.values.filter(Boolean).map((one) => (
-            <option key={one} value={one}>
-              {one}
+          {choicesOf(field).filter(({ value }) => value !== '').map((one) => (
+            <option key={one.value} value={one.value}>
+              {one.label}
             </option>
           ))}
         </select>
@@ -69,7 +80,7 @@ function NewField({ field, values, offers, onValues }: { field: TaskField; value
         <textarea id={id} rows={6} required={field.required} className={fieldLook} value={value} onChange={(event) => set(event.target.value)} />
       ) : (
         <>
-          <input id={id} required={field.required} list={`${id}-values`} className={fieldLook} value={value} onChange={(event) => set(event.target.value)} />
+          <input id={id} required={field.required} list={`${id}-values`} className={fieldLook} value={labelOf(field, value)} onChange={(event) => set(event.target.value)} />
           <Offers id={`${id}-values`} values={offers} />
         </>
       )}
@@ -78,13 +89,15 @@ function NewField({ field, values, offers, onValues }: { field: TaskField; value
 }
 
 /** Asks for the fields that the board takes for a new ticket. */
-export function NewTaskDialog({ board, tasks, draft, onDraft, title = 'New ticket', onMade, onClose }: Props) {
+export function NewTaskDialog({ board, tasks, draft, onDraft, title = 'New ticket', source = 'its source', onMade, onClose }: Props) {
   const { pending, error, clearError, run, onOpenChange } = useDialogAction(onClose)
-  const fields = board.fields.filter((field) => field.new)
+  const fields = board.fields.filter((field) => field.new && isEdited(field))
+  // Without these the source refuses the ticket, and the page has no way to fill them in.
+  const missing = board.fields.filter((field) => field.new && field.required && !isEdited(field))
   const valuesOf = (field: TaskField) => draft[field.id] ?? firstOf(field)
   const create = () =>
     run(async () => {
-      const filled = fields.map((field) => [field.id, valuesOf(field).map((value) => (field.kind === 'text' ? value : value.trim())).filter(Boolean)] as const)
+      const filled = fields.map((field) => [field.id, valuesOf(field).map((value) => sent(field, value)).filter(Boolean)] as const)
       try {
         onMade(await createTask(board, Object.fromEntries(filled.filter(([, values]) => values.length > 0))))
       } catch (failure) {
@@ -102,7 +115,7 @@ export function NewTaskDialog({ board, tasks, draft, onDraft, title = 'New ticke
           onChange={clearError}
           onSubmit={(event) => {
             event.preventDefault()
-            void create()
+            if (missing.length === 0) void create()
           }}
         >
           {/* What is typed once it is sent would be in no ticket. */}
@@ -115,6 +128,11 @@ export function NewTaskDialog({ board, tasks, draft, onDraft, title = 'New ticke
                 offers={offersFor(board, field, tasks)}
                 onValues={(values) => onDraft({ ...draft, [field.id]: values })}
               />
+            ))}
+            {missing.map((field) => (
+              <p key={field.id} className="break-words text-sm">
+                {field.name} has to be set in {source}.
+              </p>
             ))}
             {error && (
               <p role="alert" className="break-words text-sm text-destructive-text">
@@ -134,7 +152,7 @@ export function NewTaskDialog({ board, tasks, draft, onDraft, title = 'New ticke
               >
                 Cancel
               </Button>
-              <Button type="submit" className="min-tap-44" disabled={pending}>
+              <Button type="submit" className="min-tap-44" disabled={pending || missing.length > 0}>
                 {pending ? 'Creating…' : 'Create'}
               </Button>
             </DialogFooter>
@@ -143,4 +161,10 @@ export function NewTaskDialog({ board, tasks, draft, onDraft, title = 'New ticke
       </DialogContent>
     </Dialog>
   )
+}
+
+/** The form for what will hold the selected tickets. Only a type that can hold them is there. */
+export function GatherDialog({ board, holder, count, ...props }: Omit<Props, 'title'> & { holder: TaskOption; count: number }) {
+  const fields = board.fields.map((field) => (field.id === 'type' ? { ...field, values: [holder.label], options: field.options && [holder], default: holder.value, required: true } : field))
+  return <NewTaskDialog {...props} board={{ ...board, fields }} title={`New ${board.parent.toLowerCase()} of ${plural(count, 'ticket')}`} />
 }

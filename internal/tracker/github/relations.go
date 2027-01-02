@@ -111,7 +111,7 @@ func (s *Source) relate(ctx context.Context, k issueKey, c tracker.Change) (*tra
 	if c.Field == tracker.FieldParent {
 		return s.hold(ctx, i, other, c)
 	}
-	return nil, s.entry(ctx, i, other, c)
+	return s.entry(ctx, i, other, c)
 }
 
 // hold gives the issue another parent, or none. What GitHub says of the issue itself is checked, and
@@ -141,13 +141,13 @@ func (s *Source) hold(ctx context.Context, i, parent *issue, c tracker.Change) (
 	case after.key() != i.key() || unread(after, c.Field):
 		return nil, unconfirmed()
 	case after.held() != c.To:
-		return nil, tracker.NotConfirmed(after.held())
+		return notTaken(c, after.held())
 	}
 	return nil, nil
 }
 
 // entry adds one to the issue's sub-issues or to what it waits for, or takes one away.
-func (s *Source) entry(ctx context.Context, i, other *issue, c tracker.Change) error {
+func (s *Source) entry(ctx context.Context, i, other *issue, c tracker.Change) (*tracker.Conflict, error) {
 	before := listed(i, c.Field)
 	var target *reference
 	var err error
@@ -157,24 +157,24 @@ func (s *Source) entry(ctx context.Context, i, other *issue, c tracker.Change) e
 		target, err = s.taken(ctx, i, before, c)
 	}
 	if target == nil || err != nil {
-		return err
+		return nil, err
 	}
 	call, kind, id := entryCall(c)
 	after, err := s.Client.mutate(ctx, call, kind, "issue", map[string]any{"issueId": i.ID, id: target.ID})
 	if err != nil {
-		return refusedRelation(err)
+		return nil, refusedRelation(err)
 	}
 	now := listed(after, c.Field)
 	there := now.find(target.key()) != nil
 	switch {
 	case after.key() != i.key() || unread(after, c.Field):
-		return unconfirmed()
+		return nil, unconfirmed()
 	case there == (c.Add != "") && (there || now.whole()):
-		return nil
+		return nil, nil
 	case !there && !now.whole():
-		return s.confirm(ctx, i, target, c)
+		return nil, s.confirm(ctx, i, target, c)
 	}
-	return tracker.NotConfirmed(value(after, c.Field))
+	return notTaken(c, value(after, c.Field))
 }
 
 // entryCall is what GitHub calls the change, and the issue at its other end.
