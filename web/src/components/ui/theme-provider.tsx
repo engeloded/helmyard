@@ -1,9 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react"
+import { useClockMode } from "@/components/ui/useClockMode"
 import { paintBrowserBars } from "@/lib/palette"
 
-type Theme = "dark" | "light" | "system"
+export type Theme = "dark" | "light" | "system" | "auto"
 
-const isTheme = (word: string | null): word is Theme => word === "dark" || word === "light" || word === "system"
+const isTheme = (word: string | null): word is Theme => word === "dark" || word === "light" || word === "system" || word === "auto"
 
 type ThemeProviderProps = {
     children: React.ReactNode
@@ -16,12 +17,15 @@ type ThemeProviderState = {
     /** What the page shows now: the theme, or the system's mode where the theme is "system". */
     mode: "dark" | "light"
     setTheme: (theme: Theme) => void
+    /** The one click between day and night. On Auto it holds until the next switch. */
+    flip: () => void
 }
 
 const initialState: ThemeProviderState = {
     theme: "system",
     mode: "dark",
     setTheme: () => null,
+    flip: () => null,
 }
 
 const SYSTEM_DARK = "(prefers-color-scheme: dark)"
@@ -51,7 +55,8 @@ export function ThemeProvider({
     )
 
     const systemDark = useSystemDark(theme === "system")
-    const mode = theme === "system" ? (systemDark ? "dark" : "light") : theme
+    const clock = useClockMode(theme === "auto", `${storageKey}-hold`)
+    const mode = theme === "auto" ? clock.mode : theme === "system" ? (systemDark ? "dark" : "light") : theme
 
     useEffect(() => {
         const root = window.document.documentElement
@@ -71,12 +76,20 @@ export function ThemeProvider({
         return () => window.removeEventListener("storage", onStorage)
     }, [storageKey])
 
+    function choose(next: Theme) {
+        localStorage.setItem(storageKey, next)
+        if (next === "auto") clock.restart()
+        setTheme(next)
+    }
+
     const value = {
         theme,
         mode,
-        setTheme: (theme: Theme) => {
-            localStorage.setItem(storageKey, theme)
-            setTheme(theme)
+        setTheme: choose,
+        flip: () => {
+            const other = mode === "dark" ? "light" : "dark"
+            if (theme === "auto") clock.hold(other)
+            else choose(other)
         },
     }
 

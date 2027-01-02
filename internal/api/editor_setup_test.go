@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/sessionbay/internal/editor"
 )
 
 // editorHost has a fake systemd and a server with a tiny fake program in place of Microsoft's.
@@ -71,7 +71,7 @@ func (r *rig) editorHost() *editorHost {
 			return "running\n", nil
 		case "restart":
 			stop()
-			dir := filepath.Join(run, "helmyard-editor")
+			dir := filepath.Join(run, "sessionbay-editor")
 			if err := os.MkdirAll(dir, 0o700); err != nil {
 				return "", err
 			}

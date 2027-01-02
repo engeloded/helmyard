@@ -13,7 +13,7 @@ export const SCREENS = {
   desktop: { viewport: DESKTOP.viewport },
 }
 /** For looking at it: a folder in which each screen is stored. */
-export const SHOTS = process.env.HELMYARD_E2E_SHOTS
+export const SHOTS = process.env.SESSIONBAY_E2E_SHOTS
 
 export interface ModelTalk {
   id: string

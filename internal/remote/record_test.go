@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/tailscale"
 )
 
 func TestTheRecord(t *testing.T) {

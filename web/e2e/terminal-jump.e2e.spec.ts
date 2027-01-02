@@ -39,10 +39,10 @@ const down = (page: Page) => bar(page).getByRole('button', { name: 'Next message
 /** The text of the first row in view. */
 const top = (page: Page) =>
   page.evaluate(() => {
-    const term = (window as any).__helmyardXterm
+    const term = (window as any).__sessionbayXterm
     return term.buffer.active.getLine(term.buffer.active.viewportY).translateToString(true) as string
   })
-const grid = (page: Page) => page.evaluate(() => `${(window as any).__helmyardXterm.cols}x${(window as any).__helmyardXterm.rows}`)
+const grid = (page: Page) => page.evaluate(() => `${(window as any).__sessionbayXterm.cols}x${(window as any).__sessionbayXterm.rows}`)
 
 async function walk(page: Page, press: (direction: 'up' | 'down') => Promise<void>) {
   await expect(shown(page)).toContainText('continue')
@@ -74,7 +74,7 @@ for (const engine of [chromium, firefox, webkit]) {
       const mod = (await page.evaluate(() => /Mac/.test(navigator.platform))) ? 'Meta' : 'Control'
       await walk(page, (direction) => (direction === 'up' ? up(page).click() : down(page).click()))
 
-      await page.evaluate(() => (window as any).__helmyardXterm.scrollToBottom())
+      await page.evaluate(() => (window as any).__sessionbayXterm.scrollToBottom())
       const wide = await grid(page)
       await page.setViewportSize({ width: 900, height: 700 })
       await expect.poll(() => grid(page)).not.toBe(wide)
@@ -96,16 +96,16 @@ for (const engine of [chromium, firefox, webkit]) {
       await expect
         .poll(() =>
           page.evaluate(() => {
-            const buffer = (window as any).__helmyardXterm.buffer.active
+            const buffer = (window as any).__sessionbayXterm.buffer.active
             return Array.from({ length: buffer.length }, (_, row) => buffer.getLine(row).translateToString(true).trimEnd()).includes('  long answer line 6000')
           }),
         )
         .toBe(true)
-      await page.evaluate(() => new Promise<void>((written) => (window as any).__helmyardXterm.write('', written)))
+      await page.evaluate(() => new Promise<void>((written) => (window as any).__sessionbayXterm.write('', written)))
       await expect(up(page)).toBeDisabled()
       const mod = (await page.evaluate(() => /Mac/.test(navigator.platform))) ? 'Meta' : 'Control'
       // Nothing is known of it yet: the reader gets to the top, which loads the rest.
-      await page.evaluate(() => (window as any).__helmyardXterm.scrollToTop())
+      await page.evaluate(() => (window as any).__sessionbayXterm.scrollToTop())
       await expect(up(page)).toBeEnabled()
       await page.keyboard.press(`${mod}+ArrowUp`)
       await expect.poll(() => top(page)).toBe('❯ The first of all')
@@ -125,7 +125,7 @@ for (const engine of [chromium, firefox, webkit]) {
       await expect(bar(page)).toBeVisible()
       await expect(shown(page)).toContainText('continue')
       const at = await page.evaluate(() => {
-        const term = (window as any).__helmyardXterm
+        const term = (window as any).__sessionbayXterm
         const buffer = term.buffer.active
         const box = document.querySelector('.xterm-screen')!.getBoundingClientRect()
         for (let row = 0; row < term.rows; row++) {
@@ -177,7 +177,7 @@ for (const engine of [chromium, firefox, webkit]) {
       await page.setViewportSize({ width: 1000, height: 700 })
       await expect.poll(() => grid(page)).not.toMatch(/^1\d\dx4/)
       await expect(up(page)).toBeEnabled()
-      await page.evaluate(() => (window as any).__helmyardXterm.scrollToBottom())
+      await page.evaluate(() => (window as any).__sessionbayXterm.scrollToBottom())
       await expect(shown(page)).toContainText('$ make test')
       await page.context().close()
       await kill(session.id)

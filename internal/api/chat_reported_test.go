@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/claudemod"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/claudemod"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 const aReport = `{"run":"r1","conversation":"a","model":"claude-opus-5-6","mode":"plan"}`

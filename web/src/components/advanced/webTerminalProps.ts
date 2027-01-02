@@ -37,7 +37,7 @@ export interface WebTerminalProps {
   touchControl?: ReactNode;
   /** What the page says over the terminal, without a change of its size. */
   overlay?: ReactNode;
-  /** The views that the session's Helmyard can give. Without it there is tmux's only. */
+  /** The views that the session's SessionBay can give. Without it there is tmux's only. */
   getViews?: () => Promise<TerminalView[]>;
   /** Reads the session's conversation, for an agent: the own view jumps between the user's
    *  messages. Without it, between the commands of a shell that marks them. */

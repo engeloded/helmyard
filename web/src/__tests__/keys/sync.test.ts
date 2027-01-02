@@ -4,7 +4,7 @@ const api = vi.hoisted(() => ({ get: vi.fn(), change: vi.fn() }))
 vi.mock('@/api/client', () => ({ getShortcuts: api.get, changeShortcuts: api.change }))
 
 const load = async () => ({ ...(await import('@/lib/keys/sync')), ...(await import('@/lib/keys/store')) })
-const elsewhere = (value: object) => window.dispatchEvent(new StorageEvent('storage', { key: 'helmyard-keys', newValue: JSON.stringify(value) }))
+const elsewhere = (value: object) => window.dispatchEvent(new StorageEvent('storage', { key: 'sessionbay-keys', newValue: JSON.stringify(value) }))
 
 beforeEach(() => {
   vi.resetModules()
@@ -15,7 +15,7 @@ beforeEach(() => {
 
 describe('the keys and the server', () => {
   it('count before it answers, from what this browser kept', async () => {
-    localStorage.setItem('helmyard-keys', '{"other":{"close":["F8"]}}')
+    localStorage.setItem('sessionbay-keys', '{"other":{"close":["F8"]}}')
     const { getChanged, loadKeys } = await load()
     expect(getChanged().other).toEqual({ close: ['F8'] })
     api.get.mockRejectedValue(new Error('away'))
@@ -24,7 +24,7 @@ describe('the keys and the server', () => {
     api.get.mockResolvedValue({ mac: {}, other: { reopen: [] } })
     await loadKeys()
     expect(getChanged().other).toEqual({ reopen: [] })
-    expect(localStorage.getItem('helmyard-keys')).toBe('{"mac":{},"other":{"reopen":[]}}')
+    expect(localStorage.getItem('sessionbay-keys')).toBe('{"mac":{},"other":{"reopen":[]}}')
   })
 
   it('change at once, are sent in their order, and are taken back when refused', async () => {

@@ -175,9 +175,9 @@ func TestStreamInputCannotLeaveItsCommand(t *testing.T) {
 	if err := c.sendInputLocked("%1", inputCommands("%1", []byte(typed))); err != nil {
 		t.Fatal(err)
 	}
-	want := regexp.MustCompile(`^display-message -p 'helmyard-stream-N input'\n` +
+	want := regexp.MustCompile(`^display-message -p 'sessionbay-stream-N input'\n` +
 		`if-shell -F -t %1 '[^'\n]*' 'send-keys -X -t %1 cancel'\n` +
-		`send-keys -t %1 -H( [0-9a-f]{2})+\ndisplay-message -p 'helmyard-stream-N sent'\n$`)
+		`send-keys -t %1 -H( [0-9a-f]{2})+\ndisplay-message -p 'sessionbay-stream-N sent'\n$`)
 	if got := in.String(); !want.MatchString(got) {
 		t.Fatalf("tmux is told %q", got)
 	}

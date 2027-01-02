@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Command is something the user can call by its name in a message.
@@ -104,7 +104,7 @@ func codexCommands() *CommandQuery {
 }
 
 // codexInitialize comes before any other question to Codex's server.
-const codexInitialize = `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"helmyard","version":"0"}}}` + "\n" +
+const codexInitialize = `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"sessionbay","version":"0"}}}` + "\n" +
 	`{"method":"initialized"}` + "\n"
 
 func readCodexCommands(line []byte) ([]Command, bool, error) {

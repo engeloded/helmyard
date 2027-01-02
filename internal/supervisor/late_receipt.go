@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // How long after the typing an agent can have written a message down for it to count, as one that

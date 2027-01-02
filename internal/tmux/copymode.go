@@ -73,7 +73,7 @@ const (
 	// copyModeReply bounds the wait for tmux, which answers within a millisecond.
 	copyModeReply = 2 * time.Second
 	// copyModeMark starts the lines that answer a question, among the notices tmux prints.
-	copyModeMark = "helmyard-input "
+	copyModeMark = "sessionbay-input "
 )
 
 // copyMode moves a session's active pane in copy mode and out of it. It talks to one tmux

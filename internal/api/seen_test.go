@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/watcher"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/watcher"
 )
 
 func TestSeenKeepsTheTurnThatThePageShowed(t *testing.T) {
@@ -58,7 +58,7 @@ func make301() []byte {
 
 func TestTheListSaysHowEachStandsAndCountsQuestions(t *testing.T) {
 	r := newRig(t)
-	r.add("a")
+	r.add("a", func(s *store.Session) { s.TicketKey = "AB-1" })
 	r.activity = map[string]watcher.Activity{"a": watcher.Finished}
 	r.held = map[string]bool{"a": true}
 	r.waits = []notifier.Wait{

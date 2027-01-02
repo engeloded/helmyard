@@ -14,7 +14,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Name is what an agent calls a conversation, "" for none that anybody gave.

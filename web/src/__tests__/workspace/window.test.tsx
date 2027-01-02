@@ -61,7 +61,7 @@ const frames = () => screen.queryAllByTitle(/.*/).filter((element): element is H
 const names = () => frames().map((frame) => frame.title)
 const paneId = (frame: HTMLIFrameElement) => Number(frame.name.split('-').at(-1))
 const say = (frame: HTMLIFrameElement, message: FromPane) =>
-  act(async () => void window.dispatchEvent(new MessageEvent('message', { data: { from: 'helmyard', ...message }, origin: window.location.origin, source: frame.contentWindow })))
+  act(async () => void window.dispatchEvent(new MessageEvent('message', { data: { from: 'sessionbay', ...message }, origin: window.location.origin, source: frame.contentWindow })))
 const picker = () => screen.getByRole('combobox')
 const pick = async (words: string) => {
   fireEvent.change(picker(), { target: { value: words } })
@@ -108,7 +108,7 @@ describe('a window with tabs and panes', () => {
     expect(await screen.findByRole('combobox')).toBeInTheDocument()
     expect(screen.queryByText(/^page/)).toBeNull()
     expect(frames().map((frame) => frame.getAttribute('src'))).toEqual(['/sessions/a'])
-    expect(sessionStorage.getItem('helmyard-workspace')).toContain('/sessions/a')
+    expect(sessionStorage.getItem('sessionbay-workspace')).toContain('/sessions/a')
   })
 
   it('asks in a new pane, those that wait first, and opens what is chosen', async () => {
@@ -163,10 +163,10 @@ describe('a window with tabs and panes', () => {
     const router = await split()
     expect(router.state.location.href).toBe('/sessions/b')
     await say(frames()[1], { kind: 'title', title: 'Boat house' })
-    await waitFor(() => expect(document.title).toBe('Boat house · Helmyard'))
+    await waitFor(() => expect(document.title).toBe('Boat house · SessionBay'))
     const post = vi.spyOn(frames()[1].contentWindow!, 'postMessage')
     await act(async () => void fireEvent.click(screen.getByRole('link', { name: 'History' })))
-    expect(post).toHaveBeenCalledWith({ from: 'helmyard', kind: 'go', href: '/history', replace: false }, window.location.origin)
+    expect(post).toHaveBeenCalledWith({ from: 'sessionbay', kind: 'go', href: '/history', replace: false }, window.location.origin)
     await waitFor(() => expect(router.state.location.href).toBe('/history'))
     await waitFor(() => expect(names()).toEqual(['Photo import', 'History']))
     expect(tabs()[0]).toHaveTextContent('Tab 12 panes')
@@ -207,8 +207,8 @@ describe('a window with tabs and panes', () => {
     const [left, right] = frames()
     const post = vi.spyOn(right.contentWindow!, 'postMessage')
     await say(right, { kind: 'ready', href: '/history' })
-    expect(post).toHaveBeenCalledWith({ from: 'helmyard', kind: 'place', many: true, enlarged: false, focused: true, shown: true, idle: expect.arrayContaining(['right', 'tab 2']), others: ['/sessions/a'] }, window.location.origin)
-    expect(post).toHaveBeenCalledWith({ from: 'helmyard', kind: 'go', href: '/sessions/b', replace: true }, window.location.origin)
+    expect(post).toHaveBeenCalledWith({ from: 'sessionbay', kind: 'place', many: true, enlarged: false, focused: true, shown: true, idle: expect.arrayContaining(['right', 'tab 2']), others: ['/sessions/a'] }, window.location.origin)
+    expect(post).toHaveBeenCalledWith({ from: 'sessionbay', kind: 'go', href: '/sessions/b', replace: true }, window.location.origin)
     await say(left, { kind: 'command', command: 'enlarge' })
     expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'place', focused: false }), window.location.origin)
   })
@@ -231,7 +231,7 @@ describe('a window with tabs and panes', () => {
     await waitFor(() => expect(names()).toEqual(['Photo import']))
     expect(frames()[0]).toBe(left)
     expect(screen.queryByRole('button', { name: /^Close the tab/ })).toBeNull()
-    expect(sessionStorage.getItem('helmyard-workspace')).toBeNull()
+    expect(sessionStorage.getItem('sessionbay-workspace')).toBeNull()
     expect(told()).toContain('Pane closed. The session keeps running.')
     const undo = world.toast.mock.calls.at(-1)![0] as { action: { onClick: () => void } }
     await act(async () => undo.action.onClick())

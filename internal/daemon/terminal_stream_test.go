@@ -13,8 +13,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/client"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/client"
 )
 
 // viewing is one page at a terminal, in either view: it keeps what it was sent.
@@ -38,7 +38,7 @@ func (r *rig) view(t *testing.T, d *Daemon, session, query string, acks bool) *v
 	t.Helper()
 	token, err := appdir.ReadToken(r.opts.DataDir)
 	r.check(err)
-	dialer := websocket.Dialer{Subprotocols: []string{"terminal", "helmyard-token." + token}}
+	dialer := websocket.Dialer{Subprotocols: []string{"terminal", "sessionbay-token." + token}}
 	conn, _, err := dialer.Dial("ws://"+d.Addr()+"/api/sessions/"+session+"/terminal?"+query, nil)
 	r.check(err)
 	v := &viewing{t: t, conn: conn, own: strings.Contains(query, "view=own"), acks: acks}

@@ -8,10 +8,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
-// Remote access is an address at which the user's own devices reach this Helmyard. The record of it is
+// Remote access is an address at which the user's own devices reach this SessionBay. The record of it is
 // read at the start, as the configuration is, so a change is in force after a restart.
 
 func (s *Server) remoteTable() map[string]http.HandlerFunc {
@@ -52,7 +52,7 @@ type RemoteStatus struct {
 	Origin string     `json:"origin"`
 	// InForce says that the daemon runs with this record. If not, it needs a restart.
 	InForce bool `json:"in_force"`
-	// Unproven says that the address was saved although no check found this Helmyard there.
+	// Unproven says that the address was saved although no check found this SessionBay there.
 	Unproven bool `json:"unproven,omitempty"`
 	// Problem says why the record is not used. A newer one is not removed here either.
 	Problem string `json:"problem,omitempty"`
@@ -61,7 +61,7 @@ type RemoteStatus struct {
 	Warning string `json:"warning,omitempty"`
 	// Changing says that a change is under way. What it leaves is known after it.
 	Changing bool `json:"changing,omitempty"`
-	// Leftovers are what Helmyard made for an earlier address and could not take away.
+	// Leftovers are what SessionBay made for an earlier address and could not take away.
 	Leftovers []RemoteLeftover `json:"leftovers"`
 	// OutOfReach is what Tailscale serves for this address under another name of the machine. It outlives a removal.
 	OutOfReach *RemoteLeftover `json:"out_of_reach,omitempty"`
@@ -73,7 +73,7 @@ type RemoteStatus struct {
 	Origins []string `json:"origins"`
 	// OpenListen is the address on the network that the page which asks can have closed. See openListen.
 	OpenListen string `json:"open_listen,omitempty"`
-	// ConnectedServers is how many other Helmyards a login here reaches as well.
+	// ConnectedServers is how many other SessionBays a login here reaches as well.
 	ConnectedServers int           `json:"connected_servers"`
 	Restart          remoteRestart `json:"restart"`
 	StartedAt        time.Time     `json:"started_at"`
@@ -262,7 +262,7 @@ func (s *Server) takesOutcome(w http.ResponseWriter, r *http.Request, outcome re
 }
 
 var outcomeWords = map[remote.Outcome]string{
-	remote.OutcomeOther:       "something else answers at this address, or nothing behind it does: it has to lead to this Helmyard",
+	remote.OutcomeOther:       "something else answers at this address, or nothing behind it does: it has to lead to this SessionBay",
 	remote.OutcomeHostChanged: "the address leads here, but the proxy on the way changes the name of the host: let it pass the Host header on unchanged",
 	remote.OutcomeSignIn:      "a sign-in or a redirect stands in front of this address, or it refused the request, so it could not be checked",
 	remote.OutcomeUnreachable: "this address could not be reached from this machine",
@@ -379,11 +379,11 @@ func (s *Server) changeRemote(ctx context.Context, w http.ResponseWriter, r *htt
 		if undo != nil {
 			log.Printf("api: %v", undo)
 			writeJSON(w, http.StatusInternalServerError, apiError{Reason: reasonHalfDone,
-				Error: "Helmyard could not restart, and could not put back what was set up before. The change is in force after the next start"})
+				Error: "SessionBay could not restart, and could not put back what was set up before. The change is in force after the next start"})
 			return true
 		}
 		// Also when somebody stops the daemon at this moment.
-		writeJSON(w, http.StatusInternalServerError, apiError{Reason: reasonNoRestart, Error: "Helmyard could not restart, so everything stays as it was. The reason is in its log"})
+		writeJSON(w, http.StatusInternalServerError, apiError{Reason: reasonNoRestart, Error: "SessionBay could not restart, so everything stays as it was. The reason is in its log"})
 		return false
 	}
 	answer["restarting"] = true

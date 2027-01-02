@@ -11,9 +11,9 @@ import (
 
 const (
 	// runOption is on the tmux session and names the run it was started for.
-	runOption = "@helmyard_run_id"
+	runOption = "@sessionbay_run_id"
 	// agentOption is on the pane of the agent. A pane the user splits off does not have it.
-	agentOption = "@helmyard_agent"
+	agentOption = "@sessionbay_agent"
 	// textHistory bounds the lines Text reads from above the screen.
 	textHistory = 5000
 )

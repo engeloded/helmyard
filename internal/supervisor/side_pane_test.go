@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // What an agent shows without a pane stays as it is, whatever lines are in it.

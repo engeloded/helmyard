@@ -7,11 +7,11 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/engeloded/helmyard/internal/api"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/jira"
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/api"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/jira"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const jiraCacheFile = "jira-cache.json"

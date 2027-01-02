@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 // planPage is the dialog that asks for the approval of a plan, as far as it is on the screen. A

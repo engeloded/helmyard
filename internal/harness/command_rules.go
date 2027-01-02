@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // CommandRules is how Chat treats an agent's commands. It names only what is special: any other

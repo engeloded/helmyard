@@ -3,11 +3,11 @@ package supervisor
 import (
 	"slices"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
-// normalScreen reports that Helmyard is the one to keep the session's agent off the alternate
+// normalScreen reports that SessionBay is the one to keep the session's agent off the alternate
 // screen. What the user chose for the agent wins.
 func (s *Supervisor) normalScreen(spec AgentSpec, row store.Session) bool {
 	if !s.cfg.NormalScreen {

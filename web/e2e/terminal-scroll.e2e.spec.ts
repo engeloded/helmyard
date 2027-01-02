@@ -4,7 +4,7 @@ import { OWN_VIEW, waitForTerminal } from './terminal-view'
 
 // Scrolling covers the distance of the gesture, whoever scrolls: an agent that tracks the mouse,
 // or tmux in a shell. And it ends with the gesture, also over a slow connection.
-// The run's HOME has no tmux.conf: that a shell scrolls at all is Helmyard's own `mouse on`.
+// The run's HOME has no tmux.conf: that a shell scrolls at all is SessionBay's own `mouse on`.
 
 const DESKTOP = { viewport: { width: 1440, height: 900 } }
 const PHONE = { ...devices['iPhone 13'], defaultBrowserType: undefined, deviceScaleFactor: 1 }
@@ -73,7 +73,7 @@ for (const engine of [chromium, webkit]) {
       rigTmux(session, 'send-keys', '-t', session.tmuxName, 'clear; seq 500', 'Enter')
       const desktop = await open(session, DESKTOP)
       const width = () => rigTmux(session, 'display-message', '-p', '-t', session.tmuxName, '#{window_width}').trim()
-      const cols = await desktop.evaluate(() => String((window as any).__helmyardXterm.cols))
+      const cols = await desktop.evaluate(() => String((window as any).__sessionbayXterm.cols))
       await expect.poll(width).toBe(cols)
       const phone = await open(session, PHONE)
       await expect.poll(width).not.toBe(cols)
@@ -148,7 +148,7 @@ for (const engine of [chromium, webkit]) {
           for (const type of ['focusin', 'focusout']) document.addEventListener(type, () => setTimeout(() => viewport.dispatchEvent(new Event('resize')), 50))
         })
       })
-      const rows = () => page.evaluate(() => (window as any).__helmyardXterm.rows as number)
+      const rows = () => page.evaluate(() => (window as any).__sessionbayXterm.rows as number)
       const input = page.getByRole('textbox', { name: 'Terminal command input' })
       const screen = page.locator('.xterm-helper-textarea')
       const all = await rows()
@@ -191,13 +191,13 @@ function copyModePosition(session: AgentSession): number {
 /** How many rows the page is up from the end. */
 function rowsUp(page: Page): Promise<number> {
   return page.evaluate(() => {
-    const buffer = (window as any).__helmyardXterm.buffer.active
+    const buffer = (window as any).__sessionbayXterm.buffer.active
     return buffer.baseY - buffer.viewportY
   })
 }
 
 function rowHeight(page: Page): Promise<number> {
-  return page.evaluate(() => document.querySelector('.xterm-screen')!.getBoundingClientRect().height / (window as any).__helmyardXterm.rows)
+  return page.evaluate(() => document.querySelector('.xterm-screen')!.getBoundingClientRect().height / (window as any).__sessionbayXterm.rows)
 }
 
 /** Puts the mouse over the terminal and tells how high a row is. */

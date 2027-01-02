@@ -56,7 +56,7 @@ func FuzzUnescape(f *testing.F) {
 
 func FuzzControl(f *testing.F) {
 	for _, seed := range []string{"%begin 1 2 1", "%end 1 2 1", "%output %1 a\\015", "%extended-output %1 3 : x", "%pause %1", "%exit", "%session-changed $1 a"} {
-		f.Add([]byte(seed), []byte("helmyard-stream-n head %1 80"))
+		f.Add([]byte(seed), []byte("sessionbay-stream-n head %1 80"))
 	}
 	f.Fuzz(func(_ *testing.T, a, b []byte) {
 		c := &control{nonce: "n", pane: "%1"}

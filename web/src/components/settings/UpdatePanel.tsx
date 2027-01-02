@@ -10,12 +10,12 @@ import { useShell } from '@/routes/shellContext'
 
 function Frame({ children }: { children: ReactNode }) {
   return (
-    <section id="version" aria-label="Version of Helmyard">
+    <section id="version" aria-label="Version of SessionBay">
       <h3 className="mb-1.5 px-1.5 text-sm font-medium text-muted-foreground">Version</h3>
       <div className="glass space-y-3 rounded-[1.375rem] p-4 text-sm">
         {children}
         <p className="text-muted-foreground">
-          <a href="https://github.com/engeloded/helmyard" target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2">
+          <a href="https://github.com/engeloded/sessionbay" target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2">
             Source
           </a>{' '}
           · AGPL-3.0
@@ -25,7 +25,7 @@ function Frame({ children }: { children: ReactNode }) {
   )
 }
 
-/** On the Settings page: the version that runs, a look for a newer one, also while Helmyard does not
+/** On the Settings page: the version that runs, a look for a newer one, also while SessionBay does not
  *  look by itself, and its install once the user confirmed it. */
 export function UpdatePanel() {
   const { healthz } = useShell()
@@ -43,7 +43,7 @@ export function UpdatePanel() {
     return (
       <Frame>
         <p>
-          Helmyard {healthz.version} <span className="text-muted-foreground">is a build from the source, which is never updated by itself.</span>
+          SessionBay {healthz.version} <span className="text-muted-foreground">is a build from the source, which is never updated by itself.</span>
         </p>
       </Frame>
     )
@@ -83,14 +83,14 @@ export function UpdatePanel() {
             )}
             {offer ? (
               <p>
-                Helmyard {offer.version} is available. You have {current}.{' '}
+                SessionBay {offer.version} is available. You have {current}.{' '}
                 <a href={offer.notes} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2">
                   Release notes
                 </a>
               </p>
             ) : (
               <p>
-                Helmyard {current}
+                SessionBay {current}
                 {checkedAt && !problem && (
                   <span role="status" className="text-muted-foreground">
                     {' '}
@@ -99,7 +99,7 @@ export function UpdatePanel() {
                 )}
               </p>
             )}
-            {offer && byHand && <p className="break-words text-muted-foreground">Helmyard cannot update itself here: {byHand}</p>}
+            {offer && byHand && <p className="break-words text-muted-foreground">SessionBay cannot update itself here: {byHand}</p>}
             {offer && !byHand && confirming === offer.version ? (
               <div className="space-y-2">
                 <p>

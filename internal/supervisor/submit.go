@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 // submit types the text and sends it, or queues it with an agent that works.

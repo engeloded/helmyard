@@ -13,7 +13,7 @@ import {
 // producer: both the command-input bar and the special-keys bar import these, so a
 // keystroke reaches the PTY identically whichever bar sent it. These tests pin every
 // byte sequence + the Ctrl/Alt latch composition (the G2 design, mirrored into
-// Helmyard's vendored terminal by G3).
+// SessionBay's vendored terminal by G3).
 
 describe("terminalKeys special-key bytes", () => {
   it("maps every special key to the exact PTY byte sequence", () => {

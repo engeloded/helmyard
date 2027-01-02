@@ -14,7 +14,7 @@ import (
 	"strings"
 	"sync"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // codexTellsOfAgents lets through what Codex says about other agents, its own turn and the user.

@@ -5,10 +5,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/jira"
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/jira"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // maxPromptValue is the longest title or type that a prompt takes.

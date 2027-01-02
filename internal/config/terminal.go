@@ -9,7 +9,7 @@ import (
 // TerminalView is what shows a session's terminal in the browser.
 type TerminalView string
 
-// The views: Helmyard's own terminal, or the browser's view of a tmux client as before.
+// The views: SessionBay's own terminal, or the browser's view of a tmux client as before.
 const (
 	TerminalViewOwn  TerminalView = "own"
 	TerminalViewTmux TerminalView = "tmux"
@@ -18,7 +18,7 @@ const (
 // AgentScreen says who chooses the screen that Claude Code and Codex draw on.
 type AgentScreen string
 
-// The screen modes: Helmyard starts the agents on the normal screen, so that the terminal has
+// The screen modes: SessionBay starts the agents on the normal screen, so that the terminal has
 // their history, or leaves it to the agent. What the user set for the agent wins either way.
 const (
 	AgentScreenNormal AgentScreen = "normal"
@@ -35,7 +35,7 @@ const (
 // Terminal says how the sessions' terminals work.
 type Terminal struct {
 	View TerminalView
-	// HistoryLimit is the history-limit of Helmyard's tmux server. A higher one of the user's
+	// HistoryLimit is the history-limit of SessionBay's tmux server. A higher one of the user's
 	// own tmux.conf stays. A session that runs already keeps its old limit.
 	HistoryLimit int
 	AgentScreen  AgentScreen

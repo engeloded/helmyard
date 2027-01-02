@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Server is an MCP server of an agent, with nothing that can hold a key: no argument, variable,

@@ -24,7 +24,7 @@ const (
 	digits  = "23456789"
 )
 
-// keyPattern is what this Helmyard calls a server in addresses of its pages.
+// keyPattern is what this SessionBay calls a server in addresses of its pages.
 var keyPattern = regexp.MustCompile(`^[a-z][a-z0-9]{5}$`)
 
 // ValidKey reports whether key can be that of a server.
@@ -61,7 +61,7 @@ func NewPair() (Pair, error) {
 	if err != nil {
 		return Pair{}, fmt.Errorf("servers: %w", err)
 	}
-	block, err := ssh.MarshalPrivateKey(private, "helmyard")
+	block, err := ssh.MarshalPrivateKey(private, "sessionbay")
 	if err != nil {
 		return Pair{}, fmt.Errorf("servers: %w", err)
 	}

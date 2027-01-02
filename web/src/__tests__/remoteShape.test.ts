@@ -23,7 +23,7 @@ const spoil = (value: Snapshot, path: (string | number)[], bad: unknown): unknow
 }
 
 describe('the live list of another server', () => {
-  it('is taken as Helmyard sends it, also with fields that are new', () => {
+  it('is taken as SessionBay sends it, also with fields that are new', () => {
     expect(isSnapshot(full())).toBe(true)
     expect(isSnapshot({ ...full(), new_field: { a: 1 } })).toBe(true)
     expect(isSnapshot(snapshotOf([]))).toBe(true)

@@ -1,9 +1,9 @@
-import { Columns2, Plus, Rows2 } from 'lucide-react'
+import { Columns2, Rows2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
 import { askCommand } from '@/lib/workspace/ask'
-import { useLabel, useShownKeys } from '@/lib/keys/store'
+import { useShownKeys } from '@/lib/keys/store'
 import { useCanSplit } from '@/lib/workspace/useCanSplit'
 
 const ITEMS = [
@@ -40,18 +40,5 @@ export function SidebarSplitMenu({ side }: { side?: 'right' | 'bottom' }) {
         <SplitItems />
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-/** NewTabButton opens another tab, including when the workspace has yet to open. */
-export function NewTabButton({ sidebar = false, side }: { sidebar?: boolean; side?: 'right' }) {
-  const label = useLabel()
-  if (!useCanSplit()) return null
-  return (
-    <Tip label={label('New tab', 'new tab')} side={side}>
-      <Button variant={sidebar ? 'outline' : 'ghost'} size="icon" className="min-tap-44 shrink-0 text-muted-foreground" aria-label="New tab" onClick={() => askCommand('new tab')}>
-        <Plus aria-hidden="true" className="h-5 w-5" />
-      </Button>
-    </Tip>
   )
 }

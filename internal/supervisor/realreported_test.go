@@ -12,10 +12,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/claudemod"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/claudemod"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // takesReports has the real agent report to a daemon that the returned switch turns off.
@@ -62,7 +62,7 @@ func (r *realAgent) takesReports() (isDown *atomic.Bool) {
 
 // It notices when Claude changes what a plugin can hear of its settings.
 func TestRealClaudeReportedSettings(t *testing.T) {
-	r := newRealAgent(t, "HELMYARD_REAL_CLAUDE", store.HarnessClaude)
+	r := newRealAgent(t, "SESSIONBAY_REAL_CLAUDE", store.HarnessClaude)
 	isDown := r.takesReports()
 	settings := filepath.Join(r.dir, ".claude", "settings.json")
 	r.put(settings, `{"model":"sonnet"}`)
@@ -88,7 +88,7 @@ func TestRealClaudeReportedSettings(t *testing.T) {
 	isDown.Store(true)
 	r.key(row, "BTab")
 	r.shows(row, "accept edits on")
-	if screen := r.screen(row); strings.Contains(strings.ToLower(screen), "helmyard") {
+	if screen := r.screen(row); strings.Contains(strings.ToLower(screen), "sessionbay") {
 		t.Errorf("the plugin shows:\n%s", screen)
 	}
 	isDown.Store(false)
@@ -112,7 +112,7 @@ func TestRealClaudeReportedSettings(t *testing.T) {
 	}
 	r.types(row, "say ok again")
 	r.until(row, "the effort of the turn", func() bool { return r.setupReported(row.ID).Effort != "" })
-	if r.api.asked("HELMYARD_REPORT") || r.api.asked("chat/reported") {
+	if r.api.asked("SESSIONBAY_REPORT") || r.api.asked("chat/reported") {
 		t.Error("the model was told of the plugin")
 	}
 }
@@ -120,7 +120,7 @@ func TestRealClaudeReportedSettings(t *testing.T) {
 // Claude tells of a default of two models only by its name in the settings, and a resume by that name
 // has both. What Claude runs gets none of the secret that it reports with.
 func TestRealClaudeTwoModelSettings(t *testing.T) {
-	r := newRealAgent(t, "HELMYARD_REAL_CLAUDE", store.HarnessClaude)
+	r := newRealAgent(t, "SESSIONBAY_REAL_CLAUDE", store.HarnessClaude)
 	r.takesReports()
 	settings := filepath.Join(r.dir, ".claude", "settings.json")
 	r.put(settings, `{"model":"opusplan[1m]"}`)
@@ -132,7 +132,7 @@ func TestRealClaudeTwoModelSettings(t *testing.T) {
 		r.until(row, model, func() bool { return strings.HasPrefix(r.setupReported(row.ID).Model, model) })
 	}
 	runs("Sonnet")
-	r.types(row, `!echo "secrets: $(env | grep -c ^HELMYARD_REPORT_SECRET)"`)
+	r.types(row, `!echo "secrets: $(env | grep -c ^SESSIONBAY_REPORT_SECRET)"`)
 	r.shows(row, "secrets: 0")
 
 	r.put(settings, `{"model":"haiku"}`)
@@ -169,7 +169,7 @@ func TestRealClaudeTwoModelSettings(t *testing.T) {
 
 // The default of the menu is one model, also where new sessions start with two.
 func TestRealClaudeMenuDefaultSettings(t *testing.T) {
-	r := newRealAgent(t, "HELMYARD_REAL_CLAUDE", store.HarnessClaude)
+	r := newRealAgent(t, "SESSIONBAY_REAL_CLAUDE", store.HarnessClaude)
 	r.takesReports()
 	r.put(filepath.Join(r.work, ".claude", "settings.json"), `{"model":"opusplan"}`)
 	req := r.request("real")
@@ -192,7 +192,7 @@ func TestRealClaudeMenuDefaultSettings(t *testing.T) {
 
 // Claude drops what a plugin keeps with a conversation when another one begins. The reports go on.
 func TestRealClaudeSettingsInTheNextConversation(t *testing.T) {
-	r := newRealAgent(t, "HELMYARD_REAL_CLAUDE", store.HarnessClaude)
+	r := newRealAgent(t, "SESSIONBAY_REAL_CLAUDE", store.HarnessClaude)
 	r.takesReports()
 	req := r.request("real")
 	req.Prompt, req.PermissionMode = "say ok", store.PermissionAsk

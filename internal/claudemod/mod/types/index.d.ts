@@ -7,6 +7,6 @@ export interface Place {
 
 declare module 'claude-code' {
   interface PluginState {
-    helmyard: { place: Place }
+    sessionbay: { place: Place }
   }
 }

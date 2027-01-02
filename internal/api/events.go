@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	contain "github.com/engeloded/helmyard/internal/guard" // guard is who may ask, here
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/store"
+	contain "github.com/engeloded/sessionbay/internal/guard" // guard is who may ask, here
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (

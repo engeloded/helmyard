@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 func (r *rig) configPath() string { return filepath.Join(r.dir, "config.yaml") }
@@ -74,7 +74,7 @@ func TestTheConfigurationIsReadSavedAndApplied(t *testing.T) {
 	}
 
 	r.service.absent = errors.New("the daemon does not run as a service")
-	if _, raw := r.json("POST", "/api/config/apply", nil, 409); !strings.Contains(raw, `"no_service"`) || !strings.Contains(raw, "helmyard serve") {
+	if _, raw := r.json("POST", "/api/config/apply", nil, 409); !strings.Contains(raw, `"no_service"`) || !strings.Contains(raw, "sessionbay serve") {
 		t.Errorf("%s", raw)
 	}
 	r.service.absent = nil

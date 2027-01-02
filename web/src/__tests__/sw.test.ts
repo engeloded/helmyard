@@ -146,7 +146,7 @@ describe('service worker push + notificationclick handlers', () => {
     const fakeSelf = createFakeSelf()
     await importSwWithFakeGlobal(fakeSelf)
     const payload: PushPayload = {
-      title: 'Helmyard: needs you',
+      title: 'SessionBay: needs you',
       body: '[PROJ-1] approve the ship?',
       edge: 'needs_human',
       ledger_id: 'row-42',
@@ -171,7 +171,7 @@ describe('service worker push + notificationclick handlers', () => {
       string,
       FakeNotificationOptions,
     ]
-    expect(title).toBe('Helmyard: needs you')
+    expect(title).toBe('SessionBay: needs you')
     expect(options.body).toBe('[PROJ-1] approve the ship?')
     // The deep_link is threaded into notification.data.url (notificationclick opens it).
     expect(options.data?.url).toBe('/sessions/row-42')
@@ -196,7 +196,7 @@ describe('service worker push + notificationclick handlers', () => {
     const fakeSelf = createFakeSelf()
     await importSwWithFakeGlobal(fakeSelf)
     const payload: PushPayload = {
-      title: 'Helmyard',
+      title: 'SessionBay',
       body: 'a identity-less event',
       edge: 'needs_human',
     }
@@ -228,14 +228,14 @@ describe('service worker push + notificationclick handlers', () => {
       string,
       FakeNotificationOptions,
     ]
-    expect(title).toBe('Helmyard')
+    expect(title).toBe('SessionBay')
     expect(options.body).toBe('plain-text-body')
   })
 
   it('notificationclick opens the deep_link when no existing window matches', async () => {
     const fakeSelf = createFakeSelf()
     await importSwWithFakeGlobal(fakeSelf)
-    const notif = fakeSelf.__buildNotification('Helmyard: needs you', {
+    const notif = fakeSelf.__buildNotification('SessionBay: needs you', {
       body: 'approve?',
       data: { url: '/sessions/row-99' },
       tag: 'row-99',
@@ -264,7 +264,7 @@ describe('service worker push + notificationclick handlers', () => {
       { url: 'http://localhost/sessions/row-99', focus: focusSpy } as unknown as WindowClient,
     ])
     await importSwWithFakeGlobal(fakeSelf)
-    const notif = fakeSelf.__buildNotification('Helmyard: needs you', {
+    const notif = fakeSelf.__buildNotification('SessionBay: needs you', {
       body: 'approve?',
       data: { url: '/sessions/row-99' },
       tag: 'row-99',
@@ -292,7 +292,7 @@ describe('service worker push + notificationclick handlers', () => {
       { url: 'http://localhost/sessions/row-99', focus: focusSpy, postMessage } as unknown as WindowClient,
     ])
     await importSwWithFakeGlobal(fakeSelf)
-    const notif = fakeSelf.__buildNotification('Helmyard: needs you', {
+    const notif = fakeSelf.__buildNotification('SessionBay: needs you', {
       body: 'approve?',
       data: { url: '/sessions/row-99?view=chat' },
       tag: 'row-99',
@@ -318,7 +318,7 @@ describe('service worker push + notificationclick handlers', () => {
       { url: 'http://localhost/sessions/other', focus: vi.fn(async () => ({})) } as unknown as WindowClient,
     ])
     await importSwWithFakeGlobal(fakeSelf)
-    const notif = fakeSelf.__buildNotification('Helmyard: needs you', {
+    const notif = fakeSelf.__buildNotification('SessionBay: needs you', {
       body: 'approve?',
       data: { url: '/sessions/row-77' },
       tag: 'row-77',
@@ -343,7 +343,7 @@ describe('service worker push + notificationclick handlers', () => {
       await importSwWithFakeGlobal(fakeSelf)
       let done: Promise<unknown> = Promise.resolve()
       fakeSelf.__dispatch('notificationclick', {
-        notification: fakeSelf.__buildNotification('Helmyard', { data: { url } }),
+        notification: fakeSelf.__buildNotification('SessionBay', { data: { url } }),
         waitUntil: (p: Promise<unknown>) => {
           done = p
         },

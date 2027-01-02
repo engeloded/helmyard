@@ -26,7 +26,7 @@ test.afterAll(async () => {
   }
 })
 
-const shot = (page: Page, name: string) => (process.env.HELMYARD_SHOTS ? page.screenshot({ path: `${process.env.HELMYARD_SHOTS}/${name}-${test.info().project.name}.png` }) : undefined)
+const shot = (page: Page, name: string) => (process.env.SESSIONBAY_SHOTS ? page.screenshot({ path: `${process.env.SESSIONBAY_SHOTS}/${name}-${test.info().project.name}.png` }) : undefined)
 const bells = async () => (await daemonApi().get<{ items: { title: string }[] }>('/notifications')).items.map((bell) => bell.title)
 const sideways = (page: Page, of: string) => page.locator(of).first().evaluate((el) => el.scrollWidth - el.clientWidth)
 

@@ -7,9 +7,9 @@ import (
 	"log"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // RestartRefused says why a request left the current run in place.
@@ -68,7 +68,7 @@ func (s *Supervisor) Restart(ctx context.Context, id, expectedRun string) (store
 		effort = "" // Codex retains the conversation's setup when given neither.
 	}
 	// Preparing the new command may take time. The browser terminal and native tmux
-	// can still type while Helmyard holds its own locks, so look again before stopping.
+	// can still type while SessionBay holds its own locks, so look again before stopping.
 	check := func() error {
 		current, err := s.restartTarget(ctx, row, expectedRun)
 		if err != nil {

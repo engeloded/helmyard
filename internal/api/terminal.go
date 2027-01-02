@@ -15,9 +15,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 const (
@@ -88,8 +88,8 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 	streamTerminal(conn, handle, s.limits, gone)
 }
 
-// TerminalCheck says that an attach would be admitted, and which views this Helmyard can give,
-// the one it prefers first. A Helmyard that names none has tmux's only.
+// TerminalCheck says that an attach would be admitted, and which views this SessionBay can give,
+// the one it prefers first. A SessionBay that names none has tmux's only.
 type TerminalCheck struct {
 	Attachable bool                  `json:"attachable"`
 	Views      []config.TerminalView `json:"views,omitempty"`

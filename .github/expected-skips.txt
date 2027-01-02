@@ -4,13 +4,13 @@
 # ticket board, and e2e for browser tests, which are named by the reason that they give.
 
 # Those that need a real Claude Code or Codex. No CI job has them. Run them by hand before a release:
-#   HELMYARD_REAL_CODEX=$(command -v codex) go test ./internal/hooks ./internal/agentconf ./internal/chat
+#   SESSIONBAY_REAL_CODEX=$(command -v codex) go test ./internal/hooks ./internal/agentconf ./internal/chat
 # TestRealAgents, TestRealAgentsFolders and TestRealHooks also need a login and cost model turns, so
 # they have the build tag "realagents": see the head of the two realagents_test.go.
 any      internal/hooks TestApproveOnlyOursWithTheRealCodex
 any      internal/chat TestInstalledCodexStillLogsItsText
 # These two need neither a login nor a model: they answer the agents themselves.
-#   HELMYARD_REAL_CLAUDE=$(command -v claude) HELMYARD_REAL_CODEX=$(command -v codex) \
+#   SESSIONBAY_REAL_CLAUDE=$(command -v claude) SESSIONBAY_REAL_CODEX=$(command -v codex) \
 #     go test ./internal/supervisor -run 'TestReal.*(Names|Settings)'
 any      internal/supervisor TestRealClaudeNames
 any      internal/supervisor TestRealCodexNames
@@ -28,11 +28,14 @@ macos    internal/service TestSystemdReadsTheUnit
 macos    internal/editor TestUnit
 macos    internal/supervisor TestTheAgentIsThePreferredVictim
 macos    packaging TestReleaseInstallUpgradeAndUninstall
+# The move from the earlier name is tested against stand-ins for systemd. On macOS the script uses launchd,
+# and that part of it has no test.
+macos    packaging TestMigration
 # Its SSH server does not run as a user's program. The tests with a stand-in for ssh do run there.
 macos    internal/servers TestWithARealSSHServer
 macos    internal/servers TestASilentNetworkIsNoticedAndComesBack
 macos    packaging TestInstallFromTheWebUpdateAndGoBack
-macos    cmd/helmyard TestTheNetworkWithARealDaemon
+macos    cmd/sessionbay TestTheNetworkWithARealDaemon
 
 pytest   no ticket has a file in a database
 

@@ -9,8 +9,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 // codexHome is a Codex folder with one conversation, and the folder of its logs.

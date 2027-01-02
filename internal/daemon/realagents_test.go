@@ -10,7 +10,7 @@
 //
 // The hooks are given for the run only (Claude: --settings; Codex: -c), so no settings file
 // of the user is changed. The agents keep their conversations in the user's home, as they
-// always do. HELMYARD_REAL_CODEX_MODEL sets the Codex model.
+// always do. SESSIONBAY_REAL_CODEX_MODEL sets the Codex model.
 package daemon
 
 import (
@@ -30,14 +30,14 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/client"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/client"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 const realWait = 2 * time.Minute
@@ -66,7 +66,7 @@ func realSetup(t *testing.T, kind store.Harness, prompt string) *realHooks {
 // realDaemon has the agent "real", and names the model to start it with.
 func realDaemon(t *testing.T, kind store.Harness) (r *realHooks, model string) {
 	t.Helper()
-	allowed := []string{"HOME", "PATH", "TERM", "LANG", "USER", "SHELL", "HELMYARD_REAL_CODEX_MODEL", rigEnv}
+	allowed := []string{"HOME", "PATH", "TERM", "LANG", "USER", "SHELL", "SESSIONBAY_REAL_CODEX_MODEL", rigEnv}
 	for _, kv := range os.Environ() {
 		if key, _, _ := strings.Cut(kv, "="); !slices.Contains(allowed, key) {
 			t.Fatalf("%s is set: run this with a clean environment, as the file's comment says", key)
@@ -99,7 +99,7 @@ func realDaemon(t *testing.T, kind store.Harness) (r *realHooks, model string) {
 	}
 	r.check(json.Unmarshal(raw, &settings))
 	// Only the names of the app's variables are recorded, never a value of the environment.
-	record := fmt.Sprintf("{ cat; echo; env | grep -o '^HELMYARD_[A-Z_]*' | tr '\\n' ' '; echo; } >> '%s'", r.payloads)
+	record := fmt.Sprintf("{ cat; echo; env | grep -o '^SESSIONBAY_[A-Z_]*' | tr '\\n' ' '; echo; } >> '%s'", r.payloads)
 	for event := range settings.Hooks {
 		settings.Hooks[event] = append(settings.Hooks[event], map[string]any{
 			"matcher": settings.Hooks[event][0]["matcher"], "hooks": []any{map[string]any{"type": "command", "command": record}},
@@ -110,7 +110,7 @@ func realDaemon(t *testing.T, kind store.Harness) (r *realHooks, model string) {
 	model = "haiku"
 	command := []string{"claude", "--setting-sources", "project,local", "--strict-mcp-config", "--settings", file.Path}
 	if kind == store.HarnessCodex {
-		model = cmp.Or(os.Getenv("HELMYARD_REAL_CODEX_MODEL"), "gpt-6.2-sol")
+		model = cmp.Or(os.Getenv("SESSIONBAY_REAL_CODEX_MODEL"), "gpt-6.2-sol")
 		command = []string{"codex", "--dangerously-bypass-hook-trust", "--disable", "memories",
 			"-c", "check_for_update_on_startup=false", "-c", `model_reasoning_effort="low"`,
 			"-c", fmt.Sprintf(`projects={%q={trust_level="trusted"}}`, work)}
@@ -164,7 +164,7 @@ func (r *realHooks) await(what string, ok func() bool) {
 			r.keys("Enter")
 			answered = true
 		}
-		if time.Now().After(deadline) || strings.Contains(shown, "[helmyard] The agent ended") {
+		if time.Now().After(deadline) || strings.Contains(shown, "[sessionbay] The agent ended") {
 			r.t.Fatalf("gave up: %s\nwaits: %+v\nhooks: %s\nscreen:\n%s", what, r.d.Waits(), r.seen(), shown)
 		}
 	}
@@ -207,8 +207,8 @@ func (r *realHooks) seen() string {
 func (r *realHooks) reached(event string) {
 	r.t.Helper()
 	for line := range strings.Lines(r.seen()) {
-		if strings.HasPrefix(line, event) && strings.Contains(line, "HELMYARD_SESSION_ID") &&
-			strings.Contains(line, "HELMYARD_DATA_DIR") {
+		if strings.HasPrefix(line, event) && strings.Contains(line, "SESSIONBAY_SESSION_ID") &&
+			strings.Contains(line, "SESSIONBAY_DATA_DIR") {
 			return
 		}
 	}

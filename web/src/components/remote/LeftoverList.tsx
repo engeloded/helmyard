@@ -12,7 +12,7 @@ export function LeftoverList({ leftovers, toast, children }: { leftovers: Remote
       {leftovers.map((one) => (
         <div key={one.command} className="space-y-1">
           <p className="break-all font-mono text-[13px]">{one.origin}</p>
-          <p className="text-xs text-muted-foreground">By hand, on the machine that runs Helmyard:</p>
+          <p className="text-xs text-muted-foreground">By hand, on the machine that runs SessionBay:</p>
           <CopyCommand command={one.command} toast={toast} />
         </div>
       ))}

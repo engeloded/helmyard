@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Model is one that an agent offers.

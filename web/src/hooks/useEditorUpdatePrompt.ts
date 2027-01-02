@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import type { EditorUpdateStatus } from '@/api/editor'
 import type { ToastFn } from '@/routes/shellContext'
 
-const SEEN = 'helmyard-editor-update-seen'
+const SEEN = 'sessionbay-editor-update-seen'
 export const EDITOR_UPDATE_OFFER = 'editor-release-offer'
 export const EDITOR_UPDATE_PROGRESS = 'editor-release-progress'
 

@@ -66,7 +66,7 @@ def wait_for_listener(child, check, label):
 @contextmanager
 def daemon(binary, root):
     port = free_port()
-    # Safari need not resolve Helmyard's generated *.localhost alias.
+    # Safari need not resolve SessionBay's generated *.localhost alias.
     origin = f"http://localhost:{port}"
     config = root / "config.yaml"
     config.write_text(
@@ -87,9 +87,9 @@ def daemon(binary, root):
         "SHELL": "/bin/bash",
         "TERM": "xterm-256color",
         "TMPDIR": str(root),
-        "HELMYARD_DATA_DIR": str(root / "data"),
-        "HELMYARD_CONFIG": str(config),
-        "HELMYARD_TMUX_DIR": str(root / "tmux"),
+        "SESSIONBAY_DATA_DIR": str(root / "data"),
+        "SESSIONBAY_CONFIG": str(config),
+        "SESSIONBAY_TMUX_DIR": str(root / "tmux"),
     }
 
     # Let the installer detach its private disk image if the run is interrupted.
@@ -106,7 +106,7 @@ def daemon(binary, root):
                 conn.request("GET", "/api/healthz")
                 return conn.getresponse().status == 200
 
-        wait_for_listener(child, ready, "private Helmyard daemon")
+        wait_for_listener(child, ready, "private SessionBay daemon")
         made = subprocess.run(
             [binary, "login", "--json"], cwd=root, env=env, check=True,
             capture_output=True, timeout=15,

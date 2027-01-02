@@ -262,13 +262,13 @@ describe('SettingsPage', () => {
   it('warns on the row of an agent whose program is newer than the tested one', async () => {
     api.versions.mockResolvedValue([{ harness: 'claude', program: '/bin/claude', version: '9.0.0', tested: '2.1.0', newer: true, agents: ['work'] }])
     await open()
-    expect(await screen.findByText('Claude Code 9.0.0 is newer than 2.1.0, the last tested with this Helmyard: Chat may misread it.')).toBeInTheDocument()
+    expect(await screen.findByText('Claude Code 9.0.0 is newer than 2.1.0, the last tested with this SessionBay: Chat may misread it.')).toBeInTheDocument()
   })
 
   it('says on an agent’s row why it cannot be used', async () => {
-    api.offered.mockResolvedValue({ default: '', permission_mode: 'ask', items: [], unavailable: [{ name: 'work', harness: 'claude', reason: 'restart Helmyard to use it' }] })
+    api.offered.mockResolvedValue({ default: '', permission_mode: 'ask', items: [], unavailable: [{ name: 'work', harness: 'claude', reason: 'restart SessionBay to use it' }] })
     await open()
-    expect(await screen.findByText('restart Helmyard to use it')).toBeInTheDocument()
+    expect(await screen.findByText('restart SessionBay to use it')).toBeInTheDocument()
   })
 
   it('says that the settings decide which commands run', async () => {
@@ -674,7 +674,7 @@ describe('SettingsPage: what a choice decides', () => {
     for (const label of ['Server', 'Topic', 'Priority: usage limit', 'Address in links', 'Hide details in pop-ups']) expect(screen.queryByLabelText(label)).toBeNull()
     flip('Alerts through ntfy')
     for (const label of ['Server', 'Priority: usage limit', 'Address in links']) expect(screen.getByLabelText(label)).toBeInTheDocument()
-    expect(screen.getByLabelText<HTMLInputElement>('Topic').value).toMatch(/^helmyard-/)
+    expect(screen.getByLabelText<HTMLInputElement>('Topic').value).toMatch(/^sessionbay-/)
     flip('Alerts through ntfy')
     expect(at('notifications').getByText(/kept in the config file: Topic\./)).toBeInTheDocument()
     flip('Web push')
@@ -690,7 +690,7 @@ describe('SettingsPage: what a choice decides', () => {
     ]
     await start('', 'general', { fields: [...fields, ...terminal] })
     const card = within(screen.getByRole('region', { name: 'Terminal' }))
-    expect(card.getByText('Helmyard’s own')).toBeInTheDocument()
+    expect(card.getByText('SessionBay’s own')).toBeInTheDocument()
     expect(card.getByText('Agent’s choice')).toBeInTheDocument()
     expect(card.getByLabelText('Lines of history')).toHaveAttribute('placeholder', '50000')
     type('Lines of history', '80000')
@@ -712,7 +712,7 @@ describe('SettingsPage: what a choice decides', () => {
   it('keeps the Codex update check under Agents and writes the same config key', async () => {
     const updates: ConfigField[] = [
       { path: 'updates', type: 'group', description: 'New releases.' },
-      { path: 'updates.check', type: 'flag', default: true, description: 'Check for Helmyard releases.' },
+      { path: 'updates.check', type: 'flag', default: true, description: 'Check for SessionBay releases.' },
       { path: 'updates.codex', type: 'flag', default: false, description: 'Update Codex yourself with codex update.' },
     ]
     await start('', 'general', { fields: [...fields, ...updates] })
@@ -754,7 +754,7 @@ describe('SettingsPage: what a choice decides', () => {
   it('says that an address is waited for', async () => {
     api.setup.mockResolvedValue({ pending: false, agents: [], listen: { address: '10.8.0.20:7171', by: '', waits_for: '10.8.0.20:7171', network: [] } })
     await start('listen: 10.8.0.20:7171\n', 'network')
-    expect(await screen.findByText(/Helmyard waits for/)).toHaveTextContent('10.8.0.20:7171, an address that this machine does not have now (a VPN that is not up?), and will answer there once the address is there. Until then it is reached directly only from this machine, and from elsewhere through the remote access')
+    expect(await screen.findByText(/SessionBay waits for/)).toHaveTextContent('10.8.0.20:7171, an address that this machine does not have now (a VPN that is not up?), and will answer there once the address is there. Until then it is reached directly only from this machine, and from elsewhere through the remote access')
   })
 
   it('always asks about helpers, and about folders only with hooks', async () => {
@@ -876,9 +876,9 @@ describe('SettingsPage: restart', () => {
   })
 
   it('tells how to restart where it cannot, and why a restart was refused', async () => {
-    api.get.mockResolvedValue(needed({ restart: { needed: true, available: false, how: 'end helmyard serve and start it again' } }))
+    api.get.mockResolvedValue(needed({ restart: { needed: true, available: false, how: 'end sessionbay serve and start it again' } }))
     renderSettings()
-    expect(await screen.findByText(/end helmyard serve and start it again/)).toBeInTheDocument()
+    expect(await screen.findByText(/end sessionbay serve and start it again/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
   })
 

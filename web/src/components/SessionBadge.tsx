@@ -10,10 +10,10 @@ export function SessionBadge({ view, agentExited, exitCode, paused, compact = fa
   const badgeClass = compact ? 'block min-w-0 truncate text-xs' : 'text-xs'
   return (
     <div className={compact ? 'flex min-w-0 items-center gap-1' : 'flex flex-wrap items-center gap-1'}>
-      {agentExited && <Badge variant="muted" className={badgeClass}>{agentFailed({ agent_exited: agentExited, exit_code: exitCode }) ? `agent ended, status ${exitCode}` : 'agent ended'}</Badge>}
-      {paused && <Badge variant="secondary" className={badgeClass} title={pauseText(paused)}>{pauseLabel(paused)}</Badge>}
-      {view === 'needs_you' && <Badge variant="warning" className={badgeClass}>{LOOKS[view].label}</Badge>}
-      {view === 'finished' && <Badge variant="news" className={badgeClass}>{LOOKS[view].label}</Badge>}
+      {agentExited && <Badge variant={LOOKS.ended.badge} className={badgeClass}>{agentFailed({ agent_exited: agentExited, exit_code: exitCode }) ? `agent ended, status ${exitCode}` : 'agent ended'}</Badge>}
+      {paused && <Badge variant={LOOKS.paused.badge} className={badgeClass} title={pauseText(paused)}>{pauseLabel(paused)}</Badge>}
+      {view === 'needs_you' && <Badge variant={LOOKS[view].badge} className={badgeClass}>{LOOKS[view].label}</Badge>}
+      {view === 'finished' && <Badge variant={LOOKS[view].badge} className={badgeClass}>{LOOKS[view].label}</Badge>}
     </div>
   )
 }

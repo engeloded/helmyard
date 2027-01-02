@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/doctor"
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/tailscale"
-	"github.com/engeloded/helmyard/internal/tailscale/tailscaletest"
+	"github.com/engeloded/sessionbay/internal/doctor"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/tailscale/tailscaletest"
 )
 
 const (
@@ -38,9 +38,9 @@ func TestTheEntryOfTailscale(t *testing.T) {
 	}{
 		{name: "all well", record: record, before: served},
 		{name: "nothing set up", before: func(f *tailscaletest.Fake) { f.Write("hang", "") }},
-		{name: "gone", record: record, level: doctor.Warn, said: "does not serve " + tailAt, fix: "helmyard remote"},
+		{name: "gone", record: record, level: doctor.Warn, said: "does not serve " + tailAt, fix: "sessionbay remote"},
 		{name: "foreign", record: record, before: func(f *tailscaletest.Fake) { f.Write("at-7443", "http://127.0.0.1:3000") },
-			level: doctor.Warn, said: "something else", fix: "helmyard remote"},
+			level: doctor.Warn, said: "something else", fix: "sessionbay remote"},
 		{name: "public", record: record, before: func(f *tailscaletest.Fake) {
 			f.Write("serve", `{"AllowFunnel":{"`+tailscaletest.Name+`:7443":true}}`)
 		}, level: doctor.Fail, said: "Funnel", fix: "tailscale funnel status"},
@@ -52,14 +52,14 @@ func TestTheEntryOfTailscale(t *testing.T) {
 			f.Write("status", `{"BackendState":"Running","Self":{"DNSName":"`+tailscaletest.Name+`."}}`)
 		}, level: doctor.Warn, said: "certificates", fix: "admin/dns"},
 		{name: "renamed", record: record, before: func(f *tailscaletest.Fake) { f.Rename("other.tail1234.ts.net") },
-			level: doctor.Warn, said: "other.tail1234.ts.net", fix: "helmyard remote"},
-		{name: "not installed", record: record, missing: true, level: doctor.Warn, said: "not found", fix: "helmyard remote off"},
+			level: doctor.Warn, said: "other.tail1234.ts.net", fix: "sessionbay remote"},
+		{name: "not installed", record: record, missing: true, level: doctor.Warn, said: "not found", fix: "sessionbay remote off"},
 		{name: "slow", record: record, before: func(f *tailscaletest.Fake) { f.Write("hang", "") }, level: doctor.Warn, said: "did not answer", fix: "tailscale status"},
 		{name: "unclear", record: record, before: func(f *tailscaletest.Fake) { f.Write("status", "{") }, level: doctor.Warn, said: "did not answer"},
 		{name: "left over", left: []tailscale.Place{place}, before: served, level: doctor.Warn, said: "still served", fix: place.OffCommand()},
 		{name: "left and changed", left: []tailscale.Place{place}, before: func(f *tailscaletest.Fake) {
 			f.Write("serve", `{"TCP":{"7443":{"TCPForward":"127.0.0.1:7171"}}}`)
-		}, level: doctor.Warn, said: "still leads to Helmyard", fix: place.OffCommand()},
+		}, level: doctor.Warn, said: "still leads to SessionBay", fix: place.OffCommand()},
 		{name: "left, but gone", left: []tailscale.Place{place}},
 		{name: "left and not to be seen", left: []tailscale.Place{place}, missing: true, level: doctor.Warn, said: "may still", fix: place.OffCommand()},
 		{name: "on the list and in the record", record: record, left: []tailscale.Place{place}, before: served},

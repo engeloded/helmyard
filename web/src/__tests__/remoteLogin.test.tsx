@@ -146,7 +146,7 @@ describe('DeviceLogin', () => {
   })
 
   it('says why no code was made', async () => {
-    api.code.mockRejectedValue(new Error('Helmyard is not reached at this address over https'))
+    api.code.mockRejectedValue(new Error('SessionBay is not reached at this address over https'))
     show()
     fireEvent.click(await button())
     expect(await screen.findByRole('alert')).toHaveTextContent('not reached at this address')

@@ -1,53 +1,38 @@
-import type { ITerminalOptions } from "@xterm/xterm";
-import type { Palette } from "@/lib/palette";
+import type { ITerminalOptions, ITheme } from "@xterm/xterm";
+import type { Palette } from "../../lib/palette.ts";
+import colours from "./terminalColors.json" with { type: "json" };
 
 type TerminalLook = Required<Pick<ITerminalOptions, "theme" | "minimumContrastRatio">>;
 
-const NIGHT: TerminalLook = {
-  theme: {
-    background: "#070b09",
-    foreground: "#e2e8f0",
-    cursor: "#f1f5f9",
-    selectionBackground: "rgba(148, 163, 184, 0.35)",
-  },
-  minimumContrastRatio: 1,
-};
+export interface SearchColours {
+  matchBackground: string;
+  matchOverviewRuler: string;
+  activeMatchBackground: string;
+  activeMatchColorOverviewRuler: string;
+}
 
-/** Programs that started at night go on in the pale colours of a dark terminal, so on white xterm
- *  darkens whatever would not be readable. */
-const DAY: TerminalLook = {
-  theme: {
-    background: "#ffffff",
-    foreground: "#1e293b",
-    cursor: "#1e293b",
-    cursorAccent: "#ffffff",
-    selectionBackground: "rgba(71, 85, 105, 0.25)",
-    black: "#1e293b",
-    red: "#b91c1c",
-    green: "#15803d",
-    yellow: "#a16207",
-    blue: "#1d4ed8",
-    magenta: "#a21caf",
-    cyan: "#0e7490",
-    white: "#e2e8f0",
-    brightBlack: "#64748b",
-    brightRed: "#dc2626",
-    brightGreen: "#16a34a",
-    brightYellow: "#ca8a04",
-    brightBlue: "#2563eb",
-    brightMagenta: "#c026d3",
-    brightCyan: "#0891b2",
-    brightWhite: "#f8fafc",
-  },
-  minimumContrastRatio: 4.5,
-};
+const of = (isDay: boolean, palette: Palette) => colours[palette][isDay ? "light" : "dark"];
 
-/** A neutral palette has no green in its night, as --terminal-night of index.css says. */
-const NIGHT_BACKGROUND: Partial<Record<Palette, string>> = { paper: "#0a0a0a", graphite: "#121212" };
-
-/** The colours of the terminal, and so of tmux in it, in the app's day or night mode. */
+/** The colours of the terminal, in the app's day or night mode. Both views have them, and the
+ *  terminal of the editor. They come from scripts/term-theme.mjs. Programs that started at night
+ *  go on in the pale colours of a dark terminal, so xterm darkens whatever would not be readable. */
 export function terminalLook(isDay: boolean, palette: Palette): TerminalLook {
-  if (isDay) return DAY;
-  const background = NIGHT_BACKGROUND[palette];
-  return background ? { ...NIGHT, theme: { ...NIGHT.theme, background } } : NIGHT;
+  const theme: ITheme = { ...of(isDay, palette).theme };
+  return { theme, minimumContrastRatio: 4.5 };
+}
+
+/** The look while searching: the selection is then the match that is looked at, and marked as one. */
+export function searchingLook(isDay: boolean, palette: Palette): TerminalLook {
+  const { search, activeMatchForeground } = of(isDay, palette);
+  const found = `${search.activeMatchBackground}ff`;
+  const { theme, minimumContrastRatio } = terminalLook(isDay, palette);
+  return {
+    theme: { ...theme, selectionBackground: found, selectionInactiveBackground: found, selectionForeground: activeMatchForeground },
+    minimumContrastRatio,
+  };
+}
+
+/** The marks of a search. They are amber in every palette, as all that wants a look. */
+export function searchColours(isDay: boolean, palette: Palette): SearchColours {
+  return of(isDay, palette).search;
 }

@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 func (s *Server) restartSession(w http.ResponseWriter, r *http.Request) {
@@ -60,6 +60,6 @@ func restartRefusal(reason store.MessageRefusal) string {
 	case store.RefusedBusy:
 		return "Wait for the agent to finish its work before restarting."
 	default:
-		return "Helmyard could not confirm that the agent was ready to restart. Check its terminal and try again."
+		return "SessionBay could not confirm that the agent was ready to restart. Check its terminal and try again."
 	}
 }

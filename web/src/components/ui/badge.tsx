@@ -14,9 +14,13 @@ const badgeVariants = cva(
         destructive:
           'border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/80',
         outline: 'text-foreground',
-        warning: 'border-warning bg-warning-soft text-warning-foreground hover:bg-warning/10',
+        warning: 'border-warning bg-warning-soft text-warning-foreground',
         news: 'border-news-border bg-news-soft text-news-text',
+        // Something failed, said in a word.
+        error: 'border-destructive-border bg-destructive-soft text-destructive-text',
         success: 'border-transparent bg-success-soft text-success',
+        // The agent is working: the palette's own colour, and no colour of an outcome.
+        running: 'border-transparent bg-telemetry-soft text-telemetry',
         muted: 'border-transparent bg-muted text-muted-foreground',
       },
     },

@@ -18,7 +18,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	browserruntime "github.com/engeloded/helmyard/internal/browser/runtime"
+	browserruntime "github.com/engeloded/sessionbay/internal/browser/runtime"
 )
 
 func TestNativeChromium(t *testing.T) {
@@ -45,10 +45,10 @@ func TestNativeChromium(t *testing.T) {
 		})
 	}
 	// GPU hosts can require hardware compositing. CI can use Chromium's software fallback.
-	if os.Getenv("HELMYARD_NATIVE_REQUIRE_GPU") == "1" {
+	if os.Getenv("SESSIONBAY_NATIVE_REQUIRE_GPU") == "1" {
 		t.Run("hardware compositor", func(t *testing.T) { nativeHardwareCompositor(t, pair) })
 	}
-	if address := os.Getenv("HELMYARD_NATIVE_PUBLIC_URL"); address != "" {
+	if address := os.Getenv("SESSIONBAY_NATIVE_PUBLIC_URL"); address != "" {
 		t.Run("public HTTPS", func(t *testing.T) {
 			child := nativeChild(t, pair, scope{})
 			mustNavigate(t, child, child.root.Session, address)
@@ -73,7 +73,7 @@ func nativeHardwareCompositor(t *testing.T, pair browserruntime.Pair) {
 
 func nativePair(t *testing.T, data string) browserruntime.Pair {
 	t.Helper()
-	executable := os.Getenv("HELMYARD_NATIVE_TEST_CHROMIUM")
+	executable := os.Getenv("SESSIONBAY_NATIVE_TEST_CHROMIUM")
 	if executable == "" {
 		if err := InstallRuntime(t.Context(), data); err != nil {
 			t.Fatal(err)

@@ -47,7 +47,7 @@ describe('SessionDetailPage', () => {
     world.session = make({ ticket_key: 'PROJ-1', recovery: 'ask' })
     renderDetail()
     await openDetails()
-    for (const value of ['/home/u/s1', 'opus', 'PROJ-1', 'helmyard-s1']) expect(screen.getByText(value)).toBeInTheDocument()
+    for (const value of ['/home/u/s1', 'opus', 'PROJ-1', 'sessionbay-s1']) expect(screen.getByText(value)).toBeInTheDocument()
     expect(world.reads).toBe(1)
   })
 
@@ -161,7 +161,7 @@ describe('SessionDetailPage', () => {
       await waitFor(() => {
         expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument()
       })
-      world.session = make({ state: 'running', tmux_session: 'Helmyard-s1' })
+      world.session = make({ state: 'running', tmux_session: 'SessionBay-s1' })
       fireEvent.click(screen.getByRole('button', { name: 'Resume' }))
       await waitFor(() => {
         expect(world.reads).toBe(2)
@@ -222,7 +222,7 @@ describe('SessionDetailPage', () => {
 
 describe('SessionDetailPage of a shell', () => {
   it('is its terminal: there is no Chat, also where this browser once chose it', async () => {
-    window.localStorage.setItem('helmyard-session-views', JSON.stringify([['s1', 'chat']]))
+    window.localStorage.setItem('sessionbay-session-views', JSON.stringify([['s1', 'chat']]))
     world.session = make({ agent: 'shell', harness: 'shell', session_id: '' })
     renderDetail()
     expect(await screen.findByTestId('stub-web-terminal')).toBeInTheDocument()
@@ -246,7 +246,7 @@ describe('SessionDetailPage of a session on another server', () => {
   const id = 'kf3x9a~s1'
 
   it('does not call it running while its server is away', async () => {
-    window.localStorage.setItem('helmyard-session-views', `[["${id}","terminal"]]`)
+    window.localStorage.setItem('sessionbay-session-views', `[["${id}","terminal"]]`)
     world.servers = [{ ...there, state: 'offline' }]
     world.session = make({ id })
     world.snapshot = snapshotOf([{ ...make({ id }), activity: 'working' }])
@@ -256,7 +256,7 @@ describe('SessionDetailPage of a session on another server', () => {
   })
 
   it('names the server, connects the terminal through it, and offers no editor of this machine', async () => {
-    window.localStorage.setItem('helmyard-session-views', `[["${id}","terminal"]]`)
+    window.localStorage.setItem('sessionbay-session-views', `[["${id}","terminal"]]`)
     world.healthz = { status: 'ok', editor: { installed: true, running: true } }
     world.servers = [there]
     world.session = make({ id })
@@ -269,7 +269,7 @@ describe('SessionDetailPage of a session on another server', () => {
   })
 
   it.each(['online', 'offline', 'connecting'] as const)('shows the quota only while its server is there: %s', async (state) => {
-    window.localStorage.setItem('helmyard-session-views', `[["${id}","terminal"]]`)
+    window.localStorage.setItem('sessionbay-session-views', `[["${id}","terminal"]]`)
     world.servers = [{ ...there, state }]
     world.session = make({ id, harness: 'codex', agent: 'codex' })
     world.snapshot = { sessions: [{ ...world.session, quota: [{ window: 'weekly', used_percent: 61 }] }], needs_you: [], groups: [], progress: [], recovery_count: 0, unparseable_count: 0, updated_at: '' }
@@ -281,7 +281,7 @@ describe('SessionDetailPage of a session on another server', () => {
   it('reads the session when its server is back, and wakes what had given up', async () => {
     const woken = vi.fn()
     const stop = onBack(woken)
-    window.localStorage.setItem('helmyard-session-views', `[["${id}","terminal"]]`)
+    window.localStorage.setItem('sessionbay-session-views', `[["${id}","terminal"]]`)
     world.servers = [{ ...there, state: 'offline' }]
     world.read = () => Promise.reject(new Error('this server is not connected'))
     const { router } = renderDetail(id)

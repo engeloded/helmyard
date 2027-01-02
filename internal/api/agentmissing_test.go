@@ -33,7 +33,7 @@ func TestAgentsThatCannotBeUsedAreSaid(t *testing.T) {
 	added := strings.Replace(string(text), "agents:\n", "agents:\n  fresh: {harness: claude, command: [found-wrapper]}\n  lost: {harness: codex, command: [/no/such]}\n", 1)
 	writeFile(t, r.server.cfg.ConfigPath, added)
 	_, raw = r.call("GET", "/api/agents", "")
-	for _, want := range []string{`"name":"fresh","harness":"claude","reason":"restart Helmyard to use it"`, `"name":"lost","harness":"codex","reason":"/no/such was not found or cannot be run`} {
+	for _, want := range []string{`"name":"fresh","harness":"claude","reason":"restart SessionBay to use it"`, `"name":"lost","harness":"codex","reason":"/no/such was not found or cannot be run`} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("no %s in %s", want, raw)
 		}

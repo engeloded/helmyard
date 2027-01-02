@@ -29,7 +29,7 @@ import sys
 import threading
 import time
 
-PREFIX = "helmyard-lxc"
+PREFIX = "sessionbay-lxc"
 TRIES = 8  # numbers, for one container
 NAMES = re.compile(PREFIX + r"-[0-9a-f]{6}-(base|laptop|one|two|other[0-9]+|lifecycle)")  # each name that the suite gives
 VOLUMES = re.compile(r"[A-Za-z][\w.-]*:\w[\w.-]*(/\w[\w.-]*)*")

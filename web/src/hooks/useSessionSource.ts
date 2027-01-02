@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
 import type { ServerStatus } from '@/api/servers'
-import type { LiveSession, Snapshot, Wait } from '@/api/types'
+import type { GroupKind, LiveSession, Snapshot, Wait } from '@/api/types'
 import { serverTrouble } from '@/components/ServerLabel'
 import { serverOf } from '@/lib/serverRef'
 import { waitFor } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
 
-/** A Helmyard whose sessions are in the list. */
+/** A SessionBay whose sessions are in the list. */
 export interface ListServer {
   key: string
   name: string
@@ -29,7 +29,7 @@ export interface ListedSession {
   /** What it waits for. */
   wait?: Wait
   /** The key is unique across servers. */
-  group?: { key: string; title: string }
+  group?: { key: string; title: string; kind?: GroupKind }
   /** The ref of the session that looks after it. */
   helperOf?: string
   /** This is the last that is known: its server does not answer. */
@@ -67,7 +67,7 @@ export const listServers = (others: ServerStatus[], selfName = '', isListed = tr
 
 export function listedOf(snapshot: Snapshot | null, away: ReadonlySet<string> = new Set()): Listed {
   if (!snapshot) return { sessions: [], outside: [] }
-  const groups = new Map(snapshot.groups.flatMap((group) => group.session_ids.map((id) => [id, { key: group.key, title: group.title }] as const)))
+  const groups = new Map(snapshot.groups.flatMap((group) => group.session_ids.map((id) => [id, { key: group.key, title: group.title, kind: group.kind }] as const)))
   const live = new Set(snapshot.sessions.map((s) => s.id))
   return {
     sessions: snapshot.sessions.map((session) => {

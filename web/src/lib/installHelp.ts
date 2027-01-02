@@ -33,7 +33,7 @@ export function installSteps(userAgent: string, touchPoints: number, secure: boo
   const isChromium = /Chrome|Chromium|Edg/.test(userAgent)
   const isAndroid = /Android/.test(userAgent)
   // Over plain HTTP a browser neither offers to install nor runs a service worker.
-  if (!secure && (isChromium || isAndroid)) return 'This address is plain HTTP, which cannot be installed. Open Helmyard over HTTPS to get the Install button.'
+  if (!secure && (isChromium || isAndroid)) return 'This address is plain HTTP, which cannot be installed. Open SessionBay over HTTPS to get the Install button.'
   // Chrome offers only after a moment on the page, and not where the app is installed already.
   if (isAndroid) return 'The Install button shows once the browser offers it. You can also use its menu: “Install app” or “Add to Home screen”.'
   const isMacSafari = /Macintosh/.test(userAgent) && /Safari\//.test(userAgent) && !/Chrome|Chromium|Edg|Firefox/.test(userAgent)

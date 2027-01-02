@@ -7,7 +7,7 @@ import { daemonApi, tmux } from '../e2e/helpers'
 import { STATE_ENV, saveState, type E2EState } from '../e2e/state'
 import { fakePulls } from './pulls'
 
-// A made-up machine: a home folder with a few projects, and a Helmyard of its own whose agents are
+// A made-up machine: a home folder with a few projects, and a SessionBay of its own whose agents are
 // agent.py. make-media.sh makes the home folder private, so nothing of the real one is in reach.
 // A second one stands for another server: ssh is a stand-in too, which starts its bridge.
 
@@ -36,8 +36,8 @@ export async function makeWorld({ home = HOME, root = '/tmp/demo', withPulls = f
   for (const left of fs.readdirSync(home)) fs.rmSync(`${home}/${left}`, { recursive: true, force: true })
   fs.rmSync(root, { recursive: true, force: true })
   const bin = `${home}/.local/bin`
-  const data = `${home}/.local/share/helmyard`
-  const config = `${home}/.config/helmyard/config.yaml`
+  const data = `${home}/.local/share/sessionbay`
+  const config = `${home}/.config/sessionbay/config.yaml`
   for (const dir of [bin, data, path.dirname(config), `${root}/tmux`]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
   for (const kind of ['claude', 'codex']) {
     fs.writeFileSync(`${bin}/${kind}`, `#!/bin/sh\nDEMO_DATA=${data} exec python3 ${path.join(DEMO, 'agent.py')} ${kind} "$@"\n`, { mode: 0o755 })
@@ -52,10 +52,10 @@ export async function makeWorld({ home = HOME, root = '/tmp/demo', withPulls = f
     TERM: 'xterm-256color',
     TZ: process.env.TZ ?? 'UTC',
     HISTFILE: '/dev/null',
-    HELMYARD_DATA_DIR: data,
-    HELMYARD_CONFIG: config,
-    HELMYARD_TMUX_DIR: `${root}/tmux`,
-    HELMYARD_SESSION_PATH: PATH,
+    SESSIONBAY_DATA_DIR: data,
+    SESSIONBAY_CONFIG: config,
+    SESSIONBAY_TMUX_DIR: `${root}/tmux`,
+    SESSIONBAY_SESSION_PATH: PATH,
   }
   fs.writeFileSync(
     config,
@@ -83,7 +83,7 @@ export async function makeWorld({ home = HOME, root = '/tmp/demo', withPulls = f
 
   const state: E2EState = {
     root,
-    bin: path.resolve(DEMO, '../../bin/helmyard'),
+    bin: path.resolve(DEMO, '../../bin/sessionbay'),
     env,
     home,
     work: folder('notes'),
@@ -132,7 +132,7 @@ export async function makeWorld({ home = HOME, root = '/tmp/demo', withPulls = f
 
   /** Connects this one to another, under that name. The helpers ask this one's daemon from then on. */
   const connect = (there: E2EState, name: string) => {
-    fs.symlinkSync(there.bin, `${there.home}/.local/bin/helmyard`)
+    fs.symlinkSync(there.bin, `${there.home}/.local/bin/sessionbay`)
     const itsOwn = Object.entries(there.env).map(([key, value]) => `'${key}=${value}'`).join(' ')
     fs.writeFileSync(`${bin}/ssh`, `#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nexec env -i ${itsOwn} /bin/sh -c "$3"\n`, { mode: 0o755 })
     cp.execFileSync(state.bin, ['servers', 'add', '--use-my-ssh', '--name', name, name], { env, stdio: 'ignore' })

@@ -14,8 +14,8 @@ func TestTheVersionOfAnAgentIsAskedAsInASession(t *testing.T) {
 	const withheld = "TEST_NTFY_TOKEN"
 	t.Setenv(withheld, "made-up")
 	r.opts.Config.Alerts.Ntfy.TokenEnv = withheld
-	// As in an installed Helmyard: nothing names the PATH, so the supervisor finds it.
-	t.Setenv("HELMYARD_SESSION_PATH", r.opts.SessionPath)
+	// As in an installed SessionBay: nothing names the PATH, so the supervisor finds it.
+	t.Setenv("SESSIONBAY_SESSION_PATH", r.opts.SessionPath)
 	r.opts.SessionPath = ""
 	bin, asked := filepath.Join(r.dir, "bin"), filepath.Join(r.dir, "asked")
 	r.check(os.WriteFile(filepath.Join(bin, "made-up-node"), []byte("#!/bin/sh\necho \"token:$"+withheld+"\" >"+asked+"\necho codex-cli 1.2.3\n"), 0o700))

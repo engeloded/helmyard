@@ -51,7 +51,7 @@ type ClientInfo struct {
 //
 // It takes no context: the client lives until Close, not as long as a request.
 func (s *Server) Attach(name string, cols, rows uint16, yields bool) (*Client, error) {
-	// A session that an older Helmyard started gets the view's options here.
+	// A session that an older SessionBay started gets the view's options here.
 	args := s.args(append(viewArgs(name), ";", "attach", "-t", exact(name))...)
 	if yields {
 		args = append(args, "-f", ignoreSizeFlag)

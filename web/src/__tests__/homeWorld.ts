@@ -13,7 +13,7 @@ export const snapshotOf = (sessions: LiveSession[], more: Partial<Snapshot> = {}
 })
 
 export const groupOf = (key: string, ids: string[], more: Partial<Group> = {}): Group => ({
-  key, kind: 'folder', title: key, session_ids: ids, live: ids.length, needs_you: 0, last_activity: null, ...more,
+  key, kind: 'name', title: key, session_ids: ids, live: ids.length, needs_you: 0, last_activity: null, ...more,
 })
 
 export const waitOf = (more: Partial<Wait> = {}): Wait => ({
@@ -66,4 +66,4 @@ export const homeOf = (more: Partial<Home> = {}): Home => ({
   recent: [], projects: [], activity: [], days: [{ day: '2026-06-26', started: 2 }, { day: '2026-06-27', started: 1 }], sessions: 3, ...more,
 })
 
-export const calls = { launch: vi.fn(), resume: vi.fn(), kill: vi.fn(), remove: vi.fn(), dropProgress: vi.fn(), history: vi.fn(), palette: vi.fn() }
+export const calls = { launch: vi.fn(), move: vi.fn(), resume: vi.fn(), kill: vi.fn(), remove: vi.fn(), dropProgress: vi.fn(), history: vi.fn(), palette: vi.fn() }

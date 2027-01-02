@@ -9,18 +9,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/store"
 
-	"github.com/engeloded/helmyard/internal/editor"
-	"github.com/engeloded/helmyard/internal/update"
+	"github.com/engeloded/sessionbay/internal/editor"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 func names(tree map[string]string) []string { return slices.Sorted(maps.Keys(tree)) }
 
 func TestUninstallTakesOutWhatWasInstalled(t *testing.T) {
 	r := newRig(t)
-	r.write(filepath.Join(r.home, ".config", "helmyard", "config.yaml"), "tasks: {mode: off}\n")
+	r.write(filepath.Join(r.home, ".config", "sessionbay", "config.yaml"), "tasks: {mode: off}\n")
 	r.write(filepath.Join(r.home, ".codex", "hooks.json"), `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"other"}]}]}}`)
 	before := names(r.tree())
 	r.check(r.install())
@@ -28,7 +28,7 @@ func TestUninstallTakesOutWhatWasInstalled(t *testing.T) {
 	r.check(r.uninstall(Removal{}))
 	p := r.paths()
 	var left []string
-	for _, name := range names(r.tree(".local/share/helmyard")) {
+	for _, name := range names(r.tree(".local/share/sessionbay")) {
 		if !strings.Contains(name, ".bak.") {
 			left = append(left, name)
 		}
@@ -38,10 +38,10 @@ func TestUninstallTakesOutWhatWasInstalled(t *testing.T) {
 	if !slices.Equal(left, want) {
 		t.Errorf("left %q, want %q", left, want)
 	}
-	if r.linger || r.called("systemctl --user disable --now helmyard.service") != 1 {
+	if r.linger || r.called("systemctl --user disable --now sessionbay.service") != 1 {
 		t.Errorf("linger %v, %q", r.linger, r.calls)
 	}
-	if got := r.read(filepath.Join(r.home, ".codex", "hooks.json")); !strings.Contains(got, "other") || strings.Contains(got, "helmyard") {
+	if got := r.read(filepath.Join(r.home, ".codex", "hooks.json")); !strings.Contains(got, "other") || strings.Contains(got, "sessionbay") {
 		t.Error(got)
 	}
 	if !strings.Contains(r.out.String(), p.data) {
@@ -92,7 +92,7 @@ func TestUninstallFindsTheHooksOfTheProfilesFolders(t *testing.T) {
 func TestPurge(t *testing.T) {
 	r := newRig(t)
 	r.check(r.install())
-	r.write(filepath.Join(r.home, ".config", "helmyard", "config.yaml"), "")
+	r.write(filepath.Join(r.home, ".config", "sessionbay", "config.yaml"), "")
 	before := r.tree()
 	r.host.In = strings.NewReader("yes\n")
 	if err := r.uninstall(Removal{Purge: true}); err == nil || !maps.Equal(before, r.tree()) {
@@ -103,7 +103,7 @@ func TestPurge(t *testing.T) {
 	if got := names(r.tree()); !slices.Equal(got, []string{"."}) {
 		t.Errorf("left %q", got)
 	}
-	r.host.Env["HELMYARD_DATA_DIR"] = filepath.Dir(r.home)
+	r.host.Env["SESSIONBAY_DATA_DIR"] = filepath.Dir(r.home)
 	r.host.In, r.host.lines = strings.NewReader("delete\n"), nil
 	if err := r.uninstall(Removal{Purge: true}); err == nil || !strings.Contains(err.Error(), "refusing") {
 		t.Errorf("%v", err)
@@ -166,7 +166,7 @@ func TestUninstallCutOffAndRunAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 			r.check(r.uninstall(Removal{}))
-			if got := names(r.tree(".local/share/helmyard")); !slices.Equal(got, []string{".", ".local", ".local/share"}) {
+			if got := names(r.tree(".local/share/sessionbay")); !slices.Equal(got, []string{".", ".local", ".local/share"}) {
 				t.Errorf("left %q", got)
 			}
 		})
@@ -188,7 +188,7 @@ func TestUninstallBesideARunningDaemon(t *testing.T) {
 	r := newRig(t)
 	r.check(r.install())
 	r.daemonRuns()
-	r.fails["systemctl --user disable --now helmyard.service"] = true
+	r.fails["systemctl --user disable --now sessionbay.service"] = true
 	if err := r.uninstall(Removal{}); err == nil {
 		t.Fatal("went on")
 	}

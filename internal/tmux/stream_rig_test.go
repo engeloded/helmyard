@@ -290,7 +290,7 @@ func (r *streamRig) truth(history int) dump {
 		return d.Normal[:len(lines)]
 	}
 	var want dump
-	if os.Getenv("HELMYARD_TEST_STREAM_DEBUG") != "" {
+	if os.Getenv("SESSIONBAY_TEST_STREAM_DEBUG") != "" {
 		r.t.Logf("state %q", state)
 	}
 	want.Cols, want.Rows = cols, rows

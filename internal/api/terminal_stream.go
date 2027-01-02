@@ -1,7 +1,7 @@
 package api
 
-// The terminal in Helmyard's own view, ?view=own on the terminal's WebSocket. It has the
-// subprotocol and the query of tmux's view, so that an older Helmyard in between passes it on.
+// The terminal in SessionBay's own view, ?view=own on the terminal's WebSocket. It has the
+// subprotocol and the query of tmux's view, so that an older SessionBay in between passes it on.
 // Which views there are is told by the terminal's check; one that tells none has only tmux's,
 // and ignores view=own. web/src/components/advanced/terminalStream.ts is the other end.
 //
@@ -45,9 +45,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/supervisor"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 const (

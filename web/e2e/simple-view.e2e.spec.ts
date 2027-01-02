@@ -24,7 +24,7 @@ test.describe('on a desktop', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
   test('@small the desktop sidebar ignores a previously saved Full view and preserves a draft', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('helmyard-view', 'full'))
+    await page.addInitScript(() => localStorage.setItem('sessionbay-view', 'full'))
     const talk = keep(await claudeTalk())
     await named(talk.id, 'the open one')
     talk.user('hello')
@@ -189,7 +189,7 @@ test.describe('on a wide touchscreen', () => {
     const roster = page.locator('[data-sidebar] [data-session-list]')
     const links = roster.locator('a[data-item]')
     await expect(links).toHaveCount(9)
-    await expect(roster.getByRole('region', { name: 'Starting or stopping' })).toHaveCount(0)
+    await expect(links.filter({ hasText: 'starting' })).toHaveCount(0)
     const touch = await page.context().newCDPSession(page)
     const pointOf = async (link: typeof links) => {
       const box = (await link.boundingBox())!
@@ -274,7 +274,6 @@ test.describe('on a phone', () => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await expect(needs.getByText('1', { exact: true })).toBeVisible()
     await expect(wait).toHaveCount(0)
-    await expect(needs.getByRole('link', { name: 'Session list' })).toBeVisible()
     await openSessionList(page)
     await expect(group(page, 'Needs you').locator(`[data-item="${talk.id}"]`)).toBeVisible()
     const last = row(page, sessions[11].id)

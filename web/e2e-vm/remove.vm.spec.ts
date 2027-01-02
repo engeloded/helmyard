@@ -9,7 +9,7 @@ test('after a power cut the address and the login are still good', async ({ brow
 })
 
 test('without the address its name is turned away, also with a login', async ({ browser }) => {
-  inMachine('helmyard remote off --yes')
+  inMachine('sessionbay remote off --yes')
   await expect.poll(() => answers(browser, SECURE, DESKTOP), { timeout: 60_000 }).toBe(403)
-  expect(inMachine('helmyard remote status')).not.toContain('helmyard.test')
+  expect(inMachine('sessionbay remote status')).not.toContain('sessionbay.test')
 })

@@ -27,7 +27,7 @@ test.describe('on an iPhone in a tab', () => {
 
   test('installing is recommended until "Not now"', async ({ page }) => {
     await authenticate(page)
-    const nudge = page.getByRole('complementary', { name: 'Install Helmyard' })
+    const nudge = page.getByRole('complementary', { name: 'Install SessionBay' })
     await expect(nudge).toContainText('Add to Home Screen')
     const welcome = (await page.getByRole('main').getByText(/^Welcome /).boundingBox())!
     expect((await nudge.boundingBox())!.y).toBeGreaterThan(welcome.y + welcome.height)

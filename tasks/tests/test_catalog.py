@@ -6,9 +6,9 @@ import sys
 
 import pytest
 
-from helmyard_tasks import catalog
-from helmyard_tasks.catalog import TestCatalog, TestLabelRule, read_catalog, read_expression
-from helmyard_tasks.errors import CatalogError
+from sessionbay_tasks import catalog
+from sessionbay_tasks.catalog import TestCatalog, TestLabelRule, read_catalog, read_expression
+from sessionbay_tasks.errors import CatalogError
 from tests.support import files_backend, label_command, make_ticket, write_ticket_file
 
 LABELS = ("release:v1", "test:auth", "test:stock:ct")

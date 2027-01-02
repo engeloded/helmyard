@@ -7,7 +7,7 @@
 # It is for the maintainer's own Linux or Mac, which has the private key. It builds the tagged commit of
 # this clone again, and signs only when that gives the very files of the draft. That needs git, make, Go,
 # Node 22 and the network. Without them, or with --no-rebuild, it needs only gh (logged in) and
-# ssh-keygen, and asks first. KEYFILE is ~/.ssh/helmyard-release-main if not given. See
+# ssh-keygen, and asks first. KEYFILE is ~/.ssh/sessionbay-release-main if not given. See
 # docs/releasing.md.
 set -eu
 
@@ -16,8 +16,8 @@ die() {
     exit 1
 }
 
-export GH_REPO=engeloded/helmyard
-namespace=helmyard-release
+export GH_REPO=engeloded/sessionbay
+namespace=sessionbay-release
 
 sha256() {
     if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
@@ -83,7 +83,7 @@ if [ "${1:-}" = --no-rebuild ]; then
     shift
 fi
 tag=${1:-}
-key=${2:-$HOME/.ssh/helmyard-release-main}
+key=${2:-$HOME/.ssh/sessionbay-release-main}
 number='(0|[1-9][0-9]*)'
 stable="v$number\\.$number\\.$number"
 if echo "$tag" | grep -Eqx "$stable"; then
@@ -118,12 +118,15 @@ fi
 
 gh release download "$tag" --dir "$work/files"
 rm -f "$work/files/SHA256SUMS.sig" # of a run that did not get to the end
-archives=$(for system in darwin-amd64 darwin-arm64 linux-amd64; do echo "helmyard-$version-$system.tar.gz"; done)
+archives=$(for system in darwin-amd64 darwin-arm64 linux-amd64; do echo "sessionbay-$version-$system.tar.gz"; done)
+scripts=$(cd "$(dirname -- "$0")" && ls migrate-*.sh)
 [ "$(cd "$work/files" && find . -type f | sed 's,^\./,,' | LC_ALL=C sort)" = "SHA256SUMS
-$archives
-install.sh" ] || die "the draft has not just the files of $version"
-[ "$(cut -c 67- "$work/files/SHA256SUMS" | LC_ALL=C sort)" = "$archives
-install.sh" ] || die "SHA256SUMS does not name just the files of $version"
+install.sh
+$scripts
+$archives" ] || die "the draft has not just the files of $version"
+[ "$(cut -c 67- "$work/files/SHA256SUMS" | LC_ALL=C sort)" = "install.sh
+$scripts
+$archives" ] || die "SHA256SUMS does not name just the files of $version"
 (cd "$work/files" && sha256 -c SHA256SUMS) || die "a file does not have its checksum: nothing was signed"
 
 if [ -z "$reason" ]; then
@@ -144,7 +147,7 @@ keys_at "$tag" "$work/signers"
 : >"$work/before"
 if [ -n "$newest" ]; then keys_at "v$newest" "$work/before"; fi
 if ! cmp -s "$work/before" "$work/signers"; then
-    echo "This release changes the keys that Helmyard trusts, from"
+    echo "This release changes the keys that SessionBay trusts, from"
     show_keys "$work/before"
     echo "to"
     show_keys "$work/signers"

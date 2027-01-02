@@ -21,22 +21,22 @@ import (
 	"sync/atomic"
 	"time"
 
-	nativebrowser "github.com/engeloded/helmyard/internal/browser"
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/claudemod"
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/editor"
-	"github.com/engeloded/helmyard/internal/gitview"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
-	"github.com/engeloded/helmyard/internal/tailscale"
-	"github.com/engeloded/helmyard/internal/watcher"
+	nativebrowser "github.com/engeloded/sessionbay/internal/browser"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/claudemod"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/editor"
+	"github.com/engeloded/sessionbay/internal/gitview"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/watcher"
 )
 
 const (
@@ -124,9 +124,9 @@ type Config struct {
 	// Version and Commit are the program's.
 	Version string
 	Commit  string
-	// ServerID is what other Helmyards know this one by, and ServerName what they call it at first.
+	// ServerID is what other SessionBays know this one by, and ServerName what they call it at first.
 	ServerID, ServerName string
-	// Servers are the other Helmyards that this one reaches; nil has none.
+	// Servers are the other SessionBays that this one reaches; nil has none.
 	Servers Servers
 	// Remote is the record of the remote access that was there at the start, nil without one.
 	Remote *remote.Record
@@ -189,6 +189,7 @@ type Server struct {
 	said      said
 	peers     peers
 	homes     homeCache
+	finder    projectCache
 	git       *gitview.Viewer
 	// worktreesFailed are the sessions whose failed list of worktrees is in the log already.
 	worktreesFailed sync.Map
@@ -342,7 +343,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 	maps.Copy(table, s.updateTable())
 	maps.Copy(table, s.peerTable())
 	maps.Copy(table, s.serverTable())
-	// For helmyard doctor, and closed to browsers.
+	// For sessionbay doctor, and closed to browsers.
 	table["GET /api/diagnostics"] = tokenOnly(s.diagnostics)
 	if s.cfg.Config.Experimental.Jira {
 		table["POST /api/diagnostics/jira"] = tokenOnly(s.diagnoseJira)

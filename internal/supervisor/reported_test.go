@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/claudemod"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/claudemod"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // newReportingRig is a rig whose agents know where to report.
@@ -342,7 +342,7 @@ func TestAResumeGoesByTheConfiguredModels(t *testing.T) {
 	}
 }
 
-// Helmyard was away when the choice was made, and hears of it after the next one.
+// SessionBay was away when the choice was made, and hears of it after the next one.
 func TestALateReportDoesNotUndoALaterChoice(t *testing.T) {
 	for name, later := range map[string]func(r *rig, row store.Session){
 		"in the conversation": func(r *rig, row store.Session) {
@@ -445,7 +445,7 @@ func TestReportsHoldOnlyWhileTheyCome(t *testing.T) {
 	if again, err := r.store.SettingsNoted(row.ID, said.Run); err != nil || !again.Equal(at) {
 		t.Errorf("the conversation was read for no news: %v, %v", again, err)
 	}
-	// After a start of Helmyard the agent has a while to say so.
+	// After a start of SessionBay the agent has a while to say so.
 	r.heard.Delete(row.ID)
 	shows("just started", true)
 	r.startedAt = time.Now().Add(-reportsLast)

@@ -10,7 +10,7 @@ import { useShell } from '@/routes/shellContext'
 
 const STATES: Record<ServerStatus['state'], string> = { online: 'Connected', connecting: 'Connecting', offline: 'Offline', attention: 'Needs you' }
 
-/** On the Settings page: the Helmyards that this one is connected to, how each connection stands, and
+/** On the Settings page: the SessionBays that this one is connected to, how each connection stands, and
  *  how to add one. */
 export function ServersPanel() {
   const { servers, refreshServers, retryServer, toast } = useShell()
@@ -22,7 +22,7 @@ export function ServersPanel() {
           <h3 className="text-sm font-semibold">Connected servers</h3>
           <AddServer />
         </div>
-        {servers === undefined && <p className="animate-pulse px-1.5 py-4 text-sm text-muted-foreground">Loading…</p>}
+        {servers === undefined && <p className="px-1.5 py-4 text-sm text-muted-foreground">Loading…</p>}
         {servers?.length === 0 && (
           <p className="glass rounded-[1.375rem] p-4 text-sm text-muted-foreground">No servers yet. Add one to see its sessions here.</p>
         )}
@@ -50,13 +50,13 @@ function ServerItem({ server, onRetry, onRemove }: { server: ServerStatus; onRet
         <div className="min-w-0 flex-1 basis-48">
           <p className="flex min-w-0 items-center gap-2 font-semibold">
             <span className="truncate">{name}</span>
-            <Badge variant={isOnline && !update ? 'secondary' : 'warning'} className="shrink-0 text-[11px]">
+            <Badge variant={isOnline && !update ? 'success' : 'warning'} className="shrink-0 text-[11px]">
               {isOnline && update ? 'Look only' : STATES[state]}
             </Badge>
           </p>
           <p className="truncate text-xs text-muted-foreground">
             <span className="font-mono">{address}</span>
-            {version && ` · Helmyard ${version}`}
+            {version && ` · SessionBay ${version}`}
           </p>
         </div>
         <div className="flex gap-2">

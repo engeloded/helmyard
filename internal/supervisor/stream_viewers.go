@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 // streamClient is one viewer's stream of a pane's output. *tmux.Stream is one.

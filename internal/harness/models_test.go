@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 var styles = regexp.MustCompile(`\x1b\[[0-9;:]*m`)

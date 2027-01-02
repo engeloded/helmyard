@@ -26,14 +26,17 @@ export function OverviewWelcome({ snapshot, questions, finished, recover, unavai
     away && `${away} out of reach`,
   ].filter(Boolean).join(' · ')
   const fallback = open ? `${open} open` : questions.length ? plural(questions.length, 'request') + ' waiting' : unavailable ? 'Some sessions are unavailable.' : 'No sessions are open.'
+  const words = (
+    <div className="min-w-0">
+      <h1 className="sr-only">Overview</h1>
+      <p className="overview-welcome-title font-display text-[2rem] leading-[1.05] tracking-[-0.02em] @[40rem]:text-[clamp(2.25rem,5.4cqw,3.75rem)]">{isNew ? 'Welcome to SessionBay.' : 'Welcome back.'}</p>
+      {snapshot && <p className="mt-1.5 text-[13px] text-muted-foreground @[40rem]:text-sm">{isNew ? 'No sessions yet.' : summary || fallback}</p>}
+    </div>
+  )
+  // It stands in the sky of the scene, which stays open beside it.
   return (
-    <div className="relative isolate grid min-w-0 items-center gap-3.5 overflow-hidden rounded-[1.125rem] border border-primary/20 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.19),transparent_78%)] bg-card px-4 py-4 before:pointer-events-none before:absolute before:-z-10 before:-right-24 before:-top-44 before:h-80 before:w-[28rem] before:-rotate-[25deg] before:rounded-[50%] before:border before:border-primary/15 after:pointer-events-none after:absolute after:-z-10 after:-right-36 after:-top-52 after:h-96 after:w-[33rem] after:-rotate-[25deg] after:rounded-[50%] after:border after:border-primary/15 @[40rem]:min-h-[10.625rem] @[40rem]:grid-cols-[minmax(0,1fr)_auto] @[40rem]:gap-5 @[40rem]:px-8 @[40rem]:py-6">
-      <div className="min-w-0">
-        <h1 className="sr-only">Overview</h1>
-        <p className="text-[2.125rem] font-semibold leading-[1.04] tracking-[-0.06em] @[40rem]:text-[clamp(2.5rem,5cqw,3.5rem)]">{isNew ? 'Welcome to Helmyard.' : 'Welcome back.'}</p>
-        {snapshot && <p className="mt-1.5 text-[13px] text-muted-foreground @[40rem]:mt-3 @[40rem]:text-sm">{isNew ? 'No sessions yet.' : summary || fallback}</p>}
-      </div>
-      {clock && <HomeClock />}
+    <div className="overview-welcome min-h-[12.5rem] min-w-0 pt-1">
+      {clock ? <HomeClock>{words}</HomeClock> : words}
     </div>
   )
 }

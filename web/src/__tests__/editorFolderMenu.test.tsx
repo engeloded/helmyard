@@ -24,7 +24,7 @@ describe('EditorFolderMenu', () => {
     expect(choose).toHaveBeenCalledExactlyOnceWith('/w/app-x')
   })
 
-  it('marks what was chosen and can leave it to Helmyard again', async () => {
+  it('marks what was chosen and can leave it to SessionBay again', async () => {
     const choose = await open('/w/app', true)
     expect(screen.getByRole('menuitemradio', { name: /develop/ })).toBeChecked()
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Automatic' }))

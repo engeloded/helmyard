@@ -11,7 +11,7 @@ export function AgentPlanDialog({ plan, saving, onSave, onClose }: { plan: Agent
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Save these changes?</DialogTitle>
-          <DialogDescription>They hold for every session of the agent, also outside Helmyard. A copy of each file is kept beside it.</DialogDescription>
+          <DialogDescription>They hold for every session of the agent, also outside SessionBay. A copy of each file is kept beside it.</DialogDescription>
         </DialogHeader>
         <div className="max-h-[50vh] space-y-4 overflow-y-auto text-sm">
           {risks.length > 0 && (

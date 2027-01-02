@@ -18,7 +18,7 @@ export function rigTmux(_session: AgentSession, ...args: string[]): string {
   return tmux(...args).trim()
 }
 
-/** A shell as it runs on a real host: tmux takes the mouse. Helmyard sets that on its own
+/** A shell as it runs on a real host: tmux takes the mouse. SessionBay sets that on its own
  *  sessions, so the run's clean HOME, without a tmux.conf, has it too. */
 export async function launchMouseShell(): Promise<AgentSession> {
   const row = await launch('shell')
@@ -95,7 +95,7 @@ export interface ViewerScreen {
 
 export function viewerScreen(page: Page): Promise<ViewerScreen> {
   return page.evaluate(() => {
-    const term = (window as any).__helmyardXterm
+    const term = (window as any).__sessionbayXterm
     const buffer = term.buffer.active
     // A line keeps the cells that a narrower grid cut off, so read only the columns shown.
     const row = (n: number): string => (buffer.getLine(buffer.viewportY + n)?.translateToString(false, 0, term.cols) ?? '').trimEnd()

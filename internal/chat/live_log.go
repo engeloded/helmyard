@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // LiveLog is a file in which an agent writes its text piece by piece, beside much else. It does

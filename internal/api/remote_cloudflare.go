@@ -13,13 +13,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/access"
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/access"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 // The way through Cloudflare: a tunnel of our own leads a public name to the daemon's socket, and Cloudflare
-// Access lets one person through. The user makes the rule of Access first, since Helmyard cannot see it. The
+// Access lets one person through. The user makes the rule of Access first, since SessionBay cannot see it. The
 // daemon turns everybody else away itself, which is tried before the name leads anywhere.
 
 var (
@@ -57,7 +57,7 @@ func parseCloudflare(origin, team, audience, email string) (cloudflareSetup, err
 	}
 	host := strings.TrimPrefix(origin, "https://")
 	if !cloudflared.IsHost(host) {
-		return cloudflareSetup{}, errors.New("a tunnel has the name of a host without a port, such as https://helmyard.example.com")
+		return cloudflareSetup{}, errors.New("a tunnel has the name of a host without a port, such as https://sessionbay.example.com")
 	}
 	rule, err := access.ParseRule(team, audience, email)
 	return cloudflareSetup{origin: origin, host: host, rule: rule}, err
@@ -85,7 +85,7 @@ func (s *Server) setCloudflare(w http.ResponseWriter, r *http.Request, want clou
 		s.replaceRemote(w, r, record, func() bool { return s.changeRemote(ctx, w, r, record, want.leave) })
 		return
 	case has != (s.tunnel != nil), has && !sameRecord(record, s.cfg.Remote):
-		refuse(w, reasonRestartFirst, "the last change of the remote access is not in force yet: restart Helmyard first")
+		refuse(w, reasonRestartFirst, "the last change of the remote access is not in force yet: restart SessionBay first")
 		return
 	}
 	program, ok := s.cloudflareReady(ctx, w, want.rule, !has)
@@ -171,7 +171,7 @@ func (s *Server) openTunnel(ctx context.Context, w http.ResponseWriter, r *http.
 	closeDoor, err := s.tryDoor(ctx, want, access.New(want.rule, s.cfg.AccessTransport, s.now))
 	if err != nil {
 		log.Printf("api: the door of the tunnel: %v", err)
-		refuse(w, reasonCloudflare, "Helmyard could not open its own side of the tunnel, or did not turn a stranger away there. Nothing was opened: see its log")
+		refuse(w, reasonCloudflare, "SessionBay could not open its own side of the tunnel, or did not turn a stranger away there. Nothing was opened: see its log")
 		return false
 	}
 	defer closeDoor()
@@ -242,7 +242,7 @@ func (s *Server) makeTunnel(ctx context.Context, host string) (cloudflared.Tunne
 	}
 	raw := make([]byte, 4)
 	_, _ = rand.Read(raw) // never fails
-	tunnel := cloudflared.Tunnel{Name: "helmyard-" + hex.EncodeToString(raw), Host: host}
+	tunnel := cloudflared.Tunnel{Name: "sessionbay-" + hex.EncodeToString(raw), Host: host}
 	if err := remote.SaveTunnel(dir, tunnel); err != nil {
 		return cloudflared.Tunnel{}, err
 	}
@@ -284,7 +284,7 @@ func (s *Server) refuseConnection(w http.ResponseWriter) {
 		"over UDP or TCP. See: "+s.tunnelLog())
 }
 
-// errOldRecord is a record that an earlier tunnel of Helmyard left, as far as is known here.
+// errOldRecord is a record that an earlier tunnel of SessionBay left, as far as is known here.
 var errOldRecord = errors.New("the DNS still leads this name to an earlier tunnel")
 
 // route has the DNS lead the name to the tunnel. Before that, the name goes on the list of what only the user can
@@ -407,12 +407,12 @@ func (s *Server) takesAccess(w http.ResponseWriter, r *http.Request, outcome rem
 }
 
 var accessWords = map[remote.Outcome]string{
-	remote.OutcomeOpen: "Cloudflare Access does not guard this address: a request without a sign-in came the whole way to Helmyard, which turned it away. " +
+	remote.OutcomeOpen: "Cloudflare Access does not guard this address: a request without a sign-in came the whole way to SessionBay, which turned it away. " +
 		"Look whether the Access application has exactly this name",
 	remote.OutcomeOther: "something else than the sign-in of your team answers at this address: look whether the Access application has exactly this name, " +
 		"and whether the team is right",
 	remote.OutcomeUnreachable: "this address could not be reached from this machine yet. A new name can take some minutes",
-	remote.OutcomeUntrusted: "Cloudflare has no certificate for this address, or not yet. Its usual one is for names such as helmyard.example.com, " +
+	remote.OutcomeUntrusted: "Cloudflare has no certificate for this address, or not yet. Its usual one is for names such as sessionbay.example.com, " +
 		"with one part before your domain",
 }
 
@@ -427,7 +427,7 @@ func refuseCloudflare(w http.ResponseWriter, err error) {
 	case errors.Is(err, cloudflared.ErrMissing), errors.Is(err, cloudflared.ErrSignedOut):
 		refuse(w, reasonCloudflare, err.Error())
 	case errors.Is(err, errOldRecord):
-		refuse(w, reasonNameTaken, "the DNS of your domain still has the record for this name from an earlier tunnel of Helmyard, unless you changed it since. "+
+		refuse(w, reasonNameTaken, "the DNS of your domain still has the record for this name from an earlier tunnel of SessionBay, unless you changed it since. "+
 			"cloudflared cannot delete it: do that at Cloudflare, then try again")
 	case errors.Is(err, cloudflared.ErrNameTaken):
 		refuse(w, reasonNameTaken, "the DNS of your domain has a record for this name already, which stays as it is: take another name, or delete the record at Cloudflare")
@@ -436,6 +436,6 @@ func refuseCloudflare(w http.ResponseWriter, err error) {
 			" instead. Delete that record at Cloudflare, and take a name in your domain")
 	default:
 		log.Printf("api: %v", err)
-		refuse(w, reasonCloudflare, "cloudflared or its service did not do it, or not in time. The log of Helmyard says at which step")
+		refuse(w, reasonCloudflare, "cloudflared or its service did not do it, or not in time. The log of SessionBay says at which step")
 	}
 }

@@ -19,6 +19,7 @@ export function SidebarSheet({ children, open, onOpenChange, trigger, phone = fa
     <Sheet open={open} onOpenChange={onOpenChange}>
       {trigger}
       <SheetContent
+        data-sidebar-sheet
         ref={content}
         side="left"
         className={cn(
@@ -55,7 +56,7 @@ export function SidebarSheet({ children, open, onOpenChange, trigger, phone = fa
         }}
       >
         <SheetTitle className={trigger ? 'flex h-14 shrink-0 items-center px-4 pr-14' : 'sr-only'}>{phone ? 'Sessions' : 'Sidebar'}</SheetTitle>
-        <SheetDescription className="sr-only">{phone ? 'Browse and open active sessions.' : 'Your sessions and the pages of Helmyard.'}</SheetDescription>
+        <SheetDescription className="sr-only">{phone ? 'Browse and open active sessions.' : 'Your sessions and the pages of SessionBay.'}</SheetDescription>
         {children}
       </SheetContent>
     </Sheet>

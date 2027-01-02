@@ -2,7 +2,7 @@ import { PAGE_ID } from '@/lib/pageUse'
 import { call, sessionPath, TERMINAL_CHECK_TIMEOUT_MS } from './client'
 import type { TerminalView } from './types'
 
-/** The views that the Helmyard of a session can give, the one it prefers first. It rejects as
+/** The views that the SessionBay of a session can give, the one it prefers first. It rejects as
  *  checkTerminal does. One that names none, as every older one, has tmux's only. */
 export async function getTerminalViews(id: string): Promise<TerminalView[]> {
   const response = await call(`${sessionPath(id)}/terminal/check?viewer=${PAGE_ID}`, { signal: AbortSignal.timeout(TERMINAL_CHECK_TIMEOUT_MS) })

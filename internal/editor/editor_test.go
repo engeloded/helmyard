@@ -105,15 +105,15 @@ func (r *rig) run(_ context.Context, name string, args ...string) (string, error
 	case "systemctl --user restart " + UnitName:
 		r.stop()
 		r.listen()
-	case "systemctl --user stop " + UnitName, "systemctl --user disable --now " + UnitName, "launchctl bootout gui/501/local.helmyard.editor":
+	case "systemctl --user stop " + UnitName, "systemctl --user disable --now " + UnitName, "launchctl bootout gui/501/local.sessionbay.editor":
 		r.stop()
 	case "launchctl bootstrap gui/501 " + r.e.unitPath():
 		r.listen()
-	case "launchctl print gui/501/local.helmyard.editor":
+	case "launchctl print gui/501/local.sessionbay.editor":
 		if !r.active {
 			return "Could not find service", errors.New("exit status 113")
 		}
-		return "local.helmyard.editor = {\n\tpid = 77\n}", nil
+		return "local.sessionbay.editor = {\n\tpid = 77\n}", nil
 	case "systemctl --user is-active " + UnitName:
 		if !r.active {
 			return "inactive\n", errors.New("exit status 3")
@@ -193,7 +193,7 @@ func TestNothingIsDownloadedBeforeYes(t *testing.T) {
 	if err := r.install(false); err == nil || !strings.Contains(err.Error(), "--accept-vscode-license") {
 		t.Errorf("nobody to ask: %v", err)
 	}
-	for _, want := range []string{"Microsoft VS Code Server 1.2.3", LicenseLink, "no part of Helmyard", "send data", "do not host"} {
+	for _, want := range []string{"Microsoft VS Code Server 1.2.3", LicenseLink, "no part of SessionBay", "send data", "do not host"} {
 		if !strings.Contains(r.out.String(), want) {
 			t.Errorf("the license does not say %q", want)
 		}
@@ -272,7 +272,7 @@ func TestInstallAgainUpgradeAndUninstall(t *testing.T) {
 	if entries, _ := os.ReadDir(filepath.Dir(program)); len(entries) != 1 {
 		t.Errorf("more than the program: %v", entries)
 	}
-	if s := r.state(); !s.Installed || s.Version != "1.2.3" || !s.Running() || s.Socket != filepath.Join(r.e.RuntimeDir, "helmyard-editor", "editor.sock") {
+	if s := r.state(); !s.Installed || s.Version != "1.2.3" || !s.Running() || s.Socket != filepath.Join(r.e.RuntimeDir, "sessionbay-editor", "editor.sock") {
 		t.Errorf("%+v", s)
 	}
 	if status, err := r.e.Status(context.Background()); err != nil || !status.Active || status.Pinned != "1.2.3" {
@@ -401,7 +401,7 @@ func TestUnit(t *testing.T) {
 	raw, err := unit(dir, r.e.Pin)
 	r.check(err)
 	text := string(raw)
-	for _, want := range []string{`/my 100%% $$data/editor/cli/1.2.3/code" "%t/helmyard-editor" serve-web`, "RuntimeDirectoryMode=0700\n", `--socket-path "%t/helmyard-editor/editor.sock"`,
+	for _, want := range []string{`/my 100%% $$data/editor/cli/1.2.3/code" "%t/sessionbay-editor" serve-web`, "RuntimeDirectoryMode=0700\n", `--socket-path "%t/sessionbay-editor/editor.sock"`,
 		"--server-base-path /vscode ", `--default-folder "%h"`, "--commit-id abc", "--disable-telemetry\n", "MemoryHigh=50%\n", "MemoryMax=75%\n", "OOMPolicy=continue\n"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in\n%s", want, text)
@@ -417,12 +417,12 @@ func TestUnit(t *testing.T) {
 	script, _, _ := strings.Cut(rest, "'")
 	script = strings.ReplaceAll(script, "$$", "$")
 	print := filepath.Join(r.home, "print it")
-	r.check(os.WriteFile(print, []byte("#!/bin/sh\necho \"$HELMYARD_DATA_DIR|$HELMYARD_X|$OTHER|$TMPDIR|$1|$2\"\n"), 0o700))
+	r.check(os.WriteFile(print, []byte("#!/bin/sh\necho \"$SESSIONBAY_DATA_DIR|$SESSIONBAY_X|$OTHER|$TMPDIR|$1|$2\"\n"), 0o700))
 	// VS Code puts a socket that asks for no token into the folder for temporary files, whatever
 	// the profile says of it.
 	r.check(os.WriteFile(filepath.Join(r.home, ".bash_profile"), []byte("export TMPDIR=/of/the/profile\n"), 0o600))
 	cmd := exec.Command("/bin/bash", "-lc", script, print, "/private run", "a b", "c")
-	cmd.Env = []string{"HOME=" + r.home, "PATH=/usr/bin:/bin", "TMPDIR=/tmp", "HELMYARD_DATA_DIR=secret", "HELMYARD_X=secret", "OTHER=kept"}
+	cmd.Env = []string{"HOME=" + r.home, "PATH=/usr/bin:/bin", "TMPDIR=/tmp", "SESSIONBAY_DATA_DIR=secret", "SESSIONBAY_X=secret", "OTHER=kept"}
 	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "||kept|/private run|a b|c\n" {
 		t.Errorf("%v %q", err, out)
 	}

@@ -3,7 +3,7 @@ package harness
 import (
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // What Claude Code 2.1.358 and Codex 0.180.0 showed of these messages in their lists.

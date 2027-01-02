@@ -1,4 +1,4 @@
-// Package claudemod has the plugin with which Claude tells Helmyard its model, effort and permission
+// Package claudemod has the plugin with which Claude tells SessionBay its model, effort and permission
 // mode as they change, and reads what it tells. The plugin only looks: it gives Claude nothing back.
 package claudemod
 

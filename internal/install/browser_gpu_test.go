@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/browser/hostgraphics"
+	"github.com/engeloded/sessionbay/internal/browser/hostgraphics"
 )
 
 func TestBrowserGPUSetup(t *testing.T) {

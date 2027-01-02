@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
-import { PanelLeftOpen, Play, Search, SquareTerminal } from 'lucide-react'
+import { PanelLeftOpen, Play, Search, ServerOff, SquareTerminal } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
+import { awayServers } from '@/components/ServersAway'
 import { StateDot } from '@/components/StateDot'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
@@ -26,7 +27,7 @@ import { sessionHref } from '@/lib/workspace/address'
 import { navItems } from '@/routes/Nav'
 import { useShell } from '@/routes/shellContext'
 import { OpenInItems, usePointMenu } from '@/components/workspace/OpenIn'
-import { NewTabButton, SidebarSplitMenu } from '@/components/workspace/TabButtons'
+import { SidebarSplitMenu } from '@/components/workspace/TabButtons'
 import { MoreMenu } from './MoreMenu'
 
 interface RailProps {
@@ -53,18 +54,23 @@ function TileTip({ name, told, blocked }: { name: string; told: string; blocked:
 /** Rail is the sidebar collapsed to a column of tiles, one for each session. */
 export function Rail({ bell, install, onNew, onExpand, phone }: RailProps) {
   const label = useLabel()
-  const { browser, healthz, openPalette, daemonStatus, hasTabs } = useShell()
+  const { browser, healthz, openPalette, daemonStatus, hasTabs, servers } = useShell()
+  const away = awayServers(servers).map(({ name }) => name).join(', ')
   const source = useSessionSource()
   const list = useRef<HTMLDivElement>(null)
   const { isStill, holds } = useStill()
   const open = useOpenSession()
   // A tile says nothing of the session that another one helps, so helpers show only when they wait.
   // The server filter has no room here, and hides nothing.
-  const shown = { ...source, sessions: source.sessions.filter((item) => !item.helperOf || isWaiting(item) || item.ref === open) }
-  const groups = useSteadyOrder(shown, isStill, null, source.sessions)
-  const waiting = groups.filter((group) => group.waits)
-  const quiet = inOrder(groups.filter((group) => !group.waits))
-  const items = [...waiting.flatMap((group) => [...inOrder([group]).map((item) => item.ref), ...group.outside.map(keyOf)]), ...quiet.map((item) => item.ref)]
+  const sections = useSteadyOrder(source, isStill, null)
+  // While the list is held, a tile that showed stays.
+  const showed = useRef<ReadonlySet<string>>(new Set())
+  const isShown = (item: ListedSession) => !item.helperOf || isWaiting(item) || item.ref === open || (isStill && showed.current.has(item.ref))
+  const shownIn = (some: typeof sections) => inOrder(some).filter(isShown)
+  const waiting = sections.filter((section) => section.waits)
+  const quiet = shownIn(sections.filter((section) => !section.waits))
+  const items = [...waiting.flatMap((section) => [...shownIn([section]).map((item) => item.ref), ...section.outside.map(keyOf)]), ...quiet.map((item) => item.ref)]
+  showed.current = new Set(items)
   const { keys, tabIndexOf } = useListKeys(list, items, open)
   useOpenInView(list, items, open, source.isWhole)
   const opens = useOpens(true)
@@ -152,6 +158,14 @@ export function Rail({ bell, install, onNew, onExpand, phone }: RailProps) {
           </Button>
         </Tip>
         {bell}
+        {/* Why, and a way to try again, are in the open sidebar. */}
+        {away && (
+          <Tip label={`Cannot be reached: ${away}`} side="right">
+            <Button variant="ghost" size="icon" className={button} aria-label={`Cannot be reached: ${away}`} onClick={onExpand}>
+              <ServerOff aria-hidden="true" className="h-5 w-5" />
+            </Button>
+          </Tip>
+        )}
       </div>
       <div
         ref={list}
@@ -167,13 +181,12 @@ export function Rail({ bell, install, onNew, onExpand, phone }: RailProps) {
         {...keys}
         {...holds}
       >
-        {waiting.flatMap((group) => [...inOrder([group]).map(tile), ...group.outside.map(outsideTile)])}
+        {waiting.flatMap((section) => [...shownIn([section]).map(tile), ...section.outside.map(outsideTile)])}
         {waiting.length > 0 && quiet.length > 0 && <hr className="my-1 w-7 shrink-0 border-border" />}
         {quiet.map(tile)}
       </div>
       {point.menu}
       <div className="no-scrollbar grid min-h-14 auto-rows-max justify-items-center gap-1 overflow-y-auto border-t border-border pt-1.5">
-        {!hasTabs && <NewTabButton sidebar side="right" />}
         {!hasTabs && <SidebarSplitMenu side="right" />}
         <MoreMenu install={install} side="right" pages={navItems(healthz, browser?.canBrowse)} />
       </div>

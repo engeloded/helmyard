@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hear, post, readFromPane, readToPane } from '@/lib/workspace/messages'
 
-const from = (message: object) => ({ from: 'helmyard', ...message })
+const from = (message: object) => ({ from: 'sessionbay', ...message })
 
 describe('what a window and its panes say to each other', () => {
   afterEach(() => document.body.replaceChildren())
@@ -51,6 +51,6 @@ describe('what a window and its panes say to each other', () => {
   it('goes to this address and to no other', () => {
     const page = { postMessage: vi.fn() }
     post(page as unknown as Window, { kind: 'focus' })
-    expect(page.postMessage).toHaveBeenCalledWith({ from: 'helmyard', kind: 'focus' }, window.location.origin)
+    expect(page.postMessage).toHaveBeenCalledWith({ from: 'sessionbay', kind: 'focus' }, window.location.origin)
   })
 })

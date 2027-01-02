@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 // Each way an agent starts goes through argv and env.

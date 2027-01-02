@@ -17,9 +17,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/engeloded/helmyard/internal/gitview"
-	"github.com/engeloded/helmyard/internal/guard"
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/gitview"
+	"github.com/engeloded/sessionbay/internal/guard"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 const (

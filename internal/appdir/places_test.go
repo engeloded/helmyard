@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/sessionbay/internal/service"
 )
 
 func TestAShellWithoutTheVariablesFindsTheFolders(t *testing.T) {
@@ -25,14 +25,14 @@ func TestAShellWithoutTheVariablesFindsTheFolders(t *testing.T) {
 			t.Errorf("%q %q %v %q, %v %v %v", gotData, gotConfig, gotNamed, gotTmux, err, err2, err3)
 		}
 	}
-	usual := filepath.Join(home, ".local", "share", "helmyard")
-	usualConfig := filepath.Join(home, ".config", "helmyard", "config.yaml")
+	usual := filepath.Join(home, ".local", "share", "sessionbay")
+	usualConfig := filepath.Join(home, ".config", "sessionbay", "config.yaml")
 	// macOS has no runtime folder: there the socket is with the data.
 	sockets := func(data string) string {
 		if runtime.GOOS == "darwin" {
 			return filepath.Join(data, "run")
 		}
-		return "/run/me/helmyard"
+		return "/run/me/sessionbay"
 	}
 	expect(usual, usualConfig, sockets(usual), false)
 

@@ -20,14 +20,14 @@ const systemctl = (root: string) => `#!/usr/bin/python3
 import os, signal, subprocess, sys
 root, args = ${JSON.stringify(root)}, sys.argv[1:]
 pid = os.path.join(root, "editor.pid")
-socket = os.path.join(root, "run", "helmyard-editor", "editor.sock")
+socket = os.path.join(root, "run", "sessionbay-editor", "editor.sock")
 if "is-system-running" in args:
     print("running")
-elif "helmyard-editor.service" in args and "restart" in args:
+elif "sessionbay-editor.service" in args and "restart" in args:
     os.makedirs(os.path.dirname(socket), 0o700, exist_ok=True)
     child = subprocess.Popen([${JSON.stringify(process.execPath)}, ${JSON.stringify(FAKE)}, socket], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     open(pid, "w").write(str(child.pid))
-elif "helmyard-editor.service" in args and "disable" in args:
+elif "sessionbay-editor.service" in args and "disable" in args:
     os.kill(int(open(pid).read()), signal.SIGTERM)
     os.remove(pid)
     os.remove(socket)
@@ -36,7 +36,7 @@ elif "helmyard-editor.service" in args and "disable" in args:
 let run: Awaited<ReturnType<typeof makeRun>>
 let shared: string | undefined
 let bin: string
-const inData = (...parts: string[]) => path.join(run.state.env.HELMYARD_DATA_DIR, 'editor', ...parts)
+const inData = (...parts: string[]) => path.join(run.state.env.SESSIONBAY_DATA_DIR, 'editor', ...parts)
 
 test.beforeAll(async () => {
   shared = process.env[STATE_ENV]

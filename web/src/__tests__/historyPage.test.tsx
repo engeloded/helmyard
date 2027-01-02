@@ -122,7 +122,7 @@ it('has the history of another server, by its address', async () => {
 it('says how many it left out', async () => {
   world.history = () => ({ ...historyOf([past('a')], 3), left_out: 2 })
   renderHome('/history?server=kf3x9a')
-  expect(await screen.findByText(/2 sessions on this page are of a kind that this Helmyard does not know/)).toBeInTheDocument()
+  expect(await screen.findByText(/2 sessions on this page are of a kind that this SessionBay does not know/)).toBeInTheDocument()
 })
 
 it('names the server of a live row where its command is given, and before it is ended', async () => {

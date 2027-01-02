@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { alertVariants } from "@/components/ui/alert";
 import type { TerminalNotice } from "./terminalCopyPaste";
 import { Tip } from '@/components/ui/tip';
 
@@ -43,8 +44,8 @@ export function TerminalNoticeBar({ notice, isToldElsewhere, isOutputWaiting, is
       {notice && !isToldElsewhere ? (
         <div
           className={cn(
-            "flex max-w-full items-center gap-2 rounded-md border bg-card px-3 py-1.5 text-foreground shadow-lg",
-            notice.failed ? "border-warning" : "border-border",
+            "flex max-w-full items-center gap-2 text-foreground shadow-lg",
+            notice.failed ? cn(alertVariants({ variant: "warning", size: "compact" }), "py-1.5 text-xs text-foreground") : "rounded-lg border border-border bg-card px-3 py-1.5",
           )}
         >
           <span>{notice.text}</span>

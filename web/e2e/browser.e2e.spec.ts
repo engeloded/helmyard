@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { authenticate, loadState } from './helpers'
+import { setTheme } from './chat-talk'
+import { PALETTES } from '../src/lib/palette'
 import { inPane, pick, picker, sidebar, tabs } from './tabs'
 
 const INSTALLED = { supported: true, installed: true, usable: true, version: '1.0', offered: '1.0' }
@@ -78,6 +80,47 @@ test('controls the desktop pixel viewer through the Browser stream', async ({ pa
   await expect(input.locator('..').getByRole('button', { name: 'Back', exact: true })).toBeVisible()
 })
 
+test('the bar wears each palette, with no scene behind it and an address that can be read', async ({ page }) => {
+  await interceptRuntime(page)
+  await page.routeWebSocket(/\/api\/browser\/stream\?pane=/, (stream) => {
+    stream.send(JSON.stringify({ kind: 'state', url: 'https://example.test/', control: true }))
+  })
+  await authenticate(page)
+  await sidebar(page).getByRole('link', { name: 'Browser', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'URL' })).toHaveValue('https://example.test/')
+  for (const palette of Object.keys(PALETTES)) {
+    await page.evaluate((name) => { document.documentElement.dataset.palette = name }, palette)
+    for (const theme of ['light', 'dark'] as const) {
+      await setTheme(page, theme)
+      await page.waitForTimeout(400) // the colours fade
+      const seen = await page.evaluate(() => {
+        const style = (selector: string) => getComputedStyle(document.querySelector(selector)!)
+        const probe = document.body.appendChild(document.createElement('div'))
+        probe.style.backgroundImage = 'linear-gradient(90deg, var(--bar-1), var(--bar-2) 55%, var(--bar-3))'
+        const tint = getComputedStyle(probe).backgroundImage
+        probe.remove()
+        const light = (color: string) => {
+          const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map((part) => Number(part) / 255)
+            .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        }
+        const address = style('[data-browser-bar] input')
+        const [high, low] = [light(address.color), light(address.backgroundColor)].sort((a, b) => b - a)
+        const cove = document.querySelector('.cove')
+        const solid = (color: string) => color.startsWith('rgb(')
+        const bar = style('[data-browser-bar]').backgroundImage
+        return {
+          tinted: tint !== 'none' && bar === tint,
+          solid: solid(style('section[data-fill-page]').backgroundColor) && solid(address.backgroundColor) && !/rgba|transparent/.test(bar),
+          readable: (high + 0.05) / (low + 0.05) >= 4.5,
+          scene: !!cove && getComputedStyle(cove).display !== 'none',
+        }
+      })
+      expect(seen, `${palette} ${theme}`).toEqual({ tinted: true, solid: true, readable: true, scene: false })
+    }
+  }
+})
+
 test('offers Browser in Search and in the split picker when installed', async ({ page }) => {
   await interceptRuntime(page)
   await page.routeWebSocket(/\/api\/browser\/stream\?pane=/, (stream) => {
@@ -103,7 +146,7 @@ test('opens the stream in a restored Browser tab only when selected and only wit
   })
   await page.addInitScript(() => {
     if (window.parent !== window) return
-    sessionStorage.setItem('helmyard-workspace', JSON.stringify({
+    sessionStorage.setItem('sessionbay-workspace', JSON.stringify({
       current: 2, first: 1,
       tabs: [{ id: 2, number: 1, tree: 1, focused: 1 }, { id: 4, number: 2, tree: 3, focused: 3 }],
       panes: { '1': { href: '/' }, '3': { href: '/browser' } },
@@ -138,7 +181,7 @@ test('keeps Browser out of the split picker and gates the direct URL without Chr
   await picker(page).fill('Browser')
   await expect(page.getByRole('option', { name: 'Browser', exact: true })).toHaveCount(0)
 
-  await page.evaluate(() => sessionStorage.removeItem('helmyard-workspace'))
+  await page.evaluate(() => sessionStorage.removeItem('sessionbay-workspace'))
   await page.goto(baseURL + '/browser')
   await expect(page.getByRole('link', { name: 'Manage Chromium in Settings' })).toBeVisible()
   await page.getByRole('link', { name: 'Manage Chromium in Settings' }).click()

@@ -85,10 +85,10 @@ export function Welcome({ healthz, agents, projects, starters, quick, onLaunch }
             </Step>
           )}
           <Step done={Boolean(healthz?.editor?.installed)} title="VS Code in the browser">
-            {healthz?.editor?.installed ? 'It is under Editor, and opens the folder of any session.' : <>Optional. Run {code('helmyard editor install')} to add it.</>}
+            {healthz?.editor?.installed ? 'It is under Editor, and opens the folder of any session.' : <>Optional. Run {code('sessionbay editor install')} to add it.</>}
           </Step>
         </ul>
-        <p className="px-1.5 pt-2 text-xs text-muted-foreground">{code('helmyard doctor')} checks all of it, and runs each agent once.</p>
+        <p className="px-1.5 pt-2 text-xs text-muted-foreground">{code('sessionbay doctor')} checks all of it, and runs each agent once.</p>
       </section>
       {projects.length > 0 && (
         <section aria-label="Projects" className="lg:col-span-2">

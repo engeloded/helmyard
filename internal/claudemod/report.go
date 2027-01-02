@@ -15,12 +15,12 @@ const PluginOption = "--plugin-dir"
 func Path(session string) string { return "/api/sessions/" + session + "/chat/reported" }
 
 // Header carries the secret of the session with each report.
-const Header = "X-Helmyard-Report"
+const Header = "X-SessionBay-Report"
 
 const (
-	// URLEnv, SecretEnv and the variable with the run's id are all that the plugin reads of Helmyard.
-	URLEnv    = "HELMYARD_REPORT_URL"
-	SecretEnv = "HELMYARD_REPORT_SECRET" //nolint:gosec // the name of a variable, not what it holds
+	// URLEnv, SecretEnv and the variable with the run's id are all that the plugin reads of SessionBay.
+	URLEnv    = "SESSIONBAY_REPORT_URL"
+	SecretEnv = "SESSIONBAY_REPORT_SECRET" //nolint:gosec // the name of a variable, not what it holds
 )
 
 // IsTwoModels reports that this names one model for plan mode and another one for the rest.

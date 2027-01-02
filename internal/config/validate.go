@@ -17,8 +17,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
@@ -58,7 +58,7 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 				"ntfy":                func(n *yaml.Node, f field) { r.ntfy(n, f, &c.Alerts.Ntfy) }})
 		},
 		"theme": func(n *yaml.Node, f field) {
-			r.mapping(n, f, keys{"palette": oneOf(r, &c.Theme.Palette, Palettes...), "clock": r.flag(&c.Theme.Clock)})
+			r.mapping(n, f, keys{"palette": oneOf(r, &c.Theme.Palette, PaletteChoices...), "clock": r.flag(&c.Theme.Clock)})
 		},
 		"updates": func(n *yaml.Node, f field) {
 			r.mapping(n, f, keys{"check": r.flag(&c.Updates.Check), "codex": r.flag(&c.Updates.Codex)})
@@ -152,9 +152,10 @@ func (r *reader) warnMissing(n *yaml.Node, f field, dir string) {
 }
 
 func (r *reader) groupBy(n *yaml.Node, f field) (out []string) {
-	allowed := []string{"epic", "ticket", "parent_session", "folder"}
+	allowed := []string{"epic", "ticket", "parent_session"}
 	r.list(n, f, func(item *yaml.Node, value string) {
 		switch {
+		case value == "folder": // an older file has it: a folder is no longer a group
 		case !slices.Contains(allowed, value):
 			r.fail(item, f, "%q is not one of %s", value, strings.Join(allowed, ", "))
 		case slices.Contains(out, value):

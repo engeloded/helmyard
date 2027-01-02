@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/guard"
+	"github.com/engeloded/sessionbay/internal/guard"
 )
 
 const (

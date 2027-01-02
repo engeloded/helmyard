@@ -1,0 +1,18 @@
+/* The colours of winter's art (iris.tsx). */
+:root[data-palette='iris'] {
+    --art-snow: #ffffff;
+    --art-snow-shade: #c9d3f2;
+    --art-pine: #54488a;
+    --art-drift: 1;
+    --art-aurora-teal: transparent;
+    --art-aurora-violet: transparent;
+}
+
+:root.dark[data-palette='iris'] {
+    --art-snow: #c9ceef;
+    --art-snow-shade: #838ac0;
+    --art-pine: #1b1844;
+    --art-drift: 0.8;
+    --art-aurora-teal: #5dffc6;
+    --art-aurora-violet: #b76cff;
+}

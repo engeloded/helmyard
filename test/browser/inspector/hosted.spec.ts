@@ -6,13 +6,13 @@ import { checkMobileBrowser, checkRuntimeRemoval, observeBrowserSockets } from '
 test('uses the matched hosted DevTools against the real Browser page', async ({ browser, browserName }) => {
   const fixture = await startFixture()
   try {
-    const coverage = process.env.HELMYARD_BROWSER_COVER_DIR
+    const coverage = process.env.SESSIONBAY_BROWSER_COVER_DIR
     const run = await makeRun(() => config(), coverage ? { GOCOVERDIR: coverage } : {})
     try {
       const context = await browser.newContext({ storageState: run.storage, viewport: { width: 1720, height: 900 } })
       try {
         const { baseURL, env } = run.state
-        const dataDir = env.HELMYARD_DATA_DIR
+        const dataDir = env.SESSIONBAY_DATA_DIR
         await prepareRuntime(context.request, baseURL, dataDir)
         const checkLifecycle = browserName === 'chromium'
         if (checkLifecycle) await checkMobileBrowser(browser, run.storage, baseURL, true)
@@ -59,7 +59,7 @@ async function exercisePanels(page: Page, baseURL: string, fixture: Awaited<Retu
     if (!new URL(socket.url()).pathname.endsWith('/browser/inspect')) return
     socket.on('close', () => { inspectorClosed = true })
     const sent = new Map<number, string>()
-    if (process.env.HELMYARD_INSPECTOR_TRACE) {
+    if (process.env.SESSIONBAY_INSPECTOR_TRACE) {
       socket.on('framesent', ({ payload }) => {
         const message = JSON.parse(String(payload))
         sent.set(message.id, message.method)
@@ -84,7 +84,7 @@ async function exercisePanels(page: Page, baseURL: string, fixture: Awaited<Retu
       if (message.sessionId && message.method === 'Runtime.executionContextCreated') {
         workerContexts.add(message.sessionId)
       }
-      if (!process.env.HELMYARD_INSPECTOR_TRACE) return
+      if (!process.env.SESSIONBAY_INSPECTOR_TRACE) return
       if (message.method === 'Runtime.executionContextCreated' || message.method?.startsWith('Network.')) {
         console.log('Inspector event', message.method, message.sessionId ?? 'page')
       }

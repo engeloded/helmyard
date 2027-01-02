@@ -186,7 +186,7 @@ func Last(dataDir string) (*Job, error) {
 	}
 	job.Running = running && !job.ended()
 	if !running && !job.ended() {
-		job.Phase, job.Error = Failed, "it was cut off: run helmyard doctor, and update again"
+		job.Phase, job.Error = Failed, "it was cut off: run sessionbay doctor, and update again"
 	}
 	return job, nil
 }

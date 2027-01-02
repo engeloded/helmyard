@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/transcript"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/transcript"
 )
 
 // LastSetup is what an agent had last of what can be changed while it runs, as far as its

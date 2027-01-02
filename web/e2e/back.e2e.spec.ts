@@ -2,10 +2,10 @@ import { test, expect, devices, type Page } from '@playwright/test'
 import { openSessionList, authenticate, inTerminal, kill, launch, loadState } from './helpers'
 
 // The way out of a session on both screens, with browser history scoped to the app.
-// HELMYARD_E2E_SHOTS names a folder to keep a screenshot of every page in.
+// SESSIONBAY_E2E_SHOTS names a folder to keep a screenshot of every page in.
 
 const phone = devices['iPhone 13']
-const SHOTS = process.env.HELMYARD_E2E_SHOTS
+const SHOTS = process.env.SESSIONBAY_E2E_SHOTS
 const back = (page: Page) => page.getByRole('button', { name: 'Back', exact: true })
 const path = (page: Page) => new URL(page.url()).pathname
 

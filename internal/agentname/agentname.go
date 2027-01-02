@@ -14,9 +14,9 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 // maxPayload bounds what the hook reads; a message of the user can be large.

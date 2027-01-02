@@ -16,6 +16,7 @@ import { leavesOf } from '@/lib/workspace/tree'
 import { cn } from '@/lib/utils'
 import { usePointMenu } from './OpenIn'
 import { useTabDrop } from './useTabDrop'
+import { LOOKS } from '@/lib/sessionState'
 
 const LONGEST_NAME = 60
 
@@ -150,7 +151,7 @@ function TabItem({ tab, name, href, waits, isCurrent, canClose, desk, at, of, ma
           onDoubleClick={rename}
           className="flex h-full min-w-0 flex-1 select-none items-center gap-2 rounded-xl pl-3 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {waits ? <StateDot tone="waiting" label="needs you" /> : <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
+          {waits ? <StateDot tone={LOOKS.needs_you.tone} label="needs you" /> : <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
           <span className="min-w-0 truncate">{name}</span>
           {count > 1 && (
             <span className="shrink-0 rounded-md border border-border px-1 text-xs tabular-nums text-muted-foreground">

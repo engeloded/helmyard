@@ -10,8 +10,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/pullurl"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/pullurl"
 )
 
 type CreatedPullRequest struct {

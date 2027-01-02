@@ -11,13 +11,13 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/sessionbay/internal/service"
 )
 
 const (
 	// TmuxEnv overrides the folder of the tmux socket, and AddrEnv the daemon's address.
-	TmuxEnv = "HELMYARD_TMUX_DIR"
-	AddrEnv = "HELMYARD_ADDR"
+	TmuxEnv = "SESSIONBAY_TMUX_DIR"
+	AddrEnv = "SESSIONBAY_ADDR"
 
 	// PointerFile is in the usual data folder and names the folders of an install that chose
 	// others. It outlives the unit, so that what an uninstall kept is found again.

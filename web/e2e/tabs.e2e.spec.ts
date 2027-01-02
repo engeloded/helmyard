@@ -53,7 +53,7 @@ test.describe('a short touch workspace', () => {
 
 for (const view of ['full', 'simple']) {
   test(`the current session is already a tab in the desktop with a previous ${view} preference`, async ({ page }) => {
-    await page.addInitScript((saved) => localStorage.setItem('helmyard-view', saved), view)
+    await page.addInitScript((saved) => localStorage.setItem('sessionbay-view', saved), view)
     await inTerminal(page, lantern, orchard)
     await page.goto(`${loadState().baseURL}/sessions/${lantern.id}`)
     await expect(page.locator('.xterm')).toBeVisible()
@@ -136,7 +136,10 @@ test('the menu of a session opens it here, in a split, a tab or a window', async
   await inTerminalOf(page, LANTERN)
 
   // By the right button on the dedicated Sessions page, inside its pane.
-  await inPane(page, 'Overview').getByRole('link', { name: 'Session list' }).click()
+  // Its page is inside the pane, so its heading is not one of this window.
+  await inPane(page, 'Overview').getByText('Welcome back.').click()
+  await page.getByRole('button', { name: 'Search or start anything' }).filter({ visible: true }).first().click()
+  await page.getByRole('option', { name: /Live sessions/ }).click()
   await inPane(page, 'Sessions').getByRole('link', { name: new RegExp(ORCHARD) }).click({ button: 'right' })
   await inPane(page, 'Sessions').getByRole('menuitem', { name: 'Open in new tab' }).click()
   await expect(tabs(page)).toHaveCount(2)
@@ -302,24 +305,6 @@ test('Overview from the palette opens in a new pane that still asks', async ({ p
   await expect(paneOf(page, 'Overview')).toBeVisible()
 })
 
-for (const sidebarState of ['open', 'collapsed']) {
-  test(`a new tab can be opened directly from the ${sidebarState} sidebar`, async ({ page }) => {
-    await page.setViewportSize({ width: sidebarState === 'open' ? 1024 : 900, height: 900 })
-    await page.addInitScript((state) => {
-      localStorage.setItem('helmyard-sidebar', state)
-    }, sidebarState)
-    await inTerminal(page, lantern, orchard)
-    await page.goto(`${loadState().baseURL}/sessions/${lantern.id}`)
-    await expect(page.locator('.xterm')).toBeVisible()
-    await expect(tabs(page)).toHaveCount(1)
-    await sidebar(page).getByRole('button', { name: 'New tab', exact: true }).click()
-    await expect(tabs(page)).toHaveCount(2)
-    await expect(tabs(page).first()).toContainText('Tab 1')
-    await expect(tabs(page).last()).toContainText('Tab 2')
-    await expect(sidebar(page).getByRole('button', { name: 'New tab', exact: true })).toHaveCount(0)
-  })
-}
-
 for (const width of [1200, 900]) {
   test(`the open sidebar scrolls to its sessions and More at ${width}×240`, async ({ page }) => {
     await page.setViewportSize({ width, height: 240 })
@@ -345,7 +330,7 @@ for (const width of [1200, 900]) {
     const more = open.getByRole('button', { name: 'More', exact: true })
     await expect(more).toBeInViewport({ ratio: 1 })
     await more.click()
-    await expect(page.getByRole('menuitem', { name: 'New Helmyard window' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'New SessionBay window' })).toBeVisible()
   })
 }
 
@@ -356,7 +341,7 @@ test('the collapsed sidebar keeps sessions and More reachable in a short window'
   const sessions = rail.getByRole('navigation', { name: 'Sessions' })
   await expect(sessions.getByRole('link').first()).toBeInViewport({ ratio: 1, timeout: 3_000 })
   const more = rail.getByRole('button', { name: 'More', exact: true })
-  await rail.getByRole('button', { name: 'New tab', exact: true }).hover()
+  await rail.getByRole('button', { name: 'Split this view' }).hover()
   await page.mouse.wheel(0, 240)
   // A locator click can scroll even an overflow-hidden ancestor. Check what a mouse can reach first.
   await expect(more).toBeInViewport({ ratio: 1, timeout: 3_000 })
@@ -364,27 +349,17 @@ test('the collapsed sidebar keeps sessions and More reachable in a short window'
   await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
 })
 
-test('the collapsed sidebar can reach New tab in a very short window', async ({ page }) => {
+test('the collapsed sidebar can reach Split in a very short window', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 240 })
   await page.goto(loadState().baseURL + '/')
   const rail = sidebar(page)
   await expect(rail.getByRole('navigation', { name: 'Sessions' }).getByRole('link').first()).toBeAttached()
   await rail.getByRole('button', { name: 'Open the sidebar' }).hover()
   await page.mouse.wheel(0, 240)
-  const newTab = rail.getByRole('button', { name: 'New tab', exact: true })
-  await expect(newTab).toBeInViewport({ ratio: 1, timeout: 3_000 })
-  await newTab.click()
-  await expect(tabs(page)).toHaveCount(2)
-})
-
-test('opening a tab from the sidebar sheet closes it even when the page stays the same', async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 900 })
-  await page.goto(loadState().baseURL + '/')
-  await sidebar(page).getByRole('button', { name: 'Open the sidebar' }).click()
-  const sheet = page.getByRole('dialog', { name: 'Sidebar' })
-  await sheet.getByRole('button', { name: 'New tab', exact: true }).click()
-  await expect(sheet).toBeHidden()
-  await expect(tabs(page)).toHaveCount(2)
+  const split = rail.getByRole('button', { name: 'Split this view' })
+  await expect(split).toBeInViewport({ ratio: 1, timeout: 3_000 })
+  await split.click()
+  await expect(page.getByRole('menuitem', { name: 'Split down' })).toBeVisible()
 })
 
 test('a split can be started from the sidebar', async ({ page }) => {

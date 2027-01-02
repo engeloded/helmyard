@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/update"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 const (

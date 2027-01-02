@@ -14,10 +14,10 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/authkeys"
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/servers"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/authkeys"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/servers"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const otherID = "ffffffffffffffffffffffffffffffff"
@@ -185,7 +185,7 @@ func TestAHostileAnswerIsOnlyData(t *testing.T) {
 		}
 	}
 	answer = func(w http.ResponseWriter, _ *http.Request) {
-		for name, value := range map[string]string{"Set-Cookie": "helmyard=evil", "Access-Control-Allow-Origin": "*", "Clear-Site-Data": `"*"`,
+		for name, value := range map[string]string{"Set-Cookie": "sessionbay=evil", "Access-Control-Allow-Origin": "*", "Clear-Site-Data": `"*"`,
 			"Service-Worker-Allowed": "/", "Refresh": "0; url=https://evil.example", "Referrer-Policy": "unsafe-url", "Link": "<x>; rel=preload"} {
 			w.Header().Set(name, value)
 		}
@@ -293,7 +293,7 @@ func TestAddingAServerIsForTheCommandLine(t *testing.T) {
 	}
 }
 
-// A connected Helmyard can give up its own right to connect, and no other's.
+// A connected SessionBay can give up its own right to connect, and no other's.
 func TestAPeerLeaves(t *testing.T) {
 	r := newRig(t)
 	r.server.cfg.Home = t.TempDir()
@@ -301,7 +301,7 @@ func TestAPeerLeaves(t *testing.T) {
 	pair, err := servers.NewPair()
 	r.check(err)
 	for _, id := range []string{"0123456789abcdef", "fedcba9876543210"} {
-		line, err := authkeys.Line("/bin/helmyard", authkeys.Entry{ID: id, Name: "x"}, pair.Public)
+		line, err := authkeys.Line("/bin/sessionbay", authkeys.Entry{ID: id, Name: "x"}, pair.Public)
 		r.check(err)
 		r.check(authkeys.Add(file, line))
 	}
@@ -334,13 +334,13 @@ func TestAPeerThatLeavesTakesOnlyItsOwnLine(t *testing.T) {
 	file := authkeys.Path(r.server.cfg.Home)
 	pair, err := servers.NewPair()
 	r.check(err)
-	line, err := authkeys.Line("/bin/helmyard", authkeys.Entry{ID: id, Name: "x"}, pair.Public)
+	line, err := authkeys.Line("/bin/sessionbay", authkeys.Entry{ID: id, Name: "x"}, pair.Public)
 	r.check(err)
 	r.check(authkeys.Add(file, line))
 	registration, _ := r.connectPeerAs(id)
-	login := strings.TrimSpace(pair.Public) + " helmyard-peer " + id + " x\n"
+	login := strings.TrimSpace(pair.Public) + " sessionbay-peer " + id + " x\n"
 	r.check(os.WriteFile(file, []byte(login+line+"\n"), 0o600))
-	if status, body := r.call("DELETE", peer.LeavePath, "", asPeer(registration.Secret)); status != 409 || !strings.Contains(body, "helmyard peers") {
+	if status, body := r.call("DELETE", peer.LeavePath, "", asPeer(registration.Secret)); status != 409 || !strings.Contains(body, "sessionbay peers") {
 		t.Errorf("%d %s", status, body)
 	}
 	if raw, err := os.ReadFile(file); err != nil || string(raw) != login {
@@ -357,7 +357,7 @@ func TestARevokedPeerGetsNoBridge(t *testing.T) {
 	file := authkeys.Path(r.server.cfg.Home)
 	pair, err := servers.NewPair()
 	r.check(err)
-	line, err := authkeys.Line("/bin/helmyard", authkeys.Entry{ID: id, Name: "x"}, pair.Public)
+	line, err := authkeys.Line("/bin/sessionbay", authkeys.Entry{ID: id, Name: "x"}, pair.Public)
 	r.check(err)
 	refused := func(name, reason string) {
 		t.Helper()
@@ -453,7 +453,7 @@ func TestNothingIsAddedToAnAnswer(t *testing.T) {
 		r.check(err)
 		return string(got)
 	}
-	const evil = "Set-Cookie: helmyard=evil\r\nClear-Site-Data: \"*\"\r\n"
+	const evil = "Set-Cookie: sessionbay=evil\r\nClear-Site-Data: \"*\"\r\n"
 	good := "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
 	for name, one := range map[string]string{
 		"early hints": "HTTP/1.1 103 Early Hints\r\n" + evil + "\r\n" + good,

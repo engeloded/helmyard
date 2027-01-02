@@ -16,9 +16,10 @@ import {
   FILL_TOKENS_WITH_FOREGROUND,
   INDEX_CSS,
 } from '../../scripts/contrast-floor-lint.mjs'
+import { alikeStatusColours, missingStatusTokens } from '../../scripts/status-tokens.mjs'
 import { PALETTES } from '../lib/palette'
 
-// contrast-floor-lint is the WCAG-AA guardrail for Helmyard's design tokens. These
+// contrast-floor-lint is the WCAG-AA guardrail for SessionBay's design tokens. These
 // tests pin its PURE detection core: the real index.css MUST clear the floor in BOTH
 // scopes (light + dark parity), a deliberately sub-floor token MUST fail (the ratchet
 // — a green-only lint that cannot fail is not a guardrail), and the opacity-variant
@@ -200,30 +201,29 @@ describe('contrast-floor-lint — palettes and glass', () => {
     const { results } = lintContrastFloor(REAL_CSS)
     for (const palette of paletteNames(REAL_CSS)) {
       for (const scope of ['root', 'dark']) {
-        for (const surface of ['glass', 'amber glass', 'canopy']) {
+        for (const surface of ['glass', 'amber glass', 'scene']) {
           expect(results.some((r) => r.palette === palette && r.scope === scope && r.name.endsWith(` on ${surface}`))).toBe(true)
         }
       }
     }
     expect(parseScopedTokens(REAL_CSS, 'iris').root['--background']![0]).toBe(262)
-    expect(parseScopedTokens(REAL_CSS, 'iris').dark['--leaf-2']).toEqual([300, 46, 12])
+    expect(parseScopedTokens(REAL_CSS, 'iris').dark['--cove-near']).toEqual([252, 42, 11])
   })
 
   it('fails when a pane lets through more light than its text bears', () => {
-    const night = REAL_CSS.indexOf('.dark {')
-    const brighter = REAL_CSS.slice(0, night) + REAL_CSS.slice(night).replace(/--glass-lit: [\d.]+;/, '--glass-lit: 0.4;')
-    expect(evaluateGlass(REAL_CSS).failures).toEqual([])
-    expect(evaluateGlass(brighter).failures.map((f) => f.name)).toContain('muted-foreground on glass')
+    const brighter = REAL_CSS.replace(/(:root\.dark\[data-palette='paper'\] \{[^}]*--glass-lit: )[\d.]+;/, '$10.4;')
+    expect(evaluateGlass(REAL_CSS, 'paper').failures).toEqual([])
+    expect(evaluateGlass(brighter, 'paper').failures.map((f) => f.name)).toContain('muted-foreground on glass')
   })
 
-  it('fails when the leaves of one palette alone are too bright', () => {
-    const bright = REAL_CSS.replace(/(\[data-palette='lagoon'\] \{)/, '$1 --lit: 30%;')
+  it('fails when the scene of one palette alone is too bright', () => {
+    const bright = REAL_CSS.replace(/(:root\.dark\[data-palette='lagoon'\] \{[^}]*--cove-near: )[^;]+;/, '$1180 40% 60%;')
     expect(new Set(lintContrastFloor(bright).failures.map((f) => f.palette))).toEqual(new Set(['lagoon']))
   })
 
   it('fails when a token of the glass is missing', () => {
-    const { failures } = evaluateGlass(REAL_CSS.replace(/--shaft: [\d.]+;/, ''))
-    expect(failures.every((f) => f.scope === 'root' && f.unresolved === '--shaft')).toBe(true)
+    const { failures } = evaluateGlass(REAL_CSS.replace(/--amber-beam: [\d.]+;/, ''), 'paper')
+    expect(failures.every((f) => f.scope === 'root' && f.unresolved === '--amber-beam')).toBe(true)
     expect(failures.length).toBeGreaterThan(0)
   })
 })
@@ -299,5 +299,29 @@ describe('contrast-floor-lint — group-variant self-contrast scanner', () => {
     // modeled self-contrast bug, even though selector and text token match.
     const source = `'group-[.foo]:text-foo'`
     expect(scanGroupSelfContrast(source)).toHaveLength(0)
+  })
+})
+
+describe('every palette says its status colours, and they stay apart', () => {
+  const palettes = paletteNames(REAL_CSS)
+  const modes = [['light', 'root'], ['dark', 'dark']] as const
+  const alike = (css: string) => paletteNames(css).flatMap((palette) => modes.flatMap(([mode, scope]) => alikeStatusColours(parseScopedTokens(css, palette)[scope], `${palette} ${mode}`, hslToRgb)))
+
+  it('has every status token in every palette, for day and night', () => {
+    expect(missingStatusTokens(REAL_CSS, palettes)).toEqual([])
+  })
+
+  it('fails on a palette that leaves one unsaid', () => {
+    const bad = REAL_CSS.replace(/(:root\.dark\[data-palette='iris'\] \{[^}]*?)--success-soft:[^;]*;/, '$1')
+    expect(missingStatusTokens(bad, palettes)).toEqual(['iris dark --success-soft'])
+  })
+
+  it('tells the status colours of each palette apart', () => {
+    expect(alike(REAL_CSS)).toEqual([])
+  })
+
+  it('fails on two that look alike', () => {
+    const bad = REAL_CSS.replace(/(:root\[data-palette='iris'\] \{[^}]*?--success: )[^;]*;/, '$1262 62% 31%;')
+    expect(alike(bad)).toContain('iris light: --telemetry and --success look alike (0.000)')
   })
 })

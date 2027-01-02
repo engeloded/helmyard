@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/editor"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/update"
+	"github.com/engeloded/sessionbay/internal/editor"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 const (
@@ -91,7 +91,7 @@ func Update(ctx context.Context, h *Host, o Upgrade) error {
 		return err
 	}
 	if editor.Switching(u.p.data) {
-		cause := errors.New("VS Code has an interrupted update: retry it or repair VS Code before updating Helmyard")
+		cause := errors.New("VS Code has an interrupted update: retry it or repair VS Code before updating SessionBay")
 		return errors.Join(cause, u.r.End(update.Failed, cause))
 	}
 	phase, cause := u.run(ctx)
@@ -120,11 +120,11 @@ func (u *upgrade) run(ctx context.Context) (update.Phase, error) {
 	if err := u.r.Enter(update.Installing); err != nil {
 		return update.Failed, err
 	}
-	u.h.say("Installing Helmyard %s. This cannot be interrupted ...", u.o.To)
+	u.h.say("Installing SessionBay %s. This cannot be interrupted ...", u.o.To)
 	cause := u.install(ctx, u.next)
 	if cause == nil {
 		if !u.service {
-			u.h.say("There is no service: end helmyard serve and start it again.")
+			u.h.say("There is no service: end sessionbay serve and start it again.")
 		}
 		if err := os.RemoveAll(u.kept()); err != nil {
 			u.h.say("warning: %v", err)
@@ -134,14 +134,14 @@ func (u *upgrade) run(ctx context.Context) (update.Phase, error) {
 	if u.untouched(ctx) {
 		return update.Failed, fmt.Errorf("nothing was changed: %w", cause)
 	}
-	u.h.say("%v\nGoing back to Helmyard %s ...", cause, u.o.Version)
+	u.h.say("%v\nGoing back to SessionBay %s ...", cause, u.o.Version)
 	if err := u.r.Enter(update.GoingBack); err != nil {
 		u.h.say("warning: %v", err)
 	}
 	if err := u.goBack(ctx); err != nil {
 		return update.Failed, fmt.Errorf("%w. Going back to %s failed too: %w", cause, u.o.Version, err)
 	}
-	return update.WentBack, fmt.Errorf("Helmyard %s did not work, so %s is back: %w", u.o.To, u.o.Version, cause)
+	return update.WentBack, fmt.Errorf("SessionBay %s did not work, so %s is back: %w", u.o.To, u.o.Version, cause)
 }
 
 // prepare fetches the new program and copies this one. It changes nothing that is installed.
@@ -160,14 +160,14 @@ func (u *upgrade) prepare(ctx context.Context) error {
 		return err
 	}
 	u.next, u.me = filepath.Join(u.stage, "next"), filepath.Join(u.stage, "previous")
-	u.h.say("Downloading Helmyard %s ...", u.o.To)
+	u.h.say("Downloading SessionBay %s ...", u.o.To)
 	if err := u.o.Fetch(ctx, u.next); err != nil {
 		return err
 	}
 	// It runs here, and is what it should be.
 	out, err := u.h.Run(ctx, u.next, "version")
-	if err != nil || !strings.HasPrefix(out, "helmyard "+u.o.To+" ") {
-		return fmt.Errorf("the downloaded program is not Helmyard %s, or does not run here: %s", u.o.To, lastLine(out, err))
+	if err != nil || !strings.HasPrefix(out, "sessionbay "+u.o.To+" ") {
+		return fmt.Errorf("the downloaded program is not SessionBay %s, or does not run here: %s", u.o.To, lastLine(out, err))
 	}
 	return copyFile(u.p.program, u.me)
 }
@@ -201,7 +201,7 @@ func (u *upgrade) install(ctx context.Context, program string) error {
 // lastLine is what a command that failed said last.
 func lastLine(out string, err error) string {
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if last := strings.TrimPrefix(strings.TrimSpace(lines[len(lines)-1]), "helmyard: "); last != "" {
+	if last := strings.TrimPrefix(strings.TrimSpace(lines[len(lines)-1]), "sessionbay: "); last != "" {
 		return last
 	}
 	return fmt.Sprint(err)
@@ -245,7 +245,7 @@ func (u *upgrade) goBack(ctx context.Context) error {
 
 // kept is where this version's program stays when it could not install itself again.
 func (u *upgrade) kept() string {
-	return filepath.Join(u.p.data, update.FolderName, "helmyard-"+u.o.Version)
+	return filepath.Join(u.p.data, update.FolderName, "sessionbay-"+u.o.Version)
 }
 
 // recover starts this version without its installer, which failed with cause, and says how to

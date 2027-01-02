@@ -5,8 +5,8 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/engeloded/helmyard/internal/access"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/access"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 type cloudflareState string
@@ -65,10 +65,10 @@ func (s *Server) cloudflareStep(ctx context.Context, signedIn bool) CloudflareSt
 		return CloudflareStatus{State: cloudflareNoService, Do: "The tunnel runs as a service of your user, and none can be started here. Log in to this computer as this user, not with sudo or su, and try again"}
 	}
 	if err := s.cfg.Tunnel.Taken(); err != nil {
-		return CloudflareStatus{State: cloudflareNoService, Do: "This user can have one tunnel of Helmyard: " + err.Error()}
+		return CloudflareStatus{State: cloudflareNoService, Do: "This user can have one tunnel of SessionBay: " + err.Error()}
 	}
 	return CloudflareStatus{State: cloudflareIsReady}
 }
 
-// tunnelLog is where the user sees what cloudflared says. Helmyard does not show it.
+// tunnelLog is where the user sees what cloudflared says. SessionBay does not show it.
 func (s *Server) tunnelLog() string { return s.cfg.Tunnel.LogCommand() }

@@ -2,5 +2,5 @@
 # ssh-keygen writes it to its .pub file. The program and install.sh are built with them, and take
 # only releases that one of them signed. While there is no key here, releases are not signed.
 # How to make, use and replace them: docs/releasing.md
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICxO61EXCeD+1X5EShcjfit2MlPPIqxpWgjvQFgxk/eE helmyard-release-main
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKv2BjkMdP6qNmge2pcPRLK8ERILx6OwuoxSUXqZhQKc helmyard-release-spare
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICxO61EXCeD+1X5EShcjfit2MlPPIqxpWgjvQFgxk/eE sessionbay-release-main
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKv2BjkMdP6qNmge2pcPRLK8ERILx6OwuoxSUXqZhQKc sessionbay-release-spare

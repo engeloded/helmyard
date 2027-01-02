@@ -59,7 +59,7 @@ test.describe('on a computer', () => {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) })])
     }, PNG.toString('base64'))
     const screen = page.locator('.xterm-screen')
-    await page.evaluate(() => (window as any).__helmyardXterm.focus())
+    await page.evaluate(() => (window as any).__sessionbayXterm.focus())
     const gestures = [
       () => page.keyboard.press('Control+v'),
       async () => {
@@ -76,7 +76,7 @@ test.describe('on a computer', () => {
     const photos = await pastedPhotos(session, 3)
     expect(new Set(photos).size).toBe(3)
     for (const photo of photos) {
-      expect(path.dirname(photo)).toBe(path.join(loadState().env.HELMYARD_DATA_DIR, 'photos'))
+      expect(path.dirname(photo)).toBe(path.join(loadState().env.SESSIONBAY_DATA_DIR, 'photos'))
       expect(fs.readFileSync(photo).subarray(1, 4).toString()).toBe('PNG')
       expect(fs.statSync(photo).mode & 0o777).toBe(0o600)
     }

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/transcript"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/transcript"
 )
 
 // Queue is how an agent's program takes messages while it works. It keeps them itself: this

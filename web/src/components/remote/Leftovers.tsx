@@ -45,10 +45,10 @@ export function Leftovers({ leftovers, toast, reload, after }: Props) {
     <div role="group" aria-label="Left behind" className="space-y-2 rounded-md border border-input px-3 py-2">
       <p className="font-semibold">Left behind</p>
       <LeftoverList leftovers={tailscale} toast={toast}>
-        Helmyard could not take away what it made Tailscale serve for an earlier address.
+        SessionBay could not take away what it made Tailscale serve for an earlier address.
       </LeftoverList>
       <LeftoverList leftovers={cloudflare} toast={toast}>
-        A tunnel that Helmyard made may still be at Cloudflare. After a setup that did not finish, try again with the same name: it goes on with this tunnel, or makes a new one. Or take it away.
+        A tunnel that SessionBay made may still be at Cloudflare. After a setup that did not finish, try again with the same name: it goes on with this tunnel, or makes a new one. Or take it away.
       </LeftoverList>
       {failure && <Refusal says={failure.says} reason={failure.reason} command={failure.command} way={way} toast={toast} />}
       <div className="flex flex-wrap gap-2">

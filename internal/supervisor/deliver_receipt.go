@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // awaitReceipt looks for the message in the agent's conversation. A command the user sent may

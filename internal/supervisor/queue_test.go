@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/letter"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/letter"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // boxWith is a message box with that text.

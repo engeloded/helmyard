@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 // claudeDialog behaves as the dialog of Claude 2.1.358 does.

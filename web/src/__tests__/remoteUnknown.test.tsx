@@ -91,12 +91,12 @@ describe('a change with no answer', () => {
   ])('waits after %s without saying that it is saved', async (_, error) => {
     api.set.mockRejectedValue(error)
     await send()
-    expect(screen.getByText('No answer came. Waiting for Helmyard…')).toBeInTheDocument()
-    expect(document.body).not.toHaveTextContent('Helmyard restarts')
+    expect(screen.getByText('No answer came. Waiting for SessionBay…')).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent('SessionBay restarts')
   })
 
   it('does not say that nothing changed when the old address could not be put back', async () => {
-    const says = 'Helmyard could not restart, and could not put back what was set up before'
+    const says = 'SessionBay could not restart, and could not put back what was set up before'
     api.set.mockRejectedValue(new APIError(says, 500, { reason: 'half_done', error: says }))
     await send()
     expect(screen.getByRole('alert')).toHaveTextContent(says)
@@ -108,7 +108,7 @@ describe('a change with no answer', () => {
     api.set.mockRejectedValue(lost())
     await send()
     await pass(9000)
-    expect(screen.getByText(/Waiting for Helmyard/)).toBeInTheDocument()
+    expect(screen.getByText(/Waiting for SessionBay/)).toBeInTheDocument()
     const reads = api.get.mock.calls.length
     await pass(1000)
     expect(screen.getByRole('alert')).toHaveTextContent('No answer came, so look whether the address below is the one you want.')
@@ -123,14 +123,14 @@ describe('a change with no answer', () => {
     api.get.mockResolvedValue(setUp({ started_at: 't2' }))
     await pass(1000)
     expect(api.restarted).toHaveBeenCalled()
-    expect(api.toast).toHaveBeenCalledWith({ title: 'Helmyard restarted. Look whether the address is the one you want' })
+    expect(api.toast).toHaveBeenCalledWith({ title: 'SessionBay restarted. Look whether the address is the one you want' })
   })
 
   it('waits for a saved change however long the old daemon answers', async () => {
     api.set.mockResolvedValue({ restarting: true, started_at: 't1' })
     await send()
     await pass(20_000)
-    expect(screen.getByText(/Helmyard restarts. This page goes on by itself/)).toBeInTheDocument()
+    expect(screen.getByText(/SessionBay restarts. This page goes on by itself/)).toBeInTheDocument()
   })
 
   it('does not say after a yes to leaving that the address was changed', async () => {

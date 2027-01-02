@@ -15,8 +15,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/servers"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/servers"
 )
 
 const (
@@ -301,10 +301,10 @@ func (s *enrollmentSocket) fail(ctx context.Context, err error) {
 var enrollmentProblems = map[string]string{
 	servers.ReasonHostKey:           "the hub could not verify this machine's SSH host key. Check the host key in the hub's SSH configuration and try again",
 	servers.ReasonKeyRefused:        "SSH did not accept a key. Check the hub’s SSH credentials and whether the remote account accepts the enrollment key",
-	servers.ReasonNotRunning:        "Helmyard is installed there but is not running. Start its service and try again",
-	servers.ReasonNotInstalled:      "check that SSH is installed on the hub and Helmyard is installed on the remote machine",
+	servers.ReasonNotRunning:        "SessionBay is installed there but is not running. Start its service and try again",
+	servers.ReasonNotInstalled:      "check that SSH is installed on the hub and SessionBay is installed on the remote machine",
 	servers.ReasonUnreachable:       "the hub could not reach this machine over SSH. Check the host, port, and network",
-	servers.ReasonOther:             "another Helmyard answered the test connection. Check the SSH destination and try again",
+	servers.ReasonOther:             "another SessionBay answered the test connection. Check the SSH destination and try again",
 	servers.ReasonEnrollmentCleanup: "the connection failed and the hub could not confirm cleanup. Check Connected servers and the remote account's authorized_keys file",
 }
 
@@ -330,5 +330,5 @@ func enrollmentError(ctx context.Context, err error) apiError {
 	if failure != nil && enrollmentProblems[failure.Reason] != "" {
 		return apiError{Error: enrollmentProblems[failure.Reason], Reason: failure.Reason}
 	}
-	return apiError{Error: "could not add this server. Check that Helmyard is running there and review the hub's SSH configuration", Reason: "ssh_enrollment_failed"}
+	return apiError{Error: "could not add this server. Check that SessionBay is running there and review the hub's SSH configuration", Reason: "ssh_enrollment_failed"}
 }

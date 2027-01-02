@@ -5,9 +5,9 @@ umask 077
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.."
 
 viewer="$PWD/web/node_modules/.bin/playwright"
-binary=${HELMYARD_E2E_BIN:-"$PWD/bin/helmyard"}
+binary=${SESSIONBAY_E2E_BIN:-"$PWD/bin/sessionbay"}
 if [[ ! -x "$viewer" || ! -x "$binary" || $EUID == 0 ]]; then
-  echo 'Build Helmyard and install the Playwright viewer first, then run this as a non-root user.' >&2
+  echo 'Build SessionBay and install the Playwright viewer first, then run this as a non-root user.' >&2
   exit 1
 fi
 if ! sudo -n true; then
@@ -97,8 +97,8 @@ for _ in {1..50}; do
   sleep 0.1
 done
 curl --noproxy '*' --silent --show-error --fail --max-time 5 \
-  --user-agent 'Helmyard LAN preflight' "$target" >"$scratch/preflight.html"
-grep -Fq '<title>Helmyard LAN fixture</title>' "$scratch/preflight.html"
+  --user-agent 'SessionBay LAN preflight' "$target" >"$scratch/preflight.html"
+grep -Fq '<title>SessionBay LAN fixture</title>' "$scratch/preflight.html"
 echo "Direct HTTP to $target passed"
 
 # A private PID namespace bounds even detached daemon and Chromium children if the test times out.
@@ -106,8 +106,8 @@ echo "Direct HTTP to $target passed"
 sudo -n unshare --pid --fork --kill-child --mount-proc "${as_runner[@]}" env \
   "HOME=$HOME" "PATH=$PATH" "TMPDIR=$scratch" \
   "PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" \
-  "HELMYARD_E2E_BIN=$binary" "HELMYARD_LAN_RESULTS=${HELMYARD_LAN_RESULTS:-$scratch/results}" \
-  "HELMYARD_LAN_TARGET=$target" "HELMYARD_LAN_SOURCE=$host_ip" \
-  "HELMYARD_LAN_HITS=$scratch/fixture.log" \
+  "SESSIONBAY_E2E_BIN=$binary" "SESSIONBAY_LAN_RESULTS=${SESSIONBAY_LAN_RESULTS:-$scratch/results}" \
+  "SESSIONBAY_LAN_TARGET=$target" "SESSIONBAY_LAN_SOURCE=$host_ip" \
+  "SESSIONBAY_LAN_HITS=$scratch/fixture.log" \
   timeout --signal=INT --kill-after=20s 13m "$viewer" test \
     --config test/browser/lan/playwright.config.ts

@@ -52,7 +52,7 @@ interface ChatQuestionsProps {
   questions: ChatQuestion[]
   /** The agent goes on without the answer. */
   calm?: boolean
-  /** Helmyard can type into the session. */
+  /** SessionBay can type into the session. */
   canWrite: boolean
   onTerminal: () => void
 }

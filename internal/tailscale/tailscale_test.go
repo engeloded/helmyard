@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/tailscale"
-	"github.com/engeloded/helmyard/internal/tailscale/tailscaletest"
+	"github.com/engeloded/sessionbay/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/tailscale/tailscaletest"
 )
 
 const name = tailscaletest.Name
@@ -103,7 +103,7 @@ func TestWhatIsAtAPort(t *testing.T) {
 		if want == tailscale.Public {
 			continue // see TestAPublicEntryIsTakenAway
 		}
-		// One that still leads to Helmyard is not said to be gone.
+		// One that still leads to SessionBay is not said to be gone.
 		left, err := fake.Program().Unserve(t.Context(), place)
 		if here := strings.Contains(config, "127.0.0.1:7171"); !left || errors.Is(err, tailscale.ErrChanged) != here || !here && err != nil {
 			t.Errorf("%s: left %v %v", config, left, err)
@@ -222,7 +222,7 @@ func TestHowTheProgramIsRun(t *testing.T) {
 	}
 }
 
-// Whether an address leads to this Helmyard decides whether it is open, so another machine's port does not count.
+// Whether an address leads to this SessionBay decides whether it is open, so another machine's port does not count.
 func TestWhatLeadsHere(t *testing.T) {
 	web := func(port, to string) string {
 		return `"Web":{"` + tailscaletest.Name + `:` + port + `":{"Handlers":{"/":{"Proxy":"` + to + `"}}}}`

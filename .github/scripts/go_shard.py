@@ -12,7 +12,7 @@ from test_report import MODULE
 SUPERVISOR = "internal/supervisor"
 # Approximate seconds from completed CI runs. New packages start with a small weight.
 PACKAGE_SECONDS = {
-    "cmd/helmyard": 195,
+    "cmd/sessionbay": 195,
     "internal/api": 158,
     "internal/daemon": 87,
     "internal/doctor": 66,

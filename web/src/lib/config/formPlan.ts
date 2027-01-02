@@ -21,7 +21,7 @@ const LABELS: Record<string, string> = {
   'actions.*.for.project': 'For projects',
   'actions.*.for.label': 'For labels',
   'actions.*.for.status': 'For statuses',
-  listen: 'Who can open Helmyard',
+  listen: 'Who can open SessionBay',
   allowed_origins: 'Other addresses',
   hook_folders: 'Folders outside the app',
   group_by: 'Group sessions by',

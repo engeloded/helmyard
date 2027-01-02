@@ -5,6 +5,8 @@ import { ThemeProvider, useTheme } from '@/components/ui/theme-provider'
 import { getEditorFolder, setEditorTheme } from '../api/client'
 import type { Healthz } from '../api/types'
 import { parseEditorSearch } from '../lib/editor'
+import { PALETTES, setPalette } from '../lib/palette'
+import { seasonPalette } from '../lib/seasons'
 import { EditorPage } from '../routes/pages/EditorPage'
 
 const shell = { healthz: null as Healthz | null, toast: vi.fn() }
@@ -32,7 +34,31 @@ describe('the editor page', () => {
     localStorage.clear()
     shell.healthz = editor(true)
   })
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    act(() => setPalette('bay'))
+    delete document.documentElement.dataset.palette
+    vi.clearAllMocks()
+  })
+
+  it('gives the editor the palette that the page shows, also a new one and that of the season', async () => {
+    renderAt('/editor')
+    await screen.findByTitle('VS Code')
+    act(() => setPalette('lagoon'))
+    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('dark', 'lagoon'))
+    fireEvent.click(screen.getByRole('button', { name: 'light' }))
+    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('light', 'lagoon'))
+    act(() => setPalette('seasons'))
+    expect(document.documentElement.dataset.palette).toBe(seasonPalette())
+    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('light', seasonPalette()))
+  })
+
+  it.each(Object.keys(PALETTES))('shows the bay while it does not run, in %s only if that has a scene', async (palette) => {
+    act(() => setPalette(palette))
+    shell.healthz = editor(false)
+    renderAt('/editor')
+    await screen.findByText('sessionbay editor status')
+    expect(!!document.querySelector('[data-bay]')).toBe(palette !== 'paper' && palette !== 'graphite')
+  })
 
   it('opens on the home folder, or on the folder in the address', async () => {
     renderAt('/editor')
@@ -71,9 +97,9 @@ describe('the editor page', () => {
   it("follows the app's day and night mode while it stays open", async () => {
     renderAt('/editor')
     const frame = await screen.findByTitle('VS Code')
-    expect(vi.mocked(setEditorTheme).mock.calls).toEqual([['dark']])
+    expect(vi.mocked(setEditorTheme).mock.calls).toEqual([['dark', 'bay']])
     fireEvent.click(screen.getByRole('button', { name: 'light' }))
-    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('light'))
+    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('light', 'bay'))
     expect(screen.getByTitle('VS Code')).toBe(frame)
   })
 
@@ -84,11 +110,11 @@ describe('the editor page', () => {
     renderAt('/editor')
     await screen.findByTitle('VS Code')
     fireEvent.click(screen.getByRole('button', { name: 'system' }))
-    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('light'))
+    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('light', 'bay'))
     expect(document.documentElement).toHaveClass('light')
     isDark = true
     act(() => listeners.forEach((changed) => changed()))
-    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('dark'))
+    await waitFor(() => expect(setEditorTheme).toHaveBeenLastCalledWith('dark', 'bay'))
     expect(document.documentElement).toHaveClass('dark')
     expect(document.documentElement).not.toHaveClass('light')
     vi.unstubAllGlobals()
@@ -104,7 +130,7 @@ describe('the editor page', () => {
   it('says how to check an editor that does not run', async () => {
     shell.healthz = editor(false)
     renderAt('/editor')
-    expect(await screen.findByText('helmyard editor status')).toBeInTheDocument()
+    expect(await screen.findByText('sessionbay editor status')).toBeInTheDocument()
     expect(screen.queryByTitle('VS Code')).not.toBeInTheDocument()
     expect(setEditorTheme).not.toHaveBeenCalled()
   })

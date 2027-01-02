@@ -17,7 +17,7 @@ const SYSTEM: Record<Keyboard, readonly string[]> = {
   other: ['Alt+Tab', 'Alt+Shift+Tab', 'Alt+F4', 'Alt+Space'],
 }
 
-/** Who may take a key before Helmyard gets it, or whose key Helmyard would take; null for nobody known. */
+/** Who may take a key before SessionBay gets it, or whose key SessionBay would take; null for nobody known. */
 export function warningOf(chord: string, keyboard: Keyboard): string | null {
   if (SYSTEM[keyboard].includes(chord)) return `${keyboard === 'mac' ? 'macOS' : 'Your system'} keeps this for itself, so it may do nothing here.`
   if (BROWSER[keyboard].includes(chord)) return 'The browser keeps this for itself in a tab. It works in the installed app.'

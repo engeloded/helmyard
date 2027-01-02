@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from helmyard_tasks.model import Effort, Priority, Ticket, TicketStatus, TicketType
+from sessionbay_tasks.model import Effort, Priority, Ticket, TicketStatus, TicketType
 from tests.support import (
     meta_fields,
     parse_meta,

@@ -13,7 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/procfs"
 )
 
 // codexSessions follows links, since it is compared with the files that processes have open.

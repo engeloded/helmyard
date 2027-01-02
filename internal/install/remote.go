@@ -8,15 +8,15 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/remote"
-	"github.com/engeloded/helmyard/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/remote"
+	"github.com/engeloded/sessionbay/internal/tailscale"
 )
 
 // remoteSetup is what was set up for the user's other devices, as it was before the uninstall began.
 type remoteSetup struct {
 	record *remote.Record
-	// places are the entries of Tailscale that Helmyard made, or was about to make.
+	// places are the entries of Tailscale that SessionBay made, or was about to make.
 	places []tailscale.Place
 	// unread are the files that say what was set up and cannot be understood.
 	unread []string
@@ -24,10 +24,10 @@ type remoteSetup struct {
 	proxy bool
 	// left are the entries that could not be taken away.
 	left []tailscale.Place
-	// tunnels are those of Cloudflare that Helmyard made, or was about to make, and tunnelsLeft those that
+	// tunnels are those of Cloudflare that SessionBay made, or was about to make, and tunnelsLeft those that
 	// could not be deleted.
 	tunnels, tunnelsLeft []cloudflared.Tunnel
-	// names are those that the DNS may still lead to a tunnel of Helmyard.
+	// names are those that the DNS may still lead to a tunnel of SessionBay.
 	names []string
 	// tunnelSigns says that there was a tunnel, and stuck how to stop its service when that may still run.
 	tunnelSigns bool
@@ -56,7 +56,7 @@ func readRemote(data string) remoteSetup {
 	return out
 }
 
-// madeEntry is that of the record, if Helmyard made it.
+// madeEntry is that of the record, if SessionBay made it.
 func (s *remoteSetup) madeEntry() *tailscale.Place {
 	if s.record == nil || s.record.Tailscale == nil || !s.record.Tailscale.Made {
 		return nil
@@ -92,7 +92,7 @@ func (u *removal) lookAt(file string) string {
 	return served
 }
 
-// undoRemote takes away what Helmyard made for an address. The daemon has stopped, so it asks Tailscale and
+// undoRemote takes away what SessionBay made for an address. The daemon has stopped, so it asks Tailscale and
 // Cloudflare itself. What it cannot do never ends the uninstall here: the command for it is named.
 func (u *removal) undoRemote(ctx context.Context) error {
 	u.remote = readRemote(u.p.data) // an address can have been set up while the user was asked
@@ -120,11 +120,11 @@ func (u *removal) undoEntries(ctx context.Context) error {
 				"that name or account it works again. Take it away then: %s", at.Origin(), at.OffCommand())
 		case errors.Is(err, tailscale.ErrChanged):
 			u.remote.left = append(u.remote.left, at)
-			u.h.say("kept: you changed what Tailscale serves at %s, and it still leads to Helmyard's port. To take it\naway: %s",
+			u.h.say("kept: you changed what Tailscale serves at %s, and it still leads to SessionBay's port. To take it\naway: %s",
 				at.Origin(), at.OffCommand())
 		case err != nil:
 			u.remote.left = append(u.remote.left, at)
-			u.h.say("warning: Helmyard could not take away %s (%v). Do it yourself: %s", at.Origin(), err, at.OffCommand())
+			u.h.say("warning: SessionBay could not take away %s (%v). Do it yourself: %s", at.Origin(), err, at.OffCommand())
 		case left:
 			u.h.say("kept: Tailscale serves something else at %s now, so it stays.", at.Origin())
 		default:
@@ -155,14 +155,14 @@ func (u *removal) sayRemote() {
 		u.h.say("Your own proxy or tunnel is not changed and still leads to this machine's port: remove it there.")
 	}
 	if r := u.remote.record; r != nil && r.Tailscale != nil && !r.Tailscale.Made {
-		u.h.say("Tailscale served %s before Helmyard used it, so that stays. To take it away: %s",
+		u.h.say("Tailscale served %s before SessionBay used it, so that stays. To take it away: %s",
 			r.Origin, r.Tailscale.OffCommand())
 	}
 	u.sayTunnel()
 	if u.purge == nil || len(u.remote.left) == 0 {
 		return
 	}
-	u.h.say("--purge deleted Helmyard's list of what Tailscale still serves for it. Take it away yourself:")
+	u.h.say("--purge deleted SessionBay's list of what Tailscale still serves for it. Take it away yourself:")
 	for _, at := range u.remote.left {
 		u.h.say("  %s", at.OffCommand())
 	}

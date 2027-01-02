@@ -121,7 +121,7 @@ describe('a plan to approve', () => {
     expect(api.answerChatPlan).not.toHaveBeenCalled()
   })
 
-  it('leads to Terminal without choices when Helmyard only looks', async () => {
+  it('leads to Terminal without choices when SessionBay only looks', async () => {
     api.getTerminalScreen.mockResolvedValue({ text: `${'─'.repeat(60)}\n  Something\n\n› 1. Yes\n  2. No\n\n  esc back` })
     await show({ canWrite: false })
     expect(card().getAllByRole('button').map((b) => b.textContent)).toEqual(['Answer in Terminal'])
@@ -230,7 +230,7 @@ describe('a plan to approve', () => {
   })
 
   it.each([
-    ['Helmyard cannot type into the session', { canWrite: false }, PLAN],
+    ['SessionBay cannot type into the session', { canWrite: false }, PLAN],
     ['the plan is there only in part', {}, { ...PLAN, cut: true }],
   ])('can be read but not approved when %s', async (_, props, plan) => {
     api.getChatPlan.mockResolvedValue(plan)

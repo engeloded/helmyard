@@ -23,7 +23,7 @@ func TestBrowserEgress(t *testing.T) {
 		}
 		return nil, errors.New("unknown test host")
 	}
-	public := scope{lookup: lookup, denied: Denied{Hosts: []string{"helmyard.test"}, Ports: []string{"7171"}}}
+	public := scope{lookup: lookup, denied: Denied{Hosts: []string{"sessionbay.test"}, Ports: []string{"7171"}}}
 	address, _ := parseAddress("http://app.test:3000")
 	approved, ips, err := public.classify(t.Context(), address)
 	if err != nil || !approved || len(ips) != 1 {
@@ -43,7 +43,7 @@ func TestBrowserEgress(t *testing.T) {
 		{"http://169.254.169.254", public, false},
 		{"http://168.63.129.16", public, false},
 		{"http://100.100.100.200", public, false},
-		{"https://helmyard.test.:9876", public, false},
+		{"https://sessionbay.test.:9876", public, false},
 		{"https://site.test:7171", public, true},
 		{"http://app.test:3000", dev, true},
 		{"https://app.test:3000", dev, false},

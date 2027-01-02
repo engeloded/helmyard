@@ -8,7 +8,8 @@ import { authenticate, inTerminal, kill, launch, loadState } from './helpers'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
 import { expectFocused, inPane, inTerminalOf, picker, tabBar } from './tabs'
-import { claudeTalk, codexTalk, PHONE } from './chat-talk'
+import { claudeTalk, codexTalk, PHONE, setTheme } from './chat-talk'
+import { PALETTES } from '../src/lib/palette'
 
 // VS Code's place in the app against a stand-in for it (fake-editor.mjs): never Microsoft's
 // program. The daemon is one of its own, so that the other specs have none installed.
@@ -71,7 +72,7 @@ test.describe('with VS Code', () => {
     shared = process.env[STATE_ENV]
     run = await makeRun(() => config() + 'updates: { check: false }\n')
     socket = path.join(run.state.root, 'editor.sock')
-    const dir = path.join(run.state.env.HELMYARD_DATA_DIR, 'editor')
+    const dir = path.join(run.state.env.SESSIONBAY_DATA_DIR, 'editor')
     fs.mkdirSync(dir, { mode: 0o700 })
     fs.writeFileSync(path.join(dir, 'installed.json'), JSON.stringify({ version: '0.0.1', socket }), { mode: 0o600 })
     await startFake()
@@ -90,7 +91,7 @@ test.describe('with VS Code', () => {
 
   const frame = (page: Page) => page.frameLocator('iframe[title="VS Code"]')
   const settings = () => {
-    const file = path.join(loadState().env.HELMYARD_DATA_DIR, 'editor/data/data/Machine/settings.json')
+    const file = path.join(loadState().env.SESSIONBAY_DATA_DIR, 'editor/data/data/Machine/settings.json')
     return (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, string>)['workbench.colorTheme']
   }
 
@@ -128,6 +129,29 @@ test.describe('with VS Code', () => {
       expect(all.includes(cookie.value) || all.includes(cookie.name)).toBe(false)
     }
     expect(sent.every((request) => request.headers.host === new URL(run.state.baseURL).host)).toBe(true)
+  })
+
+  test('the rail wears the side colour of each palette, with no scene behind it', async ({ page }) => {
+    await authenticate(page)
+    await page.getByRole('link', { name: 'Editor' }).click()
+    await expect(frame(page).locator('#socket')).toHaveText('open')
+    for (const palette of Object.keys(PALETTES)) {
+      await page.evaluate((name) => { document.documentElement.dataset.palette = name }, palette)
+      for (const theme of ['light', 'dark'] as const) {
+        await setTheme(page, theme)
+        await page.waitForTimeout(400) // the colours fade
+        const seen = await page.evaluate(() => {
+          const probe = document.body.appendChild(document.createElement('div'))
+          probe.style.backgroundColor = 'var(--side-2)'
+          const side = getComputedStyle(probe).backgroundColor
+          probe.remove()
+          const rail = getComputedStyle(document.querySelector('[data-editor-rail]')!).backgroundColor
+          const cove = document.querySelector('.cove')
+          return { side: rail === side, solid: rail.startsWith('rgb('), scene: !!cove && getComputedStyle(cove).display !== 'none' }
+        })
+        expect(seen, `${palette} ${theme}`).toEqual({ side: true, solid: true, scene: false })
+      }
+    }
   })
 
   test("it opens on a session's folder", async ({ page }) => {
@@ -220,7 +244,7 @@ test.describe('with VS Code', () => {
     try {
       const { baseURL } = await authenticate(page)
       await page.getByRole('link', { name: 'Editor' }).click()
-      await expect(page.getByText('helmyard editor status')).toBeVisible()
+      await expect(page.getByText('sessionbay editor status')).toBeVisible()
       expect((await page.goto(baseURL + '/vscode/'))?.status()).toBe(502)
     } finally {
       await startFake()

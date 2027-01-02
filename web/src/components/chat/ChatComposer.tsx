@@ -367,13 +367,13 @@ function Waiting({ line, outbox }: { line: WaitingLine; outbox: Outbox }) {
 /** Unsure says that nobody knows whether a message arrived. Only the user can tell. */
 function Unsure({ outgoing, outbox, onTerminal }: { outgoing: Outgoing; outbox: Outbox; onTerminal: () => void }) {
   return (
-    <section aria-label={outgoing.shell ? 'A command may not have run' : 'A message may not have arrived'} className="overflow-hidden rounded-2xl border border-warning-border bg-card">
+    <section aria-label={outgoing.shell ? 'A command may not have run' : 'A message may not have arrived'} data-waits className="overflow-hidden rounded-lg border border-warning-border bg-card">
       <h2 className="flex items-center gap-2.5 bg-warning-soft px-4 py-2 text-sm font-semibold text-warning-foreground">
         <TriangleAlert className="h-4 w-4 shrink-0" />
         {outgoing.shell ? 'It is not known whether this command ran' : 'This message may not have arrived'}
       </h2>
       <p className="line-clamp-3 whitespace-pre-wrap break-words px-4 pt-3 text-sm">{describe(outgoing)}</p>
-      <p className="px-4 pt-1 text-sm text-muted-foreground">{outgoing.shell ? 'Helmyard does not run it again. Look in Terminal what came of it.' : 'Look in Terminal before you send it again.'}</p>
+      <p className="px-4 pt-1 text-sm text-muted-foreground">{outgoing.shell ? 'SessionBay does not run it again. Look in Terminal what came of it.' : 'Look in Terminal before you send it again.'}</p>
       <div className="flex flex-wrap gap-2 px-4 pb-3 pt-2.5">
         <Button size="sm" className="min-tap-44" onClick={onTerminal}>Open Terminal</Button>
         {!outgoing.shell && <Button size="sm" variant="outline" className="min-tap-44" onClick={outbox.edit}>Edit</Button>}

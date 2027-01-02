@@ -15,6 +15,8 @@ const LOOK_MS = 300
 export interface Jump {
   /** Whether there is anything to jump between, or may yet be: then the bar has its place. */
   isThere: boolean
+  /** Where the messages stand on the scrollbar, each from 0 to 1. */
+  ticks: number[]
   /** The message that the visible text belongs to, "" for none. */
   text: string
   canUp: boolean
@@ -74,7 +76,7 @@ export function useJump({ wiring, files, xtermRef, terminalKey, load, loadHistor
   useFileLinks(xtermRef, terminalKey, files && ((name) => files.open(fullPath(files.folder, name.path), name.line)))
   const { messages, hasOlder, loadOlder } = useConversation(terminalKey ? load : undefined)
   const [marks, setMarks] = useState<Mark[]>([])
-  const [view, setView] = useState({ top: 0, atEnd: true })
+  const [view, setView] = useState({ top: 0, atEnd: true, length: 0 })
   // Where a jump went. It counts until the reader scrolls: near the end a message cannot be at
   // the top.
   const jumped = useRef<{ row: number; top: number } | null>(null)
@@ -110,7 +112,7 @@ export function useJump({ wiring, files, xtermRef, terminalKey, load, loadHistor
     }
     const place = () => {
       const buffer = term.buffer.active
-      setView({ top: buffer.viewportY, atEnd: buffer.viewportY >= buffer.baseY })
+      setView({ top: buffer.viewportY, atEnd: buffer.viewportY >= buffer.baseY, length: buffer.type === 'normal' ? buffer.length : 0 })
     }
     const subscriptions = [
       term.onWriteParsed(() => (later(), place())),
@@ -146,7 +148,7 @@ export function useJump({ wiring, files, xtermRef, terminalKey, load, loadHistor
   const scrollTo = (term: Terminal, row: number) => {
     term.scrollToLine(row)
     jumped.current = { row, top: term.buffer.active.viewportY }
-    setView({ top: term.buffer.active.viewportY, atEnd: term.buffer.active.viewportY >= term.buffer.active.baseY })
+    setView({ top: term.buffer.active.viewportY, atEnd: term.buffer.active.viewportY >= term.buffer.active.baseY, length: term.buffer.active.length })
   }
 
   // A jump that waits for older text, which comes with a later render.
@@ -222,6 +224,7 @@ export function useJump({ wiring, files, xtermRef, terminalKey, load, loadHistor
 
   return {
     isThere: isAgent || marks.length > 0,
+    ticks: view.length > 0 ? marks.filter((mark) => mark.row < view.length).map((mark) => mark.row / view.length) : [],
     text: marks[current]?.text ?? '',
     canUp: marks.length > 0,
     canDown: marks.length > 0 && !view.atEnd,

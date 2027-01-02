@@ -15,8 +15,8 @@ import (
 	"syscall"
 	"unicode"
 
-	"github.com/engeloded/helmyard/internal/guard"
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/guard"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // Outline is what tells a conversation from others in a list. Its texts are on one line, without

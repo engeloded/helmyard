@@ -1,5 +1,5 @@
 // Package access checks the token that Cloudflare Access puts on each request it lets through. A tunnel alone is
-// public. So Helmyard does not trust that an Access rule is there: without a good token nothing gets in, and
+// public. So SessionBay does not trust that an Access rule is there: without a good token nothing gets in, and
 // a rule that is forgotten or removed closes the door.
 package access
 

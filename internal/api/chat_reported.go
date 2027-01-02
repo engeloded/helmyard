@@ -5,9 +5,9 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/engeloded/helmyard/internal/claudemod"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/claudemod"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 // maxReport bounds what the plugin in an agent can say at once.

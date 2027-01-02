@@ -6,7 +6,7 @@ import dataclasses
 
 import pytest
 
-from helmyard_tasks.ids import TicketIds
+from sessionbay_tasks.ids import TicketIds
 from tests.support import files_backend, make_ticket, sqlite_backend
 
 

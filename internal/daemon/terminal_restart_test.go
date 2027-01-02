@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/client"
+	"github.com/engeloded/sessionbay/internal/client"
 )
 
 // A restart of the daemon, as each update does one: once it has ended, all streams are detached

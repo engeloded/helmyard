@@ -1,6 +1,6 @@
 """The agents of the demo in the README: what they say and change is made up, and no model is called.
 
-"agent.py claude|codex <the arguments Helmyard gives>". The folder it starts in says which part it plays.
+"agent.py claude|codex <the arguments SessionBay gives>". The folder it starts in says which part it plays.
 It writes a conversation as the real program does, and draws a screen for the terminal."""
 import datetime
 import json
@@ -114,7 +114,7 @@ class Claude:
         os.makedirs(f"{data}/markers", exist_ok=True)
         with open(f"{data}/markers/{self.conversation}.json", "w") as file:
             json.dump({"conversation": self.conversation, "harness": "claude", "cwd": os.getcwd(), "config_dir": f"{HOME}/.claude",
-                       "session_id": os.environ.get("HELMYARD_SESSION_ID", ""), "transcript": self.path, "asks": asks, "prompt": prompt,
+                       "session_id": os.environ.get("SESSIONBAY_SESSION_ID", ""), "transcript": self.path, "asks": asks, "prompt": prompt,
                        "written_at": (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=1)).isoformat()}, file)
 
     def dialog(self, asked):
@@ -260,7 +260,7 @@ def trails(args):
 def main():
     kind, args = sys.argv[1], sys.argv[2:]
     if "-p" in args or args[-1:] == ["app-server"]:
-        # Helmyard asks which models and commands there are. That is no session.
+        # SessionBay asks which models and commands there are. That is no session.
         os.execv(sys.executable, [sys.executable, os.path.join(E2E, "fake-model.py"), "ask", kind])
     os.makedirs(f"{HOME}/.demo", exist_ok=True)
     prompt = args[args.index("--") + 1] if "--" in args[:-1] else ""

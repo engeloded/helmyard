@@ -25,7 +25,7 @@ function Moved({ status, change, saved }: { status: RemoteStatus; change: Change
     // data-restarting keeps the shell from saying that the daemon is down: it is, at this address only.
     <div role="status" data-restarting className="space-y-2">
       <p className="font-semibold">
-        {saved ? 'Saved. Helmyard restarts, and this page’s address is no longer served.' : 'No answer came, so it is not known whether the address was changed.'}
+        {saved ? 'Saved. SessionBay restarts, and this page’s address is no longer served.' : 'No answer came, so it is not known whether the address was changed.'}
       </p>
       {others.length > 0 ? (
         <>
@@ -40,12 +40,12 @@ function Moved({ status, change, saved }: { status: RemoteStatus; change: Change
             ))}
           </ul>
           <p className="text-muted-foreground">
-            To log in there, run <code className="font-mono">helmyard login</code> on the machine that runs Helmyard.
+            To log in there, run <code className="font-mono">sessionbay login</code> on the machine that runs SessionBay.
           </p>
         </>
       ) : (
         <p>
-          {saved ? 'Go on' : 'If it was, go on'} on the machine that runs Helmyard: run <code className="font-mono">helmyard login</code> there and open the link it prints.
+          {saved ? 'Go on' : 'If it was, go on'} on the machine that runs SessionBay: run <code className="font-mono">sessionbay login</code> there and open the link it prints.
         </p>
       )}
       {!change && status.way === 'cloudflare' && <Cleanup origin={status.origin} />}
@@ -60,9 +60,9 @@ const isHere = (origin: string) => origin.replace(/\/+$/, '').toLowerCase() === 
 function NewRule() {
   return (
     <div role="status" data-restarting className="space-y-2">
-      <p className="font-semibold">Saved. Helmyard restarts, and this page then has to pass the new rule.</p>
+      <p className="font-semibold">Saved. SessionBay restarts, and this page then has to pass the new rule.</p>
       <p>
-        Load it again in a moment. If the new rule does not let you in, run <code className="font-mono">helmyard login</code> on the machine that runs Helmyard and open the link it prints.
+        Load it again in a moment. If the new rule does not let you in, run <code className="font-mono">sessionbay login</code> on the machine that runs SessionBay and open the link it prints.
       </p>
       <Reload />
     </div>
@@ -90,16 +90,16 @@ export function ChangeState({ status, step, toast }: { status: RemoteStatus; ste
     return (
       <p role="status" data-restarting className="flex items-center gap-2 font-medium">
         <LoaderCircle aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
-        {step.saved ? 'Helmyard restarts. This page goes on by itself. The sessions keep running.' : 'No answer came. Waiting for Helmyard…'}
+        {step.saved ? 'SessionBay restarts. This page goes on by itself. The sessions keep running.' : 'No answer came. Waiting for SessionBay…'}
       </p>
     )
   }
   if (step.phase === 'late') {
     return (
       <div role="alert" data-restarting className="space-y-2">
-        <p className="font-semibold">Helmyard has not come back.</p>
+        <p className="font-semibold">SessionBay has not come back.</p>
         <p className="text-muted-foreground">
-          Look at it on the machine itself with <code className="font-mono text-foreground">helmyard doctor</code>. The sessions keep running.
+          Look at it on the machine itself with <code className="font-mono text-foreground">sessionbay doctor</code>. The sessions keep running.
         </p>
         <Reload />
       </div>

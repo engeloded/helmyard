@@ -13,7 +13,7 @@ import (
 
 // streamMark starts the lines by which the stream knows its own answers among all others. The
 // nonce after it keeps a program from forging one on its screen.
-const streamMark = "helmyard-stream-"
+const streamMark = "sessionbay-stream-"
 
 type eventKind int
 

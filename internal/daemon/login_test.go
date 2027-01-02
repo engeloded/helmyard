@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/client"
+	"github.com/engeloded/sessionbay/internal/client"
 )
 
 // A browser logs in with a code of the command line, stays logged in over a restart of the
@@ -57,14 +57,14 @@ func TestABrowserStaysLoggedIn(t *testing.T) {
 	}
 	link, err := url.Parse(made.Links[0])
 	r.check(err)
-	if host = link.Host; !regexp.MustCompile(`^http://[0-9a-f]{32}\.helmyard\.localhost:` + port + `/login#code=` + made.Code + `$`).MatchString(made.Links[0]) {
+	if host = link.Host; !regexp.MustCompile(`^http://[0-9a-f]{32}\.sessionbay\.localhost:` + port + `/login#code=` + made.Code + `$`).MatchString(made.Links[0]) {
 		t.Errorf("%q", made.Links)
 	}
 	if res, body := ask("GET", "/login", "", ""); res.Header.Get("Content-Security-Policy") == "" || !strings.Contains(body, "<") {
 		t.Errorf("the page: %s %.100q", res.Status, body)
 	}
 	res, body := ask("POST", "/api/login", `{"code":"`+made.Code+`"}`, "")
-	if res.StatusCode != 204 || len(res.Cookies()) != 1 || res.Cookies()[0].Name != "helmyard-"+port {
+	if res.StatusCode != 204 || len(res.Cookies()) != 1 || res.Cookies()[0].Name != "sessionbay-"+port {
 		t.Fatalf("%s %s", res.Status, body)
 	}
 	cookie := res.Cookies()[0].Name + "=" + res.Cookies()[0].Value

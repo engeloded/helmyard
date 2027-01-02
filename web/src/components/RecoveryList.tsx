@@ -32,7 +32,7 @@ export function RecoveryList({ stamp, onChanged }: { stamp: string; onChanged: (
   return (
     <div className="space-y-3">
       <DialogError title="The list could not be read" error={error || null} />
-      {!items && !error && <p className="animate-pulse py-10 text-center text-sm text-muted-foreground">Loading…</p>}
+      {!items && !error && <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>}
       {items?.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Nothing waits to be recovered.</p>}
       {items && items.length > 0 && (
         <ul className="glass divide-y divide-border rounded-[0.875rem]">

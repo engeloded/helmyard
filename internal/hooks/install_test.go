@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Another tool's entries, with and without an id, as they are found in the wild.
@@ -63,7 +63,7 @@ func commandOf(entry any) string {
 func TestInstallBesideOthersTwiceAndUninstall(t *testing.T) {
 	f := file(t, store.HarnessClaude, others)
 	_, before := contents(t, f)
-	res, err := Install(f, "/opt/it's/helmyard", false)
+	res, err := Install(f, "/opt/it's/sessionbay", false)
 	if err != nil || !res.Changed || len(res.Changes) != 3 {
 		t.Fatal(res, err)
 	}
@@ -78,7 +78,7 @@ func TestInstallBesideOthersTwiceAndUninstall(t *testing.T) {
 	if len(stop) != 3 || !reflect.DeepEqual(stop[:2], before["hooks"].(map[string]any)["Stop"]) {
 		t.Fatal("others moved:", stop)
 	}
-	if got := commandOf(stop[2]); got != `'/opt/it'\''s/helmyard' hook claude # helmyard-hook` {
+	if got := commandOf(stop[2]); got != `'/opt/it'\''s/sessionbay' hook claude # sessionbay-hook` {
 		t.Fatal(got)
 	}
 	ask := listOf(t, f, "PreToolUse")
@@ -96,15 +96,15 @@ func TestInstallBesideOthersTwiceAndUninstall(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 
-	res, err = Install(f, "/opt/it's/helmyard", false)
+	res, err = Install(f, "/opt/it's/sessionbay", false)
 	if again, _ := contents(t, f); err != nil || res.Changed || again != raw {
 		t.Fatal("a second install changed it", res, err)
 	}
 	// A moved program is replaced where it stands.
-	if res, err = Install(f, "/new/helmyard", false); err != nil || !res.Changed {
+	if res, err = Install(f, "/new/sessionbay", false); err != nil || !res.Changed {
 		t.Fatal(res, err)
 	}
-	if stop = listOf(t, f, "Stop"); len(stop) != 3 || !strings.HasPrefix(commandOf(stop[2]), "'/new/helmyard'") {
+	if stop = listOf(t, f, "Stop"); len(stop) != 3 || !strings.HasPrefix(commandOf(stop[2]), "'/new/sessionbay'") {
 		t.Fatal(stop)
 	}
 
@@ -125,13 +125,13 @@ func TestInstallBesideOthersTwiceAndUninstall(t *testing.T) {
 
 func TestCodexEntries(t *testing.T) {
 	f := file(t, store.HarnessCodex, "")
-	res, err := Install(f, "/bin/helmyard", false)
+	res, err := Install(f, "/bin/sessionbay", false)
 	if err != nil || !res.Changed || len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "approve") {
 		t.Fatal(res, err)
 	}
 	for _, event := range []string{"Stop", "PermissionRequest"} {
 		list := listOf(t, f, event)
-		if len(list) != 1 || commandOf(list[0]) != "'/bin/helmyard' hook codex >/dev/null 2>&1 || true # helmyard-hook" {
+		if len(list) != 1 || commandOf(list[0]) != "'/bin/sessionbay' hook codex >/dev/null 2>&1 || true # sessionbay-hook" {
 			t.Fatal(event, list)
 		}
 		if list[0].(map[string]any)["hooks"].([]any)[0].(map[string]any)["timeout"] != float64(5) {
@@ -160,8 +160,8 @@ func TestCodexEntries(t *testing.T) {
 
 func TestHandlersSharingAnEntryAndDuplicates(t *testing.T) {
 	f := file(t, store.HarnessCodex, `{"hooks":{"Stop":[
-		{"hooks":[{"type":"command","command":"other"},{"type":"command","command":"old # helmyard-hook"}]},
-		{"hooks":[{"type":"command","command":"older # helmyard-hook"}]}]}}`)
+		{"hooks":[{"type":"command","command":"other"},{"type":"command","command":"old # sessionbay-hook"}]},
+		{"hooks":[{"type":"command","command":"older # sessionbay-hook"}]}]}}`)
 	if _, err := Install(f, "/h", false); err != nil {
 		t.Fatal(err)
 	}

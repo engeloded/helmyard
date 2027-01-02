@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/github"
-	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/github"
+	"github.com/engeloded/sessionbay/internal/notifier"
 )
 
 type fakePulls struct {
@@ -89,7 +89,7 @@ func TestPullRoutesWithoutThem(t *testing.T) {
 	}
 }
 
-// A pull request's bell is of no session: it is no activity of one on Home, and no other Helmyard
+// A pull request's bell is of no session: it is no activity of one on Home, and no other SessionBay
 // hears of it.
 func TestPullBellsStayHere(t *testing.T) {
 	r := newRig(t)

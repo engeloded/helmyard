@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 const yard = "https://example.com" // the name in the certificate of a test server
@@ -117,7 +117,7 @@ func TestAnAddressThatIsRefused(t *testing.T) {
 	r.reachedAt(http.RedirectHandler("https://sign-in.example", http.StatusFound))
 	r.refuses("PUT", "/api/remote", put("false"), "sign_in")
 	r.service.absent = errors.New("the daemon does not run as a service")
-	if status, raw := r.call("PUT", "/api/remote", put("true")); status != 200 || !strings.Contains(raw, "helmyard serve") || r.service.restarted != 0 {
+	if status, raw := r.call("PUT", "/api/remote", put("true")); status != 200 || !strings.Contains(raw, "sessionbay serve") || r.service.restarted != 0 {
 		t.Errorf("saved anyway, by hand: %d %s", status, raw)
 	}
 	if got := r.remoteStatus(); got.Origin != yard || got.InForce || got.Restart.How == "" || !got.Unproven {
@@ -451,7 +451,7 @@ func TestACodeEndsWithTheLoginThatMadeIt(t *testing.T) {
 	}
 }
 
-func TestAnotherHelmyardHasNothingToDoWithTheRemoteAccess(t *testing.T) {
+func TestAnotherSessionBayHasNothingToDoWithTheRemoteAccess(t *testing.T) {
 	r := newRig(t)
 	in, _ := r.connectPeer()
 	for _, route := range []string{"GET /api/remote", "PUT /api/remote", "DELETE /api/remote", "GET /api/remote/tailscale", "DELETE /api/remote/leftovers", "POST /api/login/code"} {
@@ -494,7 +494,7 @@ func TestTheRecordedAddressGetsLinks(t *testing.T) {
 	r := newRigWith(t, func(c string) string { return withoutOtherAddresses(c) + text })
 	r.inForce(yard)
 	if status, raw := r.call("POST", "/api/login/code", ""); status != 200 || !strings.Contains(raw, yard+"/login#code=") {
-		t.Errorf("helmyard login: %d %s", status, raw)
+		t.Errorf("sessionbay login: %d %s", status, raw)
 	}
 	for name, body := range map[string]string{"in force": `{}`, "not saved yet": `{"text":` + quoted(text) + `}`} {
 		if status, raw := r.call("POST", "/api/ntfy/test", body); status != 204 {

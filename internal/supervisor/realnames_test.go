@@ -3,7 +3,7 @@ package supervisor
 // These tests run a real claude and a real codex, with a stand-in for their models' API in the test
 // itself: no login, no model and no token. They are skipped unless the programs are named:
 //
-//	HELMYARD_REAL_CLAUDE=$(command -v claude) HELMYARD_REAL_CODEX=$(command -v codex) \
+//	SESSIONBAY_REAL_CLAUDE=$(command -v claude) SESSIONBAY_REAL_CODEX=$(command -v codex) \
 //	  go test ./internal/supervisor -run 'TestReal.*(Names|Settings)' -v
 //
 // Everything is in a folder of the test's own, with a home, a tmux server and settings of its own.
@@ -26,9 +26,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/google/uuid"
 )
 
@@ -121,7 +121,7 @@ func newRealAgent(t *testing.T, variable string, kind store.Harness) *realAgent 
 	// Nothing of the caller's may point the agent elsewhere.
 	for _, kv := range os.Environ() {
 		key, value, _ := strings.Cut(kv, "=")
-		for _, prefix := range []string{"ANTHROPIC_", "CLAUDE", "OPENAI_", "CODEX_", "HELMYARD_SESSION", "HELMYARD_RUN", "TMUX", "XDG_"} {
+		for _, prefix := range []string{"ANTHROPIC_", "CLAUDE", "OPENAI_", "CODEX_", "SESSIONBAY_SESSION", "SESSIONBAY_RUN", "TMUX", "XDG_"} {
 			if strings.HasPrefix(key, prefix) {
 				t.Setenv(key, value) // restored at the end
 				os.Unsetenv(key)
@@ -231,7 +231,7 @@ func (r *realAgent) begin(label, prompt string) store.Session {
 }
 
 func TestRealClaudeNames(t *testing.T) {
-	r := newRealAgent(t, "HELMYARD_REAL_CLAUDE", store.HarnessClaude)
+	r := newRealAgent(t, "SESSIONBAY_REAL_CLAUDE", store.HarnessClaude)
 	row := r.begin("alpha", "say ok")
 	r.claudeIsCalled(row, "alpha", harness.NameByUser)
 	r.look()
@@ -326,7 +326,7 @@ func TestRealClaudeNames(t *testing.T) {
 }
 
 func TestRealCodexNames(t *testing.T) {
-	r := newRealAgent(t, "HELMYARD_REAL_CODEX", store.HarnessCodex)
+	r := newRealAgent(t, "SESSIONBAY_REAL_CODEX", store.HarnessCodex)
 	indexed := func(row store.Session) harness.Name {
 		names, err := harness.CodexNames(r.configDir(row))
 		if err != nil {
@@ -398,7 +398,7 @@ func TestRealCodexInputFailure(t *testing.T) {
 	if err := os.Unsetenv("NO_COLOR"); err != nil {
 		t.Fatal(err)
 	}
-	r := newRealAgent(t, "HELMYARD_REAL_CODEX", store.HarnessCodex)
+	r := newRealAgent(t, "SESSIONBAY_REAL_CODEX", store.HarnessCodex)
 	temp := filepath.Join(r.dir, "codex-temp")
 	if err := os.Mkdir(temp, 0o700); err != nil {
 		t.Fatal(err)

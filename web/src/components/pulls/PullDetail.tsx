@@ -82,7 +82,7 @@ export function PullDetail({ pr, pull, loading }: { pr: string; pull: Pull | und
         </dl>
       ) : (
         <p role="status" className="text-sm text-muted-foreground">
-          {loading ? 'Loading pull request details…' : 'Helmyard has no cached details for this pull request.'}
+          {loading ? 'Loading pull request details…' : 'SessionBay has no cached details for this pull request.'}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">

@@ -4,8 +4,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Session is a session as the API gives it. The command line of its agent is left out: it
@@ -72,7 +72,7 @@ func (s *Server) toSession(row store.Session, view *overview.View) Session {
 		AttachCommand: s.cfg.Supervisor.AttachCommand(row), SessionID: row.ConversationID, State: row.State,
 		AgentExited: exited, ExitCode: code, Resumable: (row.ConversationID != "" || row.Harness.IsShell()) && (row.State == store.StateDead || exited),
 		RestartRunID: restartRunID,
-		TicketKey:    view.Ticket(row), GroupName: row.GroupName, GroupKey: view.GroupOf(row.ID).Key,
+		TicketKey:    view.Ticket(row), GroupName: overview.ChosenName(row.GroupName), GroupKey: view.GroupOf(row.ID).Key,
 		ParentID: row.ParentSessionID, Action: row.Action, Recovery: row.Recovery,
 		Temporary: row.Temporary,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,

@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
-// UserMessage is what a person wrote in the Chat of Helmyard.
+// UserMessage is what a person wrote in the Chat of SessionBay.
 type UserMessage struct {
 	Text   string
 	Photos []string // absolute paths

@@ -44,7 +44,7 @@ async function restart() {
 
 /** Pictures of a state in both themes, for who looks at the change. */
 async function shot(page: Page, name: string, what: Locator = panel(page)) {
-  const folder = process.env.HELMYARD_SHOTS
+  const folder = process.env.SESSIONBAY_SHOTS
   if (!folder) return
   const size = page.viewportSize()!
   // Tall, so that the whole state is in the picture and no fixed bar lies on it.
@@ -113,7 +113,7 @@ test('setup, the address in force, and closed while it is public', async ({ page
 
   await restart()
   await open(page)
-  await expect(panel(page)).toContainText('Tailscale leads it to this Helmyard')
+  await expect(panel(page)).toContainText('Tailscale leads it to this SessionBay')
   await devices(page).getByRole('button', { name: 'Show a login code' }).click()
   await expect(devices(page).getByRole('img', { name: 'QR code that logs a device in' })).toBeVisible()
   expect(await fits(page)).toBe(true)

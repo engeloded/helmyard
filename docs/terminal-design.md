@@ -1,4 +1,4 @@
-# A terminal of Helmyard's own
+# A terminal of SessionBay's own
 
 Status: built. It replaces the browser's view of a tmux client, which stays as `terminal.view: tmux`. tmux stays underneath,
 out of sight. "Why" tells how it was before.
@@ -22,8 +22,9 @@ as before, and 500,000 lines took 1.2 s instead of 0.6 s.
 
 ## What the user gets
 
-- **It looks like Helmyard.** The colours of the terminal come from the tokens of the palette, by day and by night, and
-  change with them. Red, green and yellow keep their meaning in every palette. No tmux status line, no copy mode.
+- **It looks like SessionBay.** Each palette has the terminal's own colours, by day and by night, and they change with it
+  (`web/scripts/term-theme.mjs`). Red, green and yellow keep their meaning in every palette. A hairline and the light of
+  the horizon frame the pane; Paper and Graphite have no light. No tmux status line, no copy mode.
 - **It scrolls as any page does**: wheel, trackpad, finger and scrollbar. New output never moves someone who reads further
   up. A button says how many lines are new and goes to the end.
 - **Selecting only selects.** Dragging past the edge scrolls on. Ctrl+C or Cmd+C copies to the system's clipboard and ends
@@ -78,7 +79,7 @@ A viewer is a tmux control client (`tmux -C attach`). The daemon sends the brows
    another viewer.
 5. **Answers.** tmux answers a program's questions (DA, DSR, colours). The browser's answers are dropped, in the page and in
    the daemon. Focus reports and mouse reports still go to a program that asked.
-6. **Input** goes through `send-keys -H` in batches, in order. tmux keeps a control client's commands in its log, so Helmyard's
+6. **Input** goes through `send-keys -H` in batches, in order. tmux keeps a control client's commands in its log, so SessionBay's
    own server gets `message-limit` 0. A paste goes through a tmux buffer with `paste-buffer -p`, as
    tmux tells the state of bracketed paste only from 3.7 on. Buffers are deleted at once and their text is never logged.
    The page pings after what is typed, and only the answer says that it arrived. Input that did not reach its pane ends the
@@ -92,27 +93,33 @@ A viewer is a tmux control client (`tmux -C attach`). The daemon sends the brows
 8. A window with several panes shows the active one, and follows it. If that cannot be done well, such a session uses the
    old view: say so in the pull request.
 
+9. **The end of a viewer.** tmux from 3.2 to at least 3.8b can end, and every session with it, where it sees the end of a
+   control client's input while output still waits for that client and the pane writes on (tmux issue 5905). So a viewer that
+   leaves is detached first, and its input ends after that. A daemon that is killed can detach nobody: each viewer has a
+   small shell beside it, its keeper, which holds the same pipes and outlives the daemon. It then kills the client and lets go
+   of the pipes once tmux has. tmux learns of that end by the client's socket, and forgets the client at once.
+
 It must work from tmux 3.2 on. Where a version lacks a format or a flag, leave it out by version and test that.
 
 ### History
 
-Helmyard's own tmux server gets `history-limit` 50000 before a pane is made, unless the user's own tmux.conf asks for more.
+SessionBay's own tmux server gets `history-limit` 50000 before a pane is made, unless the user's own tmux.conf asks for more.
 It is a setting. A session that runs already keeps its old limit. The first snapshot has the last 5,000 lines. Scrolling to
 the top, or opening the search, loads the rest and keeps the place and the selection. Search then runs in the browser.
 
 ### The agents' screen
 
 Claude Code and Codex can draw full screen, on the alternate screen, with a history of their own that no terminal can scroll,
-select or search. Helmyard starts them in their normal mode: `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` for Claude, and
-`-c tui.alternate_screen="never"` for Codex, which old versions ignore where they would refuse `--no-alt-screen`. A setting leaves that to the agent. In the normal mode neither agent offers its side pane, so what Helmyard
+select or search. SessionBay starts them in their normal mode: `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` for Claude, and
+`-c tui.alternate_screen="never"` for Codex, which old versions ignore where they would refuse `--no-alt-screen`. A setting leaves that to the agent. In the normal mode neither agent offers its side pane, so what SessionBay
 reads from it applies only with `agent_screen: agent`. What the user set for the agent themselves wins, in its
-configuration, the environment or the agent's `command` in Helmyard. Everything that reads the screen (dialogs, the message box,
+configuration, the environment or the agent's `command` in SessionBay. Everything that reads the screen (dialogs, the message box,
 queue, side pane, models) must be proven in both modes. A full-screen agent still works as today: the wheel reaches it.
 
 ### The old view
 
 `terminal.view: own | tmux` in the configuration, `own` by default. `tmux` is today's view, kept for one or two releases as the
-way back. It gets the small fix too: Helmyard sets `mouse on` and `status off` on its own sessions, so that it scrolls
+way back. It gets the small fix too: SessionBay sets `mouse on` and `status off` on its own sessions, so that it scrolls
 without a tmux.conf. The daemon tells the page which views it can give. A page can show a session of a connected server that is
 older: it then uses the old view. No page of one version may break with a server of the other.
 
@@ -129,7 +136,7 @@ cursor, tab stops, the focus-report mode, and the first bytes of a character tha
 
 ## Order of the work
 
-Each part ends with its tests, a review and a commit on `feat/helmyard-terminal`. A and D can go side by side, and so can
+Each part ends with its tests, a review and a commit on `feat/sessionbay-terminal`. A and D can go side by side, and so can
 E, F and G.
 
 | Part | What | Done when |
@@ -170,7 +177,9 @@ shell sends them, else there is no bar. A snapshot cannot tell them, so a reload
 
 ## Risks
 
-- tmux before 3.8 has bugs with control clients that lag or leave: keep lag short, end clients cleanly, and test both.
+- tmux before 3.8 has bugs with control clients that lag or leave: keep lag short, end clients cleanly, and test both. What
+  kills the daemon and the keepers at the same moment, such as `systemctl --user kill` with its default of all processes,
+  leaves the crash of "The end of a viewer" possible. A stop or restart of the service does not: it ends only the daemon.
 - `resize-window` and `Borrow` in `internal/tmux` read a taller screen for a moment. Viewers must not flicker or lose lines then.
 - Claude Code in normal mode is reported to repeat lines of its history after a resize. Measure it with its real screens, and
   resize no more often than needed.

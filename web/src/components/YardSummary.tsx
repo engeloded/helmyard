@@ -44,7 +44,7 @@ export function YardSummary({ snapshot }: { snapshot: Snapshot | null }) {
   const isAway = useAway()
   const [needs, rest] = snapshot ? summarize(snapshot, isAway) : ['', '']
   return (
-    <p className="min-h-[2lh] text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">
+    <p className="min-h-[2lh] text-[1.75rem] font-display leading-[1.08] tracking-[-0.02em] md:pt-2 md:text-[2.625rem]">
       <span className="block">{needs}</span>
       <span className="block text-muted-foreground">{rest}</span>
     </p>

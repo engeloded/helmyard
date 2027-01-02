@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
@@ -41,12 +41,12 @@ func (r *realHooks) temporary(t *testing.T, model, permissions, prompt string) *
 
 func (r *realHooks) cli(args ...string) string {
 	r.t.Helper()
-	cmd := exec.Command(filepath.Join(r.dir, "helmyard"), args...)
+	cmd := exec.Command(filepath.Join(r.dir, "sessionbay"), args...)
 	cmd.Dir = filepath.Join(r.dir, "work")
-	cmd.Env = []string{"HOME=" + os.Getenv("HOME"), "HELMYARD_DATA_DIR=" + r.opts.DataDir}
+	cmd.Env = []string{"HOME=" + os.Getenv("HOME"), "SESSIONBAY_DATA_DIR=" + r.opts.DataDir}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		r.t.Fatalf("helmyard %s: %v: %s", args[0], err, out)
+		r.t.Fatalf("sessionbay %s: %v: %s", args[0], err, out)
 	}
 	return string(out)
 }

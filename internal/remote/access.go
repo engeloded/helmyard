@@ -11,7 +11,7 @@ import (
 )
 
 // CheckAccess asks at the address of a tunnel as a stranger does. OutcomeHere is that Access of this team stands
-// before it and sends the stranger to its own page. refusal is what this Helmyard itself says to whoever comes
+// before it and sends the stranger to its own page. refusal is what this SessionBay itself says to whoever comes
 // without Access: an answer with it came the whole way through. via is nil but in tests.
 func CheckAccess(ctx context.Context, origin, team, refusal string, via func(*http.Transport)) Outcome {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)

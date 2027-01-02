@@ -6,9 +6,9 @@ package supervisor
 // there is no echo.
 
 import (
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // decide is what follows from a look at the agent: what to keep of its name, nil for no change,

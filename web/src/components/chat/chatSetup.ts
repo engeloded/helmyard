@@ -213,7 +213,7 @@ export function useAgentSetup(sessionId: string, { state, canWrite, told: writte
   return { setup, context, onScreen, onMode, onModel }
 }
 
-const WRONG_LIMITS = 'helmyard-chat-wrong-limits'
+const WRONG_LIMITS = 'sessionbay-chat-wrong-limits'
 const MAX_WRONG_LIMITS = 50
 
 /** The agent can go a little beyond the limit before it sums up. This far, it has another one. */

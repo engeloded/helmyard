@@ -1,5 +1,5 @@
 // Writes internal/api/editor_colors.json: the VS Code colours of the editor, taken from the design
-// tokens in src/index.css and the terminal's own in terminalTheme.ts. Run it after one of them changes:
+// tokens in src/index.css and src/regions.css, and the terminal's own in terminalTheme.ts. Run it after one of them changes:
 // npm run editor-theme
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -97,13 +97,13 @@ const COLORS = {
   'editorWidget.background': '--popover',
   'editorWidget.border': '--border',
   'editorGroup.border': '--border',
-  'editorGroupHeader.tabsBackground': '--background',
-  'editorGroupHeader.connectedTabsBackground': '--background',
+  'editorGroupHeader.tabsBackground': '--bar-1',
+  'editorGroupHeader.connectedTabsBackground': '--bar-1',
   'editorGroupHeader.tabsBorder': '--border',
   'tab.activeBackground': '--card',
   'tab.activeForeground': '--foreground',
   'tab.activeBorderTop': '--primary',
-  'tab.inactiveBackground': '--background',
+  'tab.inactiveBackground': '--bar-1',
   'tab.inactiveForeground': '--muted-foreground',
   'tab.border': '--border',
   'tab.lastPinnedBorder': '--border',
@@ -112,37 +112,37 @@ const COLORS = {
   'tab.hoverForeground': '--foreground',
   'tab.unfocusedActiveBackground': '--card',
   'tab.unfocusedActiveForeground': '--muted-foreground',
-  'tab.unfocusedInactiveBackground': '--background',
+  'tab.unfocusedInactiveBackground': '--bar-1',
   'tab.unfocusedInactiveForeground': '--muted-foreground',
-  'titleBar.activeBackground': '--background',
+  'titleBar.activeBackground': '--bar-1',
   'titleBar.activeForeground': '--foreground',
-  'titleBar.inactiveBackground': '--background',
+  'titleBar.inactiveBackground': '--bar-1',
   'titleBar.inactiveForeground': '--muted-foreground',
   'titleBar.border': '--border',
-  'activityBar.background': '--background',
+  'activityBar.background': '--side-2',
   'activityBar.foreground': '--foreground',
   'activityBar.inactiveForeground': '--muted-foreground',
   'activityBar.activeBorder': '--primary',
   'activityBar.border': '--border',
-  'activityBar.activeBackground': '--accent',
+  'activityBar.activeBackground': '--own',
   'activityBar.activeFocusBorder': '--ring',
   'activityBarTop.activeBorder': '--primary',
   'activityBarTop.foreground': '--foreground',
   'activityBarTop.inactiveForeground': '--muted-foreground',
-  'sideBar.background': '--background',
+  'sideBar.background': '--side-2',
   'sideBar.foreground': '--foreground',
   'sideBar.border': '--border',
   'sideBarTitle.foreground': '--foreground',
-  'sideBarSectionHeader.background': '--background',
+  'sideBarSectionHeader.background': '--side-2',
   'sideBarSectionHeader.foreground': '--foreground',
   'sideBarSectionHeader.border': '--border',
-  'auxiliaryBar.background': '--background',
+  'auxiliaryBar.background': '--side-2',
   'auxiliaryBar.border': '--border',
-  'statusBar.background': '--background',
+  'statusBar.background': '--side-3',
   'statusBar.foreground': '--muted-foreground',
   'statusBar.border': '--border',
-  'statusBar.inactiveBackground': '--background',
-  'statusBar.noFolderBackground': '--background',
+  'statusBar.inactiveBackground': '--side-3',
+  'statusBar.noFolderBackground': '--side-3',
   'statusBar.noFolderForeground': '--muted-foreground',
   'statusBar.debuggingBackground': '--primary',
   'statusBar.debuggingForeground': '--primary-foreground',
@@ -158,8 +158,8 @@ const COLORS = {
   'statusBarItem.remoteForeground': '--primary-foreground',
   'modernUI.shellBackground': '--background',
   'modernUI.inactiveShellBackground': '--background',
-  'modernSideBar.background': '--card',
-  'modernActivityBar.background': '--card',
+  'modernSideBar.background': '--side-2',
+  'modernActivityBar.background': '--side-2',
   'commandCenter.background': '--card',
   'commandCenter.border': '--border',
   'commandCenter.foreground': '--foreground',
@@ -182,15 +182,15 @@ const COLORS = {
   'panelSection.border': '--border',
   'panelSectionHeader.border': '--border',
   'terminal.border': '--border',
-  'list.activeSelectionBackground': '--accent',
-  'list.activeSelectionForeground': '--accent-foreground',
-  'list.inactiveSelectionBackground': '--muted',
+  'list.activeSelectionBackground': '--own',
+  'list.activeSelectionForeground': '--foreground',
+  'list.inactiveSelectionBackground': ['--primary', 0.14],
   'list.inactiveSelectionForeground': '--foreground',
-  'list.focusBackground': '--accent',
-  'list.focusForeground': '--accent-foreground',
+  'list.focusBackground': '--own',
+  'list.focusForeground': '--foreground',
   'list.focusOutline': '--ring',
   'list.dropBackground': ['--primary', 0.14],
-  'list.hoverBackground': '--muted',
+  'list.hoverBackground': ['--primary', 0.08],
   'list.hoverForeground': '--foreground',
   'list.highlightForeground': '--primary',
   'input.background': '--card',
@@ -207,9 +207,9 @@ const COLORS = {
   'quickInput.background': '--popover',
   'quickInput.foreground': '--popover-foreground',
   'quickInputTitle.background': '--popover',
-  'quickInputList.focusBackground': '--accent',
-  'quickInputList.focusForeground': '--accent-foreground',
-  'quickInputList.focusIconForeground': '--accent-foreground',
+  'quickInputList.focusBackground': '--own',
+  'quickInputList.focusForeground': '--foreground',
+  'quickInputList.focusIconForeground': '--foreground',
   'quickInputList.focusHighlightForeground': '--primary',
   'pickerGroup.border': '--border',
   'pickerGroup.foreground': '--muted-foreground',
@@ -234,23 +234,17 @@ const COLORS = {
   'surface.background': '--card',
   'surface.foreground': '--foreground',
   'surface.border': '--border',
-}
-
-/** What xterm shows for the 16 colours where the app names none, as at night (its ThemeService). */
-const XTERM = {
-  black: '#2e3436', red: '#cc0000', green: '#4e9a06', yellow: '#c4a000',
-  blue: '#3465a4', magenta: '#75507b', cyan: '#06989a', white: '#d3d7cf',
-  brightBlack: '#555753', brightRed: '#ef2929', brightGreen: '#8ae234', brightYellow: '#fce94f',
-  brightBlue: '#729fcf', brightMagenta: '#ad7fa8', brightCyan: '#34e2e2', brightWhite: '#eeeeec',
+  'activityWarningBadge.foreground': '--primary-foreground',
+  'activityWarningBadge.background': '--primary',
+  'statusBarItem.warningHoverForeground': '--accent-foreground',
+  'statusBarItem.warningHoverBackground': '--accent',
+  'statusBarItem.warningForeground': '--secondary-foreground',
+  'statusBarItem.warningBackground': '--secondary',
 }
 
 const byte = (value) => Math.round(value).toString(16).padStart(2, '0')
 
-/** rgba(...) as VS Code takes it. */
-function hexOfRgba(rgba) {
-  const [r, g, b, a] = rgba.match(/[\d.]+/g).map(Number)
-  return `#${[r, g, b, a * 255].map(byte).join('')}`
-}
+const ANSI = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'].flatMap((name) => [name, `bright${name[0].toUpperCase()}${name.slice(1)}`])
 
 /** The terminal in the editor has the colours of the app's own. */
 function terminalColors(isDay, palette) {
@@ -258,29 +252,49 @@ function terminalColors(isDay, palette) {
   return {
     'terminal.background': theme.background,
     'terminal.foreground': theme.foreground,
-    'terminal.selectionBackground': hexOfRgba(theme.selectionBackground),
+    'terminal.selectionBackground': theme.selectionBackground,
     'terminalCursor.foreground': theme.cursor,
     'terminalCursor.background': theme.background,
-    ...Object.fromEntries(Object.entries(XTERM).map(([name, usual]) => [`terminal.ansi${name[0].toUpperCase()}${name.slice(1)}`, theme[name] ?? usual])),
+    ...Object.fromEntries(ANSI.map((name) => [`terminal.ansi${name[0].toUpperCase()}${name.slice(1)}`, theme[name]])),
   }
 }
+
+/** The region colours of one palette and mode (src/regions.css): the app's sidebar, bar and own messages. */
+export function regionColors(css, palette, mode) {
+  const rule = `:root${mode === 'dark' ? '\\.dark' : ''}\\[data-palette='${palette}'\\]\\s*\\{([^}]*)\\}`
+  const body = css.match(new RegExp(rule))?.[1] ?? ''
+  return Object.fromEntries([...body.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6})\b/gi)].map(([, name, value]) => [name, value.toLowerCase()]))
+}
+
+/** By day the code stands on white: VS Code's own syntax colours are made for it, and some are under the
+ *  contrast floor on a tinted card. */
+const DAY_CODE = Object.fromEntries(
+  ['editor.background', 'editorGutter.background', 'editorStickyScroll.background', 'breadcrumb.background', 'peekViewEditor.background', 'tab.activeBackground', 'tab.activeBorder', 'tab.unfocusedActiveBackground'].map((name) => [name, '#ffffff']),
+)
+
+/** By night it stands on the shade that code has in the chat. */
+const nightCode = (css, palette) => Object.fromEntries(Object.keys(DAY_CODE).map((name) => [name, regionColors(css, palette, 'dark')['--code']]))
 
 /** VS Code takes hex colours only. */
 export const hex = (hsl) => `#${hslToRgb(hsl).map((c) => byte(c * 255)).join('')}`
 
 /** The colours by palette and mode. */
-export function editorColors(css = readFileSync(here('../src/index.css'), 'utf8')) {
+export function editorColors(
+  css = readFileSync(here('../src/index.css'), 'utf8'),
+  regions = readFileSync(here('../src/regions.css'), 'utf8'),
+) {
   const colors = (values) =>
     Object.fromEntries(Object.entries(COLORS).map(([color, use]) => {
       const [token, opacity] = [use].flat()
-      if (!values[token]) throw new Error(`index.css has no --${token.slice(2)}`)
-      return [color, hex(values[token]) + (opacity === undefined ? '' : byte(opacity * 255))]
+      if (!values[token]) throw new Error(`the stylesheets have no ${token}`)
+      const value = typeof values[token] === 'string' ? values[token] : hex(values[token])
+      return [color, value + (opacity === undefined ? '' : byte(opacity * 255))]
     }))
   return Object.fromEntries(paletteNames(css).map((palette) => {
     const { root, dark } = parseScopedTokens(css, palette)
     return [palette, {
-      light: { ...colors(root), ...terminalColors(true, palette) },
-      dark: { ...colors(dark), ...terminalColors(false, palette) },
+      light: { ...colors({ ...root, ...regionColors(regions, palette, 'light') }), ...DAY_CODE, ...terminalColors(true, palette) },
+      dark: { ...colors({ ...dark, ...regionColors(regions, palette, 'dark') }), ...nightCode(regions, palette), ...terminalColors(false, palette) },
     }]
   }))
 }

@@ -1,13 +1,13 @@
 # Architecture
 
-This page is for people who want to change Helmyard, or to know what it does on their machine.
+This page is for people who want to change SessionBay, or to know what it does on their machine.
 
 ## The parts
 
 ```mermaid
 flowchart LR
-  B[Browser] -->|HTTP and WebSocket| D[Helmyard daemon]
-  C[helmyard command] -->|HTTP with a token| D
+  B[Browser] -->|HTTP and WebSocket| D[SessionBay daemon]
+  C[sessionbay command] -->|HTTP with a token| D
   D -->|starts, types, reads the screen| T[tmux server]
   T --> A[Claude Code or Codex]
   A -->|writes| F[Session files]
@@ -20,13 +20,13 @@ flowchart LR
 
 Everything ships as one Go program. The web app is React and TypeScript. It is built first and embedded in the program, so an
 install needs neither Node nor Go. The same program is the daemon, the command line, the installer and the hook that the
-agents run.
+agents run. How the web app looks, and what each colour says there, is in [design.md](design.md).
 
-**The daemon** (`helmyard serve`) is a systemd user service on Linux and a launchd agent on macOS. It holds the API, the
+**The daemon** (`sessionbay serve`) is a systemd user service on Linux and a launchd agent on macOS. It holds the API, the
 pages, and the loops that watch the sessions. After a crash it is started again within seconds. When it refuses its
 configuration, or another daemon has the data folder, it stays down, since starting it again would not help.
 
-**tmux** holds the agents. Helmyard has a tmux server of its own, apart from yours, with one tmux session for each Helmyard
+**tmux** holds the agents. SessionBay has a tmux server of its own, apart from yours, with one tmux session for each SessionBay
 session. This is why the daemon can stop, crash or be upgraded without touching an agent.
 
 **The ledger** is a SQLite database in the data folder. It knows which sessions exist, which run is the current one, and what
@@ -57,14 +57,14 @@ side in `web/src/components/advanced`. The view of a tmux client in a pseudo-ter
    what may be running.
 2. The command, environment and keys go into a private file. They do not go through tmux's arguments, which every user of the
    machine could list.
-3. tmux opens a pane that runs `helmyard` itself. It takes the file, removes it and becomes the agent. The file is also the
+3. tmux opens a pane that runs `sessionbay` itself. It takes the file, removes it and becomes the agent. The file is also the
    permission to start: once it is gone, that run cannot start a second time.
 
 A conversation is never opened twice. The daemon checks the ledger and the running processes before it starts or resumes one.
 
 ## Knowing what an agent does
 
-Neither agent offers one interface for all that Helmyard shows, so it combines four sources:
+Neither agent offers one interface for all that SessionBay shows, so it combines four sources:
 
 - **Hooks.** Claude Code and Codex run a small command when they finish a turn or need an answer. It writes a marker file and
   exits. The daemon reads the markers.
@@ -89,10 +89,10 @@ update breaks something.
 
 ### Model, effort and permission mode
 
-Claude Code loads a small plugin of Helmyard's (`internal/claudemod`) with `--plugin-dir`, for that start only. It hears Claude's
+Claude Code loads a small plugin of SessionBay's (`internal/claudemod`) with `--plugin-dir`, for that start only. It hears Claude's
 own events for these settings and reports them to the daemon. It returns nothing to Claude, so it adds nothing to the
 conversation or the screen and costs no tokens. What it could not deliver it says again once the daemon is back. It also reports
-every 30 seconds that it is still there. When it is silent for longer, Helmyard goes by the conversation and the screen again.
+every 30 seconds that it is still there. When it is silent for longer, SessionBay goes by the conversation and the screen again.
 
 - The ledger takes a **choice of the user** as it was made, such as `opus[1m]` or the default. A model that Claude takes by
   itself, as in plan mode, is shown in Chat and is no choice.
@@ -108,7 +108,7 @@ every 30 seconds that it is still there. When it is silent for longer, Helmyard 
 
 Before each start the daemon asks Claude to list its plugins with the same option, since Claude refuses to start with it where a
 policy forbids it. Then, with a Claude before 2.1.333, and when an HTTP proxy is set that `NO_PROXY` does not exempt the daemon
-from, there are no reports. Helmyard then reads the settings from the conversation and the screen, as it always does for Codex,
+from, there are no reports. SessionBay then reads the settings from the conversation and the screen, as it always does for Codex,
 which has no such events. The conversation also tells what no event does: an effort set between two turns, and a choice that leads
 to the same model.
 
@@ -116,10 +116,10 @@ to the same model.
 
 A session's label and the name of its agent's conversation are kept the same, and the newer one wins. The ledger notes what
 the agent was last known to call the conversation. A name that differs from that note was given in the agent, and becomes the
-label. A label given in Helmyard is still to reach the agent. One rule, `internal/supervisor/names_rule.go`, decides this.
+label. A label given in SessionBay is still to reach the agent. One rule, `internal/supervisor/names_rule.go`, decides this.
 
 - Claude Code gets `--name` when it starts. While it runs, its `UserPromptSubmit` hook answers the next message with the
-  title (`internal/agentname`). Helmyard reads the name from the file of the process, and from the transcript once it has ended.
+  title (`internal/agentname`). SessionBay reads the name from the file of the process, and from the transcript once it has ended.
 - Codex takes a new name at once through `codex app-server`. Its names are in `session_index.jsonl`.
 
 Nothing is typed, and no name is put into the conversation or sent to the model.
@@ -152,17 +152,17 @@ login cookie of a browser, or the token that the command line reads from the pri
 app, the login itself and a bare health check are open. Claude reports the text it is writing with a secret that is good for
 its own session and nothing else, and its settings with another one, which is in its environment only.
 
-The browser uses a random name, `<random>.helmyard.localhost`. The reason is that browsers share the cookies of `localhost`
+The browser uses a random name, `<random>.sessionbay.localhost`. The reason is that browsers share the cookies of `localhost`
 between all ports, so any local program could receive the login otherwise.
 
-## Other Helmyards
+## Other SessionBays
 
-A third kind of caller is another Helmyard that the user connected. It starts `helmyard bridge` here, which registers with the
+A third kind of caller is another SessionBay that the user connected. It starts `sessionbay bridge` here, which registers with the
 daemon and gets a secret that ends with the connection. With it a request reaches only the routes listed in `internal/peer`,
 and no new route is open to it by itself. `peer.APILevel` has to go up when one of those routes changes so that an older
-Helmyard could not use it.
+SessionBay could not use it.
 
-The Helmyard that connects is the hub. For each server in its ledger it keeps one `ssh` running, whose input and output carry all
+The SessionBay that connects is the hub. For each server in its ledger it keeps one `ssh` running, whose input and output carry all
 requests and WebSockets at once. A browser asks only the hub: `/api/servers/KEY/api/...` is passed on, for the routes on the same
 list. What comes back is data from another machine at the address whose login gives a shell, so the hub keeps only expected types,
 and drops cookies, redirects and all other headers.
@@ -199,7 +199,7 @@ again, because it would lose what it has not saved.
   the screen changes (`web/src/components/workspace/Stage.tsx`). Dragging panes, once there is such a thing, has to keep to that.
 - The window's address follows the pane in use. All frames share one history of the browser, so a pane adds no entries for its
   dialogs.
-- The pages may be framed by Helmyard itself and by nobody else (`frame-ancestors 'self'`).
+- The pages may be framed by SessionBay itself and by nobody else (`frame-ancestors 'self'`).
 
 ## Keys
 
@@ -210,7 +210,7 @@ only what the user changed (`GET`, `PATCH /api/shortcuts`, one preference for ea
 
 ## Browser
 
-The Helmyard daemon owns the native headless Chromium process and talks to it on inherited private pipes. The desktop pane
+The SessionBay daemon owns the native headless Chromium process and talks to it on inherited private pipes. The desktop pane
 displays live frames over an authenticated WebSocket. The same page can occupy several panes, with one input owner.
 The Chromium process and its authentication extension use a private forward proxy for public or explicitly approved
 development destinations. The proxy resolves each destination and dials a checked IP address. Chromium handles TLS.
@@ -218,7 +218,7 @@ development destinations. The proxy resolves each destination and dials a checke
 Headless Chromium requests hardware acceleration. On Linux the isolated child has no X display, so it uses ANGLE
 with Vulkan. The daemon account needs access to the GPU render device and a working Vulkan driver for hardware
 compositing. Chromium can still render ordinary pages in software. To require hardware compositing in the native
-test, run `HELMYARD_NATIVE_REQUIRE_GPU=1 go test -tags browsernative -count=1 ./internal/browser -run TestNativeChromium`.
+test, run `SESSIONBAY_NATIVE_REQUIRE_GPU=1 go test -tags browsernative -count=1 ./internal/browser -run TestNativeChromium`.
 The test checks Chromium's reported compositor and renderer.
 
 DevTools loads the resource bundle pinned to that Chromium installation. Its authenticated WebSocket attaches to the owned
@@ -226,7 +226,7 @@ page and relays the supported DevTools commands through the same private pipe.
 
 ## Pull requests
 
-Off until the user turns them on. A loop of the daemon then asks GitHub's GraphQL API through `gh`, so Helmyard holds no token
+Off until the user turns them on. A loop of the daemon then asks GitHub's GraphQL API through `gh`, so SessionBay holds no token
 of its own. One query lists the pull requests, and others read their checks ten at a time. The answer is kept in
 `pulls-cache.json` in the data folder, with what was already told, so that a restart tells nothing twice. A change rings
 through the notifier like any other alert. No agent is involved, so it costs no tokens.
@@ -237,19 +237,19 @@ On the machine:
 
 | Place | What |
 |---|---|
-| `~/.local/bin/helmyard` | The program |
-| `~/.config/helmyard/config.yaml` | The configuration, with its last backups beside it |
-| `~/.local/share/helmyard` | The ledger, tokens, markers, photos and the optional parts |
+| `~/.local/bin/sessionbay` | The program |
+| `~/.config/sessionbay/config.yaml` | The configuration, with its last backups beside it |
+| `~/.local/share/sessionbay` | The ledger, tokens, markers, photos and the optional parts |
 
 In the repository:
 
 | Folder | What |
 |---|---|
-| `cmd/helmyard` | The command line |
+| `cmd/sessionbay` | The command line |
 | `internal/daemon` | Puts the parts together and runs the loops |
 | `internal/guard` | Turns a panic into an error, so that one line, session or loop does not end the daemon |
 | `internal/api` | HTTP and WebSocket routes, and the guard |
-| `internal/peer` | The link between two Helmyards: the bridge, and what it may carry |
+| `internal/peer` | The link between two SessionBays: the bridge, and what it may carry |
 | `internal/supervisor` | Starts, resumes, stops and types into sessions |
 | `internal/harness` | What is particular to Claude Code and to Codex |
 | `internal/claudemod` | The plugin with which Claude reports its settings, and the reader of its reports |
@@ -262,10 +262,10 @@ In the repository:
 | `internal/store` | The ledger and its migrations |
 | `internal/remote`, `internal/tailscale` | The address for the user's own devices: its record and check, and how Tailscale leads there |
 | `internal/cloudflared`, `internal/access` | The tunnel of Cloudflare, and the check of Access's token |
-| `internal/servers` | The connections to other Helmyards, how SSH opens one, and how one is added |
-| `internal/authkeys` | Helmyard's own lines in `authorized_keys` |
+| `internal/servers` | The connections to other SessionBays, how SSH opens one, and how one is added |
+| `internal/authkeys` | SessionBay's own lines in `authorized_keys` |
 | `internal/recovery` | What happens after a reboot |
-| `internal/config`, `internal/agentconf` | Helmyard's configuration, and that of the agents |
+| `internal/config`, `internal/agentconf` | SessionBay's configuration, and that of the agents |
 | `internal/gitview` | Branches and diffs, read only, and whether a folder is a worktree of a session's repository |
 | `internal/mail` | Messages between sessions |
 | `internal/install`, `internal/service`, `internal/doctor` | Install, service and checks |

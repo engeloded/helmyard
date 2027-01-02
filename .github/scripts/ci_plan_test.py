@@ -45,7 +45,7 @@ SENSITIVE = (
     "internal/service/service.go",
     "internal/tasks/tasks.go",
     "internal/servers/ssh.go",
-    "cmd/helmyard/serve.go",
+    "cmd/sessionbay/serve.go",
     "cmd/sessionbay/serve.go",
     "packaging/release.sh",
     "packaging/sign-release.sh",
@@ -83,7 +83,7 @@ ORDINARY = (
     "internal/store/preferences.go",
     "internal/watcher/watcher_test.go",
     "test/newestagents/options_test.go",
-    "tasks/helmyard_tasks/cli.py",
+    "tasks/sessionbay_tasks/cli.py",
     "tasks/sessionbay_tasks/cli.py",
     "tasks/tests/test_cli.py",
 )
@@ -332,22 +332,22 @@ class ScrollBurstTest(unittest.TestCase):
     def test_only_a_reduced_run_says_to_leave_it_out(self):
         self.assertIn("    needs: plan\n", self.job)
         # Of the whole job, so that the headless companion measures the same.
-        setting = "      HELMYARD_INSPECTOR_BURST: ${{ needs.plan.outputs.full == 'false' && 'skip' || 'run' }}\n"
+        setting = "      SESSIONBAY_INSPECTOR_BURST: ${{ needs.plan.outputs.full == 'false' && 'skip' || 'run' }}\n"
         self.assertIn("\n    env:\n" + "      # ", self.job)
         self.assertIn(setting, self.job.split("    steps:\n", 1)[0])
         # No step sets it otherwise.
-        self.assertEqual(len(re.findall(r"^ +HELMYARD_INSPECTOR_BURST:", self.job, re.M)), 1)
+        self.assertEqual(len(re.findall(r"^ +SESSIONBAY_INSPECTOR_BURST:", self.job, re.M)), 1)
         spec = (ROOT / "test" / "browser" / "inspector" / "responsiveness.spec.ts").read_text()
-        self.assertIn("scenario !== 'iframe-burst' || process.env.HELMYARD_INSPECTOR_BURST !== 'skip'", spec)
+        self.assertIn("scenario !== 'iframe-burst' || process.env.SESSIONBAY_INSPECTOR_BURST !== 'skip'", spec)
         self.assertIn("for (const scenario of measured)", spec)
 
     def missing(self, burst, *written):
         with tempfile.TemporaryDirectory() as results:
             for name in written:
                 (Path(results) / f"{name}-scroll-motion.json").write_text("{}")
-            env = {"PATH": os.environ["PATH"], "HELMYARD_INSPECTOR_RESULTS": results}
+            env = {"PATH": os.environ["PATH"], "SESSIONBAY_INSPECTOR_RESULTS": results}
             if burst is not None:
-                env["HELMYARD_INSPECTOR_BURST"] = burst
+                env["SESSIONBAY_INSPECTOR_BURST"] = burst
             done = subprocess.run(["bash", "-eo", "pipefail", "-c", self.check], env=env, check=False)
             return done.returncode != 0
 

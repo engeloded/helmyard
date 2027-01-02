@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/access"
-	"github.com/engeloded/helmyard/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/access"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
 )
 
 // short is a folder whose path leaves room for a socket.
@@ -83,7 +83,7 @@ func TestTheSocketTakesNobodysPlace(t *testing.T) {
 func TestARecordOfATunnel(t *testing.T) {
 	dir := t.TempDir()
 	rule := access.Rule{Team: "my-team", Audience: strings.Repeat("ab12", 16), Email: "me@example.com"}
-	tunnel := cloudflared.Tunnel{ID: "11111111-2222-4333-8444-555555555555", Name: "helmyard-0123abcd", Host: "yard.example.com"}
+	tunnel := cloudflared.Tunnel{ID: "11111111-2222-4333-8444-555555555555", Name: "sessionbay-0123abcd", Host: "yard.example.com"}
 	want := Record{Way: Cloudflare, Origin: "https://yard.example.com", Cloudflare: &Tunnelled{rule, tunnel}}
 	if err := Save(dir, want); err != nil {
 		t.Fatal(err)
@@ -118,7 +118,7 @@ func TestTheTunnelThatWasMade(t *testing.T) {
 	if err := PrepareTunnel(dir); err != nil {
 		t.Fatal(err)
 	}
-	want := cloudflared.Tunnel{Name: "helmyard-0123abcd", Host: "yard.example.com"} // about to be made
+	want := cloudflared.Tunnel{Name: "sessionbay-0123abcd", Host: "yard.example.com"} // about to be made
 	if err := SaveTunnel(dir, want); err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestTheTunnelThatWasMade(t *testing.T) {
 	if left, err := os.ReadDir(TunnelDir(dir)); err != nil || len(left) != 0 {
 		t.Errorf("%v left, %v", left, err)
 	}
-	for _, raw := range []string{"", "{}", `{"name":"--config","host":"yard.example.com"}`, `{"name":"helmyard-0123abcd","id":"-f","host":"yard.example.com"}`} {
+	for _, raw := range []string{"", "{}", `{"name":"--config","host":"yard.example.com"}`, `{"name":"sessionbay-0123abcd","id":"-f","host":"yard.example.com"}`} {
 		if err := os.WriteFile(filepath.Join(TunnelDir(dir), madeFile), []byte(raw), 0o600); err != nil {
 			t.Fatal(err)
 		}

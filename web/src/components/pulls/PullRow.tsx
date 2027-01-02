@@ -12,9 +12,9 @@ import { cn } from '@/lib/utils'
 // Each state has an icon of its own besides its colour, and its words stand next to it. Amber is not
 // among them: it marks what waits for the user in a session.
 const LOOKS: Record<PullSection, { icon: typeof Clock; tile: string; words: string }> = {
-  failed: { icon: CircleX, tile: 'bg-destructive/10 text-destructive-text', words: 'text-destructive-text' },
+  failed: { icon: CircleX, tile: 'bg-destructive-soft text-destructive-text', words: 'text-destructive-text' },
   ready: { icon: CircleCheck, tile: 'bg-success-soft text-success', words: 'text-success' },
-  running: { icon: LoaderCircle, tile: 'bg-primary/10 text-primary', words: 'text-foreground' },
+  running: { icon: LoaderCircle, tile: 'bg-telemetry-soft text-telemetry', words: 'text-foreground' },
   waiting: { icon: Clock, tile: 'bg-muted text-muted-foreground', words: 'text-muted-foreground' },
   review: { icon: Eye, tile: 'bg-primary/10 text-primary', words: 'text-muted-foreground' },
 }
@@ -103,7 +103,7 @@ function Meter({ checks }: { checks: PullChecks }) {
     ['passed', checks.passed, 'bg-success'],
     ['failed', checks.failed, 'bg-destructive'],
     ['stopped', checks.stopped ?? 0, 'bg-muted-foreground'],
-    ['running', checks.running, 'bg-primary/35 motion-safe:animate-pulse'],
+    ['running', checks.running, 'bg-telemetry/40'],
   ] as const
   return (
     <div aria-hidden="true" data-meter className="mt-2 flex h-1.5 max-w-xs gap-0.5 overflow-hidden rounded-full bg-muted">

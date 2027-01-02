@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 type fakeStreams struct {

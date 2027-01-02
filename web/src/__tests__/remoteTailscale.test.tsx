@@ -160,11 +160,11 @@ describe('setting up', () => {
     ['tailscale_not_ready', 'Turn Tailscale on', 'do what it says'],
     ['port_taken', 'Tailscale serves something else at this port', 'Choose the other port'],
     ['funnel', 'Funnel opens this port', 'turn Funnel off'],
-    ['leftover', 'the list cannot be read', 'helmyard doctor'],
+    ['leftover', 'the list cannot be read', 'sessionbay doctor'],
     ['something_else', 'something else answers', 'tailscale serve status'],
-    ['host_changed', 'changes the name of the host', 'helmyard doctor'],
+    ['host_changed', 'changes the name of the host', 'sessionbay doctor'],
     ['check_runs', 'being changed already', 'Wait some seconds'],
-    ['newer_record', 'made by a newer version', 'Update Helmyard'],
+    ['newer_record', 'made by a newer version', 'Update SessionBay'],
     ['broken_record', 'the record is broken', 'Remove the record'],
     ['invalid_config', 'the file is not valid', 'Settings, under File'],
     ['editor_busy', 'VS Code is being installed', 'when that is done'],
@@ -215,11 +215,11 @@ describe('setting up', () => {
     api.set.mockResolvedValue({ restarting: true, started_at: 't1' })
     await ready()
     press('Set up')
-    expect(await screen.findByText(/Helmyard restarts/)).toBeInTheDocument()
+    expect(await screen.findByText(/SessionBay restarts/)).toBeInTheDocument()
     api.get.mockResolvedValue(tailnetSetUp({ started_at: 't2' }))
     await waitFor(() => expect(api.restarted).toHaveBeenCalled(), { timeout: 5000 })
     expect(await screen.findByRole('button', { name: 'Show a login code' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Address' })).toHaveTextContent('Tailscale leads it to this Helmyard')
+    expect(screen.getByRole('region', { name: 'Address' })).toHaveTextContent('Tailscale leads it to this SessionBay')
   }, 10_000)
 })
 
@@ -264,7 +264,7 @@ describe('set up through Tailscale', () => {
   })
 
   it('says that a public address is closed until that is undone', async () => {
-    const warning = 'Tailscale Funnel opens port 7443 to the whole internet, so Helmyard has closed this address: turn Funnel off for it'
+    const warning = 'Tailscale Funnel opens port 7443 to the whole internet, so SessionBay has closed this address: turn Funnel off for it'
     api.get.mockResolvedValue(tailnetSetUp({ warning, origins: [] }))
     const panel = await show()
     const alert = screen.getByRole('alert')
@@ -326,7 +326,7 @@ describe('leftovers', () => {
   it.each([
     ['tailscale_denied', 'not allowed. Allow it once: sudo tailscale set --operator=sam', 'sudo tailscale set --operator=sam'],
     ['tailscale_not_ready', 'tailscale is not installed', 'do what it says'],
-    ['leftover', 'the list cannot be read', 'helmyard doctor'],
+    ['leftover', 'the list cannot be read', 'sessionbay doctor'],
     ['check_runs', 'being changed already', 'Wait some seconds'],
   ])('says for %s why it is still there', async (reason, says, next) => {
     api.leftovers.mockRejectedValue(refused(reason, says))

@@ -98,7 +98,7 @@ export async function startScrollSite() {
 }
 
 // Each row identifies its vertical position through dark and light cells. The same
-// pattern is read from the compositor output in direct and Helmyard measurements.
+// pattern is read from the compositor output in direct and SessionBay measurements.
 function scrollRuler() {
   return Array.from({ length: 384 }, (_, index) => {
     const bits = Array.from({ length: 10 }, (_, bit) =>

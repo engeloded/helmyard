@@ -20,9 +20,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/gateway"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/gateway"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (

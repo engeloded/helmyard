@@ -1,4 +1,4 @@
-// Tells Helmyard which model, effort and permission mode this Claude has, when it starts and after
+// Tells SessionBay which model, effort and permission mode this Claude has, when it starts and after
 // each change. It only looks: every hook hands on what it was given, so nothing is added to the
 // conversation, drawn or decided here. An answer that does not come is asked for again, in silence.
 import type { EngineInterface, Register } from 'claude-code'
@@ -17,7 +17,7 @@ interface Effort {
   at: number
 }
 
-/** What Helmyard does not have yet. Once it has it, a later report must not say it again: the person
+/** What SessionBay does not have yet. Once it has it, a later report must not say it again: the person
  *  can have chosen something else since, in a way that nothing tells here. */
 interface News {
   began?: string
@@ -28,11 +28,11 @@ interface News {
 const FIRST_WAIT_MS = 1000
 const LONGEST_WAIT_MS = 15_000
 const TIMEOUT_MS = 5000
-// Helmyard can be a moment behind: it is still starting the session, or has yet to see that the
+// SessionBay can be a moment behind: it is still starting the session, or has yet to see that the
 // person went to another conversation.
 const TOO_EARLY = 409
 const MAX_TOO_EARLY = 20
-// Helmyard goes by what it was told for as long as it hears from here. Its reader allows for two
+// SessionBay goes by what it was told for as long as it hears from here. Its reader allows for two
 // that did not come.
 const STILL_HERE_MS = 30_000
 
@@ -73,18 +73,18 @@ async function modelAtStart($: EngineInterface, running: string): Promise<string
 /** The commands that Claude runs have no business with the secret, so it leaves the environment that
  *  they get. */
 async function takePlace($: EngineInterface): Promise<void> {
-  const url = await $.env.get('HELMYARD_REPORT_URL')
-  const secret = await $.env.get('HELMYARD_REPORT_SECRET')
-  const run = await $.env.get('HELMYARD_RUN_ID')
+  const url = await $.env.get('SESSIONBAY_REPORT_URL')
+  const secret = await $.env.get('SESSIONBAY_REPORT_SECRET')
+  const run = await $.env.get('SESSIONBAY_RUN_ID')
   if (url && secret && run) held = { url, secret, run }
   await place($)
-  await $.env.set('HELMYARD_REPORT_SECRET', undefined)
+  await $.env.set('SESSIONBAY_REPORT_SECRET', undefined)
 }
 
 /** Each of the two copies is made again from the other. */
 async function place($: EngineInterface): Promise<Place | undefined> {
-  const { value } = await $.state.get({ plugin: 'helmyard', key: 'place' })
-  if (held && !value) await $.state.set({ plugin: 'helmyard', key: 'place' }, held)
+  const { value } = await $.state.get({ plugin: 'sessionbay', key: 'place' })
+  if (held && !value) await $.state.set({ plugin: 'sessionbay', key: 'place' }, held)
   held ??= value
   return held
 }
@@ -92,7 +92,7 @@ async function place($: EngineInterface): Promise<Place | undefined> {
 /** A Claude that starts itself again, as /tui does, has the environment that this one leaves. */
 async function leavePlace($: EngineInterface): Promise<void> {
   const to = await place($)
-  if (to) await $.env.set('HELMYARD_REPORT_SECRET', to.secret)
+  if (to) await $.env.set('SESSIONBAY_REPORT_SECRET', to.secret)
 }
 
 /** The secret of the session is for this computer only, so nothing is sent by way of a proxy. */
@@ -119,7 +119,7 @@ async function send($: EngineInterface, told: News): Promise<boolean> {
   const elsewhere = await hasOwnModels($)
   const { status } = await $.http.fetch(to.url, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-helmyard-report': to.secret },
+    headers: { 'content-type': 'application/json', 'x-sessionbay-report': to.secret },
     body: JSON.stringify({ run: to.run, conversation: await $.session.id(), model: running, mode, elsewhere, ...told }),
     timeoutMs: TIMEOUT_MS,
     redirect: 'manual',
@@ -128,7 +128,7 @@ async function send($: EngineInterface, told: News): Promise<boolean> {
   return status < 500 && (status !== TOO_EARLY || tooEarly >= MAX_TOO_EARLY)
 }
 
-/** report tells the latest state until Helmyard has it, one request at a time. */
+/** report tells the latest state until SessionBay has it, one request at a time. */
 async function report($: EngineInterface): Promise<void> {
   changes++
   if (isSending) return

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from helmyard_tasks.model import TicketStatus
+from sessionbay_tasks.model import TicketStatus
 from tests.support import make_ticket
 
 

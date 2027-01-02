@@ -1,6 +1,6 @@
 # Releasing, and the keys that sign a release
 
-For the maintainer. GitHub builds a release, and you sign it on your own computer. Helmyard installs an update only when
+For the maintainer. GitHub builds a release, and you sign it on your own computer. SessionBay installs an update only when
 one of two keys signed it, and you sign only what your own computer builds from the same commit. So somebody who takes over
 the GitHub account or its workflows cannot update anybody.
 
@@ -17,21 +17,21 @@ workflow makes only prereleases, so that no further release goes out unsigned.
 On your own Mac or Linux computer, not on a server. Give each key its own long passphrase:
 
 ```sh
-ssh-keygen -t ed25519 -C helmyard-release-main -f ~/.ssh/helmyard-release-main
-ssh-keygen -t ed25519 -C helmyard-release-spare -f ~/.ssh/helmyard-release-spare
+ssh-keygen -t ed25519 -C sessionbay-release-main -f ~/.ssh/sessionbay-release-main
+ssh-keygen -t ed25519 -C sessionbay-release-spare -f ~/.ssh/sessionbay-release-spare
 ```
 
 Add the two public keys (`.pub`, never the other files) in a clone of the repository, and merge that as usual:
 
 ```sh
-cat ~/.ssh/helmyard-release-main.pub ~/.ssh/helmyard-release-spare.pub >> internal/update/release-keys
+cat ~/.ssh/sessionbay-release-main.pub ~/.ssh/sessionbay-release-spare.pub >> internal/update/release-keys
 ```
 
 Then store them:
 
-- Copy the file `helmyard-release-spare` to two USB sticks kept in different places, check that it can be read there
+- Copy the file `sessionbay-release-spare` to two USB sticks kept in different places, check that it can be read there
   (`ssh-keygen -y -f FILE` asks for the passphrase and prints the public key), and delete it from the computer.
-- Keep a copy of `helmyard-release-main` on a USB stick too. It can stay on the computer, or only on the stick.
+- Keep a copy of `sessionbay-release-main` on a USB stick too. It can stay on the computer, or only on the stick.
 - Keep both passphrases in a password manager, not beside the sticks.
 - Do not add these keys to `ssh-agent`, to your GitHub account or to any server. They are for releases only.
 
@@ -46,7 +46,7 @@ Then store them:
    packaging/sign-release.sh v1.2.0
    ```
 
-   With the key somewhere else, give its file too: `packaging/sign-release.sh v1.2.0 /Volumes/STICK/helmyard-release-main`.
+   With the key somewhere else, give its file too: `packaging/sign-release.sh v1.2.0 /Volumes/STICK/sessionbay-release-main`.
    If `ssh-keygen` says that the permissions of a key on a stick are too open, copy it to your disk and `chmod 600` it.
 
 The script downloads the draft and checks that it has just the files of that version and that they fit `SHA256SUMS`. It
@@ -74,13 +74,13 @@ warns, and you have to type `unchecked`. Your signature then says no more than t
 
 ### Then the website
 
-[`site/`](../site) is <https://engeloded.github.io/helmyard/>. A merge to `develop` that changes it publishes it.
+[`site/`](../site) is <https://engeloded.github.io/sessionbay/>. A merge to `develop` that changes it publishes it.
 
 - **At each release** put the new version in `site/index.html`, in two places: `softwareVersion` in the structured data, and the
   line under the install command.
 - **When the release changes what the site describes** (install, login, setup, commands, Chat, alerts, remote access), update the
   text too and redo the pictures it affects. Take pictures only from the demo sandbox, `web/demo/make-media.sh`, never from a
-  real Helmyard.
+  real SessionBay.
 
 ## Replace a key
 
@@ -92,33 +92,33 @@ one knows only the old keys.
 |---|---|
 | The spare key is lost | Make a new spare. Put its line in place of the old one. Sign with the main key, as always. |
 | The main key is lost | The spare becomes the main key. Make a new spare. Put its line in place of the lost key's. Sign with the old spare, from now on. |
-| A key was stolen | The same as if it were lost, and at once. A Helmyard trusts the stolen key until it has that update, so say so in the release notes and in a security advisory. |
-| Both are lost | No installed Helmyard can be updated any more. Make two new keys, change the file, and ask everybody to run the one-line installer again. `sign-release.sh` refuses such a release, so sign it by hand, as below. |
+| A key was stolen | The same as if it were lost, and at once. A SessionBay trusts the stolen key until it has that update, so say so in the release notes and in a security advisory. |
+| Both are lost | No installed SessionBay can be updated any more. Make two new keys, change the file, and ask everybody to run the one-line installer again. `sign-release.sh` refuses such a release, so sign it by hand, as below. |
 
 By hand, only when both are lost. Check the files as the script would, then sign and publish:
 
 ```sh
 gh release download v1.2.0 --dir draft && cd draft && shasum -a 256 -c SHA256SUMS
-ssh-keygen -Y sign -f ~/.ssh/helmyard-release-main -n helmyard-release SHA256SUMS
+ssh-keygen -Y sign -f ~/.ssh/sessionbay-release-main -n sessionbay-release SHA256SUMS
 gh release upload v1.2.0 SHA256SUMS.sig && gh release edit v1.2.0 --draft=false --latest
 ```
 
-A Helmyard that knows neither key of today's releases (it missed two replacements) refuses the update. Running the
+A SessionBay that knows neither key of today's releases (it missed two replacements) refuses the update. Running the
 one-line installer again helps there too.
 
 ## What is checked
 
-- `SHA256SUMS.sig` is an OpenSSH signature of `SHA256SUMS`, made for the purpose `helmyard-release`. `SHA256SUMS` has the
+- `SHA256SUMS.sig` is an OpenSSH signature of `SHA256SUMS`, made for the purpose `sessionbay-release`. `SHA256SUMS` has the
   checksum of each archive, and the archives have the version in their names. So the files and the version are both covered.
-- `helmyard update` and the app verify the signature first, then the version, then the checksum. If one is wrong or missing,
+- `sessionbay update` and the app verify the signature first, then the version, then the checksum. If one is wrong or missing,
   nothing is installed. They never go to an older version.
-- `install.sh` does the same with `ssh-keygen`, and does not replace a newer Helmyard by an older one.
+- `install.sh` does the same with `ssh-keygen`, and does not replace a newer SessionBay by an older one.
 - **The first install trusts GitHub.** `install.sh` comes from the same place as the release, so who could replace the one
   could replace the other. To check by hand, take the keys from somewhere else, such as a clone you already have:
 
   ```sh
   awk '$1 == "ssh-ed25519" { print "release", $1, $2 }' internal/update/release-keys > signers
-  ssh-keygen -Y verify -f signers -I release -n helmyard-release -s SHA256SUMS.sig < SHA256SUMS
+  ssh-keygen -Y verify -f signers -I release -n sessionbay-release -s SHA256SUMS.sig < SHA256SUMS
   ```
 
 

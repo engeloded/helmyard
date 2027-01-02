@@ -16,8 +16,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // maxFile is far more than a configuration needs.
@@ -30,7 +30,10 @@ const (
 )
 
 // Palettes are the colours the pages can have. The first is the default.
-var Palettes = []string{"fern", "lichen", "lagoon", "iris", "paper", "graphite"}
+var Palettes = []string{"bay", "fern", "lichen", "lagoon", "iris", "paper", "graphite"}
+
+// PaletteChoices are the palettes, and the choice that has the pages take the one of the season.
+var PaletteChoices = append([]string{"seasons"}, Palettes...)
 
 // DefaultListen is reached from this machine only.
 const DefaultListen = "127.0.0.1:7171"
@@ -90,7 +93,7 @@ type Tasks struct {
 type Experimental struct {
 	// Jira allows tasks.mode jira. Off, nothing of Jira or of the ticket actions is there.
 	Jira bool
-	// Tasks allows the ticket board: helmyard tasks and helmyard taskctl.
+	// Tasks allows the ticket board: sessionbay tasks and sessionbay taskctl.
 	Tasks bool
 }
 
@@ -130,7 +133,7 @@ func defaults() *Config {
 		DefaultAgent:  "claude",
 		Shell:         defaultShell(),
 		Tasks:         Tasks{Mode: TasksOff, MyTickets: defaultMyTickets},
-		GroupBy:       []string{"epic", "ticket", "parent_session", "folder"},
+		GroupBy:       []string{"epic", "ticket", "parent_session"},
 		TicketPattern: regexp.MustCompile(defaultTicketPattern),
 		Permissions:   store.PermissionAsk,
 		Recovery:      Recovery{Default: store.RecoveryResume, Helpers: recovery.HelpersWithParent, Prompt: recovery.DefaultPrompt},

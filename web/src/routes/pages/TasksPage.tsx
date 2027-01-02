@@ -10,6 +10,7 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { useTickets } from '@/hooks/useTickets'
 import { firstLoad, ticketSections } from '@/lib/tickets'
 import { useShell } from '../shellContext'
+import { Alert } from '@/components/ui/alert'
 
 const note = 'py-10 text-center text-sm text-muted-foreground'
 
@@ -26,7 +27,7 @@ export function TasksPage() {
   const sections = list ? ticketSections(list.items, { text, mine }) : []
   return (
     <div className="space-y-5">
-      <h1 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">Tasks</h1>
+      <h1 className="text-[1.75rem] font-display font-normal leading-[1.08] tracking-[-0.02em] md:pt-2 md:text-[2.625rem]">Tasks</h1>
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative min-w-0 flex-1 md:max-w-sm">
           <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -46,11 +47,11 @@ export function TasksPage() {
       </div>
 
       {error && (
-        <p role="alert" className="text-sm text-destructive-text">
+        <Alert>
           The tickets could not be read: {error}
-        </p>
+        </Alert>
       )}
-      {(list ? firstLoad(list) : !error) && <p className={`animate-pulse ${note}`}>Loading tickets…</p>}
+      {(list ? firstLoad(list) : !error) && <p className={note}>Loading tickets…</p>}
       {list && (
         <>
           <TicketsStatus list={list} asking={asking} onTryAgain={() => void tryAgain()} />

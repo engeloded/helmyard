@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { logIn } from '@/api/client'
 import { APIError } from '@/api/types'
-import { Canopy } from '@/components/Canopy'
+import { Cove } from '@/components/Cove'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -18,7 +18,7 @@ import { isCommonName } from '@/lib/loginAddress'
 const codeOfLink = () => new URLSearchParams(window.location.hash.slice(1)).get('code') ?? ''
 
 function refusal(error: unknown): string {
-  if (error instanceof APIError && error.status === 401) return 'That code is wrong, used or too old. Run "helmyard login" for a new one.'
+  if (error instanceof APIError && error.status === 401) return 'That code is wrong, used or too old. Run "sessionbay login" for a new one.'
   if (error instanceof APIError && error.status === 429) return 'Too many wrong codes. Wait a minute and try again.'
   return errorMessage(error)
 }
@@ -61,19 +61,21 @@ export function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-full w-full items-center justify-center atmosphere p-4 text-foreground">
-      <Canopy />
+    <main className="flex min-h-full w-full items-center justify-center atmosphere cove-arrival p-4 text-foreground">
+      {/* Nobody is logged in here, so no session is known. */}
+      <Cove boats={2} running={0} />
       <Card className="w-full max-w-sm">
         <CardContent className="space-y-4 p-6">
-          <h1 className="text-xl font-semibold">Log in to Helmyard</h1>
+          <img src="/icons/icon-192.png" alt="" width="52" height="52" className="size-13" />
+          <h1 className="font-display text-2xl leading-tight">Log in to SessionBay</h1>
           {isCommonName(window.location.hostname) ? (
             <p role="note" className="text-sm text-warning-foreground">
               A code does not work at this address, {window.location.hostname}, unless your configuration allows it. Run{' '}
-              <code className="font-mono">helmyard login</code> on the machine that runs Helmyard, and open the whole link it prints.
+              <code className="font-mono">sessionbay login</code> on the machine that runs SessionBay, and open the whole link it prints.
             </p>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Run <code className="font-mono text-foreground">helmyard login</code> on the machine that runs Helmyard. Open the
+              Run <code className="font-mono text-foreground">sessionbay login</code> on the machine that runs SessionBay. Open the
               link it prints, or type the code here. On a device that is logged in, a code can also be made in Settings, under
               Remote access.
             </p>

@@ -5,8 +5,8 @@ from __future__ import annotations
 import dataclasses
 import json
 
-from helmyard_tasks.labels import EnforcementMode
-from helmyard_tasks.model import Classification, Effort, Priority, TicketStatus, TicketType
+from sessionbay_tasks.labels import EnforcementMode
+from sessionbay_tasks.model import Classification, Effort, Priority, TicketStatus, TicketType
 from tests.compare_cases import REFUSED, Board, Case, Components, Step, Tools
 from tests.compare_sides import Answer
 

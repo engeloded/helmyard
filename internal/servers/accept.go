@@ -10,11 +10,11 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/authkeys"
-	"github.com/engeloded/helmyard/internal/peer"
+	"github.com/engeloded/sessionbay/internal/authkeys"
+	"github.com/engeloded/sessionbay/internal/peer"
 )
 
-// Adding a server is one conversation with "helmyard peers accept" there, over one login:
+// Adding a server is one conversation with "sessionbay peers accept" there, over one login:
 //
 //	hub    who asks, and with which key
 //	there  who it is, which file it would change and the line that it would add
@@ -26,7 +26,7 @@ import (
 // whatever reason, the line is taken out again.
 
 // acceptMark begins each line from there, among what a shell may print.
-const acceptMark = "helmyard-accept: "
+const acceptMark = "sessionbay-accept: "
 
 const maxLine = 64 << 10
 
@@ -123,7 +123,7 @@ func (a Acceptor) Accept(in io.Reader, out io.Writer) error {
 func hear(from *bufio.Scanner) (asked, error) {
 	var one asked
 	if !from.Scan() {
-		return one, errors.Join(errors.New("the other Helmyard has left"), from.Err())
+		return one, errors.Join(errors.New("the other SessionBay has left"), from.Err())
 	}
 	return one, json.Unmarshal(from.Bytes(), &one)
 }
@@ -189,7 +189,7 @@ func (o *Offer) begin(id, name, publicKey string) (*Offer, error) {
 	o.from.Buffer(nil, maxLine)
 	got, err := o.say(asked{ID: id, Name: name, PublicKey: publicKey})
 	if err == nil && got.Hello == nil {
-		err = errors.New("the other Helmyard gave an answer that this one does not understand")
+		err = errors.New("the other SessionBay gave an answer that this one does not understand")
 	}
 	if err != nil {
 		_ = o.Close()
@@ -201,7 +201,7 @@ func (o *Offer) begin(id, name, publicKey string) (*Offer, error) {
 	if !peer.ServerIDPattern.MatchString(o.Hello.ServerID) || o.File != got.File || o.Line != got.Line ||
 		publicKey != "" && (o.File == "" || !strings.HasPrefix(o.Line, `restrict,command="`) || !strings.Contains(o.Line, publicKey)) {
 		_ = o.Close()
-		return nil, errors.New("the other Helmyard gave an answer that this one does not understand")
+		return nil, errors.New("the other SessionBay gave an answer that this one does not understand")
 	}
 	// From here on the user reads and answers what this program says, and the other machine adds nothing.
 	if o.shown != nil {
@@ -219,7 +219,7 @@ func (o *Offer) Keep() error { return o.ask(asked{Keep: true}) }
 func (o *Offer) ask(one asked) error {
 	got, err := o.say(one)
 	if err == nil && !got.Done {
-		err = errors.New("the other Helmyard gave an answer that this one does not understand")
+		err = errors.New("the other SessionBay gave an answer that this one does not understand")
 	}
 	return err
 }
@@ -237,7 +237,7 @@ func (o *Offer) Close() error {
 
 // startCommand starts the service on a machine of this system, which one of before this field does not tell.
 func startCommand(system string) string {
-	const linux, mac = "  systemctl --user start helmyard", "  launchctl kickstart -k gui/$(id -u)/local.helmyard"
+	const linux, mac = "  systemctl --user start sessionbay", "  launchctl kickstart -k gui/$(id -u)/local.sessionbay"
 	switch system {
 	case "linux":
 		return linux
@@ -261,24 +261,24 @@ func (o *Offer) say(one asked) (answered, error) {
 		}
 		var got answered
 		if err := json.Unmarshal([]byte(said), &got); err != nil {
-			return answered{}, errors.New("the other Helmyard gave an answer that this one does not understand")
+			return answered{}, errors.New("the other SessionBay gave an answer that this one does not understand")
 		}
 		switch got.Refused {
 		case "":
 			return got, nil
 		case ReasonNotRunning:
-			return answered{}, &Problem{Reason: ReasonNotRunning, Text: "Helmyard is installed there but not running. Start it there, then try again:\n" + startCommand(got.System)}
+			return answered{}, &Problem{Reason: ReasonNotRunning, Text: "SessionBay is installed there but not running. Start it there, then try again:\n" + startCommand(got.System)}
 		}
-		return answered{}, errors.New("Helmyard there refused: " + peer.Plain(got.Problem, 400))
+		return answered{}, errors.New("SessionBay there refused: " + peer.Plain(got.Problem, 400))
 	}
 	if err := o.stream.Why(); err != nil {
 		return answered{}, err
 	}
 	switch o.stream.status {
 	case 2: // it does not know the command
-		return answered{}, errors.New("Helmyard there is too old for this. Update it there, then try again: helmyard update")
+		return answered{}, errors.New("SessionBay there is too old for this. Update it there, then try again: sessionbay update")
 	case 0:
-		return answered{}, errors.New("the other Helmyard ended the conversation")
+		return answered{}, errors.New("the other SessionBay ended the conversation")
 	}
-	return answered{}, errors.New("no Helmyard answered there")
+	return answered{}, errors.New("no SessionBay answered there")
 }

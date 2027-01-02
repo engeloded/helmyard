@@ -18,7 +18,7 @@ const (
 // ErrServerKnown refuses a server that is there already, or a second one of a name.
 var ErrServerKnown = errors.New("store: this server or its name is there already")
 
-// Server is another Helmyard that this one reaches.
+// Server is another SessionBay that this one reaches.
 type Server struct {
 	Key, ServerID, Name            string
 	Transport, Address, Credential string

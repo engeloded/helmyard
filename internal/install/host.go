@@ -13,10 +13,10 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/service"
-	"github.com/engeloded/helmyard/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/service"
+	"github.com/engeloded/sessionbay/internal/tailscale"
 )
 
 // API calls a running daemon.
@@ -71,9 +71,9 @@ type Host struct {
 	// Browser provisions the optional native Chromium runtime.
 	Browser func(context.Context, string) error
 	Tasks   Tasks
-	// Tailscale takes away what it serves for Helmyard. With nil the user is told the command.
+	// Tailscale takes away what it serves for SessionBay. With nil the user is told the command.
 	Tailscale *tailscale.Program
-	// Cloudflared deletes a tunnel that Helmyard made, and Tunnel is the service that runs the one whose
+	// Cloudflared deletes a tunnel that SessionBay made, and Tunnel is the service that runs the one whose
 	// files are in a folder. With nil the user is told what to do.
 	Cloudflared *cloudflared.Program
 	Tunnel      func(folder string) *cloudflared.Service
@@ -203,7 +203,7 @@ func step(after func(string) error, name string) error {
 // itself halfway.
 func (h *Host) OutsideEditor() error {
 	if h.InEditor {
-		return errors.New("this runs inside Helmyard's VS Code, which it could end halfway: run it in another terminal")
+		return errors.New("this runs inside SessionBay's VS Code, which it could end halfway: run it in another terminal")
 	}
 	return nil
 }

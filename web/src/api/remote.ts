@@ -9,7 +9,7 @@ export interface RemoteStatus {
   origin: string
   /** The daemon runs with the record. If not, it needs a restart. */
   in_force: boolean
-  /** The address was saved although no check found this Helmyard there. */
+  /** The address was saved although no check found this SessionBay there. */
   unproven?: boolean
   /** Why the record is not used. */
   problem?: string
@@ -19,7 +19,7 @@ export interface RemoteStatus {
   warning?: string
   /** A change is under way. */
   changing?: boolean
-  /** What Helmyard made for an earlier address and could not take away. None while a change is under way. */
+  /** What SessionBay made for an earlier address and could not take away. None while a change is under way. */
   leftovers: RemoteLeftover[]
   /** What Tailscale serves for this address under another name of the machine. It outlives a removal. */
   out_of_reach?: RemoteLeftover

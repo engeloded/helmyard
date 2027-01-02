@@ -9,11 +9,11 @@ interface Props {
   onChange: (way: RemoteWay | '') => void
 }
 
-/** Whether a phone or another computer is to reach Helmyard. It only notes the way: setting an address up
+/** Whether a phone or another computer is to reach SessionBay. It only notes the way: setting an address up
  *  restarts the daemon, so the guided steps of the Settings do that after the setup. */
 export function DevicesStep({ status, failure, way, onChange }: Props) {
   if (failure) return <p className="break-words">The remote access could not be read: {failure.replace(/\.+$/, '')}. Go on, and set it up later under Settings &gt; Remote access.</p>
-  if (!status) return <p className="animate-pulse text-muted-foreground">Looking at the remote access…</p>
+  if (!status) return <p className="text-muted-foreground">Looking at the remote access…</p>
   if (status.way !== '') {
     return (
       <p className="break-words">
@@ -24,7 +24,7 @@ export function DevicesStep({ status, failure, way, onChange }: Props) {
   if (status.problem) return <p className="break-words">The address that was set up is not used: {status.problem.replace(/\.+$/, '')}. Settings &gt; Remote access says more.</p>
   return (
     <div className="space-y-3">
-      <p>Do you want to use Helmyard from a phone or another computer? Nothing is set up here: after Finish, the next page takes you through it.</p>
+      <p>Do you want to use SessionBay from a phone or another computer? Nothing is set up here: after Finish, the next page takes you through it.</p>
       <WayChoice ways={status.ways} way={way} busy={false} onChange={onChange} onNone={() => onChange('')} />
     </div>
   )

@@ -3,63 +3,30 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
 
-const alertVariants = cva(
-  "relative w-full rounded-lg border p-4 [&>svg~*]:pl-7 [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-foreground",
-  {
-    variants: {
-      variant: {
-        default: "bg-background text-foreground",
-        destructive:
-          "border-destructive/50 text-destructive dark:border-destructive [&>svg]:text-destructive",
-        warning:
-          "border-warning text-warning-foreground [&>svg]:text-warning-foreground bg-warning-soft",
-        cyber:
-          "border-primary/50 text-primary [&>svg]:text-primary bg-primary/10 shadow-[0_0_15px_hsl(var(--telemetry)/0.15)]",
-      },
+// The one look of a banner: the same radius, border and room, and the soft tint of what it says.
+const alertVariants = cva("rounded-lg border px-4 py-3 text-sm [overflow-wrap:anywhere]", {
+  variants: {
+    variant: {
+      destructive: "border-destructive-border bg-destructive-soft text-destructive-text",
+      warning: "border-warning-border bg-warning-soft text-warning-foreground",
+      success: "border-success-border bg-success-soft text-success",
+      // What is only to be known, such as a server that does not answer.
+      muted: "border-border bg-muted text-muted-foreground",
     },
-    defaultVariants: {
-      variant: "default",
+    size: {
+      default: "",
+      compact: "px-3 py-2",
     },
   },
-);
+  defaultVariants: { variant: "destructive", size: "default" },
+});
 
 const Alert = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement> & VariantProps<typeof alertVariants>
->(({ className, variant, ...props }, ref) => (
-  <div
-    ref={ref}
-    role="alert"
-    className={cn(alertVariants({ variant }), className)}
-    {...props}
-  />
+>(({ className, variant, size, ...props }, ref) => (
+  <div ref={ref} role="alert" className={cn(alertVariants({ variant, size }), className)} {...props} />
 ));
 Alert.displayName = "Alert";
 
-const AlertTitle = React.forwardRef<
-  HTMLParagraphElement,
-  React.HTMLAttributes<HTMLHeadingElement>
->(({ className, children, ...props }, ref) => (
-  <h5
-    ref={ref}
-    className={cn("mb-1 font-medium leading-none tracking-tight", className)}
-    {...props}
-  >
-    {children}
-  </h5>
-));
-AlertTitle.displayName = "AlertTitle";
-
-const AlertDescription = React.forwardRef<
-  HTMLParagraphElement,
-  React.HTMLAttributes<HTMLParagraphElement>
->(({ className, ...props }, ref) => (
-  <div
-    ref={ref}
-    className={cn("text-sm [&_p]:leading-relaxed", className)}
-    {...props}
-  />
-));
-AlertDescription.displayName = "AlertDescription";
-
-export { Alert, AlertTitle, AlertDescription };
+export { Alert, alertVariants };

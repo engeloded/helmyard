@@ -100,7 +100,7 @@ export function SessionRow({ session, view: stands, helperOf, under, ...actions 
           {name}
         </Link>
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          {!isAway && (session.state === 'pending' || session.state === 'stopping') && <Badge variant="secondary">{session.state}</Badge>}
+          {!isAway && (session.state === 'pending' || session.state === 'stopping') && <Badge variant={LOOKS[session.state === 'pending' ? 'starting' : 'stopping'].badge}>{session.state}</Badge>}
           {!isAway && <SessionBadge view={view} agentExited={session.agent_exited} exitCode={session.exit_code} />}
           {active && (
             <span className="text-[13px] tabular-nums text-muted-foreground" title={`active ${formatRelative(active)}`}>

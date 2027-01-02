@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks.files_backend import FilesBackend
-from helmyard_tasks.model import Effort, Priority, Ticket, TicketStatus, TicketType
+from sessionbay_tasks.files_backend import FilesBackend
+from sessionbay_tasks.model import Effort, Priority, Ticket, TicketStatus, TicketType
 from tests.support import (
     chunk_body,
     file_name,
@@ -165,7 +165,7 @@ def test_files_create_chunk_commits_sidecar_atomically_with_epic(
 def test_files_chunk_members_raises_on_corrupt_sidecar(
     tasks_dir: Path, checkout: Path
 ):
-    from helmyard_tasks.errors import CorruptChunkSidecarError
+    from sessionbay_tasks.errors import CorruptChunkSidecarError
 
     be = _files(tasks_dir, checkout)
     write_ticket_file(tasks_dir, make_ticket(number=1, title="m1"))
@@ -189,7 +189,7 @@ def test_files_chunk_members_raises_on_sidecar_missing_members_field(
     that exists but lacks the members list is present-but-invalid, not
     missing — it must fail loudly too.
     """
-    from helmyard_tasks.errors import CorruptChunkSidecarError
+    from sessionbay_tasks.errors import CorruptChunkSidecarError
 
     be = _files(tasks_dir, checkout)
     write_ticket_file(tasks_dir, make_ticket(number=1, title="m1"))

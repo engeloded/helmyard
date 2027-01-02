@@ -217,3 +217,5 @@ export function parseDiff(diff: string): DiffRow[] {
   }
   return rows
 }
+
+export const countOf = (agents: number) => `${agents} agent${agents === 1 ? '' : 's'}`

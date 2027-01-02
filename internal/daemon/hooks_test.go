@@ -11,17 +11,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 // buildProgram builds the app into the rig.
 func buildProgram(t *testing.T, r *rig, goEnv []string) string {
 	t.Helper()
-	program := filepath.Join(r.dir, "helmyard")
-	build := exec.Command("go", "build", "-p", "4", "-o", program, "github.com/engeloded/helmyard/cmd/helmyard")
+	program := filepath.Join(r.dir, "sessionbay")
+	build := exec.Command("go", "build", "-p", "4", "-o", program, "github.com/engeloded/sessionbay/cmd/sessionbay")
 	build.Env = goEnv
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v: %s", err, out)
@@ -83,7 +83,7 @@ func TestTheHooksMakeAWaitAppearAndGo(t *testing.T) {
 		raw, err := json.Marshal(payload)
 		r.check(err)
 		cmd := exec.Command("sh", "-c", commands[event])
-		cmd.Env = []string{"HOME=" + r.dir, "HELMYARD_DATA_DIR=" + r.opts.DataDir, "HELMYARD_SESSION_ID=" + row.ID}
+		cmd.Env = []string{"HOME=" + r.dir, "SESSIONBAY_DATA_DIR=" + r.opts.DataDir, "SESSIONBAY_SESSION_ID=" + row.ID}
 		cmd.Stdin = strings.NewReader(string(raw))
 		if out, err := cmd.CombinedOutput(); err != nil || len(out) != 0 {
 			t.Fatalf("hook: %v %q", err, out)

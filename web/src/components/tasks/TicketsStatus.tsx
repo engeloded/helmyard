@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import type { TicketList } from '@/api/types'
 import { plural } from '@/lib/plural'
 import { formatRelative } from '@/lib/relativeTime'
+import { Alert } from '@/components/ui/alert'
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString()
 
@@ -28,7 +29,7 @@ export function TicketsStatus({ list, asking, onTryAgain }: { list: TicketList; 
   return (
     <>
       {error && (
-        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive-text">
+        <Alert size="compact" className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1 break-words">
             {error.message.replace(/\.$/, '')}.{fetched && ` Showing tickets from ${formatRelative(fetched)}.`}
@@ -39,7 +40,7 @@ export function TicketsStatus({ list, asking, onTryAgain }: { list: TicketList; 
               {asking || list.refreshing ? 'Trying…' : 'Try again'}
             </Button>
           )}
-        </div>
+        </Alert>
       )}
       {!error && list.stale && fetched && <p className="text-sm text-muted-foreground">Showing tickets from {formatRelative(fetched)}.</p>}
       {list.truncated && <p className="text-sm text-muted-foreground">The list is cut short: not all of your tickets are shown.</p>}

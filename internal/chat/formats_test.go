@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/letter"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/letter"
 )
 
 // show is what a line gives, without its time.

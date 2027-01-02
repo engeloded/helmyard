@@ -1,19 +1,16 @@
 package api
 
 import (
-	"cmp"
-	"context"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 const (
@@ -127,8 +124,10 @@ type launchBody struct {
 	Label          string               `json:"label"`
 	TicketKey      string               `json:"ticket_key"`
 	Group          string               `json:"group"`
-	Action         string               `json:"action"`
-	Recovery       store.Recovery       `json:"recovery"`
+	// Join is the key of the group to start in, see joinGroup. Not with Group.
+	Join     *string        `json:"join"`
+	Action   string         `json:"action"`
+	Recovery store.Recovery `json:"recovery"`
 	// Temporary asks that the session be stopped by itself once its work is finished.
 	Temporary bool   `json:"temporary"`
 	ParentID  string `json:"parent_id"`
@@ -178,88 +177,6 @@ func cleanPrompt(prompt string) string {
 	return harness.AsCleaned(prompt, harness.PlainText(prompt))
 }
 
-// launchRequest fills in what the caller left out. The prompt is only ever the caller's:
-// no action's template starts an agent unseen.
-func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor.LaunchRequest, error) {
-	req := supervisor.LaunchRequest{
-		Effort: body.Effort, PermissionMode: body.PermissionMode, Cwd: body.Cwd, Prompt: cleanPrompt(body.Prompt), Label: body.Label, TicketKey: body.TicketKey,
-		ParentSessionID: body.ParentID, Action: body.Action, Recovery: body.Recovery, ByUser: body.ByUser,
-		Temporary: body.Temporary,
-	}
-	var err error
-	if req.GroupName, err = cleanGroup(body.Group); err != nil {
-		return req, err
-	}
-	cfg := s.cfg.Config
-	_, view, err := s.view()
-	if err != nil {
-		return req, err
-	}
-	if body.TicketKey != "" && !view.IsTicket(body.TicketKey) {
-		return req, invalidRequest("ticket_key is not a ticket's key")
-	}
-	var action config.Action
-	if body.Action != "" {
-		i := slices.IndexFunc(cfg.Actions, func(a config.Action) bool { return a.Name == body.Action })
-		if i < 0 {
-			return req, invalidRequest("there is no such action")
-		}
-		action = cfg.Actions[i]
-	}
-	parent, err := s.liveParent(body.ParentID)
-	if err != nil {
-		return req, err
-	}
-	if parent.Harness.IsShell() {
-		// A person typed it there. As a helper it would not come back after a reboot, since a shell
-		// starts nothing again.
-		req.ParentSessionID = ""
-	}
-	if req.Cwd == "" {
-		req.Cwd = cmp.Or(s.projectFolder(body.TicketKey), parent.Cwd)
-	}
-	if req.Cwd == "" {
-		return req, invalidRequest("cwd is required")
-	}
-	if body.Shell {
-		if body.Agent != "" || body.Model != "" || body.Effort != "" || body.PermissionMode != "" || body.Prompt != "" || body.Action != "" || body.Temporary {
-			return req, invalidRequest("a shell takes no agent, model, effort, permission_mode, prompt, action or temporary")
-		}
-		req.Agent = cfg.ShellSpec()
-		return req, nil
-	}
-	// A helper has the mode of its parent.
-	req.PermissionMode = cmp.Or(req.PermissionMode, parent.PermissionMode, cfg.Permissions)
-	if body.Agent == "" && action.Agent == "" {
-		if err := s.refuseMissingDefault(); err != nil {
-			return req, err
-		}
-	}
-	req.Agent, req.Model, err = s.agentToRun(ctx, cmp.Or(body.Agent, s.usualAgent(action.Agent)), body.Model)
-	if err == nil {
-		err = s.checkEffort(ctx, req.Agent.Name, cmp.Or(req.Model, ownModel), req.Effort)
-	}
-	return req, err
-}
-
-// agentToRun is the configured agent, with the model it is to use: "" for the agent's own.
-func (s *Server) agentToRun(ctx context.Context, name, model string) (supervisor.AgentSpec, string, error) {
-	agent, ok := s.cfg.Config.Agent(name)
-	if !ok {
-		return supervisor.AgentSpec{}, "", invalidRequest("there is no such agent")
-	}
-	if len(agent.Models) > 0 {
-		if model == "" {
-			model = agent.Models[0]
-		}
-		if !slices.Contains(agent.Models, model) {
-			return supervisor.AgentSpec{}, "", invalidRequest("the agent does not list this model")
-		}
-	}
-	spec, err := s.cfg.Config.Resolve(ctx, name)
-	return spec, model, err
-}
-
 // liveParent is the session that starts another one, the zero one without an id.
 func (s *Server) liveParent(id string) (store.Session, error) {
 	if id == "" {
@@ -301,6 +218,33 @@ func cleanGroup(name string) (string, error) {
 	return name, nil
 }
 
+// joinGroup is the group_name that puts the session self, "" for a new one, in the group of that
+// key: "" to leave it to group_by, "none" for no group, name:NAME for a name, old or new, else the
+// key of a group as a session's group_key says it. It is a field of its own beside group, so that an
+// older server refuses it and does not take a key for a name.
+func joinGroup(view *overview.View, self, key string) (string, error) {
+	kind, rest, _ := strings.Cut(key, ":")
+	switch {
+	case key == "":
+		return "", nil
+	case key == "none":
+		return overview.NoGroup, nil
+	case kind == "name":
+		name, err := cleanGroup(rest)
+		if err == nil && name == "" {
+			err = invalidRequest("a group needs a name")
+		}
+		return name, err
+	case (kind == "ticket" || kind == "epic") && view.IsTicket(rest):
+		return rest, nil
+	case kind == "parent_session" && rest == self:
+		return "", nil
+	case kind == "parent_session" && view.GroupOf(rest).Key == key:
+		return overview.Joined(rest), nil
+	}
+	return "", invalidRequest("that group is gone")
+}
+
 func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 	row, err := s.cfg.Store.GetSession(r.PathValue("id"))
 	if err != nil {
@@ -310,14 +254,18 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 	s.answerSession(w, r, http.StatusOK, row, nil)
 }
 
+// patchBody is what PATCH /sessions/{id} can change.
+type patchBody struct {
+	Label     *string         `json:"label"`
+	Group     *string         `json:"group"`
+	Join      *string         `json:"join"`
+	Recovery  *store.Recovery `json:"recovery"`
+	Temporary *bool           `json:"temporary"`
+}
+
 // patchSession changes what is given; an empty text clears it.
 func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Label     *string         `json:"label"`
-		Group     *string         `json:"group"`
-		Recovery  *store.Recovery `json:"recovery"`
-		Temporary *bool           `json:"temporary"`
-	}
+	var body patchBody
 	if !readBody(w, r, &body) {
 		return
 	}
@@ -329,9 +277,9 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	row, err := s.cfg.Store.GetSession(id)
 	// All that can be refused is looked at before anything is changed.
-	var group string
-	if err == nil && body.Group != nil {
-		group, err = cleanGroup(*body.Group)
+	var group *string
+	if err == nil {
+		group, err = s.patchedGroup(id, body)
 	}
 	if err == nil && body.Recovery != nil && !body.Recovery.Valid() {
 		err = invalidRequest("unknown recovery setting")
@@ -342,8 +290,8 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	if err == nil && body.Label != nil {
 		row, err = s.cfg.Supervisor.SetLabel(ctx, id, *body.Label)
 	}
-	if err == nil && body.Group != nil {
-		row, err = s.cfg.Store.SetGroup(id, group)
+	if err == nil && group != nil {
+		row, err = s.cfg.Store.SetGroup(id, *group)
 	}
 	if err == nil && body.Recovery != nil {
 		row, err = s.cfg.Store.SetRecovery(id, *body.Recovery)
@@ -356,6 +304,35 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.answerSession(w, r, http.StatusOK, row, nil)
+}
+
+// patchedGroup is the group that a change puts a session into, nil where it stays as it is.
+func (s *Server) patchedGroup(id string, body patchBody) (*string, error) {
+	var group string
+	if body.Group != nil {
+		var err error
+		if group, err = cleanGroup(*body.Group); err != nil {
+			return nil, err
+		}
+	}
+	if body.Join == nil {
+		if body.Group == nil {
+			return nil, nil
+		}
+		return &group, nil
+	}
+	if body.Group != nil {
+		return nil, invalidRequest("give group or join, not both")
+	}
+	_, view, err := s.view()
+	// A session that is in the group already stays there as it did.
+	if err != nil || (*body.Join != "" && view.GroupOf(id).Key == *body.Join) {
+		return nil, err
+	}
+	if group, err = joinGroup(view, id, *body.Join); err != nil {
+		return nil, err
+	}
+	return &group, nil
 }
 
 func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request) {

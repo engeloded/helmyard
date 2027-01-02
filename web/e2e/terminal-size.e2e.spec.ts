@@ -237,7 +237,7 @@ test.describe('terminal size', () => {
   // The height of the terminal, and where its cursor's row lies in it.
   const cursorView = (page: Page) =>
     page.evaluate(() => {
-      const term = (window as any).__helmyardXterm
+      const term = (window as any).__sessionbayXterm
       const host = document.querySelector('.terminal-shell')!.getBoundingClientRect()
       const screen = document.querySelector('.xterm-screen')!.getBoundingClientRect()
       const row = screen.height / term.rows

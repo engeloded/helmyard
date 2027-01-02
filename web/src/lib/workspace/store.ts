@@ -5,7 +5,7 @@ import { startWith, type Workspace } from './state'
 // The tabs and panes of this window. The storage is that of the window alone, so that two windows have
 // their own, and a reload brings them back.
 
-const KEY = 'helmyard-workspace'
+const KEY = 'sessionbay-workspace'
 
 const stored = (): Workspace | null => {
   try {

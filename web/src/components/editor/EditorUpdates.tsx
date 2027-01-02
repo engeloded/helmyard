@@ -41,7 +41,7 @@ export function EditorUpdates({ status, license, busy, check, update }: Props) {
       {offer && confirming === offer.id ? (
         <div className="space-y-2 rounded-xl border border-border p-3" role="group" aria-label={`Confirm VS Code ${offer.version} update`}>
           <p className="font-medium">Update VS Code from {current} to {offer.version}?</p>
-          <p>VS Code restarts and ends what runs in its terminals. Your settings, extensions and files stay. Helmyard and your agent sessions keep running.</p>
+          <p>VS Code restarts and ends what runs in its terminals. Your settings, extensions and files stay. SessionBay and your agent sessions keep running.</p>
           <p>
             VS Code Server is Microsoft’s program for your own use. It may send data to Microsoft.{' '}
             <a href={license} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2">Read Microsoft’s license</a>

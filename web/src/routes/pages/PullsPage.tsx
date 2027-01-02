@@ -15,6 +15,7 @@ import { pullSearch, pullSections, selectedPull } from '@/lib/pulls'
 import { formatRelative } from '@/lib/relativeTime'
 import { cn } from '@/lib/utils'
 import { useShell } from '../shellContext'
+import { Alert } from '@/components/ui/alert'
 
 const Quiet = ({ className, children }: { className?: string; children: ReactNode }) => <p className={cn('py-10 text-center text-sm text-muted-foreground', className)}>{children}</p>
 
@@ -53,7 +54,7 @@ export function PullsPage() {
     <div className={cn('@container mx-auto space-y-5', pr ? 'max-w-6xl' : 'max-w-4xl')}>
       <div className="flex items-end gap-3">
         <div className="min-w-0 flex-1">
-          <h1 ref={heading} tabIndex={-1} className="outline-none text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]">Pull requests</h1>
+          <h1 ref={heading} tabIndex={-1} className="outline-none text-[1.75rem] font-display font-normal leading-[1.08] tracking-[-0.02em] md:pt-2 md:text-[2.625rem]">Pull requests</h1>
           {on && list.fetched_at && (
             <p className="mt-1 text-sm text-muted-foreground">
               {list.login && `${list.login} · `}read {formatRelative(list.fetched_at)}
@@ -73,11 +74,11 @@ export function PullsPage() {
         {pr && <PullDetail pr={pr} pull={pull} loading={(!list && !error) || Boolean(isFirst)} />}
         <div ref={rows} className="min-w-0 space-y-5 @[46rem]:col-start-1 @[46rem]:row-start-1">
           {error && (
-            <p role="alert" className="text-sm text-destructive-text">
+            <Alert>
               The pull requests could not be read: {error}
-            </p>
+            </Alert>
           )}
-          {!list && !error && <Quiet className="animate-pulse">Loading…</Quiet>}
+          {!list && !error && <Quiet>Loading…</Quiet>}
           {list?.status === 'off' && (
             <Invite title="Your pull requests, at a glance">
               <p>{ASKS_GITHUB}</p>
@@ -87,11 +88,11 @@ export function PullsPage() {
           {list?.status === 'missing' && (
             <Invite title="This needs the program gh">
               <p>
-                Helmyard reads your pull requests with GitHub’s own program. Install{' '}
+                SessionBay reads your pull requests with GitHub’s own program. Install{' '}
                 <a href="https://cli.github.com" target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-2">
                   gh
                 </a>{' '}
-                on the machine that runs Helmyard and log in with <code className="font-mono text-foreground">gh auth login</code>.
+                on the machine that runs SessionBay and log in with <code className="font-mono text-foreground">gh auth login</code>.
               </p>
             </Invite>
           )}
@@ -112,7 +113,7 @@ export function PullsPage() {
                   />
                 </div>
               )}
-              {isFirst && <Quiet className="animate-pulse">Reading your pull requests…</Quiet>}
+              {isFirst && <Quiet>Reading your pull requests…</Quiet>}
               {!isFirst && list.fetched_at && list.items.length === 0 && <Invite title="All clear">You have no open pull requests.</Invite>}
               {list.items.length > 0 && sections.length === 0 && <Quiet>No pull request matches the filter.</Quiet>}
               {sections.map(({ key, title, pulls }) => (

@@ -6,12 +6,12 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/engeloded/helmyard/internal/doctor"
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/doctor"
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 // agentVersions are the programs of Claude Code and Codex that the configured agents run, each
-// with its version and the newest one that Helmyard was tested with. An agent that runs another
+// with its version and the newest one that SessionBay was tested with. An agent that runs another
 // program, such as a wrapper, is taken to start the one of this machine.
 func (s *Server) agentVersions(ctx context.Context) []doctor.AgentVersion {
 	out := []doctor.AgentVersion{}

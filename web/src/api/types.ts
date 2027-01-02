@@ -3,6 +3,8 @@ import type { EditorUpdateStatus } from './editor'
 
 import type { UpdateStatus } from './update'
 import type { ModelChosen, ModelQuestion } from './modelChoice'
+import type { QuotaWindow, UsageLimit } from './limits'
+export type { QuotaWindow, UsageLimit }
 
 export type { ModelChosen, ModelQuestion }
 
@@ -60,6 +62,8 @@ export interface LiveSession extends Session {
   seen_end_key?: string
   /** The live session that looks after this one. */
   helper_of?: string
+  /** The configured project it belongs to, absent for none and from an older server. */
+  project?: string
   last_activity?: string
   latest?: LatestOutput
   /** The usage or rate limit that stopped its agent, absent while it can work. */
@@ -68,22 +72,6 @@ export interface LiveSession extends Session {
   quota?: QuotaWindow[]
   /** What waits to be typed into it, in order. */
   mail?: SessionMessage[]
-}
-
-export interface QuotaWindow {
-  window?: 'five_hour' | 'weekly'
-  used_percent: number
-  /** When it starts anew, absent when the agent did not say. */
-  until?: string
-}
-
-export interface UsageLimit {
-  /** It is a rate limit: requests were refused, and nothing tells when that ends. */
-  rate?: boolean
-  window?: 'five_hour' | 'weekly'
-  /** When it resets, absent when the agent did not say. */
-  until?: string
-  since: string
 }
 
 /** What a session or a tool reports of its work. It is shown and means nothing to the app. */
@@ -101,7 +89,7 @@ export interface Progress {
   updated_at: string
 }
 
-/** A message from one session to another, or a notice of Helmyard about one. */
+/** A message from one session to another, or a notice of SessionBay about one. */
 export interface SessionMessage {
   id: string
   kind: 'message' | 'notice'
@@ -178,6 +166,7 @@ export interface Snapshot {
   groups: Group[]
   /** Of these groups, the latest first. */
   progress: Progress[]
+  projects?: import('./projects').ProjectFolder[]
   recovery_count: number
   unparseable_count: number
   /** How many sessions of a newer server this page cannot show. The page counts them, not the daemon. */
@@ -267,7 +256,7 @@ export interface Healthz {
   clock?: boolean
   /** VS Code, which the daemon serves at /vscode/ to a browser that is logged in. */
   editor?: { installed: boolean; running: boolean }
-  /** The version of Helmyard itself. */
+  /** The version of SessionBay itself. */
   version?: string
   /** Newer releases; absent for a build from the source. */
   update?: UpdateStatus
@@ -469,6 +458,8 @@ export interface LaunchRequest {
   label?: string
   ticket_key?: string
   group?: string
+  /** The group to start in, as lib/groups says it. Not with group, and unknown to an older server. */
+  join?: string
   action?: string
   recovery?: Recovery
   parent_id?: string
@@ -813,7 +804,7 @@ export interface ChatEntry {
   /** Where to resume paging in either direction around a skipped record. */
   older?: string
   newer?: string
-  /** Who wrote it, for what is of kind "user" and not the user's: another session, or Helmyard. */
+  /** Who wrote it, for what is of kind "user" and not the user's: another session, or SessionBay. */
   from?: string
   /** A message that is a shell line of the user, "! …". */
   shell?: boolean
@@ -964,7 +955,7 @@ export interface ChatSent {
   outcome: 'delivered' | 'unconfirmed' | 'refused' | 'waiting'
   /** Why nothing was typed. */
   reason?: ChatRefusal
-  /** An error the agent displayed while Helmyard was composing the message. */
+  /** An error the agent displayed while SessionBay was composing the message. */
   detail?: string
   /** The command waits in the terminal for a choice. */
   opened_menu?: boolean
@@ -1090,7 +1081,7 @@ export interface AgentScreen {
   startup_options?: { first: number; end: number; cancel: boolean; caption?: string } | null
   /** A part of the question is not here: only Terminal can have all of it. */
   cut?: boolean
-  /** The agent asks something that Helmyard does not recognise. */
+  /** The agent asks something that SessionBay does not recognise. */
   unread?: boolean
   /** What the text says of the agent's MCP servers, when it is about them. */
   servers?: ServersPage | null
@@ -1215,7 +1206,7 @@ export interface Folders {
   truncated: boolean
 }
 
-/** One program of Claude Code or Codex, and the newest version of it that Helmyard was tested with. */
+/** One program of Claude Code or Codex, and the newest version of it that SessionBay was tested with. */
 export interface AgentVersion {
   harness: Harness
   program: string
@@ -1226,5 +1217,5 @@ export interface AgentVersion {
   agents: string[]
 }
 
-/** A view of a session's terminal: Helmyard's own, or tmux's. */
+/** A view of a session's terminal: SessionBay's own, or tmux's. */
 export type TerminalView = 'own' | 'tmux'

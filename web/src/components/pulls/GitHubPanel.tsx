@@ -3,7 +3,7 @@ import { usePulls } from '@/hooks/usePulls'
 import { formatRelative } from '@/lib/relativeTime'
 import { useShell } from '@/routes/shellContext'
 
-/** On the Settings page: whether Helmyard reads the user's pull requests. Nothing without gh. */
+/** On the Settings page: whether SessionBay reads the user's pull requests. Nothing without gh. */
 export function GitHubPanel() {
   const { healthz, snapshot } = useShell()
   if (!healthz?.github) return null

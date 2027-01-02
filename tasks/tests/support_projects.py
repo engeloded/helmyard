@@ -10,15 +10,15 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import cli, projects
-from helmyard_tasks.projects import Places
+from sessionbay_tasks import cli, projects
+from sessionbay_tasks.projects import Places
 from tests.support import git, make_checkout
 
 START = Path(cli.__file__).resolve().parent.parent / "taskctl.py"
 
 
 class Home:
-    """The folders that Helmyard would hand over, and the command line started from anywhere."""
+    """The folders that SessionBay would hand over, and the command line started from anywhere."""
 
     def __init__(self, folder: Path, monkeypatch, capsys) -> None:
         self.folder, self._monkeypatch, self._capsys = folder, monkeypatch, capsys

@@ -158,7 +158,7 @@ export function DevicesPanel({ toast }: { toast: ToastFn }) {
             The devices could not be read: {error}
           </p>
         )}
-        {!data && !error && <p className="animate-pulse py-3 text-sm text-muted-foreground">Loading the devices…</p>}
+        {!data && !error && <p className="py-3 text-sm text-muted-foreground">Loading the devices…</p>}
         {data && (
           <ul aria-label="Devices" className="divide-y divide-border">
             {sortLogins(data).map((login) => (
@@ -208,7 +208,7 @@ export function DevicesPanel({ toast }: { toast: ToastFn }) {
         )}
       </div>
       <p className="mt-2 px-1.5 text-xs text-muted-foreground">
-        A login can do everything that you can do on this computer, so end those that you do not know. <code className="font-mono">helmyard logout</code> ends all of them.
+        A login can do everything that you can do on this computer, so end those that you do not know. <code className="font-mono">sessionbay logout</code> ends all of them.
       </p>
       {ending && <EndDialog login={ending} after={heading} toast={toast} onClose={() => setEnding(undefined)} onEnded={reload} />}
     </section>

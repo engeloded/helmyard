@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/envelope"
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/envelope"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 func TestLaunchesOfAnEarlierBootAreRemoved(t *testing.T) {

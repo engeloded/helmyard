@@ -3,12 +3,11 @@ import { Bot, ChevronDown, ChevronUp, FileText } from 'lucide-react'
 import { getChatEntry } from '@/api/client'
 import type { AgentScreen, ModelQuestion, AgentSetup, ChatEntry, ChatSubagent, ScreenAnswer, UsageLimit, SessionState, Wait, WaitingLine } from '@/api/types'
 import { Button } from '@/components/ui/button'
-import { StateDot } from '@/components/StateDot'
 import { useBackLayer } from '@/lib/backLayers'
 import { errorMessage } from '@/lib/errorMessage'
 import { pausedText } from '@/lib/pause'
 import { cn } from '@/lib/utils'
-import { isAnswered, formatDuration, runningAgents, toBlocks, type ChatBlock, type ChatCall } from './chatBlocks'
+import { isAnswered, countOf, runningAgents, toBlocks, type ChatBlock, type ChatCall } from './chatBlocks'
 import { ChatCalls } from './ChatCalls'
 import { ChatGoBack } from './ChatGoBack'
 import type { ChangeViews } from './ChatChange'
@@ -39,9 +38,10 @@ import { withDraftBlock } from './chatDraft'
 import { useAgentReady } from './useAgentReady'
 import { useChat } from './useChat'
 import { useKeyboardCloses } from './useKeyboardCloses'
-import { useNow } from './useNow'
+import { ChatState, Spinner } from './ChatState'
 import { BeforeChange, READ_ON_PX, useReadingPosition } from './useReadingPosition'
 import { Tip } from '@/components/ui/tip'
+import { BayShore } from '@/components/scene/BayShore'
 
 const READ_ON_MS = 2000
 const NONE: string[] = []
@@ -66,7 +66,7 @@ interface ChatViewProps {
   ended?: string
   /** What the session waits for. */
   wait?: Wait
-  /** Helmyard can type into the session. */
+  /** SessionBay can type into the session. */
   canWrite: boolean
   /** Its server cannot be reached, so nobody knows what it asks. */
   isAway?: boolean
@@ -402,7 +402,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
       <div className="relative flex min-h-0 flex-1">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       {reading && <SubagentBar agent={reading.agent} asks={reading.asks} onBack={() => reading.onOpen(null)} />}
-      <div data-chat inert={opened !== null} style={{ '--chat-pin': pin.text ? '44px' : '0px' } as CSSProperties} className="relative flex min-h-0 flex-1 flex-col [container-type:size]">
+      <div data-chat inert={opened !== null} style={{ '--chat-pin': pin.text ? '44px' : '0px' } as CSSProperties} className="relative isolate flex min-h-0 flex-1 flex-col [container-type:size]">
         {pin.text && (
           <div className="absolute inset-x-0 top-0 z-10 border-b border-border bg-background [@container_(max-height:320px)]:hidden">
             <div className={COLUMN}>
@@ -425,6 +425,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
           aria-label="Conversation"
           aria-live="off"
           aria-busy={held === null && !chat.none}
+          data-chat-log
           className="min-h-0 flex-1 select-text overflow-y-auto overscroll-contain [overflow-anchor:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <div ref={content} className={cn(COLUMN, SIZED, 'space-y-3.5 pb-7 pt-3.5 md:pt-5')}>
@@ -483,6 +484,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
           </div>
         </div>
         <div className="relative flex max-h-[100cqh] shrink-0 flex-col pb-[max(0.5rem,env(safe-area-inset-bottom))] md:pointer-fine:pb-3 [@media_(max-height:240px)_and_(pointer:fine)]:pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+          <BayShore />
           <div className={cn(COLUMN, SIZED, 'relative flex min-h-0 flex-col')}>
             {(position.far || held?.atEnd === false) && (
               <Tip label="Go to the latest message">
@@ -658,8 +660,6 @@ function ReadingAlong({ sessionId, state, opened, agents, asks, onOpen }: { sess
   return <ChatView key={agent.id} sessionId={sessionId} state={agent.state === 'running' ? state : 'dead'} canWrite={false} headless onTerminal={() => {}} reading={{ agent, agents: agents ?? NO_AGENTS, asks, onOpen }} />
 }
 
-const countOf = (agents: number) => `${agents} agent${agents === 1 ? '' : 's'}`
-
 /** Nothing of the message is outside the part that the page holds. */
 const isWhole = (message: ChatEntry[], { entries, older, atEnd }: ChatWindow) =>
   !(older && message[0] === entries[0]) && (atEnd || message.at(-1) !== entries.at(-1))
@@ -689,75 +689,6 @@ const startsPart = (block: ChatBlock) => block.type === 'entry' && block.entry.k
 function lastRequestAt(blocks: ChatBlock[]): number {
   const last = blocks.findLast((b) => b.type === 'entry' && b.entry.kind === 'user')
   return last?.type === 'entry' ? Date.parse(last.entry.at ?? '') : NaN
-}
-
-const Spinner = () => (
-  <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-current motion-reduce:animate-none" />
-)
-
-interface ChatStateProps {
-  problem: string | null
-  state: SessionState
-  ended?: string
-  starting: boolean
-  /** What the agent does is known. Without the end of the conversation it is not. */
-  known: boolean
-  loaded: boolean
-  waiting: boolean
-  forMessage: boolean
-  working: boolean
-  since: number
-  agents: number
-  /** A button tells how many they are. */
-  hasList: boolean
-  /** The box below says that the agent waits for a message. */
-  writes: boolean
-}
-
-/** ChatState says in one line what the agent does now. */
-function ChatState({ problem, state, ended, starting, known, loaded, waiting, forMessage, working, since, agents, hasList, writes }: ChatStateProps) {
-  const now = useNow(working)
-  const quiet = 'truncate text-muted-foreground'
-  const helpers = agents > 0 && countOf(agents)
-  if (problem) return <span className="truncate text-destructive-text" title={problem}>Not up to date. Trying again…</span>
-  if (state === 'dead') return <span className={quiet}>{ended ?? 'This session has ended'}</span>
-  if (starting) {
-    return (
-      <>
-        <Spinner />
-        <span className="truncate">Starting the agent…</span>
-      </>
-    )
-  }
-  if (state !== 'running') return <span className={quiet}>{state === 'pending' ? 'The session is starting' : 'The session is stopping'}</span>
-  if (!known) return loaded ? <span className={quiet}>The latest messages are not loaded</span> : null
-  if (working) {
-    return (
-      <>
-        <StateDot tone="live" label="" />
-        <span>Working</span>
-        {Number.isFinite(since) && <span className="tabular-nums text-muted-foreground" aria-hidden="true">{formatDuration(Math.max(1000, now - since))}</span>}
-        {helpers && !hasList && <span className={quiet}>{helpers}</span>}
-      </>
-    )
-  }
-  if (waiting && !forMessage) {
-    return (
-      <>
-        <StateDot tone="waiting" label="" />
-        <span className="truncate">Waiting for your answer</span>
-      </>
-    )
-  }
-  if (helpers) {
-    return (
-      <>
-        <StateDot tone="live" label="" />
-        <span className="truncate">{hasList ? 'Agents' : helpers} still working</span>
-      </>
-    )
-  }
-  return writes ? null : <span className={quiet}>Waiting for your next message</span>
 }
 
 /** The request being answered stays in sight, once no message of the user is. */

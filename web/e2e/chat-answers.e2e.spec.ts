@@ -220,7 +220,7 @@ for (const engine of ['webkit', 'chromium'] as const) {
       const context = await browser.newContext({ ...PHONE, storageState: process.env[STORAGE_ENV], serviceWorkers: 'block' })
       context.setDefaultTimeout(15_000)
       const page = await context.newPage()
-      await page.addInitScript((id) => localStorage.setItem('helmyard-session-views', JSON.stringify([[id, 'terminal']])), talk.id)
+      await page.addInitScript((id) => localStorage.setItem('sessionbay-session-views', JSON.stringify([[id, 'terminal']])), talk.id)
       // As from an alert.
       await page.goto(`${sessionURL(talk.id)}?view=chat`)
       const asks = page.locator('[data-asks]')

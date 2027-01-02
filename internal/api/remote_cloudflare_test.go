@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/access/accesstest"
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/cloudflared/cloudflaredtest"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/access/accesstest"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/cloudflared/cloudflaredtest"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 const cloudHost = "yard.example.com"
@@ -440,7 +440,7 @@ func (r *rig) named(what string, want ...string) {
 	}
 }
 
-// The user is told to delete each name that Helmyard had the DNS lead to a tunnel, and no other.
+// The user is told to delete each name that SessionBay had the DNS lead to a tunnel, and no other.
 func TestTheNamesThatStay(t *testing.T) {
 	other := `{"way":"other","origin":"` + yard + `"}`
 	second := strings.Replace(putCloud, "yard.", "second.", 1)
@@ -500,7 +500,7 @@ func TestTheNamesThatStay(t *testing.T) {
 	r.named("in use when the others were deleted", cloudHost)
 }
 
-// The user can delete a tunnel that is left with the command that Helmyard shows.
+// The user can delete a tunnel that is left with the command that SessionBay shows.
 func TestATunnelThatIsGoneIsNotUsedAgain(t *testing.T) {
 	r, fake, e := cloudRig(t)
 	e.is("down")
@@ -508,7 +508,7 @@ func TestATunnelThatIsGoneIsNotUsedAgain(t *testing.T) {
 	fake.Forget("tunnel")
 	e.is("")
 	// The record in the DNS is still that of the first one, which the user hears.
-	if status, raw := r.change("PUT", "/api/remote", putCloud); status != 409 || !strings.Contains(raw, "earlier tunnel of Helmyard") {
+	if status, raw := r.change("PUT", "/api/remote", putCloud); status != 409 || !strings.Contains(raw, "earlier tunnel of SessionBay") {
 		t.Errorf("%d %s %q", status, raw, fake.Calls())
 	}
 	fake.Forget("dns-" + cloudHost)

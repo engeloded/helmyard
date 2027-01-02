@@ -13,13 +13,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
 	// sessionPathEnv pins the PATH of agents instead of asking the login shell.
-	sessionPathEnv = "HELMYARD_SESSION_PATH"
+	sessionPathEnv = "SESSIONBAY_SESSION_PATH"
 	pathName       = "PATH"
 	// profileTimeout keeps a profile that hangs from holding up the daemon.
 	profileTimeout = 10 * time.Second
@@ -30,7 +30,7 @@ const (
 var loginNames = append([]string{pathName, harness.ConfigDirEnv(store.HarnessClaude), harness.ConfigDirEnv(store.HarnessCodex)}, harness.ScreenEnv...)
 
 // loginMark comes before the answer of the login shell, and skips what a profile prints.
-const loginMark = "helmyard-login:"
+const loginMark = "sessionbay-login:"
 
 // loginCommand is what prints these variables as the login shell has them. On Linux that is bash,
 // as for the panes. On macOS most have zsh, and set their PATH in a file that only an
@@ -38,7 +38,7 @@ const loginMark = "helmyard-login:"
 func loginCommand(goos, shell string, names []string) []string {
 	if goos != "darwin" {
 		return append([]string{"bash", "-lc",
-			`printf '\n` + loginMark + `'; for name; do printf '%s\0' "${!name-}"; done`, "helmyard-login"}, names...)
+			`printf '\n` + loginMark + `'; for name; do printf '%s\0' "${!name-}"; done`, "sessionbay-login"}, names...)
 	}
 	script := `printf '\n` + loginMark + `'; printf '%s\0'`
 	for _, name := range names {

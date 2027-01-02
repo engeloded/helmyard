@@ -25,7 +25,7 @@ const pinWatch = 500 * time.Millisecond
 func (c *Stream) name() string { return "client-" + strconv.Itoa(c.PID()) }
 
 // PID is the process of the control client.
-func (c *Stream) PID() int { return c.cmd.Process.Pid }
+func (c *Stream) PID() int { return c.client.cmd.Process.Pid }
 
 // Next waits for what the viewer's terminal is to take next. It is io.EOF once the session or
 // tmux is gone, and os.ErrClosed after Close.
@@ -426,7 +426,7 @@ func (c *Stream) Close() error {
 // once what still waits for the client. The end of its input alone would do that too, but tmux up
 // to 3.8b only a moment later, and where a pane writes in between, the server itself ends with
 // "not enough data", and every session with it (tmux issue 5905). A detach can wait its turn in
-// tmux, so the input ends only once the client has, or has had streamEnd to do so.
+// tmux. A client that has not left after streamEnd is ended by its keeper, which is as safe.
 func (c *Stream) leave() {
 	// Not here: a tmux that does not read would hold up the caller. abandon closes the input,
 	// which ends a write too.
@@ -434,15 +434,13 @@ func (c *Stream) leave() {
 		_ = c.send("detach-client\n")
 		select {
 		case <-c.done:
+			_ = c.stdin.Close()
 		case <-time.After(streamEnd):
+			c.abandon()
 		}
-		_ = c.stdin.Close()
 	}()
 }
 
-// abandon kills a client that did not leave in time, and closes the daemon's ends of its pipes.
-// A server that stalls holds the other ends as well, so that no end of output would come.
-func (c *Stream) abandon() {
-	_ = c.cmd.Process.Kill()
-	_, _ = c.stdin.Close(), c.stdout.Close()
-}
+// abandon has the keeper end a client that did not leave in time, and closes the daemon's ends of
+// its pipes. A server that stalls holds the other ends as well, so that no end of output would come.
+func (c *Stream) abandon() { c.client.release() }

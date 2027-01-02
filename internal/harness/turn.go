@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/transcript"
+	"github.com/engeloded/sessionbay/internal/transcript"
 )
 
 // TurnEnd is when the transcript's last turn finished. ok is false while a turn runs,

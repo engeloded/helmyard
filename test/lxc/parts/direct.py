@@ -1,4 +1,4 @@
-"""Part B: Helmyard opened directly at one address of the server. The cases go on with what the first one made."""
+"""Part B: SessionBay opened directly at one address of the server. The cases go on with what the first one made."""
 import time
 
 from lab.people import LOOPBACK, failed
@@ -41,7 +41,7 @@ def after_boot(part, world, how):
     laptop, server = world.laptop, world.server
     needs_first(part, world)
     how()
-    part.soon("Helmyard is there by itself at the same address", lambda: laptop.reaches(server), 90)
+    part.soon("SessionBay is there by itself at the same address", lambda: laptop.reaches(server), 90)
     is_open(part, server, laptop)
     is_in(part, laptop, "first", f"http://{server.ip}:7171/", "the browser is still logged in")
 
@@ -69,46 +69,46 @@ WantedBy=multi-user.target
 """)
     server.root("echo 0 >/etc/vpn-delay; systemctl daemon-reload; systemctl enable --now vpn; sleep 2")
     laptop.box.must(f"ip route replace {LATE}/32 via {server.ip}")
-    shown = laptop.ssh(server, f"~/.local/bin/helmyard network --listen {LATE}")
-    part.need(f"http://{LATE}:7171/login#code=" in shown.text, "Helmyard moves to the VPN's address", shown.text)
+    shown = laptop.ssh(server, f"~/.local/bin/sessionbay network --listen {LATE}")
+    part.need(f"http://{LATE}:7171/login#code=" in shown.text, "SessionBay moves to the VPN's address", shown.text)
     is_open(part, server, laptop, LATE)
     part.check(laptop.is_shut_out(server), "the address from before is closed")
 
     server.root(f"echo {COMES_LATE} >/etc/vpn-delay")
     server.reboot()
-    part.soon("before the address is there, Helmyard answers at loopback", server.is_up, 45)
+    part.soon("before the address is there, SessionBay answers at loopback", server.is_up, 45)
     part.need(LATE not in server.root("ip -4 addr"), "the address is not there yet")
     part.check(server.listens() == LOOPBACK, "it listens at loopback only", server.listens())
-    said = server.helmyard("network")
-    part.check(f"answers at http://{LATE}" not in said, "helmyard network does not claim the address", said)
+    said = server.sessionbay("network")
+    part.check(f"answers at http://{LATE}" not in said, "sessionbay network does not claim the address", said)
     pid = server.pid()
-    part.soon("when the address comes, Helmyard answers there", lambda: laptop.reaches(server, LATE), COMES_LATE + 40)
+    part.soon("when the address comes, SessionBay answers there", lambda: laptop.reaches(server, LATE), COMES_LATE + 40)
     part.check(server.pid() == pid, "without a restart")
-    said = server.helmyard("network")
-    part.check(f"answers at http://{LATE}:7171" in said, "helmyard network says so", said)
+    said = server.sessionbay("network")
+    part.check(f"answers at http://{LATE}:7171" in said, "sessionbay network says so", said)
 
     server.root("systemctl disable vpn")
     server.reboot()
-    part.soon("without the address for good, Helmyard answers at loopback", server.is_up, 60)
+    part.soon("without the address for good, SessionBay answers at loopback", server.is_up, 60)
     time.sleep(12)  # it has tried again by then
     part.check(server.listens() == LOOPBACK, "it listens at loopback only", server.listens())
-    said = server.helmyard("network")
-    part.check(f"answers at http://{LATE}" not in said and LATE in said, "helmyard network says that the address is missing", said)
-    shown = laptop.ssh(server, "~/.local/bin/helmyard login")
-    part.check(shown.link and LATE not in shown.link, "helmyard login gives a link that works", shown.text)
+    said = server.sessionbay("network")
+    part.check(f"answers at http://{LATE}" not in said and LATE in said, "sessionbay network says that the address is missing", said)
+    shown = laptop.ssh(server, "~/.local/bin/sessionbay login")
+    part.check(shown.link and LATE not in shown.link, "sessionbay login gives a link that works", shown.text)
 
 
 def back(part, world):
     laptop, server = world.laptop, world.server
     needs_first(part, world)
-    shown = laptop.ssh(server, f"~/.local/bin/helmyard network --listen {server.ip}")
-    part.need(shown.link, "Helmyard is open at the address", shown.text)
+    shown = laptop.ssh(server, f"~/.local/bin/sessionbay network --listen {server.ip}")
+    part.need(shown.link, "SessionBay is open at the address", shown.text)
     is_open(part, server, laptop)
-    shown = laptop.ssh(server, "~/.local/bin/helmyard network --listen 127.0.0.1")
-    part.has(shown.text, "Helmyard answers only on this machine now.")
+    shown = laptop.ssh(server, "~/.local/bin/sessionbay network --listen 127.0.0.1")
+    part.has(shown.text, "SessionBay answers only on this machine now.")
     is_closed(part, server, laptop)
     server.reboot()
-    part.soon("Helmyard is there after a reboot", server.is_up, 90)
+    part.soon("SessionBay is there after a reboot", server.is_up, 90)
     is_closed(part, server, laptop)
 
 

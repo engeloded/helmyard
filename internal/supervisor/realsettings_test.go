@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // These say what realnames_test.go says of itself. They notice when an agent changes where it writes
@@ -36,7 +36,7 @@ func (r *realAgent) wantSettings(id string, want store.Settings) {
 }
 
 func TestRealClaudeSettings(t *testing.T) {
-	r := newRealAgent(t, "HELMYARD_REAL_CLAUDE", store.HarnessClaude)
+	r := newRealAgent(t, "SESSIONBAY_REAL_CLAUDE", store.HarnessClaude)
 	settings := filepath.Join(r.dir, ".claude", "settings.json")
 	r.put(settings, `{"skipDangerousModePermissionPrompt":true}`)
 	req := r.request("real")
@@ -96,7 +96,7 @@ func TestRealClaudeSettings(t *testing.T) {
 }
 
 func TestRealCodexSettings(t *testing.T) {
-	r := newRealAgent(t, "HELMYARD_REAL_CODEX", store.HarnessCodex)
+	r := newRealAgent(t, "SESSIONBAY_REAL_CODEX", store.HarnessCodex)
 	req := r.request("real")
 	req.Prompt, req.PermissionMode, req.Model, req.Effort = "say ok", store.PermissionAcceptEdits, "gpt-5", "high"
 	row := r.launched(req)

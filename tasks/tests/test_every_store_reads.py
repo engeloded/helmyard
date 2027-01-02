@@ -6,8 +6,8 @@ import dataclasses
 
 import pytest
 
-from helmyard_tasks.labels import EnforcementMode, LabelFilter
-from helmyard_tasks.model import Classification, Effort, Priority, TicketStatus, TicketType
+from sessionbay_tasks.labels import EnforcementMode, LabelFilter
+from sessionbay_tasks.model import Classification, Effort, Priority, TicketStatus, TicketType
 from tests.stores import new, put
 from tests.support import make_ticket
 

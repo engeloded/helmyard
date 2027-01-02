@@ -18,12 +18,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/authkeys"
-	"github.com/engeloded/helmyard/internal/peer"
+	"github.com/engeloded/sessionbay/internal/authkeys"
+	"github.com/engeloded/sessionbay/internal/peer"
 )
 
 // bridgeEnv makes the test program a bridge to the daemon at that address.
-const bridgeEnv = "HELMYARD_TEST_BRIDGE"
+const bridgeEnv = "SESSIONBAY_TEST_BRIDGE"
 
 func TestMain(m *testing.M) {
 	if code, handled := SSHAskpass(os.Args[1:], os.Stdout); handled {
@@ -75,10 +75,10 @@ func newRealSSH(t *testing.T) *realSSH {
 		t.Skip("the SSH server of macOS does not run as a user's program")
 	}
 	// The folder of an unpacked package will do too.
-	root := os.Getenv("HELMYARD_TEST_SSHD_ROOT")
+	root := os.Getenv("SESSIONBAY_TEST_SSHD_ROOT")
 	program := filepath.Join(cmp.Or(root, "/"), "usr/sbin/sshd")
 	if _, err := os.Stat(program); err != nil {
-		t.Skip("there is no SSH server: install openssh-server, or name an unpacked one in HELMYARD_TEST_SSHD_ROOT")
+		t.Skip("there is no SSH server: install openssh-server, or name an unpacked one in SESSIONBAY_TEST_SSHD_ROOT")
 	}
 	me, err := user.Current()
 	if err != nil {
@@ -156,7 +156,7 @@ func TestWithARealSSHServer(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(r.dir, "a folder"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	program := r.write("a folder/helmyard", fmt.Sprintf("#!/bin/sh\n[ \"$*\" = 'bridge --peer 0123456789abcdef' ] || exit 9\n%s=%s exec %s\n",
+	program := r.write("a folder/sessionbay", fmt.Sprintf("#!/bin/sh\n[ \"$*\" = 'bridge --peer 0123456789abcdef' ] || exit 9\n%s=%s exec %s\n",
 		bridgeEnv, daemon.Listener.Addr(), self), 0o700)
 	key, public := r.key("key")
 	through := SSH{Program: r.client, Address: "box", KeyFile: key}
@@ -193,7 +193,7 @@ func TestWithARealSSHServer(t *testing.T) {
 		out, _ := exec.CommandContext(ctx, r.client, append([]string{"-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-i", key}, args...)...).CombinedOutput()
 		return string(out)
 	}
-	if out := plain("box", "echo a-shell-of-$((40+2))"); strings.Contains(out, "a-shell-of-42") || !strings.Contains(out, "helmyard-bridge: ") {
+	if out := plain("box", "echo a-shell-of-$((40+2))"); strings.Contains(out, "a-shell-of-42") || !strings.Contains(out, "sessionbay-bridge: ") {
 		t.Errorf("a command: %s", out)
 	}
 	if out := plain("-tt", "box"); !strings.Contains(out, "PTY allocation request failed") {

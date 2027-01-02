@@ -15,7 +15,7 @@ test('@small the app starts and shows a live terminal of a shell', async ({ page
   await page.locator('.xterm-screen').click()
   await page.keyboard.type('echo ran-$((40+2))\n')
   await expect.poll(() => page.evaluate(() => {
-    const { buffer, rows } = (window as any).__helmyardXterm
+    const { buffer, rows } = (window as any).__sessionbayXterm
     return Array.from({ length: rows }, (_, n) => buffer.active.getLine(buffer.active.viewportY + n)?.translateToString(true))
   })).toContain('ran-42')
   expect(refused).toEqual([])

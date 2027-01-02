@@ -30,7 +30,7 @@ func newKey(t *testing.T) signer {
 }
 
 // sign does what sign-release.sh does to the checksums in a folder.
-func (k signer) sign(t *testing.T, dir string) { k.signAs(t, dir, "helmyard-release") }
+func (k signer) sign(t *testing.T, dir string) { k.signAs(t, dir, "sessionbay-release") }
 
 func (k signer) signAs(t *testing.T, dir, namespace string) {
 	t.Helper()
@@ -57,7 +57,7 @@ func smallRelease(t *testing.T, dir, version string) {
 	t.Helper()
 	var sums strings.Builder
 	for _, system := range []string{"darwin-amd64", "darwin-arm64", "linux-amd64"} {
-		name, script := "helmyard-"+version+"-"+system, "echo it ran\n"
+		name, script := "sessionbay-"+version+"-"+system, "echo it ran\n"
 		var packed bytes.Buffer
 		zipped := gzip.NewWriter(&packed)
 		files := tar.NewWriter(zipped)
@@ -71,6 +71,12 @@ func smallRelease(t *testing.T, dir, version string) {
 	}
 	write(t, filepath.Join(dir, "install.sh"), "installer", 0o600)
 	fmt.Fprintf(&sums, "%x  install.sh\n", sha256.Sum256([]byte("installer")))
+	scripts, err := filepath.Glob("migrate-*.sh")
+	check(t, err)
+	for _, script := range scripts {
+		write(t, filepath.Join(dir, script), "moves", 0o600)
+		fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256([]byte("moves")), script)
+	}
 	write(t, filepath.Join(dir, "SHA256SUMS"), sums.String(), 0o600)
 }
 
@@ -91,7 +97,7 @@ func TestInstallTakesSignedReleasesOnly(t *testing.T) {
 	}
 	main, spare, stranger := newKey(t), newKey(t), newKey(t)
 	trusted := main.public + spare.public
-	archive := "helmyard-1.2.0-" + target + ".tar.gz"
+	archive := "sessionbay-1.2.0-" + target + ".tar.gz"
 	for name, c := range map[string]struct {
 		keys      string
 		installed string
@@ -122,10 +128,10 @@ func TestInstallTakesSignedReleasesOnly(t *testing.T) {
 			defer server.Close()
 			home := t.TempDir()
 			if c.installed != "" {
-				write(t, filepath.Join(home, ".local", "bin", "helmyard"), "#!/bin/sh\necho 'helmyard "+c.installed+" (commit x)'\n", 0o700)
+				write(t, filepath.Join(home, ".local", "bin", "sessionbay"), "#!/bin/sh\necho 'sessionbay "+c.installed+" (commit x)'\n", 0o700)
 			}
 			cmd := exec.Command("/bin/sh", installer(t, home, c.keys))
-			cmd.Env = []string{"HOME=" + home, "TMPDIR=" + home, "PATH=" + os.Getenv("PATH"), "HELMYARD_RELEASES_URL=" + server.URL}
+			cmd.Env = []string{"HOME=" + home, "TMPDIR=" + home, "PATH=" + os.Getenv("PATH"), "SESSIONBAY_RELEASES_URL=" + server.URL}
 			raw, err := cmd.CombinedOutput()
 			ran := strings.Contains(string(raw), "it ran")
 			if c.says == "" && (err != nil || !ran) || c.says != "" && (err == nil || ran || !strings.Contains(string(raw), c.says)) {
@@ -157,7 +163,7 @@ esac
 
 // moveRelease is how the branch release is moved to a commit: without force.
 func moveRelease(commit string) string {
-	return "api --silent --method PATCH repos/engeloded/helmyard/git/refs/heads/release -f sha=" + commit + " -F force=false"
+	return "api --silent --method PATCH repos/engeloded/sessionbay/git/refs/heads/release -f sha=" + commit + " -F force=false"
 }
 
 // signClone is a clone with the script and a build that takes its files from $STATE/built.
@@ -167,6 +173,11 @@ func signClone(t *testing.T, tag string) (dir, commit string) {
 	script, err := os.ReadFile("sign-release.sh")
 	check(t, err)
 	write(t, filepath.Join(dir, "packaging", "sign-release.sh"), string(script), 0o700)
+	scripts, err := filepath.Glob("migrate-*.sh")
+	check(t, err)
+	for _, name := range scripts {
+		write(t, filepath.Join(dir, "packaging", name), "moves", 0o600)
+	}
 	write(t, filepath.Join(dir, "Makefile"), "release:\n\tcp -R \"$$STATE/built\" dist\n\techo $(VERSION) >\"$$STATE/version\"\n", 0o600)
 	command(t, dir, "git", "init", "-q")
 	command(t, dir, "git", "add", "-A")
@@ -270,7 +281,7 @@ func TestSignRelease(t *testing.T) {
 		"no keys":            {"v1.2.0", "v1.1.0\n", "", "# none\n", main, "", nil, "has no key", ""},
 		"no version":         {"1.2.0", "", trusted, trusted, main, "", nil, "give the tag", ""},
 		"changed archive": {"v1.2.0", "v1.1.0\n", trusted, trusted, main, "", func(assets string) {
-			write(t, filepath.Join(assets, "helmyard-1.2.0-linux-amd64.tar.gz"), "x", 0o600)
+			write(t, filepath.Join(assets, "sessionbay-1.2.0-linux-amd64.tar.gz"), "x", 0o600)
 		}, "does not have its checksum", ""},
 		"files of another version": {"v1.2.0", "v1.1.0\n", trusted, trusted, main, "", func(assets string) {
 			check(t, os.RemoveAll(assets))

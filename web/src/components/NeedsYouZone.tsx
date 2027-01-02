@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { ServerLabel } from '@/components/ServerLabel'
@@ -16,6 +16,7 @@ import { sessionLabel } from '@/lib/sessionName'
 import { LOOKS } from '@/lib/sessionState'
 import { cn } from '@/lib/utils'
 import { sessionHref } from '@/lib/workspace/address'
+import { Badge } from '@/components/ui/badge'
 
 const KINDS = {
   needs: { title: 'Needs you', view: 'needs_you', pane: 'glass-amber', time: 'text-warning-foreground', since: 'waiting for ' },
@@ -29,7 +30,6 @@ interface NeedsYouZoneProps {
   kind?: keyof typeof KINDS
   waits: Wait[]
   overview?: boolean
-  rosterLink?: ReactNode
   emptyText?: string
   /** Where the page lists these sessions nowhere else, their cards also have what their rows would:
    *  what tells them apart, and what can be done with them. */
@@ -37,15 +37,15 @@ interface NeedsYouZoneProps {
 }
 
 /** What waits for the user, in the order of the server. */
-export function NeedsYouZone({ waits, instead, kind = 'needs', overview = false, rosterLink, emptyText }: NeedsYouZoneProps) {
+export function NeedsYouZone({ waits, instead, kind = 'needs', overview = false, emptyText }: NeedsYouZoneProps) {
   const urgent = overview && kind === 'needs'
   const title = urgent ? 'Needs you now' : KINDS[kind].title
-  if (waits.length === 0 && !rosterLink) return null
+  if (waits.length === 0 && !emptyText) return null
   const count = urgent
-    ? <span className="rounded-lg border border-[hsl(var(--warning-border)/0.6)] bg-[hsl(var(--warning-soft)/0.35)] px-2 py-0.5 text-xs tabular-nums text-warning-foreground">{waits.length}</span>
+    ? <Badge variant="warning" className="rounded-lg tabular-nums">{waits.length}</Badge>
     : <span className="tabular-nums">{overview ? `${waits.length} unseen` : waits.length}</span>
   return (
-    <Section collapsible={waits.length > 0} title={title} overview={overview} className={urgent ? '[&_h2]:text-[22px]' : undefined} badge={urgent && waits.length > 0 ? count : undefined} aside={rosterLink ?? count}>
+    <Section collapsible={waits.length > 0} title={title} overview={overview} className={urgent ? '[&_h2]:text-[22px]' : undefined} badge={urgent && waits.length > 0 ? count : undefined} aside={urgent ? undefined : count}>
       {waits.length > 0 ? (
         <div className={cn('grid grid-cols-1', urgent ? 'gap-2 @[38rem]:grid-cols-2 @[54rem]:grid-cols-3 @[38rem]:gap-3'
           : overview ? 'glass divide-y divide-border rounded-[0.875rem]' : 'gap-3 md:grid-cols-2 xl:grid-cols-3')}>
@@ -80,6 +80,7 @@ function WaitCard({ wait, instead, kind, overview }: { wait: Wait; instead: Need
   return (
     <div
       data-session={id}
+      data-urgent-card={urgent || undefined}
       onContextMenu={session && session.state !== 'stopping' ? point.onContextMenu : undefined}
       className={cn('relative min-w-0', urgent ? 'flex flex-col gap-1 rounded-[0.875rem] border border-[hsl(var(--warning-border)/0.6)] bg-[hsl(var(--warning-soft)/0.35)] px-3 py-2.5 @[38rem]:min-h-[8.375rem] @[38rem]:px-4' :
         overview ? 'space-y-0.5 px-3.5 py-2.5' : cn(pane, 'rounded-[1.375rem] px-4', kind === 'finished' ? 'space-y-0.5 py-2' : 'space-y-1 py-3.5'), id && 'hover:brightness-[1.06]')}

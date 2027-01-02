@@ -396,10 +396,10 @@ test('a model that only the gateway has restarts the agent, after a yes', async 
 function reporter(talk: ModelTalk) {
   const pid = tmux('display-message', '-p', '-t', `=${talk.tmux}:`, '#{pane_pid}').trim()
   const children = fs.readFileSync(`/proc/${pid}/task/${pid}/children`, 'utf8').trim().split(' ').filter(Boolean)
-  const env = [pid, ...children].map((p) => Object.fromEntries(fs.readFileSync(`/proc/${p}/environ`, 'utf8').split('\0').map((kv) => [kv.split('=')[0], kv.slice(kv.indexOf('=') + 1)]))).find((e) => e.HELMYARD_REPORT_URL)!
+  const env = [pid, ...children].map((p) => Object.fromEntries(fs.readFileSync(`/proc/${p}/environ`, 'utf8').split('\0').map((kv) => [kv.split('=')[0], kv.slice(kv.indexOf('=') + 1)]))).find((e) => e.SESSIONBAY_REPORT_URL)!
   return async (model: string, mode: string) => {
-    const body = JSON.stringify({ run: env.HELMYARD_RUN_ID, conversation: path.basename(talk.file, '.jsonl'), model, mode })
-    const res = await fetch(env.HELMYARD_REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Helmyard-Report': env.HELMYARD_REPORT_SECRET }, body })
+    const body = JSON.stringify({ run: env.SESSIONBAY_RUN_ID, conversation: path.basename(talk.file, '.jsonl'), model, mode })
+    const res = await fetch(env.SESSIONBAY_REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SessionBay-Report': env.SESSIONBAY_REPORT_SECRET }, body })
     expect(res.status).toBe(204)
   }
 }

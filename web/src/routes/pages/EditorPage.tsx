@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { getEditorFolder, setEditorTheme } from '@/api/client'
+import { BayShore } from '@/components/scene/BayShore'
+import { usePalette } from '@/components/scene/season'
 import { useTheme } from '@/components/ui/theme-provider'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { editorUrl } from '@/lib/editor'
@@ -21,6 +23,7 @@ export function EditorPage() {
   const navigate = useNavigate()
   const { healthz, toast } = useShell()
   const { mode } = useTheme()
+  const palette = usePalette()
   const hasSidebar = useSidebarLayout()
   usePageTitle('Editor')
 
@@ -30,12 +33,12 @@ export function EditorPage() {
   const running = !!healthz?.editor?.running
   useEffect(() => {
     if (!running) return
-    setEditorTheme(mode)
+    setEditorTheme(mode, palette)
       .catch((e) => toast({ title: 'The editor keeps its old theme', description: errorMessage(e), variant: 'warning' }))
       .finally(() => setReady(true))
     // `toast` is another function on every render of the shell.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, healthz?.palette, running])
+  }, [mode, palette, running])
 
   // An address that names a session is replaced by that of its folder before the editor opens.
   useEffect(() => {
@@ -61,10 +64,11 @@ export function EditorPage() {
   if (!healthz.editor?.installed) return <NotFound />
   if (!running) {
     return (
-      <div className="flex flex-col gap-2">
+      <div data-fill-page className="relative isolate flex h-full flex-col gap-2 bg-background px-4 py-5">
+        <BayShore />
         <h1 className="text-xl font-semibold">Editor</h1>
         <p className="text-sm text-muted-foreground">
-          VS Code is not running. Check it on the host with <code className="font-mono">helmyard editor status</code>.
+          VS Code is not running. Check it on the host with <code className="font-mono">sessionbay editor status</code>.
         </p>
       </div>
     )
@@ -74,7 +78,7 @@ export function EditorPage() {
     <div data-fill-page className="flex h-full">
       <h1 className="sr-only">Editor</h1>
       {hasSidebar && (
-        <div className="shrink-0 border-r border-border bg-background p-1 empty:hidden">
+        <div data-editor-rail className="shrink-0 border-r border-border bg-background p-1 empty:hidden">
           <BackButton iconOnly />
         </div>
       )}

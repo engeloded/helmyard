@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // lineAt is a line of Claude at that minute, without a time for a negative one.

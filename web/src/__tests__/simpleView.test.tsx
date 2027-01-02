@@ -103,9 +103,9 @@ describe('the sidebar', () => {
     await show('/sessions/a')
     fireEvent.click(await screen.findByRole('button', { name: 'Collapse the sidebar' }))
     const tiles = within(screen.getByRole('navigation', { name: 'Sessions' })).getAllByRole('link')
-    expect(tiles.map((tile) => tile.getAttribute('aria-label')!.replace(/,.*/, ''))).toEqual(['Refund rounding', 'Photo import'])
-    expect(tiles[0]).toHaveTextContent('RR')
-    expect(localStorage.getItem('helmyard-sidebar')).toBe('collapsed')
+    expect(tiles.map((tile) => tile.getAttribute('aria-label')!.replace(/,.*/, ''))).toEqual(['Photo import', 'Refund rounding'])
+    expect(tiles[0]).toHaveTextContent('PI')
+    expect(localStorage.getItem('sessionbay-sidebar')).toBe('collapsed')
     fireEvent.click(screen.getByRole('button', { name: 'Open the sidebar' }))
     expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument()
   })
@@ -119,7 +119,7 @@ describe('the sidebar', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(window.location.pathname).toBe('/sessions/a')
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')))
-    expect(localStorage.getItem('helmyard-sidebar')).toBeNull()
+    expect(localStorage.getItem('sessionbay-sidebar')).toBeNull()
   })
 
   it('closes over the page also where the open session is chosen', async () => {
@@ -284,17 +284,14 @@ describe('the overview', () => {
     expect(await screen.findByRole('group', { name: 'Progress: the import' })).toHaveTextContent('Photo import')
   })
 
-  it('offers the same overview on a phone and links to its full live session list', async () => {
+  it('offers the same overview on a phone, without the sessions of the list', async () => {
     stubScreen(390, true)
     await show()
     const main = screen.getByRole('main')
     expect(await within(main).findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
     expect(within(main).queryByRole('region', { name: 'Live' })).toBeNull()
     expect(within(main).queryByRole('link', { name: /Photo import/ })).toBeNull()
-    fireEvent.click(within(main).getByRole('link', { name: 'Session list' }))
-    const list = await within(main).findByRole('navigation', { name: 'Sessions' })
-    expect(within(list).getByRole('link', { name: /Photo import/ })).toBeInTheDocument()
-    expect(within(list).getByRole('link', { name: /Refund rounding/ })).toBeInTheDocument()
+    expect(within(main).queryByRole('link', { name: 'Session list' })).toBeNull()
   })
 
   it('folds each section independently and keeps the counts in view', async () => {
@@ -315,7 +312,6 @@ describe('the overview', () => {
     expect(needButton).toHaveAttribute('aria-expanded', 'false')
     expect(needs.getByText('1')).toBeVisible()
     expect(needs.queryByRole('link', { name: /Refund rounding/ })).toBeNull()
-    expect(needs.getByRole('link', { name: 'Session list' })).toBeVisible()
     expect(finished.getByRole('link', { name: /Photo import/ })).toBeInTheDocument()
     const progressButton = progress.getByRole('button', { name: 'Progress' })
     fireEvent.click(progressButton)

@@ -10,7 +10,7 @@ import { shortcutOf, type Key, type KeyCommand } from './registry'
 
 export type AllChanged = Record<Keyboard, Changed>
 
-const STORAGE_KEY = 'helmyard-keys'
+const STORAGE_KEY = 'sessionbay-keys'
 export const NOTHING_CHANGED: AllChanged = { mac: {}, other: {} }
 
 export function readAll(raw: unknown): AllChanged {

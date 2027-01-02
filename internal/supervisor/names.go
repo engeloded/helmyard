@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/agentname"
-	"github.com/engeloded/helmyard/internal/guard"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/agentname"
+	"github.com/engeloded/sessionbay/internal/guard"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // endedNamesEvery is how often the conversations of ended sessions are looked at.

@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/access"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/access"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 // A tunnel of Cloudflare is open to the whole internet. It leads to a socket of its own, never to the daemon's
@@ -124,7 +124,7 @@ func (c *endingConn) Close() error {
 func (s *Server) TunnelHandler() http.Handler { return s.tunnel }
 
 // newTunnel is the door with a guard of its own behind it. The guard knows no credential but a browser's login:
-// neither the command line, an agent's hook nor another Helmyard comes through a tunnel.
+// neither the command line, an agent's hook nor another SessionBay comes through a tunnel.
 func (s *Server) newTunnel(record *remote.Record, cookie cookieCredential, api, editor, pages http.Handler) http.Handler {
 	if record == nil || record.Cloudflare == nil {
 		return nil
@@ -147,7 +147,7 @@ func hostOf(origin string) string {
 }
 
 // direct leaves out the address of the tunnel. At the daemon's port nobody checks a token, so a request
-// there that names this address came another way than through the tunnel that Helmyard made.
+// there that names this address came another way than through the tunnel that SessionBay made.
 func direct(origins []string, record *remote.Record) []string {
 	if record == nil || record.Cloudflare == nil {
 		return origins

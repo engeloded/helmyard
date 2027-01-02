@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/browser/hostgraphics"
-	browserruntime "github.com/engeloded/helmyard/internal/browser/runtime"
+	"github.com/engeloded/sessionbay/internal/browser/hostgraphics"
+	browserruntime "github.com/engeloded/sessionbay/internal/browser/runtime"
 )
 
 func (in *installation) askBrowser() error {

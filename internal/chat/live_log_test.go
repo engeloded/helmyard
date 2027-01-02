@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // logged is a Codex terminal log beside the conversations of its process.

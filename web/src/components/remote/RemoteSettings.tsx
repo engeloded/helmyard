@@ -26,7 +26,7 @@ interface Props {
   startedAt?: string
 }
 
-/** The address of this Helmyard for other devices, and the login of one more of them. */
+/** The address of this SessionBay for other devices, and the login of one more of them. */
 export function RemoteSettings({ allowed = [], toast, onRestarted, way, onWayUsed, unsaved, startedAt = '' }: Props) {
   const [changing, setChanging] = useState(false)
   const { data, error, reload } = usePolled('remote', startedAt, changing ? CHANGING_MS : EVERY_MS, getRemote)
@@ -40,7 +40,7 @@ export function RemoteSettings({ allowed = [], toast, onRestarted, way, onWayUse
               The address could not be read: {error}
             </p>
           ) : (
-            <p className="animate-pulse text-muted-foreground">Loading the address…</p>
+            <p className="text-muted-foreground">Loading the address…</p>
           )}
         </Pane>
       </Panel>

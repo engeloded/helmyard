@@ -108,10 +108,10 @@ describe('the shortcuts of a page', () => {
     setChanged({ mac: {}, other: { 'split right': ['Mod+KeyJ'] } })
     expect(press('KeyD', { altKey: true, shiftKey: true })).toBe(false)
     expect(press('KeyJ', { ctrlKey: true })).toBe(true)
-    window.dispatchEvent(new StorageEvent('storage', { key: 'helmyard-keys', newValue: '{"other":{"split right":[]}}' }))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'sessionbay-keys', newValue: '{"other":{"split right":[]}}' }))
     expect(press('KeyJ', { ctrlKey: true })).toBe(false)
     expect(shownKeys('split right')).toBe('')
-    window.dispatchEvent(new StorageEvent('storage', { key: 'helmyard-keys', newValue: 'nonsense' }))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'sessionbay-keys', newValue: 'nonsense' }))
     expect(shownKeys('split right')).toBe('Alt+Shift+D')
   })
 

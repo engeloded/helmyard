@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // typed types a command into the session's terminal and returns what it wrote to $OUT.
@@ -36,7 +36,7 @@ func TestAShellIsASession(t *testing.T) {
 	if row.Harness != store.HarnessShell || row.PermissionMode != "" || row.ConversationID != "" || row.ConfigDir != "" {
 		t.Fatalf("%+v", row)
 	}
-	if got := r.typed(row, "pwd -P; echo $HELMYARD_SESSION_ID; echo $CLAUDE_CONFIG_DIR"); got != row.Cwd+"\n"+row.ID+"\n/of/the/user" {
+	if got := r.typed(row, "pwd -P; echo $SESSIONBAY_SESSION_ID; echo $CLAUDE_CONFIG_DIR"); got != row.Cwd+"\n"+row.ID+"\n/of/the/user" {
 		t.Fatalf("%q", got)
 	}
 	r.typed(row, "kept=yes")

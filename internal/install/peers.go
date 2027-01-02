@@ -9,12 +9,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/authkeys"
+	"github.com/engeloded/sessionbay/internal/authkeys"
 )
 
-const peerLines = "the lines that let other Helmyards in"
+const peerLines = "the lines that let other SessionBays in"
 
-// peerKeys are the lines with Helmyard's mark in the user's authorized_keys.
+// peerKeys are the lines with SessionBay's mark in the user's authorized_keys.
 type peerKeys struct {
 	file string
 	// ours are whole and run the program of this install. others may be anybody's, such as the user's
@@ -95,7 +95,7 @@ func (k peerKeys) show(h *Host) {
 		h.say("  in %s: %s: %s", k.file, peerLines, named(k.ours))
 	}
 	if len(k.others) > 0 {
-		h.say("    not made by this Helmyard, so they stay: %s", withReasons(k.others))
+		h.say("    not made by this SessionBay, so they stay: %s", withReasons(k.others))
 	}
 }
 
@@ -132,7 +132,7 @@ func unique(all []authkeys.Entry) (out []authkeys.Entry) {
 func (u *removal) sayPeers() {
 	k := u.peers
 	if k.unread != nil {
-		u.h.say("Whether %s has lines that let other Helmyards in is not known: %s", k.file, because(k.unread))
+		u.h.say("Whether %s has lines that let other SessionBays in is not known: %s", k.file, because(k.unread))
 		return
 	}
 	if len(k.ours) > 0 {
@@ -149,11 +149,11 @@ func (u *removal) sayPeers() {
 				runs = append(runs, program)
 			}
 		}
-		u.h.say(`%s in %s: %s: %s.%s Without the program they are of no use. To remove them, delete the lines that run %s and have "helmyard-peer" near their end.`,
+		u.h.say(`%s in %s: %s: %s.%s Without the program they are of no use. To remove them, delete the lines that run %s and have "sessionbay-peer" near their end.`,
 			kept, k.file, peerLines, named(k.ours), why, strings.Join(runs, " or "))
 	}
 	if len(k.others) > 0 {
-		u.h.say("Left in %s, as this Helmyard did not make them: %s. Look before you delete one: it can be your own login, or serve another Helmyard.",
+		u.h.say("Left in %s, as this SessionBay did not make them: %s. Look before you delete one: it can be your own login, or serve another SessionBay.",
 			k.file, withReasons(k.others))
 	}
 }

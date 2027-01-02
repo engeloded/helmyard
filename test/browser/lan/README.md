@@ -9,7 +9,7 @@ web/node_modules/.bin/playwright install --with-deps chromium
 bash test/browser/lan/run.sh
 ```
 
-Set `HELMYARD_E2E_BIN` to select a specific build and `HELMYARD_LAN_RESULTS` to retain Playwright failure artifacts outside the private temporary directory. Allow up to 13 minutes for the test, including the runtime download. The run logs the checkout commit, veth addresses and route, exact HTTP preflight, installed runtime version, and observed Browser results. Use a binary built from that checkout when collecting commit-specific evidence.
+Set `SESSIONBAY_E2E_BIN` to select a specific build and `SESSIONBAY_LAN_RESULTS` to retain Playwright failure artifacts outside the private temporary directory. Allow up to 13 minutes for the test, including the runtime download. The run logs the checkout commit, veth addresses and route, exact HTTP preflight, installed runtime version, and observed Browser results. Use a binary built from that checkout when collecting commit-specific evidence.
 
 The daemon binds a free loopback port in the runner network and uses its own home, data, configuration, profile and tmux socket. The synthetic site binds a different private IPv4 address inside a new network namespace, reached by a dedicated veth pair. The test creates only the namespace, pair and their connected subnet route. It leaves existing links, firewall policy and default routes alone. The fixture has its own lifetime limit and exits when the runner closes its pipe. An enclosing PID namespace bounds the viewer and all its descendants, including the detached daemon.
 

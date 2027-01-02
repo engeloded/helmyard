@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 /** Which view a mouse gets in this run. A touch screen gets tmux's in every run. */
-export const OWN_VIEW = process.env.HELMYARD_E2E_VIEW !== 'tmux'
+export const OWN_VIEW = process.env.SESSIONBAY_E2E_VIEW !== 'tmux'
 
 /** The names, in the own view's menu, of what tmux's view has as buttons of its toolbar. */
 const IN_MENU: Record<string, string | RegExp> = {
@@ -29,7 +29,7 @@ export async function useTool(page: Page, name: string, times = 1): Promise<void
  *  the own view only for one that asked for it, and a shell does not. */
 export async function waitForTerminal(page: Page): Promise<void> {
   await page.waitForFunction((own) => {
-    const term = (window as any).__helmyardXterm
+    const term = (window as any).__sessionbayXterm
     if (term.modes.mouseTrackingMode !== 'none') return true
     const buffer = term.buffer.active
     return own && Boolean(document.querySelector('[data-view="own"]')) &&

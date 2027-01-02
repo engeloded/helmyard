@@ -1,0 +1,115 @@
+/* Written by npm run term-theme (scripts/term-theme.mjs): change the colours there. */
+:root,
+:root[data-palette='bay'] {
+    --term: #f8fbff;
+    --term-fg: #1b2737;
+    --term-cursor: #006c41;
+    --term-edge: #c6d2e2;
+    --term-horizon-from: #eb8182;
+    --term-horizon-to: #73d4ac;
+}
+:root.dark,
+:root.dark[data-palette='bay'] {
+    --term: #06182e;
+    --term-fg: #e1e9f2;
+    --term-cursor: #6bd8ff;
+    --term-edge: #253447;
+    --term-horizon-from: #eb8182;
+    --term-horizon-to: #73d4ac;
+}
+:root[data-palette='fern'] {
+    --term: #f7fdf9;
+    --term-fg: #172c20;
+    --term-cursor: #006925;
+    --term-edge: #c4d6cb;
+    --term-horizon-from: #efa3c7;
+    --term-horizon-to: #7cd591;
+}
+:root.dark[data-palette='fern'] {
+    --term: #081d12;
+    --term-fg: #e0ebe4;
+    --term-cursor: #89e29d;
+    --term-edge: #20392b;
+    --term-horizon-from: #efa3c7;
+    --term-horizon-to: #7cd591;
+}
+:root[data-palette='lagoon'] {
+    --term: #f5fdfe;
+    --term-fg: #0f2b31;
+    --term-cursor: #006b66;
+    --term-edge: #bfd6db;
+    --term-horizon-from: #f5bc69;
+    --term-horizon-to: #47d6cf;
+}
+:root.dark[data-palette='lagoon'] {
+    --term: #001c23;
+    --term-fg: #ddebee;
+    --term-cursor: #3fe4ec;
+    --term-edge: #183840;
+    --term-horizon-from: #f5bc69;
+    --term-horizon-to: #47d6cf;
+}
+:root[data-palette='lichen'] {
+    --term: #fcfbf5;
+    --term-fg: #2a2712;
+    --term-cursor: #545c00;
+    --term-edge: #d4d2bf;
+    --term-horizon-from: #e57f4f;
+    --term-horizon-to: #c2cd77;
+}
+:root.dark[data-palette='lichen'] {
+    --term: #1a180b;
+    --term-fg: #eae8dd;
+    --term-cursor: #c3d670;
+    --term-edge: #37331b;
+    --term-horizon-from: #e57f4f;
+    --term-horizon-to: #c2cd77;
+}
+:root[data-palette='iris'] {
+    --term: #fbfaff;
+    --term-fg: #272336;
+    --term-cursor: #623e96;
+    --term-edge: #d1cee1;
+    --term-horizon-from: #71d0d5;
+    --term-horizon-to: #c88ef1;
+}
+:root.dark[data-palette='iris'] {
+    --term: #191130;
+    --term-fg: #e8e6f1;
+    --term-cursor: #d1b9ff;
+    --term-edge: #332f46;
+    --term-horizon-from: #71d0d5;
+    --term-horizon-to: #c88ef1;
+}
+:root[data-palette='paper'] {
+    --term: #ffffff;
+    --term-fg: #262626;
+    --term-cursor: #006925;
+    --term-edge: #d1d1d1;
+    --term-horizon-from: transparent;
+    --term-horizon-to: transparent;
+}
+:root.dark[data-palette='paper'] {
+    --term: #0c0c0c;
+    --term-fg: #e8e8e8;
+    --term-cursor: #89e29d;
+    --term-edge: #333333;
+    --term-horizon-from: transparent;
+    --term-horizon-to: transparent;
+}
+:root[data-palette='graphite'] {
+    --term: #fbfbfb;
+    --term-fg: #262626;
+    --term-cursor: #2750a2;
+    --term-edge: #d1d1d1;
+    --term-horizon-from: transparent;
+    --term-horizon-to: transparent;
+}
+:root.dark[data-palette='graphite'] {
+    --term: #171717;
+    --term-fg: #e8e8e8;
+    --term-cursor: #9ccaff;
+    --term-edge: #333333;
+    --term-horizon-from: transparent;
+    --term-horizon-to: transparent;
+}

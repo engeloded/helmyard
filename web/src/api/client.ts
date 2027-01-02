@@ -82,11 +82,11 @@ const FRONT_SIGN_IN = 511
 const FROM_APP = { 'X-Requested-With': 'XMLHttpRequest' }
 
 /** The one protocol a feed's WebSocket offers, and the one the terminal's offers. */
-export const feedSubprotocol = 'helmyard'
+export const feedSubprotocol = 'sessionbay'
 export const terminalSubprotocol = 'terminal'
 
 /** Sent when the daemon no longer knows this browser: the app then shows the login page. */
-export const AUTH_INVALID_EVENT = 'helmyard:auth-invalid'
+export const AUTH_INVALID_EVENT = 'sessionbay:auth-invalid'
 
 export function resolveWsBase(): string {
   return window.location.origin.replace(/^http/, 'ws') + API_PREFIX
@@ -105,7 +105,7 @@ async function send(path: string, options?: RequestInit): Promise<Response> {
   // here is as good as before.
   if (res.status === UNAUTHORIZED && !body.error) {
     openFrontSignIn()
-    throw new APIError('the sign-in in front of Helmyard has ended: load the page again', FRONT_SIGN_IN)
+    throw new APIError('the sign-in in front of SessionBay has ended: load the page again', FRONT_SIGN_IN)
   }
   throw new APIError(body.error ?? `HTTP ${res.status} ${res.statusText} for ${path}`, res.status, body)
 }
@@ -201,7 +201,7 @@ export async function endLogin(id: string): Promise<void> {
   await call(loginPath(id), { method: 'DELETE' })
 }
 
-// --- Remote access: the address at which the user's devices reach this Helmyard ---
+// --- Remote access: the address at which the user's devices reach this SessionBay ---
 
 export function getRemote(signal?: AbortSignal): Promise<RemoteStatus> {
   return get('/remote', { signal })
@@ -235,7 +235,7 @@ export async function clearLeftovers(forget: boolean): Promise<void> {
   await call(forget ? '/remote/leftovers?forget=true' : '/remote/leftovers', { method: 'DELETE' })
 }
 
-/** The user has deleted at Cloudflare what Helmyard cannot. */
+/** The user has deleted at Cloudflare what SessionBay cannot. */
 export async function forgetTunnelNames(): Promise<void> {
   await call('/remote/names', { method: 'DELETE' })
 }
@@ -371,6 +371,11 @@ export async function keepSession(id: string): Promise<Session> {
   return (await ofServer(id, change<{ session: Session }>('PATCH', sessionPath(id), { temporary: false }))).session
 }
 
+/** Puts a session in a group, see `join` of LaunchRequest. '' leaves it to the server again. */
+export async function moveSession(id: string, join: string): Promise<Session> {
+  return (await ofServer(id, change<{ session: Session }>('PATCH', sessionPath(id), { join }))).session
+}
+
 // --- The conversations that the agents keep ---
 
 export async function findConversations(agent: string, q: string, limit: number, signal?: AbortSignal, server = ''): Promise<ConversationList> {
@@ -499,9 +504,9 @@ export async function approveHooks(plan: string[]): Promise<HookStatus[]> {
   return (await change<{ items: HookStatus[] }>('POST', '/hooks/approve', { plan })).items
 }
 
-// --- Updates of Helmyard ---
+// --- Updates of SessionBay ---
 
-/** Asks for the newest release now, for the Helmyard of a server, '' for this one. */
+/** Asks for the newest release now, for the SessionBay of a server, '' for this one. */
 export const lookForUpdate = (server = ''): Promise<UpdateStatus> => updateOf(server, '/update/check')
 
 /** Only for a user who approved this version. The daemon restarts meanwhile. */
@@ -532,8 +537,8 @@ let lastEditorTheme: Promise<unknown> = Promise.resolve()
 
 /** Makes the editor look like this app in the given mode. Each call waits for the one before, so
  *  that the last mode asked for is the one that stays. */
-export function setEditorTheme(mode: 'light' | 'dark'): Promise<unknown> {
-  const done = lastEditorTheme.then(() => change('POST', '/editor/theme', { mode }))
+export function setEditorTheme(mode: 'light' | 'dark', palette: string): Promise<unknown> {
+  const done = lastEditorTheme.then(() => change('POST', '/editor/theme', { mode, palette }))
   lastEditorTheme = done.catch(() => {})
   return done
 }

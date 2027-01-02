@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/claudemod"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/claudemod"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 var (
@@ -220,7 +220,7 @@ func (s *Supervisor) hasReportedChoice(row store.Session, name string) bool {
 // reportsLast is how long a report holds when none follows, for which the plugin always sees.
 const reportsLast = 2*claudemod.StillHere + 10*time.Second
 
-// isHeard reports that the agent of a session still tells of each change. One that Helmyard was
+// isHeard reports that the agent of a session still tells of each change. One that SessionBay was
 // started after has as long to say so.
 func (s *Supervisor) isHeard(id string) bool {
 	at := s.startedAt

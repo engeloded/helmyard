@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // An agent that is killed while it asks writes no result, and one that is started again does

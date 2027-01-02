@@ -89,7 +89,7 @@ test.describe('terminal connection', () => {
     await expect.poll(() => agentInput(session).keys).toContain('hello')
     expect(agentSizes(session)).toEqual(sizes)
     const text = await page.evaluate(() => {
-      const buffer = (window as any).__helmyardXterm.buffer
+      const buffer = (window as any).__sessionbayXterm.buffer
       return [buffer.normal, buffer.alternate].flatMap((b: any) => Array.from({ length: b.length }, (_, n) => b.getLine(n).translateToString())).join('\n')
     })
     expect(text).not.toMatch(/\[(dis)?connect/)
@@ -264,7 +264,7 @@ test.describe('terminal connection', () => {
     await page.locator('.xterm-screen').click()
     await page.keyboard.type('echo back-$((40+2))\n')
     await expect.poll(() => page.evaluate(() => {
-      const { buffer, rows } = (window as any).__helmyardXterm
+      const { buffer, rows } = (window as any).__sessionbayXterm
       return Array.from({ length: rows }, (_, n) => buffer.active.getLine(buffer.active.viewportY + n)?.translateToString(true))
     })).toContain('back-42')
   })

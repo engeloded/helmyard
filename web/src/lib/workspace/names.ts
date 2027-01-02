@@ -28,7 +28,7 @@ const PAGES: [RegExp, PageName][] = [
 /** What a page is called by its address alone. */
 export function pageOf(href: string): PageName {
   if (href === '') return { name: 'New pane', icon: Columns2 }
-  const page = PAGES.find(([path]) => path.test(pathOf(href)))?.[1] ?? { name: 'Helmyard', icon: AppWindow }
+  const page = PAGES.find(([path]) => path.test(pathOf(href)))?.[1] ?? { name: 'SessionBay', icon: AppWindow }
   const folder = folderOf(href)
   return folder ? { ...page, name: `${folderName(folder)} · editor` } : page
 }

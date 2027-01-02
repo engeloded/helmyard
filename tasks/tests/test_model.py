@@ -6,7 +6,7 @@ import dataclasses
 
 import pytest
 
-from helmyard_tasks.model import (
+from sessionbay_tasks.model import (
     Effort,
     Priority,
     TERMINAL_STATUSES,

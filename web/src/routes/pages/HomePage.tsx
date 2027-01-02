@@ -27,9 +27,9 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { startersOf, useAgents, useQuickStart } from '@/hooks/useQuickStart'
 import { plural } from '@/lib/plural'
 import { sessionLabel } from '@/lib/sessionName'
-import { ALL_ROSTER_SERVERS } from '@/lib/sessionsSearch'
 import { countWords } from '@/lib/pulls'
 import { useShell } from '../shellContext'
+import { Alert } from '@/components/ui/alert'
 
 /** How much of the activity stands there before the user asks for all. */
 const ACTIVITY_SHOWN = 10
@@ -86,7 +86,6 @@ export function HomePage() {
         waits={questions}
         instead={waitActions}
         emptyText={snapshot ? waitingSummary : undefined}
-        rosterLink={<Link to="/sessions" search={{ server: only ?? ALL_ROSTER_SERVERS }} className={OVERVIEW_LINK}>Session list <ArrowUpRight aria-hidden="true" className="size-3.5" /></Link>}
       />
       <ServerFilter only={only} onOnly={onOnly} />
       {installPrompt && <InstallNudge {...installPrompt} className="mx-0" />}
@@ -159,7 +158,7 @@ export function HomePage() {
       {unreadable > 0 && (
         <p className="px-1.5 text-sm text-muted-foreground">
           {plural(unreadable, 'record')} of your agents could not be read, so a session may wait without a sign here. Run{' '}
-          <code className="font-mono text-foreground">helmyard doctor</code> on the machine that runs Helmyard.
+          <code className="font-mono text-foreground">sessionbay doctor</code> on the machine that runs SessionBay.
         </p>
       )}
 
@@ -199,9 +198,9 @@ const OVERVIEW_LINK = 'inline-flex min-tap-44 items-center gap-1 rounded-md text
 
 function Problem({ text }: { text: string }) {
   return (
-    <p role="alert" className="flex items-center gap-2 text-sm text-destructive-text">
+    <Alert className="flex items-center gap-2">
       <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
       {text}
-    </p>
+    </Alert>
   )
 }

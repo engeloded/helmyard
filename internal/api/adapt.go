@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 // FromSupervisor is the supervisor as the API uses it.

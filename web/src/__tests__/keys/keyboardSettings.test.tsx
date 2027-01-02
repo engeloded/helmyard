@@ -28,7 +28,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('the page of the shortcuts', () => {
-  it('takes the keys that are pressed next, also those that Helmyard uses itself', async () => {
+  it('takes the keys that are pressed next, also those that SessionBay uses itself', async () => {
     const split = vi.fn()
     const stop = hearShortcuts([{ command: 'split right', act: split }])
     await show()

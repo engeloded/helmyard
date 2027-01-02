@@ -14,7 +14,7 @@ const show = (text: string, edit = vi.fn()) => render(<NtfySettings text={text} 
 
 describe('ntfy', () => {
   it('suggests a long topic that is new each time', () => {
-    expect(randomTopic()).toMatch(/^helmyard-[a-z2-7]{26}$/)
+    expect(randomTopic()).toMatch(/^sessionbay-[a-z2-7]{26}$/)
     expect(randomTopic()).not.toBe(randomTopic())
   })
 
@@ -45,7 +45,7 @@ describe('ntfy', () => {
     const edit = vi.fn()
     show(ON, edit)
     fireEvent.click(screen.getByRole('button', { name: 'Use a random topic' }))
-    expect(edit.mock.calls[0][0](ON)).toMatch(/topic: helmyard-[a-z2-7]{26}/)
+    expect(edit.mock.calls[0][0](ON)).toMatch(/topic: sessionbay-[a-z2-7]{26}/)
   })
 
   it('is listed among what a save lets reach out', () => {

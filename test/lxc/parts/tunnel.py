@@ -6,7 +6,7 @@ from lab.proxmox import Broken
 from lab.ways import installed, is_closed, through_ssh
 
 TYPED = secrets.token_hex(8)  # made up for this run: what the user types for the key or for the login
-UNITS = "for one in ~/.config/systemd/user/helmyard-tunnel-*; do if [ -e $one ]; then echo $one; fi; done"
+UNITS = "for one in ~/.config/systemd/user/sessionbay-tunnel-*; do if [ -e $one ]; then echo $one; fi; done"
 QUIET = 75  # seconds without a network: ssh notices after 45
 
 
@@ -15,13 +15,13 @@ def units(laptop):
 
 
 def through(laptop, port=7171):
-    """Whether something answers at the port of the laptop as Helmyard does to a name it does not know."""
+    """Whether something answers at the port of the laptop as SessionBay does to a name it does not know."""
     return laptop.asks(f"http://127.0.0.1:{port}/api/healthz") != "000"
 
 
 def leave(laptop):
     """Takes every tunnel of an earlier case away."""
-    laptop.told("for u in ~/.config/systemd/user/helmyard-tunnel-*; do if [ -e $u ]; then systemctl --user disable --now $(basename $u); rm -f $u; fi; done; systemctl --user daemon-reload && systemctl --user reset-failed")
+    laptop.told("for u in ~/.config/systemd/user/sessionbay-tunnel-*; do if [ -e $u ]; then systemctl --user disable --now $(basename $u); rm -f $u; fi; done; systemctl --user daemon-reload && systemctl --user reset-failed")
     if units(laptop) or laptop.runs("ssh"):
         raise Broken("a tunnel of an earlier case cannot be taken away")
 
@@ -29,7 +29,7 @@ def leave(laptop):
 def is_in(part, laptop, profile, link, what):
     """The browser that logged in through the tunnel opens the page again and needs no login."""
     got = laptop.browse(profile, ["open", link.split("/login")[0] + "/"], ["gone", "Loading", 20], ["sleep", 3], ["url"], ["text"])
-    part.check(not failed(got) and "/login" not in got[3] and "Helmyard" in got[4], what, failed(got) or got)
+    part.check(not failed(got) and "/login" not in got[3] and "SessionBay" in got[4], what, failed(got) or got)
 
 
 def make(part, laptop, server, port=7171, **more):
@@ -37,7 +37,7 @@ def make(part, laptop, server, port=7171, **more):
     printed = through_ssh(part, laptop, server, **more)
     shown = laptop.paste(says_status(printed.lasting))
     part.need(shown.link and shown.ends(0), "the printed command, pasted unchanged, makes the tunnel and ends with a link", shown.text)
-    part.check(f".helmyard.localhost:{port}/" in shown.link, f"the link has port {port} of the laptop", shown.link)
+    part.check(f".sessionbay.localhost:{port}/" in shown.link, f"the link has port {port} of the laptop", shown.link)
     shown.command = printed.lasting
     return shown
 
@@ -134,15 +134,15 @@ def again(part, world):
 
     script = first.command.partition(" | sh")[0]
     shown = laptop.paste(f"{script} >~/script", says_status("head -n 2 ~/script"))
-    part.has(shown.text, "Keeps an SSH tunnel to a Helmyard on another machine open")
-    server.told("systemctl --user stop helmyard")
+    part.has(shown.text, "Keeps an SSH tunnel to a SessionBay on another machine open")
+    server.told("systemctl --user stop sessionbay")
     shown = laptop.paste(says_status(first.command))
     part.has(shown.text, "no daemon is running")
-    part.check(not shown.link, "with Helmyard down the command gives no link", shown.text)
+    part.check(not shown.link, "with SessionBay down the command gives no link", shown.text)
     shown = laptop.paste(says_status(f"sh ~/script {server.address}"))
-    part.has(shown.text, "Helmyard did not answer through the tunnel", "The tunnel that was here before is back, at port 7171.", "[status 1]")
+    part.has(shown.text, "SessionBay did not answer through the tunnel", "The tunnel that was here before is back, at port 7171.", "[status 1]")
     part.check(laptop.told(f"cat {units(laptop)[0]}") == before, "the service is as it was")
-    server.told("systemctl --user start helmyard")
+    server.told("systemctl --user start sessionbay")
     part.soon("the first tunnel works again", lambda: through(laptop), 40)
     is_in(part, laptop, "again", second.link, "the browser is still logged in")
     leave(laptop)
@@ -252,7 +252,7 @@ def no_forwarding(part, world):
     try:
         printed = through_ssh(part, laptop, server)
         shown = laptop.paste(says_status(printed.lasting))
-        part.has(shown.text, "Helmyard did not answer through the tunnel", "The service was taken out again.", "[status 1]")
+        part.has(shown.text, "SessionBay did not answer through the tunnel", "The service was taken out again.", "[status 1]")
         part.check(not shown.link, "there is no link", shown.text)
         is_gone(part, laptop)
     finally:

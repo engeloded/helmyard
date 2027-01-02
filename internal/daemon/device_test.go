@@ -14,9 +14,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/client"
-	"github.com/engeloded/helmyard/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/client"
+	"github.com/engeloded/sessionbay/internal/notifier"
 )
 
 // A login is told to a slow server too, though the daemon ends right after it, and it stays on the bell of
@@ -86,8 +86,8 @@ func TestTheLoopClosesWhatALoginLeftOpen(t *testing.T) {
 	r.check(err)
 	_, port, err := net.SplitHostPort(d.Addr())
 	r.check(err)
-	conn, _, err := (&websocket.Dialer{Subprotocols: []string{"helmyard"}}).Dial(strings.Replace(server.URL, "http", "ws", 1)+"/api/ws",
-		http.Header{"Host": {host}, "Origin": {"http://" + host}, "Cookie": {"helmyard-" + port + "=" + secret}})
+	conn, _, err := (&websocket.Dialer{Subprotocols: []string{"sessionbay"}}).Dial(strings.Replace(server.URL, "http", "ws", 1)+"/api/ws",
+		http.Header{"Host": {host}, "Origin": {"http://" + host}, "Cookie": {"sessionbay-" + port + "=" + secret}})
 	r.check(err)
 	defer conn.Close()
 	r.check(d.store.DeleteLogin("one")) // closes nothing by itself

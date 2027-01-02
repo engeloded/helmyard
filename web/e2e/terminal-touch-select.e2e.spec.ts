@@ -33,7 +33,7 @@ for (const engine of [chromium, webkit]) {
         await prepare?.(context)
       }))
       pages.push(page)
-      await page.waitForFunction(() => (window as any).__helmyardXterm.modes.mouseTrackingMode !== 'none')
+      await page.waitForFunction(() => (window as any).__sessionbayXterm.modes.mouseTrackingMode !== 'none')
       return page
     }
 
@@ -184,7 +184,7 @@ for (const engine of [chromium, webkit]) {
         const session = await launchFakeAgent({ repaint: true })
         const page = await open(session)
         const at = await cell(page, 1, 9)
-        const shown = () => page.evaluate(() => (window as any).__helmyardXterm.buffer.active.getLine(0).translateToString(true))
+        const shown = () => page.evaluate(() => (window as any).__sessionbayXterm.buffer.active.getLine(0).translateToString(true))
         const grabAndLose = async () => {
           await touchEvent(page, 'touchstart', at)
           await page.waitForTimeout(HOLD_MS)
@@ -255,7 +255,7 @@ for (const engine of [chromium, webkit]) {
       await bar(page).getByRole('button', { name: 'Copy' }).tap()
       await expect.poll(() => copied(page)).toBe(marked)
       await expect(page.getByText('New output waits')).toBeHidden()
-      const shown = () => page.evaluate(() => Number((window as any).__helmyardXterm.buffer.active.getLine(0).translateToString(true).split('=')[1]))
+      const shown = () => page.evaluate(() => Number((window as any).__sessionbayXterm.buffer.active.getLine(0).translateToString(true).split('=')[1]))
       await expect.poll(shown).toBeGreaterThan(before + 5)
     })
 
@@ -276,7 +276,7 @@ for (const engine of [chromium, webkit]) {
       await bar(page).getByRole('button', { name: 'Copy' }).tap()
       await expect.poll(() => copied(page)).toBe(marked)
       await expect(async () => {
-        const row = () => page.evaluate(() => (window as any).__helmyardXterm.buffer.active.getLine(0).translateToString(true))
+        const row = () => page.evaluate(() => (window as any).__sessionbayXterm.buffer.active.getLine(0).translateToString(true))
         const first = await row()
         expect(first).toContain('FIRST-ROW')
         await expect.poll(row, { timeout: 1000 }).not.toBe(first)
@@ -297,7 +297,7 @@ for (const engine of [chromium, webkit]) {
       const session = await launchMouseShell()
       rigTmux(session, 'send-keys', '-t', session.tmuxName, 'clear; echo see src/routes/index.ts now', 'Enter')
       const page = await open(session)
-      await expect.poll(() => page.evaluate(() => (window as any).__helmyardXterm.buffer.active.getLine(0).translateToString(true))).toContain('see src')
+      await expect.poll(() => page.evaluate(() => (window as any).__sessionbayXterm.buffer.active.getLine(0).translateToString(true))).toContain('see src')
       await select(page, await fingerOn(page), [8, 0])
       await expect.poll(() => selected(page)).toBe('src/routes/index.ts')
       await expect(bar(page)).toBeVisible()
@@ -330,7 +330,7 @@ for (const engine of [chromium, webkit]) {
           await select(page, finger, [1, row])
           await expectReachable(page)
           // The test's WebKit shows a canvas one drawing late.
-          await page.evaluate(() => (window as any).__helmyardXterm.refresh(0, 0))
+          await page.evaluate(() => (window as any).__sessionbayXterm.refresh(0, 0))
           await page.waitForTimeout(100)
           await page.screenshot({ path: testInfo.outputPath(`row-${row}.png`) })
           await bar(page).getByRole('button', { name: 'Select all' }).tap()
@@ -457,7 +457,7 @@ function setVisibility(page: Page, state: 'hidden' | 'visible'): Promise<void> {
 /** The middle of a cell, counted from 0. */
 function cell(page: Page, col: number, row: number): Promise<Point> {
   return page.evaluate(({ col, row }) => {
-    const { cols, rows } = (window as any).__helmyardXterm
+    const { cols, rows } = (window as any).__sessionbayXterm
     const box = document.querySelector('.xterm-screen')!.getBoundingClientRect()
     return { x: box.x + ((col + 0.5) * box.width) / cols, y: box.y + ((row + 0.5) * box.height) / rows }
   }, { col, row })
@@ -513,7 +513,7 @@ async function expectReachable(page: Page): Promise<void> {
 }
 
 const bar = (page: Page) => page.getByRole('toolbar', { name: 'Selected text' })
-const selected = (page: Page): Promise<string> => page.evaluate(() => (window as any).__helmyardXterm.getSelection())
+const selected = (page: Page): Promise<string> => page.evaluate(() => (window as any).__sessionbayXterm.getSelection())
 const copied = (page: Page): Promise<string | undefined> => page.evaluate(() => (window as any).__copied)
 const clicks = (session: AgentSession) => agentInput(session).buttons.filter((button) => button !== 35)
 const hasKeyboard = (page: Page) => page.evaluate(() => document.activeElement?.matches('input, textarea') ?? false)

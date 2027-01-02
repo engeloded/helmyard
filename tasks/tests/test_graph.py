@@ -44,7 +44,7 @@ class TestTraversalUnit:
         assert IDS.looks_like_id("") is False
 
     def test_bfs_visits_each_node_once_under_cycle(self):
-        from helmyard_tasks.graph import _bfs
+        from sessionbay_tasks.graph import _bfs
         # Build a cyclic adjacency: 1 -> 2 -> 1, 2 -> 3.
         adj = {"DEMO-001": ["DEMO-002"], "DEMO-002": ["DEMO-001", "DEMO-003"]}
         seen: set[str] = set()

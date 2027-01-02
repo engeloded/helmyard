@@ -27,7 +27,7 @@ const MOST = 100
 const selectClass =
   'min-tap-44 h-9 rounded-full border border-input bg-card/80 px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 
-/** ResumePicker finds a past conversation of Claude or Codex on this machine, also one that Helmyard
+/** ResumePicker finds a past conversation of Claude or Codex on this machine, also one that SessionBay
  *  never started, and goes on with it as a session. */
 export function ResumePicker({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
@@ -73,7 +73,7 @@ export function ResumePicker({ onClose }: { onClose: () => void }) {
       <DialogContent className="flex h-[92dvh] flex-col gap-3 md:h-[min(46rem,88vh)] md:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Resume a conversation</DialogTitle>
-          <DialogDescription>{`Any past one on ${machine}, also those that Helmyard did not start.`}</DialogDescription>
+          <DialogDescription>{`Any past one on ${machine}, also those that SessionBay did not start.`}</DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -150,7 +150,7 @@ export function ResumePicker({ onClose }: { onClose: () => void }) {
           )}
         </div>
         {agent && (
-          <div title="A session that Helmyard resumes keeps its model and effort unless you choose others.">
+          <div title="A session that SessionBay resumes keeps its model and effort unless you choose others.">
             <AgentModelSelect className={cn(selectClass, 'w-full')} agent={agent} server={server} value={{ model, effort }} disabled={pending} onSet={(next) => setOwnModel({ agent: agent.name, ...next })} />
           </div>
         )}
@@ -252,7 +252,7 @@ function ConversationRow({ one, harness, chosen, query, busy, starting, onResume
               </span>
             </span>
           )}
-          {live && <span className="text-foreground">Live in Helmyard: opens it</span>}
+          {live && <span className="text-foreground">Live in SessionBay: opens it</span>}
           {!live && !why && keeps && (
             <span className={cn(keeps === 'yolo' && 'text-warning-foreground')}>
               {`Resumes with ${modeWords(harness, keeps).name}${keeps === 'yolo' ? ': runs commands and changes files without asking' : ''}`}

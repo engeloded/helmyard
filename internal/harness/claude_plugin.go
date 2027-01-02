@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/claudemod"
+	"github.com/engeloded/sessionbay/internal/claudemod"
 )
 
 // pluginTimeout is how long the start of a session waits at most to hear whether Claude takes a plugin.
@@ -66,7 +66,7 @@ func ClaudeModelOption(argv []string) (model string) {
 	return model
 }
 
-// ClaudeReported is what Claude said of itself through Helmyard's plugin. An ID without the mark of the
+// ClaudeReported is what Claude said of itself through SessionBay's plugin. An ID without the mark of the
 // larger window says nothing: some models have no other.
 func ClaudeReported(modelID, mode, effort string) Setup {
 	set := Setup{Model: ModelName(modelID), ModelID: strings.TrimSuffix(modelID, claudeLarger), Effort: effort, Mode: cmp.Or(ClaudeMode(mode), mode)}

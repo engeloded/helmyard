@@ -1,6 +1,6 @@
-// The protocol of the terminal in Helmyard's own view: the page's end of
+// The protocol of the terminal in SessionBay's own view: the page's end of
 // internal/api/terminal_stream.go. The WebSocket is that of tmux's view, with the same
-// subprotocols and ?view=own. Only a Helmyard that names "own" in getTerminalViews has it.
+// subprotocols and ?view=own. Only a SessionBay that names "own" in getTerminalViews has it.
 //
 // The daemon sends a snapshot as a text header followed by binary messages of `bytes` bytes in
 // all, every other binary message as output, and "pong". The page acks what its terminal has

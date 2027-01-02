@@ -21,7 +21,7 @@ tasks:
   site: https://example.atlassian.net
   email: me@example.com
   # cloud_id: <cloud id>             # optional, needed for a token with scopes
-  token: { file: ~/.config/helmyard/jira-token }
+  token: { file: ~/.config/sessionbay/jira-token }
   my_tickets: "assignee = currentUser() AND statusCategory != Done"
 
 projects:
@@ -42,7 +42,7 @@ actions:                             # order matters: first match is the main bu
     label: Open a chat               # no "for": every ticket
     prompt: "Read {key} and wait for my instructions."
 
-group_by: [epic, ticket, parent_session, folder]   # first that applies
+group_by: [epic, ticket, parent_session]   # first that applies
 ticket_pattern: "[A-Z][A-Z0-9]+-[0-9]+"
 
 permissions: ask                     # ask | accept_edits | plan | auto | yolo
@@ -63,10 +63,10 @@ alerts:
     include_text: true               # what the agent asked or said goes to the ntfy server
     priority: { needs_you: high, finished: high, limit: high }   # min | low | default | high | urgent
 updates: { check: true,             # ask GitHub for new releases now and then; never installs by itself
-           codex: false }           # true: keep Codex's own update check in the sessions Helmyard starts
-theme: { palette: fern, clock: true } # fern | lichen | lagoon | iris | paper | graphite; clock: on the home page
+           codex: false }           # true: keep Codex's own update check in the sessions SessionBay starts
+theme: { palette: bay, clock: true } # bay | fern | lichen | lagoon | iris | paper | graphite; clock: on the home page
 terminal:
-  view: own                          # own | tmux: Helmyard's terminal, or what a tmux client draws
+  view: own                          # own | tmux: SessionBay's terminal, or what a tmux client draws
   history_limit: 50000               # lines of history of a session, 2000 to 1000000
   agent_screen: normal               # normal | agent: agent leaves the screen mode to the agent
 

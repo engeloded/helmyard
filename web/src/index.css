@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-/* The app's own copies of its fonts, both under the SIL Open Font License: see public/licences. */
+@import "./cove.css";
+@import "./regions.css";
+@import "./term.css";
+/* The app's own copies of its fonts, all under the SIL Open Font License: see public/licences. */
 @font-face {
     font-family: 'JetBrains Mono';
     font-style: normal;
@@ -33,19 +36,34 @@
     src: url('./assets/fonts/geist-latin.woff2') format('woff2');
     unicode-range: U+20-7E, U+A0-AC, U+AE-FF, U+131, U+152-153, U+2BC, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308-309, U+323, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212;
 }
+@font-face {
+    font-family: 'Young Serif';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('./assets/fonts/young-serif-latin-ext.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+    font-family: 'Young Serif';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('./assets/fonts/young-serif-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 @config "../tailwind.config.ts";
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant hover (&:hover);
 
-/* Canopy: glass panes in light that falls through leaves. A palette is one hue and the strength of
-   its leaves, or neutral surfaces with an accent. Amber is not part of a palette: it always marks what needs the user, and nothing else.
+/* Each palette sets the colours of its scene, or neutral surfaces with an accent. Amber is not part of a palette: it always marks what needs the user, and nothing else.
    scripts/contrast-floor-lint.mjs checks the text on every surface, in each palette and mode. */
 @layer base {
     :root {
-        --hue: 142;
-        --leaf-strength: 62%;
+        color-scheme: light;
+        --hue: 209;
         /* How light the lit parts are at night. */
         --lit: 72%;
 
@@ -70,10 +88,12 @@
         --accent: var(--hue) 38% 84%;
         --accent-foreground: var(--hue) 50% 8%;
 
-        --destructive: 0 72% 42%;
+        --destructive: 0 60% 42%;
         --destructive-foreground: 0 0% 100%;
         /* The text of an error, which stands on the page and not on --destructive. */
-        --destructive-text: 0 78% 31%;
+        --destructive-text: 0 65% 30%;
+        --destructive-soft: 0 48% 93%;
+        --destructive-border: 0 40% 60%;
 
         --border: var(--hue) 22% 77%;
         --input: var(--hue) 18% 58%;
@@ -86,17 +106,17 @@
         --telemetry-soft: var(--hue) 45% 86%;
         --telemetry-border: var(--hue) 32% 62%;
 
-        --success: 152 80% 19%;
+        --success: 152 50% 21%;
         --success-foreground: 0 0% 100%;
-        --success-soft: 150 52% 88%;
-        --success-border: 150 45% 62%;
+        --success-soft: 150 28% 88%;
+        --success-border: 150 24% 52%;
 
         /* Amber. --signal is the light itself, --warning and --warning-foreground are for text. */
         --signal: 40 98% 62%;
         --warning: 28 90% 26%;
         --warning-foreground: 22 95% 21%;
-        --warning-soft: 42 95% 84%;
-        --warning-border: 36 80% 52%;
+        --warning-soft: 40 55% 86%;
+        --warning-border: 38 60% 38%;
 
         /* Orchid: a turn that ended and that the user has not seen. Not part of a palette, as amber. */
         --news: 322 72% 42%;
@@ -107,11 +127,11 @@
         /* Behind a dialog or a sheet. */
         --overlay: var(--hue) 22% 62%;
 
-        /* The leaves and the light between them (.atmosphere, Canopy.tsx). */
-        --leaf-1: var(--hue) 58% 77%;
-        --leaf-2: calc(var(--hue) + 38) 55% 80%;
-        --shaft: 0.75;
-        --amber-shaft: 0.42;
+        /* The lightest and darkest part of the scene (Cove.tsx), and the lamp's amber over it. The contrast lint
+           holds the text against them. A palette with no scene keeps the page's own colour. */
+        --cove-glow: var(--background);
+        --cove-near: var(--background);
+        --amber-beam: 0.42;
 
         /* A pane (.glass), from its lit corner to where it is thin. */
         --glass: 0 0% 100%;
@@ -126,14 +146,10 @@
         --glow: var(--hue) 80% 36%;
         --glow-strength: 0.45;
 
-        /* Behind a terminal at night (terminalTheme.ts). */
-        --terminal-night: #070b09;
-        /* Behind the own view of a terminal (own/ownTheme.ts), which takes its colours from
-           the tokens. */
-        --term: var(--hue) 45% 99%;
     }
 
     .dark {
+        color-scheme: dark;
         --background: var(--hue) 48% 5%;
         --foreground: var(--hue) 32% 93%;
 
@@ -155,9 +171,11 @@
         --accent: var(--hue) 28% 18%;
         --accent-foreground: var(--hue) 32% 93%;
 
-        --destructive: 0 63% 40%;
+        --destructive: 0 55% 40%;
         --destructive-foreground: 0 0% 100%;
-        --destructive-text: 0 95% 85%;
+        --destructive-text: 0 85% 86%;
+        --destructive-soft: 0 30% 19%;
+        --destructive-border: 0 34% 46%;
 
         --border: var(--hue) 22% 21%;
         --input: var(--hue) 18% 36%;
@@ -168,16 +186,16 @@
         --telemetry-soft: var(--hue) 40% 15%;
         --telemetry-border: var(--hue) 36% 34%;
 
-        --success: 150 65% 68%;
+        --success: 150 38% 70%;
         --success-foreground: 150 60% 7%;
-        --success-soft: 150 50% 13%;
-        --success-border: 150 45% 32%;
+        --success-soft: 150 20% 17%;
+        --success-border: 150 24% 40%;
 
         --signal: 40 98% 62%;
         --warning: 38 96% 64%;
         --warning-foreground: 38 100% 74%;
-        --warning-soft: 36 60% 13%;
-        --warning-border: 38 70% 42%;
+        --warning-soft: 36 32% 18%;
+        --warning-border: 38 45% 48%;
 
         --news: 322 85% 74%;
         --news-text: 322 90% 85%;
@@ -186,10 +204,9 @@
 
         --overlay: var(--hue) 60% 3%;
 
-        --leaf-1: var(--hue) var(--leaf-strength) 14%;
-        --leaf-2: calc(var(--hue) + 38) var(--leaf-strength) 12%;
-        --shaft: 0.8;
-        --amber-shaft: 0.11;
+        --cove-glow: var(--background);
+        --cove-near: var(--background);
+        --amber-beam: 0.11;
 
         --glass: var(--hue) 45% 72%;
         --glass-lit: 0.12;
@@ -201,31 +218,680 @@
 
         --glow: var(--hue) 90% 62%;
         --glow-strength: 0.65;
-        --term: var(--hue) 38% 4%;
     }
 
-    /* The other values of theme.palette in the configuration. "fern" is what stands above. */
+    /* Bay is a sheltered cove: misty by day, the blue hour by night. The --cove tokens are the scene behind
+       the app (Cove.tsx). */
+    :root[data-palette='bay'] {
+        --hue: 212;
+        --background: 210 44% 91%;
+        --foreground: 217 52% 14%;
+        --card: 208 50% 97%;
+        --card-foreground: 217 52% 14%;
+        --popover: 208 55% 98%;
+        --popover-foreground: 217 52% 14%;
+        --primary: 203 78% 24%;
+        --primary-foreground: 0 0% 100%;
+        --secondary: 210 36% 86%;
+        --secondary-foreground: 217 52% 14%;
+        --muted: 210 38% 89%;
+        --muted-foreground: 216 36% 23%;
+        --accent: 205 46% 84%;
+        --accent-foreground: 212 62% 16%;
+        --border: 211 26% 78%;
+        --input: 212 20% 56%;
+        --ring: 203 78% 28%;
+        --destructive-text: 356 78% 24%;
+        --success: 176 70% 19%;
+        --success-foreground: 0 0% 100%;
+        --success-soft: 180 34% 85%;
+        --success-border: 180 28% 56%;
+        --warning-soft: 36 72% 86%;
+        --warning-border: 36 62% 38%;
+        --destructive: 356 72% 42%;
+        --destructive-soft: 356 70% 92%;
+        --destructive-border: 356 48% 60%;
+        --warning-foreground: 22 95% 18%;
+        --telemetry: 203 78% 24%;
+        --telemetry-soft: 203 48% 86%;
+        --telemetry-border: 205 34% 60%;
+        --overlay: 213 30% 58%;
+        --amber-beam: 0.2;
+        --glass: 206 70% 99%;
+        --glass-lit: 0.9;
+        --glass-thin: 0.72;
+        --amber-pane: 0.34;
+        --rim: 0 0% 100% / 0.9;
+        --hairline: 214 40% 30% / 0.14;
+        --pane-shadow: 0 18px 36px -22px hsl(214 50% 24% / 0.4);
+        --glow: 203 78% 36%;
+        --glow-strength: 0.35;
+
+        --cove-sky: 203 69% 84%;
+        --cove-dusk: 226 52% 92%;
+        --cove-glow: 15 71% 89%;
+        --cove-shallow: 8 47% 90%;
+        --cove-star: 0 0% 100%;
+        --cove-stars: 0;
+        --cove-far: 210 41% 85%;
+        --cove-mid: 211 36% 78%;
+        --cove-near: 212 32% 71%;
+        --cove-tower: 192 56% 98%;
+        --cove-tower-shade: 210 28% 87%;
+        --cove-band: 202 51% 41%;
+        --cove-glass: 210 30% 78%;
+        --cove-house: 210 50% 95%;
+        --cove-lamp: 204 100% 99%;
+        --cove-hull: 205 49% 39%;
+        --cove-mast: 217 18% 47%;
+        --cove-sail: 204 100% 99%;
+        --cove-glint: 0 0% 100%;
+        --cove-water: 219 40% 90%;
+    }
+
+    :root.dark[data-palette='bay'] {
+        --background: 221 48% 12%;
+        --foreground: 212 48% 95%;
+        --card: 221 42% 16%;
+        --card-foreground: 212 48% 95%;
+        --popover: 221 40% 18%;
+        --popover-foreground: 212 48% 95%;
+        --primary: 163 46% 76%;
+        --primary-foreground: 218 58% 13%;
+        --secondary: 221 34% 23%;
+        --secondary-foreground: 212 48% 95%;
+        --muted: 221 36% 19%;
+        --muted-foreground: 214 34% 82%;
+        --accent: 216 36% 27%;
+        --accent-foreground: 165 48% 88%;
+        --border: 219 30% 28%;
+        --input: 217 24% 44%;
+        --ring: 163 46% 76%;
+        --destructive-text: 356 95% 87%;
+        --success: 128 40% 74%;
+        --success-foreground: 128 60% 7%;
+        --success-soft: 140 28% 20%;
+        --success-border: 140 26% 40%;
+        --warning-soft: 32 34% 20%;
+        --warning-border: 32 45% 48%;
+        --destructive: 356 63% 40%;
+        --destructive-soft: 356 34% 20%;
+        --destructive-border: 356 40% 46%;
+        --warning-foreground: 38 100% 76%;
+        --telemetry: 163 46% 76%;
+        --telemetry-foreground: 218 58% 13%;
+        --telemetry-soft: 200 34% 22%;
+        --telemetry-border: 185 26% 42%;
+        --overlay: 222 56% 6%;
+        --amber-beam: 0.08;
+        --glass: 220 42% 19%;
+        --glass-lit: 0.88;
+        --glass-thin: 0.72;
+        --amber-pane: 0.15;
+        --rim: 205 60% 88% / 0.16;
+        --hairline: 208 60% 86% / 0.12;
+        --pane-shadow: 0 20px 40px -24px hsl(224 60% 4% / 0.9);
+        --glow: 163 60% 66%;
+        --glow-strength: 0.55;
+
+        --cove-sky: 227 50% 15%;
+        --cove-dusk: 246 28% 28%;
+        --cove-glow: 337 27% 34%;
+        --cove-shallow: 289 18% 31%;
+        --cove-star: 214 60% 92%;
+        --cove-stars: 0.6;
+        --cove-far: 249 29% 26%;
+        --cove-mid: 231 39% 20%;
+        --cove-near: 228 53% 12%;
+        --cove-tower: 218 31% 75%;
+        --cove-tower-shade: 222 16% 52%;
+        --cove-band: 224 41% 24%;
+        --cove-glass: 219 20% 41%;
+        --cove-house: 229 28% 30%;
+        --cove-lamp: 162 69% 87%;
+        --cove-hull: 228 49% 10%;
+        --cove-mast: 223 19% 61%;
+        --cove-sail: 215 28% 73%;
+        --cove-glint: 306 36% 83%;
+        --cove-water: 238 30% 24%;
+    }
+
+    /* Each other coloured palette is the same cove in a season of its own: fern in spring, lagoon in summer,
+       lichen in autumn and iris in winter. */
+    :root[data-palette='fern'] {
+        --hue: 140;
+        --background: 141.2 41.5% 92%;
+        --foreground: 140 50% 12%;
+        --card: 140 40% 97%;
+        --card-foreground: 140 50% 12%;
+        --popover: 140 44% 98%;
+        --popover-foreground: 140 50% 12%;
+        --primary: 146 72% 18%;
+        --primary-foreground: 0 0% 100%;
+        --secondary: 140 30% 86%;
+        --secondary-foreground: 140 50% 12%;
+        --muted: 140 30% 89%;
+        --muted-foreground: 140 34% 19%;
+        --accent: 140 36% 83%;
+        --accent-foreground: 140 58% 13%;
+        --border: 140 22% 76%;
+        --input: 140 18% 48%;
+        --ring: 146 72% 18%;
+        --destructive-text: 8 78% 24%;
+        --success-foreground: 0 0% 100%;
+        --success-soft: 142 40% 84%;
+        --success-border: 142 28% 56%;
+        --warning-soft: 50 62% 83%;
+        --warning-border: 50 62% 38%;
+        --destructive: 8 72% 42%;
+        --destructive-soft: 8 70% 92%;
+        --destructive-border: 8 48% 60%;
+        --warning-foreground: 22 95% 18%;
+        --telemetry: 146 72% 18%;
+        --telemetry-soft: 140 40% 85%;
+        --telemetry-border: 140 30% 56%;
+        --success: 146 72% 17%;
+        --overlay: 140 26% 56%;
+        --glass: 140 60% 99%;
+        --glass-lit: 0.9;
+        --glass-thin: 0.72;
+        --amber-pane: 0.34;
+        --amber-beam: 0.2;
+        --rim: 0 0% 100% / 0.9;
+        --hairline: 140 36% 28% / 0.15;
+        --pane-shadow: 0 18px 36px -22px hsl(140 44% 22% / 0.4);
+        --glow: 146 72% 18%;
+        --glow-strength: 0.35;
+        --cove-sky: 195 70% 80%;
+        --cove-dusk: 160 49% 89%;
+        --cove-glow: 62 68% 90%;
+        --cove-shallow: 117 42% 89%;
+        --cove-star: 0 0% 100%;
+        --cove-stars: 0;
+        --cove-far: 119 38% 79%;
+        --cove-mid: 111 41% 63%;
+        --cove-near: 123 34% 63%;
+        --cove-tower: 90 50% 98%;
+        --cove-tower-shade: 134 19% 87%;
+        --cove-band: 144 45% 34%;
+        --cove-glass: 137 20% 75%;
+        --cove-house: 49 52% 94%;
+        --cove-lamp: 204 100% 99%;
+        --cove-hull: 143 51% 25%;
+        --cove-mast: 147 23% 36%;
+        --cove-sail: 0 0% 100%;
+        --cove-glint: 0 0% 100%;
+        --cove-water: 166 42% 79%;
+    }
+
+    :root.dark[data-palette='fern'] {
+        --background: 140 46.2% 5.1%;
+        --foreground: 152 38% 95%;
+        --card: 152 32% 13%;
+        --card-foreground: 152 38% 95%;
+        --popover: 152 30% 15%;
+        --popover-foreground: 152 38% 95%;
+        --primary: 150 56% 74%;
+        --primary-foreground: 152 52% 9%;
+        --secondary: 152 26% 20%;
+        --secondary-foreground: 152 38% 95%;
+        --muted: 152 28% 16%;
+        --muted-foreground: 152 24% 83%;
+        --accent: 152 28% 24%;
+        --accent-foreground: 150 52% 90%;
+        --border: 152 24% 26%;
+        --input: 152 20% 44%;
+        --ring: 150 56% 74%;
+        --destructive-text: 8 95% 87%;
+        --success-foreground: 150 60% 7%;
+        --success-soft: 150 32% 20%;
+        --success-border: 150 26% 40%;
+        --warning-soft: 45 32% 17%;
+        --warning-border: 45 45% 48%;
+        --destructive: 8 63% 40%;
+        --destructive-soft: 8 34% 20%;
+        --destructive-border: 8 40% 46%;
+        --success: 150 56% 74%;
+        --warning-foreground: 38 100% 76%;
+        --telemetry: 150 56% 74%;
+        --telemetry-foreground: 152 52% 9%;
+        --telemetry-soft: 152 30% 20%;
+        --telemetry-border: 150 26% 42%;
+        --overlay: 152 50% 5%;
+        --glass: 152 36% 16%;
+        --glass-lit: 0.88;
+        --glass-thin: 0.72;
+        --amber-pane: 0.15;
+        --amber-beam: 0.08;
+        --rim: 152 50% 88% / 0.16;
+        --hairline: 152 50% 86% / 0.12;
+        --pane-shadow: 0 20px 40px -24px hsl(152 60% 3% / 0.9);
+        --glow: 150 56% 74%;
+        --glow-strength: 0.55;
+        --cove-sky: 187 62% 8%;
+        --cove-dusk: 174 54% 15%;
+        --cove-glow: 149 33% 26%;
+        --cove-shallow: 156 41% 27%;
+        --cove-star: 100 40% 90%;
+        --cove-stars: 0.6;
+        --cove-far: 160 44% 22%;
+        --cove-mid: 152 48% 17%;
+        --cove-near: 147 59% 10%;
+        --cove-tower: 137 22% 74%;
+        --cove-tower-shade: 139 11% 50%;
+        --cove-band: 150 41% 22%;
+        --cove-glass: 140 15% 38%;
+        --cove-house: 141 18% 29%;
+        --cove-lamp: 84 100% 89%;
+        --cove-hull: 146 53% 6%;
+        --cove-mast: 141 13% 59%;
+        --cove-sail: 132 19% 70%;
+        --cove-glint: 145 51% 82%;
+        --cove-water: 168 53% 15%;
+    }
+
     :root[data-palette='lichen'] {
-        --hue: 92;
-        --leaf-strength: 48%;
+        --hue: 80;
+        --background: 91.8 41.5% 92%;
+        --foreground: 80 50% 12%;
+        --card: 80 40% 97%;
+        --card-foreground: 80 50% 12%;
+        --popover: 80 44% 98%;
+        --popover-foreground: 80 50% 12%;
+        --primary: 80 58% 16.5%;
+        --primary-foreground: 0 0% 100%;
+        --secondary: 80 30% 86%;
+        --secondary-foreground: 80 50% 12%;
+        --muted: 80 30% 89%;
+        --muted-foreground: 80 34% 19%;
+        --accent: 80 36% 83%;
+        --accent-foreground: 80 58% 13%;
+        --border: 80 22% 76%;
+        --input: 80 18% 48%;
+        --ring: 80 58% 16.5%;
+        --destructive-text: 12 78% 24%;
+        --success-foreground: 0 0% 100%;
+        --success-soft: 100 36% 84%;
+        --success-border: 100 28% 56%;
+        --warning-soft: 42 90% 87%;
+        --warning-border: 40 62% 38%;
+        --destructive: 12 72% 42%;
+        --destructive-soft: 12 70% 92%;
+        --destructive-border: 12 48% 60%;
+        --warning-foreground: 22 95% 18%;
+        --telemetry: 80 58% 16.5%;
+        --telemetry-soft: 80 40% 85%;
+        --telemetry-border: 80 30% 56%;
+        --success: 110 45% 18%;
+        --overlay: 80 26% 56%;
+        --glass: 80 60% 99%;
+        --glass-lit: 0.9;
+        --glass-thin: 0.72;
+        --amber-pane: 0.34;
+        --amber-beam: 0.2;
+        --rim: 0 0% 100% / 0.9;
+        --hairline: 80 36% 28% / 0.15;
+        --pane-shadow: 0 18px 36px -22px hsl(80 44% 22% / 0.4);
+        --glow: 80 58% 16.5%;
+        --glow-strength: 0.35;
+        --cove-sky: 142 6% 73%;
+        --cove-dusk: 47 20% 81%;
+        --cove-glow: 39 51% 86%;
+        --cove-shallow: 37 33% 80%;
+        --cove-star: 0 0% 100%;
+        --cove-stars: 0;
+        --cove-far: 33 22% 70%;
+        --cove-mid: 29 21% 55%;
+        --cove-near: 30 28% 64%;
+        --cove-tower: 46 62% 96%;
+        --cove-tower-shade: 45 20% 81%;
+        --cove-band: 351 44% 33%;
+        --cove-glass: 73 9% 71%;
+        --cove-house: 39 45% 90%;
+        --cove-lamp: 48 100% 98%;
+        --cove-hull: 16 43% 21%;
+        --cove-mast: 28 16% 32%;
+        --cove-sail: 45 100% 98%;
+        --cove-glint: 40 100% 97%;
+        --cove-water: 41 17% 68%;
+    }
+
+    :root.dark[data-palette='lichen'] {
+        --background: 95 46.2% 5.1%;
+        --foreground: 88 38% 95%;
+        --card: 88 32% 13%;
+        --card-foreground: 88 38% 95%;
+        --popover: 88 30% 15%;
+        --popover-foreground: 88 38% 95%;
+        --primary: 78 44% 72%;
+        --primary-foreground: 88 52% 9%;
+        --secondary: 88 26% 20%;
+        --secondary-foreground: 88 38% 95%;
+        --muted: 88 28% 16%;
+        --muted-foreground: 88 24% 83%;
+        --accent: 88 28% 24%;
+        --accent-foreground: 78 52% 90%;
+        --border: 88 24% 26%;
+        --input: 88 20% 44%;
+        --ring: 78 44% 72%;
+        --destructive-text: 12 95% 87%;
+        --success-foreground: 105 60% 7%;
+        --success-soft: 100 28% 20%;
+        --success-border: 100 26% 40%;
+        --warning-soft: 38 36% 17%;
+        --warning-border: 38 45% 48%;
+        --destructive: 12 63% 40%;
+        --destructive-soft: 12 34% 20%;
+        --destructive-border: 12 40% 46%;
+        --success: 105 42% 74%;
+        --warning-foreground: 38 100% 76%;
+        --telemetry: 78 44% 72%;
+        --telemetry-foreground: 88 52% 9%;
+        --telemetry-soft: 88 30% 20%;
+        --telemetry-border: 78 26% 42%;
+        --overlay: 88 50% 5%;
+        --glass: 88 36% 16%;
+        --glass-lit: 0.88;
+        --glass-thin: 0.72;
+        --amber-pane: 0.15;
+        --amber-beam: 0.08;
+        --rim: 88 50% 88% / 0.16;
+        --hairline: 88 50% 86% / 0.12;
+        --pane-shadow: 0 20px 40px -24px hsl(88 60% 3% / 0.9);
+        --glow: 78 44% 72%;
+        --glow-strength: 0.55;
+        --cove-sky: 214 31% 15%;
+        --cove-dusk: 240 9% 28%;
+        --cove-glow: 356 17% 33%;
+        --cove-shallow: 16 19% 34%;
+        --cove-star: 60 30% 88%;
+        --cove-stars: 0.6;
+        --cove-far: 17 15% 28%;
+        --cove-mid: 22 18% 21%;
+        --cove-near: 28 22% 12%;
+        --cove-tower: 48 18% 72%;
+        --cove-tower-shade: 49 8% 50%;
+        --cove-band: 350 35% 29%;
+        --cove-glass: 55 6% 41%;
+        --cove-house: 30 16% 30%;
+        --cove-lamp: 51 65% 82%;
+        --cove-hull: 22 25% 6%;
+        --cove-mast: 46 10% 60%;
+        --cove-sail: 49 14% 72%;
+        --cove-glint: 40 34% 76%;
+        --cove-water: 6 9% 21%;
     }
 
     :root[data-palette='lagoon'] {
-        --hue: 172;
-        --leaf-strength: 66%;
+        --hue: 188;
+        --background: 172.9 41.5% 92%;
+        --foreground: 188 50% 12%;
+        --card: 188 40% 97%;
+        --card-foreground: 188 50% 12%;
+        --popover: 188 44% 98%;
+        --popover-foreground: 188 50% 12%;
+        --primary: 186 88% 18%;
+        --primary-foreground: 0 0% 100%;
+        --secondary: 188 30% 86%;
+        --secondary-foreground: 188 50% 12%;
+        --muted: 188 30% 89%;
+        --muted-foreground: 188 34% 19%;
+        --accent: 188 36% 83%;
+        --accent-foreground: 188 58% 13%;
+        --border: 188 22% 76%;
+        --input: 188 18% 48%;
+        --ring: 186 88% 18%;
+        --destructive-text: 4 78% 24%;
+        --success-foreground: 0 0% 100%;
+        --success-soft: 170 40% 84%;
+        --success-border: 170 28% 56%;
+        --warning-soft: 42 70% 84%;
+        --warning-border: 42 62% 38%;
+        --destructive: 4 72% 42%;
+        --destructive-soft: 4 70% 92%;
+        --destructive-border: 4 48% 60%;
+        --warning-foreground: 22 95% 18%;
+        --telemetry: 186 88% 18%;
+        --telemetry-soft: 188 40% 85%;
+        --telemetry-border: 188 30% 56%;
+        --success: 168 80% 17%;
+        --overlay: 188 26% 56%;
+        --glass: 188 60% 99%;
+        --glass-lit: 0.9;
+        --glass-thin: 0.72;
+        --amber-pane: 0.34;
+        --amber-beam: 0.2;
+        --rim: 0 0% 100% / 0.9;
+        --hairline: 188 36% 28% / 0.15;
+        --pane-shadow: 0 18px 36px -22px hsl(188 44% 22% / 0.4);
+        --glow: 186 88% 18%;
+        --glow-strength: 0.35;
+        --cove-sky: 199 82% 63%;
+        --cove-dusk: 191 69% 80%;
+        --cove-glow: 23 100% 88%;
+        --cove-shallow: 169 65% 79%;
+        --cove-star: 0 0% 100%;
+        --cove-stars: 0;
+        --cove-far: 183 42% 66%;
+        --cove-mid: 173 37% 51%;
+        --cove-near: 170 38% 61%;
+        --cove-tower: 40 100% 97%;
+        --cove-tower-shade: 187 27% 87%;
+        --cove-band: 357 60% 58%;
+        --cove-glass: 185 32% 77%;
+        --cove-house: 24 100% 95%;
+        --cove-lamp: 0 0% 100%;
+        --cove-hull: 189 73% 25%;
+        --cove-mast: 190 41% 31%;
+        --cove-sail: 0 0% 100%;
+        --cove-glint: 0 0% 100%;
+        --cove-water: 176 58% 52%;
+    }
+
+    :root.dark[data-palette='lagoon'] {
+        --background: 170 46.2% 5.1%;
+        --foreground: 190 38% 95%;
+        --card: 190 32% 13%;
+        --card-foreground: 190 38% 95%;
+        --popover: 190 30% 15%;
+        --popover-foreground: 190 38% 95%;
+        --primary: 175 72% 66%;
+        --primary-foreground: 190 52% 9%;
+        --secondary: 190 26% 20%;
+        --secondary-foreground: 190 38% 95%;
+        --muted: 190 28% 16%;
+        --muted-foreground: 190 24% 83%;
+        --accent: 190 28% 24%;
+        --accent-foreground: 175 52% 90%;
+        --border: 190 24% 26%;
+        --input: 190 20% 44%;
+        --ring: 175 72% 66%;
+        --destructive-text: 4 95% 87%;
+        --success-foreground: 160 60% 7%;
+        --success-soft: 170 34% 20%;
+        --success-border: 170 26% 40%;
+        --warning-soft: 38 34% 18%;
+        --warning-border: 38 45% 48%;
+        --destructive: 4 63% 40%;
+        --destructive-soft: 4 34% 20%;
+        --destructive-border: 4 40% 46%;
+        --success: 160 55% 72%;
+        --warning-foreground: 38 100% 76%;
+        --telemetry: 175 72% 66%;
+        --telemetry-foreground: 190 52% 9%;
+        --telemetry-soft: 190 30% 20%;
+        --telemetry-border: 175 26% 42%;
+        --overlay: 190 50% 5%;
+        --glass: 190 36% 16%;
+        --glass-lit: 0.88;
+        --glass-thin: 0.72;
+        --amber-pane: 0.15;
+        --amber-beam: 0.08;
+        --rim: 190 50% 88% / 0.16;
+        --hairline: 190 50% 86% / 0.12;
+        --pane-shadow: 0 20px 40px -24px hsl(190 60% 3% / 0.9);
+        --glow: 175 72% 66%;
+        --glow-strength: 0.55;
+        --cove-sky: 213 79% 11%;
+        --cove-dusk: 202 75% 19%;
+        --cove-glow: 183 54% 23%;
+        --cove-shallow: 183 67% 25%;
+        --cove-star: 180 50% 92%;
+        --cove-stars: 0.6;
+        --cove-far: 189 62% 22%;
+        --cove-mid: 193 69% 16%;
+        --cove-near: 197 78% 11%;
+        --cove-tower: 175 28% 74%;
+        --cove-tower-shade: 181 19% 52%;
+        --cove-band: 197 61% 23%;
+        --cove-glass: 181 24% 39%;
+        --cove-house: 184 29% 28%;
+        --cove-lamp: 158 86% 89%;
+        --cove-hull: 199 81% 6%;
+        --cove-mast: 174 21% 61%;
+        --cove-sail: 175 28% 76%;
+        --cove-glint: 165 70% 83%;
+        --cove-water: 192 78% 18%;
     }
 
     :root[data-palette='iris'] {
         --hue: 262;
-        --leaf-strength: 46%;
-        --lit: 82%;
+        --background: 262 41.5% 92%;
+        --foreground: 262 50% 12%;
+        --card: 262 40% 97%;
+        --card-foreground: 262 50% 12%;
+        --popover: 262 44% 98%;
+        --popover-foreground: 262 50% 12%;
+        --primary: 262 62% 31%;
+        --primary-foreground: 0 0% 100%;
+        --secondary: 262 30% 86%;
+        --secondary-foreground: 262 50% 12%;
+        --muted: 262 30% 89%;
+        --muted-foreground: 262 34% 19%;
+        --accent: 262 36% 83%;
+        --accent-foreground: 262 58% 13%;
+        --border: 262 22% 76%;
+        --input: 262 18% 48%;
+        --ring: 262 62% 31%;
+        --destructive-text: 350 78% 24%;
+        --success-foreground: 0 0% 100%;
+        --success-soft: 205 42% 87%;
+        --success-border: 205 28% 56%;
+        --warning-soft: 28 70% 89%;
+        --warning-border: 28 62% 38%;
+        --destructive: 350 72% 42%;
+        --destructive-soft: 350 70% 92%;
+        --destructive-border: 350 48% 60%;
+        --warning-foreground: 22 95% 18%;
+        --telemetry: 262 62% 31%;
+        --telemetry-soft: 262 40% 85%;
+        --telemetry-border: 262 30% 56%;
+        --success: 192 65% 21%;
+        --overlay: 262 26% 56%;
+        --glass: 262 60% 99%;
+        --glass-lit: 0.9;
+        --glass-thin: 0.72;
+        --amber-pane: 0.34;
+        --amber-beam: 0.2;
+        --rim: 0 0% 100% / 0.9;
+        --hairline: 262 36% 28% / 0.15;
+        --pane-shadow: 0 18px 36px -22px hsl(262 44% 22% / 0.4);
+        --glow: 262 62% 31%;
+        --glow-strength: 0.35;
+        --cove-sky: 258 50% 77%;
+        --cove-dusk: 257 52% 88%;
+        --cove-glow: 300 40% 92%;
+        --cove-shallow: 265 48% 90%;
+        --cove-star: 0 0% 100%;
+        --cove-stars: 0;
+        --cove-far: 250 40% 80%;
+        --cove-mid: 250 33% 68%;
+        --cove-near: 256 28% 70%;
+        --cove-tower: 260 100% 99%;
+        --cove-tower-shade: 255 36% 87%;
+        --cove-band: 260 42% 41%;
+        --cove-glass: 253 33% 78%;
+        --cove-house: 272 52% 94%;
+        --cove-lamp: 0 0% 100%;
+        --cove-hull: 257 44% 34%;
+        --cove-mast: 255 27% 38%;
+        --cove-sail: 0 0% 100%;
+        --cove-glint: 0 0% 100%;
+        --cove-water: 238 48% 84%;
     }
 
-    /* "paper" and "graphite" are neutral: only the accent has a colour, and no leaf light falls in.
+    :root.dark[data-palette='iris'] {
+        --background: 260 46.2% 5.1%;
+        --foreground: 254 38% 95%;
+        --card: 254 32% 13%;
+        --card-foreground: 254 38% 95%;
+        --popover: 254 30% 15%;
+        --popover-foreground: 254 38% 95%;
+        --primary: 262 86% 82%;
+        --primary-foreground: 254 52% 9%;
+        --secondary: 254 26% 20%;
+        --secondary-foreground: 254 38% 95%;
+        --muted: 254 28% 16%;
+        --muted-foreground: 254 24% 83%;
+        --accent: 254 28% 24%;
+        --accent-foreground: 262 52% 90%;
+        --border: 254 24% 26%;
+        --input: 254 20% 44%;
+        --ring: 262 86% 82%;
+        --destructive-text: 350 95% 84%;
+        --success-foreground: 180 60% 7%;
+        --success-soft: 215 32% 21%;
+        --success-border: 215 26% 40%;
+        --warning-soft: 24 30% 20%;
+        --warning-border: 24 45% 48%;
+        --destructive: 350 63% 40%;
+        --destructive-soft: 350 34% 20%;
+        --destructive-border: 350 40% 46%;
+        --success: 180 42% 76%;
+        --warning-foreground: 38 100% 76%;
+        --telemetry: 262 86% 82%;
+        --telemetry-foreground: 254 52% 9%;
+        --telemetry-soft: 254 30% 20%;
+        --telemetry-border: 262 26% 42%;
+        --overlay: 254 50% 5%;
+        --glass: 254 36% 16%;
+        --glass-lit: 0.88;
+        --glass-thin: 0.72;
+        --amber-pane: 0.15;
+        --amber-beam: 0.08;
+        --rim: 254 50% 88% / 0.16;
+        --hairline: 254 50% 86% / 0.12;
+        --pane-shadow: 0 20px 40px -24px hsl(254 60% 3% / 0.9);
+        --glow: 262 86% 82%;
+        --glow-strength: 0.55;
+        --cove-sky: 244 60% 10%;
+        --cove-dusk: 247 48% 22%;
+        --cove-glow: 272 33% 30%;
+        --cove-shallow: 257 35% 31%;
+        --cove-star: 220 60% 93%;
+        --cove-stars: 0.6;
+        --cove-far: 249 32% 30%;
+        --cove-mid: 247 37% 23%;
+        --cove-near: 252 42% 11%;
+        --cove-tower: 243 43% 83%;
+        --cove-tower-shade: 243 20% 59%;
+        --cove-band: 254 46% 31%;
+        --cove-glass: 246 22% 48%;
+        --cove-house: 247 27% 35%;
+        --cove-lamp: 238 100% 94%;
+        --cove-hull: 248 60% 8%;
+        --cove-mast: 249 29% 67%;
+        --cove-sail: 246 41% 82%;
+        --cove-glint: 263 61% 83%;
+        --cove-water: 245 42% 20%;
+    }
+
+    /* "paper" and "graphite" are neutral: only the accent has a colour, and no scene stands behind it.
        Each says its night in a rule of its own. */
     :root[data-palette='paper'] {
         --hue: 145;
-        --leaves: none;
+        --cove-glow: var(--background);
+        --cove-near: var(--background);
         --background: 0 0% 100%;
         --foreground: 0 0% 7%;
         --card: 0 0% 100%;
@@ -246,14 +912,20 @@
         --ring: var(--hue) 75% 23%;
         --telemetry: var(--hue) 75% 23%;
         --overlay: 0 0% 55%;
-        --leaf-1: 0 0% 90%;
-        --leaf-2: 0 0% 90%;
-        --shaft: 0;
         --glass: 0 0% 100%;
         --rim: 0 0% 0% / 0.04;
         --hairline: 0 0% 0% / 0.13;
         --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.28);
-        --term: 0 0% 100%;
+        --success: 152 50% 21%;
+        --success-soft: 150 28% 88%;
+        --success-border: 150 24% 52%;
+        --warning-soft: 40 55% 86%;
+        --warning-border: 38 60% 38%;
+        --destructive: 0 60% 42%;
+        --destructive-text: 0 65% 30%;
+        --destructive-soft: 0 48% 93%;
+        --destructive-border: 0 40% 60%;
+        --success-foreground: 0 0% 100%;
     }
 
     :root.dark[data-palette='paper'] {
@@ -277,22 +949,28 @@
         --ring: var(--hue) 58% 62%;
         --telemetry: var(--hue) 58% 62%;
         --overlay: 0 0% 0%;
-        --leaf-1: 0 0% 14%;
-        --leaf-2: 0 0% 12%;
-        --shaft: 0;
         --glass: 0 0% 100%;
         --glass-lit: 0.07;
         --glass-thin: 0.045;
         --rim: 0 0% 100% / 0.14;
         --hairline: 0 0% 100% / 0.11;
         --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.95);
-        --terminal-night: #0a0a0a;
-        --term: 0 0% 4%;
+        --success: 150 38% 70%;
+        --success-soft: 150 20% 17%;
+        --success-border: 150 24% 40%;
+        --warning-soft: 36 32% 18%;
+        --warning-border: 38 45% 48%;
+        --destructive: 0 55% 40%;
+        --destructive-text: 0 85% 86%;
+        --destructive-soft: 0 30% 19%;
+        --destructive-border: 0 34% 46%;
+        --success-foreground: 150 60% 7%;
     }
 
     :root[data-palette='graphite'] {
         --hue: 217;
-        --leaves: none;
+        --cove-glow: var(--background);
+        --cove-near: var(--background);
         --background: 0 0% 94%;
         --foreground: 0 0% 11%;
         --card: 0 0% 98%;
@@ -313,14 +991,20 @@
         --ring: var(--hue) 80% 36%;
         --telemetry: var(--hue) 80% 36%;
         --overlay: 0 0% 50%;
-        --leaf-1: 0 0% 90%;
-        --leaf-2: 0 0% 90%;
-        --shaft: 0;
         --glass: 0 0% 100%;
         --rim: 0 0% 0% / 0.04;
         --hairline: 0 0% 0% / 0.14;
         --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.3);
-        --term: 0 0% 99%;
+        --success: 152 50% 21%;
+        --success-soft: 150 28% 88%;
+        --success-border: 150 24% 52%;
+        --warning-soft: 40 55% 86%;
+        --warning-border: 38 60% 38%;
+        --destructive: 0 60% 42%;
+        --destructive-text: 0 65% 30%;
+        --destructive-soft: 0 48% 93%;
+        --destructive-border: 0 40% 60%;
+        --success-foreground: 0 0% 100%;
     }
 
     :root.dark[data-palette='graphite'] {
@@ -344,17 +1028,22 @@
         --ring: var(--hue) 85% 74%;
         --telemetry: var(--hue) 85% 74%;
         --overlay: 0 0% 0%;
-        --leaf-1: 0 0% 14%;
-        --leaf-2: 0 0% 12%;
-        --shaft: 0;
         --glass: 0 0% 100%;
         --glass-lit: 0.07;
         --glass-thin: 0.045;
         --rim: 0 0% 100% / 0.14;
         --hairline: 0 0% 100% / 0.11;
         --pane-shadow: 0 20px 40px -24px hsl(0 0% 0% / 0.95);
-        --terminal-night: #121212;
-        --term: 0 0% 7%;
+        --success: 150 38% 70%;
+        --success-soft: 150 20% 17%;
+        --success-border: 150 24% 40%;
+        --warning-soft: 36 32% 18%;
+        --warning-border: 38 45% 48%;
+        --destructive: 0 55% 40%;
+        --destructive-text: 0 85% 86%;
+        --destructive-soft: 0 30% 19%;
+        --destructive-border: 0 34% 46%;
+        --success-foreground: 150 60% 7%;
     }
 }
 
@@ -472,44 +1161,11 @@
     background: hsl(var(--muted-foreground) / 0.4);
 }
 
-/* The light behind the app. An amber shaft falls in while anything needs the user. It stands still
-   and does not scroll, so that nothing repaints it. */
+/* What the app stands on. The scene behind it is cove.css. */
 .atmosphere {
     position: relative;
     isolation: isolate;
     background-color: hsl(var(--background));
-}
-
-.atmosphere::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background-image:
-        conic-gradient(from 118deg at 12% -30%,
-            transparent 0 4deg, hsl(var(--leaf-1) / var(--shaft)) 9deg,
-            transparent 15deg 19deg, hsl(var(--leaf-2) / var(--shaft)) 27deg,
-            transparent 34deg 39deg, hsl(var(--leaf-1) / var(--shaft)) 44deg,
-            transparent 52deg),
-        radial-gradient(55rem 32rem at 82% 108%, hsl(var(--leaf-1) / var(--shaft)), transparent 70%);
-}
-
-.atmosphere[data-needs-you]::before {
-    background-image:
-        radial-gradient(min(52rem, 120vw) 26rem at 22% -8%, hsl(var(--signal) / var(--amber-shaft)), transparent 72%),
-        conic-gradient(from 118deg at 12% -30%,
-            transparent 15deg 19deg, hsl(var(--leaf-2) / var(--shaft)) 27deg,
-            transparent 34deg 39deg, hsl(var(--leaf-1) / var(--shaft)) 44deg,
-            transparent 52deg),
-        radial-gradient(55rem 32rem at 82% 108%, hsl(var(--leaf-1) / var(--shaft)), transparent 70%);
-}
-
-/* Nothing moves or shines behind words that are read: a chat and a phone's list of sessions lie on the
-   plain background. */
-.atmosphere:has([data-chat], [data-plain])::before,
-.atmosphere:has([data-chat], [data-plain]) .canopy-leaves {
-    display: none;
 }
 
 /* A pane of glass, lit from its upper left. It blurs nothing: what lies behind it is soft already,
@@ -554,17 +1210,7 @@
     --dock-space: calc(5rem + max(env(safe-area-inset-bottom, 0px), 0.75rem));
 }
 
-/* A neutral palette has no leaves in its corners. */
-.canopy-leaves {
-    display: var(--leaves, block);
-}
-
 @media (prefers-reduced-transparency: reduce) {
-    .atmosphere::before,
-    .canopy-leaves {
-        display: none;
-    }
-
     .glass,
     .dock {
         background-color: hsl(var(--card));
@@ -600,15 +1246,10 @@
     box-shadow: 0 0 0 1px hsl(var(--warning-border)), 0 0 12px 3px hsl(var(--signal) / 0.7);
 }
 
-/* What an agent's terminal shows, in the terminal's own colours by day and by night (terminalTheme.ts). */
+/* What an agent's terminal shows, in the terminal's own colours (term.css). */
 .agent-screen {
-    background: #ffffff;
-    color: #1e293b;
-}
-
-.dark .agent-screen {
-    background: var(--terminal-night);
-    color: #e2e8f0;
+    background: var(--term);
+    color: var(--term-fg);
 }
 
 /* What the agent does, in the palette's own colour. */
@@ -686,9 +1327,37 @@ html[data-zoomed] * {
     overscroll-behavior: auto !important;
 }
 
-/* The own view: the terminal's own background up to the rim of its pane. */
+/* The own view: the terminal's own background up to the rim of its pane, a hairline around it, and along
+   the top the light of the palette's horizon. Nothing of it lies on the text or moves. */
 .terminal-own {
-    background: hsl(var(--term));
+    background: var(--term);
+    box-shadow: inset 0 0 0 1px var(--term-edge);
+}
+
+.terminal-own::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    border-radius: inherit;
+    background: linear-gradient(90deg, transparent 2%, var(--term-horizon-from) 30%, var(--term-horizon-to) 72%, transparent 98%);
+    pointer-events: none;
+}
+
+.terminal-own .xterm .xterm-scrollable-element > .scrollbar > .slider {
+    border-radius: 4px;
+}
+
+/* Of an ended session: over the card's tint, under no words. */
+[data-no-terminal] .bay-shore {
+    z-index: 0;
+}
+
+/* The shore at the foot of a terminal that has nothing to show (cove.css). It is over the empty screen,
+   and gone before there is text. */
+.terminal-empty .bay-shore {
+    z-index: 1;
+    border-radius: inherit;
 }
 
 .terminal-own .xterm .xterm-viewport {

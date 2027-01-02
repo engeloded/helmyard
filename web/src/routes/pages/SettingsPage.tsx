@@ -37,6 +37,7 @@ import { setPalette } from '@/lib/palette'
 import { cn } from '@/lib/utils'
 import { useUnsaved } from '@/lib/workspace/edits'
 import { useShell } from '../shellContext'
+import { Alert } from '@/components/ui/alert'
 
 /** These can say what runs on this machine. */
 const WITH_COMMANDS: SectionId[] = ['agents', 'projects', 'file']
@@ -190,28 +191,32 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 md:space-y-5">
-      <h1 className={cn('text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.035em] md:pt-2 md:text-[2.625rem]', named && 'max-md:sr-only')}>Settings</h1>
+      <h1 className={cn('text-[1.75rem] font-display font-normal leading-[1.08] tracking-[-0.02em] md:pt-2 md:text-[2.625rem]', named && 'max-md:sr-only')}>Settings</h1>
       <div className="grid grid-cols-[minmax(0,1fr)] md:grid-cols-[14.5rem_minmax(0,1fr)] md:gap-6">
         <SettingsNav section={section} marks={marks} className={named && 'max-md:hidden'} />
         <div className={cn('min-w-0 space-y-4', !named && 'max-md:order-first')}>
-          {isDirty && (hasConfig || agents.dirty) && (
-            <SaveBar
-              changed={changed}
-              hasConfig={hasConfig}
-              // Where the daemon cannot restart itself, the file can only be saved.
-              canApply={!file?.restart.how}
-              disabled={busy || agents.busy || (hasConfig && (theirs !== null || problems.length > 0))}
-              busy={busy}
-              saving={settings.saving}
-              onDiscard={discard}
-              onSave={(apply) => void saveAll.start(apply)}
-            />
-          )}
-          {!file && !failure && <p className="animate-pulse py-10 text-center text-sm text-muted-foreground">Loading the settings…</p>}
+          {/* The problems go with the bar that refuses to save them, so that it never covers them. */}
+          <div className={cn('z-20 space-y-2 empty:hidden', isDirty && 'sticky top-0')}>
+            {isDirty && (hasConfig || agents.dirty) && (
+              <SaveBar
+                changed={changed}
+                hasConfig={hasConfig}
+                // Where the daemon cannot restart itself, the file can only be saved.
+                canApply={!file?.restart.how}
+                disabled={busy || agents.busy || (hasConfig && (theirs !== null || problems.length > 0))}
+                busy={busy}
+                saving={settings.saving}
+                onDiscard={discard}
+                onSave={(apply) => void saveAll.start(apply)}
+              />
+            )}
+            {file && !file.withheld && problems.length > 0 && <ProblemList problems={problems} fields={file.fields} onLine={openText} />}
+          </div>
+          {!file && !failure && <p className="py-10 text-center text-sm text-muted-foreground">Loading the settings…</p>}
           {file && !isDirty && <RestartNote file={file} restart={restart} onApply={() => void settings.apply()} />}
           {theirs && <ConflictNote theirs={theirs} onTheirs={settings.useTheirs} onMine={settings.keepMine} />}
           {(failure || editError) && !failure?.problems && (
-            <div role="alert" className="space-y-2 break-words rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">
+            <Alert className="space-y-2">
               <p>{failure ? failure.message : editError}</p>
               {failure?.reason === 'origin_not_allowed' && (
                 <Button variant="outline" size="sm" className="text-foreground" onClick={allowThisPage}>
@@ -223,10 +228,9 @@ export function SettingsPage() {
                   Try again
                 </Button>
               )}
-            </div>
+            </Alert>
           )}
           {file?.withheld && <WithheldNote file={file} mine={text} onReload={settings.reload} />}
-          {file && !file.withheld && problems.length > 0 && <ProblemList problems={problems} fields={file.fields} onLine={openText} />}
           {!file?.withheld &&
             check?.warnings.map((warning) => (
               <p key={warning} className="break-words px-1.5 text-sm text-muted-foreground">

@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	browserruntime "github.com/engeloded/helmyard/internal/browser/runtime"
+	browserruntime "github.com/engeloded/sessionbay/internal/browser/runtime"
 )
 
 const idlePeriod = 10 * time.Minute

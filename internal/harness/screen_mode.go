@@ -10,11 +10,11 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Both agents can draw full screen, on the alternate screen, with a history of their own that no
-// terminal can scroll, select or search. Helmyard starts them on the normal screen, unless the
+// terminal can scroll, select or search. SessionBay starts them on the normal screen, unless the
 // user chose a screen for them.
 const (
 	// ClaudeNormalScreen keeps Claude on the normal screen. An older one does not know it.

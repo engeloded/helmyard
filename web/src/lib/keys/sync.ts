@@ -49,7 +49,7 @@ export async function loadKeys(): Promise<void> {
     confirmed = all
     problem = ''
   } catch {
-    problem = 'The shortcuts could not be read from Helmyard. These are the last ones that this browser knew.'
+    problem = 'The shortcuts could not be read from SessionBay. These are the last ones that this browser knew.'
   }
   publish()
 }

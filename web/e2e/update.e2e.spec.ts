@@ -21,22 +21,22 @@ const asked: string[] = []
 
 test.beforeAll(async () => {
   shared = process.env[STATE_ENV]
-  folder = fs.mkdtempSync('/tmp/helmyard-update-')
+  folder = fs.mkdtempSync('/tmp/sessionbay-update-')
   releases = http.createServer((request, answer) => {
     asked.push(`${request.url} ${request.headers['user-agent']}`)
     if (request.url === '/releases/latest') answer.writeHead(302, { Location: '/releases/tag/v1.1.0' })
     answer.end('<h1>Notes of 1.1.0</h1>')
   })
   await new Promise<void>((done) => releases.listen(0, '127.0.0.1', done))
-  const bin = path.join(folder, 'helmyard')
-  cp.execFileSync('go', ['build', '-ldflags', '-X main.version=1.0.0', '-o', bin, './cmd/helmyard'], { cwd: ROOT })
-  const usual = process.env.HELMYARD_E2E_BIN
-  process.env.HELMYARD_E2E_BIN = bin
+  const bin = path.join(folder, 'sessionbay')
+  cp.execFileSync('go', ['build', '-ldflags', '-X main.version=1.0.0', '-o', bin, './cmd/sessionbay'], { cwd: ROOT })
+  const usual = process.env.SESSIONBAY_E2E_BIN
+  process.env.SESSIONBAY_E2E_BIN = bin
   try {
-    run = await makeRun(() => 'updates: { check: false }\n', { HELMYARD_RELEASES_URL: `http://127.0.0.1:${(releases.address() as AddressInfo).port}` })
+    run = await makeRun(() => 'updates: { check: false }\n', { SESSIONBAY_RELEASES_URL: `http://127.0.0.1:${(releases.address() as AddressInfo).port}` })
   } finally {
-    if (usual === undefined) delete process.env.HELMYARD_E2E_BIN
-    else process.env.HELMYARD_E2E_BIN = usual
+    if (usual === undefined) delete process.env.SESSIONBAY_E2E_BIN
+    else process.env.SESSIONBAY_E2E_BIN = usual
   }
 })
 
@@ -50,22 +50,22 @@ test.afterAll(async () => {
   }
 })
 
-const offer = (page: Page) => page.getByText('Helmyard 1.1.0 is available', { exact: true })
+const offer = (page: Page) => page.getByText('SessionBay 1.1.0 is available', { exact: true })
 
 test('a new release is offered once, with its notes, and nothing is installed without a click', async ({ page, context }, info) => {
   await context.clearCookies()
   await context.addCookies(run.cookies)
   const { baseURL } = run.state
   await page.goto(baseURL + '/settings/general')
-  const version = page.getByRole('region', { name: 'Version of Helmyard' })
-  await expect(version).toContainText('Helmyard 1.0.0')
+  const version = page.getByRole('region', { name: 'Version of SessionBay' })
+  await expect(version).toContainText('SessionBay 1.0.0')
   await version.getByRole('button', { name: 'Check for updates' }).click()
-  await expect(version).toContainText('Helmyard 1.1.0 is available')
+  await expect(version).toContainText('SessionBay 1.1.0 is available')
   // This daemon runs by hand from a folder of its own.
   await expect(offer(page)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Update', exact: true })).toHaveCount(0)
   expect((await page.request.post(baseURL + '/api/update', { headers: { Origin: baseURL }, data: { version: '1.1.0' } })).status()).toBe(409)
-  expect(asked.every((one) => one === '/releases/latest helmyard')).toBe(true)
+  expect(asked.every((one) => one === '/releases/latest sessionbay')).toBe(true)
 
   // As the installed service has it. The answers of the daemon are changed on their way.
   let job: object | undefined
@@ -97,7 +97,7 @@ test('a new release is offered once, with its notes, and nothing is installed wi
   expect(posted).toEqual([])
 
   await page.getByRole('button', { name: 'Update', exact: true }).click()
-  await expect(page.getByText('Installing Helmyard 1.1.0…', { exact: true })).toBeVisible()
+  await expect(page.getByText('Installing SessionBay 1.1.0…', { exact: true })).toBeVisible()
   expect(posted).toEqual([{ version: '1.1.0' }])
   // The daemon restarts: that is no failure to tell of.
   const missed = page.waitForEvent('requestfailed', (request) => request.url().endsWith('/api/healthz'))
@@ -108,7 +108,7 @@ test('a new release is offered once, with its notes, and nothing is installed wi
   await page.screenshot({ path: info.outputPath('installing.png') })
   job = { ...job, phase: 'done', running: false }
   isAway = false
-  await expect(page.getByText('Helmyard was updated to 1.1.0', { exact: true })).toBeVisible()
+  await expect(page.getByText('SessionBay was updated to 1.1.0', { exact: true })).toBeVisible()
   // The offer was answered in this browser.
   await page.reload()
   await expect(page.getByRole('button', { name: 'Search or start anything' }).first()).toBeVisible()

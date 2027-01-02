@@ -413,7 +413,7 @@ def test_only_the_id_itself_is_found_in_both_stores(board, spelled):
 
 
 def test_a_reader_by_id_that_finds_another_ticket_is_noticed(full, monkeypatch):
-    from helmyard_tasks.files_backend import FilesBackend
+    from sessionbay_tasks.files_backend import FilesBackend
 
     read = FilesBackend.read
     monkeypatch.setattr(FilesBackend, "read", lambda self, name: read(self, "TASK-001" if name == "TASK-003" else name))

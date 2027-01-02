@@ -1,7 +1,7 @@
 import { chromium, expect, firefox, test, webkit, type Browser, type BrowserContext, type Page, type WebSocketRoute } from '@playwright/test'
 import { agentInput, launchFakeAgent, launchMouseShell, openViewer, rigTmux, type AgentSession } from './agent-terminal'
 
-// The terminal in Helmyard's own view, on a computer: the browser has the history, so it scrolls,
+// The terminal in SessionBay's own view, on a computer: the browser has the history, so it scrolls,
 // selects, copies and searches by itself, in a shell as under a full-screen agent.
 
 const DESKTOP = { viewport: { width: 1440, height: 900 } }
@@ -20,7 +20,7 @@ const recordCopies = (context: BrowserContext) =>
     }
   })
 
-const term = <T>(page: Page, read: string): Promise<T> => page.evaluate(`(() => { const term = window.__helmyardXterm; return ${read} })()`)
+const term = <T>(page: Page, read: string): Promise<T> => page.evaluate(`(() => { const term = window.__sessionbayXterm; return ${read} })()`)
 const viewportY = (page: Page) => term<number>(page, 'term.buffer.active.viewportY')
 const baseY = (page: Page) => term<number>(page, 'term.buffer.active.baseY')
 /** The selection as it is copied: without the blanks at the ends of its lines. */
@@ -32,7 +32,7 @@ const allText = (page: Page) =>
   term<string>(page, 'Array.from({ length: term.buffer.active.length }, (_, n) => term.buffer.active.getLine(n).translateToString(true).trimEnd()).join("\\n")')
 const bar = (page: Page) => page.locator('[data-terminal-bar]')
 const searchBox = (page: Page) => page.getByPlaceholder('Search terminal')
-const jump = (page: Page) => bar(page).getByRole('button', { name: /new lines?$|^Latest$/ })
+const jump = (page: Page) => page.locator('[data-new-lines]')
 
 async function open(browser: Browser, session: AgentSession, prepare?: (context: BrowserContext) => Promise<unknown>) {
   const page = await openViewer(browser, session, DESKTOP, async (context) => {
@@ -345,7 +345,7 @@ for (const engine of [chromium, firefox, webkit]) {
       const { session, page } = await openShell(browser, 7000, net.route)
       const cols = await term<number>(page, 'term.cols')
       await page.reload()
-      await page.waitForFunction(() => (window as any).__helmyardXterm)
+      await page.waitForFunction(() => (window as any).__sessionbayXterm)
       // The page may first be drawn at the width from before it measured its own.
       await expect.poll(() => term(page, 'term.cols')).toBe(cols)
       await expect.poll(() => allText(page)).toContain('\n7000\n')
@@ -385,11 +385,11 @@ for (const engine of [chromium, firefox, webkit]) {
       await expect.poll(async () => (await row(page, 0)).slice(0, 8)).toBe(top)
     })
 
-    test('day, night and all six palettes, with good contrast', async () => {
+    test('day, night and all seven palettes, with good contrast', async () => {
       const { page } = await openShell(browser, 50)
       const seen = new Set<string>()
       for (const mode of ['light', 'dark']) {
-        for (const palette of ['fern', 'lichen', 'lagoon', 'iris', 'paper', 'graphite']) {
+        for (const palette of ['bay', 'fern', 'lichen', 'lagoon', 'iris', 'paper', 'graphite']) {
           await page.evaluate(([mode, palette]) => {
             document.documentElement.classList.remove('light', 'dark')
             document.documentElement.classList.add(mode)
@@ -399,7 +399,11 @@ for (const engine of [chromium, firefox, webkit]) {
           const colours = await term<Record<string, string>>(page, 'term.options.theme')
           const pane = await page.locator('.terminal-own').evaluate((el) => getComputedStyle(el).backgroundColor)
           expect(rgb(pane), `${palette} ${mode}: the pane has the terminal's background`).toEqual(hexToRgb(colours.background))
-          for (const name of ['foreground', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white', 'brightBlack', 'cursor']) {
+          // Programs paint with black by night and white by day: text stands on these, and is lifted where it is one.
+          expect(await term<number>(page, 'term.options.minimumContrastRatio')).toBe(4.5)
+          const paint = colours[mode === 'dark' ? 'black' : 'white']
+          expect(contrast(hexToRgb(colours.foreground), hexToRgb(paint)), `${palette} ${mode} on its paint`).toBeGreaterThanOrEqual(7)
+          for (const name of ['foreground', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', mode === 'dark' ? 'white' : 'black', 'brightBlack', 'cursor']) {
             expect(contrast(hexToRgb(colours[name]), hexToRgb(colours.background)), `${palette} ${mode} ${name}`).toBeGreaterThanOrEqual(4.5)
           }
           const [red, green, yellow] = ['red', 'green', 'yellow'].map((name) => hexToRgb(colours[name]))
@@ -409,7 +413,7 @@ for (const engine of [chromium, firefox, webkit]) {
           seen.add(`${colours.background} ${colours.cursor}`)
         }
       }
-      expect(seen.size).toBe(12)
+      expect(seen.size).toBe(14)
     })
 
     test('text stays readable on a selection and on the marks of a search, in every palette', async () => {
@@ -433,10 +437,12 @@ for (const engine of [chromium, firefox, webkit]) {
           await searchBox(page).fill('4')
           await expect(bar(page).locator('output')).toHaveText(/ of /)
           const marks = await term<string[]>(page, '[...term._core._decorationService.decorations].map((each) => each.options.backgroundColor)')
-          const active = (await term<Record<string, string>>(page, 'term.options.theme')).selectionBackground
+          // The match that is looked at is the selection, with a text colour of its own.
+          const { selectionBackground: active, selectionForeground } = await term<Record<string, string>>(page, 'term.options.theme')
           expect(marks.length, `${palette} ${mode} marks`).toBeGreaterThan(0)
-          for (const mark of new Set([...marks.filter(Boolean), active])) {
-            expect(contrast(ink, hexToRgb(mark)), `${palette} ${mode} mark ${mark}`).toBeGreaterThanOrEqual(4.5)
+          for (const mark of new Set([...marks.filter(Boolean), active.slice(0, 7)])) {
+            const text = mark === active.slice(0, 7) ? hexToRgb(selectionForeground) : ink
+            expect(contrast(text, hexToRgb(mark)), `${palette} ${mode} mark ${mark}`).toBeGreaterThanOrEqual(4.5)
           }
         }
       }

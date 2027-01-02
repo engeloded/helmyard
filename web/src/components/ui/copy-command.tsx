@@ -4,7 +4,7 @@ import { Tip } from '@/components/ui/tip'
 import { copyToast, writeClipboardText } from '@/lib/clipboard'
 import type { ToastFn } from '@/routes/shellContext'
 
-/** A command that only the user runs, on the machine that runs Helmyard, or a name to take elsewhere. */
+/** A command that only the user runs, on the machine that runs SessionBay, or a name to take elsewhere. */
 export function CopyCommand({ command, label = 'Copy the command', toast }: { command: string; label?: string; toast: ToastFn }) {
   return (
     <div className="flex items-center gap-2 rounded-xl border border-input bg-background/60 py-1 pl-3 pr-1 text-foreground">

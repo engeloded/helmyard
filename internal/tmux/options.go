@@ -8,11 +8,11 @@ import (
 )
 
 // foundOption keeps the history-limit that is the user's own or tmux's, and setOption the one
-// Helmyard set last. A limit that differs from that one is the user's, set since. So a
+// SessionBay set last. A limit that differs from that one is the user's, set since. So a
 // setting that is lowered later takes effect, and so does a reloaded tmux.conf.
 const (
-	foundOption = "@helmyard_found_history_limit"
-	setOption   = "@helmyard_set_history_limit"
+	foundOption = "@sessionbay_found_history_limit"
+	setOption   = "@sessionbay_set_history_limit"
 )
 
 // viewArgs are the commands that let the view of an attach client scroll without a tmux.conf.
@@ -30,7 +30,7 @@ func (s *Server) keepHistory(ctx context.Context) error {
 		return nil
 	}
 	// The server's own values: a format would give those of the session that tmux takes for
-	// the current one. The options are empty, and print nothing, until Helmyard has set a limit.
+	// the current one. The options are empty, and print nothing, until SessionBay has set a limit.
 	out, err := s.ask(ctx, "show-options", "-gv", "history-limit",
 		";", "display-message", "-p", "set", ";", "show-options", "-gqv", setOption,
 		";", "display-message", "-p", "found", ";", "show-options", "-gqv", foundOption)

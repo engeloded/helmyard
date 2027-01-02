@@ -4,6 +4,7 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { devToolsAddress } from '@/api/browser'
 import { BrowserClipboard } from '@/components/browser/BrowserClipboard'
 import { BrowserScreen } from '@/components/browser/BrowserScreen'
+import { BayShore } from '@/components/scene/BayShore'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -34,7 +35,8 @@ export function BrowserPage() {
       {browser?.canBrowse && !touch
         ? ((!IN_PANE || shown) && <BrowserViewer back={back} />)
         : (
-          <div className="space-y-2 px-4 py-5 text-sm text-muted-foreground">
+          <div className="relative isolate min-h-0 flex-1 space-y-2 px-4 py-5 text-sm text-muted-foreground">
+            <BayShore />
             {back}
             <p role="status">{touch ? 'Browser is available on desktop.' : unavailable}</p>
             {touch && <Link to="/" className="text-foreground underline underline-offset-4">Go to Overview</Link>}
@@ -78,7 +80,7 @@ function BrowserViewer({ back }: { back: ReactNode }) {
 
   return (
     <>
-      <form onSubmit={go} className="flex shrink-0 items-center gap-1 border-b border-border p-2">
+      <form onSubmit={go} data-browser-bar className="flex shrink-0 items-center gap-1 border-b border-border p-2">
         {back}
         <Tip label="Page back" side="bottom">
           <Button type="button" variant="ghost" size="icon" aria-label="Page back" disabled={!control || !state.back} onClick={() => send({ kind: 'back' })}>
@@ -136,8 +138,8 @@ function BrowserViewer({ back }: { back: ReactNode }) {
             {state.loading && <p role="status">Loading…</p>}
           </div>
         )}
-        {error && control && <p id={errorId} role="alert" className="px-3 py-2 text-sm text-destructive">{error}</p>}
-        {state?.error && <p role="alert" className="break-words px-3 py-2 text-sm text-destructive">{state.error}</p>}
+        {error && control && <p id={errorId} role="alert" className="px-3 py-2 text-sm text-destructive-text">{error}</p>}
+        {state?.error && <p role="alert" className="break-words px-3 py-2 text-sm text-destructive-text">{state.error}</p>}
         <p id={description} className="sr-only">{state?.title && `${state.title}. `}Press F6 to move focus out of the webpage.</p>
         <BrowserScreen control={control} target={state?.target} image={image} imageHost={imageHost} send={send} focusAddress={focusAddress} copySelection={() => clipboard.current?.click()} description={description} />
         {toolsOpen && (
@@ -155,7 +157,7 @@ function BrowserViewer({ back }: { back: ReactNode }) {
             <AlertDialogHeader>
               <AlertDialogTitle>Allow access to this private address?</AlertDialogTitle>
               <AlertDialogDescription className="break-all">
-                Chromium wants to open {approval.origin} at {approval.addresses.join(', ')} from the Helmyard machine.
+                Chromium wants to open {approval.origin} at {approval.addresses.join(', ')} from the SessionBay machine.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

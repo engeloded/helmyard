@@ -72,7 +72,7 @@ func TestFetchTakesSignedReleasesOnly(t *testing.T) {
 	packed := archive(t, entry{inner, "the program", '0'})
 	sums := sumsOf(packed)
 	older := strings.ReplaceAll(sums, "1.1.0", "1.0.0")
-	release := []string{"-n", "helmyard-release"}
+	release := []string{"-n", "sessionbay-release"}
 	good := signWith(t, main, sums, release...)
 	for name, c := range map[string]struct {
 		keys            []ssh.PublicKey
@@ -83,7 +83,7 @@ func TestFetchTakesSignedReleasesOnly(t *testing.T) {
 		"spare key":         {keys, sums, signWith(t, spare, sums, release...), ""},
 		"sha256":            {keys, sums, signWith(t, main, sums, append(release, "-O", "hashalg=sha256")...), ""},
 		"no keys yet":       {nil, sums, "", ""},
-		"another key":       {keys, sums, signWith(t, stranger, sums, release...), "not one that this Helmyard trusts"},
+		"another key":       {keys, sums, signWith(t, stranger, sums, release...), "not one that this SessionBay trusts"},
 		"another purpose":   {keys, sums, signWith(t, main, sums, "-n", "file"), "not made for a release"},
 		"changed checksums": {keys, sums + "\n", good, "does not fit"},
 		"no signature":      {keys, sums, "", "404"},
@@ -93,7 +93,7 @@ func TestFetchTakesSignedReleasesOnly(t *testing.T) {
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 			answer := map[string]string{"SHA256SUMS": c.sums, "SHA256SUMS.sig": c.signature,
-				"helmyard-1.1.0-linux-amd64.tar.gz": string(packed)}[filepath.Base(q.URL.Path)]
+				"sessionbay-1.1.0-linux-amd64.tar.gz": string(packed)}[filepath.Base(q.URL.Path)]
 			if answer == "" {
 				http.NotFound(w, q)
 				return

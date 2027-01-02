@@ -14,13 +14,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/mail"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
-	"github.com/engeloded/helmyard/internal/watcher"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/mail"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/watcher"
 )
 
 const (
@@ -230,7 +230,7 @@ type fakeRecovery []recovery.Entry
 func (f *fakeRecovery) List(context.Context) ([]recovery.Entry, error) { return *f, nil }
 
 // testHost is the private name that browsers use.
-const testHost = "0123456789abcdef0123456789abcdef.helmyard.localhost"
+const testHost = "0123456789abcdef0123456789abcdef.sessionbay.localhost"
 
 type rig struct {
 	t        *testing.T
@@ -365,7 +365,7 @@ func (r *rig) check(err error) {
 func (r *rig) add(id string, change ...func(*store.Session)) store.Session {
 	r.t.Helper()
 	in := store.Session{ID: id, Agent: "main", Harness: store.HarnessClaude, PermissionMode: store.PermissionAsk, Cwd: r.dir,
-		TmuxSession: "helmyard-" + id, ConversationID: "conversation-" + id}
+		TmuxSession: "sessionbay-" + id, ConversationID: "conversation-" + id}
 	for _, c := range change {
 		c(&in)
 	}

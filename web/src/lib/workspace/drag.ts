@@ -8,7 +8,7 @@ import type { DraggedInPane } from './messages'
 export type Dragged = { kind: 'page'; href: string } | { kind: 'pane'; id: number } | { kind: 'tab'; id: number }
 
 /** For the browsers that drag nothing without data. No input takes a drop of this type. */
-const TYPE = 'application/x-helmyard-drag'
+const TYPE = 'application/x-sessionbay-drag'
 
 let now: Dragged | null = null
 const listeners = new Set<() => void>()

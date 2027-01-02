@@ -13,7 +13,7 @@ func (u *user) rename(id, label string) {
 	u.t.Helper()
 	req, err := http.NewRequest("PATCH", "http://"+u.daemon.Addr()+"/api/sessions/"+id, bytes.NewBufferString(`{"label":"`+label+`"}`))
 	u.check(err)
-	req.Header.Set("X-Helmyard-Token", u.token())
+	req.Header.Set("X-SessionBay-Token", u.token())
 	req.Header.Set("Content-Type", "application/json")
 	res, err := http.DefaultClient.Do(req)
 	u.check(err)

@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // ErrEnrollmentBusy limits concurrent SSH setup attempts from the browser.
@@ -25,7 +25,7 @@ type EnrollmentOptions struct {
 	Review                 func(context.Context, EnrollmentReview) error
 }
 
-// EnrollmentReview is the exact change offered by the authenticated remote Helmyard.
+// EnrollmentReview is the exact change offered by the authenticated remote SessionBay.
 type EnrollmentReview struct {
 	Name      string `json:"name"`
 	Address   string `json:"address"`
@@ -43,7 +43,7 @@ func (h *Hub) EnrollInteractive(ctx context.Context, options EnrollmentOptions) 
 	defer h.enrolling.Unlock()
 	program, err := exec.LookPath("ssh")
 	if err != nil {
-		return Status{}, &Problem{Reason: ReasonNotInstalled, Text: "SSH is not installed on this Helmyard's machine"}
+		return Status{}, &Problem{Reason: ReasonNotInstalled, Text: "SSH is not installed on this SessionBay's machine"}
 	}
 	return h.enrollWithOptions(ctx, program, options)
 }
@@ -62,7 +62,7 @@ func (h *Hub) enrollWithOptions(ctx context.Context, program string, options Enr
 		credential = store.CredentialOwnKey
 	}
 	caller := strings.Trim(notPeerName.ReplaceAllString(options.HubName, "-"), "-")
-	offer, err := askWithPrompts(ctx, program, options.Address, NewPeerID(), cmp.Or(caller[:min(len(caller), 60)], "helmyard"), pair.Public, options.Prompt)
+	offer, err := askWithPrompts(ctx, program, options.Address, NewPeerID(), cmp.Or(caller[:min(len(caller), 60)], "sessionbay"), pair.Public, options.Prompt)
 	if err != nil {
 		return Status{}, err
 	}
@@ -130,7 +130,7 @@ func verifyEnrollment(ctx context.Context, through Transport, serverID string) (
 	}
 	if link.Hello.ServerID != serverID {
 		_ = link.Close()
-		return nil, &Problem{Reason: ReasonOther, Text: "another Helmyard answered the test connection"}
+		return nil, &Problem{Reason: ReasonOther, Text: "another SessionBay answered the test connection"}
 	}
 	return link, nil
 }
@@ -218,5 +218,5 @@ func (h *Hub) commitEnrollment(ctx context.Context, offer *Offer, row store.Serv
 }
 
 func enrollmentCleanupFailure() error {
-	return &Problem{Reason: ReasonEnrollmentCleanup, Text: "the connection failed and Helmyard could not confirm cleanup of the SSH enrollment"}
+	return &Problem{Reason: ReasonEnrollmentCleanup, Text: "the connection failed and SessionBay could not confirm cleanup of the SSH enrollment"}
 }

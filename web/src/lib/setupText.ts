@@ -99,7 +99,7 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
   const listen = writeListen(draft.listen)
   if (info.listen.by === '' && listen !== settings.listen) {
     next = setValue(next, ['listen'], listen)
-    changes.push({ what: 'Helmyard is served at', is: listen })
+    changes.push({ what: 'SessionBay is served at', is: listen })
   }
   const was = ntfyOf(settings)
   const put = (path: string[], what: string, value: string | boolean, is = String(value)) => {
@@ -135,7 +135,7 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
   }
   const codex = !draft.codexSkipsUpdates
   if (codex !== settings.updates.codex) {
-    put(['updates', 'codex'], 'The update check of Codex in sessions Helmyard starts', codex, codex ? 'kept' : 'skipped')
+    put(['updates', 'codex'], 'The update check of Codex in sessions SessionBay starts', codex, codex ? 'kept' : 'skipped')
   }
   if (draft.recovery !== settings.recovery.default) {
     put(['recovery', 'default'], 'After a reboot', draft.recovery, wordOf(draft.recovery))

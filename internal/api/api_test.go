@@ -12,12 +12,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 func writeFile(t *testing.T, path, content string) {
@@ -68,7 +69,7 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 			"no token":            {none, 401},
 			"wrong token":         {wrong, 401},
 			"token in the URL":    {inQuery, 401},
-			"wrong subprotocol":   {socket("terminal, helmyard-token.nope"), 401},
+			"wrong subprotocol":   {socket("terminal, sessionbay-token.nope"), 401},
 			"foreign origin":      {origin("https://evil.example"), 403},
 			"opaque origin":       {origin("null"), 403},
 			"look-alike origin":   {origin("http://127.0.0.1.evil.example"), 403},
@@ -97,7 +98,7 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 	}
 	for name, change := range map[string]func(*http.Request){
 		"localhost": origin("http://localhost:5173"), "v6": origin("http://[::1]:1"), "allowed": origin("https://tunnel.example"),
-		"allowed host": host("tunnel.example"), "v6 host": host("[::1]:7171"), "own name": host("helmyard.localhost:7171"),
+		"allowed host": host("tunnel.example"), "v6 host": host("[::1]:7171"), "own name": host("sessionbay.localhost:7171"),
 	} {
 		if status, body := r.call("GET", "/api/agents", "", change); status != 200 {
 			t.Errorf("%s: %d %s", name, status, body)
@@ -125,7 +126,7 @@ func (r *rig) golden(method, path, body string, status int, want string) {
 }
 
 const sessionJSON = `{"id":"a","name":"AB-1 fix","label":"AB-1 fix","agent":"main","harness":"claude","model":"",
-	"permission_mode":"ask","cwd":"DIR","tmux_session":"helmyard-a","attach_command":"tmux attach a",
+	"permission_mode":"ask","cwd":"DIR","tmux_session":"sessionbay-a","attach_command":"tmux attach a",
 	"session_id":"conversation-a","state":"running","agent_exited":false,"resumable":false,"restart_run_id":"run-a","ticket_key":"AB-1",
 	"group_key":"ticket:AB-1","created_at":"2030-01-02T03:04:05Z","updated_at":"2030-01-02T03:04:05Z"}`
 
@@ -159,7 +160,8 @@ func TestShapes(t *testing.T) {
 	var snapshot map[string]any
 	r.check(json.Unmarshal([]byte(raw), &snapshot))
 	updated := fmt.Sprintf("%q", snapshot["updated_at"])
-	r.golden("GET", "/api/sessions/derived", "", 200, `{"sessions":[`+sessionJSON+`],"progress":[],"recovery_count":1,"unparseable_count":2,
+	r.golden("GET", "/api/sessions/derived", "", 200, `{"sessions":[`+strings.Replace(sessionJSON, "{", `{"project":"AB",`, 1)+`],"progress":[],"recovery_count":1,"unparseable_count":2,
+		"projects":[{"name":"AB","folder":"DIR"}],
 		"needs_you":[{"key":"k","name":"AB-1 fix","ledger_id":"a","session_id":"conversation-a","cwd":"DIR","ticket_key":"AB-1",
 			"group_key":"ticket:AB-1","asks":"question","prompt":"Go?","message":"Question: Go?","since":"0001-01-01T00:00:00Z","outside":false}],
 		"groups":[{"key":"ticket:AB-1","kind":"ticket","title":"AB-1","ticket_key":"AB-1","url":"https://tracker.example/browse/AB-1",
@@ -174,7 +176,7 @@ func TestShapes(t *testing.T) {
 	delete(health, "time")
 	got, err := json.Marshal(health)
 	r.check(err)
-	if want := `{"alerts":{"browser":true,"push":false,"seen_within_minutes":5},"clock":true,"commit":"","default_cwd":"/home/user","derived_updated_at":` + updated + `,"editor":{"installed":false,"running":false},"hooks":{"claude":true,"codex":false},"jira":true,"palette":"fern","status":"ok","tasks":"jira","unparseable_count":2,"version":"","ws_clients":0}`; string(got) != want {
+	if want := `{"alerts":{"browser":true,"push":false,"seen_within_minutes":5},"clock":true,"commit":"","default_cwd":"/home/user","derived_updated_at":` + updated + `,"editor":{"installed":false,"running":false},"hooks":{"claude":true,"codex":false},"jira":true,"palette":"bay","status":"ok","tasks":"jira","unparseable_count":2,"version":"","ws_clients":0}`; string(got) != want {
 		t.Errorf("healthz: %s", got)
 	}
 
@@ -419,5 +421,70 @@ func TestASessionTellsWithWhatItsAgentEnded(t *testing.T) {
 	r.sup.exited["a"] = true
 	if _, body := r.call("GET", "/api/sessions/a", ""); !strings.Contains(body, `"exit_code":3`) {
 		t.Error(body)
+	}
+}
+
+func TestJoinAGroup(t *testing.T) {
+	r := newRig(t)
+	r.add("lead")
+	r.add("other")
+	join := func(id, key string, status int) Session {
+		t.Helper()
+		got, raw := r.call("PATCH", "/api/sessions/"+id, `{"join":`+quote(key)+`}`)
+		var out struct{ Session Session }
+		if got != status || json.Unmarshal([]byte(raw), &out) != nil {
+			t.Fatalf("%s %s: %d %s", id, key, got, raw)
+		}
+		return out.Session
+	}
+	join("other", "parent_session:lead", 400) // it leads nothing
+	if s := join("lead", "name:release", 200); s.GroupKey != "name:release" || s.GroupName != "release" {
+		t.Fatalf("%+v", s)
+	}
+	if s := join("other", "ticket:AB-1", 200); s.GroupKey != "ticket:AB-1" {
+		t.Fatalf("%+v", s)
+	}
+	if s := join("other", "none", 200); s.GroupKey != "" || s.GroupName != "" {
+		t.Fatalf("%+v", s)
+	}
+	if s := join("other", "", 200); s.GroupKey != "" {
+		t.Fatalf("%+v", s)
+	}
+	for _, key := range []string{"name:", "name:a\u0007b", "ticket:nonsense", "parent_session:nobody", "folder:x"} {
+		join("other", key, 400)
+	}
+	if got, raw := r.call("PATCH", "/api/sessions/lead", `{"join":"none","group":"x"}`); got != 400 {
+		t.Fatalf("%d %s", got, raw)
+	}
+}
+
+func quote(text string) string {
+	out, _ := json.Marshal(text)
+	return string(out)
+}
+
+func TestStartAndMoveIntoTheGroupOfASession(t *testing.T) {
+	r := newRig(t)
+	r.add("lead")
+	r.add("helper", func(s *store.Session) { s.ParentSessionID = "lead" })
+	r.add("other")
+	status, raw := r.call("PATCH", "/api/sessions/other", `{"join":"parent_session:lead"}`)
+	var out struct{ Session Session }
+	if status != 200 || json.Unmarshal([]byte(raw), &out) != nil || out.Session.GroupKey != "parent_session:lead" || out.Session.GroupName != "" {
+		t.Fatalf("%d %s", status, raw)
+	}
+	// It stays so once the lead has ended.
+	_, err := r.store.MarkMissing("lead", "run-lead", store.StateRunning)
+	r.check(err)
+	if status, raw = r.call("POST", "/api/sessions", `{"cwd":"/x","join":"parent_session:lead"}`); status != 201 {
+		t.Fatalf("%d %s", status, raw)
+	}
+	if got := r.sup.launches[len(r.sup.launches)-1].GroupName; got != overview.Joined("lead") {
+		t.Errorf("%q", got)
+	}
+	for _, body := range []string{`{"cwd":"/x","join":"parent_session:nobody"}`, `{"cwd":"/x","join":"name:a","group":"b"}`} {
+		if status, raw = r.call("POST", "/api/sessions", body); status != 400 {
+			t.Errorf("%s: %d %s", body, status, raw)
+		}
 	}
 }

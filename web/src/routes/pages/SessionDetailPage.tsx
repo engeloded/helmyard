@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { AlertCircle, Ellipsis, GitBranch, House, PanelRight, X } from 'lucide-react'
-import { Badge, type BadgeProps } from '@/components/ui/badge'
+import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { WebTerminal } from '@/components/advanced/WebTerminal'
@@ -38,7 +38,7 @@ import type { AgentSetup, Session } from '@/api/types'
 import { ToList } from '@/components/simple/ToList'
 import { useSidebarLayout } from '@/lib/view'
 import { BackButton } from '../BackButton'
-import { LOOKS, terminalAgent, viewOf, waitFor, type SessionView as StateView } from '@/lib/sessionState'
+import { LOOKS, terminalAgent, viewOf, waitFor } from '@/lib/sessionState'
 import { PaneControls, PaneHandle } from '@/components/workspace/PaneControls'
 import { SplitMenu } from '@/components/workspace/SplitMenu'
 import { askCommand, showsView } from '@/lib/workspace/ask'
@@ -54,8 +54,8 @@ import { agentEndWords } from '@/lib/agentEnd'
 import { errorMessage } from '@/lib/errorMessage'
 import { isShell } from '@/lib/sessionKind'
 import { useWideScreen } from '@/lib/useWideScreen'
-import { ServersAwayOver } from '@/components/ServersAway'
-import { ServerLabel, serverTrouble } from '@/components/ServerLabel'
+import { ServersAwayOver, SessionServerNote } from '@/components/ServersAway'
+import { ServerLabel } from '@/components/ServerLabel'
 import { tellBack } from '@/lib/networkBack'
 import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
@@ -66,8 +66,6 @@ import { Tip } from '@/components/ui/tip'
 // connected only while it is shown. Chat is the conversation, read from the agent's transcript; a
 // session without one stays with the terminal.
 const TERMINAL_SUBPROTOCOLS = [terminalSubprotocol]
-
-const STATE_BADGES: Partial<Record<StateView, BadgeProps['variant']>> = { needs_you: 'warning', finished: 'news', running: 'success', idle: 'muted', open: 'muted', ended: 'muted' }
 
 export function SessionDetailPage() {
   // Typed by the router registration's params.parse: { sessionId: string }.
@@ -398,7 +396,7 @@ export function SessionDetailPage() {
       <ServerLabel of={sessionId} />
       {/* The terminal of an agent that ended still runs, which is not what the user asks. */}
       {stands && !isAway && !currentSession?.agent_exited && stands !== 'paused' && (
-        <Badge variant={STATE_BADGES[stands] ?? 'secondary'} className="text-xs">
+        <Badge variant={LOOKS[stands].badge} className="text-xs">
           {LOOKS[stands].label}
         </Badge>
       )}
@@ -462,7 +460,7 @@ export function SessionDetailPage() {
   return (
     <div data-fill-page className={cn('flex h-full flex-col', !titleHidden && !inChat && 'gap-1 md:gap-3')}>
       {oneLine && (
-        <PaneHandle data-chat-header={inChat || undefined} data-pane-bar={IN_PANE || undefined} className={cn('shrink-0 border-b border-border bg-background px-1', IN_PANE ? 'pl-3 pr-1.5' : 'pb-1 [@media(max-height:320px)]:pb-0')}>
+        <PaneHandle data-session-bar data-chat-header={inChat || undefined} data-pane-bar={IN_PANE || undefined} className={cn('shrink-0 border-b border-border bg-background px-1', IN_PANE ? 'pl-3 pr-1.5' : 'pb-1 [@media(max-height:320px)]:pb-0')}>
           <div className={cn('flex h-11 items-center gap-1 max-[429px]:gap-0', IN_PANE && 'h-[calc(2.625rem-1px)]')}>
             {backButton}
             {sessionsButton}
@@ -502,7 +500,7 @@ export function SessionDetailPage() {
         </div>
       )}
       {!titleHidden && (
-        <div data-chat-header={inChat || undefined} className={cn('flex flex-col gap-1 md:gap-3', inChat && 'shrink-0 border-b border-border bg-background px-4 pb-3', inChat && hasSidebar && 'pt-3')}>
+        <div data-session-bar data-chat-header={inChat || undefined} className={cn('flex flex-col gap-1 md:gap-3', inChat && 'shrink-0 border-b border-border bg-background px-4 pb-3', inChat && hasSidebar && 'pt-3')}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {hasSidebar && backButton}
             <div className="min-w-0 flex-1 basis-60">{heading(true)}</div>
@@ -571,9 +569,9 @@ export function SessionDetailPage() {
           {sidePanel}
         </SheetContent>
       </Sheet>
-      {server?.state === 'online' && serverTrouble(server) && <p role="status" className="shrink-0 break-words border-b border-border px-3 py-1.5 text-xs text-warning-foreground">{serverTrouble(server)}</p>}
+      <SessionServerNote server={server} isOverTerminal={view === 'terminal' && terminalWire !== null} isFlush={inChat} />
       {(loading || navigating) && !currentSession && (
-        <div className="text-sm text-muted-foreground animate-pulse">Loading session…</div>
+        <div className="text-sm text-muted-foreground">Loading session…</div>
       )}
       {error && !navigating && (
         <div className="flex items-center gap-2 text-sm text-destructive-text">
@@ -620,7 +618,7 @@ export function SessionDetailPage() {
           {view === 'terminal' && (
             <div className={cn('flex flex-1 flex-col overflow-hidden border-border bg-card', titleHidden ? 'min-h-0 border-t' : 'min-h-0 rounded-lg border md:p-1')}>
               {/* Without a live terminal the page says why, and opens no connection. */}
-              {currentSession && !hasLiveTmuxSession && <NoTerminalState reason={noTerminalReason(currentSession)} />}
+              {currentSession && !hasLiveTmuxSession && <NoTerminalState reason={noTerminalReason(currentSession)} isEnded={currentSession.state === 'dead'} />}
               {terminalWire && (
                 <WebTerminal
                   key={`${sessionId}:${terminalGeneration}`}

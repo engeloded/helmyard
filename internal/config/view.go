@@ -7,8 +7,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Settings is the configuration with its defaults filled in, for a page that shows it. The

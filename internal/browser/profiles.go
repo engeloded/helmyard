@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 )
 
-const pendingProfileCopy = ".helmyard-pending-copy"
+const pendingProfileCopy = ".sessionbay-pending-copy"
 
 // copyProfiles keeps the active profile intact. An unused copy from a prior
 // failed activation can be replaced with a fresh snapshot on retry.

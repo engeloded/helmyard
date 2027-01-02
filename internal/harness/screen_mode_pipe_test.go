@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // A project is not trusted: a pipe in the place of its settings must not hold up a start.

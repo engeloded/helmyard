@@ -20,9 +20,9 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/supervisor"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 const ownQuery = attachQuery + "&view=own"
@@ -265,7 +265,7 @@ func TestOwnTerminalSlowViewer(t *testing.T) {
 	hears(t, slow, websocket.BinaryMessage, "12345678")
 }
 
-// Through another Helmyard: a server of this version gives its own view, and an older one
+// Through another SessionBay: a server of this version gives its own view, and an older one
 // names no views and answers with tmux's bytes whatever is asked.
 func TestTheViewsOfAConnectedServer(t *testing.T) {
 	stream := newFakeOwnStream()

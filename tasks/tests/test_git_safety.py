@@ -91,7 +91,7 @@ def test_a_failed_question_is_no_answer(home, board, monkeypatch, command):
         return original(argv, *args, **kwargs)
 
     with monkeypatch.context() as patched:
-        patched.setattr("helmyard_tasks.git.subprocess.run", fail)
+        patched.setattr("sessionbay_tasks.git.subprocess.run", fail)
         code, answer = home.run(*CREATE, at=board)
 
     assert code == 1 and "broken" in answer["error"]

@@ -1,5 +1,6 @@
 import type { Session, Snapshot, UsageLimit, Activity, Wait } from '@/api/types'
 import type { DotTone } from '@/components/StateDot'
+import type { BadgeProps } from '@/components/ui/badge'
 
 /** How a session stands, as the pages show it. */
 export type SessionView = 'needs_you' | 'finished' | 'running' | 'idle' | 'open' | 'paused' | 'starting' | 'stopping' | 'ended' | 'away'
@@ -30,17 +31,19 @@ export function viewOf(session: Session & { activity?: Activity; paused?: UsageL
   return session.activity === 'idle' || session.activity === 'finished' ? 'idle' : 'open'
 }
 
-export const LOOKS: Record<SessionView, { tone: DotTone; label: string }> = {
-  needs_you: { tone: 'waiting', label: 'needs you' },
-  finished: { tone: 'finished', label: 'finished' },
-  running: { tone: 'live', label: 'running' },
-  idle: { tone: 'idle', label: 'idle' },
-  open: { tone: 'idle', label: 'open' },
-  paused: { tone: 'quiet', label: 'paused' },
-  starting: { tone: 'quiet', label: 'starting' },
-  stopping: { tone: 'quiet', label: 'stopping' },
-  ended: { tone: 'ended', label: 'ended' },
-  away: { tone: 'away', label: 'not known' },
+/** The one look of each state, on every surface: the dot (StateDot), the word, and the Badge that says it.
+ *  The table of docs/design.md, which sessionLooks.test.tsx pins. */
+export const LOOKS: Record<SessionView, { tone: DotTone; label: string; badge: NonNullable<BadgeProps['variant']> }> = {
+  needs_you: { tone: 'waiting', label: 'needs you', badge: 'warning' },
+  finished: { tone: 'finished', label: 'finished', badge: 'news' },
+  running: { tone: 'live', label: 'running', badge: 'running' },
+  idle: { tone: 'idle', label: 'idle', badge: 'muted' },
+  open: { tone: 'idle', label: 'open', badge: 'muted' },
+  paused: { tone: 'quiet', label: 'paused', badge: 'muted' },
+  starting: { tone: 'quiet', label: 'starting', badge: 'muted' },
+  stopping: { tone: 'quiet', label: 'stopping', badge: 'muted' },
+  ended: { tone: 'ended', label: 'ended', badge: 'muted' },
+  away: { tone: 'away', label: 'not known', badge: 'muted' },
 }
 
 /** The sessions that need an answer. */

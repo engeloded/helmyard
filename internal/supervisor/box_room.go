@@ -6,8 +6,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 // Claude's message box takes up less than half of its window. Of a text that is higher it shows only the

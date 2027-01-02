@@ -1,7 +1,7 @@
 import { chromium, devices, expect, firefox, test, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type CDPSession, type Page, type WebSocketRoute } from '@playwright/test'
 import { agentInput, expectWholeScreen, launchFakeAgent, launchMouseShell, onlyTmuxView, openViewer, rigTmux, viewerScreen, type AgentSession } from './agent-terminal'
 
-// The terminal in Helmyard's own view on a phone: a message box, one row of keys, and a finger
+// The terminal in SessionBay's own view on a phone: a message box, one row of keys, and a finger
 // that scrolls and selects.
 
 const PHONE = { ...devices['iPhone 13'], defaultBrowserType: undefined, deviceScaleFactor: 1 }
@@ -11,7 +11,7 @@ const HOLD_MS = 700
 const input = (page: Page) => page.getByTestId('phone-input')
 const box = (page: Page) => input(page).getByRole('textbox', { name: 'Message' })
 const button = (page: Page, name: string | RegExp) => input(page).getByRole('button', { name, exact: typeof name === 'string' })
-const term = <T>(page: Page, read: string): Promise<T> => page.evaluate(`(() => { const term = window.__helmyardXterm; return ${read} })()`)
+const term = <T>(page: Page, read: string): Promise<T> => page.evaluate(`(() => { const term = window.__sessionbayXterm; return ${read} })()`)
 const viewportY = (page: Page) => term<number>(page, 'term.buffer.active.viewportY')
 const selected = async (page: Page) => (await term<string>(page, 'term.getSelection()')).replace(/ +$/gm, '')
 const allText = (page: Page) =>

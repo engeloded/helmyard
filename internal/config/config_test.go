@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 func load(t *testing.T, content string) (*Config, error) {
@@ -62,13 +62,13 @@ func TestExample(t *testing.T) {
 	if other.APIKey == nil || other.APIKey.Env != "OTHER_API_KEY" || other.BaseURL != "https://example.com/anthropic" {
 		t.Errorf("other %+v", other)
 	}
-	if c.DefaultAgent != "claude-work" || c.Tasks.Mode != TasksJira || c.Tasks.Token.File != "/home/someone/.config/helmyard/jira-token" {
+	if c.DefaultAgent != "claude-work" || c.Tasks.Mode != TasksJira || c.Tasks.Token.File != "/home/someone/.config/sessionbay/jira-token" {
 		t.Errorf("default %q tasks %+v", c.DefaultAgent, c.Tasks)
 	}
 	if c.Projects["PROJ"].Folder != "/home/someone/code/main-app" || !slices.Equal(c.HookFolders, []string{"/home/someone/code"}) || !slices.Equal(c.ProjectOrder, []string{"PROJ"}) {
 		t.Errorf("folders %v %v", c.Projects, c.HookFolders)
 	}
-	if !slices.Equal(c.GroupBy, []string{"epic", "ticket", "parent_session", "folder"}) || c.Permissions != store.PermissionAsk {
+	if !slices.Equal(c.GroupBy, []string{"epic", "ticket", "parent_session"}) || c.Permissions != store.PermissionAsk {
 		t.Errorf("group %v %v", c.GroupBy, c.Permissions)
 	}
 	if c.Recovery.Default != store.RecoveryResume || c.Recovery.Helpers != recovery.HelpersWithParent ||
@@ -117,7 +117,7 @@ func TestNoConfig(t *testing.T) {
 		}
 		if len(c.Agents) != 2 || c.DefaultAgent != "claude" || c.Agents[1].Harness != store.HarnessCodex ||
 			c.Tasks.Mode != TasksOff || !c.TicketPattern.MatchString("AB-1") || c.Recovery.Default != store.RecoveryResume ||
-			c.Theme.Palette != "fern" {
+			c.Theme.Palette != "bay" {
 			t.Errorf("%s: %+v", name, c)
 		}
 	}
@@ -191,7 +191,7 @@ func TestBadFiles(t *testing.T) {
 		{"pattern matches nothing", "ticket_pattern: \"a*\"\n", "config.yaml:1: ticket_pattern: must not match empty text"},
 		{"permissions", "permissions: all\n", "config.yaml:1: permissions: \"all\" is not one of"},
 		{"helpers", "recovery: {helpers: x}\n", "config.yaml:1: recovery.helpers: \"x\" is not one of"},
-		{"palette", "theme: {palette: green}\n", "config.yaml:1: theme.palette: \"green\" is not one of fern, lichen, lagoon, iris, paper, graphite"},
+		{"palette", "theme: {palette: green}\n", "config.yaml:1: theme.palette: \"green\" is not one of seasons, bay, fern, lichen, lagoon, iris, paper, graphite"},
 		{"theme key", "theme: {colour: fern}\n", "config.yaml:1: theme.colour: unknown key"},
 		{"theme is a word", "theme: fern\n", "config.yaml:1: theme: needs a mapping"},
 		{"clock", "theme: {clock: maybe}\n", "config.yaml:1: theme.clock: needs true or false"},
@@ -273,5 +273,13 @@ func TestNamesTellsAConfiguredAgentFromABuiltInOne(t *testing.T) {
 		if got := [2]bool{c.Names("claude"), c.Names("codex")}; got != want {
 			t.Errorf("%q: %v", content, got)
 		}
+	}
+}
+
+// A folder was once a group. A file that still says so loads, and it counts for nothing.
+func TestOldGroupByFolderIsIgnored(t *testing.T) {
+	c := loaded(t, "group_by: [folder, ticket, folder]\n")
+	if !slices.Equal(c.GroupBy, []string{"ticket"}) {
+		t.Errorf("group %v", c.GroupBy)
 	}
 }

@@ -25,7 +25,7 @@ export const SECTIONS: Section[] = [
   },
   { id: 'keyboard', title: 'Keyboard', about: 'The keys of every command', groups: [], words: 'shortcuts keys bindings hotkeys keybindings' },
   {
-    id: 'agents', title: 'Agents', about: 'What Helmyard starts, and each agent’s own settings', words: 'hooks install approve folders codex update check',
+    id: 'agents', title: 'Agents', about: 'What SessionBay starts, and each agent’s own settings', words: 'hooks install approve folders codex update check',
     groups: [
       { title: 'Agents and shell', keys: ['agents', 'default_agent', 'permissions', 'shell'] },
       { title: 'Codex', keys: ['updates.codex'] },
@@ -44,8 +44,8 @@ export const SECTIONS: Section[] = [
       { title: 'ntfy', keys: ['alerts.ntfy.enabled', 'alerts.ntfy.server', 'alerts.ntfy.topic', 'alerts.ntfy.include_text', 'public_url', 'alerts.ntfy.token_env', 'alerts.ntfy.priority'] },
     ],
   },
-  { id: 'servers', title: 'Servers', about: 'Connect and manage other Helmyards', groups: [], words: 'connect ssh add remove' },
-  { id: 'network', title: 'Network', about: 'Who can reach Helmyard, and where', groups: [{ title: 'Access', keys: ['listen', 'allowed_origins'] }], words: 'port address' },
+  { id: 'servers', title: 'Servers', about: 'Connect and manage other SessionBays', groups: [], words: 'connect ssh add remove' },
+  { id: 'network', title: 'Network', about: 'Who can reach SessionBay, and where', groups: [{ title: 'Access', keys: ['listen', 'allowed_origins'] }], words: 'port address' },
   { id: 'remote', title: 'Remote access', about: 'Your phone or another computer, and who is logged in', words: 'devices logins log out phone computer browser connect address https qr code', groups: [] },
   { id: 'file', title: 'Config file', about: 'The same settings as text', groups: [], words: 'yaml' },
 ]

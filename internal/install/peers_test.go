@@ -7,17 +7,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/authkeys"
+	"github.com/engeloded/sessionbay/internal/authkeys"
 )
 
 const (
 	testKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBUcqbRVBPCrdM5hXAlC7lbhuSuBwKYzBt2ZDVtqgLK4"
-	ownKeys = "# mine\n" + testKey + " me@laptop\nfrom=\"10.0.0.1\" " + testKey + " about helmyard-peer\n"
+	ownKeys = "# mine\n" + testKey + " me@laptop\nfrom=\"10.0.0.1\" " + testKey + " about sessionbay-peer\n"
 
 	idOne, idTwo, idThree, idFour = "0123456789abcdef", "fedcba9876543210", "00000000000000aa", "00000000000000bb"
 	// loginKey is a key with which the user logs in, and that only looks like a line of ours.
-	loginKey = testKey + " helmyard-peer " + idThree + " laptop\n"
-	stays    = `laptop (` + idThree + `): it has no restrict; desk (` + idFour + `): it runs "/opt/other/helmyard"`
+	loginKey = testKey + " sessionbay-peer " + idThree + " laptop\n"
+	stays    = `laptop (` + idThree + `): it has no restrict; desk (` + idFour + `): it runs "/opt/other/sessionbay"`
 )
 
 func (r *rig) peerLine(program, id, name string) string {
@@ -38,7 +38,7 @@ func (r *rig) keys(text ...string) (file string) {
 // withPeers gives the user keys of their own, three lines of this install and one of another.
 func (r *rig) withPeers() (file, kept string) {
 	r.t.Helper()
-	program, other := r.paths().program, r.peerLine("/opt/other/helmyard", idFour, "desk")
+	program, other := r.paths().program, r.peerLine("/opt/other/sessionbay", idFour, "desk")
 	one := r.peerLine(program, idOne, "main1")
 	return r.keys(ownKeys, one, loginKey, "from=\"10.0.0.0/8\","+r.peerLine(program, idTwo, "box"), other, one), ownKeys + loginKey + other
 }
@@ -67,14 +67,14 @@ func TestAPurgeTakesOutTheLinesOfThisInstallAlone(t *testing.T) {
 		t.Errorf("the file is now\n%s", got)
 	}
 	asked, done, _ := strings.Cut(said, "Type \"delete\"")
-	if !strings.Contains(asked, "  in "+file+": the lines that let other Helmyards in: "+both+"\n    not made by this Helmyard, so they stay: "+stays+"\n") {
+	if !strings.Contains(asked, "  in "+file+": the lines that let other SessionBays in: "+both+"\n    not made by this SessionBay, so they stay: "+stays+"\n") {
 		t.Error(asked)
 	}
-	if !strings.Contains(done, "Removed from "+file+": the lines that let other Helmyards in: "+both+".\n") || !strings.Contains(done, "Left in "+file+", as this Helmyard did not make them: "+stays+". ") {
+	if !strings.Contains(done, "Removed from "+file+": the lines that let other SessionBays in: "+both+".\n") || !strings.Contains(done, "Left in "+file+", as this SessionBay did not make them: "+stays+". ") {
 		t.Error(done)
 	}
 	asked, done, _ = strings.Cut(r.purges(), "Type \"delete\"")
-	if strings.Contains(asked, "let other Helmyards in") || !strings.Contains(asked, "  in "+file+": nothing\n    not made by this Helmyard, so they stay: "+stays+"\n") ||
+	if strings.Contains(asked, "let other SessionBays in") || !strings.Contains(asked, "  in "+file+": nothing\n    not made by this SessionBay, so they stay: "+stays+"\n") ||
 		strings.Contains(done, "Removed from "+file) || r.read(file) != kept {
 		t.Error(asked, done)
 	}
@@ -84,7 +84,7 @@ func TestAPurgeTakesOutTheLinesOfThisInstallAlone(t *testing.T) {
 func TestATwinOfOurLineStays(t *testing.T) {
 	r := newRig(t)
 	r.check(r.install())
-	twin := testKey + " helmyard-peer " + idOne + " main1\n"
+	twin := testKey + " sessionbay-peer " + idOne + " main1\n"
 	file := r.keys(twin, r.peerLine(r.paths().program, idOne, "main1"))
 	if said := r.purges(); r.read(file) != twin {
 		t.Errorf("%s\n%s", r.read(file), said)
@@ -104,9 +104,9 @@ func TestTheProgramOfALineIsOurs(t *testing.T) {
 	r.check(err)
 	link := filepath.Join(r.home, "link")
 	r.check(os.Symlink(program, link))
-	ours := r.peerLine(program, idOne, "a") + r.peerLine(filepath.Join(real, "helmyard"), idOne, "b")
+	ours := r.peerLine(program, idOne, "a") + r.peerLine(filepath.Join(real, "sessionbay"), idOne, "b")
 	others := ""
-	for _, path := range []string{link, program + "2", program + "'", filepath.Dir(program) + "/../bin/helmyard", "/x" + program, strings.ToUpper(program)} {
+	for _, path := range []string{link, program + "2", program + "'", filepath.Dir(program) + "/../bin/sessionbay", "/x" + program, strings.ToUpper(program)} {
 		others += r.peerLine(path, idTwo, "c")
 	}
 	file := r.keys(ours, others)
@@ -145,7 +145,7 @@ func TestAPurgeLeavesAFileThatIsNotPlainlyTheUsers(t *testing.T) {
 		r.check(spoil(file))
 		asked, done, _ := strings.Cut(r.purges(), "Type \"delete\"")
 		if r.read(file) != before || !strings.Contains(asked, "  in "+file+": nothing, since ") || !strings.Contains(asked, name) || !strings.Contains(asked, "so they stay: "+both+"\n") ||
-			strings.Contains(done, "Removed from "+file) || !strings.Contains(done, "Left in "+file+": the lines that let other Helmyards in: "+both+". It was not changed: ") {
+			strings.Contains(done, "Removed from "+file) || !strings.Contains(done, "Left in "+file+": the lines that let other SessionBays in: "+both+". It was not changed: ") {
 			t.Errorf("%s: %s\n%s", name, asked, done)
 		}
 	}
@@ -166,9 +166,9 @@ func TestAPurgeNamesWhatWasChangedAfterTheQuestion(t *testing.T) {
 	}}))
 	said := r.out.String()
 	for _, want := range []string{
-		"Removed from " + file + ": the lines that let other Helmyards in: box (" + idTwo + ").\n",
-		"Left in " + file + ": the lines that let other Helmyards in: box (" + idThree + "). The file was changed by something else meanwhile. ",
-		"Left in " + file + ", as this Helmyard did not make them: main1 (" + idOne + `): it has the option "pty". `,
+		"Removed from " + file + ": the lines that let other SessionBays in: box (" + idTwo + ").\n",
+		"Left in " + file + ": the lines that let other SessionBays in: box (" + idThree + "). The file was changed by something else meanwhile. ",
+		"Left in " + file + ", as this SessionBay did not make them: main1 (" + idOne + `): it has the option "pty". `,
 	} {
 		if !strings.Contains(said, want) {
 			t.Errorf("no %q in\n%s", want, said)
@@ -176,15 +176,15 @@ func TestAPurgeNamesWhatWasChangedAfterTheQuestion(t *testing.T) {
 	}
 }
 
-func TestAnUninstallNamesTheLinesOfOtherHelmyards(t *testing.T) {
+func TestAnUninstallNamesTheLinesOfOtherSessionBays(t *testing.T) {
 	r := newRig(t)
 	r.check(r.install())
 	file, _ := r.withPeers()
 	before := r.read(file)
 	r.check(r.uninstall(Removal{}))
-	want := "Kept in " + file + ": the lines that let other Helmyards in: " + both + ". Without the program they are of no use. " +
-		"To remove them, delete the lines that run \"" + r.paths().program + "\" and have \"helmyard-peer\" near their end.\n" +
-		"Left in " + file + ", as this Helmyard did not make them: " + stays + ". Look before you delete one: it can be your own login, or serve another Helmyard.\n"
+	want := "Kept in " + file + ": the lines that let other SessionBays in: " + both + ". Without the program they are of no use. " +
+		"To remove them, delete the lines that run \"" + r.paths().program + "\" and have \"sessionbay-peer\" near their end.\n" +
+		"Left in " + file + ", as this SessionBay did not make them: " + stays + ". Look before you delete one: it can be your own login, or serve another SessionBay.\n"
 	if r.read(file) != before || !strings.Contains(r.out.String(), want) {
 		t.Error(r.out)
 	}

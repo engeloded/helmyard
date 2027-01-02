@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
-// Browser tests against the real daemon (bin/helmyard, built by "make build") with a real tmux of
+// Browser tests against the real daemon (bin/sessionbay, built by "make build") with a real tmux of
 // their own and fake agents: see e2e/setup.ts. One worker: the specs share the daemon.
 const iPhone = devices['iPhone 13']
 
@@ -21,7 +21,7 @@ export default defineConfig({
     navigationTimeout: 15_000,
     trace: 'retain-on-failure',
     // The login that the setup made. Set by then in every worker, which reads this file anew.
-    storageState: process.env.HELMYARD_E2E_STORAGE,
+    storageState: process.env.SESSIONBAY_E2E_STORAGE,
   },
   projects: [
     { name: 'desktop', testIgnore: ['phone.e2e.spec.ts', 'back-layers.e2e.spec.ts', 'back-routes.e2e.spec.ts'], use: { viewport: { width: 1440, height: 900 } } },

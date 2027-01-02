@@ -81,13 +81,13 @@ func archive(t *testing.T, entries ...entry) []byte {
 	return raw.Bytes()
 }
 
-const inner = "helmyard-1.1.0-linux-amd64/helmyard"
+const inner = "sessionbay-1.1.0-linux-amd64/sessionbay"
 
 // web serves an archive and checksums, and where the latest release leads.
 func web(t *testing.T, packed []byte, sums, latest string) Source {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
-		if q.UserAgent() != "helmyard" || len(q.Cookies()) > 0 || q.Header.Get("Referer") != "" {
+		if q.UserAgent() != "sessionbay" || len(q.Cookies()) > 0 || q.Header.Get("Referer") != "" {
 			t.Errorf("the server is told %v", q.Header)
 		}
 		switch q.URL.Path {
@@ -102,7 +102,7 @@ func web(t *testing.T, packed []byte, sums, latest string) Source {
 			http.Redirect(w, q, "/sums", http.StatusFound)
 		case "/sums":
 			_, _ = w.Write([]byte(sums))
-		case "/releases/download/v1.1.0/helmyard-1.1.0-linux-amd64.tar.gz":
+		case "/releases/download/v1.1.0/sessionbay-1.1.0-linux-amd64.tar.gz":
 			_, _ = w.Write(packed)
 		default:
 			http.NotFound(w, q)
@@ -118,7 +118,7 @@ func web(t *testing.T, packed []byte, sums, latest string) Source {
 }
 
 func sumsOf(packed []byte) string {
-	return fmt.Sprintf("%064d  other.tar.gz\n%x  helmyard-1.1.0-linux-amd64.tar.gz\n", 0, sha256.Sum256(packed))
+	return fmt.Sprintf("%064d  other.tar.gz\n%x  sessionbay-1.1.0-linux-amd64.tar.gz\n", 0, sha256.Sum256(packed))
 }
 
 func TestLatest(t *testing.T) {
@@ -143,11 +143,11 @@ func TestFetchTakesTheProgramWithTheRightChecksumOnly(t *testing.T) {
 	}{
 		"good":            {good, sumsOf(good), ""},
 		"other bytes":     {append(bytes.Clone(good), 0), sumsOf(good), "checksum"},
-		"no checksum":     {good, "", "has no helmyard-1.1.0-linux-amd64.tar.gz"},
+		"no checksum":     {good, "", "has no sessionbay-1.1.0-linux-amd64.tar.gz"},
 		"a link":          {linked, sumsOf(linked), "there is no"},
 		"nothing in it":   {archive(t), sumsOf(archive(t)), "there is no"},
 		"no archive":      {[]byte("text"), sumsOf([]byte("text")), "unpack"},
-		"sum of a prefix": {good, strings.ReplaceAll(sumsOf(good), "helmyard-1.1.0", "x-helmyard-1.1.0"), "has no"},
+		"sum of a prefix": {good, strings.ReplaceAll(sumsOf(good), "sessionbay-1.1.0", "x-sessionbay-1.1.0"), "has no"},
 	} {
 		dir := t.TempDir()
 		to := filepath.Join(dir, "stage", "next")

@@ -22,7 +22,7 @@ export const ESC_APART_MS = 80
 
 const special = (id: string) => SPECIAL_KEYS.find((key) => key.id === id)!
 
-const KEY = 'flex h-11 min-w-0 select-none items-center justify-center rounded-[13px] bg-secondary font-mono text-sm text-secondary-foreground touch-manipulation [-webkit-touch-callout:none] active:bg-primary active:text-primary-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground'
+const KEY = 'flex h-11 min-w-0 select-none items-center justify-center rounded-[11px] border border-border bg-card font-mono text-sm text-foreground touch-manipulation [-webkit-touch-callout:none] active:bg-primary active:text-primary-foreground aria-pressed:border-transparent aria-pressed:bg-primary aria-pressed:text-primary-foreground'
 const ROUND = 'flex h-11 w-11 shrink-0 select-none items-center justify-center rounded-full touch-manipulation disabled:opacity-40'
 
 export interface PhoneInputProps {

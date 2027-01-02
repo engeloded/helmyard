@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // rig is a room whose supervisor and clock are the test's.
@@ -122,7 +122,7 @@ func TestAMessageWaitsUntilTheSessionIsFree(t *testing.T) {
 	}
 	// The sender is told, and that ends it.
 	r.pass()
-	if len(r.typed) != 2 || !strings.HasPrefix(r.typed[1], "[Notice from Helmyard") || !strings.Contains(r.typed[1], m.ID) || !strings.Contains(r.typed[1], "delivered") {
+	if len(r.typed) != 2 || !strings.HasPrefix(r.typed[1], "[Notice from SessionBay") || !strings.Contains(r.typed[1], m.ID) || !strings.Contains(r.typed[1], "delivered") {
 		t.Fatalf("typed %q", r.typed)
 	}
 	r.pass()

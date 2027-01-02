@@ -14,10 +14,23 @@ const WORDS: Record<string, string> = {
   parent_session: 'Session that started it',
 }
 
+/** Each palette with its season, or as one with no scene. The file keeps the name alone. */
+const PALETTE_WORDS: Record<string, string> = {
+  bay: 'Bay, dusk',
+  seasons: 'Follow the seasons',
+  fern: 'Fern, spring',
+  lagoon: 'Lagoon, summer',
+  lichen: 'Lichen, autumn',
+  iris: 'Iris, winter',
+  paper: 'Paper, plain',
+  graphite: 'Graphite, plain',
+}
+
 /** `path` is the setting: what it means decides about some words. */
 export function wordOf(choice: string, path?: string): string {
+  if (path === 'theme.palette' && PALETTE_WORDS[choice]) return PALETTE_WORDS[choice]
   if (path === 'permissions') return modeName(undefined, choice as PermissionMode)
-  if (path === 'terminal.view') return choice === 'own' ? 'Helmyard’s own' : choice
+  if (path === 'terminal.view') return choice === 'own' ? 'SessionBay’s own' : choice
   if (path === 'terminal.agent_screen') return choice === 'agent' ? 'Agent’s choice' : 'Normal'
   if (WORDS[choice]) return WORDS[choice]
   const words = choice.replaceAll('_', ' ')

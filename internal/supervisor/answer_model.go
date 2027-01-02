@@ -5,8 +5,8 @@ import (
 	"log"
 	"slices"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // askedChoice is a choice that the agent asks about, with its question still on the screen.

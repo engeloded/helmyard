@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/cloudflared"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/remote"
+	"github.com/engeloded/sessionbay/internal/cloudflared"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
 // Whether Access guards the address of a tunnel is only seen from outside, and the user can change it at any
@@ -48,7 +48,7 @@ func (t *tunnelWatch) bare(s *Server) func() {
 		log.Print("api: a request came through the tunnel without a token of Cloudflare Access and was turned away")
 		if s.cfg.Tell != nil {
 			s.cfg.Tell(notifier.AddressEvent("Cloudflare does not guard your remote address",
-				"A request came through without Cloudflare Access, and Helmyard turned it away. Look at the Access application of this address."))
+				"A request came through without Cloudflare Access, and SessionBay turned it away. Look at the Access application of this address."))
 		}
 	}
 }
@@ -121,13 +121,13 @@ func (s *Server) tunnelWarning() string {
 	case watch.stopped:
 		return "the program of the tunnel does not run, so this address does not work. See: " + s.tunnelLog()
 	case watch.outside == remote.OutcomeOpen:
-		return "Cloudflare Access does not guard this address. Helmyard turns away everybody who comes without it, you too: look at the Access application of this address"
+		return "Cloudflare Access does not guard this address. SessionBay turns away everybody who comes without it, you too: look at the Access application of this address"
 	case watch.gone:
 		return goneTunnel
 	case watch.unconnected:
 		return "cloudflared runs, but has no connection to Cloudflare, so this address does not work. A firewall may stop it: it needs port 7844 to the internet. See: " + s.tunnelLog()
 	case watch.isRecent(s.now()):
-		return "in the last 24 hours a request came through the tunnel without Cloudflare Access, and Helmyard turned it away: look at the Access application of this address"
+		return "in the last 24 hours a request came through the tunnel without Cloudflare Access, and SessionBay turned it away: look at the Access application of this address"
 	case watch.outside == remote.OutcomeOther:
 		return "something else than the sign-in of your team answers at this address: look at the Access application, and at the DNS record of this name"
 	case watch.outside == remote.OutcomeUnreachable, watch.outside == remote.OutcomeUntrusted:

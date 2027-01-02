@@ -21,13 +21,13 @@ import (
 // holds the agents' logins is open. It starts when the user logs in.
 const (
 	// Label is the daemon's job.
-	Label = "local.helmyard"
+	Label = "local.sessionbay"
 	// AgentFile is the name of its property list in ~/Library/LaunchAgents.
 	AgentFile = Label + ".plist"
 	// LaunchdRestart is the command that restarts the daemon, for hints.
 	LaunchdRestart = "launchctl kickstart -k gui/$(id -u)/" + Label
 	// SystemdStart is the command that starts it on Linux.
-	SystemdStart = "systemctl --user start helmyard"
+	SystemdStart = "systemctl --user start sessionbay"
 
 	// maxFiles replaces launchd's limit of 256 open files, which the agents would inherit.
 	maxFiles = 10240
@@ -53,7 +53,7 @@ type Agent struct {
 // restarts a daemon that failed, and "serve --launchd" ends well where a restart is of no use.
 func LaunchAgent(a Agent) ([]byte, error) {
 	return Job{
-		Label: Label, By: "helmyard install", Args: []string{a.Shell, "-lc", `exec "$0" serve --launchd`, a.Program},
+		Label: Label, By: "sessionbay install", Args: []string{a.Shell, "-lc", `exec "$0" serve --launchd`, a.Program},
 		Log: a.Log, Env: a.Env, KeepGroup: true, ExitTimeout: exitTimeout,
 	}.Plist()
 }

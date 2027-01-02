@@ -3,23 +3,23 @@ import { devices, expect, type Browser, type BrowserContextOptions, type Page } 
 
 /** The machine of test/vm/run.sh, as its user and as a browser elsewhere sees it. */
 
-const folder = process.env.HELMYARD_VM!
-export const PORT = process.env.HELMYARD_VM_PORT!
+const folder = process.env.SESSIONBAY_VM!
+export const PORT = process.env.SESSIONBAY_VM_PORT!
 /** Plain http at the machine's own address in its network. */
 export const PLAIN = `http://10.0.2.15:${PORT}`
-export const SECURE = 'https://helmyard.test'
+export const SECURE = 'https://sessionbay.test'
 
 export const DESKTOP = `${folder}/desktop.json`
 export const PHONE = `${folder}/phone.json`
 export const phone: BrowserContextOptions = { ...devices['iPhone 13'], deviceScaleFactor: 1 }
 
-/** Runs a command in the machine, as the user of Helmyard. */
+/** Runs a command in the machine, as the user of SessionBay. */
 export function inMachine(command: string, input = ''): string {
   const quoted = `'${command.replaceAll("'", `'\\''`)}'`
   return execFileSync('ssh', ['-F', `${folder}/ssh_config`, 'vm', `sudo -iu tester sh -c ${quoted}`], { input, encoding: 'utf8', timeout: 60_000 })
 }
 
-export const loginCode = () => (JSON.parse(inMachine('helmyard login --json')) as { code: string }).code
+export const loginCode = () => (JSON.parse(inMachine('sessionbay login --json')) as { code: string }).code
 
 export const home = (page: Page) => page.getByRole('heading', { level: 1, name: 'Overview' })
 

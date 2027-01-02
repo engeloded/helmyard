@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/errorMessage'
 import { RESTARTS, updateTitle } from '@/lib/updateText'
 
-/** Updates the Helmyard of a server that is too old for this one. The user asks for it and confirms the
- *  version. The connection ends as that Helmyard restarts, and comes back by itself. */
+/** Updates the SessionBay of a server that is too old for this one. The user asks for it and confirms the
+ *  version. The connection ends as that SessionBay restarts, and comes back by itself. */
 export function ServerUpdate({ server: { key, name } }: { server: ServerStatus }) {
   const [found, setFound] = useState<UpdateStatus>()
   const [isAsking, setIsAsking] = useState(false)
@@ -42,7 +42,7 @@ export function ServerUpdate({ server: { key, name } }: { server: ServerStatus }
           </Button>
         </div>
       ) : offer && byHand ? (
-        <p className="break-words text-muted-foreground">Helmyard cannot update itself there: {byHand}</p>
+        <p className="break-words text-muted-foreground">SessionBay cannot update itself there: {byHand}</p>
       ) : offer ? (
         <div className="space-y-2">
           <p>

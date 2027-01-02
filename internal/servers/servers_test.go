@@ -20,9 +20,9 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/engeloded/helmyard/internal/authkeys"
-	"github.com/engeloded/helmyard/internal/peer"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/authkeys"
+	"github.com/engeloded/sessionbay/internal/peer"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
@@ -95,7 +95,7 @@ func TestFind(t *testing.T) {
 	if out, status := run(); status != exitNotFound || out != "" {
 		t.Errorf("%q %d", out, status)
 	}
-	for _, path := range []string{filepath.Join(bin, "helmyard"), filepath.Join(home, ".local", "bin", "helmyard")} {
+	for _, path := range []string{filepath.Join(bin, "sessionbay"), filepath.Join(home, ".local", "bin", "sessionbay")} {
 		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte("#!/bin/sh\necho \"$0 $*\"\n"), 0o700)); err != nil {
 			t.Fatal(err)
 		}
@@ -146,7 +146,7 @@ func TestKeys(t *testing.T) {
 func accept(t *testing.T, file string, say ...string) string {
 	t.Helper()
 	var out bytes.Buffer
-	a := Acceptor{File: file, Program: "/bin/helmyard", Hello: func() (peer.Hello, error) { return peer.Hello{Level: 1, ServerID: thereID}, nil }}
+	a := Acceptor{File: file, Program: "/bin/sessionbay", Hello: func() (peer.Hello, error) { return peer.Hello{Level: 1, ServerID: thereID}, nil }}
 	_ = a.Accept(strings.NewReader(strings.Join(say, "\n")), &out)
 	return out.String()
 }
@@ -158,7 +158,7 @@ func TestAcceptTakesBackOnlyItsOwnLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := authkeys.Path(t.TempDir())
-	login := strings.TrimSpace(pair.Public) + " helmyard-peer 0123456789abcdef laptop\n"
+	login := strings.TrimSpace(pair.Public) + " sessionbay-peer 0123456789abcdef laptop\n"
 	if err := errors.Join(os.Mkdir(filepath.Dir(file), 0o700), os.WriteFile(file, []byte(login), 0o600)); err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestAcceptSaysWhenItsLineWasChanged(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	a := Acceptor{File: file, Program: "/bin/helmyard", Hello: func() (peer.Hello, error) { return peer.Hello{Level: 1, ServerID: thereID}, nil }}
+	a := Acceptor{File: file, Program: "/bin/sessionbay", Hello: func() (peer.Hello, error) { return peer.Hello{Level: 1, ServerID: thereID}, nil }}
 	err = a.Accept(in, &out)
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 	last := lines[len(lines)-1]
@@ -420,8 +420,8 @@ func TestTheHubTellsWhichHooksAreMissing(t *testing.T) {
 	}
 }
 
-func TestHowToStartHelmyardThere(t *testing.T) {
-	const linux, mac = "systemctl --user start helmyard", "launchctl kickstart -k gui/$(id -u)/local.helmyard"
+func TestHowToStartSessionBayThere(t *testing.T) {
+	const linux, mac = "systemctl --user start sessionbay", "launchctl kickstart -k gui/$(id -u)/local.sessionbay"
 	for system, want := range map[string][2]bool{"linux": {true, false}, "darwin": {false, true}, "": {true, true}, "x\x1b": {true, true}} {
 		if got := startCommand(system); strings.Contains(got, linux) != want[0] || strings.Contains(got, mac) != want[1] || strings.Contains(got, "\x1b") {
 			t.Errorf("%q: %s", system, got)

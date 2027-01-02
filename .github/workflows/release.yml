@@ -1,7 +1,7 @@
 name: Release
 
 # A tag vX.Y.Z on develop makes a release, and vX.Y.Z-rc.N (or -alpha.N, -beta.N) a prerelease.
-# install.sh and "helmyard update" follow GitHub's latest release, which a prerelease never is.
+# install.sh and "sessionbay update" follow GitHub's latest release, which a prerelease never is.
 #
 # With keys in internal/update/release-keys this ends with a draft. The maintainer signs and publishes
 # it with packaging/sign-release.sh: the private key is never here. Without keys, only a prerelease
@@ -131,13 +131,13 @@ jobs:
           fi
       - name: The checksums fit, and the very program that is released runs
         env:
-          NAME: helmyard-${{ needs.version.outputs.version }}-${{ matrix.target }}
+          NAME: sessionbay-${{ needs.version.outputs.version }}-${{ matrix.target }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           shasum -a 256 -c SHA256SUMS
           tar -xzf "$NAME.tar.gz"
-          "$NAME/helmyard" version | tee version
-          grep -qF "helmyard $VERSION (commit $GITHUB_SHA" version
+          "$NAME/sessionbay" version | tee version
+          grep -qF "sessionbay $VERSION (commit $GITHUB_SHA" version
           "$NAME/install.sh" --dry-run --no-service --no-hooks --no-vscode
 
   publish:
@@ -166,11 +166,11 @@ jobs:
             gh release delete "$TAG" --yes
           fi
           gh release create "$TAG" --verify-tag --draft --generate-notes \
-              --title "Helmyard $VERSION" --prerelease="$PRERELEASE" \
-              "dist/helmyard-$VERSION-linux-amd64.tar.gz" \
-              "dist/helmyard-$VERSION-darwin-arm64.tar.gz" \
-              "dist/helmyard-$VERSION-darwin-amd64.tar.gz" \
-              dist/SHA256SUMS dist/install.sh
+              --title "SessionBay $VERSION" --prerelease="$PRERELEASE" \
+              "dist/sessionbay-$VERSION-linux-amd64.tar.gz" \
+              "dist/sessionbay-$VERSION-darwin-arm64.tar.gz" \
+              "dist/sessionbay-$VERSION-darwin-amd64.tar.gz" \
+              dist/SHA256SUMS dist/install.sh dist/migrate-*.sh
           if [ "$SIGNED" = true ]; then
             echo "The draft is ready. Sign and publish it on your own machine: \`packaging/sign-release.sh $TAG\`" |
                 tee -a "$GITHUB_STEP_SUMMARY"

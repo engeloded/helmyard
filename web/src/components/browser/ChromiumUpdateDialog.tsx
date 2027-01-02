@@ -6,7 +6,7 @@ import {
 import type { useBrowserRuntime } from '@/hooks/useBrowserRuntime'
 import type { ToastFn } from '@/routes/shellContext'
 
-const SEEN_PREFIX = 'helmyard-chromium-update-seen:'
+const SEEN_PREFIX = 'sessionbay-chromium-update-seen:'
 const PROGRESS = 'chromium-release-progress'
 const CHROMIUM_VERSION = /^\d+\.\d+\.\d+\.\d+$/
 

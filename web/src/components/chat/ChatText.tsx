@@ -7,7 +7,7 @@ import { showHidden } from './showHidden'
 
 function CodeBlock({ language, text }: { language: string; text: string }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
+    <div data-code className="overflow-hidden rounded-lg border border-border bg-card">
       <div className="flex items-center justify-between pl-3.5 pr-1 pt-1 text-[13px] text-muted-foreground">
         <span>{language || 'text'}</span>
         <CopyButton text={text} what="this code" />

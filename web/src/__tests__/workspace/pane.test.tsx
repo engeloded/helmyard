@@ -11,7 +11,7 @@ const parent = { location: { origin: window.location.origin }, postMessage: (mes
 let stop = () => {}
 
 const hear = (message: ToPane) =>
-  act(async () => void window.dispatchEvent(new MessageEvent('message', { data: { from: 'helmyard', ...message }, origin: window.location.origin, source: parent as unknown as Window })))
+  act(async () => void window.dispatchEvent(new MessageEvent('message', { data: { from: 'sessionbay', ...message }, origin: window.location.origin, source: parent as unknown as Window })))
 const place = (others: string[], focused = true) => hear({ kind: 'place', many: true, enlarged: false, focused, shown: focused, idle: ['tab 7'], others })
 const said = (kind: string) => told.filter((message) => message.kind === kind)
 
@@ -50,7 +50,7 @@ beforeEach(() => {
   vi.resetModules()
   told.length = 0
   stubScreen(500)
-  window.name = 'helmyard-pane-4'
+  window.name = 'sessionbay-pane-4'
   vi.spyOn(window, 'parent', 'get').mockReturnValue(parent as unknown as Window)
 })
 afterEach(() => {
@@ -64,7 +64,7 @@ afterEach(() => {
 describe('a page in a pane', () => {
   it('says that it is there and where it goes, and goes where it is sent', async () => {
     const router = await show()
-    expect(said('ready')).toEqual([{ from: 'helmyard', kind: 'ready', href: '/sessions/a' }])
+    expect(said('ready')).toEqual([{ from: 'sessionbay', kind: 'ready', href: '/sessions/a' }])
     await act(async () => void fireEvent.click(screen.getByRole('link', { name: 'History' })))
     await waitFor(() => expect(said('at').at(-1)).toMatchObject({ href: '/history', stepped: false }))
     await hear({ kind: 'go', href: '/sessions/c?view=chat', replace: false })
@@ -183,7 +183,7 @@ describe('a page in a pane', () => {
 
   it('hears only its own window', async () => {
     const router = await show()
-    const go = { from: 'helmyard', kind: 'go', href: '/history', replace: false }
+    const go = { from: 'sessionbay', kind: 'go', href: '/history', replace: false }
     await act(async () => {
       window.dispatchEvent(new MessageEvent('message', { data: go, origin: 'https://elsewhere.example', source: parent as unknown as Window }))
       window.dispatchEvent(new MessageEvent('message', { data: go, origin: window.location.origin, source: window }))
@@ -196,7 +196,7 @@ describe('a page in a pane', () => {
 describe('the view of a session in a pane', () => {
   it('is that of its address, whatever was chosen elsewhere', async () => {
     const { useSessionView } = await import('@/components/chat/sessionView')
-    localStorage.setItem('helmyard-session-views', JSON.stringify([['a', 'terminal']]))
+    localStorage.setItem('sessionbay-session-views', JSON.stringify([['a', 'terminal']]))
     const setAsked = vi.fn()
     let choose: (view: 'chat' | 'terminal') => void = () => {}
     const View = ({ asked }: { asked?: 'chat' | 'terminal' }) => {
@@ -211,7 +211,7 @@ describe('the view of a session in a pane', () => {
     act(() => choose('chat'))
     expect(setAsked).toHaveBeenCalledWith('chat')
     // The next pane that opens it starts with this one.
-    expect(localStorage.getItem('helmyard-session-views')).toContain('chat')
+    expect(localStorage.getItem('sessionbay-session-views')).toContain('chat')
     localStorage.clear()
   })
 })

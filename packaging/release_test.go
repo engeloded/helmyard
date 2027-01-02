@@ -30,7 +30,7 @@ func TestMain(m *testing.M) {
 		}
 	}
 	// The vulnerability database changes by the day and is not what is tested here.
-	_ = os.Setenv("HELMYARD_GOVULNCHECK", "true")
+	_ = os.Setenv("SESSIONBAY_GOVULNCHECK", "true")
 	os.Exit(m.Run())
 }
 
@@ -95,11 +95,11 @@ const target = runtime.GOOS + "-" + runtime.GOARCH
 func build(t *testing.T, source, version string) []byte {
 	t.Helper()
 	command(t, source, "packaging/release.sh", version)
-	raw, err := os.ReadFile(filepath.Join(source, "dist", "helmyard-"+version+"-"+target+".tar.gz"))
+	raw, err := os.ReadFile(filepath.Join(source, "dist", "sessionbay-"+version+"-"+target+".tar.gz"))
 	check(t, err)
 	command(t, filepath.Join(source, "dist"), "sh", "-c", "if command -v sha256sum >/dev/null; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi")
 	for arch, signed := range map[string]bool{"arm64": true, "amd64": false} {
-		mac, err := os.ReadFile(filepath.Join(source, "dist", "helmyard-"+version+"-darwin-"+arch+".tar.gz"))
+		mac, err := os.ReadFile(filepath.Join(source, "dist", "sessionbay-"+version+"-darwin-"+arch+".tar.gz"))
 		check(t, err)
 		checkMac(t, unpack(t, mac), arch, signed)
 	}
@@ -115,7 +115,7 @@ func checkMac(t *testing.T, dir, arch string, signed bool) {
 	if !strings.Contains(string(script), "\nos=darwin\narch="+arch+"\n") {
 		t.Errorf("%s: install.sh is not for it", arch)
 	}
-	program, err := macho.Open(filepath.Join(dir, "helmyard"))
+	program, err := macho.Open(filepath.Join(dir, "sessionbay"))
 	check(t, err)
 	defer program.Close()
 	const codeSignature = 0x1d // LC_CODE_SIGNATURE
@@ -148,7 +148,7 @@ func unpack(t *testing.T, archive []byte) string {
 			names = append(names, head.Name)
 		}
 	}
-	want := []string{"INSTALL", "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES", "helmyard", "install.sh"}
+	want := []string{"INSTALL", "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES", "sessionbay", "install.sh"}
 	if len(names) != len(want) {
 		t.Fatalf("the archive holds %q", names)
 	}
@@ -174,7 +174,7 @@ case "$1" in
 is-system-running) echo running ;;
 restart)
 	stop
-	HELMYARD_SESSION_PATH=$PATH "$HOME/.local/bin/helmyard" serve >>"$STATE/log" 2>&1 </dev/null &
+	SESSIONBAY_SESSION_PATH=$PATH "$HOME/.local/bin/sessionbay" serve >>"$STATE/log" 2>&1 </dev/null &
 	echo $! >"$STATE/pid" ;;
 disable | stop) stop ;;
 show) [ -f "$STATE/pid" ] && /bin/cat "$STATE/pid" ;;
@@ -241,14 +241,14 @@ func newSandbox(t *testing.T) *sandbox {
 	check(t, l.Close())
 	s.data = filepath.Join(s.home, "my data")
 	s.env = []string{"HOME=" + s.home, "PATH=" + s.stub, "STATE=" + state, "XDG_RUNTIME_DIR=" + filepath.Join(root, "run"),
-		"HELMYARD_DATA_DIR=" + s.data, "HELMYARD_ADDR=" + addr}
+		"SESSIONBAY_DATA_DIR=" + s.data, "SESSIONBAY_ADDR=" + addr}
 	t.Cleanup(func() {
 		if raw, err := os.ReadFile(filepath.Join(state, "pid")); err == nil {
 			if pid, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && pid > 1 {
 				_ = syscall.Kill(pid, syscall.SIGTERM)
 			}
 		}
-		tmux := exec.Command("tmux", "-S", filepath.Join(root, "run", "helmyard", "tmux.sock"), "kill-server")
+		tmux := exec.Command("tmux", "-S", filepath.Join(root, "run", "sessionbay", "tmux.sock"), "kill-server")
 		_ = tmux.Run() // there is none when the test passed
 		if t.Failed() {
 			log, _ := os.ReadFile(filepath.Join(state, "log"))
@@ -329,19 +329,19 @@ func TestReleaseInstallUpgradeAndUninstall(t *testing.T) {
 		}
 	}
 	s := newSandbox(t)
-	program := filepath.Join(s.home, ".local", "bin", "helmyard")
+	program := filepath.Join(s.home, ".local", "bin", "sessionbay")
 
 	dry := s.run(filepath.Join(unpack(t, first), "install.sh"), "--dry-run")
 	if entries, err := os.ReadDir(s.home); err != nil || len(entries) != 0 {
 		t.Fatalf("the dry run wrote %v:\n%s", entries, dry)
 	}
 	out := s.run(filepath.Join(unpack(t, first), "install.sh"), "--hooks", "--no-vscode")
-	if !strings.Contains(out, "/login#code=") || !strings.Contains(s.run(program, "version"), "helmyard 1.0.0 (commit ") {
+	if !strings.Contains(out, "/login#code=") || !strings.Contains(s.run(program, "version"), "sessionbay 1.0.0 (commit ") {
 		t.Fatal(out)
 	}
 
 	// From here on a shell that lacks the variable of the install.
-	s.env = slices.DeleteFunc(s.env, func(kv string) bool { return strings.HasPrefix(kv, "HELMYARD_DATA_DIR=") })
+	s.env = slices.DeleteFunc(s.env, func(kv string) bool { return strings.HasPrefix(kv, "SESSIONBAY_DATA_DIR=") })
 	if out := s.run(program, "login"); !strings.Contains(out, "/login#code=") {
 		t.Error(out)
 	}
@@ -359,7 +359,7 @@ func TestReleaseInstallUpgradeAndUninstall(t *testing.T) {
 
 	out = s.run(program, "uninstall", "--stop-sessions")
 	for _, path := range []string{program, program + ".previous", filepath.Join(s.home, ".config"),
-		filepath.Join(s.home, ".claude"), filepath.Join(s.home, ".codex"), filepath.Join(s.root, "run", "helmyard")} {
+		filepath.Join(s.home, ".claude"), filepath.Join(s.home, ".codex"), filepath.Join(s.root, "run", "sessionbay")} {
 		if _, err := os.Lstat(path); !os.IsNotExist(err) {
 			left, _ := filepath.Glob(path + "/*")
 			t.Errorf("%s is left: %v %v\n%s", path, err, left, out)
@@ -369,8 +369,8 @@ func TestReleaseInstallUpgradeAndUninstall(t *testing.T) {
 		t.Errorf("the data did not stay: %v", err)
 	}
 	// A purge later knows every file that a daemon made, and where.
-	out = s.answer("delete\n", filepath.Join(unpack(t, first), "helmyard"), "uninstall", "--purge")
-	for _, path := range []string{filepath.Join(s.home, "my data"), filepath.Join(s.home, ".local", "share", "helmyard")} {
+	out = s.answer("delete\n", filepath.Join(unpack(t, first), "sessionbay"), "uninstall", "--purge")
+	for _, path := range []string{filepath.Join(s.home, "my data"), filepath.Join(s.home, ".local", "share", "sessionbay")} {
 		if left, err := filepath.Glob(path + "/*"); err != nil || len(left) > 0 {
 			t.Errorf("left %q\n%s", left, out)
 		}
@@ -398,6 +398,6 @@ func TestAReleaseIsRefused(t *testing.T) {
 	// The pages are not in git, so the tree stays clean.
 	write(t, filepath.Join(source, "internal", "webui", "dist", "index.html"), "page", 0o600)
 	write(t, filepath.Join(source, "internal", "webui", "dist", "licences", "npm-packages.txt"), "licences", 0o600)
-	t.Setenv("HELMYARD_GOVULNCHECK", "false")
+	t.Setenv("SESSIONBAY_GOVULNCHECK", "false")
 	refused("1.0.0", "found vulnerabilities")
 }

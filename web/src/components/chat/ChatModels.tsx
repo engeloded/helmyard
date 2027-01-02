@@ -15,7 +15,7 @@ import { menuProblem } from './menuProblem'
 import { Tip } from '@/components/ui/tip'
 
 const REFUSALS: Partial<Record<ChatRefusal, string>> = {
-  'not-found': 'Helmyard cannot type into this session. Change it in Terminal.',
+  'not-found': 'SessionBay cannot type into this session. Change it in Terminal.',
   dead: 'The session has ended.',
   busy: 'The agent works, or something else is on its screen. Try again when it is done.',
   question: 'The agent asks you something. Answer that first.',
@@ -24,7 +24,7 @@ const REFUSALS: Partial<Record<ChatRefusal, string>> = {
   'side-pane': 'Terminal is in the pane beside the conversation. Leave it there first.',
 }
 
-const refusalOf = (reason: ChatRefusal | undefined) => (reason && REFUSALS[reason]) ?? 'Helmyard could not check whether the agent is ready. Nothing was changed.'
+const refusalOf = (reason: ChatRefusal | undefined) => (reason && REFUSALS[reason]) ?? 'SessionBay could not check whether the agent is ready. Nothing was changed.'
 
 /** What the user has to know when the agent does not run with the choice. */
 function problemOf({ outcome, reason }: ModelChosen): string {

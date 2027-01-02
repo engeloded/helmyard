@@ -53,7 +53,7 @@ test('a page that was opened by its address goes up, page by page, to the home p
     await test.step(address, async () => {
       // A new tab has no history behind it, as an app that an alert or a shortcut starts.
       const tab = await page.context().newPage()
-      await tab.addInitScript((id) => localStorage.setItem('helmyard-session-views', JSON.stringify([[id, 'terminal']])), shell.id)
+      await tab.addInitScript((id) => localStorage.setItem('sessionbay-session-views', JSON.stringify([[id, 'terminal']])), shell.id)
       await tab.goto(baseURL + address.replace('SHELL', shell.id).replace('CHAT', chat.id))
       await ready(tab)
       for (const parent of above) {

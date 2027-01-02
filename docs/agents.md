@@ -1,16 +1,17 @@
-# Helmyard: instructions for agents
+# SessionBay: instructions for agents
 
 `AGENTS.md` and `CLAUDE.md` are both links to this file, `docs/agents.md`. Change it here only. Paths are from the root of
 the repository.
 
-Read `README.md` for what Helmyard does, `docs/architecture.md` for how the parts fit together and `CONTRIBUTING.md` for how
+Read `README.md` for what SessionBay does, `docs/architecture.md` for how the parts fit together and `CONTRIBUTING.md` for how
 to build and test it.
 
 ## Rules
 
+- Read `docs/design.md` before you change anything that is seen.
 - The core knows no skill, ticket prefix, branch name or company. Such things belong in the configuration.
 - Nothing starts work by itself, nothing answers an agent for the user, and no feature makes the agents use more tokens.
-- Tests use a private folder, a private tmux socket and a free port. Never touch an installed Helmyard, its data or the
+- Tests use a private folder, a private tmux socket and a free port. Never touch an installed SessionBay, its data or the
   user's own tmux server and agent settings.
 - Stop only processes you started, by PID. Never by name: other sessions run the same programs.
 - Never print the environment. Never commit keys, tokens, personal paths, private domains or real conversations. Test data is

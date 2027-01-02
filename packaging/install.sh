@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs or upgrades Helmyard for the user who runs it. All of it is in the program:
+# Installs or upgrades SessionBay for the user who runs it. All of it is in the program:
 # "./install.sh --help" lists the answers that can be given as flags.
 set -eu
 
@@ -33,6 +33,6 @@ esac
 [ "$(id -u)" != 0 ] || die "do not run this as root: it installs for the user who runs it"
 
 # The program is not notarized: macOS would not run a copy that is marked as downloaded.
-if [ "$os" = darwin ]; then xattr -d com.apple.quarantine "$here/helmyard" 2>/dev/null || true; fi
+if [ "$os" = darwin ]; then xattr -d com.apple.quarantine "$here/sessionbay" 2>/dev/null || true; fi
 
-exec "$here/helmyard" install "$@"
+exec "$here/sessionbay" install "$@"

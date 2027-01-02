@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/browser/hostgraphics"
-	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/sessionbay/internal/browser/hostgraphics"
+	"github.com/engeloded/sessionbay/internal/service"
 )
 
 type graphicsMode string

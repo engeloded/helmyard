@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Rewind is how an agent's program goes back to an earlier message of the user. It forgets that

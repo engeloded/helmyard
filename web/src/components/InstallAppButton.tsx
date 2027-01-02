@@ -9,7 +9,7 @@ export function InstallAppButton({ available, onInstall }: InstallPromptState) {
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-3">
       <span className="text-sm text-muted-foreground">Install app</span>
-      <Tip label="Install Helmyard on this device">
+      <Tip label="Install SessionBay on this device">
         <Button
           variant="ghost"
           size="sm"

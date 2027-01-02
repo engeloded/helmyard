@@ -12,7 +12,7 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/engeloded/helmyard/internal/guard"
+	"github.com/engeloded/sessionbay/internal/guard"
 )
 
 // When the user goes back to an earlier message, Claude goes on in the same file. The next message

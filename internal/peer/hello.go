@@ -11,13 +11,13 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
 	// marker begins the line with which a bridge starts. Before it there can be what the start-up
 	// files of a shell print.
-	marker = "helmyard-bridge: "
+	marker = "sessionbay-bridge: "
 	// maxNoise bounds what is skipped before the marker, and maxHello the line itself.
 	maxNoise = 64 << 10
 	maxHello = 16 << 10
@@ -29,17 +29,17 @@ const (
 	NotRunning = "not_running" // there is no daemon on that machine
 	Failed     = "failed"
 	Revoked    = "revoked" // its line in authorized_keys is gone
-	// LineChanged is that the line is there, and is not as Helmyard made it.
+	// LineChanged is that the line is there, and is not as SessionBay made it.
 	LineChanged = "line_changed"
 )
 
 // ErrNoBridge is that something else than a bridge answered.
-var ErrNoBridge = errors.New("no Helmyard answered")
+var ErrNoBridge = errors.New("no SessionBay answered")
 
 // ServerIDPattern is what a daemon calls itself for good.
 var ServerIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-// Hello is the first thing a bridge says. It only ever gains fields: a Helmyard of any other level
+// Hello is the first thing a bridge says. It only ever gains fields: a SessionBay of any other level
 // has to understand it.
 type Hello struct {
 	Level    int    `json:"level"`
@@ -50,7 +50,7 @@ type Hello struct {
 	Alerts bool `json:"alerts"`
 	// MissingHooks are the agents there that are installed and lack the app's hooks, so that their
 	// sessions cannot say that they need the user. It is absent, and nil here, when that is not known,
-	// as from a Helmyard of before this field.
+	// as from a SessionBay of before this field.
 	MissingHooks []string `json:"missing_hooks,omitzero"`
 	// Refused is one of the reasons above, and then the bridge ends.
 	Refused string `json:"refused,omitempty"`
@@ -62,9 +62,9 @@ type Refusal struct{ Reason, Problem string }
 
 func (r *Refusal) Error() string {
 	if r.Reason == NotRunning {
-		return "Helmyard is not running there"
+		return "SessionBay is not running there"
 	}
-	return "Helmyard there could not connect: " + r.Problem
+	return "SessionBay there could not connect: " + r.Problem
 }
 
 func writeHello(w io.Writer, hello Hello) error {

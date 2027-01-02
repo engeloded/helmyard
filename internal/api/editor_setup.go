@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/editor"
-	"github.com/engeloded/helmyard/internal/update"
+	"github.com/engeloded/sessionbay/internal/editor"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 const (
@@ -146,7 +146,7 @@ func (s *Server) installEditor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Version != e.Pin.Version {
-		writeJSON(w, http.StatusConflict, apiError{Error: "Helmyard installs VS Code " + e.Pin.Version + " now: look at its license again", Reason: "editor_changed"})
+		writeJSON(w, http.StatusConflict, apiError{Error: "SessionBay installs VS Code " + e.Pin.Version + " now: look at its license again", Reason: "editor_changed"})
 		return
 	}
 	current := s.editorState().Version
@@ -209,7 +209,7 @@ func (s *Server) runEditorJob(w http.ResponseWriter, r *http.Request, action, ve
 	if !begun {
 		done()
 		if appBusy {
-			writeJSON(w, http.StatusConflict, apiError{Error: "Helmyard is updating: try again when it is done", Reason: "update_busy"})
+			writeJSON(w, http.StatusConflict, apiError{Error: "SessionBay is updating: try again when it is done", Reason: "update_busy"})
 		} else {
 			writeJSON(w, http.StatusConflict, apiError{Error: "Another VS Code operation is in progress", Reason: "editor_busy"})
 		}
@@ -232,7 +232,7 @@ func (s *Server) runEditorJob(w http.ResponseWriter, r *http.Request, action, ve
 		defer cancel()
 		err := do(ctx)
 		if err != nil && ctx.Err() != nil {
-			err = fmt.Errorf("Helmyard stopped before this was done: %w", err)
+			err = fmt.Errorf("SessionBay stopped before this was done: %w", err)
 		}
 		if err != nil {
 			log.Printf("api: editor %s: %v", action, err)
