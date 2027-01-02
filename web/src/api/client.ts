@@ -10,7 +10,7 @@ import type { FolderChoice } from './folderChoice'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { CloudflareStatus, LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus, TailscaleStatus } from './remote'
-import type { HookStatus, SetupInfo, TasksSetup } from './setup'
+import type { HookStatus, SetupInfo } from './setup'
 import type { ServerList } from './servers'
 import type { BoardRead } from './tasks'
 import type { UpdateStatus } from './update'
@@ -495,20 +495,7 @@ export async function finishSetup(): Promise<void> {
   await call('/setup/done', { method: 'POST' })
 }
 
-/** Asks a Python on the daemon's machine, so only for who chose SessionBay Tasks. */
-export function getTasksSetup(): Promise<TasksSetup> {
-  return get('/setup/tasks')
-}
-
-/** Removes the ticket engine. Boards and tickets stay. */
-export function uninstallTasks(): Promise<TasksSetup> {
-  return change('POST', '/setup/tasks/uninstall')
-}
-
-/** Installs the ticket engine. It answers at once, and the install goes on. */
-export function installTasks(): Promise<TasksSetup> {
-  return change('POST', '/setup/tasks/install')
-}
+export { getTasksSetup, installTasks, uninstallTasks } from './tasksSetup'
 
 export async function getHooks(): Promise<HookStatus[]> {
   return (await get<{ items: HookStatus[] }>('/hooks')).items
