@@ -149,10 +149,10 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci --ignore-scripts
         working-directory: web
-      - name: Install tmux, lsof and an SSH server for the tests
+      - name: Install tmux, lsof, an SSH server and more login shells for the tests
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends tmux lsof openssh-server
+          sudo apt-get install -qy --no-install-recommends tmux lsof openssh-server zsh fish
           tmux -V
       # Those of packaging/ are in the job "install". Those that need a real Claude Code or Codex
       # never run here: see .github/expected-skips.txt.

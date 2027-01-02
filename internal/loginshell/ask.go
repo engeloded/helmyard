@@ -81,39 +81,37 @@ func run(ctx context.Context, shell Shell, q question) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ended := make(chan error, 1)
-	go func() { ended <- cmd.Wait() }()
+	ended := make(chan struct{})
+	var status error // once it ended
+	go func() { status = cmd.Wait(); close(ended) }()
 	read := make(chan string, 1)
 	go func() { read <- answerIn(r) }()
 
 	kill := func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	var failed error
-	gone := (<-chan error)(ended)
+	gone := ended // nil after that
 	var closed <-chan time.Time
 	for {
 		select {
 		case answer := <-read:
-			if answer != "" {
-				if gone != nil { // what asks may be about to become another program, which reaps nothing
-					select {
-					case <-gone:
-					case <-time.After(closeDelay):
-					}
+			// The shell ends about now, if it does not print without end. What asks may be about to become
+			// another program, which reaps nothing.
+			select {
+			case <-ended:
+			case <-time.After(closeDelay):
+				if answer != "" {
+					return answer, nil
 				}
+				kill()
+				return "", errNoAnswer
+			}
+			if answer != "" {
 				return answer, nil
 			}
-			if gone != nil { // it ends about now, or prints without end
-				select {
-				case failed = <-gone:
-				case <-time.After(closeDelay):
-					kill()
-				}
-			}
-			return "", cmp.Or(failed, errNoAnswer)
-		case failed = <-gone:
+			return "", cmp.Or(status, errNoAnswer)
+		case <-gone:
 			gone, closed = nil, time.After(closeDelay) // something that it left may hold the pipe
 		case <-closed:
-			return "", cmp.Or(failed, errNoAnswer)
+			return "", cmp.Or(status, errNoAnswer)
 		case <-ctx.Done():
 			if gone != nil { // else its number may be another's by now
 				kill()
