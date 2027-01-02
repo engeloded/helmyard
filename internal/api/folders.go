@@ -44,7 +44,8 @@ func (s *Server) folders(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, apiError{Error: "the path has to start with / or ~/"})
 		return
 	}
-	path = filepath.Clean(path)
+	// From the root, so that no ".." is left: below here a path is only ever a folder and a name in it.
+	path = filepath.Clean("/" + path)
 	ctx, cancel := context.WithTimeout(r.Context(), listWait)
 	defer cancel()
 	found, truncated, err := s.listFolders(ctx, path, query.Get("hidden") == "1", query.Get("prefix"))
@@ -129,21 +130,18 @@ func (s *Server) listFolders(ctx context.Context, dir string, hidden bool, prefi
 func (s *Server) foldersAmong(ctx context.Context, dir string, entries []fs.DirEntry) []Folder {
 	ctx, cancel := context.WithTimeout(ctx, childWait)
 	defer cancel()
-	// Takes only names below dir, without "..", and still follows links to anywhere.
-	inside := os.DirFS(dir)
 	looks := make([]*job[folderChild], len(entries))
 	for i, entry := range entries {
-		name, isDir := entry.Name(), entry.IsDir()
-		full := filepath.Join(dir, name)
+		full, isDir := filepath.Join(dir, entry.Name()), entry.IsDir()
 		looks[i] = s.looks.children.run(full, func() folderChild {
 			s.looks.touching(full)
 			if !isDir {
-				target, err := fs.Stat(inside, name)
+				target, err := os.Stat(full)
 				if err != nil || !target.IsDir() {
 					return folderChild{}
 				}
 			}
-			_, err := fs.Stat(inside, name+"/.git")
+			_, err := os.Stat(filepath.Join(full, ".git"))
 			return folderChild{dir: true, git: err == nil}
 		})
 	}

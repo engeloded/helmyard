@@ -102,6 +102,11 @@ func TestFoldersWithDotsAndLinksOut(t *testing.T) {
 	if status != 200 || !strings.Contains(raw, want) {
 		t.Error(status, raw)
 	}
+	// The path is cleaned before it is used and answered.
+	status, raw = r.call("GET", "/api/folders?path="+url.QueryEscape("/../"+root+"//c../../a..b/./"), "")
+	if want := fmt.Sprintf(`"path":%q`, filepath.Join(root, "a..b")); status != 200 || !strings.Contains(raw, want) {
+		t.Error(status, raw)
+	}
 }
 
 // touched counts the looks at each folder, and lets those at the hung ones wait until the test ends.
