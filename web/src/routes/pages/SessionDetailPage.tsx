@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { AlertCircle, Ellipsis, GitBranch, House, PanelRight, X } from 'lucide-react'
+import { AlertCircle, Ellipsis, House, PanelRight, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { GitLogo } from '@/components/ui/git-logo'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { WebTerminal } from '@/components/advanced/WebTerminal'
@@ -334,7 +335,7 @@ export function SessionDetailPage() {
         aria-expanded={sideOpen}
         onClick={() => setSideOpen(!sideOpen)}
       >
-        <GitBranch aria-hidden="true" className="h-4 w-4" />
+        <GitLogo aria-hidden="true" className="h-4 w-4" />
         <span className="hidden md:inline">Git</span>
         {changedFiles > 0 && <span className="text-xs tabular-nums text-muted-foreground max-md:absolute max-md:top-1 max-md:right-0.5 max-md:text-[11px] max-md:leading-none in-data-pane:max-md:top-0">{changedFiles > 999 ? '999+' : changedFiles}</span>}
       </Button>

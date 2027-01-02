@@ -1,6 +1,7 @@
 import type { Listed, ListedSession, OutsideWait } from '@/hooks/useSessionSource'
 import { refOf, splitRef } from './serverRef'
 import { isQuestion, viewOf, type SessionView } from './sessionState'
+import { byCreation, sessionTree, type Place } from './sessionTree'
 
 /** The parts of the list, the most urgent first. A session is in one by how it stands, a group by its most urgent one. */
 export const SECTIONS = [
@@ -27,6 +28,8 @@ export interface Block {
   /** The ref of the session that started the others, while it is here. It is the first then. */
   lead?: string
   items: ListedSession[]
+  /** Where each of a group stands below its lead or its heading. */
+  places?: ReadonlyMap<string, Place<ListedSession>>
 }
 
 export interface ListSection {
@@ -54,7 +57,7 @@ export const isWaiting = (item: ListedSession) => {
 /** Whether its agent cannot go on, as opposed to one that finished its turn. */
 export const isBlocked = (item: ListedSession) => sectionOf(item) === 'needs you'
 
-const byStart = (a: ListedSession, b: ListedSession) => Date.parse(a.session.created_at) - Date.parse(b.session.created_at) || a.ref.localeCompare(b.ref)
+const byStart = (a: ListedSession, b: ListedSession) => byCreation(a.session, b.session)
 
 /** Activity younger than this counts as now, so that agents that work side by side do not keep changing places. */
 const JUST_NOW_MS = 60_000
@@ -64,44 +67,33 @@ const activeAt = ({ session }: ListedSession, recent: number) => Math.min(Date.p
 const lastActive = (items: ListedSession[], recent: number) => Math.max(...items.map((one) => activeAt(one, recent)))
 const oldest = (items: ListedSession[]) => [...items].sort(byStart)[0]
 
-/** The session at the top of those of its group that look after this one. */
-function leadOf(item: ListedSession, byRef: ReadonlyMap<string, ListedSession>): ListedSession {
-  const seen = new Set<string>()
-  let lead = item
-  while (lead.helperOf && !seen.has(lead.ref)) {
-    seen.add(lead.ref)
-    const next = byRef.get(lead.helperOf)
-    if (!next || next.group?.key !== item.group?.key) break
-    lead = next
-  }
-  return lead
-}
-
 /** Whether this session is the one whose helpers the group is. Its key names it. */
-const isParentOfGroup = ({ ref, server, group }: ListedSession) => group?.kind === 'parent_session' && group.key === refOf(server, `parent_session:${splitRef(ref).id}`)
+export const leadsGroup = (ref: string, server: string, group: { key: string; kind?: string }) =>
+  group.kind === 'parent_session' && group.key === refOf(server, `parent_session:${splitRef(ref).id}`)
 
-/** A group in the order it shows: the last active first, and a helper after its lead, in the order of its start. */
-function groupBlock(members: ListedSession[], byRef: ReadonlyMap<string, ListedSession>, recent: number): Block {
+/** A group in the order it shows: each session followed by those it started, in the order of their start.
+ *  Without a lead, the tree that was last active comes first. */
+function groupBlock(members: ListedSession[], recent: number): Block {
   const group = members[0].group!
-  const parent = members.find(isParentOfGroup)
-  const units = new Map<ListedSession, ListedSession[]>()
-  for (const item of [...members].sort(byStart)) {
-    const lead = parent ?? leadOf(item, byRef)
-    units.set(lead, item === lead ? [item, ...(units.get(lead) ?? [])] : [...(units.get(lead) ?? []), item])
+  const parent = members.find((item) => leadsGroup(item.ref, item.server, group))
+  const places = sessionTree([...members].sort(byStart), { ref: (item) => item.ref, above: (item) => item.starters?.map(({ id }) => id) ?? [], compare: byStart, lead: parent, gathers: true })
+  const units: ListedSession[][] = []
+  for (const { item, above } of places) {
+    if (above.length === 0) units.push([item])
+    else units[units.length - 1].push(item)
   }
-  const items = [...units.values()].sort((a, b) => lastActive(b, recent) - lastActive(a, recent) || byStart(a[0], b[0])).flat()
-  return { id: group.key, group, lead: parent?.ref, items }
+  const items = units.sort((a, b) => lastActive(b, recent) - lastActive(a, recent) || byStart(a[0], b[0])).flat()
+  return { id: group.key, group, lead: parent?.ref, items, places: new Map(places.map((place) => [place.item.ref, place])) }
 }
 
 /** One that has no group, or none with another in it, stands on its own. */
 function blocksOf(active: ListedSession[], recent: number): Block[] {
-  const byRef = new Map(active.map((item) => [item.ref, item]))
   const groups = new Map<string, ListedSession[]>()
   for (const item of active) if (item.group) groups.set(item.group.key, [...(groups.get(item.group.key) ?? []), item])
   const together = [...groups.values()].filter((members) => members.length > 1)
   const grouped = new Set(together.flat())
   return [
-    ...together.map((members) => groupBlock(members, byRef, recent)),
+    ...together.map((members) => groupBlock(members, recent)),
     ...active.filter((item) => !grouped.has(item)).map((item) => ({ id: item.ref, items: [item] })),
   ]
 }

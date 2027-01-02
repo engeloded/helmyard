@@ -47,7 +47,7 @@ export const aboutWords = <T>(about: T): T =>
   changed(about, (all) => {
     const related = (session: Thing) => (isNew(session.harness, WORDS.harness) || isNew(session.state, WORDS.state) ? null : withEnd(session))
     const happened = (item: Thing) => (isNew(item.what, WORDS.happening) ? null : inOldWords(item, 'harness', WORDS.harness))
-    const lists = ['helpers', 'same_work', 'nearby'].reduce((thing, name) => each(thing, name, related), each(all, 'timeline', happened))
+    const lists = ['started_by', 'helpers', 'same_work', 'nearby'].reduce((thing, name) => each(thing, name, related), each(all, 'timeline', happened))
     return isThing(lists.parent) ? { ...lists, parent: related(lists.parent) ?? undefined } : lists
   })
 

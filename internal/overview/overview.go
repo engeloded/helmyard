@@ -217,22 +217,22 @@ func TicketURL(site, key string) string {
 	return strings.TrimRight(site, "/") + "/browse/" + key
 }
 
-// HelperOf is the outermost live session above this one, "" when there is none or when the
-// sessions above started each other in a circle. exited holds the sessions whose agent has
-// ended, which are not live although their pane may run on.
-func (v *View) HelperOf(id string, exited map[string]bool) string {
-	seen, found := map[string]bool{id: true}, ""
+// Above returns the nearest and the outermost live session above this one, both "" when there
+// is none or when the sessions above started each other in a circle. exited holds the sessions
+// whose agent has ended, which are not live although their pane may run on.
+func (v *View) Above(id string, exited map[string]bool) (nearest, outermost string) {
+	seen := map[string]bool{id: true}
 	for next := v.rows[id].ParentSessionID; ; next = v.rows[next].ParentSessionID {
 		row, ok := v.rows[next]
 		if !ok {
-			return found
+			return nearest, outermost
 		}
 		if seen[next] {
-			return ""
+			return "", ""
 		}
 		seen[next] = true
 		if row.State != store.StateDead && !exited[next] {
-			found = next
+			nearest, outermost = cmp.Or(nearest, next), next
 		}
 	}
 }
