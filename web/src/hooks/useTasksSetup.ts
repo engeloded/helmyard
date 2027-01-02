@@ -10,7 +10,8 @@ function whyNot(setup: TasksSetup | null, failure: string | null): string {
   if (!setup) return failure ?? 'looking whether it is installed…'
   if (!setup.supported) return 'it cannot be installed here.'
   if (setup.usable) return ''
-  return setup.problem || (setup.installed ? 'its install is not complete.' : 'it is not installed.')
+  // The card has the details, which are in brackets.
+  return (setup.problem && `${setup.problem.split(' (')[0]}.`) || (setup.installed ? 'its install is not complete.' : 'it is not installed.')
 }
 
 /** The ticket engine on the daemon's machine. Nothing is asked where the page does not need it. */

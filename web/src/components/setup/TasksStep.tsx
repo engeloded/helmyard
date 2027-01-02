@@ -72,7 +72,7 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
       {projects.length > 0 && engine.why && (
         <p id={WHY} className="break-words text-muted-foreground">
           Helmyard Tasks cannot be chosen yet: {engine.why}{' '}
-          <button type="button" className="min-h-11 font-medium text-foreground underline underline-offset-2 md:min-h-0" onClick={() => document.getElementById(ENGINE_CARD)?.scrollIntoView?.({ block: 'start' })}>
+          <button type="button" className="min-tap-44 font-medium text-foreground underline underline-offset-2" onClick={() => document.getElementById(ENGINE_CARD)?.scrollIntoView?.({ block: 'start' })}>
             Go to its install
           </button>
         </p>
