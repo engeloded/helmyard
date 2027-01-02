@@ -1,14 +1,16 @@
 import { change, get } from './client'
 import type { Harness } from './types'
 
-/** old: of another version of SessionBay. edited: changed by hand. blocked: something else is at that place. */
-type SkillState = 'ok' | 'missing' | 'old' | 'edited' | 'blocked'
+/** old: of another version of SessionBay. edited: changed by hand. linked: there through a link of the user, which is left alone. blocked: something else is at that place. */
+type SkillState = 'ok' | 'missing' | 'old' | 'edited' | 'linked' | 'blocked'
 
 export interface SkillStatus {
   harness: Harness
   path: string
   state: SkillState
   why?: string
+  /** The other agent reads the same file. */
+  shared?: boolean
 }
 
 /** The optional skill that tells the agents how to use the command of SessionBay. */

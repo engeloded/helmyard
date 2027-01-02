@@ -118,7 +118,34 @@ func TestWhatIsNotOursIsLeftAlone(t *testing.T) {
 	if err := os.Symlink(elsewhere, filepath.Dir(f.Path)); err != nil {
 		t.Fatal(err)
 	}
-	untouched("a linked folder")
+	is("through a link", StateLinked)
+	if Install(f) == nil || Remove(f) == nil {
+		t.Error("the link was followed")
+	}
+	put(t, filepath.Join(elsewhere, fileName), "mine\n")
+	untouched("a link to something else")
+}
+
+func TestOneFolderForBothAgentsIsTold(t *testing.T) {
+	home := t.TempDir()
+	files := DefaultFiles(home, func(string) string { return "" })
+	skills := func(f File) string { return filepath.Dir(filepath.Dir(f.Path)) }
+	for _, f := range files {
+		if Shared(files) {
+			t.Error("two folders are one")
+		}
+		if err := os.MkdirAll(skills(f), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(os.Remove(skills(files[1])), os.Symlink(skills(files[0]), skills(files[1]))); err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range (&Setup{Files: files}).Status() {
+		if !one.Shared {
+			t.Errorf("%+v", one)
+		}
+	}
 }
 
 func TestSetupChangesOnlyWhatWasShown(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/engeloded/sessionbay/internal/agentname"
@@ -46,7 +47,7 @@ const usageText = `usage:
   sessionbay update [--check] [--yes]        to the newest release, after asking; --check only looks
   sessionbay uninstall [--stop-sessions] [--purge]
   sessionbay version
-  sessionbay help                            this text; sessionbay COMMAND --help shows one command
+  sessionbay help                            this text; --help after a command for sessions shows that one
   sessionbay doctor [--yes|--no-agents] [--agent NAME] [--json]   what is wrong, and the fix
   sessionbay serve [--addr 127.0.0.1:7171]   run the daemon; listen in the configuration sets the address too
   sessionbay config check                    check the configuration file
@@ -211,7 +212,8 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	if helpFor(args, stdout) {
+	if len(args) == 1 && (args[0] == "help" || slices.Contains(helpFlags, args[0])) {
+		fmt.Fprint(stdout, usage())
 		return exitOK
 	}
 	if len(args) > 0 {

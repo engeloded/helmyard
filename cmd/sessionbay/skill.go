@@ -15,8 +15,9 @@ import (
 // skillWords are what status says.
 var skillWords = map[agentskill.State]string{
 	agentskill.StateOK: "installed", agentskill.StateMissing: "not installed",
-	agentskill.StateOld:    "installed, from another version: run sessionbay skill install",
+	agentskill.StateOld:    "installed, from another version: run sessionbay skill install ", // and the agent
 	agentskill.StateEdited: "installed, and edited by hand",
+	agentskill.StateLinked: "installed through a link, which is not changed",
 }
 
 // skillCommand installs the skill that tells the agents how to use this command, removes it or says how it is.
@@ -24,6 +25,10 @@ func skillCommand(args []string, stdout, stderr io.Writer) int {
 	wrong := func() int {
 		fmt.Fprint(stderr, usageOf("skill"))
 		return exitUsage
+	}
+	if len(args) == 1 && slices.Contains(helpFlags, args[0]) {
+		fmt.Fprint(stdout, usageOf("skill"))
+		return exitOK
 	}
 	if len(args) == 0 || !slices.Contains([]string{"install", "uninstall", "status"}, args[0]) {
 		return wrong()
@@ -66,7 +71,8 @@ func skillFiles(action string, agents []string, dryRun bool, stdout, stderr io.W
 	here, _ := agentsHere(cfg)
 	var failed []error
 	served := false
-	for _, file := range agentskill.DefaultFiles(home, os.Getenv) {
+	files := agentskill.DefaultFiles(home, os.Getenv)
+	for _, file := range files {
 		// Without a name it is for the agents of this machine. What is there can always be removed.
 		if len(agents) > 0 && !slices.Contains(agents, string(file.Harness)) || len(agents) == 0 && action == "install" && !here(file.Harness) {
 			continue
@@ -78,6 +84,9 @@ func skillFiles(action string, agents []string, dryRun bool, stdout, stderr io.W
 	}
 	if !served {
 		return errors.New("neither Claude Code nor Codex is found on this machine")
+	}
+	if agentskill.Shared(files) {
+		fmt.Fprintln(stdout, "A link makes one folder of both agents' skills, so this counts for Claude Code and Codex.")
 	}
 	if action == "install" && len(failed) == 0 {
 		cost := agentskill.CostOf()
@@ -95,7 +104,14 @@ func skillFile(action string, file agentskill.File, dryRun bool, stdout io.Write
 		say("not installed: " + now.Why)
 		return nil
 	case action == "status":
-		say(skillWords[now.State])
+		words := skillWords[now.State]
+		if now.State == agentskill.StateOld {
+			words += string(file.Harness)
+		}
+		say(words)
+		return nil
+	case now.State == agentskill.StateLinked:
+		say("nothing to change: " + now.Why)
 		return nil
 	case now.State == agentskill.StateBlocked && action == "uninstall":
 		say("nothing to change: " + now.Why)

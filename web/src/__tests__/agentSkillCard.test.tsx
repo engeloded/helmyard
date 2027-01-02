@@ -46,6 +46,14 @@ describe('AgentSkillCard', () => {
     expect(screen.queryByRole('button', { name: /Codex/ })).toBeNull()
   })
 
+  it('leaves a link alone and says when one file is for both', async () => {
+    api.getAgentSkill.mockResolvedValue(skill({ ...item('claude', 'linked', 'it is a link of yours'), shared: true }))
+    render(<AgentSkillCard />)
+    expect(await screen.findByText('it is a link of yours')).toBeInTheDocument()
+    expect(screen.getByText(/counts for both/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Claude Code/ })).toBeNull()
+  })
+
   it('looks again when the file changed meanwhile', async () => {
     api.getAgentSkill.mockResolvedValue(skill(item('claude', 'missing')))
     api.installAgentSkill.mockRejectedValue(new APIError('no', 409, { reason: 'skill_changed' }))

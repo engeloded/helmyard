@@ -53,19 +53,25 @@ func TestSkillInstallStatusAndUninstall(t *testing.T) {
 }
 
 func TestHelpOfOneCommand(t *testing.T) {
-	for name, want := range map[string]string{
-		"send": "a message to a session; FILE can be -", "label": "group NAME | label NAME", "hooks": "--codex-hooks FILE", "wait": "exit code 4",
+	for name, want := range map[string][]string{
+		"list": {"--all", "--json"}, "label": {"group NAME | label NAME", "--session"}, "wait": {"exit code 4", "--timeout"},
+		"send": {"a message to a session; FILE can be -", "--json", "the same id is not sent twice"}, "skill": {"install|uninstall|status"},
 	} {
 		code, out := command(name, "--help")
-		if code != exitOK || !strings.Contains(out, want) || strings.Count(out, "\n  sessionbay ") != 1 {
+		if code != exitOK || strings.Count(out, "\n  sessionbay ") != 1 {
 			t.Errorf("%s: %d %s", name, code, out)
 		}
+		for _, one := range want {
+			if !strings.Contains(out, one) {
+				t.Errorf("%s: no %q in %s", name, one, out)
+			}
+		}
+	}
+	if code, out := command("send", "--nonsense"); code != exitUsage || !strings.Contains(out, "not defined: -nonsense") || !strings.Contains(out, usage()) {
+		t.Errorf("a mistake: %d %s", code, out)
 	}
 	if code, out := command("help"); code != exitOK || out != usage() {
 		t.Errorf("%d %s", code, out)
-	}
-	if code, _ := command("nonsense", "--help"); code != exitUsage {
-		t.Error(code)
 	}
 	for name := range commands {
 		if name != "tasks" && name != "taskctl" && usageOf(name) == "" {

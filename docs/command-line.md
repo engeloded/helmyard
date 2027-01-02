@@ -1,6 +1,6 @@
 # Command line
 
-`sessionbay help` shows every option, and `sessionbay COMMAND --help` those of one command. These are the commands you are likely to need:
+`sessionbay help` shows every option, and `--help` after a command for sessions, such as `sessionbay send --help`, explains that one. These are the commands you are likely to need:
 
 | Command | What it does |
 |---|---|
@@ -97,7 +97,7 @@ the agent, also outside SessionBay. An agent that uses it reads about 140 more, 
 | `sessionbay skill uninstall` | Removes it. `sessionbay uninstall` does so too |
 
 `--dry-run` only shows what would be done. Another skill with the name `sessionbay` is left alone, and a copy is kept of one that
-you edited.
+you edited. A link that you made there is not changed either.
 
 ## Reporting progress
 

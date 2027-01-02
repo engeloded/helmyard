@@ -39,13 +39,14 @@ const (
 // State is how the skill of one agent is.
 type State string
 
-// The states. Old is the text of another version, Edited was changed by hand, and Blocked is something
+// The states. Linked is the skill of the app behind a link, which is not changed from there. Old is the text of another version, Edited was changed by hand, and Blocked is something
 // else at that place, which is left alone.
 const (
 	StateOK      State = "ok"
 	StateMissing State = "missing"
 	StateOld     State = "old"
 	StateEdited  State = "edited"
+	StateLinked  State = "linked"
 	StateBlocked State = "blocked"
 )
 
@@ -65,6 +66,8 @@ type Status struct {
 	State   State         `json:"state"`
 	// Why says what is in the way.
 	Why string `json:"why,omitempty"`
+	// Shared says that the other agent reads the same file.
+	Shared bool `json:"shared,omitempty"`
 }
 
 // Cost is about how many tokens the skill takes.
@@ -115,7 +118,7 @@ func look(f File) (Status, []byte) {
 	}
 	dir := filepath.Dir(f.Path)
 	if info, err := os.Lstat(dir); err == nil && !info.IsDir() {
-		return blocked(dir + " is a link or no folder")
+		return throughLink(out, dir)
 	}
 	info, err := os.Lstat(f.Path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -126,7 +129,7 @@ func look(f File) (Status, []byte) {
 		return blocked(err.Error())
 	}
 	if !info.Mode().IsRegular() {
-		return blocked(f.Path + " is a link or no file")
+		return throughLink(out, f.Path)
 	}
 	raw, err := os.ReadFile(f.Path)
 	if err != nil {
@@ -146,13 +149,41 @@ func look(f File) (Status, []byte) {
 	return out, raw
 }
 
+// throughLink is the state behind what is no plain folder or file. An agent follows a link, and the user
+// made it, so it is never written or removed.
+func throughLink(out Status, at string) (Status, []byte) {
+	out.State, out.Why = StateBlocked, at+" is a link or something else"
+	if info, err := os.Stat(out.Path); err == nil && info.Mode().IsRegular() {
+		if raw, err := os.ReadFile(out.Path); err == nil && bytes.Contains(raw, []byte(mark)) {
+			out.State, out.Why = StateLinked, at+" is a link of yours"
+		}
+	}
+	return out, nil
+}
+
+// Shared says that a link makes one folder of both agents' skills, so that one file is for both.
+func Shared(files []File) bool {
+	seen := map[string]bool{}
+	for _, f := range files {
+		dir, err := filepath.EvalSymlinks(filepath.Dir(filepath.Dir(f.Path)))
+		if err != nil {
+			continue
+		}
+		if seen[dir] {
+			return true
+		}
+		seen[dir] = true
+	}
+	return false
+}
+
 // Install writes the skill. Of one that was edited a copy stays beside it.
 func Install(f File) error {
 	now, raw := look(f)
 	switch now.State {
 	case StateOK:
 		return nil
-	case StateBlocked:
+	case StateBlocked, StateLinked:
 		return errors.New(now.Why)
 	case StateOld:
 		if err := remove(f); err != nil {
@@ -169,7 +200,7 @@ func Remove(f File) error {
 	switch now.State {
 	case StateMissing:
 		return nil
-	case StateBlocked:
+	case StateBlocked, StateLinked:
 		return errors.New(now.Why)
 	case StateEdited:
 		if _, err := hooks.Backup(f.Path); err != nil {
@@ -201,7 +232,9 @@ func (s *Setup) Status() []Status {
 	out := []Status{}
 	for _, f := range s.Files {
 		if s.Found == nil || s.Found(f.Harness) {
-			out = append(out, Of(f))
+			one := Of(f)
+			one.Shared = Shared(s.Files)
+			out = append(out, one)
 		}
 	}
 	return out

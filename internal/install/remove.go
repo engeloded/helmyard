@@ -25,6 +25,7 @@ func (h *Host) removeHooks(ctx context.Context, m *manifest) error {
 				"If your profile sets CLAUDE_CONFIG_DIR or CODEX_HOME, look for hooks of sessionbay in settings.json and hooks.json in those folders and for skills/sessionbay, and delete them.", err)
 		}
 	}
+	var looked []string
 	for _, getenv := range []func(string) string{
 		func(name string) string { return login[name] },
 		func(name string) string { return h.Env[name] },
@@ -36,11 +37,12 @@ func (h *Host) removeHooks(ctx context.Context, m *manifest) error {
 			}
 		}
 		for _, file := range agentskill.DefaultFiles(h.Home, getenv) {
-			if state := agentskill.Of(file).State; state == agentskill.StateMissing || state == agentskill.StateBlocked {
+			if slices.Contains(looked, file.Path) {
 				continue
 			}
+			looked = append(looked, file.Path)
 			if err := agentskill.Remove(file); err != nil {
-				h.say("warning: the skill for the agents stays: %v", err)
+				h.say("warning: %s stays: %v", file.Path, err)
 			}
 		}
 	}

@@ -1,27 +1,22 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 )
 
 var helpFlags = []string{"-h", "--help"}
 
-// helpFor answers "help", "--help" and "COMMAND --help", and says whether that was asked for.
-func helpFor(args []string, stdout io.Writer) bool {
-	if len(args) == 1 && (args[0] == "help" || slices.Contains(helpFlags, args[0])) {
-		fmt.Fprint(stdout, usage())
-		return true
+// helpOn prints the help of one command that works with sessions: its usage and what its flags mean.
+func helpOn(name string, out io.Writer, f *flag.FlagSet) {
+	if help := helpOf[name]; help != nil {
+		help(out, f)
+		return
 	}
-	// These have a help of their own, or are refused where they are turned off.
-	if len(args) != 2 || !slices.Contains(helpFlags, args[1]) || helpOf[args[0]] != nil || slices.Contains([]string{"remote", "tasks", "taskctl"}, args[0]) {
-		return false
-	}
-	text := usageOf(args[0])
-	fmt.Fprint(stdout, text)
-	return text != ""
+	fmt.Fprint(out, usageOf(name), "\n")
+	printFlags(out, f)
 }
 
 // usageOf is what the usage says of one command, "" when it does not name it.

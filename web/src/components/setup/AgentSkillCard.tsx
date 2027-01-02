@@ -9,6 +9,7 @@ const SAYS: Record<SkillStatus['state'], string> = {
   missing: 'Not added',
   old: 'Added, from another version of SessionBay',
   edited: 'Added, and edited by hand. A copy of your edits is kept if you replace or remove it',
+  linked: 'Added through a link',
   blocked: 'Cannot be added',
 }
 const INSTALL: Partial<Record<SkillStatus['state'], string>> = { missing: 'Add', old: 'Update', edited: 'Replace' }
@@ -38,6 +39,7 @@ export function AgentSkillCard() {
             <p>
               <strong className="font-semibold">It uses tokens:</strong> about {skill.cost.always} in every session of the agent, also outside SessionBay, and about {skill.cost.used} more when the agent reads it. SessionBay works the same without it.
             </p>
+            {skill.items.some((item) => item.shared) && <p>A link makes one folder of both agents’ skills, so what you choose for one counts for both.</p>}
             <ul className="divide-y divide-border">
               {skill.items.map((item) => {
                 const name = agentName(item.harness)
