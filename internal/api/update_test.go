@@ -13,10 +13,11 @@ import (
 type fakeUpdates struct {
 	started []string
 	fails   error
+	job     *update.Job
 }
 
 func (f *fakeUpdates) Status() update.Status {
-	return update.Status{Current: "1.0.0", Check: true, Offer: &update.Offer{Version: "1.1.0", Notes: "https://notes.example"}}
+	return update.Status{Current: "1.0.0", Check: true, Offer: &update.Offer{Version: "1.1.0", Notes: "https://notes.example"}, Job: f.job}
 }
 func (f *fakeUpdates) Look(context.Context) error { return errors.New("offline") }
 func (f *fakeUpdates) Start(_ context.Context, version string) error {

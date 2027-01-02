@@ -22,7 +22,7 @@ import { useTasksSetup } from '@/hooks/useTasksSetup'
 import { readConfig, valueAt } from '@/lib/config/configText'
 import { errorMessage } from '@/lib/errorMessage'
 import { isLoopback, writeListen } from '@/lib/listen'
-import { applyDraft, isJiraUntouched, isWrapperEmpty, wrongDraft } from '@/lib/setupText'
+import { applyDraft, isJiraUntouched, isWrapperEmpty, wrongDraft, wrongTasks } from '@/lib/setupText'
 
 function Result({ outcome, look }: { outcome: Outcome; look: string }) {
   const command = (text: string) => <code className="break-all font-mono text-foreground">{text}</code>
@@ -90,7 +90,7 @@ export function SetupPage() {
     body = <p className="break-words">The configuration cannot be changed from here: {file.withheld ?? 'it is not valid'}. Its file is {file.path}. The Settings say more.</p>
     wrong = 'unusable'
   } else if (info && file && settings && draft) {
-    wrong = wrongDraft(draft, settings.agents.map((agent) => agent.name))
+    wrong = wrongDraft(draft, settings.agents.map((agent) => agent.name)) || (name === 'Tasks' || name === 'Finish' ? wrongTasks(draft) : '')
     const fields = file.fields
     const hooksDone = hooks.items && hooks.items.length > 0 && hooks.items.every((item) => item.state === 'ok')
     if (name === 'Agents') {
@@ -160,7 +160,7 @@ export function SetupPage() {
   const isUntouched = draft !== null && ((name === 'Agents' && isWrapperEmpty(draft)) || (name === 'Tasks' && isJiraUntouched(draft)))
   // Chosen but not there, it would leave a Tasks page that only fails. Who has it already can go on.
   const hadEngine = (project: string) => settings?.projects.some((one) => one.name === project && one.tasks?.mode === 'builtin')
-  const needsEngine = name === 'Tasks' && !engine.isUsable && (draft?.projects.some((one) => one.tasks.mode === 'builtin' && !hadEngine(one.name)) ?? false)
+  const needsEngine = (name === 'Tasks' || name === 'Finish') && !engine.isUsable && (draft?.projects.some((one) => one.tasks.mode === 'builtin' && !hadEngine(one.name)) ?? false)
   const isLast = step === steps.length - 1
   // A wrapper is checked where it is typed: the daemon takes no agent whose program it cannot find.
   const next = async () => {
@@ -189,7 +189,10 @@ export function SetupPage() {
         ))}
       </ol>
       <section aria-label={name} className="glass rounded-[1.375rem] p-4 text-sm md:p-6">
-        {outcome ? <Result outcome={outcome} look={file?.restart.look ?? 'helmyard doctor'} /> : body}
+        {outcome ? <Result outcome={outcome} look={file?.restart.look ?? 'helmyard doctor'} /> : (
+          // What is being looked at does not change meanwhile.
+          <fieldset disabled={saving || looking} className="contents">{body}</fieldset>
+        )}
       </section>
       {(failure || (wrong && wrong !== 'unusable' && !isUntouched)) && !outcome && (
         <div role="alert" className="space-y-2 break-words rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">
@@ -213,7 +216,7 @@ export function SetupPage() {
             </Button>
           )}
           {isLast ? (
-            <Button onClick={() => void setup.finish()} disabled={saving || editorBusy || engine.isWorking || wrong !== '' || !draft}>
+            <Button onClick={() => void setup.finish()} disabled={saving || editorBusy || engine.isWorking || needsEngine || wrong !== '' || !draft}>
               {saving ? 'Saving…' : 'Finish'}
             </Button>
           ) : (
@@ -224,6 +227,7 @@ export function SetupPage() {
         </div>
       )}
       {!outcome && isLast && editorBusy && <p className="px-1.5 text-sm text-muted-foreground">You can finish once VS Code is done, since Helmyard may restart then.</p>}
+      {!outcome && isLast && needsEngine && !engine.isWorking && <p className="px-1.5 text-sm text-muted-foreground">Helmyard Tasks is not ready yet. Go back to Tasks to install it, or choose something else there.</p>}
       {!outcome && isLast && engine.isWorking && <p className="px-1.5 text-sm text-muted-foreground">You can finish once Helmyard Tasks is installed, since Helmyard restarts then.</p>}
     </div>
   )

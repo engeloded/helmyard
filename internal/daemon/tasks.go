@@ -35,6 +35,24 @@ func taskEngine(engine *tasks.Tasks, uid int, program func(string) (string, erro
 	}
 }
 
+// leftBoards says whether a board is of a project that the file gives another source, or none. Such a board is not
+// sent to Git. One of a project about which the file says nothing is: it may be used on the command line alone.
+func leftBoards(c *config.Config) func(root string) bool {
+	all := []tracker.Project{}
+	for _, name := range c.ProjectOrder {
+		one := tracker.Project{Name: name, Folder: c.Projects[name].Folder}
+		if c.Projects[name].Tasks.Mode == config.TasksBuiltin {
+			one.Source = &builtin.Source{} // never asked: of two projects with one folder, this one counts
+		}
+		all = append(all, one)
+	}
+	projects := tracker.NewProjects(all)
+	return func(root string) bool {
+		of, isBuiltin := projects.Of(root)
+		return !isBuiltin && of.Name != "" && slices.Contains(c.Given, "projects."+of.Name+".tasks.mode")
+	}
+}
+
 // jiraCaches are the files with what each project's Jira said last, also the one of an older version.
 const jiraCaches = "jira-cache*.json"
 

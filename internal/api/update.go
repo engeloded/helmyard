@@ -59,6 +59,13 @@ func (s *Server) startUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
+	// The update restarts the daemon, which would cut an install off.
+	s.jobsMu.Lock()
+	defer s.jobsMu.Unlock()
+	if busy := s.runningJob(); busy != nil {
+		writeJSON(w, http.StatusConflict, busy)
+		return
+	}
 	err := s.cfg.Updates.Start(ctx, body.Version)
 	for known, reason := range map[error]string{
 		update.ErrBusy: "update_busy", update.ErrNotOffered: "update_changed", update.ErrByHand: "update_by_hand",

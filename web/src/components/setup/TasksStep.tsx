@@ -2,7 +2,7 @@ import type { SetupSettings } from '@/api/setup'
 import type { ConfigField } from '@/api/types'
 import { inputClass } from '@/components/settings/inputClass'
 import type { useTasksSetup } from '@/hooks/useTasksSetup'
-import { isJiraEmpty, type Draft, type ProjectDraft, type TasksChoice, type TasksMode } from '@/lib/setupText'
+import { choiceOf, isJiraEmpty, withSite, type Draft, type ProjectDraft, type TasksChoice, type TasksMode } from '@/lib/setupText'
 import { EngineSetup } from './EngineSetup'
 import { SetupField } from './SetupField'
 
@@ -29,7 +29,9 @@ interface Props {
 /** The command that makes a project's board. A word that a shell could take apart is left for the user to fill in. */
 const boardCommand = ({ name, folder }: ProjectDraft) => {
   const board = name.toLowerCase()
-  return `helmyard taskctl project add ${/^[a-z0-9][a-z0-9_-]*$/.test(board) ? board : 'NAME'} --root ${/^[\w~./-]+$/.test(folder) ? folder : 'FOLDER'}`
+  const prefix = /^[A-Z][A-Z0-9]*$/.test(name) ? ` --prefix ${name}` : ''
+  // A board of files would need a Git repository, and not every project is one.
+  return `helmyard taskctl project add ${/^[a-z0-9][a-z0-9_-]*$/.test(board) ? board : 'NAME'} --root ${/^[\w~./-]+$/.test(folder) ? folder : 'FOLDER'}${prefix} --database`
 }
 
 /** How the user manages the tasks of each project. */
@@ -44,7 +46,11 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
   }
   const field = (at: ProjectDraft, key: 'site' | 'email' | 'cloudId' | 'token', name: string) => {
     const path = fields.find((one) => one.path.endsWith(`tasks.${name}`))?.path ?? ''
-    return <SetupField id={`setup-${at.name}-${name}`} fields={fields} path={path} value={at.tasks[key] ?? null} onSet={(next) => set(at, { [key]: key === 'token' ? (next ?? undefined) : typeof next === 'string' ? next.trim() : '' })} />
+    return <SetupField id={`setup-${at.name}-${name}`} fields={fields} path={path} value={at.tasks[key] ?? null} onSet={(next) => {
+      const text = typeof next === 'string' ? next.trim() : ''
+      if (key === 'site') return set(at, withSite(at.tasks, text, [...projects.filter((one) => one !== at).map(({ tasks }) => tasks), ...was.map(({ tasks }) => choiceOf(tasks))]))
+      set(at, { [key]: key === 'token' ? (next ?? undefined) : text })
+    }} />
   }
   const isLeft = projects.some(({ name, tasks }) => before(name) === 'builtin' && tasks.mode !== 'builtin')
   const own = projects.filter(({ tasks }) => tasks.mode === 'builtin')

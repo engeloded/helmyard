@@ -289,9 +289,9 @@ export function saveConfig(text: string, revision: string): Promise<ConfigFile> 
   return change('PUT', '/config', { text, revision })
 }
 
-/** Restarts the daemon with the saved file. The sessions live on. */
-export function applyConfig(): Promise<{ restarting: boolean; started_at: string }> {
-  return change('POST', '/config/apply')
+/** Restarts the daemon with the saved file, and only with that revision if one is given. The sessions live on. */
+export function applyConfig(revision?: string): Promise<{ restarting: boolean; started_at: string }> {
+  return change('POST', '/config/apply', revision === undefined ? undefined : { revision })
 }
 
 /** Sends a test message through ntfy, as the text would, saved or not. */

@@ -313,8 +313,15 @@ func (s *Server) refuseShutOut(w http.ResponseWriter, r *http.Request, check con
 }
 
 // applyConfig restarts the daemon, since its parts take the configuration at the start. It does
-// so only with a file that the next start will take: with another the service would stay down.
+// so only with a file that the next start will take: with another the service would stay down. A page can name the
+// revision that the user approved, and then no other is applied.
 func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Revision *string `json:"revision"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
 	ctx, done, ok := s.act(w, r)
 	if !ok {
 		return
@@ -325,6 +332,10 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 	file, err := config.ReadFile(s.cfg.ConfigPath)
 	if err != nil {
 		writeError(w, r, err)
+		return
+	}
+	if body.Revision != nil && *body.Revision != file.Revision {
+		writeJSON(w, http.StatusConflict, apiError{Error: "the file was changed since it was read: read it again", Reason: "config_changed"})
 		return
 	}
 	next, check, _, err := s.checkConfig(file.Text)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/engeloded/helmyard/internal/tasks"
+	"github.com/engeloded/helmyard/internal/update"
 )
 
 // taskHost has a fake Python and a tiny engine.
@@ -146,8 +147,21 @@ func TestAnInstallOfTheTicketEngineAndARestartKeepApart(t *testing.T) {
 	if status, body := r.call("POST", "/api/config/apply", ""); status != 409 || !strings.Contains(body, "tasks_busy") || r.service.restarted != 0 {
 		t.Errorf("%d %s", status, body)
 	}
+	updates := &fakeUpdates{}
+	r.server.cfg.Updates = updates
+	if status, body := r.call("POST", "/api/update", `{"version":"1.1.0"}`); status != 409 || !strings.Contains(body, "tasks_busy") || len(updates.started) != 0 {
+		t.Errorf("an update during an install: %d %s", status, body)
+	}
 	close(h.wait)
 	r.tasksDone()
+	updates.job = &update.Job{Running: true}
+	if status, body := r.call("POST", "/api/setup/tasks/install", ""); status != 409 || !strings.Contains(body, "update_busy") {
+		t.Errorf("an install during an update: %d %s", status, body)
+	}
+	updates.job = nil
+	if status, body := r.call("POST", "/api/config/apply", `{"revision":"another"}`); status != 409 || !strings.Contains(body, "config_changed") || r.service.restarted != 0 {
+		t.Errorf("a file that nobody approved: %d %s", status, body)
+	}
 	if status, body := r.call("POST", "/api/config/apply", ""); status != 202 {
 		t.Errorf("%d %s", status, body)
 	}

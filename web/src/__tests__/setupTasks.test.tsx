@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import type { ProjectTasks, SetupInfo, SetupSettings, TasksSetup } from '../api/setup'
 import type { ConfigField, ConfigFile } from '../api/types'
-import { applyDraft, draftOf, NO_TASKS, type TasksChoice } from '../lib/setupText'
+import { readConfig, valueAt } from '../lib/config/configText'
+import { applyDraft, draftOf, NO_TASKS, withSite, type TasksChoice } from '../lib/setupText'
 import { SetupPage } from '../routes/pages/SetupPage'
 import { renderInRouter } from './renderInRouter'
 
@@ -77,6 +78,25 @@ describe('What the choice of tasks writes', () => {
     expect(text).toContain('jira: false')
     expect(text).toContain('tasks: false')
     expect(changes).toEqual([{ what: 'Tickets of AB come from', is: 'nowhere' }, { what: 'Tickets of CD come from', is: 'nowhere' }])
+  })
+
+  it('does not wake up a project that a flag held back', () => {
+    const text = 'experimental: { jira: false }\nprojects:\n  AB:\n    folder: /w/0\n    tasks: { mode: jira }\n  CD:\n    folder: /w/1\n'
+    expect(written(text, [{}, {}], {}, {})).toEqual({ text, changes: [] })
+    const { text: now, changes } = written(text, [{}, {}], {}, jira)
+    expect(valueAt(readConfig(now), ['experimental', 'jira'])).toBe(true)
+    expect(valueAt(readConfig(now), ['projects', 'AB', 'tasks', 'mode'])).toBe('off')
+    expect(valueAt(readConfig(now), ['projects', 'CD', 'tasks', 'mode'])).toBe('jira')
+    expect(changes[0]).toEqual({ what: 'Tickets of AB come from', is: 'nowhere' })
+  })
+
+  it('keeps a token and a cloud ID with their site', () => {
+    const one: TasksChoice = { ...NO_TASKS, ...jira, cloudId: 'c1' }
+    const moved = withSite(one, 'https://other.example', [one])
+    expect(moved).toMatchObject({ site: 'https://other.example', cloudId: '', token: undefined })
+    expect(withSite(moved, one.site, [one])).toEqual(one)
+    // What was typed for a new site stays while the site is typed.
+    expect(withSite({ ...NO_TASKS, token: one.token }, 'https://n', [])).toMatchObject({ token: one.token })
   })
 
   it('leaves out the repositories that Jira would refuse, and says that tickets can be changed', () => {
@@ -158,7 +178,7 @@ describe('The step about tasks', () => {
       vi.useRealTimers()
     }
     expect(screen.getByText(/is installed, with Python 3.13/)).toBeInTheDocument()
-    expect(screen.getByText('helmyard taskctl project add ab --root /w/0')).toBeInTheDocument()
+    expect(screen.getByText('helmyard taskctl project add ab --root /w/0 --prefix AB --database')).toBeInTheDocument()
     expect(next()).toBeEnabled()
   })
 
@@ -219,6 +239,46 @@ describe('The step about tasks', () => {
     expect(screen.getByText(/saved, but not in force yet/)).toBeInTheDocument()
     press('Finish')
     await waitFor(() => expect(api.applyConfig).toHaveBeenCalled())
+    expect(api.applyConfig).toHaveBeenCalledWith('r1')
     expect(api.saveConfig).not.toHaveBeenCalled()
+  })
+
+  it('lets the user go back from a Jira that is not filled in', async () => {
+    await open()
+    choose('jira')
+    press('Back')
+    expect(next()).toBeEnabled()
+    press('Next')
+    await screen.findByRole('region', { name: 'Tasks' })
+    expect(next()).toBeDisabled()
+  })
+
+  it('cannot be changed while the daemon looks at it', async () => {
+    api.getConfig.mockResolvedValue(file('', [{ mode: 'jira', site: 'https://x.example', email: 'a@x.example', token: { env: 'JIRA' } }]))
+    let answer = (_: object) => {}
+    api.validateConfig.mockReturnValue(new Promise((done) => { answer = done }))
+    await open()
+    press('Next')
+    await waitFor(() => expect(screen.getByLabelText('Tasks of AB')).toBeDisabled())
+    await act(async () => answer({ valid: true, problems: [] }))
+    expect(await screen.findByRole('region', { name: 'Alerts' })).toBeInTheDocument()
+  })
+
+  it('asks no more about an install once another source is chosen', async () => {
+    api.getTasksSetup.mockResolvedValue(engine({ job: { running: true, steps: ['Downloading'] } }))
+    await open()
+    choose('builtin')
+    await screen.findByText('Downloading')
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(2100))
+      choose('off')
+      const before = api.getTasksSetup.mock.calls.length
+      await act(() => vi.advanceTimersByTimeAsync(6000))
+      expect(api.getTasksSetup.mock.calls.length).toBe(before)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(next()).toBeEnabled()
   })
 })

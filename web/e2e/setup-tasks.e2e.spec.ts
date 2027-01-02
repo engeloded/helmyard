@@ -106,13 +106,13 @@ async function shows(page: Page, title: string) {
 const fits = (page: Page) => expect.poll(() => page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
 const engineFolder = () => inRoot('data', 'tasks')
 
+/** Nothing was asked about tasks since asked began. */
 async function hasNoTasks(page: Page) {
-  asked = []
   await page.goto(run!.state.baseURL + '/')
   await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeAttached()
   await expect(page.getByRole('link', { name: 'Tasks' })).toHaveCount(0)
   await page.goto(run!.state.baseURL + '/tasks')
-  await expect(page.getByRole('heading', { name: 'Tasks' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   expect(asked.filter((one) => /^\/api\/(tasks|actions|setup\/tasks)/.test(one))).toEqual([])
   expect((await page.request.get(run!.state.baseURL + '/api/tasks')).status()).toBe(404)
 }
@@ -144,10 +144,13 @@ test('Helmyard Tasks is installed, and its tickets outlive another choice', asyn
   await expect(page.getByRole('alert')).toContainText('agents cannot use them yet')
   await fits(page)
   await shot(page, 'installed')
+  const command = (await page.locator('code', { hasText: 'taskctl project add' }).innerText()).split(' ')
   await finish(page)
 
   const helmyard = (...args: string[]) => cp.execFileSync(state.bin, args, { env: state.env, cwd: state.work, stdio: ['ignore', 'pipe', 'pipe'] })
-  helmyard('taskctl', 'project', 'add', 'shop', '--root', state.work, '--prefix', 'SHOP', '--database')
+  // The command as the page shows it, in a folder that is no repository.
+  expect(fs.existsSync(path.join(state.work, '.git'))).toBe(false)
+  helmyard(...command.slice(1))
   helmyard('taskctl', '--project', 'shop', 'create', '--title', 'Round the sum', '--type', 'Task', '--priority', 'P1', '--component', 'web', '--effort', 'S')
   await shows(page, 'Round the sum')
 
@@ -155,6 +158,7 @@ test('Helmyard Tasks is installed, and its tickets outlive another choice', asyn
   await choice(page).selectOption('off')
   await expect(page.getByText(/Boards and tickets stay/)).toBeVisible()
   await finish(page)
+  asked = []
   await hasNoTasks(page)
 
   await openTasks(page, false)

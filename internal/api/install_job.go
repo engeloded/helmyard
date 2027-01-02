@@ -99,6 +99,13 @@ func (s *Server) runJob(w http.ResponseWriter, r *http.Request, job *installJob,
 		writeJSON(w, http.StatusConflict, apiError{Error: "Helmyard restarts: try again in a minute", Reason: "restarting"})
 		return false
 	}
+	if s.cfg.Updates != nil {
+		if update := s.cfg.Updates.Status().Job; update != nil && update.Running {
+			done()
+			writeJSON(w, http.StatusConflict, apiError{Error: "Helmyard is being updated: try again when that is done", Reason: "update_busy"})
+			return false
+		}
+	}
 	if !job.begin(action) {
 		done()
 		writeJSON(w, http.StatusConflict, busy)
@@ -124,16 +131,24 @@ func (s *Server) runJob(w http.ResponseWriter, r *http.Request, job *installJob,
 	return true
 }
 
+// runningJob is why the daemon must not restart now, nil if it may. Hold jobsMu.
+func (s *Server) runningJob() *apiError {
+	if s.editorJob.isRunning() {
+		return &apiError{Error: "VS Code is being installed or removed: try again when that is done", Reason: "editor_busy"}
+	}
+	if s.tasksJob.isRunning() {
+		return &apiError{Error: "Helmyard Tasks is being installed: try again when that is done", Reason: "tasks_busy"}
+	}
+	return nil
+}
+
 // restartUnlessBusy restarts the daemon, which would cut a job off. So it answers a conflict while one runs, and
 // from then on none begins.
 func (s *Server) restartUnlessBusy(ctx context.Context) (*apiError, error) {
 	s.jobsMu.Lock()
 	defer s.jobsMu.Unlock()
-	if s.editorJob.isRunning() {
-		return &apiError{Error: "VS Code is being installed or removed: try again when that is done", Reason: "editor_busy"}, nil
-	}
-	if s.tasksJob.isRunning() {
-		return &apiError{Error: "Helmyard Tasks is being installed: try again when that is done", Reason: "tasks_busy"}, nil
+	if busy := s.runningJob(); busy != nil {
+		return busy, nil
 	}
 	if err := s.cfg.Service.Restart(ctx); err != nil {
 		return nil, err

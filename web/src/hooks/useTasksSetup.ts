@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getTasksSetup, installTasks } from '@/api/client'
 import type { TasksSetup } from '@/api/setup'
 import { errorMessage } from '@/lib/errorMessage'
@@ -11,23 +11,44 @@ export function useTasksSetup(isChosen: boolean) {
   const [failure, setFailure] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
 
+  // Counts the questions: an answer that comes after a newer question, or another choice, says nothing any more.
+  const asked = useRef(0)
+
   const ask = useCallback(async (what: () => Promise<TasksSetup>) => {
+    const mine = ++asked.current
     try {
-      setSetup(await what())
+      const now = await what()
+      if (mine !== asked.current) return
+      setSetup(now)
       setFailure(null)
     } catch (error) {
-      setFailure(errorMessage(error))
+      if (mine === asked.current) setFailure(errorMessage(error))
     }
   }, [])
   useEffect(() => {
-    if (isChosen) void ask(getTasksSetup)
+    if (!isChosen) return
+    void ask(getTasksSetup)
+    return () => {
+      asked.current++
+      setSetup(null)
+      setFailure(null)
+    }
   }, [isChosen, ask])
 
-  const isWorking = setup?.supported === true && setup.job?.running === true
+  const isWorking = isChosen && setup?.supported === true && setup.job?.running === true
   useEffect(() => {
     if (!isWorking) return
-    const timer = setInterval(() => void ask(getTasksSetup), ASK_EVERY_MS)
-    return () => clearInterval(timer)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let isOver = false
+    // Each question waits for the last answer, which a slow machine can take long for.
+    const later = () => {
+      timer = setTimeout(() => void ask(getTasksSetup).then(() => { if (!isOver) later() }), ASK_EVERY_MS)
+    }
+    later()
+    return () => {
+      isOver = true
+      clearTimeout(timer)
+    }
   }, [isWorking, ask])
 
   const change = async (what: () => Promise<TasksSetup>) => {

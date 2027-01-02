@@ -33,6 +33,12 @@ func TestReadySaysWhatStartWouldDo(t *testing.T) {
 		t.Errorf("with all: %+v", got)
 	}
 
+	r.fails[askServer] = "No module named mcp"
+	if got := r.ready(); !got.Usable || got.MCP {
+		t.Errorf("with packages that do not work: %+v", got)
+	}
+	delete(r.fails, askServer)
+
 	// The engine of another program is taken over at the first start, which asks the recorded Python.
 	r.Engine = files("two")
 	if got := r.ready(); got != all {

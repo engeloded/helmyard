@@ -88,7 +88,7 @@ const placeOf = (secret: ConfigSecret | null): Value | undefined => {
   return entry && new Map<string, Value>([entry])
 }
 
-const choiceOf = (tasks: ProjectTasks | undefined): TasksChoice =>
+export const choiceOf = (tasks: ProjectTasks | undefined): TasksChoice =>
   tasks ? { mode: tasks.mode, site: tasks.site, cloudId: tasks.cloud_id, email: tasks.email, token: placeOf(tasks.token) } : NO_TASKS
 
 const inWords = (place: Value | undefined): string => {
@@ -135,6 +135,22 @@ function applyTasks(text: string, { name, tasks }: ProjectDraft, before: Project
   return { text: next, changes }
 }
 
+/** A flag that goes on would wake up projects whose mode it held back. They showed no tickets, so they get none. */
+function keepOff(text: string, before: string, settings: SetupSettings, projects: ProjectDraft[]): { text: string; changes: Change[] } {
+  let next = text
+  const changes: Change[] = []
+  const isOn = (of: string, mode: keyof typeof FLAGS) => valueAt(readConfig(of), ['experimental', FLAGS[mode]]) === true
+  for (const { name, tasks } of settings.projects) {
+    const path = ['projects', name, 'tasks', 'mode']
+    const held = (Object.keys(FLAGS) as (keyof typeof FLAGS)[]).find((mode) => mode === valueAt(readConfig(before), path))
+    const now = projects.find((one) => one.name === name)?.tasks.mode ?? tasks.mode
+    if (!held || now !== 'off' || tasks.mode !== 'off' || isOn(before, held) || !isOn(text, held)) continue
+    next = setValue(next, path, 'off')
+    changes.push({ what: `Tickets of ${name} come from`, is: 'nowhere' })
+  }
+  return { text: next, changes }
+}
+
 /** The flags are for the whole app: on for what a project uses, and off for what the last one left. */
 function applyFlags(text: string, settings: SetupSettings, projects: ProjectDraft[]): string {
   let next = text
@@ -175,7 +191,9 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
     next = setValue(next, ['agents', wrapper.name, 'command'], wrapper.command)
     changes.push({ what: `The agent ${wrapper.name} runs`, is: joinCommand(wrapper.command) })
   }
-  next = applyFlags(next, settings, draft.projects)
+  const flagged = keepOff(applyFlags(next, settings, draft.projects), text, settings, draft.projects)
+  next = flagged.text
+  changes.push(...flagged.changes)
   for (const project of draft.projects) {
     const { name, folder } = project
     if (name === '' || folder === '') continue
@@ -251,6 +269,25 @@ export const isJiraEmpty = ({ mode, site, email, token }: TasksChoice) => mode =
 /** Whether nothing but such a choice stands in the way. */
 export const isJiraUntouched = ({ projects }: Draft) => projects.filter(({ tasks }) => lacks(tasks)).every(({ tasks }) => isJiraEmpty(tasks)) && projects.some(({ tasks }) => lacks(tasks))
 
+/** The draft without a Jira that still lacks something, for a look at the rest. */
+export const withoutUnfinished = (draft: Draft): Draft => ({ ...draft, projects: draft.projects.map((one) => (lacks(one.tasks) ? { ...one, tasks: NO_TASKS } : one)) })
+
+/** The choice with another site. A token and a cloud ID that are known for some site never go to another one by
+ *  themselves, and come back with theirs. */
+export function withSite(tasks: TasksChoice, site: string, known: TasksChoice[]): TasksChoice {
+  const isOfOther = (has: (one: TasksChoice) => boolean) => known.some((one) => one.site !== '' && one.site !== site && has(one)) && !known.some((one) => one.site === site && has(one))
+  const token = tasks.token && isOfOther((one) => same(one.token, tasks.token)) ? undefined : tasks.token
+  const cloudId = tasks.cloudId && isOfOther((one) => one.cloudId === tasks.cloudId) ? '' : tasks.cloudId
+  const home = known.find((one) => one.site !== '' && one.site === site)
+  return { ...tasks, site, token: token ?? home?.token, cloudId: cloudId || (home?.cloudId ?? '') }
+}
+
+/** What is still missing for the tickets, "" when nothing is. */
+export function wrongTasks({ projects }: Draft): string {
+  const without = projects.find(({ tasks }) => lacks(tasks))
+  return without ? `Jira for ${without.name} needs its site, your email and where the token is.` : ''
+}
+
 /** Why the draft cannot be used, "" when it can. The daemon checks the rest. */
 export function wrongDraft({ projects, listen, ntfy, wrapper }: Draft, agents: string[]): string {
   if (wrapper) {
@@ -263,7 +300,5 @@ export function wrongDraft({ projects, listen, ntfy, wrapper }: Draft, agents: s
   if (listen.host === '') return 'Enter the address to listen at.'
   if (projects.some(({ name, folder }) => (name === '') !== (folder === ''))) return 'Each project needs its key and its folder.'
   const names = projects.map(({ name }) => name).filter(Boolean)
-  if (new Set(names).size < names.length) return 'Two projects have the same key.'
-  const without = projects.find(({ tasks }) => lacks(tasks))
-  return without ? `Jira for ${without.name} needs its site, your email and where the token is.` : ''
+  return new Set(names).size < names.length ? 'Two projects have the same key.' : ''
 }

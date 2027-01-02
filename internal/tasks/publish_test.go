@@ -492,3 +492,17 @@ func TestTheEngineAgreesOnPublishing(t *testing.T) {
 		t.Error("the engine has another command, or another digest")
 	}
 }
+
+func TestABoardThatIsSkippedSendsNothing(t *testing.T) {
+	b := newBoards(t)
+	b.project("left", map[string]any{"root": "/srv/left"})
+	b.project("shop", nil)
+	for _, name := range []string{"left", "shop"} {
+		b.do(name, `INSERT INTO queued_changes VALUES (1)`)
+	}
+	b.Skips = func(root string) bool { return root == "/srv/left" }
+	b.check(b.Look(t.Context()))
+	if got := strings.Join(b.started, ","); strings.Contains(got, "left") || !strings.Contains(got, "shop") {
+		t.Errorf("started %q", got)
+	}
+}

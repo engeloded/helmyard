@@ -42,7 +42,14 @@ func (t *Tasks) Ready(ctx context.Context) (Ready, error) {
 		}
 		// Another program's engine is replaced at the first start, which asks the recorded Python.
 		if found, err := t.probe(ctx, program); err == nil && (!own || t.complete(t.enginePath(engine))) {
-			out.Usable, out.MCP, out.Version = true, noServer == nil, found.version
+			out.Usable, out.Version = true, found.version
+			if noServer == nil {
+				_, err := t.Run(ctx, server, "-I", "-c", askServer)
+				out.MCP = err == nil
+			}
+			if ctx.Err() != nil {
+				return Ready{}, ctx.Err()
+			}
 			return out, nil
 		}
 	}
