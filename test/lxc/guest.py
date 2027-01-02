@@ -236,6 +236,7 @@ def recovered():
     check({label for label, s in now.items() if alive(s)} == back, "back are only resume, continue and codex", str(now))
     names = {conversation: label for label, conversation in old["conversations"].items()}
     new = starts()[old["seen"]:]
+    check(all(s["conversation"] in names for s in new), "no other conversation was started", str(new))
     check(sorted(names[s["conversation"]] for s in new) == sorted(back), "each conversation was reopened once", str(new))
     told = {names[s["conversation"]]: "The host rebooted" in " ".join(s["args"]) for s in new}
     check(told == {"resume": False, "codex": False, "continue": True}, "only continue was told of the reboot", str(told))
