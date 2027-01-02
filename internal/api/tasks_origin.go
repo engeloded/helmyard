@@ -17,16 +17,11 @@ import (
 
 var errElsewhere = tracker.Fail(tracker.Elsewhere, "The tickets of this project now come from somewhere else. Nothing was written.")
 
-// originOf stands for where the tickets of a project come from. It is a digest, so it names no site and no login,
-// and no token or anything made from one goes into it.
-func (s *Server) originOf(ctx context.Context, project tracker.Project) (string, error) {
-	var places []string
-	if source, ok := project.Source.(tracker.Replaceable); ok {
-		var err error
-		if places, err = source.Places(ctx); err != nil {
-			return "", err
-		}
-	}
+var errNoBoard = tracker.Fail(tracker.NotSetUp, "This board is gone, or its settings cannot be read now. Nothing was written.")
+
+// originOf stands for where the tickets of a project come from, as the configuration says it. It asks no source. It is a
+// digest, so it names no site and no login, and no token or anything made from one goes into it.
+func (s *Server) originOf(project tracker.Project) string {
 	p := s.cfg.Config.Projects[project.Name]
 	t := p.Tasks
 	var owners []string
@@ -44,26 +39,57 @@ func (s *Server) originOf(ctx context.Context, project tracker.Project) (string,
 		folder = p.Folder
 	}
 	// Strings only: it cannot fail.
-	from, _ := json.Marshal([]any{t.Mode, t.Site, t.CloudID, t.Email, owners, folder, places})
+	from, _ := json.Marshal([]any{t.Mode, t.Site, t.CloudID, t.Email, owners, folder})
+	return digestOf(from)
+}
+
+func digestOf(from []byte) string {
 	sum := sha256.Sum256(from)
-	return hex.EncodeToString(sum[:12]), nil
+	return hex.EncodeToString(sum[:12])
+}
+
+// boardOrigins gives the origin of each board by its ID: the project's, and where the board is if it can be replaced. So
+// what happens to one board changes no other. One whose place cannot be told has the project's alone.
+func (s *Server) boardOrigins(ctx context.Context, p tracker.Project) (func(board string) string, error) {
+	of := s.originOf(p)
+	source, ok := p.Source.(tracker.Replaceable)
+	if !ok {
+		return func(string) string { return of }, nil
+	}
+	places, err := source.Places(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return func(board string) string {
+		if place := places[board]; place != "" {
+			return of + digestOf([]byte(place))
+		}
+		return of
+	}, nil
 }
 
 // startedFrom is sameSource for the start of a session from a ticket, where an origin need not be said: scripts
 // start sessions too. A project that is not there is refused by what follows.
-func (s *Server) startedFrom(ctx context.Context, project, origin string) error {
+func (s *Server) startedFrom(ctx context.Context, project, board, origin string) error {
 	p, err := s.cfg.Tickets.Named(project)
 	if origin == "" || err != nil {
 		return nil
 	}
-	return s.sameSource(ctx, p, origin)
+	return s.sameSource(ctx, p, board, origin)
 }
 
-// sameSource refuses what was read from another source than the project has now.
-func (s *Server) sameSource(ctx context.Context, p tracker.Project, origin string) error {
-	now, err := s.originOf(ctx, p)
-	if err == nil && origin != now {
-		err = errElsewhere
+// sameSource refuses what was read from another source than the board has now.
+func (s *Server) sameSource(ctx context.Context, p tracker.Project, board, origin string) error {
+	origins, err := s.boardOrigins(ctx, p)
+	if err != nil {
+		return err
 	}
-	return err
+	of, now := s.originOf(p), origins(board)
+	switch {
+	case origin == now:
+		return nil
+	case now == of && strings.HasPrefix(origin, of):
+		return errNoBoard // nobody knows whether it is another one
+	}
+	return errElsewhere
 }

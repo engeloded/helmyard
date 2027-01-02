@@ -38,6 +38,8 @@ interface Source {
   /** An epic with the first and the second, where tickets can be merged, split and ordered. */
   epic?: Ticket
   stop?: () => void
+  /** Lets it answer nothing, where the fake can do that, or all that waits and what comes. */
+  slow?: (on: boolean) => Promise<void>
   /** Where tickets hold each other and have milestones: puts more there, and one that has a parent already. */
   relate?: () => Promise<Ticket>
   /** One that waits for the first, where the fake has such a ticket. */
@@ -81,6 +83,10 @@ function jira(): Source {
     },
     reset: () => put(first, second, evil),
     write: { status: 'In Progress', label: 'later', typed: { Type: 'Task' }, otherStatus: 'Done', byOther: () => put({ ...first, status: 'Done', category: 'done' }) },
+    slow: async (on) => {
+      const answer = await fetch(`${at.control}/mode`, { method: 'POST', body: JSON.stringify({ mode: on ? 'slow' : 'ok' }) })
+      expect(answer.ok).toBe(true)
+    },
     // It ends when its input does.
     stop: () => fake?.stdin.end(),
   }
@@ -641,6 +647,31 @@ test.describe('with a source for each of two projects', () => {
     } finally {
       await restartWith(before)
     }
+  })
+
+  test('keeps what is typed in its field while a source is slow after a restart', async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.goto(`${run.state.baseURL}/tasks?project=bank&board=AB&ticket=${one.first.key}`)
+    const panel = page.getByRole('region', { name: `Ticket ${one.first.key}` })
+    const comment = panel.getByRole('textbox', { name: 'New comment' })
+    await comment.fill('Half a thought.')
+    const notice = page.getByText('Jira has not answered yet.').first()
+    await one.slow!(true)
+    try {
+      await restartWith(fs.readFileSync(run.state.env.SESSIONBAY_CONFIG, 'utf8'))
+      await expect(notice).toBeVisible({ timeout: 30_000 })
+      await expect(comment).toHaveValue('Half a thought.')
+      expect(await page.locator('#main-content').evaluate((m) => m.scrollWidth - m.clientWidth)).toBeLessThanOrEqual(0)
+      await shot(page, 'board-passing')
+    } finally {
+      await one.slow!(false)
+    }
+    await expect(notice).toHaveCount(0, { timeout: 60_000 })
+    await expect(keptOn(page)).toHaveCount(0)
+    await expect(comment).toHaveValue('Half a thought.')
+    await panel.getByRole('button', { name: 'Comment', exact: true }).click()
+    await expect(panel.getByRole('tabpanel')).toContainText('Half a thought.')
+    await expect(comment).toHaveValue('')
   })
 
   test('shows a typed comment to copy when the new source has other boards', async ({ page }) => {

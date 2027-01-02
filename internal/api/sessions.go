@@ -155,7 +155,7 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	if err := s.startedFrom(ctx, body.TicketProject, body.Origin); err != nil {
+	if err := s.startedFrom(ctx, body.TicketProject, body.TicketBoard, body.Origin); err != nil {
 		writeTrackerError(w, r, err)
 		return
 	}

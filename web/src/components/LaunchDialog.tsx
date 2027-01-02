@@ -103,7 +103,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
 
   useTyped(() =>
     start
-      ? Object.entries({ Prompt: edited?.text, Name: ownName, Folder: ownFolder }).map(([what, text]) => ({ project: start.board.project, label: `${what} for ${start.ticket.key}`, text: text ?? '' }))
+      ? Object.entries({ Prompt: edited?.text, Name: ownName, Folder: ownFolder }).map(([what, text]) => ({ project: start.board.project, board: start.board.id, label: `${what} for ${start.ticket.key}`, text: text ?? '' }))
       : [],
   )
 
@@ -195,7 +195,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
               },
           server,
         )
-        const { session } = await (start ? watched(sent) : sent)
+        const { session } = await (start ? watched(start.board.project, sent) : sent)
         if (start) void moveTicket(start)
         onClose()
         // The user wants to work in that session, so go straight to it. No note: it would cover the

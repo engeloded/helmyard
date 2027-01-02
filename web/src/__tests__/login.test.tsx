@@ -145,14 +145,16 @@ describe('the login gate', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
   })
 
-  it('forgets what was typed for a terminal when the login is over', async () => {
+  it('forgets what was typed for a terminal or a ticket when the login is over', async () => {
     renderAt('/sessions/s1')
     await screen.findByText('in')
     changeDraft('s1', (draft) => ({ ...draft, text: 'secret' }))
+    sessionStorage.setItem('sessionbay.kept-typed', JSON.stringify([{ label: 'A-1, comment', text: 'secret' }]))
     await act(async () => {
       window.dispatchEvent(new CustomEvent('sessionbay:auth-invalid'))
     })
     expect(getDraft('s1').text).toBe('')
+    expect(sessionStorage.getItem('sessionbay.kept-typed')).toBeNull()
     expect(Object.keys(sessionStorage).filter((key) => key.includes('draft'))).toEqual([])
   })
 

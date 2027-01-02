@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getTask, getTaskBoards, getTaskHistory, getTaskProjects, getTasks } from '@/api/tasks'
-import type { BoardAt, TaskBoards, TaskDetail, TaskHistory, TaskListing, TaskProject, TaskQuery } from '@/api/tasks'
+import type { BoardAt, TaskBoard, TaskBoards, TaskDetail, TaskHistory, TaskListing, TaskProject, TaskQuery } from '@/api/tasks'
 import { errorMessage } from '@/lib/errorMessage'
-import { useAllEnds } from '@/lib/tasks/origins'
+import { isSameOrigin, useAllEnds } from '@/lib/tasks/origins'
 
 /** How soon the tickets are read again while the source is still being asked. */
 export const LOADING_POLL_MS = 2000
@@ -55,9 +55,21 @@ export function useTaskProjects() {
   return { projects: data, error, again: ask }
 }
 
-/** The source of a project and its boards. Without a project nothing is asked. */
+/** The source of a project and its boards. Without a project nothing is asked. A problem can pass, as with a source that
+ *  is slow after a restart: the board then stays as it was read last, with what is open on it, and tells the problem. */
 export function useTaskBoards(project: string | undefined, stamp: string) {
-  const { data, error, ask } = useAnswer<TaskBoards>(project ?? '', stamp, () => getTaskBoards(project!))
+  const good = useRef(new Map<string, TaskBoard>())
+  const asLastGood = (board: TaskBoard): TaskBoard => {
+    const last = good.current.get(idOf(board))
+    if (board.problem) return last && isSameOrigin(last.origin, board.origin) ? { ...last, passing: board.problem } : board
+    good.current.set(idOf(board), board)
+    return board
+  }
+  // Also when a board that is not open here is another one now: a write sends the origin that is read here.
+  const { data, error, ask } = useAnswer<TaskBoards>(project ?? '', `${stamp} ${useAllEnds()}`, async () => {
+    const told = await getTaskBoards(project!)
+    return { ...told, boards: told.boards.map(asLastGood) }
+  })
   return { told: data, error, again: ask }
 }
 

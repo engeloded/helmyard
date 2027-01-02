@@ -19,8 +19,8 @@ type Project struct {
 
 // Replaceable is a source whose boards can be replaced by others of the same name.
 type Replaceable interface {
-	// Places says where each board is, as far as the source knows it without asking for a write.
-	Places(ctx context.Context) ([]string, error)
+	// Places says where each board is, by its ID. One whose place cannot be told is left out.
+	Places(ctx context.Context) (map[string]string, error)
 }
 
 // Tickets is the project's source, held to what its boards declare. Source has it as it is, for what only some sources can.

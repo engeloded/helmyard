@@ -120,7 +120,7 @@ func (s *Server) linkable(ctx context.Context, row store.Session, to ticketLink)
 	if err != nil {
 		return invalidRequest(tracker.As(err).Message)
 	}
-	if err := s.sameSource(ctx, p, to.Origin); err != nil {
+	if err := s.sameSource(ctx, p, to.Board, to.Origin); err != nil {
 		return err
 	}
 	if of, ok := s.cfg.Tickets.Of(row.Cwd); !ok || of.Name != p.Name {

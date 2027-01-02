@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -486,7 +487,7 @@ func TestARestoredBoardIsAtAnotherPlace(t *testing.T) {
 		if err != nil || len(found) != 1 {
 			t.Fatalf("%q, %v", found, err)
 		}
-		return found[0]
+		return found["shop"]
 	}
 	before := places()
 	runs := b.runs
@@ -502,5 +503,54 @@ func TestARestoredBoardIsAtAnotherPlace(t *testing.T) {
 	b.run("project", "restore", "shop", "--backup", backup.File, "--apply")
 	if after := places(); after == before {
 		t.Errorf("still %q", after)
+	}
+}
+
+// A slip in the settings of one board moves neither it nor another one, and a new board moves none.
+func TestASlipInTheSettingsMovesNoBoard(t *testing.T) {
+	t.Parallel()
+	b := newBoards(t)
+	b.add("shop", true)
+	b.add("other", false)
+	s := b.source()
+	places := func() map[string]string {
+		t.Helper()
+		found, err := s.Places(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found
+	}
+	before := places()
+	if len(before) != 2 || before["shop"] == "" || before["other"] == "" {
+		t.Fatalf("%q", before)
+	}
+	file := filepath.Join(b.settings, "other.json")
+	good, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(strings.Replace(string(good), "{", "{,", 1))
+	if now := places(); !maps.Equal(now, before) {
+		t.Errorf("with a slip %q, before %q", now, before)
+	}
+	boards, err := s.Boards(context.Background())
+	if err != nil || !slices.ContainsFunc(boards, func(one tracker.Board) bool { return one.ID == "other" && one.Problem != "" }) {
+		t.Errorf("no problem is told: %+v, %v", boards, err)
+	}
+	write(string(good))
+	b.add("new", false)
+	now := places()
+	if now["new"] == "" {
+		t.Errorf("no place of the new one: %q", now)
+	}
+	if delete(now, "new"); !maps.Equal(now, before) {
+		t.Errorf("repaired %q, before %q", now, before)
 	}
 }

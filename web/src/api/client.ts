@@ -575,7 +575,7 @@ export function connectGitHub(on: boolean): Promise<PullList> {
 }
 
 export function getActionPrompt(action: string, ticket: { key: string; board: BoardRead }, agent?: string): Promise<ActionPrompt> {
-  return watched(change<ActionPrompt>('POST', `/actions/${encodeURIComponent(action)}/prompt`, { ticket_key: ticket.key, ticket_project: ticket.board.project, ticket_board: ticket.board.id, origin: ticket.board.origin, agent }))
+  return watched(ticket.board.project, change<ActionPrompt>('POST', `/actions/${encodeURIComponent(action)}/prompt`, { ticket_key: ticket.key, ticket_project: ticket.board.project, ticket_board: ticket.board.id, origin: ticket.board.origin, agent }))
 }
 
 // --- Terminal ---

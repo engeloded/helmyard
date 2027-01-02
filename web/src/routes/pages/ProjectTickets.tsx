@@ -12,7 +12,7 @@ import { WithCommands } from '@/components/tasks/WithCommands'
 import { TaskPanel, type PanelWish } from '@/components/tasks/TaskPanel'
 import { LoseTextDialog, TaskQuestions } from '@/components/tasks/TaskQuestions'
 import { UnsavedTasks } from '@/components/tasks/UnsavedTasks'
-import type { Task, TaskMade, TaskProject } from '@/api/tasks'
+import type { BoardAt, Task, TaskMade, TaskProject } from '@/api/tasks'
 import type { TicketStart } from '@/hooks/useActionPrompt'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useTask, useTaskBoards, useTaskList, type useTaskProjects } from '@/hooks/useTasks'
@@ -62,6 +62,8 @@ interface Props {
   project?: TaskProject
   isVague: boolean
   search: TasksSearch
+  /** Told which board is shown while the address names none, and that it is gone. */
+  onFirst: (board?: BoardAt) => void
   /** The lines that are being written or were not saved. They outlive the panel. */
   typed: LineStore
   /** Of new tickets, by project and board: each board has fields of its own, and two projects can have one of that name. */
@@ -69,8 +71,8 @@ interface Props {
   setDrafts: Dispatch<SetStateAction<Drafts>>
 }
 
-/** What is open for one project. All of it ends with its source: see OfProject. */
-export function ProjectTickets({ all: { projects, error: projectsError, again: againProjects }, project, isVague, search, typed, drafts, setDrafts }: Props) {
+/** What is open for one board. All of it ends with its source: see OfProject. */
+export function ProjectTickets({ all: { projects, error: projectsError, again: againProjects }, project, isVague, search, onFirst, typed, drafts, setDrafts }: Props) {
   const { snapshot, toast } = useShell()
   const navigate = useNavigate()
   const router = useRouter()
@@ -80,6 +82,11 @@ export function ProjectTickets({ all: { projects, error: projectsError, again: a
   const { told, error: boardsError, again } = useTaskBoards(project?.name, String(snapshot?.tickets_updated_at))
   const boards = told?.boards ?? []
   const board = search.board ? boards.find((one) => one.id === search.board) : boards[0]
+  const first = search.board ? undefined : board?.id
+  useEffect(() => {
+    if (first && project) onFirst({ project: project.name, id: first })
+  }, [first, project, onFirst])
+  useEffect(() => () => onFirst(undefined), [onFirst])
   const { list, error, refresh, asking, reread } = useTaskList(board && !board.problem ? { board, closed: asksForClosed(board, search) || undefined, q: board.can.search ? search.q : undefined } : undefined, stamp)
   const open = search.ticket
   const { task, error: taskError, reread: rereadTask } = useTask(board, open, stamp)
@@ -313,7 +320,7 @@ export function ProjectTickets({ all: { projects, error: projectsError, again: a
           onChoosing={setChoosing}
           read={list?.fetched_at && `Read ${formatRelative(list.fetched_at)}`}
           busy={asking || (Boolean(list?.loading) && !error)}
-          onRefresh={() => void (board && !board.problem ? refresh() : again())}
+          onRefresh={() => void (board && !board.problem ? Promise.all([refresh(), board.passing && again()]) : again())}
           onNew={() => setDialog('new')}
           onKeys={() => setDialog('keys')}
         />
@@ -352,6 +359,7 @@ export function ProjectTickets({ all: { projects, error: projectsError, again: a
         {board?.problem && <Failed onAgain={() => void again()}>{board.problem}</Failed>}
         {board && !board.problem && board.why_not && <p className="text-sm text-muted-foreground">{board.why_not}</p>}
       </div>
+      {board?.passing && <Failed onAgain={() => void Promise.all([again(), rereadAll()])}>{board.passing}</Failed>}
       {board && !board.problem && (
         <div className={cn(open && isWide && 'grid grid-cols-[minmax(0,1fr)_minmax(22rem,30rem)] items-start gap-5')}>
           <div ref={place} hidden={alone} className={cn('min-w-0 space-y-4', chosen.length > 0 && 'pb-20')} onClickCapture={() => {

@@ -15,9 +15,6 @@ import (
 // readTimeout bounds a look at tickets. The page asks again.
 const readTimeout = 50 * time.Second
 
-// originTimeout is how long the list of the projects waits to hear where their tickets come from.
-const originTimeout = 2 * time.Second
-
 // tasksTable are the routes of the tickets. A key can hold a slash and a number sign, so project, board
 // and key are parameters. A page of docs/tasks-contract.md describes the types.
 func (s *Server) tasksTable() map[string]http.HandlerFunc {
@@ -95,39 +92,15 @@ type taskProject struct {
 	Name   string        `json:"name"`
 	Folder string        `json:"folder"`
 	Source tracker.About `json:"source"`
-	// Origin is what a write of one of its tickets sends back. It is empty where the source did not say in time where its
-	// boards are. Every write is refused until the page has read the boards, which come with it.
+	// Origin changes when the configuration gives the project another source. Its boards have one of their own.
 	Origin string `json:"origin"`
 }
 
-// taskProjects are the projects with tickets. No ticket is asked for.
-func (s *Server) taskProjects(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), originTimeout)
-	defer cancel()
-	projects := s.cfg.Tickets.WithTickets()
-	out := make([]taskProject, len(projects))
-	origins := make([]chan string, len(projects))
-	// All at the same time, so that a source that hangs holds up no other one.
-	for i, p := range projects {
-		out[i] = taskProject{Name: p.Name, Folder: p.Folder, Source: p.Source.About()}
-		origins[i] = make(chan string, 1)
-		go func() {
-			// One that cannot say where its boards are gives none: reading its boards says why.
-			origin, _ := s.originOf(ctx, p)
-			origins[i] <- origin
-		}()
-	}
-	for i, origin := range origins {
-		// Also for a source that does not heed the end of its time.
-		select {
-		case out[i].Origin = <-origin:
-		case <-ctx.Done():
-			// Both can be ready, and what was told is not to be lost.
-			select {
-			case out[i].Origin = <-origin:
-			default:
-			}
-		}
+// taskProjects are the projects with tickets. No source is asked, so one that hangs or fails holds up no other.
+func (s *Server) taskProjects(w http.ResponseWriter, _ *http.Request) {
+	out := []taskProject{}
+	for _, p := range s.cfg.Tickets.WithTickets() {
+		out = append(out, taskProject{p.Name, p.Folder, p.Source.About(), s.originOf(p)})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"projects": out})
 }
@@ -143,15 +116,25 @@ func look[T any](s *Server, w http.ResponseWriter, r *http.Request, find func(co
 	})
 }
 
+// readBoard is a board with what a write of one of its tickets sends back.
+type readBoard struct {
+	tracker.Board
+	Origin string `json:"origin"`
+}
+
 func (s *Server) taskBoards(w http.ResponseWriter, r *http.Request) {
 	look(s, w, r, func(ctx context.Context, p tracker.Project) (any, error) {
-		// First: boards that are replaced meanwhile are then told with the old origin, which refuses.
-		origin, err := s.originOf(ctx, p)
+		// First: a board that is replaced meanwhile is then told with the old origin, which refuses.
+		origins, err := s.boardOrigins(ctx, p)
 		if err != nil {
 			return nil, err
 		}
-		boards, err := p.Tickets().Boards(ctx)
-		return map[string]any{"source": p.Source.About(), "origin": origin, "boards": boards}, err
+		found, err := p.Tickets().Boards(ctx)
+		boards := make([]readBoard, 0, len(found))
+		for _, b := range found {
+			boards = append(boards, readBoard{b, origins(b.ID)})
+		}
+		return map[string]any{"source": p.Source.About(), "origin": s.originOf(p), "boards": boards}, err
 	})
 }
 
@@ -200,7 +183,8 @@ func (s *Server) taskHistory(w http.ResponseWriter, r *http.Request) {
 // inProject is the part of a body that says whose tickets are meant.
 type inProject struct {
 	Project string `json:"project"`
-	// Origin is what the project had when its tickets were read.
+	Board   string `json:"board"`
+	// Origin is what the board had when its tickets were read.
 	Origin string `json:"origin"`
 }
 
@@ -221,7 +205,7 @@ func changeTickets[B interface{ of() inProject }](s *Server, w http.ResponseWrit
 	var out any
 	p, err := s.cfg.Tickets.Named(body.of().Project)
 	if err == nil {
-		err = s.sameSource(ctx, p, body.of().Origin)
+		err = s.sameSource(ctx, p, body.of().Board, body.of().Origin)
 	}
 	if err == nil {
 		out, err = do(ctx, p, body)
@@ -235,7 +219,6 @@ func changeTickets[B interface{ of() inProject }](s *Server, w http.ResponseWrit
 
 type createBody struct {
 	inProject
-	Board string `json:"board"`
 	// Operation tells a request that comes again from a second one.
 	Operation string `json:"operation"`
 	tracker.New
@@ -274,7 +257,6 @@ func (c changeIn) change() (tracker.Change, error) {
 
 type changeBody struct {
 	inProject
-	Board     string     `json:"board"`
 	Changes   []changeIn `json:"changes"`
 	Confirmed []string   `json:"confirmed"`
 }
@@ -296,7 +278,6 @@ func (s *Server) taskChange(w http.ResponseWriter, r *http.Request) {
 
 type lookBody struct {
 	inProject
-	Board string `json:"board"`
 	tracker.Plan
 }
 
@@ -327,9 +308,8 @@ func (s *Server) taskApply(w http.ResponseWriter, r *http.Request) {
 
 type commentBody struct {
 	inProject
-	Board string `json:"board"`
-	Key   string `json:"key"`
-	Text  string `json:"text"`
+	Key  string `json:"key"`
+	Text string `json:"text"`
 	// Operation tells a request that comes again from a second one.
 	Operation string `json:"operation"`
 }

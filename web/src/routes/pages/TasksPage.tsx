@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useSearch } from '@tanstack/react-router'
+import type { BoardAt } from '@/api/tasks'
 import { OfProject } from '@/components/tasks/OfProject'
 import { useTaskProjects } from '@/hooks/useTasks'
 import { typedIn } from '@/lib/tasks/fields'
@@ -9,10 +10,10 @@ import { useTyped } from '@/lib/tasks/origins'
 import { parseTasksSearch } from '@/lib/tasks/search'
 import { ProjectTickets, type Drafts } from './ProjectTickets'
 
-/** The project of a draft. */
-const ofDraft = (at: string) => (JSON.parse(at) as string[])[0]
+/** The project and the board of a draft. */
+const ofDraft = (at: string) => JSON.parse(at) as string[]
 
-/** The tickets of a board, and the one that is open. The address has both. What is open for a project ends with its
+/** The tickets of a board, and the one that is open. The address has both. What is open for a board ends with its
  *  source, and here is only what was written for several of them. */
 export function TasksPage() {
   const address = useSearch({ strict: false }) as Record<string, unknown>
@@ -26,15 +27,18 @@ export function TasksPage() {
   const [typed] = useState(() => new LineStore())
   const [drafts, setDrafts] = useState<Drafts>({})
   useTyped(
-    () => [...typed.typed(), ...Object.entries(drafts).flatMap(([at, draft]) => typedIn(draft).map((one) => ({ ...one, project: ofDraft(at) })))],
-    (ended) => {
-      typed.drop(ended)
-      setDrafts((last) => Object.fromEntries(Object.entries(last).filter(([at]) => ofDraft(at) !== ended)))
+    () => [...typed.typed(), ...Object.entries(drafts).flatMap(([at, draft]) => typedIn(draft).map((one) => ({ ...one, project: ofDraft(at)[0], board: ofDraft(at)[1] })))],
+    (ended, board) => {
+      typed.drop(ended, board)
+      setDrafts((last) => Object.fromEntries(Object.entries(last).filter(([at]) => ofDraft(at)[0] !== ended || (board ?? ofDraft(at)[1]) !== ofDraft(at)[1])))
     },
   )
+  // An address without a board shows the first one. It stays, also when another one comes before it.
+  const [first, setFirst] = useState<BoardAt>()
+  const shown = useMemo(() => (!search.board && project && first?.project === project.name ? { ...search, board: first.id } : search), [search, project, first])
   return (
-    <OfProject name={project?.name}>
-      <ProjectTickets all={all} project={project} isVague={isVague} search={search} typed={typed} drafts={drafts} setDrafts={setDrafts} />
+    <OfProject name={project?.name} board={shown.board}>
+      <ProjectTickets all={all} project={project} isVague={isVague} search={shown} onFirst={setFirst} typed={typed} drafts={drafts} setDrafts={setDrafts} />
     </OfProject>
   )
 }

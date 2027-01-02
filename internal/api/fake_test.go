@@ -432,8 +432,7 @@ func (r *rig) asAPage(method, path, body string) string {
 	}
 	for _, p := range r.server.cfg.Tickets.WithTickets() {
 		field := `"project":"` + p.Name + `"`
-		origin, _ := r.server.originOf(context.Background(), p)
-		body = strings.ReplaceAll(body, field, field+`,"origin":"`+origin+`"`)
+		body = strings.ReplaceAll(body, field, field+`,"origin":"`+r.server.originOf(p)+`"`)
 	}
 	return body
 }

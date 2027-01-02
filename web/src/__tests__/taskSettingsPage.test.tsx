@@ -7,7 +7,7 @@ import { APIError } from '../api/types'
 import { hasEdits, PAGE } from '../lib/workspace/edits'
 import { TaskSettingsPage } from '../routes/pages/TaskSettingsPage'
 import { ElsewhereNotes } from '../components/tasks/ElsewhereNotes'
-import { tellOrigin } from '../lib/tasks/origins'
+import { tellBoards, tellOrigin } from '../lib/tasks/origins'
 import { renderInRouter } from './renderInRouter'
 import { boardOf, boardsOf, projectOf } from './tasksWorld'
 
@@ -168,7 +168,7 @@ describe('the settings of a board', () => {
     expect(within(chooser).queryByRole('option', { name: 'jira' })).toBeNull()
     await userEvent.selectOptions(chooser, 'till')
     await screen.findByRole('textbox', { name: 'Settings as text' })
-    expect(api.read).toHaveBeenCalledWith({ project: 'till', id: 'shop', origin: 'seen' })
+    expect(api.read).toHaveBeenCalledWith({ project: 'till', id: 'shop' })
     await waitFor(() => expect(history.location.search).toBe('?project=till&board=shop'))
     expect(screen.getByRole('link', { name: 'Tasks' })).toHaveAttribute('href', '/tasks?project=till&board=shop')
   })
@@ -181,7 +181,7 @@ describe('the settings of a board', () => {
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Project' }), 'garden')
     await screen.findByRole('textbox', { name: 'Settings as text' })
     expect(history.location.search).toBe('?project=garden&board=trees')
-    expect(api.read.mock.calls).toEqual([[{ project: 'garden', id: 'trees', origin: 'seen' }]])
+    expect(api.read.mock.calls).toEqual([[{ project: 'garden', id: 'trees' }]])
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'store')
     await waitFor(() => expect(history.location.search).toBe('?project=store&board=beds'))
   })
@@ -309,5 +309,22 @@ describe('settings whose board comes from somewhere else now', () => {
     expect(dialog).toHaveTextContent('{"axis": half')
     expect(await screen.findByText('There is no board of that name.')).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close and drop it' }))
+  })
+
+  it('stay as they are typed when a repair tells where the board is', async () => {
+    tellBoards('store', 'of', [{ id: 'shop', origin: 'of' }])
+    api.boards.mockResolvedValue(boardsOf(boardOf({ id: 'shop', settings: true, origin: 'of', problem: 'A slip.' }), boardOf({ id: 'other', settings: true, origin: 'of 1' })))
+    renderInRouter(() => <><TaskSettingsPage /><ElsewhereNotes /></>, '/tasks/settings', '/tasks/settings?project=store&board=shop')
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Daily backups' }), '3')
+    const reads = api.read.mock.calls.length
+    api.boards.mockResolvedValue(boardsOf(boardOf({ id: 'shop', settings: true, origin: 'of 7' })))
+    const asked = api.boards.mock.calls.length
+    await act(async () => {
+      tellBoards('store', 'of', [{ id: 'shop', origin: 'of 7' }, { id: 'other', origin: 'of 1' }])
+      tellBoards('store', 'of', [{ id: 'shop', origin: 'of 7' }])
+    })
+    await waitFor(() => expect(api.boards.mock.calls.length).toBeGreaterThan(asked))
+    expect(screen.getByRole('textbox', { name: 'Daily backups' })).toHaveValue('3')
+    expect(api.read).toHaveBeenCalledTimes(reads)
   })
 })
