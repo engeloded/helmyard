@@ -10,7 +10,7 @@ components based on shadcn/ui (https://ui.shadcn.com), under the MIT License.
 See web/public/licences/.
 
 The Git button shows the Git logo by Jason Long (https://git-scm.com/downloads/logos), licensed under the
-Creative Commons Attribution 3.0 Unported License, drawn here in one colour.
+Creative Commons Attribution 3.0 Unported License (https://creativecommons.org/licenses/by/3.0/), drawn here in one colour.
 
 A release also has THIRD_PARTY_LICENSES, with the licences of Go, of its modules and of the npm
 packages that are part of the program.
