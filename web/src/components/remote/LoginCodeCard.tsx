@@ -38,7 +38,7 @@ export function LoginCodeCard({ code, ends, onExpired, toast }: { code: LoginCod
     <div ref={card} tabIndex={-1} role="group" aria-label="Login code for a device" className="flex flex-wrap items-start gap-4 outline-none">
       <QrCode squares={code.squares} label="QR code that logs a device in" />
       <div className="min-w-0 flex-1 basis-60 space-y-3">
-        <p>Scan it with the phone’s camera, or open the address and type the code. An app on an iPhone’s Home Screen needs a code of its own.</p>
+        <p>Scan it with the phone’s camera, or with Scan QR code on the login page, or type the code there. An app on an iPhone’s Home Screen needs a code of its own.</p>
         <div className="flex flex-wrap items-center gap-2">
           <code className="font-mono text-xl font-semibold tracking-wider">{groupCode(code.code)}</code>
           <Tip label="Copy the code">
