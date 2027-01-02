@@ -284,6 +284,35 @@ test.describe('the title of a long list', () => {
   })
 })
 
+// A click aimed at a button while its dialog opens has to find it there.
+test('a dialog opens where it stays', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const session = keep(await launch('claude', 'still dialog'))
+  await authenticate(page)
+  const travel = async (role: 'dialog', open: () => Promise<void>) => {
+    await page.evaluate((role) => {
+      const seen: [number, number][] = []
+      Object.assign(window, { seen })
+      const look = () => {
+        const box = document.querySelector(`[role="${role}"]`)?.getBoundingClientRect()
+        if (box) seen.push([box.x + box.width / 2, box.y + box.height / 2])
+        if (seen.length < 30) requestAnimationFrame(look)
+      }
+      look()
+    }, role)
+    await open()
+    await page.waitForFunction(() => (window as unknown as { seen: unknown[] }).seen.length >= 30)
+    const seen = await page.evaluate(() => (window as unknown as { seen: [number, number][] }).seen)
+    const [x, y] = seen.at(-1)!
+    return Math.max(...seen.map(([a, b]) => Math.hypot(a - x, b - y)))
+  }
+  expect(await travel('dialog', () => page.getByRole('button', { name: 'New session', exact: true }).first().click())).toBeLessThan(10)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await row(page, session.id).click({ button: 'right' })
+  expect(await travel('dialog', () => page.getByRole('menuitem', { name: 'End session' }).click())).toBeLessThan(10)
+})
+
 test.describe('on a phone', () => {
   test.use(PHONE)
 

@@ -439,7 +439,12 @@ test('a server behind a VPN that goes off is said to be away where it matters, a
     await expect(awayOn(own)).toHaveCount(0)
     // Neither does Overview for all servers. It does for that one.
     await expect(awayOn(home)).toHaveCount(0)
-    await expect(own.getByRole('button', { name: /^Filter: .*offline/ })).toBeVisible()
+    await own.getByRole('button', { name: /^Filter: .*offline/ }).click()
+    // The menu stays open to show what comes of it.
+    await own.getByRole('menuitem', { name: 'Try my-vm again' }).click()
+    await expect(own.getByRole('menuitem', { name: /^Try(ing)? my-vm/ })).toBeVisible()
+    await own.screenshot({ path: test.info().outputPath('vpn-off-filter.png') })
+    await own.keyboard.press('Escape')
     await expect(home.getByRole('link', { name: 'Open session far away' })).toBeVisible()
     await expect(home.getByText('(offline)').first()).toBeVisible()
     // Nothing claims to know how they stand.

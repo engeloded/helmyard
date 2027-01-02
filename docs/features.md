@@ -48,6 +48,7 @@ A wide window keeps the full session list in the sidebar beside the page:
   `Escape` returns to the open one. In a terminal, `F6` belongs to the program that runs there.
 - The sidebar collapses to a narrow column of initials. In a narrow window it opens over the page.
   Drag the right edge of the open sidebar to change its width; a double-click there goes back to the default.
+- Once the title of a section or group in the list has scrolled away, it stays at the top. Press it to fold what is under it.
 - On a phone, open **Live sessions** from Overview. The way back from a session leads to that list and says how many others wait.
 - With two [projects](configuration.md) or more, or with [connected servers](configuration.md#connected-servers), a button on
   top of the list, **All sessions** until you choose, opens a menu that shows those of one project, of one server, or both,
@@ -57,8 +58,9 @@ A wide window keeps the full session list in the sidebar beside the page:
   elsewhere. A group is where its lead is, and without a lead where its oldest session is. One of no project is only under
   **All projects**. Projects of one name on several servers count as one. **New session** starts in the chosen project's folder.
 - With connected servers, each row names its server.
-- A server that is offline has an icon on that button and in its menu, and in the collapsed sidebar. Choose it to see why, with
-  **Try again**. The page of one of its sessions says the same. Overview and the Sessions page say it under their own filter.
+- A server that is offline has an icon on that button and in its menu, and in the collapsed sidebar. **Try again** is
+  below it in the menu. Choose the server to see why it is away. The page of one of its sessions says the same. Overview and
+  the Sessions page say it under their own filter.
 
 Use **Rename** in a session's menu to change its name. **Restart** is available from the menu and from **Session actions**
 once an agent has a conversation. It starts the idle agent again in the same conversation without sending a message.

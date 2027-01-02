@@ -56,7 +56,8 @@ const DialogContent = React.forwardRef<
         // md+: centered modal overrides (position, width, rounding, padding).
         // No md:max-h override — see comment above.
         'md:inset-x-auto md:bottom-auto md:left-[50%] md:top-[50%] md:max-w-lg md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-[1.75rem] md:p-7',
-        'md:data-[state=closed]:zoom-out-95 md:data-[state=open]:zoom-in-95 md:data-[state=closed]:slide-out-to-left-1/2 md:data-[state=closed]:slide-out-to-top-[48%] md:data-[state=open]:slide-in-from-left-1/2 md:data-[state=open]:slide-in-from-top-[48%]',
+        // It zooms in where it stands: a slide would add to the centring and carry the buttons away from a click.
+        'md:data-[state=closed]:zoom-out-95 md:data-[state=open]:zoom-in-95 md:data-[state=closed]:slide-out-to-bottom-0 md:data-[state=open]:slide-in-from-bottom-0',
         className
       )}
       {...props}

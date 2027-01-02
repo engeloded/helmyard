@@ -1,5 +1,6 @@
 import { ChevronDown, ListFilter as FilterIcon, MessageCircleQuestion, Server, ServerOff, X } from 'lucide-react'
-import { ServersAwayNote } from '@/components/ServersAway'
+import { Fragment } from 'react'
+import { ServersAwayNote, TryAgainItem } from '@/components/ServersAway'
 import { StateDot } from '@/components/StateDot'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -88,27 +89,30 @@ function Part({ title, all, value, options, onChoose }: FilterPart) {
         <span className="min-w-0 flex-1 truncate">{all}</span>
       </DropdownMenuRadioItem>
       {options.map((option) => (
-        <DropdownMenuRadioItem key={option.value} value={option.value} className={row}>
-          <span className="min-w-0 flex-1 truncate" title={option.name}>{option.name}</span>
-          <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
-            {option.offline ? (
-              <>
-                <ServerOff aria-hidden="true" className="h-3.5 w-3.5" />
-                offline
-              </>
-            ) : (
-              <span className="tabular-nums">{option.count}</span>
-            )}
-            {/* Apart from the total, with a count of its own: as a folded group says it. */}
-            {option.waits ? (
-              <span className="flex items-center gap-1 text-warning-foreground">
-                <StateDot tone={LOOKS.needs_you.tone} label="" />
-                <span className="tabular-nums">{option.waits}</span>
-                <span className="sr-only">{option.waits === 1 ? 'needs' : 'need'} you</span>
-              </span>
-            ) : null}
-          </span>
-        </DropdownMenuRadioItem>
+        <Fragment key={option.value}>
+          <DropdownMenuRadioItem value={option.value} className={row}>
+            <span className="min-w-0 flex-1 truncate" title={option.name}>{option.name}</span>
+            <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
+              {option.offline ? (
+                <>
+                  <ServerOff aria-hidden="true" className="h-3.5 w-3.5" />
+                  offline
+                </>
+              ) : (
+                <span className="tabular-nums">{option.count}</span>
+              )}
+              {/* Apart from the total, with a count of its own: as a folded group says it. */}
+              {option.waits ? (
+                <span className="flex items-center gap-1 text-warning-foreground">
+                  <StateDot tone={LOOKS.needs_you.tone} label="" />
+                  <span className="tabular-nums">{option.waits}</span>
+                  <span className="sr-only">{option.waits === 1 ? 'needs' : 'need'} you</span>
+                </span>
+              ) : null}
+            </span>
+          </DropdownMenuRadioItem>
+          {option.offline && <TryAgainItem of={option.value} className="min-tap-44 pl-5 text-muted-foreground" />}
+        </Fragment>
       ))}
     </DropdownMenuRadioGroup>
   )

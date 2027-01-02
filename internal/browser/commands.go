@@ -91,7 +91,7 @@ func (v *View) send(ctx context.Context, guard *CommandGuard, cmd Command) {
 		if p.cancelNavigation != nil {
 			p.cancelNavigation()
 		}
-		p.cancelInputStillLocked()
+		defer c.keepInputStillLocked()()
 		p.navigationEpoch++
 		c.navigation = p.navigationEpoch
 	}
@@ -394,7 +394,7 @@ func (c *paneCommand) resizeLocked(width, height int) error {
 	p.resizeEpoch++
 	epoch := p.resizeEpoch
 	p.resizing = true
-	p.cancelInputStillLocked()
+	defer c.keepInputStillLocked()()
 	hadRefresh := p.cancelResizeRefreshLocked()
 	err := c.setWindowSizeLocked(epoch, width, height)
 	if p.resizeEpoch == epoch {

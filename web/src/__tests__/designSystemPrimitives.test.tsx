@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetTitle } from '../components/ui/sheet'
 import {
   AlertDialog,
   AlertDialogContent,
+  AlertDialogDescription,
   AlertDialogTitle,
 } from '../components/ui/alert-dialog'
 import { ToastProvider, ToastViewport, Toast, ToastClose, ToastTitle } from '../components/ui/toast'
@@ -148,5 +149,21 @@ describe('Select — trigger + item tap targets', () => {
     )
     const trigger = screen.getByRole('combobox')
     expect(trigger.className).toMatch(/\bmin-tap-44\b/)
+  })
+})
+
+// A slide would add to the centring and carry the buttons away from a click. The browser tests measure it
+// for the other dialog.
+describe('an opening AlertDialog', () => {
+  it('stays where it is', () => {
+    render(
+      <AlertDialog defaultOpen>
+        <AlertDialogContent>
+          <AlertDialogTitle>t</AlertDialogTitle>
+          <AlertDialogDescription>d</AlertDialogDescription>
+        </AlertDialogContent>
+      </AlertDialog>,
+    )
+    expect(screen.getByRole('alertdialog').className).not.toContain('slide-')
   })
 })

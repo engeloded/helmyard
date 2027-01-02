@@ -60,7 +60,7 @@ func (r ShellRules) ShowsNothingRuns(shown Screen) bool {
 	if !ok || strings.TrimSpace(box.text) != "" {
 		return false
 	}
-	runs, known := r.Runs(shown.Rows()[box.bottom+1:])
+	runs, known := r.Runs(shown.PlacedRows()[box.bottom+1:])
 	return known && !runs
 }
 
