@@ -26,7 +26,8 @@ type FolderFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'o
   noBrowseOnPhone?: boolean
   /** Says under the field which project the folder is of. */
   showProject?: boolean
-  onPick: (folder: string) => void
+  /** typed says that the user may be in the middle of a path. */
+  onPick: (folder: string, typed?: boolean) => void
 }
 
 const plain = { spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off', autoComplete: 'off' } as const
@@ -162,7 +163,7 @@ export function FolderField({ value, choices, server, project = null, onlyProjec
     setMoved(null)
     setOpen(true)
     // A word only searches, so the folder stays, also when it is deleted again. On a phone a path is taken with its row.
-    if (!phone && (isPath(text) || (text === '' && (before === null || isPath(before))))) onPick(text)
+    if (!phone && (isPath(text) || (text === '' && (before === null || isPath(before))))) onPick(text, true)
   }
   const choose = (at: number) => {
     // A name that is typed in part is no folder to start in.
@@ -260,7 +261,7 @@ export function FolderField({ value, choices, server, project = null, onlyProjec
             aria-activedescendant={!phone && active >= 0 ? optionId(active) : undefined}
             aria-autocomplete="list"
             aria-haspopup={phone ? 'dialog' : 'listbox'}
-            onChange={(e) => (phone ? onPick(e.target.value.trimStart()) : type(e.target.value))}
+            onChange={(e) => (phone ? onPick(e.target.value.trimStart(), true) : type(e.target.value))}
             onClick={(event) => {
               if (open) return
               show()
@@ -287,7 +288,7 @@ export function FolderField({ value, choices, server, project = null, onlyProjec
           </Tip>
           {open && !phone && <div ref={popupRef} className="absolute inset-x-0 top-full z-20 mt-1 rounded-lg border border-border bg-card shadow-lg">{list}</div>}
         </div>
-        <BrowseFolder noButton={phone && noBrowseOnPhone} value={browsing ?? value} server={server} onPick={onPick} open={browsing !== null} onOpenChange={(next) => setBrowsing(next ? value : null)} />
+        <BrowseFolder noButton={phone && noBrowseOnPhone} value={browsing ?? value} server={server} onPick={(folder) => onPick(folder)} open={browsing !== null} onOpenChange={(next) => setBrowsing(next ? value : null)} />
       </div>
       {ofProject && <p className="break-words text-xs text-muted-foreground">Project: {ofProject}</p>}
       {phone && (

@@ -99,8 +99,11 @@ func (s *Server) projectIn(cwd string, projects func() ([]projectPlace, bool)) s
 	for _, place := range []string{main, own} {
 		for _, one := range folders {
 			// A folder whose checkout has moved away is still around what lies in it.
-			if !tracker.Within(place, one.name) && (place != own || !tracker.Within(own, one.at)) {
-				continue
+			if !tracker.Within(place, one.name) {
+				if place != own || !tracker.Within(own, one.at) {
+					continue
+				}
+				one.name = one.at
 			}
 			near := 0
 			switch {

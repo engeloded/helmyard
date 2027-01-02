@@ -21,14 +21,11 @@ interface Rows {
   next: number
 }
 
-/** Without the slash at the end that completion leaves. */
-const tidy = (folder: string) => folder.trim().replace(/(.)\/+$/, '$1')
+/** Without the slash at the end that completion leaves. Only ~/ needs its own. */
+const tidy = (folder: string) => folder.trim().replace(/(.)\/+$/, '$1').replace(/^~$/, '~/')
 
 /** What is written: a row that is empty is only on the page. */
 const writtenOf = (rows: Row[]) => rows.map((row) => tidy(row.text)).filter(Boolean)
-
-/** A folder below home with ~, which leaves more of it to be seen. Home itself stays, as a path may be typed on from it. */
-const short = (folder: string, home: string) => (folder.length > home.length + 1 ? withTilde(folder, home) : folder)
 
 /** The rows of folders that came from outside. Keys stay by place, so that a field is not made anew. */
 function follow(folders: string[], { rows, next }: Rows): Rows {
@@ -107,7 +104,8 @@ export function FolderList({ id, describedBy, labelledBy, label, folders, beside
                 choices={choices}
                 project={project}
                 noBrowseOnPhone
-                onPick={(text) => put(state.rows.map((one) => (one.key === row.key ? { ...one, text: short(text, home) } : one)))}
+                // With ~ more of a picked folder can be seen. What is being typed stays, and the cursor in it.
+                onPick={(text, typed) => put(state.rows.map((one) => (one.key === row.key ? { ...one, text: typed ? text : tidy(withTilde(text, home)) } : one)))}
               />
               <Tip label={remove}>
                 <Button

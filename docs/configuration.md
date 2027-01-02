@@ -87,7 +87,8 @@ them, and the browser setup too.
 
 - A session belongs to the project that has its folder, or a folder around it, also from a git worktree of a repository there.
   Of two folders inside each other the inner one counts, whichever project it is of. A worktree belongs where its main checkout
-  does, also if it lies in a folder of another project, unless you name the worktree itself as a folder.
+  does, also if it lies in a folder of another project. If you name the worktree itself as a folder of a project, the list shows its
+  sessions there, and its tickets stay those of the project of the main checkout, if that has some.
 - A folder that is in two projects belongs to the one with tickets, else to the first in the file. You are warned of that.
 - A folder that is gone is not offered any more, and you are warned. It stays in the file until you take it out.
 

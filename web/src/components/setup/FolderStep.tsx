@@ -4,6 +4,7 @@ import { FolderList } from '@/components/FolderList'
 import { inputClass } from '@/components/settings/inputClass'
 import { Button } from '@/components/ui/button'
 import { useFolderChoices } from '@/hooks/useFolderChoices'
+import { withTilde } from '@/lib/folderRows'
 import { NO_TASKS, type Draft } from '@/lib/setupText'
 
 /** Why a folder cannot be used, by the folder as it was typed. */
@@ -16,6 +17,7 @@ const SAVED = 'setup-saved-key'
 /** The folders of the projects. */
 export function FolderStep({ draft, onChange, wrong = {} }: { draft: Draft; onChange: (next: Draft) => void; wrong?: WrongFolders }) {
   const choices = useFolderChoices()
+  const home = choices?.find((one) => one.home)?.path ?? ''
   const setProject = (at: number, change: Partial<Draft['projects'][number]>) =>
     onChange({ ...draft, projects: draft.projects.map((project, i) => (i === at ? { ...project, ...change } : project)) })
   return (
@@ -36,7 +38,8 @@ export function FolderStep({ draft, onChange, wrong = {} }: { draft: Draft; onCh
             </div>
             <FolderList
               label={`More folders of ${project.name || `project ${i + 1}`}`}
-              folders={project.folders}
+              // The daemon says them in full. With ~ they are as the file has them, and more of each can be seen.
+              folders={project.folders.map((folder) => withTilde(folder, home))}
               besides={[project.folder]}
               choices={choices}
               project={project.name || undefined}

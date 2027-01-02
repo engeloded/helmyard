@@ -15,7 +15,7 @@ function Harness({ first = [] as string[] }) {
       <FolderList
         folders={folders}
         besides={['~/work/shop']}
-        choices={[{ path: '/home/u', home: true }]}
+        choices={[{ path: '/home/u', home: true }, { path: '/home/u/code/api', last_used: '2027-01-01T00:00:00Z' }]}
         rowLabel={(at) => `Folder ${at + 2} of shop`}
         onChange={(next) => {
           written(next)
@@ -31,7 +31,7 @@ const type = (input: HTMLElement, value: string) => fireEvent.change(input, { ta
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 
 describe('FolderList', () => {
-  it('writes a folder below home with ~, and no slash at its end', () => {
+  it('leaves a path as it is typed, and writes no slash at its end', () => {
     written.mockReset()
     render(<Harness />)
     press('Add a folder')
@@ -42,12 +42,32 @@ describe('FolderList', () => {
     }
     expect(written).toHaveBeenLastCalledWith(['/home/u'])
     type(input, '/home/u/c')
-    expect(input).toHaveValue('~/c')
+    expect(input).toHaveValue('/home/u/c')
     expect(input).toHaveAttribute('aria-expanded', 'true')
     type(input, '~/code/')
     expect(input).toHaveValue('~/code/')
     expect(written).toHaveBeenLastCalledWith(['~/code'])
     expect(screen.getByRole('button', { name: 'Remove ~/code' })).toBeInTheDocument()
+    // The daemon takes no ~ alone.
+    type(input, '~/')
+    expect(written).toHaveBeenLastCalledWith(['~/'])
+  })
+
+  it('leaves ~/ as it is when another row goes', () => {
+    written.mockReset()
+    render(<Harness first={['~/', '/x']} />)
+    press('Remove /x')
+    expect(written).toHaveBeenLastCalledWith(['~/'])
+  })
+
+  it('writes a picked folder below home with ~', () => {
+    written.mockReset()
+    render(<Harness />)
+    press('Add a folder')
+    fireEvent.click(row(2))
+    fireEvent.click(screen.getAllByRole('option').find((one) => one.title.startsWith('/home/u/'))!)
+    expect(written.mock.lastCall![0][0]).toMatch(/^~\/./)
+    expect(row(2)).toHaveValue(written.mock.lastCall![0][0])
   })
 
   it('leaves a folder of the file as it is until it is changed', () => {

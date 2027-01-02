@@ -118,7 +118,7 @@ async function world(projects: (at: World['at']) => string[], env: Record<string
 async function shot(page: Page, name: string, scrolled?: Locator) {
   if (!SHOTS) return
   await scrolled?.evaluate((one) => one.scrollIntoView({ block: 'center' }))
-  for (const mode of ['light', 'dark'] as const) {
+  for (const mode of /^(1-settings|3-new-session|4-tasks-dialog)/.test(name) ? ['light', 'dark'] : ['light']) {
     await page.evaluate(paint, mode)
     await page.screenshot({ animations: 'disabled', path: `${SHOTS}/${name}-${test.info().project.name}${mode === 'dark' ? '-dark' : ''}.png` })
   }
@@ -219,11 +219,16 @@ async function startsFromTicket(page: Page, isMobile: boolean, { at }: World, bo
 function apart() {
   test.use({ storageState: { cookies: [], origins: [] } })
   test.beforeEach(async ({ page, isMobile }) => {
-    if (SHOTS && isMobile) await page.setViewportSize({ width: 390, height: 844 })
+    if (!SHOTS) return
+    // As after "Not now" on the offer to install, which would cover a part of each picture.
+    await page.addInitScript(() => localStorage.setItem('sessionbay-install-nudge-dismissed', '1'))
+    if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
   })
 }
 
 test.describe.serial('several folders, with a fake Jira', () => {
+  apart()
+
   let w: World
   let dir: string
   let shared: string | undefined
@@ -308,17 +313,23 @@ test.describe.serial('several folders, with a fake Jira', () => {
       await row(2).press('Tab')
       await row(2).press('Escape')
     }
-    await expect(row(2)).toHaveValue(/code\/api\/?$/)
+    // Below home with ~. The slash that completion leaves stays in the field, and is not written.
+    await expect(row(2)).toHaveValue(/^~\/code\/api\/?$/)
 
     await add.click()
-    await more.getByRole('button', { name: 'Browse' }).last().click()
+    if (isMobile) {
+      // A phone's row has no button of its own: browsing is in the list that a tap opens.
+      await expect(more.getByRole('button', { name: 'Browse' })).toHaveCount(0)
+      await row(3).click()
+      await page.getByRole('dialog', { name: 'Folders' }).getByRole('option', { name: 'Browse folders…' }).click()
+    } else await more.getByRole('button', { name: 'Browse' }).last().click()
     const picker = page.getByRole('dialog', { name: 'Choose a folder' })
     await picker.getByRole('group', { name: 'Places' }).getByRole('button', { name: 'Home' }).click()
     await picker.getByRole('button', { name: 'code', exact: true }).click()
     await picker.getByRole('button', { name: 'billing' }).click()
     await expect(picker.getByRole('navigation', { name: 'Path' })).toContainText('billing')
     await picker.getByRole('button', { name: 'Use this folder' }).click()
-    await expect(row(3)).toHaveValue(w.at.billing)
+    await expect(row(3)).toHaveValue('~/code/billing')
 
     // One that is there already is said at its row, and removed again.
     await add.click()
@@ -338,18 +349,20 @@ test.describe.serial('several folders, with a fake Jira', () => {
     await fits(page)
     await shot(page, '1-settings', more)
     await applied(page)
-    expect(written()).toMatch(/folders:[\s\S]*code\/api[\s\S]*code\/billing/)
+    expect(written()).toMatch(/folders:[\s\S]*code\/api\b[\s\S]*code\/billing/)
+    expect(written()).not.toContain('code/api/')
     await page.reload()
     await expect(page.getByRole('button', { name: /^shop/ })).toContainText('~/code/shop and 2 more')
     await shot(page, '1-settings-card')
 
     await card.click()
+    await expect(row(2)).toHaveValue('~/code/api')
     // Saved, each folder is among those that a row's list offers.
     const list = await openList(page, row(3), isMobile)
     await expect(option(list, w.at.billing)).toBeVisible()
     await shot(page, '1-settings-list', more)
     await page.keyboard.press('Escape')
-    await more.getByRole('button', { name: `Remove ${w.at.billing}` }).click()
+    await more.getByRole('button', { name: 'Remove ~/code/billing' }).click()
     await applied(page)
     expect(written()).toMatch(/code\/api/)
     expect(written()).not.toContain('billing')
@@ -403,6 +416,7 @@ test.describe.serial('several folders, with a fake Jira', () => {
     await expect(option(group, w.at.notes)).toHaveCount(0)
     await shot(page, '3-new-session')
     await option(list, w.at.api).click()
+    await dialog.getByLabel('Name').fill('API pagination')
     await dialog.getByRole('button', { name: 'Launch' }).click()
     expect((await opened(page)).cwd()).toBe(w.at.api)
   })
@@ -444,7 +458,7 @@ test.describe.serial('several folders, with a fake Jira', () => {
       await expect(projects).toBeVisible({ timeout: 2000 })
     }).toPass({ timeout: 20_000 })
     const shop = projects.getByRole('group', { name: 'Project 1' })
-    await expect(shop.getByRole('combobox', { name: 'Folder 2 of shop' })).toHaveValue(/code\/api\/?$/)
+    await expect(shop.getByRole('combobox', { name: 'Folder 2 of shop' })).toHaveValue(/code\/api$/)
     await expect(shop.getByRole('combobox', { name: 'Folder 3 of shop' })).toHaveValue(/code\/billing$/)
     await expect(shop.getByRole('button', { name: 'Add another folder' })).toBeVisible()
     await fits(page)

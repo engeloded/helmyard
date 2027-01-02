@@ -134,7 +134,7 @@ class Registry:
             # It could be the one that is meant.
             raise ProjectChoiceError(f"{error}\nCorrect the file, or name another project with --project")
         found = self._of_folder(folder)
-        if found is None and default in self.projects:
+        if found is None and default in self.projects and self.projects[default].root.is_dir():
             found = self.projects[default]
         if found is None:
             raise ProjectChoiceError(

@@ -108,7 +108,7 @@ func TestAWorktreeCanBeAProjectOfItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := newRig(t)
-	r.server.cfg.Config.Projects, r.server.cfg.Config.ProjectOrder = map[string]config.Project{"feature": {Folder: tree}}, []string{"feature"}
+	r.server.cfg.Config.Projects, r.server.cfg.Config.ProjectOrder = map[string]config.Project{"all": {Folder: dir}, "feature": {Folder: tree}}, []string{"all", "feature"}
 	if got := r.server.projectOf(tree); got != "feature" {
 		t.Errorf("without its main checkout it is of %q", got)
 	}

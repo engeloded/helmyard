@@ -75,8 +75,8 @@ func (s *Server) projectOfTicket(ctx context.Context, body launchBody, cwd strin
 	if body.TicketBoard == "" {
 		return of.Name, nil
 	}
-	if !sameSpace(ctx, of, body.TicketBoard, body.TicketKey, cwd) {
-		return "", invalidRequest("the folder is one of another board, so this ticket is not one of its own")
+	if err := inSpace(ctx, of, body.TicketBoard, body.TicketKey, cwd, "a session there"); err != nil {
+		return "", err
 	}
 	return of.Name, nil
 }
@@ -92,11 +92,17 @@ func known(ctx context.Context, p tracker.Project, board, key string) tracker.Ho
 	return home
 }
 
-// sameSpace reports that the key on the board is what it is for a session in the folder.
-func sameSpace(ctx context.Context, p tracker.Project, board, key, folder string) bool {
+// inSpace refuses a key that is not on that board for a session in the folder, which who names.
+func inSpace(ctx context.Context, p tracker.Project, board, key, folder, who string) error {
 	on := known(ctx, p, board, key)
 	here, _ := p.Home("", key, folder)
-	return on.Board != "" && on.Space == here.Space
+	switch {
+	case on.Board != "" && on.Space == here.Space:
+		return nil
+	case here.Board == "":
+		return invalidRequest("nobody can tell which board " + key + " is of for " + who + ": several have such keys, or the settings of one cannot be read")
+	}
+	return invalidRequest(who + " is in a folder of another board, so this ticket is not one of its own")
 }
 
 // ticketFolder is where a session about the ticket opens, "" when its board is not known.
@@ -144,8 +150,5 @@ func (s *Server) linkable(ctx context.Context, row store.Session, to ticketLink)
 	if on.Board == "" || on.Missing {
 		return invalidRequest("there is no such ticket on that board")
 	}
-	if here, _ := p.Home("", *to.Key, row.Cwd); on.Space != here.Space {
-		return invalidRequest("the session works in the folder of another board, so this ticket is not one of its own")
-	}
-	return nil
+	return inSpace(ctx, p, to.Board, *to.Key, row.Cwd, "the session")
 }
