@@ -75,7 +75,7 @@ const withoutLayer = (next: unknown, layer = 0) => {
 
 function travel(steps: number, then?: () => void) {
   pending = { key: state()?.__TSR_key, writes: [], then }
-  window.history.go(steps)
+  setTimeout(() => window.history.go(steps), 60)
 }
 
 /** What the router or a page writes into the history. */

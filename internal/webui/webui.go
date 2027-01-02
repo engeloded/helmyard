@@ -98,6 +98,9 @@ func handler(files fs.FS) http.Handler {
 		if kind != "" {
 			header.Set("Content-Type", kind)
 		}
+		if r.Header.Get("Sec-Fetch-Dest") == "document" {
+			time.Sleep(150 * time.Millisecond)
+		}
 		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(content))
 	})
 }
