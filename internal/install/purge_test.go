@@ -109,6 +109,7 @@ func TestPurgeInASharedFolder(t *testing.T) {
 	for _, name := range mine {
 		r.write(filepath.Join(r.home, filepath.FromSlash(name)), `{"name": 1, "mine": true}`)
 	}
+	r.write(filepath.Join(data, "names", "alice.json"), `{"name": "Alice"}`)
 	r.check(agentname.Write(data, "one", agentname.Handover{Name: "a name"}))
 	r.write(filepath.Join(data, "browser", "profiles", "1.2.3", "work", "Cookies"), "x")
 	r.check(os.Symlink(away, filepath.Join(data, "browser", "profiles", "1.2.3", "linked")))
@@ -124,7 +125,7 @@ func TestPurgeInASharedFolder(t *testing.T) {
 			t.Errorf("%s is left", name)
 		}
 	}
-	if !strings.Contains(r.out.String(), "in "+filepath.Join(data, "browser")+": profiles") || !strings.Contains(r.out.String(), "stays: girls.json, list.txt") {
+	if !strings.Contains(r.out.String(), "in "+filepath.Join(data, "browser")+": profiles") || !strings.Contains(r.out.String(), "stays: alice.json, girls.json, list.txt") {
 		t.Errorf("%s", r.out)
 	}
 }
@@ -138,7 +139,7 @@ func TestPurgeLeavesALinkInPlaceOfAFolder(t *testing.T) {
 	r.check(os.Symlink(away, filepath.Join(data, "browser")))
 	r.check(r.install())
 	r.check(r.purge("delete\n"))
-	if !r.exists(filepath.Join(away, "profiles", "a")) || !r.exists(filepath.Join(data, "names")) || !strings.Contains(r.out.String(), "stays: browser, names") {
+	if !r.exists(filepath.Join(away, "profiles", "a")) || !r.exists(filepath.Join(data, "names")) || !strings.Contains(r.out.String(), "stays: browser, names") || !strings.Contains(r.out.String(), "left: "+away+", which was linked to") {
 		t.Errorf("%s", r.out)
 	}
 }
