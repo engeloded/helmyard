@@ -72,7 +72,7 @@ func writeTrackerError(w http.ResponseWriter, r *http.Request, err error) {
 	case tracker.Timeout:
 		status = http.StatusGatewayTimeout
 	}
-	writeJSON(w, status, apiError{Error: e.Message, Reason: string(e.Reason), Unsure: e.Unsure})
+	writeJSON(w, status, apiError{Error: e.Message, Reason: string(e.Reason), Unsure: e.Unsure, Fields: e.Fields})
 }
 
 // answer writes what a look at the tickets gave.
@@ -226,7 +226,14 @@ type createBody struct {
 
 func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request) {
 	changeTickets(s, w, r, func(ctx context.Context, p tracker.Project, b createBody) (any, error) {
-		act := func() (any, error) { return p.Tickets().Create(ctx, b.Board, b.New) }
+		act := func() (any, error) {
+			made, err := p.Tickets().Create(ctx, b.Board, b.New)
+			// The page still looks the fields up by their names.
+			if made.LostNames != nil {
+				made.Lost = made.LostNames
+			}
+			return made, err
+		}
 		if b.Operation == "" {
 			return act()
 		}

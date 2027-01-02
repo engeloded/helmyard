@@ -415,6 +415,9 @@ type Made struct {
 	Lost   []string `json:"lost"`
 	// Unread says that it is made and could not be read back, so that nobody knows what was lost.
 	Unread bool `json:"unread,omitempty"`
+	// LostNames are the words for Lost, for the page of today, which looks fields up by name. Guard
+	// fills them in.
+	LostNames []string `json:"-"`
 }
 
 // Source is one keeper of tickets. Its methods can be called at the same time. An error is an

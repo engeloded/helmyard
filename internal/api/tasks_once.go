@@ -70,8 +70,23 @@ func (o *operations) once(ctx context.Context, kind string, body any, act func()
 		}
 		close(first.done)
 	}()
-	first.out, first.err = act()
-	return first.out, first.err
+	out, err := act()
+	first.out, first.err = out, err
+	if !wroteNothing(err) {
+		first.err = unreasoned(err) // what is kept has none of the source's words for a field
+	}
+	return out, err
+}
+
+// unreasoned is the error without the source's reasons for refused fields.
+func unreasoned(err error) error {
+	var e *tracker.Error
+	if !errors.As(err, &e) || e.Fields == nil {
+		return err
+	}
+	out := *e
+	out.Fields = nil
+	return &out
 }
 
 // wroteNothing reports that the source said why it did not do it, so the same can be tried again. An unsure error, and
