@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/engeloded/sessionbay/internal/appdir"
 	"github.com/engeloded/sessionbay/internal/harness"
@@ -82,6 +83,46 @@ func Remove(dataDir, sessionID string) error {
 		return fmt.Errorf("agentname: %w", err)
 	}
 	return nil
+}
+
+// Files are the names in the folder that Write made, which a purge deletes. A link or a file of the
+// user's is none.
+func Files(folder string) ([]string, error) {
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return nil, fmt.Errorf("agentname: %w", err)
+	}
+	var names []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.Type().IsRegular() {
+			continue
+		}
+		id, isJSON := strings.CutSuffix(name, ".json")
+		if strings.HasPrefix(name, ".name-") || isJSON && validID.MatchString(id) && isHandover(filepath.Join(folder, name)) {
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
+func isHandover(file string) bool {
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return false
+	}
+	var found map[string]json.RawMessage
+	if json.Unmarshal(raw, &found) != nil {
+		return false
+	}
+	for _, key := range []string{"conversation", "over", "name"} { // Write leaves out none
+		if found[key] == nil {
+			return false
+		}
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(&Handover{}) == nil
 }
 
 // Hook runs as Claude's hook for a message of the user. It reads no configuration, ledger or
