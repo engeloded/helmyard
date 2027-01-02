@@ -82,7 +82,7 @@ export function SetupPage() {
   const name = steps[step]
   usePageTitle('Setup')
   const { info, file, settings, draft, setDraft, failure, saving, outcome } = setup
-  const engine = useTasksSetup(draft?.projects.some(({ tasks }) => tasks.mode === 'builtin') ?? false)
+  const engine = useTasksSetup(draft?.projects.some((one) => one.tasks.mode === 'builtin' || (name === 'Tasks' && one.name !== '' && one.folder !== '')) ?? false)
 
   let body: ReactNode = <p className="animate-pulse py-10 text-center text-muted-foreground">Looking around…</p>
   let wrong = ''

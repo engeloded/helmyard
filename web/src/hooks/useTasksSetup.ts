@@ -1,17 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getTasksSetup, installTasks } from '@/api/client'
+import { getTasksSetup, installTasks, uninstallTasks } from '@/api/client'
 import type { TasksSetup } from '@/api/setup'
 import { errorMessage } from '@/lib/errorMessage'
 
 const ASK_EVERY_MS = 2000
 
-/** The ticket engine on the daemon's machine. Nothing is asked before the user chose it. */
-export function useTasksSetup(isChosen: boolean) {
+/** Why Helmyard Tasks cannot be chosen now, "" when it can. */
+function whyNot(setup: TasksSetup | null, failure: string | null): string {
+  if (!setup) return failure ?? 'looking whether it is installed…'
+  if (!setup.supported) return 'it cannot be installed here.'
+  if (setup.usable) return ''
+  return setup.problem || (setup.installed ? 'its install is not complete.' : 'it is not installed.')
+}
+
+/** The ticket engine on the daemon's machine. Nothing is asked where the page does not need it. */
+export function useTasksSetup(isWanted: boolean) {
   const [setup, setSetup] = useState<TasksSetup | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
 
-  // Counts the questions: an answer that comes after a newer question, or another choice, says nothing any more.
+  // Counts the questions: an answer that comes after a newer question, or once nobody wants it, says nothing any more.
   const asked = useRef(0)
 
   const ask = useCallback(async (what: () => Promise<TasksSetup>) => {
@@ -26,16 +34,16 @@ export function useTasksSetup(isChosen: boolean) {
     }
   }, [])
   useEffect(() => {
-    if (!isChosen) return
+    if (!isWanted) return
     void ask(getTasksSetup)
     return () => {
       asked.current++
       setSetup(null)
       setFailure(null)
     }
-  }, [isChosen, ask])
+  }, [isWanted, ask])
 
-  const isWorking = isChosen && setup?.supported === true && setup.job?.running === true
+  const isWorking = isWanted && setup?.supported === true && setup.job?.running === true
   useEffect(() => {
     if (!isWorking) return
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -61,6 +69,8 @@ export function useTasksSetup(isChosen: boolean) {
     setup, failure, isWorking, busy: asking || isWorking,
     isUsable: setup?.supported === true && setup.usable && !isWorking,
     look: () => change(getTasksSetup),
+    why: whyNot(setup, failure),
     install: () => change(installTasks),
+    uninstall: () => change(uninstallTasks),
   }
 }

@@ -3,14 +3,15 @@ import type { ConfigField } from '@/api/types'
 import { inputClass } from '@/components/settings/inputClass'
 import type { useTasksSetup } from '@/hooks/useTasksSetup'
 import { choiceOf, isJiraEmpty, withSite, type Draft, type ProjectDraft, type TasksChoice, type TasksMode } from '@/lib/setupText'
-import { EngineSetup } from './EngineSetup'
+import { ENGINE_CARD, EngineSetup } from './EngineSetup'
 import { SetupField } from './SetupField'
 
+const WHY = 'setup-tasks-why'
 const NAMES: Record<TasksMode, string> = { off: 'No tasks', jira: 'Jira', builtin: 'Helmyard Tasks', github: 'GitHub Issues' }
 
 const ABOUT: { mode: TasksMode; about: string }[] = [
   { mode: 'jira', about: 'the tickets of your Jira Cloud, on a Tasks page here. You need an API token.' },
-  { mode: 'builtin', about: 'boards on this machine, for you and your agents.' },
+  { mode: 'builtin', about: 'boards on this machine, for you and your agents. You install it below, if you want it.' },
   { mode: 'off', about: 'no tickets, and nothing is asked or installed.' },
 ]
 
@@ -68,6 +69,14 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
         </ul>
       </div>
       {projects.length === 0 && <p>Tickets belong to a project. To have some, go back and add a project with its folder. Without one there are no tasks.</p>}
+      {projects.length > 0 && engine.why && (
+        <p id={WHY} className="break-words text-muted-foreground">
+          Helmyard Tasks cannot be chosen yet: {engine.why}{' '}
+          <button type="button" className="min-h-11 font-medium text-foreground underline underline-offset-2 md:min-h-0" onClick={() => document.getElementById(ENGINE_CARD)?.scrollIntoView?.({ block: 'start' })}>
+            Go to its install
+          </button>
+        </p>
+      )}
       {projects.map((project) => {
         const { name, folder, tasks } = project
         return (
@@ -75,9 +84,10 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
             <label className="block space-y-1">
               <span className="font-medium">Tasks of {name}</span>
               <span className="block break-all text-xs text-muted-foreground">{folder}</span>
-              <select className={inputClass} aria-label={`Tasks of ${name}`} value={tasks.mode} onChange={(e) => choose(project, e.target.value as TasksMode)}>
+              <select className={inputClass} aria-label={`Tasks of ${name}`} aria-describedby={engine.why ? WHY : undefined} value={tasks.mode} onChange={(e) => choose(project, e.target.value as TasksMode)}>
                 {(['off', 'jira', 'builtin', 'github'] as const).filter((mode) => mode !== 'github' || before(name) === 'github').map((mode) => (
-                  <option key={mode} value={mode}>
+                  // Who has it keeps it, also while it does not start.
+                  <option key={mode} value={mode} disabled={mode === 'builtin' && engine.why !== '' && tasks.mode !== 'builtin' && before(name) !== 'builtin'}>
                     {NAMES[mode]}
                   </option>
                 ))}
@@ -95,7 +105,12 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
           </div>
         )
       })}
-      {own.length > 0 && <EngineSetup engine={engine} commands={own.map(boardCommand)} />}
+      {projects.length > 0 && (
+        <section id={ENGINE_CARD} aria-label="Helmyard Tasks" className="scroll-mt-4 space-y-2 rounded-xl border border-border p-4">
+          <h3 className="font-medium">Helmyard Tasks</h3>
+          <EngineSetup engine={engine} commands={own.map(boardCommand)} />
+        </section>
+      )}
       {isLeft && <p className="text-muted-foreground">Boards and tickets stay on this machine, for when you choose Helmyard Tasks again. A change that is being sent to Git right now is still sent.</p>}
       {hasCommand && [...projects.map(({ tasks }) => tasks.mode), ...projects.map(({ name }) => before(name))].every((mode) => mode === 'off') && (
         <p className="text-muted-foreground">The configuration turns on the command line of Helmyard Tasks. That stays as it is.</p>

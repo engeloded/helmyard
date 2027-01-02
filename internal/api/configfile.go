@@ -210,6 +210,9 @@ func (s *Server) checkNew(ctx context.Context, text []byte) (configCheck, error)
 			before = s.cfg.Config
 		}
 		s.refuseBrokenAgents(&check, c, before)
+		if err := s.refuseMissingEngine(ctx, &check, c, before); err != nil {
+			return check, err
+		}
 	}
 	return check, nil
 }
@@ -345,6 +348,10 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if next != nil {
 		s.refuseBrokenAgents(&check, next, s.cfg.Config)
+		if err := s.refuseMissingEngine(ctx, &check, next, s.cfg.Config); err != nil {
+			writeError(w, r, err)
+			return
+		}
 	}
 	if !file.Exists && s.cfg.ConfigNamed {
 		check.Valid = false

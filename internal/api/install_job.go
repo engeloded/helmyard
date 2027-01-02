@@ -137,7 +137,7 @@ func (s *Server) runningJob() *apiError {
 		return &apiError{Error: "VS Code is being installed or removed: try again when that is done", Reason: "editor_busy"}
 	}
 	if s.tasksJob.isRunning() {
-		return &apiError{Error: "Helmyard Tasks is being installed: try again when that is done", Reason: "tasks_busy"}
+		return &apiError{Error: "Helmyard Tasks is being installed or removed: try again when that is done", Reason: "tasks_busy"}
 	}
 	return nil
 }

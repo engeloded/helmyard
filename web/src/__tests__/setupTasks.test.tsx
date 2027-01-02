@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
   getSetup: vi.fn(), finishSetup: vi.fn(), getHooks: vi.fn(), installHooks: vi.fn(), approveHooks: vi.fn(),
   getConfig: vi.fn(), validateConfig: vi.fn(), saveConfig: vi.fn(), applyConfig: vi.fn(), testNtfy: vi.fn(),
   getFolders: vi.fn(), getEditorSetup: vi.fn(), installEditor: vi.fn(), uninstallEditor: vi.fn(),
-  getTasksSetup: vi.fn(), installTasks: vi.fn(),
+  getTasksSetup: vi.fn(), installTasks: vi.fn(), uninstallTasks: vi.fn(),
 }))
 vi.mock('../api/client', () => api)
 vi.mock('../components/PushPanel', () => ({ PushPanel: () => null }))
@@ -110,7 +110,7 @@ describe('What the choice of tasks writes', () => {
 })
 
 const engine = (more: Partial<Extract<TasksSetup, { supported: true }>> = {}): TasksSetup => ({
-  supported: true, installed: false, usable: false, mcp: false, python: '3.13', problem: '', job: null, ...more,
+  supported: true, installed: false, usable: false, mcp: false, python: '3.13', problem: '', used_by: [], job: null, ...more,
 })
 
 describe('The step about tasks', () => {
@@ -136,14 +136,25 @@ describe('The step about tasks', () => {
   }
   const choose = (mode: string, project = 'AB') => fireEvent.change(screen.getByLabelText(`Tasks of ${project}`), { target: { value: mode } })
 
-  it('has no tasks chosen, offers three ways, and asks nothing about the engine', async () => {
+  const builtin = () => screen.getByRole('option', { name: 'Helmyard Tasks' })
+
+  it('has no tasks chosen, offers three ways, and installs nothing', async () => {
     await open()
     expect(screen.getByLabelText('Tasks of AB')).toHaveValue('off')
     expect(screen.getAllByRole('option').map((one) => one.textContent)).toEqual(['No tasks', 'Jira', 'Helmyard Tasks'])
     choose('jira')
     expect(next()).toBeDisabled()
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(api.getTasksSetup).not.toHaveBeenCalled()
+    expect(api.installTasks).not.toHaveBeenCalled()
+  })
+
+  it('asks nothing about Helmyard Tasks without a project, or on another step', async () => {
+    await open()
+    await screen.findByText(/it is not installed/)
+    press('Back')
+    const asked = api.getTasksSetup.mock.calls.length
+    press('Next')
+    await waitFor(() => expect(api.getTasksSetup.mock.calls.length).toBe(asked + 1))
   })
 
   it('has the daemon look at what Jira needs before it goes on', async () => {
@@ -162,22 +173,24 @@ describe('The step about tasks', () => {
 
   it('installs Helmyard Tasks on a click, and goes on once it is there', async () => {
     await open()
-    choose('builtin')
     await screen.findByText(/runs with Python 3.13/)
-    expect(next()).toBeDisabled()
+    expect(builtin()).toBeDisabled()
+    expect(screen.getByLabelText('Tasks of AB')).toHaveAccessibleDescription(/cannot be chosen yet: it is not installed/)
     expect(api.installTasks).not.toHaveBeenCalled()
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
-      api.installTasks.mockResolvedValue(engine({ job: { running: true, steps: ['Downloading'] } }))
+      api.installTasks.mockResolvedValue(engine({ job: { action: 'install', running: true, steps: ['Downloading'] } }))
       press('Install Helmyard Tasks')
       expect(await screen.findByText('Downloading')).toBeInTheDocument()
-      expect(next()).toBeDisabled()
-      api.getTasksSetup.mockResolvedValue(engine({ installed: true, usable: true, mcp: true, job: { running: false, steps: [] } }))
+      expect(builtin()).toBeDisabled()
+      api.getTasksSetup.mockResolvedValue(engine({ installed: true, usable: true, mcp: true, job: { action: 'install', running: false, steps: [] } }))
       await act(() => vi.advanceTimersByTimeAsync(2100))
     } finally {
       vi.useRealTimers()
     }
     expect(screen.getByText(/is installed, with Python 3.13/)).toBeInTheDocument()
+    expect(builtin()).toBeEnabled()
+    choose('builtin')
     expect(screen.getByText('helmyard taskctl project add ab --root /w/0 --prefix AB --database')).toBeInTheDocument()
     expect(next()).toBeEnabled()
   })
@@ -185,9 +198,9 @@ describe('The step about tasks', () => {
   it('says plainly that Python is missing, and looks again', async () => {
     api.getTasksSetup.mockResolvedValue(engine({ python: '', problem: 'Python 3.11 or later is needed (none was found): install it with your package manager' }))
     await open()
-    choose('builtin')
     expect(await screen.findByRole('alert')).toHaveTextContent('Python 3.11 or later is needed (none was found)')
-    expect(next()).toBeDisabled()
+    expect(builtin()).toBeDisabled()
+    expect(screen.getByText(/cannot be chosen yet: Python 3.11/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Install/ })).toBeNull()
     api.getTasksSetup.mockResolvedValue(engine())
     press('Look again')
@@ -195,11 +208,19 @@ describe('The step about tasks', () => {
   })
 
   it('goes on without what only agents need', async () => {
-    api.getTasksSetup.mockResolvedValue(engine({ installed: true, usable: true, job: { running: false, steps: [], error: 'no network' } }))
+    api.getTasksSetup.mockResolvedValue(engine({ installed: true, usable: true, job: { action: 'install', running: false, steps: [], error: 'no network' } }))
     await open()
     choose('builtin')
     expect(await screen.findByRole('alert')).toHaveTextContent('The boards work, but agents cannot use them yet: no network')
     expect(screen.getByRole('button', { name: 'Install what agents need' })).toBeEnabled()
+    expect(next()).toBeEnabled()
+  })
+
+  it('keeps Helmyard Tasks where it is set, also while it does not start', async () => {
+    api.getConfig.mockResolvedValue(file('', [{ mode: 'builtin' }, {}]))
+    await open()
+    await screen.findByText(/it is not installed/)
+    expect(screen.getAllByRole('option', { name: 'Helmyard Tasks' }).map((one) => (one as HTMLOptionElement).disabled)).toEqual([false, true])
     expect(next()).toBeEnabled()
   })
 
@@ -264,15 +285,15 @@ describe('The step about tasks', () => {
     expect(await screen.findByRole('region', { name: 'Alerts' })).toBeInTheDocument()
   })
 
-  it('asks no more about an install once another source is chosen', async () => {
-    api.getTasksSetup.mockResolvedValue(engine({ job: { running: true, steps: ['Downloading'] } }))
+  it('asks no more about an install once the step is left without it', async () => {
+    api.getTasksSetup.mockResolvedValue(engine({ job: { action: 'install', running: true, steps: ['Downloading'] } }))
     await open()
-    choose('builtin')
     await screen.findByText('Downloading')
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       await act(() => vi.advanceTimersByTimeAsync(2100))
-      choose('off')
+      press('Next')
+      await screen.findByRole('region', { name: 'Alerts' })
       const before = api.getTasksSetup.mock.calls.length
       await act(() => vi.advanceTimersByTimeAsync(6000))
       expect(api.getTasksSetup.mock.calls.length).toBe(before)

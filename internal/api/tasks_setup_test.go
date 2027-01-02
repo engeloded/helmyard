@@ -191,3 +191,59 @@ func TestTheSetupNamesWhatJiraNeeds(t *testing.T) {
 		t.Error(status)
 	}
 }
+
+func TestHelmyardTasksCanOnlyBeChosenOnceItIsInstalled(t *testing.T) {
+	r := newRig(t)
+	h := r.taskHost()
+	raw, err := os.ReadFile(r.configPath())
+	r.check(err)
+	work := filepath.Join(r.dir, "shop")
+	r.check(os.MkdirAll(work, 0o700))
+	with := strings.NewReplacer("experimental: {jira: true}", "experimental: {jira: true, tasks: true}",
+		"projects:\n", "projects:\n  shop: {folder: "+work+", tasks: {mode: builtin}}\n").Replace(string(raw))
+	validate := func() string {
+		t.Helper()
+		text, err := json.Marshal(map[string]string{"text": with})
+		r.check(err)
+		status, body := r.call("POST", "/api/config/validate", string(text))
+		if status != 200 {
+			t.Fatalf("%d %s", status, body)
+		}
+		return body
+	}
+	if body := validate(); !strings.Contains(body, `"valid":false`) || !strings.Contains(body, `"projects.shop.tasks.mode"`) || !strings.Contains(body, "is not installed") {
+		t.Errorf("before the install: %s", body)
+	}
+	h.version = "3 9"
+	if body := validate(); !strings.Contains(body, `"valid":false`) || !strings.Contains(body, "is Python 3.9") {
+		t.Errorf("with an old Python: %s", body)
+	}
+	// Written by hand, it is not applied from a page either.
+	writeFile(t, r.configPath(), with)
+	if status, body := r.call("POST", "/api/config/apply", ""); status != 409 || !strings.Contains(body, "projects.shop.tasks.mode") || r.service.restarted != 0 {
+		t.Errorf("%d %s", status, body)
+	}
+	writeFile(t, r.configPath(), string(raw))
+
+	h.version = "3 13"
+	r.tasksAnswer("POST", "/api/setup/tasks/install", 202)
+	r.tasksDone()
+	if body := validate(); !strings.Contains(body, `"valid":true`) {
+		t.Errorf("after the install: %s", body)
+	}
+	board := filepath.Join(tasks.Dir(r.dir), "boards", "shop.db")
+	r.check(os.MkdirAll(filepath.Dir(board), 0o700))
+	writeFile(t, board, "tickets")
+	writeFile(t, r.configPath(), with)
+	if status, body := r.call("POST", "/api/setup/tasks/uninstall", ""); status != 409 || !strings.Contains(body, "tasks_in_use") || !strings.Contains(body, "shop") {
+		t.Errorf("while a project uses it: %d %s", status, body)
+	}
+	writeFile(t, r.configPath(), string(raw))
+	r.tasksAnswer("POST", "/api/setup/tasks/uninstall", 202)
+	if a := r.tasksDone(); a.Installed || a.Job.Action != "uninstall" || a.Job.Error != "" {
+		t.Errorf("%+v %+v", a, a.Job)
+	}
+	if kept, err := os.ReadFile(board); err != nil || string(kept) != "tickets" {
+		t.Errorf("the board: %q %v", kept, err)
+	}
+}

@@ -36,7 +36,9 @@ export type TasksSetup =
       python: string
       /** Why it cannot be installed, "" when it can. */
       problem: string
-      job: { running: boolean; steps: string[]; error?: string } | null
+      /** The projects that have it, in force or saved. It cannot be removed before they leave. */
+      used_by: string[]
+      job: { action: 'install' | 'uninstall'; running: boolean; steps: string[]; error?: string } | null
     }
 
 /** Where the tickets of a project come from. mode is the one in force. */

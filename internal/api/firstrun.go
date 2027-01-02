@@ -26,8 +26,9 @@ func (s *Server) setupTable() map[string]http.HandlerFunc {
 		"GET /api/setup":       s.setup,
 		"POST /api/setup/done": s.setupDone,
 
-		"GET /api/setup/tasks":          s.tasksSetup,
-		"POST /api/setup/tasks/install": s.installTasks,
+		"GET /api/setup/tasks":            s.tasksSetup,
+		"POST /api/setup/tasks/install":   s.installTasks,
+		"POST /api/setup/tasks/uninstall": s.uninstallTasks,
 	}
 }
 
