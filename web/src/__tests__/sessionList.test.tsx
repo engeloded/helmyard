@@ -30,7 +30,7 @@ vi.mock('../hooks/useSessionSource', async (original) => {
 import { SessionList } from '../components/simple/SessionList'
 import { foldChoice } from '../hooks/useFolds'
 import { filterChoice, projectChoice } from '../hooks/useServerFilter'
-import { STILL_MS } from '../hooks/useStill'
+import { STILL_MS, TAP_MS } from '../hooks/useStill'
 import { listedOf } from '../hooks/useSessionSource'
 import { told } from './told'
 
@@ -606,6 +606,38 @@ describe('the order while the pointer is in the list', () => {
     snapshotNow(usual())
     expect(names(list)).toEqual(moved)
     act(() => void vi.advanceTimersByTime(STILL_MS))
+    expect(names(list)).toEqual(before)
+  })
+
+  it('a tap finds the row where the finger came down, also when the order is due to change', async () => {
+    const start = Date.now()
+    // What happened within the last minute is in the order of the start, and all else has the last active first.
+    const young = (id: string, seconds: number) => make({ id, name: id, created_at: new Date(start - seconds * 1000).toISOString() })
+    world.snapshot = snapshotOf([young('first', 50), young('second', 40)])
+    const { list } = await show()
+    vi.useFakeTimers({ now: start })
+    expect(names(list)).toEqual([['Idle', 'first', 'second']])
+    fireEvent.pointerDown(row(list, 'first'), { pointerType: 'touch', isPrimary: true })
+    vi.setSystemTime(start + 30_000)
+    fireEvent.pointerUp(row(list, 'first'), { pointerType: 'touch', isPrimary: true })
+    fireEvent.pointerLeave(list, { pointerType: 'touch' })
+    act(() => row(list, 'first').focus())
+    expect(names(list)).toEqual([['Idle', 'first', 'second']])
+    act(() => void vi.advanceTimersByTime(TAP_MS))
+    expect(names(list)).toEqual([['Idle', 'second', 'first']])
+  })
+
+  it('a tap that takes the focus away does not let the rows move before its click', async () => {
+    world.snapshot = after()
+    const { list } = await show()
+    vi.useFakeTimers()
+    act(() => row(list, 'delta').focus())
+    fireEvent.pointerDown(row(list, 'beta'), { pointerType: 'touch', isPrimary: true })
+    act(() => row(list, 'delta').blur())
+    snapshotNow(usual())
+    expect(names(list)).toEqual(moved)
+    fireEvent.pointerLeave(list, { pointerType: 'touch' })
+    act(() => void vi.advanceTimersByTime(TAP_MS))
     expect(names(list)).toEqual(before)
   })
 })
