@@ -42,6 +42,9 @@ const GATHERED = ''
 /** The rows as they are drawn, without those of a closed group. */
 const rowsIn = (list: HTMLElement | null) => [...(list?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
 
+/** What stands between backticks is a command. */
+const withCommands = (text = '') => text.split('`').map((part, i) => (i % 2 ? <code key={i} className="break-words font-mono">{part}</code> : part))
+
 /** The tickets of a board, and the one that is open. The address has both. */
 export function TasksPage() {
   const { snapshot, toast } = useShell()
@@ -348,7 +351,7 @@ export function TasksPage() {
           </p>
         )}
         {(project ? !told && !boardsError : !projects && !projectsError) && <p className={note}>Loading…</p>}
-        {told && boards.length === 0 && <p className={note}>There is no board yet. {told.source.none}</p>}
+        {told && boards.length === 0 && <p className={note}>There is no board yet. {withCommands(told.source.none)}</p>}
         {told && boards.length > 0 && !board && (
           <p className={note}>
             There is no board of that name.{' '}

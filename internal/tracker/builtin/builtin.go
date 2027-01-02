@@ -45,7 +45,7 @@ type kept struct {
 // About names the source.
 func (s *Source) About() tracker.About {
 	return tracker.About{ID: "builtin", Name: "SessionBay Tasks", Note: "Boards on this machine, in the folder of the project.",
-		None: "Make one with: sessionbay taskctl project add NAME --root FOLDER --prefix KEY, where FOLDER is the project's folder or one in it."}
+		None: "Make one with: `sessionbay taskctl project add NAME --root FOLDER --prefix KEY`, where FOLDER is the project's folder or one in it."}
 }
 
 // Changed moves whenever a list may have changed.

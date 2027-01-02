@@ -254,7 +254,7 @@ type About struct {
 	Name string `json:"name"`
 	// Note is one line on where the tickets come from, for the page's menu.
 	Note string `json:"note,omitempty"`
-	// None says how to make a board where there is none.
+	// None says how to make a board where there is none. A command in it stands between backticks.
 	None string `json:"none,omitempty"`
 }
 

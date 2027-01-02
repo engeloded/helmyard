@@ -97,6 +97,7 @@ describe('the ticket of a session', () => {
     const offered = async () => (await within(dialog).findAllByRole('listitem')).map((one) => one.textContent)
     expect((await offered())[0]).toContain('T-2')
     expect(taskApi.link).not.toHaveBeenCalled()
+    expect(within(dialog).getByRole('searchbox', { name: 'Find a ticket' })).toHaveClass('min-tap-44', 'text-base', 'md:text-sm')
     fireEvent.change(within(dialog).getByRole('searchbox', { name: 'Find a ticket' }), { target: { value: 'twice' } })
     expect(await offered()).toHaveLength(1)
     fireEvent.click(within(dialog).getByRole('button', { name: /Refund twice/ }))

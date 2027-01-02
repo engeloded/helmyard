@@ -226,6 +226,12 @@ describe('epics', () => {
     expect(within(box).getByRole('button', { name: 'Save the order' })).toBeInTheDocument()
   })
 
+  it('has a search of tickets that a finger can hit', async () => {
+    const box = await openEpic()
+    fireEvent.click(within(box).getByRole('button', { name: 'Add a ticket…' }))
+    expect(within(await dialog()).getByRole('searchbox', { name: 'Find a ticket' })).toHaveClass('min-tap-44', 'text-base', 'md:text-sm')
+  })
+
   it('says why an order was not saved, and takes it back', async () => {
     taskApi.look.mockResolvedValue(look({ code: undefined, problems: ['Not like this'] }))
     const box = await openEpic()

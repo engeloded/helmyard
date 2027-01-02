@@ -180,6 +180,8 @@ describe('the list of tickets', () => {
     await screen.findByRole('region', { name: 'To do' })
     press('f')
     const choice = await screen.findByRole('dialog', { name: 'Filter' })
+    // Not lower than a finger needs, and no zoom of the browser on a phone.
+    expect(within(choice).getByRole('searchbox', { name: 'Find a value' })).toHaveClass('min-tap-44', 'text-base', 'md:text-sm')
     fireEvent.change(within(choice).getByRole('searchbox', { name: 'Find a value' }), { target: { value: 're' } })
     expect(within(choice).queryByRole('button', { name: /Open/ })).toBeNull()
     fireEvent.click(within(choice).getByRole('button', { name: /^red/ }))
@@ -336,7 +338,8 @@ describe('the list of tickets', () => {
     third.unmount()
     taskApi.boards.mockResolvedValue(boardsOf())
     openPage()
-    expect(await screen.findByText(/There is no board yet/)).toHaveTextContent('make-a-board')
+    expect(await screen.findByText('make-a-board')).toHaveClass('font-mono')
+    expect(screen.getByText(/There is no board yet/)).not.toHaveTextContent('`')
   })
 
   it('offers only what the board can do', async () => {
