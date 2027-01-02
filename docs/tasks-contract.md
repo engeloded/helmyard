@@ -40,7 +40,9 @@ the board is: the database, or the folder of a board in files. A restore makes a
 and of no other. An origin shows none of this, and no token goes into it. Which account `gh` is logged in with is not part of it.
 
 A board whose settings cannot be read keeps the place that it had. If SessionBay was started only after that, nobody knows the place: the board then has the
-origin of its project alone, and a write with its longer one is refused with the reason `not_set_up`. Its settings can still be saved, which repairs it.
+origin of its project alone, and a write with its longer one is refused with the reason `not_set_up`. Its settings can still be saved, which repairs it, as
+long as they are JSON and name the board's folder. Otherwise nothing tells whose board it is after such a start: it is missing until the
+file is corrected by hand (`sessionbay taskctl project check NAME`).
 
 Every write of a ticket sends it back as `origin`: `create`, `change`, `comment`, `started`, `apply`, both of the settings, and the `ticket` of
 `PATCH /api/sessions/{id}` unless its key is empty. With another one, or with none, it is refused with 409 and the reason `elsewhere`, and nothing is
@@ -64,9 +66,11 @@ also while the first still runs. A refusal that certainly wrote nothing, such as
 again. A success and an answer that says `unsure`, as after a crash in the middle of the write, are kept for
 ten minutes. They are kept in memory only: after a restart of SessionBay the same id can write a second time. The page sends the same id again only while the daemon has not answered, such as after a lost connection.
 
-Three limits stay:
+Limits that stay:
 
 - A GitHub repository that is replaced by another one of the same name while a page is open is not noticed.
+- A database of SessionBay Tasks that is replaced by hand at the same path keeps its origin. `project restore` makes a new one and is safe.
+- The origin is checked just before the source is asked. A change of the source in that instant is not noticed.
 - If several Jira transitions lead to the same status, the first one without required fields is taken.
 - After an answer that says `unsure`, sending again is the user's choice, and it can write twice.
 
