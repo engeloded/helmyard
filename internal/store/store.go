@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -34,6 +35,8 @@ type Store struct {
 	// mu makes each read-then-write one step within the process; the transactions make it
 	// one step in the file.
 	mu sync.Mutex
+	// writes counts the writes that were committed, see Writes.
+	writes atomic.Uint64
 	// telling is closed when a write recorded a signal, which told says of the one under way.
 	telling chan struct{}
 	told    bool
@@ -131,6 +134,10 @@ func (s *Store) now() time.Time { return s.clock().UTC() }
 
 func formatTime(t time.Time) string { return t.UTC().Format(timeFormat) }
 
+// Writes moves with each change of the sessions, so that what was made of them is known to be current. Other writes
+// can move it too.
+func (s *Store) Writes() uint64 { return s.writes.Load() }
+
 // Changed has something after a write, once for all that were since it was last read. It is for one reader.
 func (s *Store) Changed() <-chan struct{} { return s.changed }
 
@@ -150,6 +157,7 @@ func (s *Store) write(do func(tx *sql.Tx, now string) error) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("store: commit: %w", err)
 	}
+	s.writes.Add(1)
 	select {
 	case s.changed <- struct{}{}:
 	default: // nobody has read the one before

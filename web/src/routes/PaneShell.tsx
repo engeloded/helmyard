@@ -1,8 +1,9 @@
 import { Outlet, useRouterState } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Cove } from '@/components/Cove'
 import { DaemonDownOverlay } from '@/components/DaemonDownOverlay'
 import { Toaster } from '@/components/Toaster'
+import { ElsewhereNotes } from '@/components/tasks/ElsewhereNotes'
 import { ToastProvider } from '@/components/ui/toast'
 import { PaneBar } from '@/components/workspace/PaneBar'
 import { useDaemonLiveness } from '@/hooks/useDaemonLiveness'
@@ -16,6 +17,7 @@ import { useSessionsDerived } from '@/hooks/useSessionsDerived'
 import { useToast } from '@/hooks/useToast'
 import { moorings } from '@/lib/moorings'
 import { isAsked } from '@/lib/isAsked'
+import { shownOf } from '@/lib/sessionState'
 import { setPalette } from '@/lib/palette'
 import { useShortcut } from '@/lib/keys/hear'
 import { askWindow } from '@/lib/workspace/ask'
@@ -35,7 +37,8 @@ function useWindowKeys() {
 export function PaneShell() {
   const { status: daemonStatus, healthz, lastContactAgo } = useDaemonLiveness()
   const { snapshot: own, loading, error, usingPoll } = useSessionsDerived()
-  const { snapshot, servers, selfName, retryServer } = useFleet(own)
+  const { snapshot: fleet, servers, selfName, retryServer } = useFleet(own)
+  const snapshot = useMemo(() => shownOf(fleet), [fleet])
   const { toasts, toast, dismiss } = useToast()
   useEffect(() => setPalette(healthz?.palette), [healthz?.palette])
   usePane()
@@ -83,6 +86,7 @@ export function PaneShell() {
           </main>
         </div>
         <Toaster toasts={toasts} onDismiss={dismiss} />
+        <ElsewhereNotes />
       </ToastProvider>
     </ShellContext.Provider>
   )

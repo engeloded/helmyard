@@ -7,10 +7,14 @@ every program that it starts.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
+import signal
 import subprocess
-from collections.abc import Iterable, Mapping
+import tempfile
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,7 +28,13 @@ _REPOSITORY_ENV = frozenset({
     "GIT_OBJECT_DIRECTORY", "GIT_PREFIX", "GIT_REPLACE_REF_BASE", "GIT_SHALLOW_FILE",
     "GIT_WORK_TREE",
 })
-_IN_PROGRESS = ("MERGE_HEAD", "REBASE_HEAD", "rebase-merge", "rebase-apply")
+#: What is in the Git folder of a checkout while a step is not finished, and the step's name. A rebase
+#: comes first, as it picks commits itself. ``sequencer`` stays between the commits of a pick or revert of several.
+_IN_PROGRESS = (
+    ("MERGE_HEAD", "merge"), ("REBASE_HEAD", "rebase"), ("rebase-merge", "rebase"), ("rebase-apply", "rebase"),
+    ("CHERRY_PICK_HEAD", "cherry-pick"), ("REVERT_HEAD", "revert"), ("sequencer", "cherry-pick or revert"),
+    ("BISECT_LOG", "bisect"),
+)
 
 
 def environment(env: Mapping[str, str] = os.environ) -> dict[str, str]:
@@ -35,18 +45,74 @@ def environment(env: Mapping[str, str] = os.environ) -> dict[str, str]:
     }
 
 
-def _run(path: Path, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+def quiet_environment() -> dict[str, str]:
+    """The user's, without what makes Git ask, or write what it does into a file."""
+    kept = {
+        name: value for name, value in environment().items()
+        if not name.startswith("GIT_TRACE") and name not in ("GIT_CURL_VERBOSE", "GIT_PROTOCOL")
+    }
+    return kept | {
+        "LC_ALL": "C", "LANGUAGE": "C", "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "", "SSH_ASKPASS_REQUIRE": "never",
+        "GIT_TRACE2": "0", "GIT_TRACE2_PERF": "0", "GIT_TRACE2_EVENT": "0",
+    }
+
+
+class TooSlow(GitStateError):
+    """It was ended."""
+
+
+def _alarm(seconds: float) -> Callable[[], object]:
+    """The system's own end of a command, should this process be killed before its."""
+    return lambda: signal.alarm(int(seconds) + 5)
+
+
+_LOOKUP_SECONDS = 60
+_ALONE: ContextVar[bool] = ContextVar("alone", default=False)
+
+
+@contextlib.contextmanager
+def alone() -> Iterator[None]:
+    """While a board is published: nobody watches, so each command has an end, and what Git says
+    is not repeated, as it can hold a login."""
+    before = _ALONE.set(True)
+    try:
+        yield
+    finally:
+        _ALONE.reset(before)
+
+
+def _run(path: Path, *args: str, stdin: str | None = None, errors: str = "strict") -> subprocess.CompletedProcess[str]:
+    quiet = _ALONE.get()
     try:
         return subprocess.run(
             ["git", "-C", str(path), *args],
-            capture_output=True, text=True, env=environment(),
+            capture_output=True, text=True, errors=errors, env=quiet_environment() if quiet else environment(),
+            timeout=_LOOKUP_SECONDS if quiet else None, preexec_fn=_alarm(_LOOKUP_SECONDS) if quiet else None,
             **({"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}),
         )
+    except subprocess.TimeoutExpired:
+        raise TooSlow(f"git {args[0]} took too long in {path}") from None
     except (OSError, UnicodeError) as exc:
         raise GitStateError(f"cannot run git {args[0]}: {exc}") from exc
 
 
+def run_apart(
+    args: Iterable[str], *, folder: Path, env: Mapping[str, str], seconds: float, stdin: bytes | None = None
+) -> subprocess.CompletedProcess[bytes]:
+    """Git with exactly this environment, in *folder*, which is ours, for so long at most. What
+    it says is for the caller to judge, as it can hold a login. Raises OSError without a Git, and
+    subprocess.TimeoutExpired: then the process is gone, and its helpers may not be. An alarm
+    of the system ends it too, should this process be killed."""
+    return subprocess.run(
+        ["git", *args], capture_output=True, env=dict(env), cwd=folder, timeout=seconds,
+        preexec_fn=_alarm(seconds),
+        **({"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}),
+    )
+
+
 def _detail(done: subprocess.CompletedProcess[str], what: str) -> str:
+    if _ALONE.get():
+        return f"{what} failed"
     return (done.stderr or "").strip() or (done.stdout or "").strip() or f"{what} failed"
 
 
@@ -63,6 +129,24 @@ def git_dir(path: Path) -> Path:
     if not found.is_dir():
         raise GitStateError(f"the Git folder of {path} does not exist: {found}")
     return found
+
+
+#: The folders in a Git folder that tell of a write of several files that is not finished. See
+#: :mod:`sessionbay_tasks.staged_write`.
+READY, BACK = "taskctl-ready", "taskctl-back"
+
+
+def unfinished_write(path: Path) -> bool:
+    """Whether such a folder is in the Git folder of the checkout. Every read asks, so Git is
+    not started: the folder is ``.git`` of the checkout, or where a file ``.git`` points to."""
+    here = path.resolve()
+    for at in (here, *here.parents):
+        marked = at / ".git"
+        if marked.is_file():
+            marked = at / marked.read_text(encoding="utf-8").partition("gitdir:")[2].strip()
+        if marked.is_dir():
+            return any((marked / name).is_dir() for name in (READY, BACK))
+    return False
 
 
 def worktree_root(path: Path) -> Path:
@@ -221,9 +305,11 @@ def _with_plain_line_ends(data: bytes) -> bytes:
     return data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
 
 
-def merge_in_progress(path: Path) -> bool:
+def unfinished_step(path: Path) -> str | None:
+    """The merge, rebase or other step that the checkout is in the middle of, None without one. A commit would
+    go into it, or Git refuses it."""
     folder = git_dir(path)
-    return any((folder / name).exists() for name in _IN_PROGRESS)
+    return next((step for name, step in _IN_PROGRESS if (folder / name).exists()), None)
 
 
 def ignored(path: Path, files: Iterable[Path]) -> list[str]:
@@ -263,8 +349,13 @@ def commit(path: Path, folder: Path, message: str, expected: Iterable[Path]) -> 
     if found != wanted:
         others = ", ".join(sorted(found ^ wanted))
         raise UnexpectedChangesError(f"the commit would not hold exactly this write: {others}")
-    # The hooks of the repository run, as for any commit.
-    done = _run(path, "commit", "-m", message, *from_input, stdin=names)
+    # The hooks of the repository run, as for any commit. They can say anything, and only the
+    # exit code tells whether the commit is made.
+    # The message has the ticket's title, and other users of the machine can read arguments.
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", prefix="taskctl-message-") as file:
+        file.write(message)
+        file.flush()
+        done = _run(path, "commit", "-F", file.name, *from_input, stdin=names, errors="replace")
     if done.returncode != 0:
         raise CommitError(_detail(done, "git commit"))
 
@@ -287,3 +378,13 @@ def unstage(path: Path, files: Iterable[Path]) -> None:
     done = _run(root, "reset", "--quiet", "--", *found)
     if done.returncode != 0:
         raise CommitError(_detail(done, "git reset"))
+
+
+def remote_addresses(path: Path) -> list[str]:
+    """Those of all remotes of a repository, as they are written and as Git takes them."""
+    written = _run(path, "config", "--get-regexp", r"^remote\..*\.(push)?url$").stdout.splitlines()
+    taken = _ask(path, "remote", "-v").splitlines()
+    return sorted({
+        *(line.partition(" ")[2] for line in written),
+        *(line.partition("\t")[2].rpartition(" (")[0] for line in taken),
+    } - {""})

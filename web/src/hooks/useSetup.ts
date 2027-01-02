@@ -4,7 +4,7 @@ import type { SetupInfo, SetupSettings } from '@/api/setup'
 import { APIError, type ConfigFile, type ConfigProblem } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
 import { readListen } from '@/lib/listen'
-import { applyDraft, defaultFor, draftOf, type Draft } from '@/lib/setupText'
+import { applyDraft, defaultFor, draftOf, withoutTickets, type Draft } from '@/lib/setupText'
 
 const ASK_EVERY_MS = 1000
 const ASK_TIMEOUT_MS = 5000
@@ -69,7 +69,8 @@ export function useSetup(onDone: () => void, onSkip: () => void) {
     const isMoving = port !== readListen(info!.listen.address).port
     setOutcome({ kind: 'restarting' })
     try {
-      await applyConfig()
+      const { restarting } = await applyConfig(saved.revision)
+      if (!restarting) return onDone()
     } catch (error) {
       if (error instanceof APIError && error.status < BAD_GATEWAY) {
         setOutcome(null)
@@ -82,6 +83,11 @@ export function useSetup(onDone: () => void, onSkip: () => void) {
     else await waitFor(saved.started_at)
   }
 
+  const bringInForce = async (saved: ConfigFile) => {
+    if (!saved.restart.available) return setOutcome({ kind: 'by-hand', how: saved.restart.how ?? '' })
+    await restart(saved, info!.listen.by === '' ? draft!.listen.port : readListen(info!.listen.address).port)
+  }
+
   /** Saves and restarts, or only leaves the setup when nothing changed. */
   const finish = async () => {
     if (!file || !settings || !draft || !info) return
@@ -91,7 +97,8 @@ export function useSetup(onDone: () => void, onSkip: () => void) {
       const { text, changes } = applyDraft(file.text, settings, draft, info)
       if (changes.length === 0) {
         await finishSetup()
-        return onDone()
+        // An earlier try saved the file, but the daemon could not restart then.
+        return file.restart.needed ? await bringInForce(file) : onDone()
       }
       const check = await validateConfig(text)
       if (!check.valid) {
@@ -102,8 +109,7 @@ export function useSetup(onDone: () => void, onSkip: () => void) {
       setFile(saved)
       await finishSetup()
       if (!saved.restart.needed) return onDone()
-      if (!saved.restart.available) return setOutcome({ kind: 'by-hand', how: saved.restart.how ?? '' })
-      await restart(saved, info.listen.by === '' ? draft.listen.port : readListen(info.listen.address).port)
+      await bringInForce(saved)
     } catch (error) {
       if (gone.current) return
       const changed = error instanceof APIError && error.body.reason === 'config_changed'
@@ -117,13 +123,13 @@ export function useSetup(onDone: () => void, onSkip: () => void) {
     }
   }
 
-  /** Whether the daemon takes what is chosen so far. Else the failure says why. */
-  const check = async () => {
+  /** Whether the daemon takes what is chosen so far, with or without the tickets. Else the failure says why. */
+  const check = async (hasTickets: boolean) => {
     if (!file || !settings || !draft || !info) return false
     setSaving(true)
     setFailure(null)
     try {
-      const answer = await validateConfig(applyDraft(file.text, settings, draft, info).text)
+      const answer = await validateConfig(applyDraft(file.text, settings, hasTickets ? draft : withoutTickets(draft, settings), info).text)
       if (!gone.current && !answer.valid) setFailure(saidBy(answer.problems))
       return answer.valid
     } catch (error) {

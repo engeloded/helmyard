@@ -122,7 +122,9 @@ export function SessionRow({ session, view: stands, helperOf, indent = 0, depth 
       </div>
       {paused && <p data-paused className="mt-1 break-words text-[15px]">{pauseText(paused)}</p>}
       {latest && <Latest latest={latest} />}
-      <SessionFacts session={session} helperOf={helperOf} />
+      <SessionFacts session={session} helperOf={helperOf}>
+        {session.ticket_key && !name.includes(session.ticket_key) && <span className="font-mono">{session.ticket_key}</span>}
+      </SessionFacts>
       {point.menu}
     </div>
   )

@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from sessionbay_tasks.errors import CorruptChunkSidecarError
+from sessionbay_tasks.ticket_file import read_own_file
 
 DIR_NAME = "chunks"
 
@@ -30,6 +31,11 @@ def with_epic(text: str, epic_id: str) -> str:
     return json.dumps({**json.loads(text), "epic_id": epic_id}, indent=2, ensure_ascii=False) + "\n"
 
 
+def with_members(text: str, member_ids: Sequence[str]) -> str:
+    """The same file with other members."""
+    return json.dumps({**json.loads(text), "members": list(member_ids)}, indent=2, ensure_ascii=False) + "\n"
+
+
 def read(tasks_dir: Path, epic_id: str) -> list[str] | None:
     """The members, None without a file: an Epic that somebody wrote by hand has none. A file
     that cannot be read is an error, as it must not look like an Epic without members."""
@@ -37,7 +43,7 @@ def read(tasks_dir: Path, epic_id: str) -> list[str] | None:
     if not sidecar.is_file():
         return None
     try:
-        payload = json.loads(sidecar.read_text(encoding="utf-8"))
+        payload = json.loads(read_own_file(sidecar))
     except (OSError, ValueError) as exc:
         raise CorruptChunkSidecarError(str(sidecar), f"invalid JSON ({exc})") from exc
     members = payload.get("members") if isinstance(payload, dict) else None

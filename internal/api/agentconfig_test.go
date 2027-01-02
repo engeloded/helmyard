@@ -89,7 +89,7 @@ func TestOnlyAgentsOfThisMachineAreOffered(t *testing.T) {
 	}
 	// An action of an agent that is missing opens with one that is there.
 	found = map[string]bool{"wrapper": true}
-	if _, raw := r.call("POST", "/api/actions/chat/prompt", `{"ticket_key":"AB-1"}`); !strings.Contains(raw, `"agent":"main"`) || !strings.Contains(raw, "read AB-1") {
+	if _, raw := r.call("POST", "/api/actions/chat/prompt", `{"ticket_project":"AB","ticket_key":"AB-1"}`); !strings.Contains(raw, `"agent":"main"`) || !strings.Contains(raw, "read AB-1") {
 		t.Error(raw)
 	}
 	found = nil

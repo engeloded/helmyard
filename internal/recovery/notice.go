@@ -35,7 +35,11 @@ func (r *Recovery) notice(ctx context.Context, item store.BootRecovery) (string,
 	var b strings.Builder
 	b.WriteString(noticeStart + " These helper sessions ended too and were not reopened:\n")
 	for _, row := range ended[:min(len(ended), maxNamed)] {
-		fmt.Fprintf(&b, "- %q (session %s)\n", cmp.Or(row.Label, row.TicketKey, row.Agent), row.ID)
+		ticket := row.TicketKey
+		if ticket == store.NoTicket {
+			ticket = ""
+		}
+		fmt.Fprintf(&b, "- %q (session %s)\n", cmp.Or(row.Label, ticket, row.Agent), row.ID)
 	}
 	if more := len(ended) - maxNamed; more > 0 {
 		fmt.Fprintf(&b, "- and %d more\n", more)

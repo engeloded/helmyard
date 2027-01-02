@@ -101,18 +101,22 @@ const sources = (dir) =>
 /** What moves to say that something is busy: nothing pulses (docs/design.md). A spinner is the one exception. */
 export const PULSES = /\banimate-(pulse|ping|bounce)\b/;
 
-const pulses = (dir) =>
+/** Another face than the three of the app. font-[inherit] is none, and the terminal has the user's own. */
+export const OTHER_FACE = /\bfont-serif\b|\bfont-\[(?:family-name:|['"_]*(?!inherit\b)[A-Za-z])|\bfontFamily\s*(?::|=\{?)\s*['"`]|\bfont-family:\s*(?!\s|['"]?(?:Geist|JetBrains Mono|Young Serif)\b|inherit\b)/;
+
+const everywhere = (dir, wrong, files = /\.tsx?$/) =>
   readdirSync(dir).flatMap((entry) => {
     const full = path.join(dir, entry);
-    if (statSync(full).isDirectory()) return entry === "__tests__" ? [] : pulses(full);
-    if (!/\.tsx?$/.test(entry)) return [];
-    return readFileSync(full, "utf8").split("\n").flatMap((line, i) => (PULSES.test(line) ? [{ file: full, line: i + 1 }] : []));
+    if (statSync(full).isDirectory()) return entry === "__tests__" ? [] : everywhere(full, wrong, files);
+    if (!files.test(entry)) return [];
+    return readFileSync(full, "utf8").split("\n").flatMap((line, i) => (wrong.test(line) ? [{ file: full, line: i + 1 }] : []));
   });
 
 /** Every hand-made box, look and pulse under src, as the messages the check prints. */
 export function lintStatusBoxes(src) {
-  const moving = pulses(src).map((hit) => `${path.relative(src, hit.file)}:${hit.line} pulses: nothing moves but a small spinner while something is waited for (docs/design.md)`);
-  return moving.concat(sources(src).flatMap((file) => {
+  const faces = everywhere(src, OTHER_FACE, /\.(tsx?|css)$/).map((hit) => `${path.relative(src, hit.file)}:${hit.line} takes another face: use font-sans, font-mono or font-display (docs/design.md)`);
+  const moving = everywhere(src, PULSES).map((hit) => `${path.relative(src, hit.file)}:${hit.line} pulses: nothing moves but a small spinner while something is waited for (docs/design.md)`);
+  return faces.concat(moving, sources(src).flatMap((file) => {
     const { boxes, looks } = findInSource(file, readFileSync(file, "utf8"));
     const at = (hit) => `${path.relative(src, file)}:${hit.line}`;
     return [

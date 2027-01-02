@@ -349,16 +349,16 @@ jobs:
         include:
           - { project: desktop, shard: 1, shards: 12, specs: "agent-settings chat-shell terminal-photos terminal-own" }
           - { project: desktop, shard: 2, shards: 12, specs: "canopy chat-commands home hostile" }
-          - { project: desktop, shard: 3, shards: 12, specs: "back chat-servers remote shells simple-view terminal-jump" }
+          - { project: desktop, shard: 3, shards: 12, specs: "back chat-servers remote shells simple-view task-settings terminal-jump" }
           - { project: desktop, shard: 4, shards: 12, specs: "chat-agent-photos chat-touch pulls signals splits" }
           - { project: desktop, shard: 5, shards: 12, specs: "chat connected editor push session-states terminal-phone" }
           - { project: desktop, shard: 6, shards: 12, specs: "alert-switches chat-plan chat-write drag label remote-tailscale sessions" }
           - { project: desktop, shard: 7, shards: 12, specs: "chat-running editor-setup login shell-controls tabs terminal-scroll" }
           - { project: desktop, shard: 8, shards: 12, specs: "chat-changes chat-servers-codex devices page terminal-copy terminal-reconnect" }
           - { project: desktop, shard: 9, shards: 12, specs: "chat-live chat-low-terminal install remote-cloudflare settings terminal-size terminal-touch-select" }
-          - { project: desktop, shard: 10, shards: 12, specs: "browser chat-beside chat-edit resume startup update" }
+          - { project: desktop, shard: 10, shards: 12, specs: "browser chat-beside chat-edit resume startup tasks-sources update" }
           - { project: desktop, shard: 11, shards: 12, specs: "chat-answers chat-page chat-servers-claude editor-update folder keys scroll servers setup" }
-          - { project: desktop, shard: 12, shards: 12, specs: "browser-update chat-model messages rich start tasks" }
+          - { project: desktop, shard: 12, shards: 12, specs: "browser-update chat-model messages rich setup-tasks start tasks" }
           - { project: phone, shard: 1, shards: 2 }
           - { project: phone, shard: 2, shards: 2 }
     defaults:

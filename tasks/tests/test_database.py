@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from sessionbay_tasks import cli, database, projects, schema
+from sessionbay_tasks import cli, database, projects, publication_state, schema, sqlite_backend as sqlite_store
 from sessionbay_tasks.errors import BoardError, RevisionConflictError, RevisionUnsupportedError
 from sessionbay_tasks.ids import TicketIds
 from sessionbay_tasks.projects import Registry
@@ -55,7 +55,7 @@ def test_add_makes_it_in_the_data_folder_and_writes_down_where(home, shop):
     assert settings["sqlite"] == {"path": str(path)}
     assert create(home, shop)["id"] == "TASK-001"
     assert len(commits(shop)) == 1
-    assert [file.name for file in home.places.boards.iterdir()] == ["shop.db"]
+    assert [file.name for file in home.places.boards.glob("*.db*")] == ["shop.db"]
 
 
 def test_the_settings_alone_say_where_it_is(home, shop, tmp_path, monkeypatch):
@@ -265,7 +265,7 @@ def test_a_cut_between_the_two_names_of_a_new_board(home, shop):
     os.link(boards / "shop.db", boards / ".shop.db.new-abcd1234.tmp")
 
     create(home, shop)
-    assert [file.name for file in boards.iterdir()] == ["shop.db"]
+    assert [file.name for file in boards.glob("*.db*")] == ["shop.db"]
 
 
 def _task_ticket():
@@ -501,11 +501,12 @@ def test_without_a_repository(home, tmp_path):
 # ---------------------------------------------------------------------- versions
 
 NOW = schema.STEPS
-FOUR = (
+LATER = (
     *NOW,
     ("ALTER TABLE tickets ADD COLUMN color TEXT NOT NULL DEFAULT 'red'",),
     ("CREATE TABLE extra (a TEXT)", "INSERT INTO extra VALUES ('x')"),
 )
+TODAY, LATEST = 1 + len(NOW), 1 + len(LATER)
 
 
 def version(path: Path) -> int:
@@ -515,29 +516,29 @@ def version(path: Path) -> int:
 def test_an_older_board_goes_through_all_steps_at_its_first_use(tmp_path, monkeypatch):
     path = tmp_path / "a.db"
     kept = sqlite_backend(path).create_next(make_ticket(title="Kept"))
-    monkeypatch.setattr(schema, "STEPS", FOUR)
+    monkeypatch.setattr(schema, "STEPS", LATER)
 
     assert sqlite_backend(path).read(kept.id).title == "Kept"
 
-    assert version(path) == 4
+    assert version(path) == LATEST
     assert sql(path, "SELECT color FROM tickets") == [("red",)]
     assert sql(path, "SELECT a FROM extra") == [("x",)]
     # A new one is the same.
     new = tmp_path / "b.db"
     sqlite_backend(new)
     tables = "SELECT sql FROM sqlite_master ORDER BY name"
-    assert version(new) == 4 and sql(new, tables) == sql(path, tables)
+    assert version(new) == LATEST and sql(new, tables) == sql(path, tables)
 
 
 def test_a_step_that_fails_changes_nothing(tmp_path, monkeypatch):
     path = tmp_path / "a.db"
     sqlite_backend(path).create_next(make_ticket())
-    monkeypatch.setattr(schema, "STEPS", (*FOUR, ("CREATE TABLE extra (again TEXT)",)))
+    monkeypatch.setattr(schema, "STEPS", (*LATER, ("CREATE TABLE extra (again TEXT)",)))
 
     with pytest.raises(BoardError, match="extra"):
         sqlite_backend(path).list()
 
-    assert version(path) == 2
+    assert version(path) == TODAY
     assert sql(path, "SELECT name FROM sqlite_master WHERE name = 'extra'") == []
     monkeypatch.setattr(schema, "STEPS", NOW)
     assert len(sqlite_backend(path).list()) == 1
@@ -546,7 +547,7 @@ def test_a_step_that_fails_changes_nothing(tmp_path, monkeypatch):
 def test_the_slower_of_two_upgrades_finds_it_done(tmp_path, monkeypatch):
     path = tmp_path / "a.db"
     slower = sqlite_backend(path)
-    monkeypatch.setattr(schema, "STEPS", FOUR)
+    monkeypatch.setattr(schema, "STEPS", LATER)
     begin = database._undone_on_error
 
     def faster_first(connection, statement):
@@ -556,7 +557,37 @@ def test_the_slower_of_two_upgrades_finds_it_done(tmp_path, monkeypatch):
 
     monkeypatch.setattr(database, "_undone_on_error", faster_first)
     assert slower.list() == []
-    assert version(path) == 4
+    assert version(path) == LATEST
+
+
+def _upgrade_process(path: str, barrier, out) -> None:
+    backend = sqlite_backend(path)
+    barrier.wait(30)
+    out.put([ticket.title for ticket in backend.list()])
+
+
+def test_two_processes_upgrade_a_board_of_version_two(tmp_path, monkeypatch):
+    path = tmp_path / "a.db"
+    with monkeypatch.context() as patch:
+        older_engine(patch, NOW[:1])
+        for title in ("One", "Two"):
+            sqlite_backend(path).create_next(make_ticket(title=title))
+    assert version(path) == 2
+    barrier, out = SPAWN.Barrier(2), SPAWN.Queue()
+    processes = [SPAWN.Process(target=_upgrade_process, args=(str(path), barrier, out)) for _ in range(2)]
+    for process in processes:
+        process.start()
+    assert [out.get(timeout=60) for _ in processes] == [["One", "Two"]] * 2
+    for process in processes:
+        process.join(30)
+        assert process.exitcode == 0
+
+    assert version(path) == TODAY
+    assert sql(path, "SELECT changes, gap_at <> '', target FROM publication") == [(0, 1, "")]
+    with monkeypatch.context() as patch:
+        patch.setattr(schema, "STEPS", NOW[:1])
+        with pytest.raises(BoardError, match="newer SessionBay"):
+            sqlite_backend(path).list()
 
 
 def test_an_upgrade_between_opening_and_beginning_is_noticed(tmp_path, monkeypatch):
@@ -565,7 +596,7 @@ def test_an_upgrade_between_opening_and_beginning_is_noticed(tmp_path, monkeypat
     begin = database._undone_on_error
 
     def upgraded_first(connection, statement):
-        sql(path, "PRAGMA user_version = 3")
+        sql(path, f"PRAGMA user_version = {TODAY + 1}")
         return begin(connection, statement)
 
     monkeypatch.setattr(database, "_undone_on_error", upgraded_first)
@@ -576,7 +607,7 @@ def test_an_upgrade_between_opening_and_beginning_is_noticed(tmp_path, monkeypat
 
 
 @pytest.mark.parametrize("statement, reason", [
-    ("PRAGMA user_version = 3", "newer SessionBay"),
+    (f"PRAGMA user_version = {TODAY + 1}", "newer SessionBay"),
     ("PRAGMA user_version = 0", "something else"),
     ("PRAGMA application_id = 7", "something else"),
     ("DELETE FROM board", "something else"),
@@ -592,10 +623,41 @@ def test_what_this_engine_does_not_know_is_refused(tmp_path, statement, reason):
             use()
 
 
+def older_engine(patch, steps) -> None:
+    """An earlier version's tables, and no writing into those that came later."""
+    patch.setattr(schema, "STEPS", steps)
+    patch.setattr(sqlite_store.change_log, "add", lambda *_args: None)
+    if len(steps) < 3:
+        patch.setattr(sqlite_store, "_LISTS", sqlite_store._LISTS[:3])
+    if len(steps) < 2:
+        patch.setattr(publication_state, "note_gap", lambda _tx: None)
+        patch.setattr(sqlite_store.SqliteBackend, "stored", lambda *_args: [])
+
+
+def first_engine(patch) -> None:
+    older_engine(patch, ())
+
+
+def test_a_board_of_version_three_with_tickets_gets_the_redirects(tmp_path):
+    path = tmp_path / "a.db"
+    with pytest.MonkeyPatch.context() as patch:
+        older_engine(patch, NOW[:2])
+        board = sqlite_backend(path)
+        for title in ("One", "Two"):
+            board.create_next(make_ticket(title=title, depends_on=("outside",)))
+        board.attach_chunk_members(board.create_chunk(["1"], "Epic", component="Testing", labels=("release:v1",)).id, ["2", "1"])
+        before = board.board_snapshot()
+    assert version(path) == 3
+    board = sqlite_backend(path)
+    assert board.board_snapshot() == before
+    assert (version(path), sql(path, "SELECT * FROM ticket_replacements")) == (TODAY, [])
+    assert board.validate()["ok"]
+
+
 def version_one(path: Path, *titles: str) -> None:
     """A board as the first version made it."""
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(schema, "STEPS", ())
+        first_engine(patch)
         board = sqlite_backend(path)
         for title in titles:
             board.create_next(make_ticket(title=title))
@@ -611,7 +673,7 @@ def test_an_empty_board_of_version_one_is_upgraded(tmp_path):
     path = tmp_path / "a.db"
     version_one(path)
     assert sqlite_backend(path).create_next(make_ticket()).number == 1
-    assert version(path) == 2
+    assert version(path) == TODAY
     assert sql(path, "SELECT * FROM ticket_details") == []
 
 
@@ -637,7 +699,7 @@ def test_version_one_over_the_commands_and_the_server(home, shop, server):
     tools = server()
     path.unlink()
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(schema, "STEPS", ())
+        first_engine(patch)
         home.data_of("project", "init", "shop")
         create(home, shop)
     before = dump(path)
@@ -663,7 +725,7 @@ def test_version_one_of_another_project_is_told_as_such(tmp_path):
         assert (version(path), dump(path)) == (1, before)
     adopting = sqlite_backend(path, name="other")
     adopting._database.adopt()
-    assert (version(path), adopting.list()) == (2, [])
+    assert (version(path), adopting.list()) == (TODAY, [])
 
 
 def test_a_cut_in_the_step_leaves_version_one(tmp_path, monkeypatch):
@@ -933,9 +995,9 @@ def test_the_server_meets_what_happened_to_the_board(home, server, tmp_path, mon
 
     os.replace(copy, path)
     assert call(tools, "task_board")["data"]["total"] == 1
-    assert [file.name for file in path.parent.iterdir()] == ["shop.db"]
+    assert [file.name for file in path.parent.glob("*.db*")] == ["shop.db"]
 
-    sql(path, "PRAGMA user_version = 3")
+    sql(path, f"PRAGMA user_version = {TODAY + 1}")
     for name, args in (("task_board", {}), ("task_archive", {"ticket_id": "1"})):
         assert "newer SessionBay" in call(tools, name, **args)["error"]
 

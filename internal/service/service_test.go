@@ -139,3 +139,12 @@ func TestCommandsAndLinger(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+func TestRunWithoutSomeVariables(t *testing.T) {
+	t.Setenv("HY_RUN_TOKEN", "made up")
+	t.Setenv("HY_RUN_OTHER", "kept")
+	const ask = `echo "${HY_RUN_TOKEN-unset} ${HY_RUN_OTHER-unset}"`
+	if out, err := RunWithout([]string{"HY_RUN_TOKEN"})(t.Context(), "sh", "-c", ask); err != nil || out != "unset kept\n" {
+		t.Errorf("%q %v", out, err)
+	}
+}

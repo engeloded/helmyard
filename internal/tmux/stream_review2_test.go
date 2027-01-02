@@ -115,3 +115,25 @@ func TestStreamFindsTheWindowThatWasLeftPinned(t *testing.T) {
 		t.Errorf("the other window has window-size %q", got)
 	}
 }
+
+// A tmux whose first head is cut, as one from 3.7 on does when the computer stands still for 100 ms.
+func TestStreamGoesOnAfterACutHead(t *testing.T) {
+	r := newStreamRig(t, 50, 15)
+	r.print("before\r\n")
+	// The client is known by its process, so the wrapper becomes tmux and another process cuts.
+	pipe := filepath.Join(r.Dir(), "answers")
+	script := "#!/bin/sh\ncase \"$*\" in *attach-session*) mkfifo " + quote(pipe) + `; perl -pe 'BEGIN { $| = 1 } ` +
+		`$done ||= s/( head [a-z]+ %\d+ \d+ \d+ ).*/$1/' <` + quote(pipe) + " & exec " + quote(r.bin) + ` "$@" >` + quote(pipe) +
+		";; *) exec " + quote(r.bin) + " \"$@\";; esac\n"
+	wrapper := filepath.Join(r.Dir(), "tmux-cutting")
+	if err := os.WriteFile(wrapper, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	real := r.bin
+	r.bin = wrapper
+	p := r.view(50, 15)
+	r.bin = real
+	p.same("after the head that was cut")
+	r.print("after\r\n")
+	p.same("with what came later")
+}

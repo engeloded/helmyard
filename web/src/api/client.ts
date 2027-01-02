@@ -2,6 +2,7 @@
 // login cookie goes along by itself: no script ever holds a credential.
 
 import { openFrontSignIn } from '@/lib/frontSignIn'
+import { watched } from '@/lib/tasks/origins'
 import { PAGE_ID } from '@/lib/pageUse'
 import { isAgents, isFolderChoices, isFolders, isModels, isPlaces, isUpdate } from '@/lib/remoteShape'
 import { adoptAbout, adoptBell, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
@@ -11,6 +12,7 @@ import type { EditorSetup } from './editor'
 import type { CloudflareStatus, LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus, TailscaleStatus } from './remote'
 import type { HookStatus, SetupInfo } from './setup'
 import type { ServerList } from './servers'
+import type { BoardRead } from './tasks'
 import type { UpdateStatus } from './update'
 import { APIError } from './types'
 import type {
@@ -71,7 +73,6 @@ import type {
   Since,
   Snapshot,
   TerminalText,
-  TicketList,
 } from './types'
 
 const API_PREFIX = '/api'
@@ -457,9 +458,9 @@ export function saveConfig(text: string, revision: string): Promise<ConfigFile> 
   return change('PUT', '/config', { text, revision })
 }
 
-/** Restarts the daemon with the saved file. The sessions live on. */
-export function applyConfig(): Promise<{ restarting: boolean; started_at: string }> {
-  return change('POST', '/config/apply')
+/** Restarts the daemon with the saved file, and only with that revision if one is given. The sessions live on. */
+export function applyConfig(revision?: string): Promise<{ restarting: boolean; started_at: string }> {
+  return change('POST', '/config/apply', revision === undefined ? undefined : { revision })
 }
 
 /** Sends a test message through ntfy, as the text would, saved or not. */
@@ -493,6 +494,8 @@ export function getSetup(): Promise<SetupInfo> {
 export async function finishSetup(): Promise<void> {
   await call('/setup/done', { method: 'POST' })
 }
+
+export { getTasksSetup, installTasks, uninstallTasks } from './tasksSetup'
 
 export async function getHooks(): Promise<HookStatus[]> {
   return (await get<{ items: HookStatus[] }>('/hooks')).items
@@ -546,17 +549,6 @@ export function setEditorTheme(mode: 'light' | 'dark', palette: string): Promise
   return done
 }
 
-// --- Tickets; these routes exist only with tasks on ---
-
-export function getTickets(): Promise<TicketList> {
-  return get<TicketList>('/tickets')
-}
-
-/** Asks the daemon to read Jira again. The answer is what is known now. */
-export function refreshTickets(): Promise<TicketList> {
-  return change<TicketList>('POST', '/tickets/refresh')
-}
-
 // --- Pull requests of GitHub ---
 
 export function getPulls(): Promise<PullList> {
@@ -572,8 +564,8 @@ export function connectGitHub(on: boolean): Promise<PullList> {
   return change<PullList>('PUT', '/pulls/connection', { on })
 }
 
-export function getActionPrompt(action: string, ticketKey: string, agent?: string): Promise<ActionPrompt> {
-  return change<ActionPrompt>('POST', `/actions/${encodeURIComponent(action)}/prompt`, { ticket_key: ticketKey, agent })
+export function getActionPrompt(action: string, ticket: { key: string; board: BoardRead }, agent?: string): Promise<ActionPrompt> {
+  return watched(ticket.board.project, change<ActionPrompt>('POST', `/actions/${encodeURIComponent(action)}/prompt`, { ticket_key: ticket.key, ticket_project: ticket.board.project, ticket_board: ticket.board.id, origin: ticket.board.origin, agent }))
 }
 
 // --- Terminal ---

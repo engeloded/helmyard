@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { useAway } from '@/hooks/useAway'
 import { OpenShell } from '@/components/OpenShell'
 import { NewWindowButton } from '@/components/NewWindowButton'
@@ -18,6 +19,7 @@ import { endWords } from '@/lib/happenings'
 import { formatRelative } from '@/lib/relativeTime'
 import { serverOf } from '@/lib/serverRef'
 import { cn } from '@/lib/utils'
+import { hasTasks } from '@/lib/navigation'
 import { LOOKS, viewOf, waitFor } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
 import { ChangesParts, Part, useChanges } from './Changes'
@@ -25,6 +27,9 @@ import { SessionPullPart } from './SessionPullPart'
 import { Tip } from '@/components/ui/tip'
 
 const ABOUT_EVERY_MS = 60_000
+
+// Never read with tasks off.
+const SessionTicket = lazy(() => import('@/components/tasks/SessionTicket').then((m) => ({ default: m.SessionTicket })))
 
 interface SessionSideProps {
   session: Session
@@ -44,6 +49,9 @@ interface SessionSideProps {
  *  what happened to the session, and the sessions that belong with it. It reads only while it shows. */
 export function SessionSide({ session, stamp, editor, onLeave, onCount, unfolds }: SessionSideProps) {
   const { id } = session
+  const { healthz, snapshot } = useShell()
+  // The boards are of this server: a session of another one only shows its ticket.
+  const withTasks = hasTasks(healthz) && !serverOf(id)
   const changes = useChanges(id, stamp, onCount)
   const about = usePolled(id, stamp, ABOUT_EVERY_MS, () => getAbout(id))
   return (
@@ -52,7 +60,14 @@ export function SessionSide({ session, stamp, editor, onLeave, onCount, unfolds 
       <SessionPullPart sessionId={id} />
       <ChangesParts sessionId={id} cwd={session.cwd} changes={changes} unfolds={unfolds} />
       {about.error && !about.data && <Problem>{about.error}</Problem>}
-      {about.data && <AboutParts about={about.data} onLeave={onLeave} />}
+      {about.data && withTasks && (
+        <Part title="Ticket">
+          <Suspense fallback={null}>
+            <SessionTicket session={session} ticket={about.data.ticket} project={about.data.project} stamp={String(snapshot?.tickets_updated_at)} onLinked={about.reload} onLeave={onLeave} />
+          </Suspense>
+        </Part>
+      )}
+      {about.data && <AboutParts about={withTasks ? { ...about.data, ticket: undefined } : about.data} onLeave={onLeave} />}
     </div>
   )
 }

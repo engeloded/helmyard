@@ -56,8 +56,8 @@ export interface Session {
 /** A session in the snapshot. */
 export interface LiveSession extends Session {
   activity?: Activity
-  /** `activity` is how the session stood a moment ago, and nothing tells how it stands now. */
-  activity_held?: boolean
+  activity_held?: boolean // `activity` is from a moment ago: nothing tells how it stands now
+  left_running?: boolean // "working" only by what it left running: no turn runs
   /** There while the session can be marked unread, and what marking it names. */
   seen_end_key?: string
   /** The live session that looks after this one. */
@@ -66,6 +66,8 @@ export interface LiveSession extends Session {
   under?: string
   /** The configured project it belongs to, absent for none and from an older server. */
   project?: string
+  /** The project with tickets that its folder is in, which its ticket can only be of. */
+  board_project?: string
   last_activity?: string
   latest?: LatestOutput
   /** The usage or rate limit that stopped its agent, absent while it can work. */
@@ -150,6 +152,9 @@ export interface GroupInfo {
   title: string
   kind: GroupKind
   ticket_key?: string
+  /** Of the ticket: it has a page here. */
+  project?: string
+  board?: string
   url?: string
 }
 
@@ -248,10 +253,8 @@ export interface Healthz {
   hooks?: Partial<Record<Harness, boolean>>
   /** A new install, which nobody set up yet. */
   setup?: boolean
-  /** Where tickets come from; anything but "jira" means there is no Tasks page. */
-  tasks?: 'off' | 'jira'
-  /** The experimental Jira is turned on. Without, the pages say nothing of it. */
-  jira?: boolean
+  /** Where tickets come from. With "off" there is no Tasks page. */
+  tasks?: string
   /** theme.palette of the configuration. */
   palette?: string
   /** theme.clock of the configuration: the clock on the home page. */
@@ -382,7 +385,9 @@ export interface About {
   same_work: RelatedSession[]
   /** Others in the same folder. */
   nearby: RelatedSession[]
-  ticket?: { key: string; title?: string; url?: string }
+  /** The project with tickets that it belongs to. */
+  project?: string
+  ticket?: { key: string; title?: string; project?: string; board?: string; url?: string }
 }
 
 export type FileChange = 'added' | 'modified' | 'deleted' | 'renamed' | 'untracked' | 'conflict'
@@ -461,6 +466,10 @@ export interface LaunchRequest {
   prompt?: string
   label?: string
   ticket_key?: string
+  ticket_project?: string
+  ticket_board?: string
+  /** Where the project's tickets came from when the ticket was read. */
+  origin?: string
   group?: string
   /** The group to start in, as lib/groups says it. Not with group, and unknown to an older server. */
   join?: string
@@ -596,54 +605,6 @@ export interface PushSubscribeRequest {
 
 // --- Tickets ---
 
-/** An action of the configuration that a ticket matches. */
-export interface TicketAction {
-  name: string
-  label: string
-  agent?: string
-}
-
-export interface Ticket {
-  key: string
-  url?: string
-  project: string
-  title?: string
-  type?: string
-  status?: string
-  status_category?: string
-  labels: string[]
-  epic_key?: string
-  is_epic: boolean
-  mine: boolean
-  /** Jira did not return it. */
-  missing: boolean
-  /** The sessions that have not ended. */
-  session_ids: string[]
-  /** In the configuration's order: the first is the main button. */
-  actions: TicketAction[]
-}
-
-export interface TicketsError {
-  reason: string
-  message: string
-  since: string
-  retry_at?: string
-  /** Jira is not asked before retry_at, also not by the user. */
-  must_wait?: boolean
-}
-
-export interface TicketList {
-  mode: string
-  items: Ticket[]
-  fetched_at?: string
-  stale: boolean
-  refreshing: boolean
-  truncated: boolean
-  /** How many of the user's tickets have a key that ticket_pattern does not match. */
-  hidden: number
-  error?: TicketsError
-}
-
 /** An action's template filled in for one ticket. Nothing has started. */
 export interface ActionPrompt {
   prompt: string
@@ -661,8 +622,12 @@ export interface APIErrorBody {
   reason?: string
   /** What the user runs so that it works the next time. */
   command?: string
+  /** The setting of a board that is refused. */
+  key?: string
   /** The photo of a message that is no longer stored. */
   photo?: string
+  /** A change of a ticket was sent and no answer came: it may have happened. */
+  unsure?: boolean
   /** A start that failed left this session: look at it rather than start another. */
   session_id?: string
   state?: SessionState
@@ -703,7 +668,7 @@ export interface ConfigSettings {
   theme?: { palette: string }
   agents: { name: string; command: string[]; base_url: string; api_key: ConfigSecret | null }[]
   shell: string[]
-  tasks: { token: ConfigSecret | null }
+  projects?: { name: string; folder: string; tasks: { mode: string; token: ConfigSecret | null; write: boolean } }[]
   permissions: PermissionMode
   allowed_origins: string[]
   listen?: string

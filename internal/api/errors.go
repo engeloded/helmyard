@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"syscall"
 
 	"github.com/engeloded/sessionbay/internal/mail"
 	"github.com/engeloded/sessionbay/internal/servers"
@@ -24,6 +25,8 @@ type apiError struct {
 	State     store.State `json:"state,omitempty"`
 	// Folders are the repositories to choose from when one could not be read.
 	Folders []string `json:"folders,omitempty"`
+	// Unsure says that a change of a ticket was sent and no answer came: it may have happened.
+	Unsure bool `json:"unsure,omitempty"`
 	// Command is what the user runs so that it works the next time.
 	Command string `json:"command,omitempty"`
 }
@@ -89,6 +92,10 @@ func classify(err error) (int, apiError) {
 		if errors.Is(err, c.err) {
 			return http.StatusConflict, apiError{Error: err.Error(), Reason: c.reason}
 		}
+	}
+	if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT) || store.IsFull(err) {
+		// Not 507: a page takes what is above 501 after a wish for a restart for a daemon that is away.
+		return http.StatusInternalServerError, apiError{Error: "the disk is full, or holds as many files as it can: make room and try again", Reason: "disk_full"}
 	}
 	return http.StatusInternalServerError, apiError{Error: "internal error: see the daemon's log"}
 }

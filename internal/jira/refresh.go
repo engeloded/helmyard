@@ -58,7 +58,7 @@ func (c *Cache) Step(ctx context.Context) {
 	due, forced := c.due(now), c.forced
 	c.opened = false
 	if due {
-		c.running, c.forced, c.last, c.keyDue = true, false, now, time.Time{}
+		c.running, c.forced, c.written, c.last, c.keyDue = true, false, false, now, time.Time{}
 	}
 	c.mu.Unlock()
 	if !due {
@@ -68,11 +68,23 @@ func (c *Cache) Step(ctx context.Context) {
 	for _, k := range keys {
 		c.asked[k] = true
 	}
-	c.refresh(ctx, keys, forced)
+	if c.take(ctx) {
+		// Whoever asked before may have been told to wait.
+		if !c.mustWait() {
+			c.refresh(ctx, keys, forced)
+		}
+		c.give()
+	}
 	// Only now, so that whoever reads again after this does not see it as still under way.
 	c.mu.Lock()
 	c.running, c.state.ChangedAt = false, c.now().UTC()
 	c.mu.Unlock()
+}
+
+func (c *Cache) mustWait() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.waits && c.now().Before(c.next)
 }
 
 // due says whether to ask Jira now. The lock is held.
@@ -88,7 +100,7 @@ func (c *Cache) due(now time.Time) bool {
 		return !now.Before(c.next)
 	}
 	switch {
-	case c.last.IsZero() || now.Sub(c.last) >= refreshEvery:
+	case c.written || c.last.IsZero() || now.Sub(c.last) >= refreshEvery:
 		return true
 	case !c.keyDue.IsZero() && !now.Before(c.keyDue):
 		return true
@@ -119,6 +131,86 @@ func (c *Cache) sessionKeys() ([]string, error) {
 	return out, nil
 }
 
+// take waits until nobody else asks Jira. One at a time, so that a refused login is not sent by
+// the next one, and what an earlier request learns is not undone by a later answer.
+func (c *Cache) take(ctx context.Context) bool {
+	select {
+	case c.asking <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (c *Cache) give() { <-c.asking }
+
+// With lets ask use the login, for what a page wants now. The rules of a refresh hold here too:
+// a refused login is not sent again until the token changes or the user asks for a new look,
+// and nothing is sent while Jira asked to wait.
+func (c *Cache) With(ctx context.Context, ask func(*Client, Login) error) error {
+	if !c.take(ctx) {
+		return failed(ReasonTimeout)
+	}
+	defer c.give()
+	err := c.usable(ctx)
+	if err == nil {
+		err = ask(c.client, c.held)
+	}
+	var problem *Error
+	if errors.As(err, &problem) && !problem.known && (problem.Reason == ReasonAuth || problem.Reason == ReasonRateLimited || problem.RetryAfter > 0) {
+		c.fail(problem)
+		c.mu.Lock()
+		c.state.ChangedAt = c.now().UTC()
+		c.mu.Unlock()
+	}
+	return err
+}
+
+// usable makes sure that there is a login that Jira may be asked with.
+func (c *Cache) usable(ctx context.Context) error {
+	c.mu.Lock()
+	problem, waits, next, now := c.state.Problem, c.waits, c.next, c.now()
+	c.mu.Unlock()
+	switch {
+	case waits && now.Before(next):
+		return &Error{Reason: ReasonRateLimited, RetryAfter: next.Sub(now), known: true}
+	case problem != nil && problem.Reason == ReasonAuth:
+		return &Error{Reason: ReasonAuth, known: true}
+	case c.held.header != nil:
+		if c.refusals.has(c.client.base, c.held) {
+			return c.refusedElsewhere()
+		}
+		return nil
+	}
+	token, err := c.token(ctx)
+	if err != nil {
+		return failed(ReasonToken)
+	}
+	// Most of Jira answers nobody with an empty list, so a new login is tried first.
+	login := c.login(token)
+	c.held = login
+	if err := c.client.Check(ctx, c.refusals, login, false); err != nil {
+		var e *Error
+		if errors.As(err, &e) && e.Kept() {
+			return c.refusedElsewhere()
+		}
+		if !errors.As(err, &e) || e.Reason != ReasonAuth {
+			c.held = Login{} // not known to be good, so the next one tries it again
+		}
+		return err
+	}
+	return nil
+}
+
+// refusedElsewhere takes over what another one learned of the login. The caller has taken asking.
+func (c *Cache) refusedElsewhere() error {
+	c.fail(&Error{Reason: ReasonAuth, known: true})
+	c.mu.Lock()
+	c.state.ChangedAt = c.now().UTC()
+	c.mu.Unlock()
+	return &Error{Reason: ReasonAuth, known: true}
+}
+
 func (c *Cache) refresh(ctx context.Context, keys []string, forced bool) {
 	// Repeated refused logins can lock the account, so a refused one is not sent again.
 	refused := c.problem() == ReasonAuth && !forced
@@ -142,13 +234,14 @@ func (c *Cache) refresh(ctx context.Context, keys []string, forced bool) {
 			return
 		}
 		login := c.login(token)
-		if refused && login.same(c.held) {
+		// Another one that holds it may have got in since, and then it is tried here too.
+		if refused && login.same(c.held) && c.refusals.has(c.client.base, login) {
 			c.postpone(fixedWait)
 			return
 		}
 		c.held = login
 	}
-	data, err := c.fetch(all, keys)
+	data, err := c.fetch(all, keys, forced)
 	switch {
 	case ctx.Err() != nil: // the daemon ends
 	case err != nil:
@@ -167,9 +260,9 @@ func (c *Cache) refresh(ctx context.Context, keys []string, forced bool) {
 
 // fetch makes one refresh. With a bad query, my tickets stay as they were and those of
 // sessions are still asked for.
-func (c *Cache) fetch(ctx context.Context, keys []string) (Data, error) {
+func (c *Cache) fetch(ctx context.Context, keys []string, forced bool) (Data, error) {
 	old := c.State().Data
-	if err := c.client.Myself(ctx, c.held); err != nil {
+	if err := c.client.Check(ctx, c.refusals, c.held, forced); err != nil {
 		return Data{}, err
 	}
 	data := Data{Issues: map[string]Issue{}, Missing: map[string]bool{}, Mine: old.Mine, Truncated: old.Truncated, FetchedAt: old.FetchedAt}
@@ -186,7 +279,7 @@ func (c *Cache) fetch(ctx context.Context, keys []string) (Data, error) {
 		default:
 			data.Mine, data.Truncated, data.FetchedAt = []string{}, truncated, c.now().UTC()
 			for _, issue := range mine {
-				if _, twice := data.Issues[issue.Key]; !twice {
+				if _, twice := data.Issues[issue.Key]; !twice && c.keeps(issue.Key) {
 					data.Mine = append(data.Mine, issue.Key)
 					data.Issues[issue.Key] = issue
 				}
@@ -212,7 +305,7 @@ func (c *Cache) related(ctx context.Context, keys []string, data Data, kept map[
 	round := func(wanted []string) error {
 		var ask []string
 		for _, key := range wanted {
-			if _, known := data.Issues[key]; !known && key != "" && !data.Missing[key] && !slices.Contains(ask, key) {
+			if _, known := data.Issues[key]; !known && key != "" && c.keeps(key) && !data.Missing[key] && !slices.Contains(ask, key) {
 				ask = append(ask, key)
 			}
 		}
@@ -221,6 +314,9 @@ func (c *Cache) related(ctx context.Context, keys []string, data Data, kept map[
 			return err
 		}
 		for _, issue := range found {
+			if !c.keeps(issue.Key) {
+				continue // it was moved, and has another key now
+			}
 			data.Issues[issue.Key] = issue
 		}
 		for _, key := range ask {
@@ -289,13 +385,17 @@ func (c *Cache) succeed(data Data) {
 // fail keeps the data and says why it is not newer.
 func (c *Cache) fail(e *Error) {
 	c.failures++
+	// A 401 of any request counts for everyone who holds the login.
+	if e.Reason == ReasonAuth && !e.known && c.held.header != nil {
+		c.refusals.note(c.refusals.of(c.client.base, c.held), true)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now().UTC()
 	problem := c.asProblem(e, now)
 	var wait time.Duration
 	switch e.Reason {
-	case ReasonToken, ReasonForbidden, ReasonAuth:
+	case ReasonToken, ReasonForbidden, ReasonScope, ReasonAuth:
 		wait = fixedWait
 	default:
 		wait = e.RetryAfter

@@ -72,6 +72,81 @@ STEPS: tuple[tuple[str, ...], ...] = (
             text      TEXT NOT NULL
         )""",
     ),
+    (
+        # What a published board still has to send. See publication_state.py.
+        """CREATE TABLE publication (
+            changes          INTEGER NOT NULL,  -- the number of the last change
+            gap_at           TEXT NOT NULL,     -- since when the queue lacks something, '' if it does not
+            settings         TEXT NOT NULL,     -- as they were last queued
+            settings_by      INTEGER NOT NULL,  -- the whole board that alone tells them, 0 if a change does
+            seen             TEXT NOT NULL,     -- the settings file for which nothing was left to do
+            target           TEXT NOT NULL,     -- the remote and branch that the owner accepted
+            vouched          TEXT NOT NULL,     -- the target that the owner calls private
+            expected         TEXT NOT NULL,     -- the commit that has to be there, '' for no branch
+            accepted_change  INTEGER NOT NULL,  -- the whole board that the last acceptance queued
+            confirmed_commit TEXT NOT NULL,
+            confirmed_change INTEGER NOT NULL,
+            confirmed_at     TEXT NOT NULL,
+            tried_at         TEXT NOT NULL,
+            failure          TEXT NOT NULL,
+            failing_since    TEXT NOT NULL,
+            stopped          TEXT NOT NULL
+        )""",
+        "INSERT INTO publication VALUES (0, CURRENT_TIMESTAMP, '', 0, '', '', '', '', 0, '', 0, '', '', '', '', '')",
+        """CREATE TABLE queued_changes (
+            change    INTEGER NOT NULL,
+            position  INTEGER NOT NULL,
+            at        TEXT NOT NULL,
+            action    TEXT NOT NULL,
+            ticket_id TEXT NOT NULL,  -- '' for a change of the settings, and for the whole board
+            revision  INTEGER NOT NULL,
+            fields    TEXT NOT NULL,
+            document  TEXT NOT NULL,
+            tickets   INTEGER NOT NULL,  -- how many the board had then
+            PRIMARY KEY (change, position)
+        )""",
+        """CREATE TABLE sent_commits (
+            commit_id TEXT NOT NULL PRIMARY KEY,
+            parent    TEXT NOT NULL,
+            change    INTEGER NOT NULL,
+            whole     INTEGER NOT NULL,  -- 1 for a whole board, whose number is that of its place in the queue
+            covers    INTEGER NOT NULL   -- the last change that it contains
+        )""",
+        # Pushes whose own answer is not known. Nothing else ends one.
+        """CREATE TABLE open_pushes (
+            target  TEXT NOT NULL,
+            base    TEXT NOT NULL,
+            tip     TEXT NOT NULL,
+            count   INTEGER NOT NULL,
+            since   TEXT NOT NULL,
+            PRIMARY KEY (target, base, tip)
+        )""",
+    ),
+    (
+        # Where the work of a closed ticket is now. See restructuring.py.
+        """CREATE TABLE ticket_replacements (
+            ticket_id   TEXT NOT NULL REFERENCES tickets(id),
+            position    INTEGER NOT NULL,
+            replaced_by TEXT NOT NULL,
+            PRIMARY KEY (ticket_id, position)
+        )""",
+    ),
+    (
+        # What changed in each ticket, and since when that is noted. See change_log.py.
+        """CREATE TABLE ticket_changes (
+            ticket_id TEXT NOT NULL REFERENCES tickets(id),
+            revision  INTEGER NOT NULL,  -- the one that the write left
+            position  INTEGER NOT NULL,
+            at        TEXT NOT NULL,
+            action    TEXT NOT NULL,
+            field     TEXT NOT NULL,
+            old       TEXT NOT NULL,
+            new       TEXT NOT NULL,
+            PRIMARY KEY (ticket_id, revision, position)
+        )""",
+        "CREATE TABLE change_log_start (at TEXT NOT NULL)",
+        "INSERT INTO change_log_start VALUES (CURRENT_TIMESTAMP)",
+    ),
 )
 
 #: A board that is older than this must have no tickets. Version 1 kept some texts as the author

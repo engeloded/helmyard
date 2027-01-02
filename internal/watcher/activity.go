@@ -8,7 +8,7 @@ const (
 	NeedsYou Activity = "needs_you"
 	// Finished is a turn that ended and that the user has not seen.
 	Finished Activity = "finished"
-	// Working is an agent that works, or that its own work in the background calls again.
+	// Working is an agent that works, or that has a live subagent or command.
 	Working Activity = "working"
 	// Idle is none of these, which is known.
 	Idle Activity = "idle"

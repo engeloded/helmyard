@@ -18,11 +18,11 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from datetime import date
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from sessionbay_tasks import chunk_sidecar, git, index_file
 from sessionbay_tasks.board_reader import BoardReader
-from sessionbay_tasks.corpus import EXPECTED_STATUS_BY_DIR, Scanned
+from sessionbay_tasks.corpus import Scanned
 from sessionbay_tasks.errors import (
     BoardError,
     CommitError,
@@ -51,16 +51,22 @@ from sessionbay_tasks.model import (
 )
 from sessionbay_tasks.release_report import Examined, ReleaseReports, held
 from sessionbay_tasks.settings import CLEAN_REPOSITORY, Project
+from sessionbay_tasks.ticket_check import EXPECTED_STATUS_BY_DIR
 from sessionbay_tasks.ticket_file import (
     chunk_body,
     file_name,
     open_own_file,
     parse_ticket,
+    read_own_file,
     render,
     status_cell,
     status_of_cell,
 )
-from sessionbay_tasks.update_validation import validate_proposed_update
+from sessionbay_tasks.update_validation import refuse_replaced, validate_proposed_update
+
+if TYPE_CHECKING:
+    from sessionbay_tasks.restructure_result import Board, Result
+    from sessionbay_tasks.staged_write import Place
 
 #: In the checkout's Git folder, where it is no uncommitted file.
 LOCK_NAME = "task-core-write.lock"
@@ -82,6 +88,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         self._tasks_dir = Path(tasks_dir)
         self.project = project
         self._today = today
+        self._holds_lock = False
 
     @property
     def _checkout(self) -> Path:
@@ -90,6 +97,10 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
     @property
     def _lock_path(self) -> Path:
         return git.git_dir(self._checkout) / LOCK_NAME
+
+    @property
+    def today(self) -> str:
+        return self._today_str()
 
     def _today_str(self) -> str:
         return self._today if self._today is not None else date.today().isoformat()
@@ -109,19 +120,46 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
 
     @contextmanager
     def _locked(self, mode: int) -> Iterator[None]:
-        """Wait for the lock and hold it. The kernel frees it when the process ends."""
+        """Wait for the lock and hold it. The kernel frees it when the process ends. What a crash
+        cut off is finished first, so that nobody works with half of it."""
         fd = open_own_file(self._lock_path, os.O_RDWR | os.O_CREAT)
         try:
             fcntl.flock(fd, mode)
             try:
+                while git.unfinished_write(self._checkout):
+                    fcntl.flock(fd, fcntl.LOCK_EX)
+                    self._finish_write()
+                    fcntl.flock(fd, mode)
+                self._holds_lock = True
                 yield
             finally:
+                self._holds_lock = False
                 fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
             os.close(fd)
 
+    def settle(self) -> None:
+        """Before a read without a lock: wait for a write of several files that is going on, or
+        finish one that a crash cut off."""
+        if not self._holds_lock and git.unfinished_write(self._checkout):
+            with self._read_lock():
+                pass
+
+    def _place(self) -> Place:
+        from sessionbay_tasks.staged_write import Place
+
+        root = self._checkout
+        return Place(
+            git.git_dir(root), git.worktree_root(root).resolve(), git.branch(root), git.head(root), self._tasks_dir.resolve()
+        )
+
+    def _finish_write(self) -> None:
+        from sessionbay_tasks import staged_write
+
+        staged_write.finish(self._place(), left_over=True)
+
     @property
-    def _in_checkout(self) -> bool:
+    def in_checkout(self) -> bool:
         """False for a board outside the checkout, which has nothing to commit."""
         root = git.worktree_root(self._checkout).resolve()
         return self._tasks_dir.resolve().is_relative_to(root)
@@ -153,12 +191,12 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
             raise WrongBranchError(branch, wanted)
 
     def _check_merge(self) -> None:
-        if git.merge_in_progress(self._checkout):
-            raise MergeInProgressError()
+        if step := git.unfinished_step(self._checkout):
+            raise MergeInProgressError(step)
 
     def _check_clean(self) -> None:
         everywhere = self.project.files.clean == CLEAN_REPOSITORY
-        if everywhere or self._in_checkout:
+        if everywhere or self.in_checkout:
             changes = git.changes(self._checkout, None if everywhere else self._tasks_dir)
             if changes:
                 raise DirtyTreeError(changes)
@@ -180,11 +218,8 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         *undo_failed_commit*, is undone with them. A commit that would hold something else
         than the plan is always undone.
         """
-        in_checkout = self._in_checkout
-        if in_checkout and (ignored := git.ignored(self._checkout, sorted(plan.writes))):
-            raise UnexpectedChangesError(
-                "Git ignores what would be written, so it could not be committed: " + ", ".join(ignored)
-            )
+        in_checkout = self.in_checkout
+        self._refuse_ignored(plan)
         touched = set(plan.writes) | plan.deletes
         originals = {path: path.read_bytes() if path.exists() else None for path in touched}
         self._replace_files(plan, originals)
@@ -202,6 +237,18 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
                 _restore(originals)
                 self._restore_update_index(touched)
             raise
+
+    def _refuse_ignored(self, plan: Plan) -> None:
+        if self.in_checkout and (ignored := git.ignored(self._checkout, sorted(plan.writes))):
+            raise UnexpectedChangesError(
+                "Git ignores what would be written, so it could not be committed: " + ", ".join(ignored)
+            )
+
+    def write_board(self, plan: Plan) -> None:
+        """All files of a board that comes from elsewhere, in one commit or not at all. Hold
+        :meth:`held` for a write."""
+        self._pre_write_checks()
+        self._write_plan(plan, self._message("write the board from its database"), undo_failed_commit=True)
 
     def _replace_files(self, plan: Plan, originals: dict[Path, bytes | None]) -> None:
         temporaries: list[Path] = []
@@ -239,6 +286,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         folder = self._tasks_dir
         index = index_file.render(self.project.files.index_title, [])
         with self._write_lock():
+            self.refuse_links()
             self._check_branch_and_merge()
             prepared = folder.with_name(f".{folder.name}.taskctl-tmp")
             new = not folder.exists() or not any(folder.iterdir())
@@ -371,7 +419,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
     ) -> dict:
         """The general checks, and those of files: a field that is missing or empty, a folder,
         name, heading or detail file that does not fit the ticket, a file that no reader
-        sees, and an index that lists other tickets than there are."""
+        sees, a link, for which every write is refused, and an index that lists other tickets than there are."""
         return self.validate_scanned(
             self._scan_all_with_meta(include_archived=True), enforcement_mode=enforcement_mode
         )
@@ -388,6 +436,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
             )
         errors = [
             *general["errors"],
+            *self.link_errors(),
             *self._physical_corpus_errors(scanned),
             *self._outside_status_ticket_errors(),
             *self._per_ticket_disagreement_errors(scanned),
@@ -434,16 +483,75 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
                 )
             return updates
 
+    # ------------------------------------------------------------------ a restructuring
+
+    def _whole_board(self) -> Board:
+        from sessionbay_tasks.restructure_files import read_board
+
+        with self._read_lock():
+            return read_board(self, self._tasks_dir)
+
+    def _cannot_hold(self, result: Result) -> list[str]:
+        from sessionbay_tasks.restructure_files import cannot_hold
+
+        return cannot_hold(self, result)
+
+    def _write_restructured(self, work: Callable[[Board], Result]) -> tuple[Result, dict]:
+        from sessionbay_tasks.restructure_files import files_of, read_board
+
+        with self._write_lock():
+            self._pre_write_checks()
+            result = work(read_board(self, self._tasks_dir))
+            before = git.head(self._checkout)
+            named = ", ".join(sorted(result.touched, key=lambda one: int(one.split("-")[1]))[:5])
+            more = f" and {len(result.touched) - 5} more" if len(result.touched) > 5 else ""
+            self._write_staged(files_of(self, self._tasks_dir, result), self._message(f"restructure {named}{more}"))
+            return result, {"commit_before": before}
+
+    def _write_staged(self, plan: Plan, message: str) -> None:
+        """Like :meth:`_write_plan`, and also whole after a crash. The commit comes when the
+        files are in their places and the staging folder is gone, so that finishing needs no
+        Git, and a commit hook can read the board."""
+        from sessionbay_tasks.staged_write import Change, undo, write
+
+        self._refuse_ignored(plan)
+        place = self._place()
+        contents = {path: text.encode("utf-8") for path, text in plan.writes.items()}
+        changes = {
+            path: change for path in {*contents, *plan.deletes}
+            if (change := Change(path.read_bytes() if path.exists() else None, contents.get(path))).old != change.new
+        }
+        commits = self.in_checkout  # asked before, as an error after the write would leave it half done
+        write(place, changes)
+        if not commits:
+            return
+        try:
+            self._git_commit(message, set(changes))
+        except Exception as exc:
+            try:
+                committed = git.head(self._checkout) not in (None, place.commit)
+                if not committed:
+                    self._restore_update_index(set(changes))
+                    undo(place, changes)
+            except Exception as second:
+                raise BoardError(
+                    f"{exc}. Going back failed too: {second}. The restructured tickets may be there, not committed; "
+                    f"if {place.git} holds {git.BACK}, the next command for tickets puts the old ones back"
+                ) from exc
+            if committed:
+                raise BoardError(f"the tickets are restructured and there is a new commit, and then this went wrong: {exc}") from exc
+            raise
+
     def _relabelled(self, tickets: Sequence[Ticket]) -> Plan:
         plan = Plan({})
         index = (
-            self._index_path.read_text(encoding="utf-8") if self._index_path.exists() else None
+            read_own_file(self._index_path) if self._index_path.exists() else None
         )
         for ticket in tickets:
             path, _dir_name = self._find_path(ticket.id)
             plan.writes[path] = render(self.project.ids, ticket)
             if index is not None:
-                index = index_file.replace_row(self.project.ids, index, ticket.id, ticket)
+                index = index_file.replace_row(self.project.ids, index, ticket.id, ticket, before=ticket, file=self._name(path))
         if index is not None:
             plan.writes[self._index_path] = index
         return plan
@@ -458,14 +566,23 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
                 raise ValueError(
                     f"Ticket {ticket.id} already exists — use next_number() under the lock"
                 )
+            self._refuse_replaced(ticket.depends_on)
             return self._write_new(ticket, "create", commit=commit)
 
     def create_next(self, ticket: Ticket, *, commit: bool = True) -> Ticket:
         with self.asked_for_test_names(ticket.labels), self._write_lock():
             self._pre_write_checks()
             ticket = self._checked_labels(ticket)
+            self._refuse_replaced(ticket.depends_on)
             ticket = dataclasses.replace(ticket, id=self.project.ids.format(self.next_number()))
             return self._write_new(ticket, "create", commit=commit)
+
+    def _refuse_replaced(self, given: Sequence[str], already: Sequence[str] = ()) -> None:
+        def find(ticket_id: str) -> Ticket | None:
+            found = self._find_path(ticket_id)
+            return parse_ticket(self.project, *found) if found is not None else None
+
+        refuse_replaced(self.project.ids, find, given, already=already)
 
     def create_chunk(
         self,
@@ -548,7 +665,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         if self._index_path.exists():
             plan.writes[self._index_path] = index_file.insert_row(
                 self.project.ids,
-                self._index_path.read_text(encoding="utf-8"),
+                read_own_file(self._index_path),
                 index_file.build_row(ticket),
                 ticket.status,
             )
@@ -581,6 +698,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
             current = self.read(ticket_id)
             if status is not None and status != current.status:
                 self._check_transition(ticket_id, current, status)
+            self._refuse_replaced(depends_on or (), current.depends_on)
             given = {
                 "body": body,
                 "status": status,
@@ -665,7 +783,8 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         plan = Plan({new_path: rendered}, {old_path} - {new_path})
         if self._index_path.exists():
             plan.writes[self._index_path] = index_file.replace_row(
-                self.project.ids, self._index_path.read_text(encoding="utf-8"), current.id, new
+                self.project.ids, read_own_file(self._index_path), current.id, new, before=current,
+                file=self._name(old_path),
             )
         message = self._commit_message(verb, new) if commit else None
         self._write_plan(plan, message, undo_failed_commit=undo)

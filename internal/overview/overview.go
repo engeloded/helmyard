@@ -8,11 +8,13 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // Kind is what holds the sessions of a group together.
@@ -54,11 +56,12 @@ func ChosenName(stored string) string {
 // Rules are the parts of the configuration that decide how sessions are arranged.
 type Rules struct {
 	GroupBy []string
-	Pattern *regexp.Regexp // of a ticket's key
-	Site    string         // of the ticket tracker, "" without one
-	// Ticket is what the tracker knows of a key, all "" when it knows nothing; nil knows
-	// nothing of any.
-	Ticket func(key string) (title, epicKey, epicTitle string)
+	// Pattern finds the keys of tickets in the names of sessions in the folder; nil finds none.
+	Pattern func(folder string) *regexp.Regexp
+	// Ticket is what the source of the tickets knows of a key that a session in the folder is
+	// about; nil knows nothing of any. project is the one that the session was linked in, if somebody did:
+	// the folder can belong to another one by now, where the key is another ticket.
+	Ticket func(key, folder, project string) tracker.Home
 }
 
 // Group is sessions that belong together.
@@ -67,6 +70,8 @@ type Group struct {
 	Kind      Kind     `json:"kind"`
 	Title     string   `json:"title"`
 	TicketKey string   `json:"ticket_key,omitempty"`
+	Project   string   `json:"project,omitempty"` // of the ticket, with its board
+	Board     string   `json:"board,omitempty"`
 	URL       string   `json:"url,omitempty"`
 	Sessions  []string `json:"session_ids"`
 	Live      int      `json:"live"`
@@ -86,16 +91,18 @@ type Member struct {
 type View struct {
 	rules  Rules
 	rows   map[string]store.Session
-	helped map[string]bool   // has a session that it started, or that joined it
-	joined map[string]bool   // has a session that joined it
-	cut    map[string]bool   // stands alone although it follows another: the oldest of a circle
-	epics  map[string]string // the title of each epic that a session's ticket is in
+	helped map[string]bool // has a session that it started, or that joined it
+	joined map[string]bool // has a session that joined it
+	cut    map[string]bool // stands alone although it follows another: the oldest of a circle
+	// epics are, by their keys, those that a session's ticket is in. Only a group that somebody chose needs
+	// them, and then the sources of all projects are asked.
+	epics func() map[string]Group
 }
 
 // New returns the view of rows, which should be all sessions: an ended parent still says
 // where its helpers belong.
 func New(rows []store.Session, rules Rules) *View {
-	v := &View{rules: rules, rows: make(map[string]store.Session, len(rows)), helped: map[string]bool{}, joined: map[string]bool{}, cut: map[string]bool{}, epics: map[string]string{}}
+	v := &View{rules: rules, rows: make(map[string]store.Session, len(rows)), helped: map[string]bool{}, joined: map[string]bool{}, cut: map[string]bool{}}
 	for _, row := range rows {
 		v.rows[row.ID] = row
 	}
@@ -112,16 +119,18 @@ func New(rows []store.Session, rules Rules) *View {
 			v.cut[oldest] = true
 		}
 	}
-	if rules.Ticket != nil && slices.Contains(rules.GroupBy, byEpic) {
-		for _, row := range rows {
-			if key := v.Ticket(row); key != "" {
-				if _, epic, title := rules.Ticket(key); epic != "" {
-					v.epics[epic] = title
-				}
-			}
+	v.epics = sync.OnceValue(v.knownEpics)
+	return v
+}
+
+func (v *View) knownEpics() map[string]Group {
+	out := map[string]Group{}
+	for _, row := range v.rows {
+		if group, ok := epicOf(v.home(row)); ok {
+			out[group.Key] = group
 		}
 	}
-	return v
+	return out
 }
 
 // joinedTo is the session whose group this one joined, "" for none and for one that is gone.
@@ -171,32 +180,40 @@ func Name(row store.Session) string {
 	return cmp.Or(row.Label, "session in "+filepath.Base(row.Cwd)+" #"+row.ID[:min(4, len(row.ID))])
 }
 
-// Ticket is the key of the ticket the session is about: the one it was started for, else a
-// group name that is a key, else the first key in its label.
+// Ticket is the key of the ticket the session is about: the one it was started for or linked to,
+// else a group name that is a key, else the first key in its label.
 func (v *View) Ticket(row store.Session) string {
 	switch {
+	case row.TicketKey == store.NoTicket:
+		return ""
 	case row.TicketKey != "":
 		return row.TicketKey
-	case v.IsTicket(row.GroupName):
+	case v.isTicket(row.Cwd, row.GroupName):
 		return row.GroupName
 	}
-	return v.keyIn(row.Label)
+	return v.keyIn(row.Cwd, row.Label)
 }
 
-// IsTicket reports that the whole text is a ticket's key.
-func (v *View) IsTicket(text string) bool {
-	if v.rules.Pattern == nil || text == "" {
-		return false
+func (v *View) pattern(folder string) *regexp.Regexp {
+	if v.rules.Pattern == nil {
+		return nil
 	}
-	return v.rules.Pattern.FindString(text) == text
+	return v.rules.Pattern(folder)
+}
+
+// isTicket reports that the whole text is the key of a ticket that a session in the folder can be about.
+func (v *View) isTicket(folder, text string) bool {
+	pattern := v.pattern(folder)
+	return pattern != nil && text != "" && pattern.FindString(text) == text
 }
 
 // keyIn is the first key in the text that has no letter or digit beside it.
-func (v *View) keyIn(text string) string {
-	if v.rules.Pattern == nil {
+func (v *View) keyIn(folder, text string) string {
+	pattern := v.pattern(folder)
+	if pattern == nil {
 		return ""
 	}
-	for _, at := range v.rules.Pattern.FindAllStringIndex(text, -1) {
+	for _, at := range pattern.FindAllStringIndex(text, -1) {
 		before, _ := utf8.DecodeLastRuneInString(text[:at[0]])
 		after, _ := utf8.DecodeRuneInString(text[at[1]:])
 		if !wordRune(before) && !wordRune(after) {
@@ -209,12 +226,18 @@ func (v *View) keyIn(text string) string {
 // wordRune is false for the rune that stands for "no rune".
 func wordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
-// TicketURL is the ticket's page, "" without a tracker.
-func TicketURL(site, key string) string {
-	if site == "" || key == "" {
-		return ""
+// About is the key of the session's ticket and what the source knows of it. The key is "" without one.
+func (v *View) About(row store.Session) (key string, home tracker.Home) {
+	key = v.Ticket(row)
+	if key != "" && v.rules.Ticket != nil {
+		home = v.rules.Ticket(key, row.Cwd, row.TicketProject)
 	}
-	return strings.TrimRight(site, "/") + "/browse/" + key
+	return key, home
+}
+
+func (v *View) home(row store.Session) tracker.Home {
+	_, home := v.About(row)
+	return home
 }
 
 // Above returns the nearest and the outermost live session above this one, both "" when there
@@ -249,20 +272,24 @@ func (v *View) GroupOf(id string) Group {
 		return Group{}
 	case v.joinedTo(row) != "" && !v.cut[id]:
 		return v.GroupOf(v.joinedTo(row))
-	case v.IsTicket(name):
-		return v.chosenTicket(name)
+	case v.isTicket(row.Cwd, name):
+		project := ""
+		if name == row.TicketKey {
+			project = row.TicketProject
+		}
+		return v.chosenTicket(name, row.Cwd, project)
 	case name != "":
 		return Group{Key: "name:" + name, Kind: KindName, Title: name}
 	}
 	for _, by := range v.rules.GroupBy {
 		switch by {
 		case byEpic:
-			if group, ok := v.epicOf(v.Ticket(row)); ok {
+			if group, ok := epicOf(v.home(row)); ok {
 				return group
 			}
 		case byTicket:
-			if key := v.Ticket(row); key != "" {
-				return v.ofTicket(key)
+			if key, home := v.About(row); key != "" {
+				return ticketGroup(KindTicket, home, key, home.Ticket.Title, home.Ticket.URL)
 			}
 		case byParent:
 			// A helper is where its parent is.
@@ -285,47 +312,106 @@ func parentGroup(row store.Session) Group {
 	return Group{Key: "parent_session:" + row.ID, Kind: KindParent, Title: Name(row)}
 }
 
-// chosenTicket is the group of a ticket's key that was chosen: the epic's when the key is one or
-// is in one, else the ticket's, whatever group_by says.
-func (v *View) chosenTicket(key string) Group {
+// chosenTicket is the group of a ticket's key that was chosen for a session in the folder: the
+// epic's when the key is one or is in one, else the ticket's, whatever group_by says. project is the
+// one that the session was linked in, as in Rules.Ticket.
+func (v *View) chosenTicket(key, folder, project string) Group {
+	var home tracker.Home
+	if v.rules.Ticket != nil {
+		home = v.rules.Ticket(key, folder, project)
+	}
+	ticket := ticketGroup(KindTicket, home, key, home.Ticket.Title, home.Ticket.URL)
 	for _, by := range v.rules.GroupBy {
 		switch by {
 		case byEpic:
-			if group, ok := v.epicOf(key); ok {
+			if group, ok := epicOf(home); ok {
 				return group
 			}
-			if title, ok := v.epics[key]; ok {
-				return v.ticketGroup(KindEpic, key, title)
+			if group, ok := v.epics()[ticketGroup(KindEpic, home, key, "", "").Key]; ok {
+				return group
 			}
 		case byTicket:
-			return v.ofTicket(key)
+			return ticket
 		}
 	}
-	return v.ofTicket(key)
+	return ticket
 }
 
 // epicOf is the group of the epic that the ticket is in.
-func (v *View) epicOf(key string) (Group, bool) {
-	if key == "" || v.rules.Ticket == nil {
+func epicOf(home tracker.Home) (Group, bool) {
+	if home.Epic.Key == "" {
 		return Group{}, false
 	}
-	_, epic, title := v.rules.Ticket(key)
-	if epic == "" {
-		return Group{}, false
-	}
-	return v.ticketGroup(KindEpic, epic, title), true
+	return ticketGroup(KindEpic, home, home.Epic.Key, home.Epic.Title, home.Epic.URL), true
 }
 
-func (v *View) ofTicket(key string) Group {
-	title := ""
-	if v.rules.Ticket != nil {
-		title, _, _ = v.rules.Ticket(key)
+// Join is the group_name that puts a session in the folder into the group of a ticket or an epic,
+// false when there is no such group. The same key can be another ticket, or none, where that session
+// works. It then joins a session of the group and not the key.
+func (v *View) Join(self, folder, key string) (string, bool) {
+	var found string
+	for id, row := range v.rows {
+		if id == self {
+			continue
+		}
+		group := v.GroupOf(id)
+		if group.Key != key {
+			continue
+		}
+		if v.isTicket(folder, group.TicketKey) && v.chosenTicket(group.TicketKey, folder, "").Key == key {
+			return group.TicketKey, true
+		}
+		// One that stands here because of self cannot be joined: that would be a circle, and nothing would move.
+		// Of the others the one that is there by itself, and of those the oldest: the rest can go along with one that leaves.
+		if !v.leadsTo(id, self) && (found == "" || v.before(row, v.rows[found])) {
+			found = id
+		}
 	}
-	return v.ticketGroup(KindTicket, key, title)
+	if found != "" {
+		return Joined(found), true
+	}
+	// Nobody is in it any more, or nobody was yet: the key alone says which group it is.
+	// Before the ticket's key is where it is unique, and both can have a slash.
+	_, name, more := strings.Cut(key, ":")
+	for more {
+		if v.isTicket(folder, name) && v.chosenTicket(name, folder, "").Key == key {
+			return name, true
+		}
+		_, name, more = strings.Cut(name, "/")
+	}
+	return "", false
 }
 
-func (v *View) ticketGroup(kind Kind, key, title string) Group {
-	return Group{Key: string(kind) + ":" + key, Kind: kind, Title: cmp.Or(title, key), TicketKey: key, URL: TicketURL(v.rules.Site, key)}
+// leadsTo reports that the session stands in its group because of that one, directly or over others.
+func (v *View) leadsTo(id, target string) bool {
+	seen := map[string]bool{}
+	for next := v.follows(id); next != "" && !seen[next]; next = v.follows(next) {
+		if next == target {
+			return true
+		}
+		seen[next] = true
+	}
+	return false
+}
+
+// before reports that a session stands in its group more by itself than the other, or as much and is older.
+func (v *View) before(a, b store.Session) bool {
+	alone := func(row store.Session) int {
+		if v.follows(row.ID) == "" {
+			return 0
+		}
+		return 1
+	}
+	return cmp.Or(alone(a)-alone(b), a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.ID, b.ID)) < 0
+}
+
+// ticketGroup keeps two tickets with the same key apart, if they are in different spaces.
+func ticketGroup(kind Kind, home tracker.Home, key, title, url string) Group {
+	in := ""
+	if home.Space != "" {
+		in = home.Space + "/"
+	}
+	return Group{Key: string(kind) + ":" + in + key, Kind: kind, Title: cmp.Or(title, key), TicketKey: key, Project: home.Project, Board: home.Board, URL: url}
 }
 
 // Groups collects the members into their groups, the one with the latest activity first.

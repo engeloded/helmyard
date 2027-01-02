@@ -804,6 +804,7 @@ func TestThePortStaysWhileTailscaleLeadsToIt(t *testing.T) {
 	if status, raw := r.change("DELETE", "/api/remote", ""); status != 202 || fake.At("7443") != "" {
 		t.Fatalf("%d %s, %q", status, raw, fake.At("7443"))
 	}
+	r.server.releaseRestart() // as the next start does
 	r.check(os.WriteFile(r.configPath(), moved, 0o600))
 	if status, raw := r.call("POST", "/api/config/apply", ""); status != 202 {
 		t.Errorf("%d %s", status, raw)

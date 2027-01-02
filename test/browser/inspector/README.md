@@ -21,7 +21,9 @@ before the flags above to run this check alone.
 
 The same spec compares rendered scroll motion through SessionBay with direct use of the installed, pinned Chromium.
 Both paths use the same article and content viewport. The test injects wheel input at 60 Hz and 24 px per event.
-Each trial pauses briefly at the turning point before sending the reverse gesture. It runs three scenarios.
+Each trial pauses briefly at the turning point before sending the reverse gesture.
+The wheel has a thread of its own, as the streamed images hold up that of the test. For it, both browsers open a
+debugging port on 127.0.0.1 during the run, without a login. It runs three scenarios.
 
 - **Ordinary scroll** uses the standalone Browser page at desktop size. The gesture scrolls down for two seconds and
   up for one second.

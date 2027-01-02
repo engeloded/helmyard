@@ -95,9 +95,7 @@ func (c *Config) secrets() (out []SecretRef) {
 			out = append(out, *agent.APIKey)
 		}
 	}
-	if c.Tasks.Mode == TasksJira {
-		out = append(out, c.Tasks.Token)
-	}
+	out = append(out, c.taskTokens()...)
 	if c.Alerts.Ntfy.TokenEnv != "" {
 		out = append(out, c.Alerts.Ntfy.Token())
 	}

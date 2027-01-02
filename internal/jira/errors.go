@@ -1,8 +1,10 @@
 package jira
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"strconv"
@@ -17,6 +19,7 @@ const (
 	ReasonToken       Reason = "token"
 	ReasonAuth        Reason = "auth"
 	ReasonForbidden   Reason = "forbidden"
+	ReasonScope       Reason = "scope" // the token is accepted and lacks a right
 	ReasonBadQuery    Reason = "bad_query"
 	ReasonRateLimited Reason = "rate_limited"
 	ReasonUnreachable Reason = "unreachable"
@@ -30,6 +33,7 @@ var messages = map[Reason]string{
 	ReasonToken:       "The Jira token cannot be read.",
 	ReasonAuth:        "Jira refused the login.",
 	ReasonForbidden:   "Jira does not allow this login to read tickets.",
+	ReasonScope:       "The Jira token lacks a right that this needs. Make one with the scopes that SessionBay's documentation names, or one without scopes.",
 	ReasonBadQuery:    "Jira refused the search in tasks.my_tickets.",
 	ReasonRateLimited: "Jira asks to wait: too many requests.",
 	ReasonUnreachable: "Jira cannot be reached.",
@@ -49,6 +53,8 @@ type Error struct {
 	// Detail is Jira's first message about a bad query, cleaned. The cache cuts it.
 	Detail string
 	status int
+	// known marks an answer of the cache's own: nothing was sent.
+	known bool
 }
 
 func (e *Error) Error() string { return "jira: " + string(e.Reason) }
@@ -60,6 +66,9 @@ func (e *Error) Message() string {
 	}
 	return messages[e.Reason]
 }
+
+// Status is Jira's answer in numbers where Reason does not say all, else 0.
+func (e *Error) Status() int { return e.status }
 
 func failed(reason Reason) *Error { return &Error{Reason: reason} }
 
@@ -81,7 +90,7 @@ func statusError(res *http.Response) *Error {
 		return failed(ReasonAuth)
 	}
 	switch code := res.StatusCode; {
-	case code == http.StatusOK:
+	case code == http.StatusOK, code == http.StatusCreated, code == http.StatusNoContent:
 		return nil
 	case code == http.StatusUnauthorized:
 		return failed(ReasonAuth)
@@ -95,6 +104,19 @@ func statusError(res *http.Response) *Error {
 		return failed(ReasonServerError)
 	}
 	return &Error{Reason: ReasonBadAnswer, status: res.StatusCode}
+}
+
+// maxRefusal is how much of the answer to a refused login is read.
+const maxRefusal = 4 << 10
+
+// lacksScope reports that a 401 is about the rights of the token and not about the login. Jira answers
+// both with the same status, and only the words tell them apart.
+func lacksScope(res *http.Response) bool {
+	if res.StatusCode != http.StatusUnauthorized {
+		return false
+	}
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, maxRefusal))
+	return bytes.Contains(bytes.ToLower(raw), []byte("scope does not match"))
 }
 
 // retryAfter reads the header's seconds or date.

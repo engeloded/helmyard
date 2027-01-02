@@ -12,7 +12,7 @@ func TestAgentsDoNotGetTheTokensVariable(t *testing.T) {
 	if err != nil || !slices.Contains(spec.Unset, "HY_JIRA") {
 		t.Fatal(spec.Unset, err)
 	}
-	c.Tasks.Token = SecretRef{}
+	c.OldTasks.Token = SecretRef{}
 	if spec, _ := c.Resolve(t.Context(), "claude"); len(spec.Unset) != 0 {
 		t.Fatal(spec.Unset)
 	}

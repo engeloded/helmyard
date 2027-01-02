@@ -49,7 +49,9 @@ type LaunchRequest struct {
 	Prompt         string
 	Label          string
 
-	TicketKey       string
+	TicketKey string
+	// TicketProject is the project of the configuration that the ticket is of, "" for none.
+	TicketProject   string
 	GroupName       string
 	ParentSessionID string
 	Action          string
@@ -173,7 +175,7 @@ func newRow(req LaunchRequest) (store.Session, error) {
 	row := store.Session{
 		ID: id.String(), TmuxSession: fmt.Sprintf("%s%x", namePrefix, id[:6]),
 		Agent: req.Agent.Name, Harness: req.Agent.Harness, Model: req.Model, Effort: req.Effort, PermissionMode: harness.ModeFor(req.Agent.Harness, req.PermissionMode),
-		Cwd: cwd, Label: label, TicketKey: req.TicketKey, GroupName: req.GroupName,
+		Cwd: cwd, Label: label, TicketKey: req.TicketKey, TicketProject: req.TicketProject, GroupName: req.GroupName,
 		ParentSessionID: req.ParentSessionID, Action: req.Action, Recovery: req.Recovery,
 		Temporary: req.Temporary,
 	}

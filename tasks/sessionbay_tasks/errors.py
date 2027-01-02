@@ -19,6 +19,18 @@ class SettingsError(TaskCoreError):
         return ": ".join(part for part in (self.file, self.key, self.reason) if part)
 
 
+class SettingsRefused(TaskCoreError):
+    """New settings are not taken, and nothing was written. The *code* is ``invalid``,
+    ``changed``, ``busy`` or ``missing``."""
+
+    def __init__(self, code: str, key: str, reason: str) -> None:
+        super().__init__(code, key, reason)
+        self.code, self.key, self.reason = code, key, reason
+
+    def __str__(self) -> str:
+        return ": ".join(part for part in (self.key, self.reason) if part)
+
+
 class ProjectChoiceError(TaskCoreError):
     """No project, or more than one, is meant by a command."""
 
@@ -42,6 +54,14 @@ class CatalogError(TaskCoreError):
 
 class InvalidFilterError(TaskCoreError):
     """Raised when a caller supplies an invalid typed list filter."""
+
+
+class RestructuringRefused(TaskCoreError):
+    """A restructuring is not written. What it would do and what is wrong is its *answer*."""
+
+    def __init__(self, answer: dict) -> None:
+        super().__init__("; ".join(answer["problems"]))
+        self.answer = answer
 
 
 class TicketNotFound(TaskCoreError, KeyError):
@@ -107,10 +127,14 @@ class DirtyTreeError(TaskCoreError):
 
 
 class MergeInProgressError(TaskCoreError):
-    """Raised when a git merge/rebase is in progress in the checkout."""
+    """Raised while the checkout is in the middle of a merge, rebase, cherry-pick, revert or bisect."""
+
+    def __init__(self, step: str) -> None:
+        super().__init__(step)
+        self.step = step
 
     def __str__(self) -> str:
-        return "ticket writes are blocked while a git merge or rebase is in progress"
+        return f"ticket writes are blocked while a git {self.step} is in progress: finish or abort it first"
 
 
 class CommitError(TaskCoreError):

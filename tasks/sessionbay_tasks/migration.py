@@ -21,6 +21,7 @@ from sessionbay_tasks.ticket_file import (
     file_name,
     parse_file,
     parse_legacy_file,
+    read_own_file,
     render,
     render_migrated,
     split_dependencies,
@@ -63,7 +64,7 @@ class CorpusMigration(CorpusReader):
                 self._pre_write_checks()
             if not self._index_path.exists():
                 raise IndexMissingError(str(self._index_path))
-            text = self._index_path.read_text(encoding="utf-8")
+            text = read_own_file(self._index_path)
             listed = set(self.project.ids.index_row.findall(text))
             missing = sorted(
                 (t for t in self._scan_all(include_archived=True) if t.id not in listed),
@@ -126,7 +127,7 @@ class CorpusMigration(CorpusReader):
             old_ids[canonical.id] = entry.ticket.id
             if entry.path != target:
                 plan.deletes.add(entry.path)
-            if entry.path != target or entry.path.read_text(encoding="utf-8") != body:
+            if entry.path != target or read_own_file(entry.path) != body:
                 changed.append(ticket.id)
             if dropped:
                 dropped_by_id[ticket.id] = dropped
@@ -138,7 +139,7 @@ class CorpusMigration(CorpusReader):
         renumbered = {entry.ticket.id for entry in entries if entry.path in new_ids}
         index = self._migrated_index(tickets, selected, changed, old_ids, renumbered)
         index_changed = (
-            not self._index_path.exists() or self._index_path.read_text(encoding="utf-8") != index
+            not self._index_path.exists() or read_own_file(self._index_path) != index
         )
         if index_changed:
             plan.writes[self._index_path] = index
@@ -202,7 +203,7 @@ class CorpusMigration(CorpusReader):
                 f"cannot tell which of {len(epics)} Epics {old.id} has the members in "
                 f"{sidecar.relative_to(self._tasks_dir)}: give all but one another id"
             )
-        plan.writes[target] = chunk_sidecar.with_epic(sidecar.read_text(encoding="utf-8"), new_id)
+        plan.writes[target] = chunk_sidecar.with_epic(read_own_file(sidecar), new_id)
         plan.deletes.add(sidecar)
 
     def _selected_ids(
@@ -231,7 +232,7 @@ class CorpusMigration(CorpusReader):
             return index_file.render(self.project.files.index_title, tickets)
         if not self._index_path.exists():
             raise IndexMissingError(str(self._index_path), operation="migrate")
-        index = self._index_path.read_text(encoding="utf-8")
+        index = read_own_file(self._index_path)
         to_write = [t for t in tickets if t.id in changed or old_ids[t.id] in renumbered]
         # Of two tickets with one id, the renumbered one comes first: writing its row removes
         # the old id's, which the other ticket then puts back.
@@ -355,7 +356,7 @@ def _merged_documents(sources: Sequence[Path]) -> str:
     if not sources:
         return ""
     return "\n\n## Consolidated legacy documents\n" + "".join(
-        f"\n### Source: `{source.name}`\n\n{source.read_text(encoding='utf-8').strip()}\n"
+        f"\n### Source: `{source.name}`\n\n{read_own_file(source).strip()}\n"
         for source in sources
     )
 
@@ -364,5 +365,5 @@ def _merged_history(path: Path, body: str) -> str:
     """The detail file with *body* added, so that shortening again loses nothing."""
     if not path.exists():
         return body
-    existing = path.read_text(encoding="utf-8")
+    existing = read_own_file(path)
     return existing if body in existing else f"{existing.rstrip()}\n\n---\n\n{body}"

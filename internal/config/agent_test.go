@@ -167,8 +167,8 @@ func TestSecretErrorsNameAgentAndReference(t *testing.T) {
 }
 
 func TestPrintingShowsNoCommandArguments(t *testing.T) {
-	c := loaded(t, "tasks: {token: {command: [pass, show, "+planted+"]}}\nagents:\n  a:\n    harness: claude\n    api_key: {command: [echo, "+planted+"]}\n")
-	for _, text := range []string{fmt.Sprintf("%+v", c), fmt.Sprintf("%v %+v", c.Tasks, c.Agents), fmt.Sprintf("%+v", *c.Agents[0].APIKey), fmt.Sprintf("%#v", c.Tasks.Token)} {
+	c := loaded(t, "projects: {p: {tasks: {token: {command: [pass, show, "+planted+"]}}}}\nagents:\n  a:\n    harness: claude\n    api_key: {command: [echo, "+planted+"]}\n")
+	for _, text := range []string{fmt.Sprintf("%+v", c), fmt.Sprintf("%v %+v", c.Projects, c.Agents), fmt.Sprintf("%+v", *c.Agents[0].APIKey), fmt.Sprintf("%#v", c.Projects["p"].Tasks.Token)} {
 		if strings.Contains(text, planted) {
 			t.Error(text)
 		}

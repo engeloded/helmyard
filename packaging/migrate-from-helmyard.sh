@@ -356,9 +356,27 @@ path_script() {
     } >"$work/paths.sed"
 }
 
+# wait_published waits until no process of the old ticket engine sends a board to its repository: a copy made
+# meanwhile would not know what was sent. Such a process is no part of the service, so it goes on when that has
+# stopped, and ends itself after 31 minutes.
+wait_published() {
+    tries=0
+    while :; do
+        processes=$(ps -A -ww -o command=) || { say "The processes cannot be listed, so a ticket board may be in use." >&2; return 1; }
+        printf '%s\n' "$processes" | ENGINE="$old_data/tasks/engine/" REAL="$(cd "$old_data" && pwd -P)/tasks/engine/" awk '
+            (index($0, ENVIRON["ENGINE"]) || index($0, ENVIRON["REAL"])) && / publish --background/ { found = 1 }
+            END { exit !found }' || return 0
+        [ "$tries" != 0 ] || say "Waiting until a ticket board is published. This can take as long as its push does ..."
+        tries=$((tries + 1))
+        [ "$tries" -lt 1920 ] || { say "A ticket board is still being published." >&2; return 1; }
+        sleep 1
+    done
+}
+
 # copy_data takes the data to the new folder, in place of what is there under the same names. With "trial"
 # it leaves out the ledger, which has the sessions.
 copy_data() {
+    wait_published
     for entry in "$old_data"/* "$old_data"/.[!.]*; do
         name=${entry##*/}
         case $name in
@@ -574,6 +592,49 @@ close_terminals() {
     done
 }
 
+# late_projects copies the settings of ticket projects that were written since the first copy.
+late_projects() {
+    [ -d "$old_config/tasks" ] || return 0
+    (cd "$old_config/tasks" && find . \( -type f -o -type l \) -newer "$since") >"$work/late" || return 1
+    path_script
+    while IFS= read -r file; do
+        from=$old_config/tasks/$file into=$new_config/tasks/$file
+        mkdir -p "$(dirname "$into")" && rm -f "${into:?}" || return 1
+        if [ -L "$from" ]; then
+            ln -s "$(readlink "$from" | sed -E -f "$work/paths.sed")" "$into" || return 1
+        else
+            cp -p "$from" "$into" || return 1
+            printf '%s\n' "$into" | rewrite
+        fi
+    done <"$work/late"
+}
+
+# late_boards takes the ticket boards once more, and the settings of their projects that changed since. The
+# sessions ran on while the data was copied, and an agent can have changed or published tickets. Now nobody writes
+# there any more, and SessionBay does not write in its copy before its ticket engine is installed, which is the
+# last step.
+late_boards() {
+    boards=$old_data/tasks/boards to=$new_data/tasks/boards
+    # It is as old as the first copy.
+    since=$new_data/.reopen
+    if [ -n "$(ls "$new_data/tasks/installed" 2>/dev/null)" ]; then
+        # Installed by hand after an earlier run was cut off: what is there can be newer.
+        if [ -n "$(find "$boards" "$old_config/tasks" -type f -newer "$since" 2>/dev/null)" ]; then
+            say "warning: tickets that were changed during the move can be missing. They are in the backup, $boards"
+        fi
+        return 0
+    fi
+    rm -rf "${to:?}.late"
+    if wait_published && late_projects && copy_boards; then return 0; fi
+    rm -rf "${to:?}.late"
+    say "warning: tickets that were changed during the move are only in the backup, $boards and $old_config/tasks"
+}
+
+copy_boards() {
+    [ -d "$boards" ] || return 0
+    mkdir -p "$new_data/tasks" && cp -Rp "$boards" "$to.late" && rm -rf "${to:?}" && mv "$to.late" "$to"
+}
+
 # finish closes the old terminals and reopens the sessions. It can be run again after it was cut off.
 finish() {
     # From here on SessionBay is the install, and nothing ends this halfway.
@@ -586,6 +647,7 @@ finish() {
     if [ -n "$(ls "$old_data/tasks/installed" 2>/dev/null)" ]; then tasks=yes; fi
     if [ -n "$(ls "$old_data/tasks/mcp" 2>/dev/null)" ]; then mcp=--mcp; fi
     close_terminals
+    late_boards
 
     say "Reopening the sessions ..."
     reopen "$new_bin" "$new_data/.reopen"

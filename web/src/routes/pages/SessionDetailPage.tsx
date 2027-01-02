@@ -11,7 +11,7 @@ import { ChatView } from '@/components/chat/ChatView'
 import { ChatTextSize } from '@/components/chat/ChatTextSize'
 import { SessionViewSwitch } from '@/components/chat/SessionViewSwitch'
 import { setupLine, setupParts } from '@/components/chat/chatSetup'
-import { useSessionView, type SessionView } from '@/components/chat/sessionView'
+import { sessionViewIn, useSessionView, type SessionView } from '@/components/chat/sessionView'
 import { RestartSessionDialog } from '@/components/RestartSessionDialog'
 import { ResumeDialog } from '@/components/ResumeDialog'
 import { EndSessionDialog } from '@/components/EndSessionDialog'
@@ -263,7 +263,7 @@ export function SessionDetailPage() {
   if (sheetForId !== null && sheetForId !== sessionId) setSheetForId(null)
   const sheetButtonRef = useRef<HTMLButtonElement>(null)
   const hasChat = currentSession !== null && !isShell(currentSession)
-  const asked = useSearch({ strict: false }).view
+  const asked = sessionViewIn(useSearch({ strict: false }).view)
   const setAsked = useCallback((to?: SessionView) => void navigate({ to: '.', search: to ? { view: to } : {}, state: true, replace: true }), [navigate])
   const { view, choose, openTerminal } = useSessionView({ sessionId, isKnown: currentSession !== null, canChat: hasChat, asked, setAsked })
   useEffect(() => showsView(sessionId, view), [sessionId, view])
@@ -625,7 +625,7 @@ export function SessionDetailPage() {
                   key={`${sessionId}:${terminalGeneration}`}
                   connectUrl={terminalWire.connectUrl}
                   subprotocols={terminalWire.subprotocols}
-                  checkTerminal={() => checkTerminal(sessionId)} getViews={() => getTerminalViews(sessionId)} agent={terminalAgent(currentSession, liveRow?.activity, wait, isAway, liveRow?.activity_held)}
+                  checkTerminal={() => checkTerminal(sessionId)} getViews={() => getTerminalViews(sessionId)} agent={terminalAgent(currentSession, liveRow?.activity, wait, isAway, liveRow?.activity_held, liveRow?.left_running)}
                   onNoTerminal={rereadSession} loadText={() => getTerminalText(sessionId)}
                   sendPhoto={(photo) => sendTerminalPhoto(sessionId, photo)}
                   onLateNotice={({ text, failed }) =>
