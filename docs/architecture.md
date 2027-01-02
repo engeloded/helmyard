@@ -97,7 +97,8 @@ newest state and misses those between.
 The ledger keeps, for each session, the last turn whose end you have seen. It is named by when the turn ended, not by the
 wait, since a marker can be written again. Claude's notice that it waits, a minute after the turn, keeps the end that its
 Stop hook wrote, and its notice of a dialog takes the time at which Claude began to ask. So both stay one wait, with one
-alert. Signals for scripts say `finished` until the session goes on, whoever looked.
+alert. **Mark unread** keeps the time of the mark in the same place: such a session, once idle, is listed as finished without an
+alert, whether or not a finished turn of it is on record. Signals for scripts say `finished` until the session goes on, whoever looked.
 
 The session files and the screen can change with any release of an agent. What knows their formats is in `internal/harness`,
 `internal/chat` and `internal/watcher`, and the dialogs are handled in `internal/supervisor`. Look there first when an agent

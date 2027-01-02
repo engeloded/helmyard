@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/notifier"
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/supervisor"
 	"github.com/engeloded/sessionbay/internal/watcher"
@@ -66,19 +68,15 @@ func TestASeenTurnWaitsNoMore(t *testing.T) {
 	d, err = Start(ctx, r.opts)
 	r.check(err)
 	stands(d)
-	end := d.activity.readEnds()[row.ID]
-	if end.Key == "" {
-		t.Fatal("the idle turn cannot be marked unread")
-	}
-	r.check(d.store.ReopenSeenTurn(row.ID, end.Seen))
+	r.check(d.store.MarkUnread(row.ID, row.ConversationID, time.Now()))
 	r.check(d.Close())
 	d, err = Start(ctx, r.opts)
 	r.check(err)
 	r.check(d.observe(ctx))
-	if restored := d.Waits(); len(restored) != 1 || restored[0].TurnKey != end.Key || d.activity.now()[row.ID] != watcher.Finished {
+	if restored := d.Waits(); len(restored) != 1 || restored[0].TurnKey != notifier.UnreadKey(row.ConversationID) || d.activity.now()[row.ID] != watcher.Finished {
 		t.Fatalf("reopened: %+v, %q", restored, d.activity.now()[row.ID])
 	}
-	r.check(d.store.SeeTurn(row.ID, row.ConversationID, waits[0].TurnEnd))
+	r.check(d.store.SeeTurn(row.ID, row.ConversationID, d.Waits()[0].TurnEnd))
 	stands(d)
 	r.check(d.Close())
 }
@@ -119,5 +117,47 @@ func TestAQuestionIsToldWithoutWhatWasSeen(t *testing.T) {
 	}
 	if waits := d.Waits(); len(waits) != 1 {
 		t.Fatalf("waits: %+v", waits)
+	}
+}
+
+// A turn that ended before the session was restarted is nowhere on record, and the session can still be
+// marked unread: the mark is the user's own.
+func TestAnIdleSessionCanBeMarkedUnreadAfterARestartOfItsAgent(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	d, err := Start(ctx, r.opts)
+	r.check(err)
+	defer func() { r.check(d.Close()) }()
+	row, err := d.supervisor.Launch(ctx, supervisor.LaunchRequest{
+		Agent: supervisor.AgentSpec{Name: "claude", Harness: store.HarnessClaude}, Cwd: filepath.Join(r.dir, "work"), Prompt: "begin"})
+	r.check(err)
+	r.check(d.observe(ctx))
+	row, err = d.store.GetSession(row.ID)
+	r.check(err)
+	raw, err := json.Marshal(marker.Marker{Conversation: row.ConversationID, Harness: store.HarnessClaude, Cwd: row.Cwd, SessionID: row.ID,
+		Asks: marker.Message, WrittenAt: time.Now().Add(-time.Hour)}) // of the run before
+	r.check(err)
+	r.check(os.MkdirAll(marker.Dir(r.opts.DataDir), 0o700))
+	r.check(os.WriteFile(filepath.Join(marker.Dir(r.opts.DataDir), row.ConversationID+".json"), raw, 0o600))
+	r.check(d.observe(ctx))
+	if waits := d.Waits(); len(waits) != 0 {
+		t.Fatalf("before: %+v", waits)
+	}
+
+	r.check(d.store.MarkUnread(row.ID, row.ConversationID, time.Now()))
+	// The agent of this rig says nothing of itself, so the session is given what an idle one says.
+	d.activity.claudeNow = func(string) map[string]harness.ClaudeProcess {
+		return map[string]harness.ClaudeProcess{row.ConversationID: {Status: "idle"}}
+	}
+	r.check(d.observe(ctx))
+	waits := d.Waits()
+	if len(waits) != 1 || waits[0].TurnKey != notifier.UnreadKey(row.ConversationID) || waits[0].Message != "Marked unread" ||
+		d.activity.now()[row.ID] != watcher.Finished {
+		t.Fatalf("marked: %+v, %q", waits, d.activity.now()[row.ID])
+	}
+	r.check(d.store.SeeTurn(row.ID, row.ConversationID, waits[0].TurnEnd))
+	r.check(d.observe(ctx))
+	if waits := d.Waits(); len(waits) != 0 || d.activity.now()[row.ID] != watcher.Idle {
+		t.Fatalf("seen: %+v, %q", waits, d.activity.now()[row.ID])
 	}
 }

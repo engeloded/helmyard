@@ -257,3 +257,39 @@ func TestACodexWithoutAFileIsNotLookedForAtEveryLook(t *testing.T) {
 	look(time.Second, 3, "when it fails")
 	look(150*time.Millisecond, 3, "soon after that")
 }
+
+func TestAMarkedSessionIsFinishedOnceItIsIdle(t *testing.T) {
+	r := newActivityRig("")
+	row := runningClaude
+	mark := r.at.Add(-time.Minute)
+	seen := map[string]store.SeenTurn{row.ID: {ConversationID: row.ConversationID, TurnEndedAt: mark, Unread: true}}
+	turn := func(at time.Time, change ...func(*watcher.Ask)) []watcher.Ask {
+		ask := watcher.Ask{SessionID: row.ID, Conversation: row.ConversationID, Asks: marker.Message, TurnEnd: at, Prompt: "Done."}
+		for _, c := range change {
+			c(&ask)
+		}
+		return []watcher.Ask{ask}
+	}
+	check := func(name, status string, asks []watcher.Ask, want watcher.Activity, marked bool, prompt string) {
+		t.Helper()
+		r.at = r.at.Add(time.Second)
+		r.procs[row.ConversationID] = harness.ClaudeProcess{Status: status}
+		snap, got := r.look(row, store.Run{}, asks, seen)
+		again := len(snap.Asks) == 1 && snap.Asks[0].ReadAgain
+		if got != want || again != marked || marked && snap.Asks[0].Prompt != prompt {
+			t.Errorf("%s: %+v, %q", name, snap.Asks, got)
+		}
+	}
+	check("nothing on record", "idle", nil, watcher.Finished, true, "")
+	check("its turn", "idle", turn(mark.Add(-time.Second)), watcher.Finished, true, "Done.")
+	check("interrupted", "idle", turn(mark.Add(time.Second), func(a *watcher.Ask) { a.Stopped = true }), watcher.Finished, true, "")
+	check("a newer turn", "idle", turn(mark.Add(time.Second)), watcher.Finished, false, "")
+	check("working", "busy", nil, watcher.Working, false, "")
+	// What is held of a mark is no finished turn of its own.
+	check("marked again", "idle", nil, watcher.Finished, true, "")
+	check("not told for a moment", "later", nil, watcher.Finished, true, "")
+	seen = nil
+	check("cleared while not told", "later", nil, watcher.Idle, false, "")
+	seen = map[string]store.SeenTurn{row.ID: {ConversationID: "another", TurnEndedAt: mark, Unread: true}}
+	check("another conversation", "idle", nil, watcher.Idle, false, "")
+}

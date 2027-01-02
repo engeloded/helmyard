@@ -58,7 +58,7 @@ export interface LiveSession extends Session {
   activity?: Activity
   /** `activity` is how the session stood a moment ago, and nothing tells how it stands now. */
   activity_held?: boolean
-  /** The finished turn that can be marked unread. */
+  /** There while the session can be marked unread, and what marking it names. */
   seen_end_key?: string
   /** The live session that looks after this one. */
   helper_of?: string
