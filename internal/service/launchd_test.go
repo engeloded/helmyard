@@ -13,7 +13,7 @@ import (
 )
 
 func agent(env map[string]string) Agent {
-	return Agent{Shell: "/bin/zsh", Program: "/Users/a b/.local/bin/sessionbay", Log: "/Users/a b/data/daemon.log", Env: env}
+	return Agent{Program: "/Users/a b/.local/bin/sessionbay", Log: "/Users/a b/data/daemon.log", Env: env}
 }
 
 func TestLaunchAgent(t *testing.T) {
@@ -33,7 +33,7 @@ func TestLaunchAgent(t *testing.T) {
 	text := strings.Join(strings.Fields(string(plist)), "")
 	for _, part := range []string{
 		"<key>Label</key><string>local.sessionbay</string>",
-		"<string>/bin/zsh</string><string>-lc</string><string>exec&#34;$0&#34;serve--launchd</string><string>/Users/ab/.local/bin/sessionbay</string>",
+		"<string>/bin/sh</string><string>-c</string><string>exportSESSIONBAY_ASK_LOGIN=1;exec&#34;$0&#34;serve--launchd</string><string>/Users/ab/.local/bin/sessionbay</string>",
 		"<key>RunAtLoad</key><true/>",
 		"<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>",
 		"<key>AbandonProcessGroup</key><true/>",

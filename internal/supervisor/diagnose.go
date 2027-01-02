@@ -18,7 +18,7 @@ func (s *Supervisor) ProgramVersion(ctx context.Context, program string) string 
 // Getenv is os.Getenv, but as a session has it: what the user's login shell says goes first, also
 // that a variable is not set.
 func (s *Supervisor) Getenv(name string) string {
-	if value, asked := s.login[name]; asked {
+	if value, asked := s.login.Load().env[name]; asked {
 		return value
 	}
 	return os.Getenv(name)

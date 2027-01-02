@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"errors"
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -197,7 +198,8 @@ func TestChanged(t *testing.T) {
 }
 
 func TestTheDefaultShellIsTheUsers(t *testing.T) {
-	for env, want := range map[string]string{"/bin/zsh": "/bin/zsh", "": "bash", "fish": "bash"} {
+	other := loginshell.Find("")
+	for env, want := range map[string]string{"/bin/sh": "/bin/sh", "": other, "fish": other, "/usr/sbin/nologin": other} {
 		t.Setenv("SHELL", env)
 		if got := loaded(t, "").ShellSpec().Command; !slices.Equal(got, []string{want}) {
 			t.Errorf("%q: %v", env, got)

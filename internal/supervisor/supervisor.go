@@ -8,7 +8,6 @@
 package supervisor
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -20,11 +19,13 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/engeloded/sessionbay/internal/chat"
 	"github.com/engeloded/sessionbay/internal/conversations"
 	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/procfs"
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/tmux"
@@ -110,7 +111,7 @@ type Config struct {
 	Resolve  Resolver
 	// NormalScreen starts the agents on the normal screen, where the user chose no other.
 	NormalScreen bool
-	// Shell is what a session without an agent runs, as it is configured; by default bash.
+	// Shell is what a session without an agent runs, as it is configured; by default the user's own.
 	Shell func() AgentSpec
 	// Executable is the program whose ExecCommand is envelope.Exec; by default this one.
 	Executable string
@@ -121,6 +122,9 @@ type Config struct {
 	Env map[string]string
 	// SessionPath is the PATH for agents; by default that of the user's login shell.
 	SessionPath string
+	// Login is the login shell whose environment this process has already, with none in it when that one hung.
+	// nil means that nobody asked yet.
+	Login *loginshell.Shell
 	// HostStopping reports that the host is shutting down; by default systemd is asked,
 	// and on macOS the daemon's own signal to end tells.
 	HostStopping func(ctx context.Context) (bool, error)
@@ -131,9 +135,9 @@ type Config struct {
 // Supervisor acts on sessions. It is safe for concurrent use.
 type Supervisor struct {
 	cfg     Config
-	login   map[string]string // what the login shell says of loginNames
-	exits   string            // the folder of the exit records
-	launch  string            // the folder of the launch envelopes
+	login   atomic.Pointer[loginState]
+	exits   string // the folder of the exit records
+	launch  string // the folder of the launch envelopes
 	runs    sessionLocks
 	sending sessionLocks
 	// noting is held while the settings in the ledger are read and written anew.
@@ -212,18 +216,19 @@ func New(cfg Config) (*Supervisor, error) {
 	}
 	if cfg.Shell == nil {
 		cfg.Shell = func() AgentSpec {
-			return AgentSpec{Name: string(store.HarnessShell), Harness: store.HarnessShell, Command: []string{"bash"}}
+			return AgentSpec{Name: string(store.HarnessShell), Harness: store.HarnessShell, Command: []string{loginshell.Find(os.Getenv("SHELL"))}}
 		}
 	}
-	login, err := LoginEnv()
-	if err != nil {
+	var login map[string]string
+	var shell loginshell.Shell
+	if cfg.Login != nil {
+		login, shell = pinned(ownEnv()), *cfg.Login
+	} else if login, shell, err = askLogin(context.Background()); err != nil {
 		log.Printf("supervisor: the login shell did not answer, using the daemon's environment: %v", err)
 	}
-	cfg.SessionPath = cmp.Or(cfg.SessionPath, login[pathName])
 	s := &Supervisor{liveLog: findLiveLog, markKey: []byte(rand.Text()),
 		cfg:       cfg,
 		startedAt: time.Now(),
-		login:     login,
 		exits:     filepath.Join(cfg.DataDir, "exits"),
 		launch:    LaunchDir(cfg.Tmux.Dir()),
 		kin:       procfs.NewKin(tmux.RunEnv, filepath.Join(cfg.DataDir, "processes.json")),
@@ -233,6 +238,7 @@ func New(cfg Config) (*Supervisor, error) {
 		past:      conversations.New(),
 		names:     sessionNames{wake: make(chan struct{}, 1), sent: map[string]string{}, retries: map[string]nameRetry{}},
 	}
+	s.login.Store(&loginState{login, shell})
 	s.versions.Env = s.ProgramEnv
 	if err := os.MkdirAll(s.exits, 0o700); err != nil {
 		return nil, fmt.Errorf("supervisor: %w", err)

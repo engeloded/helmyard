@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -83,36 +82,16 @@ func TestFindProgram(t *testing.T) {
 	}
 }
 
-func TestLoginCommandOfMacOS(t *testing.T) {
-	for shell, want := range map[string]string{"/bin/zsh": "/bin/zsh -ilc", "": "/bin/zsh -ilc", "/opt/homebrew/bin/fish": "/bin/zsh -ilc", "/bin/bash": "/bin/bash -lc"} {
-		if got := loginCommand("darwin", shell, loginNames); strings.Join(got[:2], " ") != want {
-			t.Errorf("%q: %q", shell, got)
-		}
-	}
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("CLAUDE_CONFIG_DIR", "/a b\n'c")
-	t.Setenv("CODEX_HOME", "")
-	argv := loginCommand("darwin", "/bin/bash", loginNames)
-	out, err := exec.Command(argv[0], argv[1:]...).Output()
-	_, listed, _ := strings.Cut(string(out), "\n"+loginMark)
-	values := strings.Split(listed, "\x00")
-	if err != nil || len(values) != len(loginNames)+1 || values[0] == "" || values[1] != "/a b\n'c" || values[2] != "" {
-		t.Errorf("%q, %v", out, err)
-	}
-}
-
-func TestLoginPathOfMacOS(t *testing.T) {
+func TestLoginPath(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("SHELL", "/bin/bash")
 	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte("PATH=/of/the/profile:$PATH\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := LoginPath("darwin", "/bin/bash", "/of/the/daemon:/usr/bin:/bin")
+	got, err := LoginPath(ctx, "/of/the/daemon:/usr/bin:/bin")
 	if dirs := filepath.SplitList(got); err != nil || dirs[0] != "/of/the/profile" {
 		t.Errorf("%q, %v", got, err)
-	}
-	if _, err := LoginPath("darwin", filepath.Join(home, "bash"), "/bin"); err == nil {
-		t.Error("a shell that is not there gave an answer")
 	}
 }
 
@@ -126,18 +105,18 @@ func TestLoginEnv(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte(profile), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := LoginEnv()
+	got, err := LoginEnv(ctx)
 	if err != nil || filepath.SplitList(got["PATH"])[0] != "/of/the/profile" || got["CODEX_HOME"] != "/with a\nbreak" || got["CLAUDE_CONFIG_DIR"] != "/of/the/daemon" {
 		t.Fatalf("%q", got)
 	}
 	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte("exit 3\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := LoginEnv(); err == nil || got["CODEX_HOME"] != "/of/the/daemon" || got["PATH"] == "" {
+	if got, err := LoginEnv(ctx); err == nil || got["CODEX_HOME"] != "/of/the/daemon" || got["PATH"] == "" {
 		t.Fatalf("without an answer: %q", got)
 	}
 	t.Setenv("SESSIONBAY_SESSION_PATH", "/pinned")
-	if got, err := LoginEnv(); err == nil || got["PATH"] != "/pinned" || got["CODEX_HOME"] != "/of/the/daemon" {
+	if got, err := LoginEnv(ctx); err == nil || got["PATH"] != "/pinned" || got["CODEX_HOME"] != "/of/the/daemon" {
 		t.Fatalf("with a pinned PATH: %q", got)
 	}
 }

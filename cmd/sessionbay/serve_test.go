@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/engeloded/sessionbay/internal/service"
@@ -50,4 +52,40 @@ func TestRefusals(t *testing.T) {
 	t.Setenv("SESSIONBAY_TMUX_DIR", "")
 	t.Setenv("XDG_RUNTIME_DIR", "")
 	want(exitFailed, "XDG_RUNTIME_DIR", "serve", "--addr", "127.0.0.1:0")
+}
+
+// The service asks the login shell, and an older program would not notice. What the daemon starts does not ask again.
+func TestTheServiceAsksTheLoginShell(t *testing.T) {
+	before, umask := os.Environ(), syscall.Umask(0) // all of it is replaced
+	syscall.Umask(umask)
+	t.Cleanup(func() {
+		syscall.Umask(umask)
+		os.Clearenv()
+		for _, kv := range before {
+			name, value, _ := strings.Cut(kv, "=")
+			_ = os.Setenv(name, value)
+		}
+	})
+	for profile, want := range map[string]struct{ named, said string }{
+		"export NAMED=yes\n": {"yes", ""}, "exit 3\n": {"", "could not be asked"},
+	} {
+		h := newHome(t)
+		t.Setenv(asProgram, "1") // the shell runs this test as the program
+		t.Setenv("HOME", h.dir)
+		t.Setenv("SHELL", "/bin/bash")
+		t.Setenv("NAMED", "")
+		t.Setenv(service.AskLoginEnv, "1")
+		if err := os.WriteFile(filepath.Join(h.dir, ".bash_profile"), []byte(profile), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		shell := askLogin(&out)
+		if shell == nil || shell.Path != "/bin/bash" || os.Getenv("NAMED") != want.named || os.Getenv(service.AskLoginEnv) != "" ||
+			!strings.Contains(out.String(), want.said) || want.said == "" && out.Len() != 0 {
+			t.Errorf("%q: %+v, NAMED=%q, %s", profile, shell, os.Getenv("NAMED"), out.String())
+		}
+		if askLogin(&out) != nil {
+			t.Error("a daemon that is started by hand asks")
+		}
+	}
 }

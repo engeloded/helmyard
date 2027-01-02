@@ -8,11 +8,11 @@ page has the details.
 You need:
 
 - Linux on x86_64 with a systemd user session, or a Mac with an Apple or Intel processor
-- tmux 3.2 or later, bash, and curl for the installer
+- tmux 3.2 or later
 - Claude Code, Codex or both, installed and logged in
 - git, if you want to see what the agents changed
 
-Then run this as yourself. It refuses to run as root.
+Then run this as yourself. It refuses to run as root. Only this command needs curl.
 
 ```sh
 curl -fsSL https://github.com/engeloded/sessionbay/releases/latest/download/install.sh | sh
@@ -141,6 +141,11 @@ sudo loginctl enable-linger "$USER"
 If the shell does not find `sessionbay`, its folder is not in your `PATH`. The end of the install says how to add it. Until your next
 login, type `~/.local/bin/sessionbay`.
 
+Sessions get the `PATH` and the other variables of your own login shell, be it bash, zsh, fish, plain sh or another: of `$SHELL`, or
+else the one of your account. If that shell hangs or fails, they start without them, and the log says so:
+`journalctl --user -u sessionbay`. A profile is read without a terminal, so it cannot ask anything. After a change of your shell, log out everywhere or restart the computer, as your services keep
+the old `$SHELL` until then.
+
 HTTPS, which a phone needs for the app and its notifications, is described in [Remote access](remote-access.md).
 
 ## Updates
@@ -179,7 +184,7 @@ let it, so have that or tmux first. A few
 things differ from Linux:
 
 - The service starts when you log in, and not before.
-- Agents get the `PATH` of your shell. Put other variables they need, such as keys, in `~/.zprofile`.
+- Agents get the variables of your login shell, also those of `~/.zshrc`.
 - Safari before macOS 26 may not open the login link. Use Chrome or Firefox, or add the line that `sessionbay login` prints
   to `/etc/hosts`.
 - The program is not notarized by Apple. The installer removes the download mark so that it can run.
