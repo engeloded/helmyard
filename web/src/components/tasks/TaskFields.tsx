@@ -3,9 +3,9 @@ import { Pencil, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tip'
 import { useChoice } from './useChoice'
-import type { TaskChange, TaskDetail, TaskField } from '@/api/tasks'
+import type { TaskChange, TaskDetail, TaskField, TaskOption } from '@/api/tasks'
 import type { Saved, SaveTask } from '@/hooks/useTaskChanges'
-import { editedValue, setTo, shownValue, shownValues, type Offer } from '@/lib/tasks/fields'
+import { choicesOf, editedValue, markedIn, setTo, shownValue, shownValues, valueOf, type Offer } from '@/lib/tasks/fields'
 import type { LineDraft, LineKeeper } from '@/lib/tasks/lines'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { useTyped } from '@/lib/tasks/origins'
@@ -57,13 +57,14 @@ const Row = ({ label, id, wide, children }: { label?: string; id?: string; wide?
   </div>
 )
 
-function ChoiceField({ task, field, canEdit, save, options }: EditProps & { options: string[] }) {
+function ChoiceField({ task, field, canEdit, save, options }: EditProps & { options: TaskOption[] }) {
   const id = useId()
   const { busy, error, run } = useFieldSave(save)
   const value = shownValue(task, field.id)
   // Where the exact value is another than it looks, one that looks the same can still be chosen.
   const isCleaned = task.seen?.[field.id] !== undefined
-  const now = isCleaned ? '\u0000' : value
+  const marked = markedIn(options, task.seen?.[field.id], value)
+  const now = marked ?? (isCleaned ? '\u0000' : value)
   const choice = useChoice<TaskChange>(busy, run)
   const choose = (to: string) =>
     // From what was seen when the choosing began: only so is it noticed if somebody else is faster.
@@ -79,11 +80,11 @@ function ChoiceField({ task, field, canEdit, save, options }: EditProps & { opti
         onChange={(event) => choose(event.target.value)}
         {...choice.select}
       >
-        {(isCleaned || !options.includes(value)) && <option value={now}>{value || 'None'}</option>}
-        {!field.required && value !== '' && !options.includes('') && field.id !== 'status' && <option value="">None</option>}
+        {marked === undefined && <option value={now}>{value || 'None'}</option>}
+        {!field.required && value !== '' && !options.some((one) => one.value === '') && field.id !== 'status' && <option value="">None</option>}
         {options.map((option) => (
-          <option key={option} value={option}>
-            {option || 'None'}
+          <option key={option.value} value={option.value}>
+            {option.label || 'None'}
           </option>
         ))}
       </select>
@@ -105,7 +106,7 @@ interface LineProps extends EditProps {
 
 /** A line that turns into a field. Enter or leaving it saves, Escape takes it back. After a failure
  *  only Enter saves: it can have happened, or fail again in the same way. */
-export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0, offers = field.values }: LineProps) {
+export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0, offers = choicesOf(field).map(({ label }) => label) }: LineProps) {
   const draft = useSyncExternalStore(lines.subscribe, () => lines.get(field.id))
   const [wasThere] = useState(draft !== undefined)
   const values = useId()
@@ -145,7 +146,7 @@ export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0, 
     if (isUnchanged(last)) return end()
     // The ticket can be left meanwhile. Opened again, it shows that this is on its way.
     lines.set(field.id, { ...last, error: '', busy: true })
-    const error = failureOf(await save({ ...last.change, to: last.text.trim() }))
+    const error = failureOf(await save({ ...last.change, to: valueOf(field, last.text.trim()) }))
     lines.set(field.id, error ? { ...last, error } : null)
   }
   if (!draft) {
@@ -303,10 +304,11 @@ export function ListField({ task, field, canEdit, save, offers, draw, bare }: Li
         stacked={isTickets}
         name={field.name}
         entries={shownValues(task, field.id)}
-        offers={offers}
+        // One with options that the ticket has is not offered again, which its label tells.
+        offers={field.options ? offers.filter((offer) => !shownValues(task, field.id).some(({ label }) => label === offer)) : offers}
         canEdit={canEdit}
         busy={busy}
-        onAdd={(add) => run({ key: task.key, field: field.id, add })}
+        onAdd={(add) => run({ key: task.key, field: field.id, add: valueOf(field, add) })}
         onRemove={(remove) => void run({ key: task.key, field: field.id, remove })}
         draw={draw}
       />
@@ -323,7 +325,7 @@ export function FieldEdit({ offers, draw, lines, ...props }: EditProps & { lines
     return <ListField {...props} offers={offers} draw={draw} />
   }
   if (!canEdit && !shownValue(task, field.id)) return null
-  if (field.kind === 'choice') return <ChoiceField {...props} options={field.id === 'status' ? task.moves.map((move) => move.name) : field.values} />
+  if (field.kind === 'choice') return <ChoiceField {...props} options={field.id === 'status' ? task.moves.map(({ name }) => ({ value: valueOf(field, name), label: name })) : choicesOf(field)} />
   return (
     <Row label={field.name} wide={field.id === 'parent'}>
       <LineEdit

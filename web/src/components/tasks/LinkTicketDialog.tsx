@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import type { Task, TaskBoard, TaskMade, TicketAt } from '@/api/tasks'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { useTaskList } from '@/hooks/useTasks'
-import { NOT_HERE, typedIn } from '@/lib/tasks/fields'
+import { labelOf, NOT_HERE, typedIn } from '@/lib/tasks/fields'
 import { fitting } from '@/lib/tasks/groups'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
 import { useTyped } from '@/lib/tasks/origins'
@@ -78,6 +78,8 @@ export function LinkTicketDialog({ boards, id, onBoard, name, linked, onLink, on
   const isWhole = ({ lost, unread }: TaskMade) => lost.length === 0 && !unread
   // What the source dropped or may have dropped is nowhere else.
   const kept = made && board ? board.fields.filter(({ id, name: called }) => (made.unread || made.lost.includes(called)) && draft[id]?.length) : []
+  /** What was chosen or typed, as the user read it. */
+  const wordsIn = (id: string) => draft[id].map((value) => labelOf(board?.fields.find((field) => field.id === id), value)).join(', ')
   /** There is text that would be lost with the dialog. Once a ticket is made, only what it did not take. */
   const isUnsaved = made ? kept.length > 0 : Object.values(drafts).some((one) => isWritten(one, name))
   useUnsaved(isUnsaved, useRouterState({ select: (s) => withinOf(s.location.href, []) }))
@@ -92,7 +94,7 @@ export function LinkTicketDialog({ boards, id, onBoard, name, linked, onLink, on
     if (project === boards[0]?.project) setDrafts((last) => Object.fromEntries(Object.entries(last).filter(([at]) => at !== (ended ?? at))))
   }
   useTyped(() => {
-    if (made) return kept.map(({ id, name: called }) => ({ label: `${made.ticket.key || 'New ticket'}, ${called}`, text: draft[id].join(', ') }))
+    if (made) return kept.map(({ id, name: called }) => ({ label: `${made.ticket.key || 'New ticket'}, ${called}`, text: wordsIn(id) }))
     return isUnsaved ? Object.entries(drafts).flatMap(([at, one]) => typedIn(one).map((text) => ({ ...text, board: at }))) : []
   }, dropDraft)
   // A slip beside the dialog, or Escape, would lose the only copy of a text.
@@ -123,7 +125,7 @@ export function LinkTicketDialog({ boards, id, onBoard, name, linked, onLink, on
                 {kept.map(({ id, name: called }) => (
                   <div key={id}>
                     <dt className={labelLook}>{called}, as you wrote it</dt>
-                    <dd className="whitespace-pre-wrap break-words">{draft[id].join(', ')}</dd>
+                    <dd className="whitespace-pre-wrap break-words">{wordsIn(id)}</dd>
                   </div>
                 ))}
               </dl>

@@ -103,6 +103,21 @@ export interface TaskField {
   new: boolean
   required: boolean
   default?: string
+  /** Each value with an id beside its words: see `choicesOf` in lib/tasks/fields. */
+  options?: TaskOption[]
+}
+
+export interface TaskOption {
+  value: string
+  label: string
+}
+
+/** A kind of ticket, as the source names it. Level 1 holds normal work. */
+export interface TaskType {
+  id: string
+  name: string
+  level: number
+  hidden?: boolean
 }
 
 /** A board of a project. Two projects can have a board of the same name. */
@@ -122,6 +137,7 @@ export interface TaskBoard extends BoardRead {
   parent: string
   statuses: TaskStatus[]
   fields: TaskField[]
+  types?: TaskType[]
   can: {
     create: boolean
     comment: boolean

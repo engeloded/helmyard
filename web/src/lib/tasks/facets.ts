@@ -1,5 +1,6 @@
 import type { Task, TaskBoard } from '@/api/tasks'
 import { isClosed } from './groups'
+import { choicesOf } from './fields'
 import { chainOf, holdersOf, isBlocked, isHolder, partsOf, type Relations } from './relations'
 import type { TasksSearch } from './search'
 
@@ -70,7 +71,11 @@ function priorities(tasks: Task[]): string[] {
 /** All that the tickets of a list can be filtered by. What none of them has is left out. */
 export function facetsOf(board: TaskBoard, tasks: Task[], relations: Relations): Facet[] {
   const nameOf = (id: string, other: string) => board.fields.find((field) => field.id === id)?.name ?? other
-  const orderOf = (id: string) => board.fields.find((field) => field.id === id)?.values
+  // The facets are of what is shown, so the order goes by the labels.
+  const orderOf = (id: string) => {
+    const field = board.fields.find((one) => one.id === id)
+    return field && choicesOf(field).map(({ label }) => label)
+  }
   const plain = (id: string, name: string, order = orderOf(id)): Facet => ({ id, name: nameOf(id, name), values: used(tasks, id, order) })
 
   const work = Object.entries(WORK).map(([value, { label, has }]) => ({ value, label: label(board), count: tasks.filter((task) => has(task, relations)).length }))

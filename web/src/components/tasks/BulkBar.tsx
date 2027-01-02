@@ -7,10 +7,11 @@ import type { Task, TaskBoard, TaskChange, TaskField, TaskOutcome } from '@/api/
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { outcomeText } from '@/hooks/useTaskChanges'
 import { plural } from '@/lib/plural'
-import { bulkChanges, isBarred, isListed, MAX_CHANGES, meantBy, offersOf } from '@/lib/tasks/fields'
+import { bulkChanges, choicesOf, isBarred, isListed, labelOf, MAX_CHANGES, meantBy, offersOf, valueOf } from '@/lib/tasks/fields'
 import { fieldLook } from '@/lib/tasks/look'
 import { useTyped } from '@/lib/tasks/origins'
 import type { PlanWish } from './PlanDialogs'
+import { Offers } from './TaskFields'
 
 interface BulkProps {
   board: TaskBoard
@@ -33,9 +34,11 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
   const listed = isListed(field)
   useTyped(() => (!told && field.kind !== 'choice' && value.trim() ? [{ label: field.name, text: value }] : []))
   const together = board.can.bulk === 'together'
-  const wanted = picked ? bulkChanges(chosen, field, listed ? how : 'set', value.trim()) : []
+  // What is typed to be given is a label. What is removed is looked for in the tickets as it is.
+  const meant = field.kind === 'choice' || (listed && how === 'remove') ? value.trim() : valueOf(field, value.trim())
+  const wanted = picked ? bulkChanges(chosen, field, listed ? how : 'set', meant) : []
   const isUnclear = picked && listed && how === 'remove' && meantBy(chosen, field, value.trim()).length > 1
-  const barred = new Set(chosen.filter((task) => isBarred(task, field.id, value)).map((task) => task.key))
+  const barred = new Set(chosen.filter((task) => isBarred(task, field.id, labelOf(field, value))).map((task) => task.key))
   const changes = wanted.filter((change) => !barred.has(change.key))
   const cannot = wanted.filter((change) => barred.has(change.key)).map((change) => change.key)
   // Without can_go only the source knows, and it is asked with the change.
@@ -67,7 +70,7 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
           </DialogHeader>
           {rest.length > 0 && (
             <ul className="max-h-[50vh] space-y-2 overflow-y-auto text-sm">
-              {[...open.map((outcome) => ({ key: outcome.key, why: outcomeText(outcome) })), ...cannot.map((key) => ({ key, why: `It cannot go to ${value}.` }))].map(({ key, why }) => (
+              {[...open.map((outcome) => ({ key: outcome.key, why: outcomeText(outcome) })), ...cannot.map((key) => ({ key, why: `It cannot go to ${labelOf(field, value)}.` }))].map(({ key, why }) => (
                 <li key={key} className="break-words">
                   <span className="font-mono text-xs">{key}</span> {why}
                 </li>
@@ -110,20 +113,16 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
               <option value={'\u0000'} disabled>
                 Choose…
               </option>
-              {field.values.map((one) => (
-                <option key={one} value={one}>
-                  {one || 'None'}
+              {choicesOf(field).map((one) => (
+                <option key={one.value} value={one.value}>
+                  {one.label || 'None'}
                 </option>
               ))}
             </select>
           ) : (
             <>
               <input aria-label={field.name} list="bulk-values" className={fieldLook} value={value} readOnly={pending} onChange={(event) => pick(event.target.value)} />
-              <datalist id="bulk-values">
-                {(how === 'remove' ? offersOf(board, field.id, chosen, 'remove') : offersOf(board, field.id, all)).map((one) => (
-                  <option key={one} value={one} />
-                ))}
-              </datalist>
+              <Offers id="bulk-values" values={how === 'remove' ? offersOf(board, field.id, chosen, 'remove') : offersOf(board, field.id, all)} />
             </>
           )}
           {picked && (

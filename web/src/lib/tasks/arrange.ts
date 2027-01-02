@@ -1,4 +1,5 @@
 import type { Task, TaskBoard, TaskRef } from '@/api/tasks'
+import { choicesOf } from './fields'
 import { chosenBy, groupings, valuesIn, type Facet } from './facets'
 import { isClosed, matches, STATES } from './groups'
 import { holdersOf, isHolder, partsOf, stepsOf, waitingFor, type Relations } from './relations'
@@ -45,7 +46,8 @@ function comparer(sort: Sort, board: TaskBoard, relations: Relations): (a: Task,
   const rank = ({ priority }: Task) => priority?.rank ?? Number.MAX_SAFE_INTEGER
   const urgency = (a: Task, b: Task) => rank(a) - rank(b)
   const awaited = (a: Task, b: Task) => waitingFor(relations, b.key).length - waitingFor(relations, a.key).length
-  const sizes = board.fields.find(({ id }) => id === 'effort')?.values ?? []
+  const effort = board.fields.find(({ id }) => id === 'effort')
+  const sizes = effort ? choicesOf(effort).map(({ label }) => label) : []
   const size = (task: Task) => {
     const at = sizes.indexOf(valuesIn(task, 'effort')[0])
     return at < 0 ? sizes.length : at

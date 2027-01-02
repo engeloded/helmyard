@@ -1,4 +1,4 @@
-import type { Task, TaskBoard, TaskChange, TaskDetail, TaskField, TaskRef } from '@/api/tasks'
+import type { Task, TaskBoard, TaskChange, TaskDetail, TaskField, TaskOption, TaskRef } from '@/api/tasks'
 import type { Typed } from './origins'
 
 /** What is filled in for a new ticket, as it is put aside. */
@@ -26,6 +26,32 @@ export function shownValue(task: Task | TaskDetail, field: string): string {
   return task.extra?.[field]?.join(', ') ?? ''
 }
 
+// Where a field has options, the user reads the label and the source takes the value. Without them
+// a value is both.
+
+/** What can be chosen in a field. */
+export const choicesOf = (field: TaskField): TaskOption[] => field.options ?? field.values.map((value) => ({ value, label: value }))
+
+/** What the source takes for the words that somebody picked or typed. */
+export const valueOf = (field: TaskField | undefined, label: string) => field?.options?.find((one) => one.label === label)?.value ?? label
+
+export const labelOf = (field: TaskField | undefined, value: string) => field?.options?.find((one) => one.value === value)?.label ?? value
+
+/** The value of the choice that a ticket has now: the one that `seen` names, or without it the one
+ *  that is shown. Undefined where none is it. */
+export const markedIn = (choices: TaskOption[], seen: string | undefined, shown: string): string | undefined =>
+  (seen !== undefined ? choices.find((one) => one.value === seen) : (choices.find((one) => one.value === shown) ?? choices.find((one) => one.label === shown)))?.value
+
+/** The type that holds tickets and that a new one can be. Without types it is the board's word for it. */
+export function holderType(board: TaskBoard): TaskOption | undefined {
+  const field = board.fields.find((one) => one.id === 'type' && one.new)
+  if (!field) return undefined
+  const choices = choicesOf(field)
+  if (!board.types?.length) return choices.find((one) => one.label === board.parent)
+  const holding = choices.filter((choice) => board.types!.some((type) => type.level === 1 && (type.id || type.name) === choice.value))
+  return holding.find((one) => one.label === board.parent) ?? holding[0]
+}
+
 /** The tickets that a field of one ticket names. A row of the list has none. */
 export function refsOf(task: Task | TaskDetail, field: string): TaskRef[] {
   if (field === 'depends_on' && 'depends_on' in task) return task.depends_on
@@ -51,9 +77,16 @@ export const editedValue = (task: TaskDetail, field: string): string => task.exa
 /** Whether the list already knows that the ticket cannot go to the status. */
 export const isBarred = (task: Task, field: string, value: string) => field === 'status' && task.can_go !== undefined && !task.can_go.includes(value)
 
+/** Whether the ticket has the value for sure. One that is not shown as it is can only be told by
+ *  the option that it names. */
+const isThere = (task: Task, field: TaskField, value: string) =>
+  field.options
+    ? markedIn(field.options, task.seen?.[field.id], shownValue(task, field.id)) === value
+    : task.seen?.[field.id] === undefined && shownValue(task, field.id) === value
+
 /** The changes that a bulk edit makes. A ticket that has it already needs none. */
 export function bulkChanges(tasks: Task[], field: TaskField, how: 'set' | 'add' | 'remove', value: string): TaskChange[] {
-  if (!isListed(field)) return tasks.filter((task) => task.seen?.[field.id] !== undefined || shownValue(task, field.id) !== value).map((task) => setTo(task, field.id, value))
+  if (!isListed(field)) return tasks.filter((task) => !isThere(task, field, value)).map((task) => setTo(task, field.id, value))
   if (how !== 'remove') return tasks.filter((task) => shownValues(task, field.id).every(({ entry }) => entry !== value)).map((task) => ({ key: task.key, field: field.id, add: value }))
   const [exact = value, ...others] = meantBy(tasks, field, value)
   if (others.length > 0) return []
@@ -69,11 +102,18 @@ export const meantBy = (tasks: Task[], field: TaskField, value: string): string[
 ]
 
 /** What the user can choose from: the values that the board knows, and those that its tickets have.
- *  One that is not shown as it is cannot be added by what is shown. */
-export function offersOf(board: TaskBoard, field: string, tasks: Task[], how: 'add' | 'remove' = 'add'): string[] {
-  const known = how === 'add' ? (board.fields.find((f) => f.id === field)?.values ?? []) : []
+ *  One that is not shown as it is cannot be added by what is shown. Two options of one name are told
+ *  apart by their values. */
+export function offersOf(board: TaskBoard, field: string, tasks: Task[], how: 'add' | 'remove' = 'add'): Offer[] {
+  const of = board.fields.find((f) => f.id === field)
+  const choices = how === 'add' && of ? choicesOf(of) : []
+  const known = new Set(choices.map(({ label }) => label))
+  const twice = new Set(choices.filter(({ label }, at) => choices.findIndex((one) => one.label === label) !== at).map(({ label }) => label))
   const used = tasks.flatMap((task) => shownValues(task, field).filter(({ entry, label }) => how === 'remove' || entry === label)).map(({ label }) => label)
-  return [...new Set([...known, ...used.sort((a, b) => a.localeCompare(b))])]
+  return [
+    ...(of?.options ? choices.map((one) => (twice.has(one.label) ? one : one.label)) : known),
+    ...[...new Set(used)].filter((label) => !known.has(label)).sort((a, b) => a.localeCompare(b)),
+  ]
 }
 
 /** Something to choose, with words that help to find it. */
