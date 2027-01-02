@@ -91,13 +91,14 @@ only what it was asked for, and starts no reviews of its own. A typo or a few wo
 ### README, docs and website
 
 Search them all for the part that you changed, by the words that a user has for it, such as
-`git grep -inE 'sidebar|session list' -- README.md SECURITY.md docs site`. Correct every place that is no longer true, and add what
-is new where it belongs:
+`git grep -inE 'sidebar|session list' -- README.md SECURITY.md docs site internal/agentskill`. Correct every place that is no
+longer true, and add what is new where it belongs:
 
 | Where | What belongs there |
 |---|---|
 | `docs/features.md` | What each part does. What now exists goes out of `docs/roadmap.md` |
 | `docs/command-line.md`, `configuration.md`, `install.md`, `remote-access.md` | Commands, settings with their defaults, install, access |
+| `internal/agentskill/SKILL.md` | The skill that users give their agents. Look at it when a `sessionbay` command or what it does changes. Add only what an agent must know before it reads `--help`: that a command exists, if it may use it unasked, and what it would get wrong. Often that is nothing, as each word costs the users tokens |
 | `SECURITY.md` | What is protected, what is not, and what goes to third parties |
 | `site/guide.html`, `site/phone.html` | How to use it: what there is to click, type or set up |
 | `README.md`, `site/index.html`, `site/llms.txt` | Only what somebody should know before they install it. Keep these short |
