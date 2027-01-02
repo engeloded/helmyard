@@ -2,7 +2,7 @@ import type { SetupSettings } from '@/api/setup'
 import type { ConfigField } from '@/api/types'
 import { inputClass } from '@/components/settings/inputClass'
 import type { useTasksSetup } from '@/hooks/useTasksSetup'
-import { choiceOf, isJiraEmpty, withSite, type Draft, type ProjectDraft, type TasksChoice, type TasksMode } from '@/lib/setupText'
+import { boundToSite, choiceOf, isJiraEmpty, withSite, type Draft, type ProjectDraft, type TasksChoice, type TasksMode } from '@/lib/setupText'
 import { ENGINE_CARD, EngineSetup } from './EngineSetup'
 import { SetupField } from './SetupField'
 
@@ -30,7 +30,7 @@ interface Props {
 /** The command that makes a project's board. A word that a shell could take apart is left for the user to fill in. */
 const boardCommand = ({ name, folder }: ProjectDraft) => {
   const board = name.toLowerCase()
-  const prefix = /^[A-Z][A-Z0-9]*$/.test(name) ? ` --prefix ${name}` : ''
+  const prefix = /^[A-Z][A-Z0-9]{0,15}$/.test(name) ? ` --prefix ${name}` : ''
   // A board of files would need a Git repository, and not every project is one.
   return `sessionbay taskctl project add ${/^[a-z0-9][a-z0-9_-]*$/.test(board) ? board : 'NAME'} --root ${/^[\w~./-]+$/.test(folder) ? folder : 'FOLDER'}${prefix} --database`
 }
@@ -50,7 +50,8 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
     return <SetupField id={`setup-${at.name}-${name}`} fields={fields} path={path} value={at.tasks[key] ?? null} onSet={(next) => {
       const text = typeof next === 'string' ? next.trim() : ''
       if (key === 'site') return set(at, withSite(at.tasks, text, [...projects.filter((one) => one !== at).map(({ tasks }) => tasks), ...was.map(({ tasks }) => choiceOf(tasks))]))
-      set(at, { [key]: key === 'token' ? (next ?? undefined) : text })
+      // A login that is entered when the site is there is for that site.
+      set(at, boundToSite({ ...at.tasks, [key]: key === 'token' ? (next ?? undefined) : text }))
     }} />
   }
   const isLeft = projects.some(({ name, tasks }) => before(name) === 'builtin' && tasks.mode !== 'builtin')
@@ -97,7 +98,7 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
             </label>
             {tasks.mode === 'jira' && (
               <>
-                {field(project, 'site', 'site')}
+                <div onBlur={() => set(project, boundToSite(tasks))}>{field(project, 'site', 'site')}</div>
                 {field(project, 'email', 'email')}
                 {field(project, 'token', 'token')}
                 {field(project, 'cloudId', 'cloud_id')}

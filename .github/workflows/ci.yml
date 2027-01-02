@@ -309,7 +309,7 @@ jobs:
           - { project: desktop, shard: 9, shards: 12, specs: "chat-live chat-low-terminal install remote-cloudflare settings terminal-size terminal-touch-select" }
           - { project: desktop, shard: 10, shards: 12, specs: "browser chat-beside chat-edit resume startup tasks-sources update" }
           - { project: desktop, shard: 11, shards: 12, specs: "chat-answers chat-page chat-servers-claude editor-update folder scroll servers setup" }
-          - { project: desktop, shard: 12, shards: 12, specs: "browser-update chat-model messages rich start tasks" }
+          - { project: desktop, shard: 12, shards: 12, specs: "browser-update chat-model messages rich setup-tasks start tasks" }
           - { project: phone, shard: 1, shards: 2 }
           - { project: phone, shard: 2, shards: 2 }
     defaults:

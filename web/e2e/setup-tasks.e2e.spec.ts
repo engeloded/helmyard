@@ -66,7 +66,14 @@ const inRoot = (...parts: string[]) => path.join(run!.state.root, ...parts)
 const choice = (page: Page) => page.getByLabel('Tasks of SHOP')
 const builtin = (page: Page) => choice(page).getByRole('option', { name: 'SessionBay Tasks' })
 const next = (page: Page) => page.getByRole('button', { name: 'Next' })
-const shot = (page: Page, name: string) => (process.env.SESSIONBAY_SHOTS ? page.screenshot({ path: `${process.env.SESSIONBAY_SHOTS}/setup-${name}-${test.info().project.name}.png`, fullPage: true }) : undefined)
+/** Pictures by day and by night, for a look at the design. */
+async function shot(page: Page, name: string) {
+  if (!process.env.SESSIONBAY_SHOTS) return
+  for (const mode of ['light', 'dark']) {
+    await page.evaluate((to) => (document.documentElement.className = to), mode)
+    await page.screenshot({ animations: 'disabled', path: `${process.env.SESSIONBAY_SHOTS}/setup-tasks-${name}-${test.info().project.name}-${mode}.png`, fullPage: true })
+  }
+}
 
 /** A new install opens the setup by itself. Later the Settings lead there. */
 async function openTasks(page: Page, isNew = true) {

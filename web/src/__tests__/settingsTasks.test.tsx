@@ -57,6 +57,18 @@ describe('SessionBay Tasks in the Settings', () => {
     expect(screen.queryByText(/cannot be chosen yet/)).toBeNull()
   })
 
+  it('has a text checked again once the install is there', async () => {
+    renderSettings('/settings/projects')
+    fireEvent.change(await screen.findByLabelText('Name of a new project'), { target: { value: 'two' } })
+    api.validate.mockResolvedValue({ valid: false, problems: [{ path: 'projects.two.tasks.mode', reason: 'not installed' }], warnings: [], settings: null, changed: [] })
+    fireEvent.click(screen.getByRole('button', { name: /Add project/ }))
+    await waitFor(() => expect(api.validate).toHaveBeenCalledTimes(1))
+    api.validate.mockResolvedValue({ valid: true, problems: [], warnings: [], settings, changed: [] })
+    api.install.mockResolvedValue(engine(there))
+    fireEvent.click(within(await card()).getByRole('button', { name: 'Install SessionBay Tasks' }))
+    await waitFor(() => expect(api.validate).toHaveBeenCalledTimes(2))
+  })
+
   it('names an old Python as the reason', async () => {
     api.engine.mockResolvedValue(engine({ python: '', problem: 'Python 3.11 or later is needed (/usr/bin/python3 is Python 3.9): install it' }))
     const at = await openShop()

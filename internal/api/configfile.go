@@ -248,6 +248,12 @@ func (s *Server) saveConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
+	s.configMu.Lock() // also for the look at what the text needs, which a removal could take away meanwhile
+	defer s.configMu.Unlock()
+	if s.restartPending() {
+		writeJSON(w, http.StatusConflict, errRestarting)
+		return
+	}
 	check, err := s.checkNew(r.Context(), []byte(*body.Text))
 	if err != nil {
 		writeError(w, r, err)
@@ -257,8 +263,6 @@ func (s *Server) saveConfig(w http.ResponseWriter, r *http.Request) {
 		refuseConfig(w, http.StatusUnprocessableEntity, check)
 		return
 	}
-	s.configMu.Lock()
-	defer s.configMu.Unlock()
 	if s.refuseShutOut(w, r, check) || s.refuseOtherPort(ctx, w, check, nil) || s.refuseListen(w, r, check) {
 		return
 	}

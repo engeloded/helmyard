@@ -58,8 +58,10 @@ function Problems({ list }: { list: ConfigProblem[] }) {
 }
 
 /** A change of one key, with what a feature that is turned on cannot be without. */
-function change(text: string, root: Group, path: Path, next: Value | undefined): string {
-  const made = setValue(text, path, next)
+function change(text: string, root: Group, saved: Group | null, path: Path, next: Value | undefined): string {
+  // Left and never set are not the same for a source of tickets: what was left is no longer sent to Git.
+  const isLeft = next === undefined && path[0] === 'projects' && path.slice(2).join('.') === 'tasks.mode' && valueAt(saved, path) !== undefined
+  const made = setValue(text, path, isLeft ? 'off' : next)
   const needsTopic = path.join('.') === 'alerts.ntfy.enabled' && next === true && !valueAt(root, ['alerts', 'ntfy', 'topic'])
   return needsTopic ? setValue(made, ['alerts', 'ntfy', 'topic'], randomTopic()) : made
 }
@@ -99,7 +101,7 @@ function FieldRow({ field, path, isIdle, root, saved, problems, edit, openText, 
             blocked={blocked?.choice}
             isSaved={valueAt(saved, path) !== undefined}
             choices={NAMES_AN_AGENT.test(field.path) ? agentsOf(root, installed) : undefined}
-            onSet={(next: Value | undefined, below?: string) => edit((text) => change(text, root, below ? [...path, below] : path, next))}
+            onSet={(next: Value | undefined, below?: string) => edit((text) => change(text, root, saved, below ? [...path, below] : path, next))}
           />
         ) : (
           <Button variant="outline" size="sm" id={id} onClick={() => openText()}>

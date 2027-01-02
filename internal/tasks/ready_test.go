@@ -38,6 +38,11 @@ func TestReadySaysWhatStartWouldDo(t *testing.T) {
 		t.Errorf("with packages that do not work: %+v", got)
 	}
 	delete(r.fails, askServer)
+	r.fails[askSQLite] = "No module named _sqlite3"
+	if got := r.ready(); got.Usable || !strings.Contains(got.Problem, "no SQLite") {
+		t.Errorf("a Python without SQLite: %+v", got)
+	}
+	delete(r.fails, askSQLite)
 
 	// The engine of another program is taken over at the first start, which asks the recorded Python.
 	r.Engine = files("two")

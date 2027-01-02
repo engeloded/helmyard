@@ -12,6 +12,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/tasks"
 	"github.com/engeloded/sessionbay/internal/update"
 )
@@ -245,5 +246,51 @@ func TestSessionBayTasksCanOnlyBeChosenOnceItIsInstalled(t *testing.T) {
 	}
 	if kept, err := os.ReadFile(board); err != nil || string(kept) != "tickets" {
 		t.Errorf("the board: %q %v", kept, err)
+	}
+}
+
+func TestNothingIsSavedOrReservedWhileARestartOrARemovalGoesOn(t *testing.T) {
+	r := newRig(t)
+	r.taskHost()
+	raw, err := os.ReadFile(r.configPath())
+	r.check(err)
+	r.tasksAnswer("POST", "/api/setup/tasks/install", 202)
+	r.tasksDone()
+	work := filepath.Join(r.dir, "shop")
+	r.check(os.MkdirAll(work, 0o700))
+	with := strings.NewReplacer("experimental: {jira: true}", "experimental: {jira: true, tasks: true}",
+		"projects:\n", "projects:\n  shop: {folder: "+work+", tasks: {mode: builtin}}\n").Replace(string(raw))
+	save := func(text string) (int, string) {
+		t.Helper()
+		file, err := config.ReadFile(r.configPath())
+		r.check(err)
+		body, err := json.Marshal(map[string]string{"text": text, "revision": file.Revision})
+		r.check(err)
+		return r.call("PUT", "/api/config", string(body))
+	}
+	// A removal under way: its files may still be there, and nothing may choose them any more.
+	job := &r.server.tasksJob
+	job.mu.Lock()
+	job.action, job.running = engineUninstall, true
+	job.mu.Unlock()
+	if status, body := save(with); status != 422 || !strings.Contains(body, "is being removed") {
+		t.Errorf("during a removal: %d %s", status, body)
+	}
+	job.end(nil)
+	if status, body := save(with); status != 200 {
+		t.Errorf("after it: %d %s", status, body)
+	}
+
+	if status, body := r.call("POST", "/api/config/apply", ""); status != 202 {
+		t.Fatalf("%d %s", status, body)
+	}
+	if status, body := save(string(raw)); status != 409 || !strings.Contains(body, "restarting") {
+		t.Errorf("a save during a restart: %d %s", status, body)
+	}
+	if status, body := r.call("POST", "/api/config/apply", ""); status != 409 || !strings.Contains(body, "restarting") {
+		t.Errorf("a second restart: %d %s", status, body)
+	}
+	if !r.server.restartPending() {
+		t.Error("the second one took the reservation of the first back")
 	}
 }

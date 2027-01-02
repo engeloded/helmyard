@@ -17,6 +17,7 @@ import (
 const (
 	startFile = "taskctl.py"
 	askServer = "import mcp.server.stdio"
+	askSQLite = "import sqlite3"
 )
 
 // hashes name the engine that the program carries and its list of packages.

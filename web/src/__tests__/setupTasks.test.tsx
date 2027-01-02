@@ -291,9 +291,14 @@ describe('The step about tasks', () => {
     api.getTasksSetup.mockResolvedValue(engine({ job: { action: 'install', running: true, steps: ['Downloading'] } }))
     await open()
     await screen.findByText('Downloading')
+    press('Back')
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
+      press('Next')
+      await screen.findByText('Downloading')
+      const first = api.getTasksSetup.mock.calls.length
       await act(() => vi.advanceTimersByTimeAsync(2100))
+      expect(api.getTasksSetup.mock.calls.length).toBeGreaterThan(first)
       press('Next')
       await screen.findByRole('region', { name: 'Alerts' })
       const before = api.getTasksSetup.mock.calls.length
@@ -303,5 +308,41 @@ describe('The step about tasks', () => {
       vi.useRealTimers()
     }
     expect(next()).toBeEnabled()
+  })
+
+  it('says so when it cannot hear of the install any more, and asks again on a click', async () => {
+    api.getTasksSetup.mockResolvedValue(engine({ job: { action: 'install', running: true, steps: ['Downloading'] } }))
+    await open()
+    await screen.findByText('Downloading')
+    press('Back')
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      press('Next')
+      await screen.findByText('Downloading')
+      api.getTasksSetup.mockRejectedValue(new Error('the daemon is away'))
+      for (let i = 0; i < 4; i++) await act(() => vi.advanceTimersByTimeAsync(2100))
+      expect(screen.getByRole('alert')).toHaveTextContent('the daemon is away')
+      const before = api.getTasksSetup.mock.calls.length
+      await act(() => vi.advanceTimersByTimeAsync(6000))
+      expect(api.getTasksSetup.mock.calls.length).toBe(before)
+    } finally {
+      vi.useRealTimers()
+    }
+    api.getTasksSetup.mockResolvedValue(engine())
+    press('Look again')
+    expect(await screen.findByRole('button', { name: 'Install SessionBay Tasks' })).toBeEnabled()
+  })
+
+  it('takes a login that was just entered from one site to no other', async () => {
+    await open()
+    choose('jira')
+    const site = () => screen.getByLabelText('Jira site')
+    fireEvent.change(screen.getByLabelText('Jira token'), { target: { value: 'env' } })
+    fireEvent.change(screen.getByLabelText(/name of the variable/), { target: { value: 'JIRA' } })
+    fireEvent.change(site(), { target: { value: 'https://one.example' } })
+    fireEvent.blur(site())
+    expect(screen.getByLabelText('Jira token')).toHaveValue('env')
+    fireEvent.change(site(), { target: { value: 'https://two.example' } })
+    expect(screen.getByLabelText('Jira token')).toHaveValue('')
   })
 })

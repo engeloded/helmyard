@@ -190,7 +190,7 @@ export function SetupPage() {
       if (Object.keys(found).length > 0) return setBadFolders({ ...badFolders, ...found })
     }
     const isChecked = (name === 'Agents' && draft?.wrapper) || (name === 'Tasks' && draft?.projects.some(({ tasks }) => tasks.mode !== 'off'))
-    if (!isChecked || (await setup.check())) setStep(step + 1)
+    if (!isChecked || (await setup.check(name === 'Tasks'))) setStep(step + 1)
   }
   // Finishing restarts the daemon, which would cut the install off.
   const editorBusy = editor.setup?.supported === true && editor.setup.job?.running === true

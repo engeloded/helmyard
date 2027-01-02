@@ -16,7 +16,11 @@ const (
 	// restartWait is how long no job begins after a restart was asked for. A restart can fail without a word,
 	// and then the daemon lives on.
 	restartWait = time.Minute
+	// jobTimeout ends a job that hangs, such as one that waits for a lock. Until then nothing can restart.
+	jobTimeout = 15 * time.Minute
 )
+
+var errRestarting = apiError{Error: "SessionBay restarts: try again in a minute", Reason: "restarting"}
 
 // installJob is one install or removal. It outlives the request that began it: it can take minutes, and the
 // page can be left meanwhile.
@@ -96,14 +100,16 @@ func (s *Server) runJob(w http.ResponseWriter, r *http.Request, job *installJob,
 		writeJSON(w, http.StatusConflict, why)
 		return false
 	}
-	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), jobTimeout)
 	release := s.gate.hold(&canceler{cancel}, "")
 	go func() {
 		defer done()
 		defer release()
 		defer cancel()
 		err := do(ctx)
-		if err != nil && ctx.Err() != nil {
+		if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			err = errors.New("it took too long and was ended")
+		} else if err != nil && ctx.Err() != nil {
 			err = errors.New("SessionBay stopped before this was done")
 		}
 		if err != nil {
@@ -121,8 +127,8 @@ func (s *Server) beginJob(job *installJob, action string, busy apiError) *apiErr
 	s.updateMu.Lock()
 	defer s.updateMu.Unlock()
 	switch {
-	case time.Since(s.restartAsked) < restartWait:
-		return &apiError{Error: "SessionBay restarts: try again in a minute", Reason: "restarting"}
+	case s.isRestarting():
+		return &errRestarting
 	case s.appUpdateRunning():
 		return &apiError{Error: "SessionBay is updating: try again when it is done", Reason: "update_busy"}
 	case !job.begin(action):
@@ -136,11 +142,25 @@ func (s *Server) beginJob(job *installJob, action string, busy apiError) *apiErr
 func (s *Server) reserveRestart(w http.ResponseWriter) bool {
 	s.updateMu.Lock()
 	defer s.updateMu.Unlock()
+	// Another one could take back what is not its own.
+	if s.isRestarting() {
+		writeJSON(w, http.StatusConflict, errRestarting)
+		return false
+	}
 	if s.refuseBusyEditor(w) {
 		return false
 	}
 	s.restartAsked = time.Now()
 	return true
+}
+
+// isRestarting says whether a restart was asked for and may still come. Hold updateMu.
+func (s *Server) isRestarting() bool { return time.Since(s.restartAsked) < restartWait }
+
+func (s *Server) restartPending() bool {
+	s.updateMu.Lock()
+	defer s.updateMu.Unlock()
+	return s.isRestarting()
 }
 
 func (s *Server) releaseRestart() {

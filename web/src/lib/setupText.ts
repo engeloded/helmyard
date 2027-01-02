@@ -15,6 +15,8 @@ export interface TasksChoice {
   cloudId: string
   email: string
   token: Value | undefined
+  /** The site that the token and the cloud ID were entered for. */
+  boundTo?: string
 }
 
 export const NO_TASKS: TasksChoice = { mode: 'off', site: '', cloudId: '', email: '', token: undefined }
@@ -269,18 +271,24 @@ export const isJiraEmpty = ({ mode, site, email, token }: TasksChoice) => mode =
 /** Whether nothing but such a choice stands in the way. */
 export const isJiraUntouched = ({ projects }: Draft) => projects.filter(({ tasks }) => lacks(tasks)).every(({ tasks }) => isJiraEmpty(tasks)) && projects.some(({ tasks }) => lacks(tasks))
 
-/** The draft without a Jira that still lacks something, for a look at the rest. */
-export const withoutUnfinished = (draft: Draft): Draft => ({ ...draft, projects: draft.projects.map((one) => (lacks(one.tasks) ? { ...one, tasks: NO_TASKS } : one)) })
+/** The draft with the tickets as they are in force, for a look at an earlier step. */
+export const withoutTickets = (draft: Draft, settings: SetupSettings): Draft => ({
+  ...draft, projects: draft.projects.map((one) => ({ ...one, tasks: choiceOf(settings.projects.find(({ name }) => name === one.name)?.tasks) })),
+})
 
 /** The choice with another site. A token and a cloud ID that are known for some site never go to another one by
  *  themselves, and come back with theirs. */
 export function withSite(tasks: TasksChoice, site: string, known: TasksChoice[]): TasksChoice {
   const isOfOther = (has: (one: TasksChoice) => boolean) => known.some((one) => one.site !== '' && one.site !== site && has(one)) && !known.some((one) => one.site === site && has(one))
-  const token = tasks.token && isOfOther((one) => same(one.token, tasks.token)) ? undefined : tasks.token
-  const cloudId = tasks.cloudId && isOfOther((one) => one.cloudId === tasks.cloudId) ? '' : tasks.cloudId
+  const isBound = tasks.boundTo !== undefined && tasks.boundTo !== site
+  const token = tasks.token && (isBound || isOfOther((one) => same(one.token, tasks.token))) ? undefined : tasks.token
+  const cloudId = tasks.cloudId && (isBound || isOfOther((one) => one.cloudId === tasks.cloudId)) ? '' : tasks.cloudId
   const home = known.find((one) => one.site !== '' && one.site === site)
-  return { ...tasks, site, token: token ?? home?.token, cloudId: cloudId || (home?.cloudId ?? '') }
+  return { ...tasks, boundTo: isBound ? undefined : tasks.boundTo, site, token: token ?? home?.token, cloudId: cloudId || (home?.cloudId ?? '') }
 }
+
+/** The choice once its site is typed to the end: what it has of a login is for that site from then on. */
+export const boundToSite = (tasks: TasksChoice): TasksChoice => (/^https:\/\/[^/\s]+$/.test(tasks.site.replace(/\/$/, '')) && (tasks.token || tasks.cloudId) ? { ...tasks, boundTo: tasks.site } : tasks)
 
 /** What is still missing for the tickets, "" when nothing is. */
 export function wrongTasks({ projects }: Draft): string {

@@ -4,7 +4,7 @@ import type { SetupInfo, SetupSettings } from '@/api/setup'
 import { APIError, type ConfigFile, type ConfigProblem } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
 import { readListen } from '@/lib/listen'
-import { applyDraft, defaultFor, draftOf, withoutUnfinished, type Draft } from '@/lib/setupText'
+import { applyDraft, defaultFor, draftOf, withoutTickets, type Draft } from '@/lib/setupText'
 
 const ASK_EVERY_MS = 1000
 const ASK_TIMEOUT_MS = 5000
@@ -123,13 +123,13 @@ export function useSetup(onDone: () => void, onSkip: () => void) {
     }
   }
 
-  /** Whether the daemon takes what is chosen so far. Else the failure says why. */
-  const check = async () => {
+  /** Whether the daemon takes what is chosen so far, with or without the tickets. Else the failure says why. */
+  const check = async (hasTickets: boolean) => {
     if (!file || !settings || !draft || !info) return false
     setSaving(true)
     setFailure(null)
     try {
-      const answer = await validateConfig(applyDraft(file.text, settings, withoutUnfinished(draft), info).text)
+      const answer = await validateConfig(applyDraft(file.text, settings, hasTickets ? draft : withoutTickets(draft, settings), info).text)
       if (!gone.current && !answer.valid) setFailure(saidBy(answer.problems))
       return answer.valid
     } catch (error) {

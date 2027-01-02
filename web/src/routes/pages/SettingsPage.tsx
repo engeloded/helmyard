@@ -89,6 +89,10 @@ export function SettingsPage() {
   const agents = useAgentConfig(section === 'agents', () => toast({ title: 'Agent settings saved', description: 'Running sessions may need a restart to take them up.' }))
   const hooks = useAgentHooks()
   const engine = useTasksSetup(section === 'projects', `${file?.revision} ${file?.started_at}`)
+  const { recheck } = settings
+  useEffect(() => {
+    if (engine.isUsable) recheck()
+  }, [engine.isUsable, recheck])
   const unavailable = useUnavailableAgents(file?.revision)
   const hasConfig = settings.dirty && !file?.withheld
   const saveAll = useSaveAll({

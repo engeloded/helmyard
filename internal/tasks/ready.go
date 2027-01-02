@@ -41,7 +41,7 @@ func (t *Tasks) Ready(ctx context.Context) (Ready, error) {
 			program = server
 		}
 		// Another program's engine is replaced at the first start, which asks the recorded Python.
-		if found, err := t.probe(ctx, program); err == nil && (!own || t.complete(t.enginePath(engine))) {
+		if found, err := t.probe(ctx, program); err == nil && t.ownFolders() == nil && (!own || t.complete(t.enginePath(engine))) && t.hasSQLite(ctx, program) {
 			out.Usable, out.Version = true, found.version
 			if noServer == nil {
 				_, err := t.Run(ctx, server, "-I", "-c", askServer)
@@ -62,5 +62,19 @@ func (t *Tasks) Ready(ctx context.Context) (Ready, error) {
 		return out, nil
 	}
 	out.Version = found.version
+	if err := t.ownFolders(); err != nil {
+		out.Problem = strings.TrimPrefix(err.Error(), "tasks: ")
+	} else if !t.hasSQLite(ctx, found.path) {
+		if ctx.Err() != nil {
+			return Ready{}, ctx.Err()
+		}
+		out.Problem = "Python " + found.version + " has no SQLite module (" + found.path + "): install the one of your package manager"
+	}
 	return out, nil
+}
+
+// hasSQLite says whether a Python has the one part of its library that the engine needs and that can be missing.
+func (t *Tasks) hasSQLite(ctx context.Context, program string) bool {
+	_, err := t.Run(ctx, program, "-I", "-c", askSQLite)
+	return err == nil
 }

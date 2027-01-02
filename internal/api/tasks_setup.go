@@ -13,6 +13,8 @@ import (
 	"github.com/engeloded/sessionbay/internal/tasks"
 )
 
+const engineUninstall = "uninstall"
+
 // pythonTimeout bounds the look for a Python that can run the ticket engine.
 const pythonTimeout = 20 * time.Second
 
@@ -81,7 +83,7 @@ func (s *Server) uninstallTasks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	engine := s.cfg.TaskEngine(&s.tasksJob)
-	s.runTasksJob(w, r, "uninstall", engine.Uninstall)
+	s.runTasksJob(w, r, engineUninstall, engine.Uninstall)
 }
 
 func (s *Server) runTasksJob(w http.ResponseWriter, r *http.Request, action string, do func(context.Context) error) {
@@ -120,7 +122,9 @@ func (s *Server) refuseMissingEngine(ctx context.Context, check *configCheck, ne
 		return nil
 	}
 	why := "SessionBay Tasks cannot be installed here"
-	if s.cfg.TaskEngine != nil {
+	if job := s.tasksJob.view(); job != nil && job.Running && job.Action == engineUninstall {
+		why = "SessionBay Tasks is being removed: try again when that is done"
+	} else if s.cfg.TaskEngine != nil {
 		ctx, cancel := context.WithTimeout(ctx, pythonTimeout)
 		defer cancel()
 		ready, err := s.cfg.TaskEngine(io.Discard).Ready(ctx)

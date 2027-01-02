@@ -4,6 +4,8 @@ import type { TasksSetup } from '@/api/setup'
 import { errorMessage } from '@/lib/errorMessage'
 
 const ASK_EVERY_MS = 2000
+/** So many questions in a row go wrong before the page says so, and waits for the user. */
+const MOST_FAILURES = 3
 
 /** Why the ticket engine cannot be chosen now, "" when it can. */
 function whyNot(setup: TasksSetup | null, failure: string | null): string {
@@ -23,16 +25,21 @@ export function useTasksSetup(isWanted: boolean, stamp = '') {
 
   // Counts the questions: an answer that comes after a newer question, or once nobody wants it, says nothing any more.
   const asked = useRef(0)
+  const failed = useRef(0)
 
   const ask = useCallback(async (what: () => Promise<TasksSetup>) => {
     const mine = ++asked.current
     try {
       const now = await what()
       if (mine !== asked.current) return
+      failed.current = 0
       setSetup(now)
       setFailure(null)
     } catch (error) {
-      if (mine === asked.current) setFailure(errorMessage(error))
+      if (mine !== asked.current) return
+      setFailure(errorMessage(error))
+      // What was known says nothing about now: an install may long be over.
+      if (++failed.current >= MOST_FAILURES) setSetup(null)
     }
   }, [])
   useEffect(() => {
