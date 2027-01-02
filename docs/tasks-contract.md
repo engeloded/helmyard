@@ -94,6 +94,11 @@ Editing begins with `exact`, so an emoji or a second space that was cleaned away
 cannot be shown exactly is not `editable`, nor is a title with control characters or with ones that turn the writing direction. A label is removed by the exact name that the user
 was shown a cleaned form of (`names`), never by what looks like it now; `more` names the lists of which not every entry is shown. Both `from` and `to` have to be sent: one that is left out is refused, and not taken for empty.
 
+**A field with `options` shows the label, and says the value beside it**: `seen[field]` for one value, `names[field][label]` for each entry of a list. It
+is the value itself, not a digest. `from` is `seen[field]` where it is there, else what is shown. `remove` takes `names[field][label]` where it is there,
+else the entry. `to` and `add` take an option's `value`. The select of the page marks the option whose `value` is `seen`, or without `seen` the one whose
+`value` or `label` is what is shown. Nothing else looks a value up by its label for what a ticket has.
+
 The adapter reads the ticket itself right before it writes, past every cache. If the field is no longer `from`, nothing is written, and the
 outcome has the value of now. The page shows both, and the user decides. Changes of other fields do not disturb.
 
@@ -228,7 +233,7 @@ names a type, a field or a value that is gone is shown as such, by name, and nev
 ### Moves that ask
 
 - A move of `Detail.Moves` can have an id, `move`, and `asks`: the fields that can or have to be given with it. Each has what the ticket has
-  there (`now`) and what to give as `from` (`seen`).
+  there (`now`) and what to give as `from` (`seen`). A value in `with` takes its `from` from there, never from the ticket.
 - A change of `status` names the move and gives the values in `with`, each `from` what the user saw `to` a list. **A field that the user did not
   touch is left out of `with`, and keeps its value. An empty `to` clears the field**, and only what the user cleared sends one. A `to` that is
   missing is refused.
@@ -298,7 +303,7 @@ to 23 that need something new run against no adapter yet: a small source inside 
 | 9 | One change is one field, or one move with its values. Every `from` is compared right before the write. A move is held to what the ticket asks for then | `conflict`, `move with values`, `move beyond what is asked` |
 | 10 | What the source did is read back. No answer is `unsure`, and nothing is sent twice | `lost writes`, `move without an answer` |
 | 11 | `back` brings the exact old value, or is missing | `back`, `move with values` |
-| 12 | Shown words are distinct on a ticket, and a change uses the exact value: what `seen`, `options` or `names` say, and the words only without them | `exact`, `same names` |
+| 12 | Shown words are distinct on a ticket, and a change uses the exact value: what `seen` or `names` say, and the words only without them; a new value is an option's `value` | `exact`, `same names`, `values beside labels` |
 | 13 | A form belongs to a type, required fields that cannot be given are named, and `lost` has ids | `form` |
 | 14 | Lookups, forms and relations stay inside the project's boards, also for a ticket that was moved | `borders` |
 | 15 | No text, title, login or reason of a field is in an error's words or in a log | `silent` |

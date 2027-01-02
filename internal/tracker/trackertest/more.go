@@ -124,6 +124,7 @@ func (s *suite) filters(such func(tracker.Filter) bool) bool {
 var mores = []more{
 	{"refused lists", always, never, (*suite).refusedLists},
 	{"refused values", always, never, (*suite).refusedValues},
+	{"values beside labels", always, never, (*suite).beside},
 	{"declared", lists, never, (*suite).declared},
 	{"every", func(s *suite) bool { return s.filters(func(f tracker.Filter) bool { return f.Every }) }, never, (*suite).every},
 	{"me", func(s *suite) bool { return s.filters(func(f tracker.Filter) bool { return f.Me != "" }) }, never, (*suite).me},

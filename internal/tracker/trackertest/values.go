@@ -11,8 +11,8 @@ import (
 	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
-// given is what a change gives for a value that the ticket shows: what its Seen or Names say, else
-// the value of the option of that label, and the words themselves only where there is none of these.
+// given is what a change gives for a value that the ticket shows: what its Seen or Names say, and
+// else the words themselves, as the page does it. It never looks a value up by its label.
 func (s *suite) given(d tracker.Ticket, field, shown string) string {
 	if exact, ok := d.Names[field][shown]; ok {
 		return exact
@@ -20,7 +20,55 @@ func (s *suite) given(d tracker.Ticket, field, shown string) string {
 	if exact, ok := d.Seen[field]; ok {
 		return exact
 	}
-	return s.option(field, shown)
+	return shown
+}
+
+// beside holds a source with ids to say the value of each label that a ticket shows.
+func (s *suite) beside(t *testing.T) {
+	for _, d := range s.listed(t, tracker.Query{}) {
+		for _, f := range s.board.Fields {
+			for _, shown := range shownIn(d, f.ID) {
+				var values []string
+				isValue := false
+				for _, o := range f.Options {
+					isValue = isValue || o.Value == shown
+					if o.Label == shown {
+						values = append(values, o.Value)
+					}
+				}
+				if isValue || len(values) == 0 {
+					continue
+				}
+				said := d.Seen[f.ID]
+				if f.Kind.Many() {
+					said = d.Names[f.ID][shown]
+				}
+				if !slices.Contains(values, said) {
+					t.Errorf("%s shows %q in %s, and says %q for it, want one of %q", d.Key, shown, f.ID, said, values)
+				}
+			}
+		}
+	}
+}
+
+// shownIn is what a ticket shows in a field that can have options.
+func shownIn(t tracker.Ticket, field string) []string {
+	switch field {
+	case tracker.FieldStatus:
+		return []string{t.Status}
+	case tracker.FieldType:
+		return []string{t.Type}
+	case tracker.FieldPriority:
+		if t.Priority == nil {
+			return nil
+		}
+		return []string{t.Priority.Name}
+	case tracker.FieldLabels:
+		return t.Labels
+	case tracker.FieldPeople:
+		return t.People
+	}
+	return t.Extra[field]
 }
 
 // option is the value of the board's option of that label, where one alone has it.

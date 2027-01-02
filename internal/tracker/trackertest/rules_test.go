@@ -17,7 +17,7 @@ var breaks = map[string]string{
 	"does not compare an own field": "own", "same words": "same names", "has a form without a title": "form", "does not say what it lost": "form",
 	"offers what is outside": "borders", "takes what is outside": "borders", "reads what was moved away": "borders",
 	"puts the reason into its words": "silent", "logs a title": "silent",
-	"ignores every": "every", "shows the key of a ticket that moved away": "moved at once", "gives no key and does not say unread": "moved at once", "lets a key past the filters": "hidden", "does not find a hidden ticket by its key alone": "hidden",
+	"ignores every": "every", "says a priority only by its label": "values beside labels", "shows the key of a ticket that moved away": "moved at once", "gives no key and does not say unread": "moved at once", "lets a key past the filters": "hidden", "does not find a hidden ticket by its key alone": "hidden",
 	"does not say that it finds direct ones": "direct", "declares a filter without values": "declared", "keeps the time of a date": "between",
 	"joins a search without parentheses": "raw", "takes me for everybody": "me", "lists what is hidden": "hidden", "cannot find a hidden key": "hidden",
 	"gets a level wrong": "types", "drops those without a value": "not", "leaves nothing out": "not", "leaves the ends out": "between",

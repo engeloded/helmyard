@@ -193,7 +193,9 @@ func (f *fake) ticket(key string) tracker.Ticket {
 	}
 	if p := r.one("priority"); p != "" {
 		t.Priority = &tracker.Priority{Name: word("priority", p), Rank: slices.IndexFunc(options["priority"], func(o tracker.Offer) bool { return o.Value == p })}
-		t.Seen["priority"] = p
+		if !f.is("says a priority only by its label") {
+			t.Seen["priority"] = p
+		}
 	}
 	for _, id := range []string{"component", "reviewer", "effort", "due", "points"} {
 		if r[id] != nil {
