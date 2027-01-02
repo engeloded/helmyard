@@ -140,6 +140,9 @@ A run that leaves jobs out also leaves the iframe burst out of "Browser / visibl
 iframe churn stay, with the same limits. The burst runs whenever everything does. When it fails in a nightly, look for the
 cause and do not raise the limits.
 
+A run that leaves jobs out takes this measurement on ARM only, as GitHub's ARM machines are alike and those with x86 are not.
+Whenever everything runs, it is taken on both, with the same limits.
+
 Everything runs for every other file, so also for a new package or folder until it is listed. That includes tmux and the
 terminal, starting, stopping and reconciling agents, Browser and the editor, migrations, install, update, packaging and
 signing, the command line, `.github/`, the Makefile, the modules of Go, the packages of the web app and any code for one

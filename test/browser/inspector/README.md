@@ -78,7 +78,7 @@ and applies the same motion and control thresholds to all three scenarios. The i
 everything: every night, by hand, for a release and for a change of a sensitive area. It measures the shared runner as
 much as Browser, so a reduced run sets `SESSIONBAY_INSPECTOR_BURST=skip`; without that value it runs. When it fails in a
 nightly, look for the cause and do not raise the limits. It uploads the required reports as
-`browser-scroll-motion`. A companion runs the same gesture and checks with Chromium's headless screencast
+`browser-scroll-motion-RUNNER`. A companion runs the same gesture and checks with Chromium's headless screencast
 observer, which adds another capture and JPEG encode while the gesture is active. CI records the companion
 exit code and reports as diagnostic data. The hosted functional job still uses a coverage-instrumented build.
 
