@@ -127,7 +127,10 @@ const dayOf = (at: string) => at.slice(0, 10)
 function Body({ board, task, tasks, relations, alone, wish, lines: allLines, save, onReread, onPlan, ...context }: Omit<Props, 'task' | 'error' | 'taskKey' | 'onClose' | 'onCopyLink'> & { task: TaskDetail }) {
   const [draft, setDraft] = useState<TextDraft | null>(null)
   const comment = useComment(board, task.key, onReread)
-  const lines = useMemo(() => allLines.of(board, task.key), [allLines, board, task.key])
+  // By the names alone: each reading brings the board as another object, and a line that is open but
+  // not written in yet would be taken for one of a ticket that was left.
+  const { project, id } = board
+  const lines = useMemo(() => allLines.of({ project, id }, task.key), [allLines, project, id, task.key])
   const isDirty = (draft !== null && draft.text !== draft.first) || comment.text.trim() !== ''
   const leaving = useBlocker({
     shouldBlockFn: ({ current, next }) => {

@@ -4,7 +4,7 @@ import { createBrowserHistory } from '@tanstack/react-router'
 import type { TaskOutcome } from '../api/tasks'
 import { APIError } from '../api/types'
 import { hasEdits, PAGE } from '../lib/workspace/edits'
-import { resetWorld, world } from './homeWorld'
+import { resetWorld, snapshotOf, world } from './homeWorld'
 import { boardOf, detailOf, field, onScreen, projectOf, serve, taskApi, taskOf } from './tasksWorld'
 import { openPage, openPageIn } from './tasksHarness'
 
@@ -64,6 +64,18 @@ describe('changing one ticket', () => {
     expect(within(within(panel).getByRole('combobox', { name: 'Status' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['Open', 'Doing'])
     for (const name of [/Edit/, /Remove/]) expect(within(panel).queryByRole('button', { name })).toBeNull()
     expect(within(panel).queryByRole('textbox')).toBeNull()
+  })
+
+  it('keeps a line open that is not written in yet, when the boards are read again', async () => {
+    const panel = await openTicket()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit title' }))
+    const read = taskApi.boards.mock.calls.length
+    world.snapshot = snapshotOf([], { tickets_updated_at: '2026-01-02T03:04:05Z' })
+    // The page draws itself anew, as it does for each message of the daemon.
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter tickets' }), { target: { value: 'F' } })
+    await waitFor(() => expect(taskApi.boards.mock.calls.length).toBeGreaterThan(read))
+    await act(async () => {})
+    expect(within(panel).getByRole('textbox', { name: 'Title' })).toHaveValue('First')
   })
 
   it('takes a title back with Escape and saves it once on Enter', async () => {
