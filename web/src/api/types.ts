@@ -824,6 +824,8 @@ export interface ChatPage {
   entries: ChatEntry[]
   /** The cursor of the page before this one, absent at the start of the conversation. */
   older?: string
+  /** The last message of the user before this page. Not set after a cursor. */
+  prompt?: { id: string; text: string }
   /** The cursor of what comes after this page. */
   newer?: string
   /** There is already something after `newer`. */
