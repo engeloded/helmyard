@@ -101,6 +101,21 @@ tickets read anew), and `POST
 A source whose boards have settings of their own is also a `SettingsKeeper` (`settings.go`). Then there are `GET` and `PUT /api/tasks/settings` and
 `POST /api/tasks/settings/check`, and the board says `settings`. `POST /api/tasks/started` is what the page tells after a start. All of them name the project too, and the board of another project is not found.
 
+## Where a write goes
+
+A project, a board and a key can mean another ticket once the configuration gives the project another source. So `GET /api/tasks/projects`
+gives each project an `origin`, and `GET /api/tasks` gives the project's beside its boards. It is a digest of the mode, the site and cloud id,
+the email of the login, the owners of GitHub's repositories and, with SessionBay Tasks, the folder. It shows none of them, and no token goes into
+it. Which account `gh` is logged in with is not part of it.
+
+Every write of a ticket sends it back as `origin`: `create`, `change`, `comment`, `started`, `apply`, both of the settings, and the `ticket` of
+`PATCH /api/sessions/{id}` unless its key is empty. With another one, or with none, it is refused with 409 and no source is asked. So a script reads
+it before it writes. The page keeps the one that it read first until it is loaded again, and keeps what was typed.
+
+`create` and `comment` take an `operation`, an id that the caller makes. The same request with the same id gets the first answer and writes nothing,
+also while the first still runs. The answer is kept in memory for ten minutes. The page sends the same id again only while the daemon has not
+answered, such as after a lost connection.
+
 ## Changes and conflicts
 
 **One change is one field of one ticket**, so it cannot succeed by half. A value goes `from` what the user saw `to` a new one. A list
