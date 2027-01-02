@@ -13,6 +13,7 @@ import { useBrowserStream } from '@/hooks/useBrowserStream'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { usePanePlace } from '@/hooks/usePane'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
+import { cn } from '@/lib/utils'
 import { useSidebarLayout } from '@/lib/view'
 import { enteredWebAddress, webAddress } from '@/lib/workspace/browser'
 import { IN_PANE } from '@/lib/workspace/pane'
@@ -92,30 +93,34 @@ function BrowserViewer({ back }: { back: ReactNode }) {
             <RotateCw aria-hidden="true" className="size-4" />
           </Button>
         </Tip>
-        <Input
-          ref={address}
-          aria-label="URL"
-          aria-invalid={error !== ''}
-          aria-describedby={error ? errorId : undefined}
-          placeholder="https://example.com"
-          inputMode="url"
-          enterKeyHint="go"
-          autoCapitalize="none"
-          autoComplete="off"
-          spellCheck={false}
-          readOnly={!control}
-          className="min-w-0 flex-1"
-          value={control ? draft ?? currentUrl : currentUrl}
-          onChange={(event) => {
-            setError('')
-            setDraft(event.target.value)
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape') return
-            setDraft(null)
-            setError('')
-          }}
-        />
+        <div className="@container relative min-w-0 flex-1">
+          <Input
+            ref={address}
+            aria-label="URL"
+            aria-invalid={error !== ''}
+            aria-describedby={error ? errorId : undefined}
+            placeholder="https://example.com"
+            inputMode="url"
+            enterKeyHint="go"
+            autoCapitalize="none"
+            autoComplete="off"
+            spellCheck={false}
+            readOnly={!control}
+            className={cn('w-full', state?.loading && '@min-[12rem]:pr-20')}
+            value={control ? draft ?? currentUrl : currentUrl}
+            onChange={(event) => {
+              setError('')
+              setDraft(event.target.value)
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return
+              setDraft(null)
+              setError('')
+            }}
+          />
+          {/* A row above the page would resize the page twice at every load. In a narrow pane there is no room to see it. */}
+          {state?.loading && <p role="status" className="sr-only text-sm text-muted-foreground @min-[12rem]:not-sr-only @min-[12rem]:pointer-events-none @min-[12rem]:absolute @min-[12rem]:inset-y-0 @min-[12rem]:right-3 @min-[12rem]:flex @min-[12rem]:items-center">Loading…</p>}
+        </div>
         <Button type="submit" size="sm" className="shrink-0" disabled={!control || !(draft ?? currentUrl).trim()}>Go</Button>
         {control && <BrowserClipboard trigger={clipboard} selection={stream.selection} send={send} />}
         <Tip label="DevTools" side="bottom">
@@ -131,11 +136,10 @@ function BrowserViewer({ back }: { back: ReactNode }) {
             {disconnected && <Button type="button" variant="outline" size="sm" onClick={stream.reconnect}>Reconnect</Button>}
           </div>
         )}
-        {state && (!control || state.secondary || state.loading) && (
+        {state && (!control || state.secondary) && (
           <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5 text-sm text-muted-foreground">
             {!control && <><p>View only</p><Button type="button" variant="outline" size="sm" onClick={() => send({ kind: 'take' })}>Take control</Button></>}
             {control && state.secondary && <Button type="button" variant="outline" size="sm" onClick={() => send({ kind: 'return' })}>Return to main page</Button>}
-            {state.loading && <p role="status">Loading…</p>}
           </div>
         )}
         {error && control && <p id={errorId} role="alert" className="px-3 py-2 text-sm text-destructive-text">{error}</p>}
