@@ -272,7 +272,7 @@ const maxBoards = 20
 // settings stay in the file.
 func (r *reader) checkTasks(c *Config) {
 	if at := r.at["tasks"]; at != nil {
-		r.warnings = append(r.warnings, fmt.Sprintf("%s:%d: tasks: each project has its own tickets now, so this does nothing; move it into the project, as projects.NAME.tasks", r.file, at.Line))
+		r.warnings = append(r.warnings, fmt.Sprintf("%s:%d: tasks: each project has its own tickets now, so this does nothing; give each project whose tickets you want its own projects.NAME.tasks, with boards: [KEY] for its project in Jira", r.file, at.Line))
 	}
 	held := false
 	folders := map[string]string{}

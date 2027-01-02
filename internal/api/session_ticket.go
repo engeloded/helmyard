@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/tracker"
 )
@@ -17,6 +18,21 @@ func project(key string) string {
 	return ""
 }
 
+// foreign is the other project that the start of the key names, "" for none, where the tickets of the named project
+// are all that Jira has: without boards it also lists those whose code is in another folder, which is never opened in
+// this one.
+func (s *Server) foreign(name, key string) string {
+	own, prefix := s.cfg.Config.Projects[name], project(key)
+	if own.Tasks.Mode != config.TasksJira || len(own.Tasks.Boards) > 0 {
+		return ""
+	}
+	other := s.cfg.Config.Projects[prefix].Folder
+	if other == "" || tracker.RealFolder(other) == tracker.RealFolder(own.Folder) {
+		return ""
+	}
+	return prefix
+}
+
 // launchFolder is where the session about a ticket opens if the caller names no folder, "" when nothing says it.
 func (s *Server) launchFolder(ctx context.Context, body launchBody) (string, error) {
 	if body.TicketProject == "" {
@@ -25,6 +41,10 @@ func (s *Server) launchFolder(ctx context.Context, body launchBody) (string, err
 	p, err := s.cfg.Tickets.Named(body.TicketProject)
 	if err != nil {
 		return "", invalidRequest(tracker.As(err).Message)
+	}
+	if other := s.foreign(p.Name, body.TicketKey); other != "" {
+		return "", invalidRequest(body.TicketKey + " is of project " + other + ", which has its own folder: give that project its own tickets, as projects." +
+			other + ".tasks with boards: [" + other + "], or name the folder to work in")
 	}
 	return ticketFolder(ctx, p, body.TicketBoard, body.TicketKey), nil
 }
