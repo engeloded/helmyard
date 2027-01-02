@@ -25,6 +25,8 @@ export interface ProjectDraft {
   name: string
   folder: string
   tasks: TasksChoice
+  /** The file has it under this key, which the setup therefore cannot change. */
+  saved?: boolean
 }
 
 /** What the user chooses in the setup. */
@@ -74,7 +76,7 @@ export const draftOf = (settings: SetupSettings, fields: ConfigField[], defaultA
   hideDetails: settings.alerts.hide_titles,
   updateCheck: settings.updates.check,
   palette: settings.theme.palette,
-  projects: settings.projects.map(({ name, folder, tasks }) => ({ name, folder, tasks: choiceOf(tasks) })),
+  projects: settings.projects.map(({ name, folder, tasks }) => ({ name, folder, tasks: choiceOf(tasks), saved: true })),
   listen: readListen(settings.listen),
   ntfy: ntfyOf(settings),
   publicUrl: settings.public_url,
@@ -126,11 +128,14 @@ function applyTasks(text: string, { name, tasks }: ProjectDraft, before: Project
   if (tasks.email !== old.email) put('email', `The Jira email of ${name}`, tasks.email, tasks.email)
   if (!same(tasks.token, old.token)) put('token', `The Jira token of ${name} is`, tasks.token, inWords(tasks.token))
   if (tasks.cloudId !== old.cloudId) put('cloud_id', `The Jira cloud ID of ${name}`, tasks.cloudId || undefined, tasks.cloudId || 'none')
-  if (isNew && before) {
-    // Repositories of GitHub would make the file invalid.
-    const boards = before.boards.filter((board) => PROJECT.test(board))
-    if (boards.length < before.boards.length) put('boards', `The boards of ${name}`, boards.length > 0 ? boards : undefined, boards.join(', ') || 'none')
-    if (before.write) changes.push({ what: `Tickets of ${name} can be changed in`, is: wordOf('jira') })
+  if (before) {
+    // The same key on another site is another project, and repositories of GitHub would make the file invalid.
+    const isOtherSite = old.site !== '' && bare(tasks.site) !== bare(old.site)
+    const boards = isOtherSite ? [] : before.boards.filter((board) => PROJECT.test(board))
+    if ((isNew || isOtherSite) && boards.length < before.boards.length) {
+      put('boards', `The boards of ${name}`, boards.length > 0 ? boards : undefined, boards.join(', ') || (isOtherSite ? `none, as they were those of ${old.site}` : 'none'))
+    }
+    if (isNew && before.write) changes.push({ what: `Tickets of ${name} can be changed in`, is: wordOf('jira') })
   }
   return { text: next, changes }
 }
@@ -139,6 +144,9 @@ export interface Change {
   what: string
   is: string
 }
+
+/** The one block of tickets for the whole app, which older files have and which does nothing any more. */
+export const hasOldTasks = (text: string): boolean => valueAt(readConfig(text), ['tasks']) !== undefined
 
 /** The text with what the user chose, and each change in words. What stays as it was is not
  *  written, so that a default remains one. */

@@ -9,11 +9,13 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/install"
 	"github.com/engeloded/sessionbay/internal/service"
 	"github.com/engeloded/sessionbay/internal/tasks"
@@ -40,12 +42,20 @@ func tasksCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	flags := flag.NewFlagSet("tasks "+args[0], flag.ContinueOnError)
 	var do func(context.Context, *tasks.Tasks) error
+	var home string
+	var getenv func(string) string
 	switch args[0] {
 	case "install":
 		mcp := flags.Bool("mcp", false, "")
 		do = func(ctx context.Context, t *tasks.Tasks) error { return t.Install(ctx, *mcp) }
 	case "uninstall":
+		force := flags.Bool("force", false, "")
 		do = func(ctx context.Context, t *tasks.Tasks) error {
+			if !*force {
+				if err := refuseUsedTasks(home, getenv); err != nil {
+					return err
+				}
+			}
 			if err := t.Uninstall(ctx); err != nil {
 				return err
 			}
@@ -62,12 +72,36 @@ func tasksCommand(args []string, stdout, stderr io.Writer) int {
 		if h.UID == 0 {
 			return errors.New("do not run this as root: it is for the user who runs it")
 		}
-		t, err := tasksOf(h.Home, func(name string) string { return h.Env[name] }, h.Out)
+		home, getenv = h.Home, func(name string) string { return h.Env[name] }
+		t, err := tasksOf(home, getenv, h.Out)
 		if err != nil {
 			return err
 		}
 		return do(ctx, t)
 	})
+}
+
+// refuseUsedTasks refuses to remove the engine while a project of the file takes its tickets from it, which
+// would leave a Tasks page that only fails. The browser refuses then too.
+func refuseUsedTasks(home string, getenv func(string) string) error {
+	at, err := appdir.Find(home, getenv)
+	if err != nil {
+		return err
+	}
+	c, err := config.Load(at.Config, home)
+	if err != nil {
+		return fmt.Errorf("cannot tell which projects use SessionBay Tasks, and --force removes it all the same: %w", err)
+	}
+	var used []string
+	for _, name := range c.ProjectOrder {
+		if c.Projects[name].Tasks.Mode == config.TasksBuiltin {
+			used = append(used, name)
+		}
+	}
+	if len(used) > 0 {
+		return fmt.Errorf("SessionBay Tasks is used by %s: choose something else there first, or remove it all the same with --force", strings.Join(used, ", "))
+	}
+	return nil
 }
 
 func tasksStatus(t *tasks.Tasks, stdout io.Writer) error {

@@ -370,7 +370,7 @@ func TestSettingsFiles(t *testing.T) {
 	// No two names differ in case alone: on a Mac they would be one file.
 	for name, content := range map[string]string{
 		"shop.json": `{"root": "/srv/shop"}`, "full.json": `{"version": 1, "root": "/x", "ids": {}}`,
-		".shop.json.tmp-12": "{", "notes.json": `{"text": "mine"}`, "Store.json": `{"root": "/srv/shop"}`,
+		".shop.json.tmp-12": "{", ".shop.json.a1b2_c3d.tmp": "{", ".shop.json.mine.tmp": "x", ".shop.json.tmp": "x", "notes.json": `{"text": "mine"}`, "Store.json": `{"root": "/srv/shop"}`,
 		"more.json": `{"root": "/x", "mine": 1}`, "broken.json": "{", "relative.json": `{"root": "x"}`, "board.db": "x",
 	} {
 		if err := os.WriteFile(filepath.Join(folder, name), []byte(content), 0o600); err != nil {
@@ -382,7 +382,7 @@ func TestSettingsFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	names, err := SettingsFiles(folder)
-	if want := []string{".shop.json.tmp-12", "full.json", "shop.json"}; err != nil || !slices.Equal(names, want) {
+	if want := []string{".shop.json.a1b2_c3d.tmp", ".shop.json.tmp-12", "full.json", "shop.json"}; err != nil || !slices.Equal(names, want) {
 		t.Errorf("%q %v", names, err)
 	}
 	if names, err := SettingsFiles(filepath.Join(folder, "none")); len(names) != 0 || err != nil {
@@ -432,5 +432,33 @@ func TestThePackageListsAgree(t *testing.T) {
 	linux, mac := versions("linux"), versions("darwin")
 	if len(linux) < 5 || !slices.Equal(linux, mac) {
 		t.Errorf("linux %q, macOS %q", linux, mac)
+	}
+}
+
+func TestPlaces(t *testing.T) {
+	folder := t.TempDir()
+	for name, content := range map[string]string{
+		"a.json":            `{"root": "/srv/a"}`,
+		"b.json":            `{"root": "/srv/b", "files": {"folder": "doc/tickets"}}`,
+		"c.json":            `{"root": "/srv/c", "backend": "sqlite", "sqlite": {"path": "/db/c.db"}, "publish": {"remote": "https://me:pw@git.example/c.git?x=pw"}}`,
+		"d.json":            `{"root": "/srv/d", "backend": "sqlite", "sqlite": {"path": "/db/d.db"}, "publish": {"remote": "ssh://git@git.example/d.git"}}`,
+		"e.json":            `{"root": "/srv/e", "backend": "sqlite", "sqlite": {"path": "/db/e.db"}, "publish": {"remote": "me:pw@git.example:e.git"}}`,
+		".a.json.tmp-1":     "{",
+		"not-settings.json": `{"mine": 1}`,
+	} {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := Places(folder)
+	want := []Place{
+		{Project: "a", Board: "/srv/a/tasks"},
+		{Project: "b", Board: "/srv/b/doc/tickets"},
+		{Project: "c", Board: "/db/c.db", Publish: "https://git.example/c.git", Database: true},
+		{Project: "d", Board: "/db/d.db", Publish: "ssh://git@git.example/d.git", Database: true},
+		{Project: "e", Board: "/db/e.db", Publish: "git.example:e.git", Database: true},
+	}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("%+v %v", got, err)
 	}
 }

@@ -144,3 +144,39 @@ func TestTheInstallerKnowsTheTicketEngine(t *testing.T) {
 	}
 	var _ install.Tasks = h.Tasks
 }
+
+func TestTasksAreNotRemovedFromUnderAProject(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root is refused")
+	}
+	binary, home := program(t), t.TempDir()
+	path := filepath.Join(home, ".config", "sessionbay", "config.yaml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range []struct {
+		config string
+		args   []string
+		code   int
+		says   string
+	}{
+		{"projects:\n  shop: {folder: /w/shop, tasks: {mode: builtin}}\n  lab: {folder: /w/lab}\n", nil, exitFailed, "used by shop: "},
+		{"projects:\n  shop: {folder: /w/shop, tasks: {mode: builtin}}\n", []string{"--force"}, exitOK, "not installed"},
+		{"projects: [\n", nil, exitFailed, "--force"},
+		{"projects: [\n", []string{"--force"}, exitOK, "not installed"},
+		{"projects:\n  shop: {folder: /w/shop}\n", nil, exitOK, "not installed"},
+	} {
+		if err := os.WriteFile(path, []byte(one.config), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(binary, append([]string{"tasks", "uninstall"}, one.args...)...)
+		cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}
+		out, err := cmd.CombinedOutput()
+		if cmd.ProcessState == nil {
+			t.Fatal(err)
+		}
+		if cmd.ProcessState.ExitCode() != one.code || !strings.Contains(string(out), one.says) {
+			t.Errorf("%q %q: %d %s", one.config, one.args, cmd.ProcessState.ExitCode(), out)
+		}
+	}
+}

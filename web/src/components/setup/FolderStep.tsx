@@ -10,6 +10,8 @@ export type WrongFolders = Record<string, string>
 
 const plain = { spellCheck: false, autoCapitalize: 'none', autoCorrect: 'off', autoComplete: 'off' } as const
 
+const SAVED = 'setup-saved-key'
+
 /** The folders of the projects. */
 export function FolderStep({ draft, onChange, wrong = {} }: { draft: Draft; onChange: (next: Draft) => void; wrong?: WrongFolders }) {
   const choices = useFolderChoices()
@@ -20,10 +22,15 @@ export function FolderStep({ draft, onChange, wrong = {} }: { draft: Draft; onCh
       <div className="space-y-2">
         <p className="font-medium">Project folders</p>
         <p className="text-muted-foreground">The home page offers them to start in. The key is a short name. For tickets it is the part before the number, such as PROJ. You can leave this empty.</p>
+        {draft.projects.some((one) => one.saved) && (
+          <p id={SAVED} className="text-muted-foreground">
+            The key of a saved project is fixed here. To rename it, change the configuration file.
+          </p>
+        )}
         {draft.projects.map((project, i) => (
           <div key={i} role="group" aria-label={`Project ${i + 1}`} className="space-y-1">
             <div className="flex gap-2">
-              <input className={`${inputClass} !w-28 shrink-0`} aria-label="Key" placeholder="PROJ" value={project.name} onChange={(e) => setProject(i, { name: e.target.value.trim() })} {...plain} />
+              <input className={`${inputClass} !w-28 shrink-0 read-only:bg-muted read-only:text-muted-foreground`} readOnly={project.saved} aria-describedby={project.saved ? SAVED : undefined} aria-label="Key" placeholder="PROJ" value={project.name} onChange={(e) => setProject(i, { name: e.target.value.trim() })} {...plain} />
               <FolderField className={`${inputClass} font-mono md:text-[13px]`} aria-label="Folder" placeholder="~/code/project" value={project.folder} choices={choices} onPick={(folder) => setProject(i, { folder })} />
             </div>
             {wrong[project.folder] && (

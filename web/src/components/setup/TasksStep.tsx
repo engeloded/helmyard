@@ -1,6 +1,8 @@
+import { Link } from '@tanstack/react-router'
 import type { SetupSettings } from '@/api/setup'
 import type { ConfigField } from '@/api/types'
 import { inputClass } from '@/components/settings/inputClass'
+import { Alert } from '@/components/ui/alert'
 import type { useTasksSetup } from '@/hooks/useTasksSetup'
 import { boundToSite, choiceOf, isJiraEmpty, leftLogin, withSite, type Draft, type ProjectDraft, type TasksChoice, type TasksMode } from '@/lib/setupText'
 import { ENGINE_CARD, EngineSetup } from './EngineSetup'
@@ -23,6 +25,8 @@ interface Props {
   /** The projects as they are in force. */
   was: SetupSettings['projects']
   engine: ReturnType<typeof useTasksSetup>
+  /** The file still has the one block of tickets for the whole app. */
+  hasOldBlock?: boolean
 }
 
 /** The command that makes a project's board. A word that a shell could take apart is left for the user to fill in. */
@@ -34,7 +38,7 @@ const boardCommand = ({ name, folder }: ProjectDraft) => {
 }
 
 /** How the user manages the tasks of each project. */
-export function TasksStep({ fields, draft, onChange, was, engine }: Props) {
+export function TasksStep({ fields, draft, onChange, was, engine, hasOldBlock = false }: Props) {
   const projects = draft.projects.filter(({ name, folder }) => name !== '' && folder !== '')
   const before = (name: string) => was.find((one) => one.name === name)?.tasks?.mode ?? 'off'
   const set = (at: ProjectDraft, change: Partial<TasksChoice>) => onChange({ ...draft, projects: draft.projects.map((one) => (one === at ? { ...one, tasks: { ...one.tasks, ...change } } : one)) })
@@ -67,6 +71,11 @@ export function TasksStep({ fields, draft, onChange, was, engine }: Props) {
           ))}
         </ul>
       </div>
+      {hasOldBlock && (
+        <Alert variant="warning">
+          Tickets belong to a project now. The <code className="font-mono">tasks:</code> block at the top of your configuration does nothing, and its login is no longer used.
+        </Alert>
+      )}
       {projects.length === 0 && <p>Tickets belong to a project. To have some, go back and add a project with its folder. Without one there are no tasks.</p>}
       {projects.length > 0 && engine.why && (
         <div>
@@ -107,6 +116,15 @@ export function TasksStep({ fields, draft, onChange, was, engine }: Props) {
           </div>
         )
       })}
+      {projects.length > 0 && (
+        <p className="text-muted-foreground">
+          For GitHub Issues, choose it after the setup in{' '}
+          <Link to="/settings/$section" params={{ section: 'projects' }} target="_blank" className="font-medium text-foreground underline underline-offset-2">
+            Settings, Projects
+          </Link>
+          , or in the configuration file.
+        </p>
+      )}
       {projects.length > 0 && (
         <section id={ENGINE_CARD} aria-label="SessionBay Tasks" className="scroll-mt-4 space-y-2 rounded-xl border border-border p-4">
           <h3 className="font-medium">SessionBay Tasks</h3>

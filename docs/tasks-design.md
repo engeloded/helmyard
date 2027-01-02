@@ -13,7 +13,7 @@ over MCP. It came from another repository, without its history. What belonged to
 | Where | What |
 |---|---|
 | `tasks/sessionbay_tasks`, `tasks/taskctl.py` | The engine, Python 3.11 or later, standard library only |
-| `tasks/requirements.txt` | The MCP server's packages, all versions fixed, with checksums |
+| `tasks/requirements.txt`, on a Mac `requirements-macos.txt` | The MCP server's packages, all versions fixed, with checksums |
 | `tasks/embed.go`, `internal/tasks` | The engine inside the program: install, start, remove |
 | `<config>/tasks/<project>.json` | One settings file for each project |
 | `<data>/tasks/{engine,mcp,installed}` | What an install makes; all of it can be made again |
@@ -34,6 +34,8 @@ sessionbay taskctl restructure plan.json     merge, split, move and change ticke
 sessionbay taskctl mcp               the MCP server, on standard input and output
 sessionbay tasks status | uninstall
 ```
+
+[install.md](install.md#sessionbay-tasks) says how to connect Claude Code and Codex to the MCP server.
 
 `taskctl` is not put on the `PATH` under its own name, since another copy may have that name.
 

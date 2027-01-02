@@ -171,7 +171,18 @@ Ticket boards on this machine are optional. Nothing of them is installed until y
   `--mcp` nothing is downloaded, and agents cannot use the boards as a tool. `sessionbay tasks status` says what is there, and
   `sessionbay tasks uninstall` removes it.
 
-Boards and tickets stay when it is removed. [Tickets](tasks-contract.md) has the rest.
+Boards and tickets stay when it is removed. `uninstall --purge` of SessionBay deletes its settings files, and names before and
+after where each board is. [Tickets](configuration.md#tickets) says how a project uses it.
+
+To let an agent use the boards as tools, connect it once to the MCP server. SessionBay registers nothing by itself. The setup and
+Settings, Projects show these commands with the path of your program:
+
+```sh
+claude mcp add --scope user sessionbay-tasks -- ~/.local/bin/sessionbay taskctl mcp
+codex mcp add sessionbay-tasks -- ~/.local/bin/sessionbay taskctl mcp
+```
+
+The server serves the board of the project whose folder the agent runs in.
 
 ## Uninstall
 

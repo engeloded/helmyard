@@ -37,6 +37,8 @@ export type TasksSetup =
       mcp: boolean
       /** The version that runs it or would, "" without one. */
       python: string
+      /** Where SessionBay is, for the command that connects an agent. */
+      program: string
       /** Why it cannot be installed, "" when it can. */
       problem: string
       /** The projects that have it, in force or saved. It cannot be removed before they leave. */

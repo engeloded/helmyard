@@ -25,7 +25,7 @@ import { useSetup, type Outcome } from '@/hooks/useSetup'
 import { useTasksSetup } from '@/hooks/useTasksSetup'
 import { errorMessage } from '@/lib/errorMessage'
 import { isLoopback, writeListen } from '@/lib/listen'
-import { applyDraft, isJiraUntouched, isWrapperEmpty, wrongDraft, wrongTasks } from '@/lib/setupText'
+import { applyDraft, hasOldTasks, isJiraUntouched, isWrapperEmpty, wrongDraft, wrongTasks } from '@/lib/setupText'
 import { Alert } from '@/components/ui/alert'
 
 const WAY_NAMES: Record<RemoteWay, string> = { tailscale: 'Tailscale', cloudflare: 'Cloudflare', other: 'your own https address' }
@@ -111,7 +111,7 @@ export function SetupPage() {
     } else if (name === 'Projects') {
       body = <FolderStep draft={draft} onChange={setDraft} wrong={badFolders} />
     } else if (name === 'Tasks') {
-      body = <TasksStep fields={info.jira_fields} draft={draft} onChange={setDraft} was={settings.projects} engine={engine} />
+      body = <TasksStep fields={info.jira_fields} draft={draft} onChange={setDraft} was={settings.projects} engine={engine} hasOldBlock={hasOldTasks(file.text)} />
     } else if (name === 'Alerts') {
       body = (
         <AlertsStep

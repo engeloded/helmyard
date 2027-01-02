@@ -64,7 +64,7 @@ func (r *rig) taskHost() *taskHost {
 
 type tasksAnswer struct {
 	Supported, Installed, Usable, MCP bool
-	Python, Problem                   string
+	Python, Problem, Program          string
 	Job                               *installJobView
 }
 
@@ -93,7 +93,7 @@ func (r *rig) tasksDone() tasksAnswer {
 func TestTheTicketEngineIsInstalledOnAClick(t *testing.T) {
 	r := newRig(t)
 	r.taskHost()
-	if a := r.tasksAnswer("GET", "/api/setup/tasks", 200); !a.Supported || a.Installed || a.Usable || a.Python != "3.13" || a.Problem != "" || a.Job != nil {
+	if a := r.tasksAnswer("GET", "/api/setup/tasks", 200); !a.Supported || a.Installed || a.Usable || a.Python != "3.13" || a.Problem != "" || a.Job != nil || !filepath.IsAbs(a.Program) {
 		t.Fatalf("%+v", a)
 	}
 	if _, err := os.Stat(tasks.Dir(r.dir)); !os.IsNotExist(err) {
