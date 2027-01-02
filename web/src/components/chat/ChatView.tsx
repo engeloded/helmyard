@@ -307,12 +307,19 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
   const { heading } = position
   const readOn = useCallback(() => {
     const el = list.current
+    if (!el) return
+    // What follows a message that was opened can be calls only, which fold into less than the
+    // screen. Nothing scrolls then, so nobody would ask for the rest.
+    if (held && !held.atEnd && held.entries.length < MAX_FILL && el.scrollHeight <= el.clientHeight + FILL_PX) {
+      void loadNewer()
+      return
+    }
     // Without anything to scroll nobody goes anywhere: there are buttons for both ends.
-    if (!el || el.scrollHeight <= el.clientHeight) return
+    if (el.scrollHeight <= el.clientHeight) return
     if (heading.current === 'up') {
       if (el.scrollTop < READ_ON_PX) void loadOlder()
     } else if (el.scrollHeight - el.scrollTop - el.clientHeight < READ_ON_PX) void loadNewer()
-  }, [heading, loadOlder, loadNewer])
+  }, [held, heading, loadOlder, loadNewer])
   const readOlder = () => {
     heading.current = 'up'
     void loadOlder()
@@ -333,14 +340,6 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
     const timer = setInterval(readOn, READ_ON_MS)
     return () => clearInterval(timer)
   }, [held, readOn])
-
-  // What follows a message can be calls only, which fold into less than the screen. Then nothing
-  // scrolls, so nothing would ask for the rest.
-  useEffect(() => {
-    const el = list.current
-    if (!el || !held || held.atEnd || held.entries.length >= MAX_FILL || el.scrollHeight > el.clientHeight + FILL_PX) return
-    void loadNewer()
-  }, [held, loadNewer])
 
   // The first pages can be shorter than the screen, or hold nothing to show. Without anything to
   // scroll nobody could ask for more. When pages brought nothing the user decides.
