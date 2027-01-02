@@ -1,12 +1,21 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FolderChoice } from '@/api/folderChoice'
 import { FolderField } from '@/components/FolderField'
 import { folderSections } from '@/lib/folderRows'
 
 const screenOf = vi.hoisted(() => ({ phone: false }))
 vi.mock('@/lib/useCoarsePointer', () => ({ useCoarsePointer: () => screenOf.phone }))
-vi.mock('@/api/client', () => ({ getFolders: () => new Promise(() => {}), getPlaces: () => Promise.resolve([]) }))
+const getFolders = vi.hoisted(() => vi.fn())
+vi.mock('@/api/client', () => ({ getFolders, getPlaces: () => Promise.resolve([]) }))
+
+const hang = () => new Promise(() => {})
+getFolders.mockImplementation(hang)
+afterEach(() => {
+  screenOf.phone = false
+  getFolders.mockReset().mockImplementation(hang)
+})
 
 const at = (day: number) => `2026-01-0${day}T00:00:00Z`
 const choices: FolderChoice[] = [
@@ -63,6 +72,117 @@ describe('the list of folders', () => {
     fireEvent.click(within(sheet).getByRole('option', { name: 'Use /new/one' }))
     expect(onPick).toHaveBeenCalledWith('/new/one')
     expect(screen.queryByRole('dialog')).toBeNull()
-    screenOf.phone = false
+  })
+})
+
+/** The field with a parent that keeps its value. */
+function setup(known: FolderChoice[] = choices) {
+  const onPick = vi.fn()
+  function Parent() {
+    const [value, setValue] = useState('/h')
+    return <FolderField aria-label="Folder" value={value} choices={known} onPick={(next) => (onPick(next), setValue(next))} />
+  }
+  render(<Parent />)
+  const field = screen.getByRole('combobox', { name: 'Folder' })
+  const type = (value: string) => fireEvent.change(field, { target: { value } })
+  return { onPick, field, type }
+}
+const has = (names: string[], truncated = false) => async (path: string) => ({ path: path.replace(/^~/, '/h').replace(/(.)\/$/, '$1'), folders: names.map((name) => ({ name })), truncated })
+const option = (name: string | RegExp) => screen.findByRole('option', { name })
+
+describe('typing a folder', () => {
+  const sheet = () => {
+    screenOf.phone = true
+    const all = setup()
+    fireEvent.click(all.field)
+    return { ...all, search: screen.getByLabelText('Search folders') }
+  }
+
+  it('takes a path that ends in a slash with Enter on a phone', () => {
+    const { onPick, search } = sheet()
+    fireEvent.change(search, { target: { value: '/new/one/' } })
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(onPick).toHaveBeenCalledWith('/new/one/')
+  })
+
+  it('browses from the path that was typed on a phone', async () => {
+    const { search } = sheet()
+    fireEvent.change(search, { target: { value: '/new/one' } })
+    fireEvent.click(screen.getByRole('option', { name: 'Browse folders…' }))
+    expect(screen.getByRole('dialog', { name: 'Choose a folder' })).toHaveTextContent('/new/one')
+    await act(async () => {})
+  })
+
+  it('takes a pasted path without the space before it', () => {
+    const { onPick, field, type } = setup()
+    type('  /new/one')
+    fireEvent.blur(field)
+    expect(onPick).toHaveBeenCalledWith('/new/one')
+    expect(field).toHaveValue('/new/one')
+  })
+
+  it('prefers the folder in the typed case', async () => {
+    getFolders.mockImplementation(has(['Code', 'code']))
+    const { field, type } = setup()
+    type('/h/code')
+    await option(/^code/)
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(field).toHaveValue('/h/code')
+  })
+
+  it('keeps the folder when a search word is deleted, and clears it when its own text is', () => {
+    const { onPick, field, type } = setup()
+    type('s')
+    type('')
+    expect(onPick).not.toHaveBeenCalled()
+    expect(field).toHaveValue('')
+    fireEvent.blur(field)
+    expect(field).toHaveValue('/h')
+    type('')
+    expect(onPick).toHaveBeenCalledWith('')
+  })
+
+  it('leaves the keys to an input method while it composes', () => {
+    const { onPick, field, type } = setup()
+    type('site')
+    expect(fireEvent.keyDown(field, { key: 'Enter', isComposing: true })).toBe(true)
+    fireEvent.keyDown(field, { key: 'Escape', isComposing: true })
+    expect(onPick).not.toHaveBeenCalled()
+    expect(field).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('asks once for a pause in typing, and gives up what is no longer wanted', async () => {
+    const { type } = setup()
+    for (const text of ['/a/n', '/a/na', '/a/nam']) type(text)
+    await waitFor(() => expect(getFolders).toHaveBeenCalled())
+    expect(getFolders.mock.calls.map(([path, , , prefix]) => [path, prefix])).toEqual([['/a/', 'nam']])
+    const signal = getFolders.mock.calls[0][4] as AbortSignal
+    expect(signal.aborted).toBe(false)
+    type('/b/')
+    expect(signal.aborted).toBe(true)
+  })
+
+  it('asks again for more letters only when the list was cut, and says that it was', async () => {
+    getFolders.mockImplementation(has(['one'], true))
+    const { type } = setup()
+    type('/a/')
+    await option(/^one/)
+    expect(screen.getByRole('listbox')).toHaveTextContent('Not all folders are listed.')
+    getFolders.mockImplementation(has(['zoo', 'zulu']))
+    type('/a/z')
+    await option(/^zoo/)
+    expect(screen.getByRole('listbox')).not.toHaveTextContent('Not all')
+    type('/a/zu')
+    expect(screen.getByRole('option', { name: /^zulu/ })).toBeInTheDocument()
+    expect(getFolders).toHaveBeenCalledTimes(2)
+  })
+
+  it('completes ~ to the whole path for an older server, which would not know it', async () => {
+    getFolders.mockImplementation(has(['code']))
+    const { field, type } = setup([{ path: '/h', bare: true }])
+    type('~/co')
+    await option(/^code/)
+    fireEvent.keyDown(field, { key: 'Tab' })
+    expect(field).toHaveValue('/h/code/')
   })
 })

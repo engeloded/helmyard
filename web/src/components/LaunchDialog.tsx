@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Bot, RotateCcw, SquareTerminal } from 'lucide-react'
 import { AgentModelSelect, OWN_CHOICE, type ModelChoice } from '@/components/AgentModelSelect'
@@ -73,6 +73,18 @@ function Field({ label, children }: { label: string; children: (id: string) => R
   )
 }
 
+const CHOICES_WAIT_MS = 1000
+
+/** Whether the folders of this server had their time to come. */
+function useLate(server: string) {
+  const [late, setLate] = useState<string | null>(null)
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(server), CHOICES_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [server])
+  return late === server
+}
+
 /** LaunchDialog starts a new session with one of the configured agents, or only a shell. With `start`
  *  it starts an action of a ticket: the daemon fills the fields in and the user may change them. With
  *  `shell` it opens on the shell, in that place, and else on `server`, in `group` of it. */
@@ -107,12 +119,14 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
   const { filter: project } = useProjectFilter(projectNames(snapshot?.projects))
   const projectFolder = snapshot?.projects?.find((one) => one.name === project && (one.server ?? '') === server)?.folder
   // A ticket's session opens in its project's folder, or in one that the user says.
-  // Not one that is gone: the choices have only folders that are there. Where they cannot be read, nothing says so.
-  const usable = projectFolder && choices && (choices.length === 0 || choices.some((one) => one.path === projectFolder))
-  const preselected = choices ? ((usable ? projectFolder : choices[0]?.path) ?? (server ? '' : healthz?.default_cwd) ?? '') : ''
+  // Not one that is gone or does not answer. Where the choices cannot be read, or not soon, nothing says so.
+  const late = useLate(server)
+  const answering = choices?.filter((one) => !one.unanswered)
+  const usable = projectFolder && (choices?.length ? answering?.some((one) => one.path === projectFolder) : choices || late)
+  const preselected = (usable ? projectFolder : choices && (answering?.[0]?.path ?? (server ? '' : healthz?.default_cwd))) || ''
   const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : preselected)
   /** The folder to preselect is still being read. */
-  const waitingForFolder = !start && choices === null && ownFolder === null && !shell?.cwd
+  const waitingForFolder = !start && choices === null && !preselected && ownFolder === null && !shell?.cwd
   const name = ownName ?? filled.answer?.label ?? ''
   const prompt = edited?.text ?? filled.answer?.prompt ?? ''
   /** The answer whose text is shown: an edited one keeps its own, however late another comes. */

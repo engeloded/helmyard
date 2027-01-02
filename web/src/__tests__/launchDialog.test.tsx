@@ -105,7 +105,8 @@ describe('LaunchDialog', () => {
     expect(rows(dialog)).toEqual(['/w/app', '/past/work', 'Browse folders…'])
     fireEvent.keyDown(field('Folder'), { key: 'ArrowDown' })
     fireEvent.keyDown(field('Folder'), { key: 'ArrowDown' })
-    fireEvent.keyDown(field('Folder'), { key: 'Enter' })
+    // The form around it would launch with a key that is not stopped.
+    expect(fireEvent.keyDown(field('Folder'), { key: 'Enter' })).toBe(false)
     expect(field('Folder')).toHaveValue('/past/work')
     expect(field('Folder')).toHaveAttribute('aria-expanded', 'false')
     expect(calls.launch).not.toHaveBeenCalled()
@@ -181,6 +182,25 @@ describe('LaunchDialog', () => {
     world.choices = () => Promise.reject(new Error('no'))
     const { field } = await open()
     await waitFor(() => expect(field('Folder')).toHaveValue('/home/u'))
+  })
+
+  it('preselects no folder that does not answer', async () => {
+    world.snapshot = snapshotOf([], { projects: [{ name: 'shop', folder: '/w/shop' }, { name: 'site', folder: '/w/site' }] })
+    world.choices = () => Promise.resolve([{ path: '/w/shop', unanswered: true }, { path: '/past/work' }])
+    projectChoice.set('shop')
+    const { field } = await open()
+    await waitFor(() => expect(field('Folder')).toHaveValue('/past/work'))
+    projectChoice.set('*')
+  })
+
+  it('takes the folder of the chosen project when the known ones are late', async () => {
+    world.snapshot = snapshotOf([], { projects: [{ name: 'shop', folder: '/w/shop' }, { name: 'site', folder: '/w/site' }] })
+    world.choices = () => new Promise(() => {})
+    projectChoice.set('shop')
+    const { field, dialog } = await open()
+    await waitFor(() => expect(field('Folder')).toHaveValue('/w/shop'), { timeout: 3000 })
+    expect(within(dialog).getByRole('button', { name: 'Launch' })).toBeEnabled()
+    projectChoice.set('*')
   })
 
   it('does not launch before the folder is known', async () => {
