@@ -570,6 +570,22 @@ close_terminals() {
     done
 }
 
+# late_boards takes the ticket boards once more. The sessions ran on while the data was copied, and an agent can
+# have changed or published tickets since. Now nobody writes there any more, and SessionBay does not write in its
+# copy before its ticket engine is installed, which is the last step.
+late_boards() {
+    boards=$old_data/tasks/boards to=$new_data/tasks/boards
+    if [ ! -d "$boards" ] || [ -n "$(ls "$new_data/tasks/installed" 2>/dev/null)" ]; then return 0; fi
+    rm -rf "${to:?}.late"
+    if wait_published && mkdir -p "$new_data/tasks" && cp -Rp "$boards" "$to.late"; then
+        rm -rf "${to:?}"
+        mv "$to.late" "$to"
+    else
+        rm -rf "${to:?}.late"
+        say "warning: tickets that were changed during the move are only in the backup, $boards"
+    fi
+}
+
 # finish closes the old terminals and reopens the sessions. It can be run again after it was cut off.
 finish() {
     # From here on SessionBay is the install, and nothing ends this halfway.
@@ -582,6 +598,7 @@ finish() {
     if [ -n "$(ls "$old_data/tasks/installed" 2>/dev/null)" ]; then tasks=yes; fi
     if [ -n "$(ls "$old_data/tasks/mcp" 2>/dev/null)" ]; then mcp=--mcp; fi
     close_terminals
+    late_boards
 
     say "Reopening the sessions ..."
     reopen "$new_bin" "$new_data/.reopen"

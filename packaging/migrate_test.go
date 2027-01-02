@@ -304,6 +304,25 @@ func TestMigration(t *testing.T) {
 		check(t, publisher.Start())
 		t.Cleanup(func() { _ = publisher.Process.Kill() })
 		go func() { _ = publisher.Wait() }()
+		// A ticket that an agent of an open session changes after the last copy, and before that session is closed.
+		late := filepath.Join(o.data, "tasks", "boards", "late")
+		write(t, late, "no", 0o600)
+		over := make(chan struct{})
+		defer close(over)
+		go func() {
+			for {
+				select {
+				case <-over:
+					return
+				case <-time.After(time.Millisecond):
+				}
+				calls, _ := os.ReadFile(filepath.Join(o.state, "calls"))
+				if _, copied, ok := strings.Cut(string(calls), "--user stop sessionbay.service"); ok && strings.Contains(copied, "start sessionbay.service") {
+					_ = os.WriteFile(late, []byte("yes"), 0o600)
+					return
+				}
+			}
+		}()
 		data, config := strings.Replace(files(t, o.data), sent+"\x00no\x00", sent+"\x00yes\x00", 1), files(t, o.config)
 		out, err := o.migrate("--yes")
 		if err != nil {
@@ -334,6 +353,9 @@ func TestMigration(t *testing.T) {
 		}
 		if got := read(".local", "share", "sessionbay", "tasks", "boards", "sent"); got != "yes" || !strings.Contains(out, "Waiting until a ticket board is published") {
 			t.Errorf("the board was copied while it was published: %q", got)
+		}
+		if got := read(".local", "share", "sessionbay", "tasks", "boards", "late"); got != "yes" {
+			t.Errorf("a ticket that was changed during the move was left behind: %q", got)
 		}
 		settings := read(".config", "sessionbay", "config.yaml")
 		for _, want := range []string{o.data[:len(o.data)-len("helmyard")] + "sessionbay/notes", "~/.config/sessionbay,", o.data + "-mine"} {
