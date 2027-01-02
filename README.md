@@ -7,13 +7,13 @@ it without going to its terminal, and brings your sessions back after a reboot.
 **[Website](https://engeloded.github.io/sessionbay/) · [Guide](https://engeloded.github.io/sessionbay/guide.html) ·
 [On your phone](https://engeloded.github.io/sessionbay/phone.html) · [All features](docs/features.md)**
 
-![The overview: three agents that need an answer, recent work and the projects, with every session in the sidebar](site/img/desk-home.webp)
+https://github.com/user-attachments/assets/4fd6fb6d-d567-4189-b820-5000cab6676e
 
 | Chat and Terminal of one session, side by side | On a phone |
 |---|---|
 | <img src="site/img/desk-workspace.webp" width="640" alt="A window split in two: the Chat of a session on the left, its terminal on the right"> | <img src="site/img/phone-chat.webp" width="205" alt="The Chat of a session on a phone"> |
 
-_Made-up projects and stand-in agents. The [website](https://engeloded.github.io/sessionbay/) has clips and more pictures._
+_Made-up projects and stand-in agents. The [website](https://engeloded.github.io/sessionbay/) also has a clip of the phone, and more pictures._
 
 > **A login to SessionBay is a shell on your machine.** Read [Security](#security) before you open it to anything beyond
 > localhost.
