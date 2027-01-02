@@ -17,7 +17,7 @@ const keep = <T extends { id: string }>(session: T) => {
   return session
 }
 test.afterEach(async () => {
-  for (const id of started.splice(0)) await kill(id)
+  await Promise.all(started.splice(0).map(kill))
 })
 
 test.describe('on a desktop', () => {
@@ -154,11 +154,13 @@ test.describe('on a desktop', () => {
 
   test('the row of the open session is in view after a reload, and a name with a space is found', async ({ page }) => {
     const sessions = []
-    for (let i = 0; i < 14; i++) sessions.push(keep(await launch('claude', `row number ${String.fromCharCode(97 + i)}`)))
+    for (let i = 0; i < 14; i++) sessions.push(keep(await launch('shell', `row number ${String.fromCharCode(97 + i)}`)))
     await page.setViewportSize({ width: 1440, height: 500 })
     const last = sessions[13].id
     await page.goto(sessionURL(last))
     await expect(row(page, last)).toBeInViewport({ ratio: 1 })
+    // Shells stay in one section. An agent changes it while it settles, which can push the open one out of view.
+    await expect(group(page, 'Live').locator('a[data-item]')).toHaveCount(14)
     await page.reload()
     await expect(row(page, last)).toBeInViewport({ ratio: 1 })
     await page.locator('body').press('F6')
