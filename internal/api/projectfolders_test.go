@@ -41,6 +41,7 @@ func TestBothSayTheSameProjectForAFolder(t *testing.T) {
 	}
 	worktree(in("away", "wt"), "away")
 	worktree(in("big", "wt"), "inbig")
+	worktree(in("big", "docs"), "docs")
 	projects := []struct {
 		name    string
 		folders []string
@@ -48,7 +49,7 @@ func TestBothSayTheSameProjectForAFolder(t *testing.T) {
 	}{
 		{"first", []string{in("shop"), in("plain")}, false},
 		{"big", []string{in("big"), in("both")}, false},
-		{"shop", []string{in("repo"), in("big", "nested"), in("link"), in("gone"), in("both"), in("plain")}, true},
+		{"shop", []string{in("repo", "lib"), in("big", "nested"), in("link"), in("gone"), in("both"), in("plain")}, true},
 	}
 	r := newRig(t)
 	cfg := r.server.cfg.Config
@@ -65,7 +66,9 @@ func TestBothSayTheSameProjectForAFolder(t *testing.T) {
 	r.server.cfg.Tickets = tracker.NewProjects(tracked)
 	for folder, want := range map[string]string{
 		in("shop", "src"): "first", in("big", "x"): "big", in("big", "nested"): "shop", in("big", "nested", "deep"): "shop",
-		in("repo"): "shop", in("away", "wt"): "shop", in("big", "wt"): "shop",
+		in("repo", "lib"): "shop", in("away", "wt", "lib"): "shop", in("big", "wt", "lib", "x"): "shop",
+		// Only a part of the repository is in the project: the rest of a worktree is where it lies.
+		in("repo"): "", in("away", "wt"): "", in("big", "docs", "text"): "big",
 		in("real", "x"): "shop", in("link", "x"): "shop", in("gone", "x"): "shop",
 		in("both"): "shop", in("plain"): "shop", in("away"): "", in("other"): "",
 	} {
@@ -81,11 +84,11 @@ func TestBothSayTheSameProjectForAFolder(t *testing.T) {
 // Somebody can have a project for a worktree beside the one of its main checkout.
 func TestAWorktreeCanBeAProjectOfItsOwn(t *testing.T) {
 	dir := tracker.RealFolder(t.TempDir())
-	repo, tree, second := filepath.Join(dir, "repo"), filepath.Join(dir, "tree"), filepath.Join(dir, "second")
+	repo, tree, second, inside := filepath.Join(dir, "repo"), filepath.Join(dir, "tree"), filepath.Join(dir, "second"), filepath.Join(dir, "repo", ".worktrees", "b")
 	if err := os.Mkdir(repo, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"init", "-q"}, {"-c", "user.name=a", "-c", "user.email=a@b", "commit", "-q", "--allow-empty", "-m", "a"}, {"worktree", "add", "-q", "--detach", tree}, {"worktree", "add", "-q", "--detach", second}} {
+	for _, args := range [][]string{{"init", "-q"}, {"-c", "user.name=a", "-c", "user.email=a@b", "commit", "-q", "--allow-empty", "-m", "a"}, {"worktree", "add", "-q", "--detach", tree}, {"worktree", "add", "-q", "--detach", second}, {"worktree", "add", "-q", "--detach", inside}} {
 		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
 			t.Fatalf("%v: %s", err, out)
 		}
@@ -93,12 +96,21 @@ func TestAWorktreeCanBeAProjectOfItsOwn(t *testing.T) {
 	for _, order := range [][]string{{"main", "feature"}, {"feature", "main"}} {
 		r := newRig(t)
 		cfg := r.server.cfg.Config
-		cfg.Projects, cfg.ProjectOrder = map[string]config.Project{"main": {Folder: repo}, "feature": {Folder: tree}}, order
-		for folder, want := range map[string]string{repo: "main", tree: "feature", second: "main"} {
+		cfg.Projects, cfg.ProjectOrder = map[string]config.Project{"main": {Folder: repo}, "feature": {Folder: tree, Folders: []string{inside}}}, order
+		for folder, want := range map[string]string{repo: "main", tree: "feature", second: "main", inside: "feature"} {
 			if got := r.server.projectOf(folder); got != want {
 				t.Errorf("%v: %s is of %q, want %q", order, folder, got, want)
 			}
 		}
+	}
+	// The main checkout is gone, and the worktree is still there.
+	if err := os.RemoveAll(repo); err != nil {
+		t.Fatal(err)
+	}
+	r := newRig(t)
+	r.server.cfg.Config.Projects, r.server.cfg.Config.ProjectOrder = map[string]config.Project{"feature": {Folder: tree}}, []string{"feature"}
+	if got := r.server.projectOf(tree); got != "feature" {
+		t.Errorf("without its main checkout it is of %q", got)
 	}
 }
 

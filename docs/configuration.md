@@ -86,7 +86,8 @@ project, either give a folder that holds them all, or name the others under `fol
 them, and the browser setup too.
 
 - A session belongs to the project that has its folder, or a folder around it, also from a git worktree of a repository there.
-  Of two folders inside each other the inner one counts, whichever project it is of.
+  Of two folders inside each other the inner one counts, whichever project it is of. A worktree belongs where its main checkout
+  does, also if it lies in a folder of another project, unless you name the worktree itself as a folder.
 - A folder that is in two projects belongs to the one with tickets, else to the first in the file. You are warned of that.
 - A folder that is gone is not offered any more, and you are warned. It stays in the file until you take it out.
 
@@ -126,7 +127,7 @@ It needs [its install](install.md#sessionbay-tasks), and a board in a folder of 
 `sessionbay taskctl project add shop --root ~/work/shop --database`. It shows the boards whose folder is one of the project's or
 in one. One board can serve all folders: a session in another folder of the project can be about its tickets too, as long as no
 second board of the project has keys with the same start. `taskctl` finds that board there by itself, if the session is about a ticket
-of it or the project has no other.
+of it or the project has no other. In a folder with a board of its own it works on that one: name another with `--project`.
 It needs neither `boards` nor `write`.
 
 ### Jira Cloud

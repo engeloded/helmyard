@@ -35,6 +35,7 @@ export function FolderStep({ draft, onChange, wrong = {} }: { draft: Draft; onCh
               <FolderField className={`${inputClass} font-mono md:text-[13px]`} aria-label="Folder" placeholder="~/code/project" value={project.folder} choices={choices} onPick={(folder) => setProject(i, { folder })} />
             </div>
             <FolderList
+              label={`More folders of ${project.name || `project ${i + 1}`}`}
               folders={project.folders}
               besides={[project.folder]}
               choices={choices}

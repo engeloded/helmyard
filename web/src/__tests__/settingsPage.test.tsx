@@ -780,6 +780,7 @@ describe('SettingsPage: what a choice decides', () => {
     const text = 'projects:\n  AB:\n    folder: /w/ab # main\n'
     await start(text, 'projects')
     press(/^AB/)
+    expect(screen.getByRole('group', { name: 'More folders' })).toBeInTheDocument()
     press('Add a folder')
     type('Folder 2 of AB', '/w/api')
     press('Add a folder')

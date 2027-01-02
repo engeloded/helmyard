@@ -573,7 +573,7 @@ func TestASessionBesideTheBoards(t *testing.T) {
 		}
 	}
 	named("", sibling, "shop")
-	named("", filepath.Join(shop, "src"), "")
+	named("", filepath.Join(shop, "src"), "shop")
 	if home, _ := s.Home("", "TASK-001", sibling); home.Board != "shop" || home.Folder != shop {
 		t.Errorf("%+v", home)
 	}

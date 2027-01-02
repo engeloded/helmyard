@@ -104,17 +104,23 @@ func (p *Projects) Of(folder string) (Project, bool) {
 	if p == nil || folder == "" {
 		return Project{}, false
 	}
-	folder = InMain(resolved(folder), p.roots...)
-	var of Project
-	depth := 0
-	for _, one := range p.all {
-		for _, real := range one.reals {
-			if Within(folder, real) && (len(real) > depth || len(real) == depth && of.Source == nil && one.Source != nil) {
-				of, depth = one, len(real)
+	folder = resolved(folder)
+	// A worktree whose main one is in no project is where it lies.
+	for _, place := range []string{InMain(folder, p.roots...), folder} {
+		var of Project
+		depth := 0
+		for _, one := range p.all {
+			for _, real := range one.reals {
+				if Within(place, real) && (len(real) > depth || len(real) == depth && of.Source == nil && one.Source != nil) {
+					of, depth = one, len(real)
+				}
 			}
 		}
+		if depth > 0 {
+			return of, of.Source != nil
+		}
 	}
-	return of, of.Source != nil
+	return Project{}, false
 }
 
 // Finder is Of for one look at many sessions: each folder is looked at once.

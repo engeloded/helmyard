@@ -98,7 +98,8 @@ func (s *Server) projectIn(cwd string, projects func() ([]projectPlace, bool)) s
 	folders, all := projects()
 	for _, place := range []string{main, own} {
 		for _, one := range folders {
-			if !tracker.Within(place, one.name) {
+			// A folder whose checkout has moved away is still around what lies in it.
+			if !tracker.Within(place, one.name) && (place != own || !tracker.Within(own, one.at)) {
 				continue
 			}
 			near := 0
@@ -110,7 +111,8 @@ func (s *Server) projectIn(cwd string, projects func() ([]projectPlace, bool)) s
 			case !one.tickets: // the folder is another worktree
 				continue
 			}
-			better := cmp.Or(len(one.name)-len(best.name), near-rank)
+			// A worktree can lie inside the main checkout: then the folder closer to it counts.
+			better := cmp.Or(len(one.name)-len(best.name), near-rank, len(one.at)-len(best.at))
 			if better > 0 || better == 0 && one.tickets && !best.tickets {
 				best, rank = one, near
 			}

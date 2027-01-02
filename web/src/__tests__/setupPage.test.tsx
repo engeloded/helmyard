@@ -237,6 +237,20 @@ describe('SetupPage', () => {
     await waitFor(() => expect(api.saveConfig).toHaveBeenCalledWith('projects:\n  AB:\n    folder: /w/ab\n    folders: [/gone]\n', 'r1'))
   })
 
+  it('says of a folder that a project has twice, before the end', async () => {
+    await openAt(2)
+    press('Add a project')
+    fireEvent.change(screen.getByLabelText('Key'), { target: { value: 'AB' } })
+    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '~/ab' } })
+    press('Add another folder')
+    expect(screen.getByRole('group', { name: 'More folders of AB' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Folder 2 of AB'), { target: { value: '~/ab/' } })
+    expect(screen.getByText('~/ab is in the folders of AB twice. Remove one of them.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Folder 2 of AB'), { target: { value: '~/api' } })
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled()
+  })
+
   it('says at the alerts that push begins after the setup, and shows the device only where it runs', async () => {
     await openAt(4)
     fireEvent.click(screen.getByRole('switch', { name: 'Web push' }))

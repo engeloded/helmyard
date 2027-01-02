@@ -53,6 +53,10 @@ func TestAProjectCanHaveMoreFolders(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `projects.b.folder: is the folder of project "a" too`) {
 		t.Error(err)
 	}
+	_, err = load(t, "projects:\n  a: {folder: "+main+", tasks: {mode: builtin}}\n  b: {folders: ["+main+"], tasks: {mode: builtin}}\n")
+	if err == nil || !strings.Contains(err.Error(), "needs projects.b.folder, the main one") {
+		t.Error(err)
+	}
 	// Else it is said where the sessions there go.
 	for mode, winner := range map[string]string{"off": "a", "builtin": "b"} {
 		c, err := two(api, link, mode)

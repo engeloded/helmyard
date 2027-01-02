@@ -47,11 +47,12 @@ sessionbay tasks status | uninstall
 2. Else the project whose `root` holds the folder, the deepest one.
 
 Otherwise an error that lists the projects, never a guess. `SESSIONBAY_TASKS_PROJECT` counts in a folder of no project or of the
-same one. SessionBay sets it in a session whose folder has no board around it and whose project has the board elsewhere: that of the
-session's ticket, else the only one. In another project's folder it is refused, as it may only be inherited. A root that now leads elsewhere, as
+same one. In another project's folder it is refused, as it may only be inherited. A root that now leads elsewhere, as
 another branch may have a link there, is refused too. Two projects with one root are both refused,
 also when they are the same folder in two worktrees. So are two with one folder of tickets, unless both use a database.
 `project add` takes the main checkout and refuses a worktree beside it.
+`SESSIONBAY_TASKS_DEFAULT` is weaker and counts only in a folder of no project. SessionBay sets it in its sessions: the board of the
+session's ticket, else the only one of its project, so that one board can serve several folders.
 Git is asked only about folders in a repository, so a project with a database needs none.
 
 **A board that is there** is registered by its settings file: write `<config>/tasks/NAME.json`, or put the old one back, then run

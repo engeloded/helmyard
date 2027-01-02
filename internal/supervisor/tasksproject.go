@@ -7,8 +7,9 @@ import (
 	"github.com/engeloded/sessionbay/internal/store"
 )
 
-// tasksProjectEnv is what taskctl goes by in a folder of no board.
-const tasksProjectEnv = "SESSIONBAY_TASKS_PROJECT"
+// tasksProjectEnv is what taskctl goes by in a folder of no board. It is weaker than the folder and than
+// SESSIONBAY_TASKS_PROJECT, which is the user's own.
+const tasksProjectEnv = "SESSIONBAY_TASKS_DEFAULT"
 
 // tasksWait is how long a start waits to hear which board is meant. Right after a reboot the ticket
 // engine has to be asked first.

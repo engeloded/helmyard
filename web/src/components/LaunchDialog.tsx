@@ -133,9 +133,6 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
   // With "No project" shown, only a folder that is in none.
   const isOfProject = (path: string) => here.some(({ folder, folders = [] }) => [folder, ...folders].some((one) => path === one || path.startsWith(`${one}/`)))
   const offered = project === NO_PROJECT ? choices?.filter((choice) => !choice.project && !isOfProject(choice.path)) : choices
-  // A ticket's session starts in a folder of its project, so no others are offered. An older server says of no folder which
-  // project it is of, and then all stay.
-  const listed = start && choices?.some((choice) => choice.project) ? choices.filter((choice) => choice.project === start.board.project) : choices
   // A ticket's session opens in its project's folder, or in one that the user says.
   // Not one that is gone or does not answer. Where the choices cannot be read, or not soon, nothing says so. One that was
   // offered because they were late stays, or it would change under the hand that launches.
@@ -331,7 +328,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
             </>
           )}
           <Field label="Folder">
-            {(id) => <FolderField id={id} className={fieldClass} required={Boolean(start)} value={folder} choices={listed} server={server} project={start ? start.board.project : project === NO_PROJECT ? null : project} showProject onPick={pickFolder} />}
+            {(id) => <FolderField id={id} className={fieldClass} required={Boolean(start)} value={folder} choices={choices} server={server} project={start ? start.board.project : project === NO_PROJECT ? null : project} onlyProject={Boolean(start)} showProject onPick={pickFolder} />}
           </Field>
           <Field label="Name">
             {(id) => <input id={id} className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="optional" />}

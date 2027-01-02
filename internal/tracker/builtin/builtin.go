@@ -27,9 +27,10 @@ type Source struct {
 	listing  sync.Mutex // held while the projects are asked for
 	mu       sync.Mutex
 	projects []project
-	roots    []string // of every board on this machine, also those of other projects
-	stamped  string
-	boards   map[string]*kept
+	// lost says that there is a board whose project nobody can tell, as its settings cannot be read.
+	lost    bool
+	stamped string
+	boards  map[string]*kept
 	// good has each project as it was when its settings could be read last. It belongs to listing.
 	good    map[string]project
 	looked  time.Time
@@ -78,17 +79,12 @@ func (s *Source) known(ctx context.Context) ([]project, error) {
 		return nil, err
 	}
 	projects = s.asLastKnown(projects)
-	var roots []string
-	for _, p := range projects {
-		if p.Root != "" {
-			roots = append(roots, p.Root)
-		}
-	}
+	lost := slices.ContainsFunc(projects, func(p project) bool { return p.Error != nil && p.Root == "" })
 	// One with an error stays, so that the page can say what is wrong with it.
 	projects = slices.DeleteFunc(projects, func(p project) bool { return s.Owns != nil && (p.Root == "" || !s.Owns(p.Root)) })
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.projects, s.roots, s.stamped, s.changed = projects, roots, stamp, time.Now().UTC()
+	s.projects, s.lost, s.stamped, s.changed = projects, lost, stamp, time.Now().UTC()
 	return projects, nil
 }
 
@@ -387,6 +383,9 @@ func (s *Source) Home(board, key, folder string) (tracker.Home, bool) {
 // onlyWith is the one board that has keys of that form, nil if none or several do: never a guess. One whose settings
 // cannot be read now counts if it could be it. The caller holds mu.
 func (s *Source) onlyWith(key string) *project {
+	if s.lost {
+		return nil
+	}
 	var of *project
 	for i := range s.projects {
 		p := &s.projects[i]
@@ -401,27 +400,19 @@ func (s *Source) onlyWith(key string) *project {
 	return of
 }
 
-// BoardFor is the board to name to a session whose folder is in no board's, so that taskctl there finds the one that
-// is meant: that of its ticket, else the only one. "" to name none, which also a folder of a board gets: the engine
-// finds that itself.
+// BoardFor is the board that taskctl is to take where a session goes to a folder of no board: that of its ticket, else
+// the only one of the project, "" when neither is certain.
 func (s *Source) BoardFor(ctx context.Context, key, folder string) string {
 	projects, err := s.known(ctx)
 	if err != nil {
 		return ""
 	}
-	s.mu.Lock()
-	roots := s.roots
-	s.mu.Unlock()
-	real := tracker.RealFolder(folder)
-	if slices.ContainsFunc(roots, func(root string) bool {
-		return tracker.Within(folder, root) || tracker.Within(real, tracker.RealFolder(root))
-	}) {
-		return ""
-	}
 	if home, _ := s.Home("", key, folder); home.Board != "" {
 		return home.Board
 	}
-	if len(projects) == 1 && projects[0].Error == nil {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.lost && len(projects) == 1 && projects[0].Error == nil {
 		return projects[0].Name
 	}
 	return ""

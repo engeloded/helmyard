@@ -306,6 +306,8 @@ func (r *reader) checkTasks(c *Config) {
 			r.checkSource(c, at, &p.Tasks)
 			if p.Folder == "" {
 				r.fail(r.at[at.path], at.child("folder"), "tickets need it: it says which sessions are of this project")
+				c.Projects[name] = p
+				continue
 			}
 			for i, folder := range p.All() {
 				key := at.child("folder")

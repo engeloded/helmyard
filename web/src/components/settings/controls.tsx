@@ -129,6 +129,7 @@ function FoldersControl({ id, describedBy, field, value, entry, besides, onSet }
     <FolderList
       id={id}
       describedBy={describedBy}
+      labelledBy={`${id}-label`}
       folders={listOf(value)}
       besides={besides}
       choices={choices}

@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { FolderList } from '../components/FolderList'
 
+const screenOf = vi.hoisted(() => ({ phone: false }))
+vi.mock('@/lib/useCoarsePointer', () => ({ useCoarsePointer: () => screenOf.phone }))
 vi.mock('@/api/client', () => ({ getFolders: () => Promise.resolve({ path: '/', folders: [], truncated: false }), getPlaces: () => Promise.resolve([]) }))
 
 const written = vi.fn()
@@ -29,6 +31,49 @@ const type = (input: HTMLElement, value: string) => fireEvent.change(input, { ta
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 
 describe('FolderList', () => {
+  it('writes a folder below home with ~, and no slash at its end', () => {
+    written.mockReset()
+    render(<Harness />)
+    press('Add a folder')
+    const input = row(2)
+    for (const path of ['/', '/home', '/home/u', '/home/u/']) {
+      type(input, path)
+      expect(input).toHaveValue(path)
+    }
+    expect(written).toHaveBeenLastCalledWith(['/home/u'])
+    type(input, '/home/u/c')
+    expect(input).toHaveValue('~/c')
+    expect(input).toHaveAttribute('aria-expanded', 'true')
+    type(input, '~/code/')
+    expect(input).toHaveValue('~/code/')
+    expect(written).toHaveBeenLastCalledWith(['~/code'])
+    expect(screen.getByRole('button', { name: 'Remove ~/code' })).toBeInTheDocument()
+  })
+
+  it('leaves a folder of the file as it is until it is changed', () => {
+    written.mockReset()
+    render(<Harness first={['/a/']} />)
+    press('Add a folder')
+    expect(written).not.toHaveBeenCalled()
+    expect(row(2)).toHaveValue('/a/')
+    expect(row(3)).toHaveValue('')
+  })
+
+  it('has the browsing only in the list on a phone', async () => {
+    screenOf.phone = true
+    render(<Harness first={['/a']} />)
+    expect(screen.queryByRole('button', { name: 'Browse' })).toBeNull()
+    fireEvent.click(row(2))
+    fireEvent.click(screen.getByRole('option', { name: 'Browse folders…' }))
+    expect(await screen.findByRole('dialog', { name: /folder/i })).toBeInTheDocument()
+    screenOf.phone = false
+  })
+
+  it('has a name as a whole', () => {
+    render(<FolderList label="More folders of shop" folders={[]} choices={[]} rowLabel={() => 'row'} onChange={() => {}} />)
+    expect(screen.getByRole('group', { name: 'More folders of shop' })).toBeInTheDocument()
+  })
+
   it('adds an empty row with the focus, which is not written, and keeps the row while it is typed and emptied', () => {
     written.mockReset()
     render(<Harness />)

@@ -601,6 +601,18 @@ describe('starting a ticket action', () => {
     await waitFor(() => expect(within(dialog).getAllByRole('option').map((one) => one.getAttribute('title')).filter((title) => title?.startsWith('/')).sort()).toEqual([...offered].sort()))
   })
 
+  it('keeps the home folder for short paths and for the project of a typed one', async () => {
+    world.choices = () => Promise.resolve([{ path: '/h/u/w', project: 'P' }, { path: '/h/u/q', project: 'Q' }, { path: '/h/u', home: true }])
+    taskApi.prompt.mockResolvedValue(answer())
+    const { dialog, field } = await openStart()
+    fireEvent.click(field('Folder'))
+    await waitFor(() => expect(within(dialog).getByTitle('/h/u/w')).toHaveTextContent('~'))
+    expect(within(dialog).queryByTitle('/h/u')).toBeNull()
+    expect(within(dialog).queryByTitle('/h/u/q')).toBeNull()
+    fireEvent.change(field('Folder'), { target: { value: '~/q' } })
+    expect(dialog).toHaveTextContent('Project: Q')
+  })
+
   it('warns of ticket text and of missing values, and needs a folder', async () => {
     taskApi.prompt.mockResolvedValue(answer({ cwd: '', uses: ['title'], unfilled: ['type'] }))
     const { dialog, field } = await openStart()
