@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import stat
 import tempfile
 import time
 from dataclasses import dataclass
@@ -28,6 +29,10 @@ _NAME = re.compile(
     rf"({DAILY}|{MANUAL})-(\d{{8}}T\d{{6}}Z)-([0-9a-f]{{{_BOARD_LENGTH}}})-([0-9a-f]{{{_SUM_LENGTH}}})\.db"
 )
 _UNFINISHED = ".backup-"
+#: Exactly what :func:`make` can leave, by the name that it takes and those that SQLite puts beside it.
+_LEFT = re.compile(
+    rf"{re.escape(_UNFINISHED)}[a-z0-9_]{{8}}\.tmp(?:{'|'.join(map(re.escape, database.SIDE_SUFFIXES))})?"
+)
 _OLD_SECONDS = 60 * 60
 
 
@@ -62,6 +67,7 @@ def found_in(folder: Path) -> list[Backup]:
 
 def make(project: Project, folder: Path, kind: str = MANUAL) -> Path:
     """A sound copy, which has its name only once it is complete."""
+    _refuse_link(project, folder)
     database.make_folders(folder)
     number, name = tempfile.mkstemp(prefix=_UNFINISHED, suffix=".tmp", dir=folder)  # mode 0600
     try:
@@ -76,6 +82,15 @@ def make(project: Project, folder: Path, kind: str = MANUAL) -> Path:
         for suffix in ("", *database.SIDE_SUFFIXES):
             Path(name + suffix).unlink(missing_ok=True)
     return path
+
+
+def _refuse_link(project: Project, folder: Path) -> None:
+    """The project's own folder, where copies are deleted too. One that somebody names can be a link."""
+    if folder == folder_of(project) and folder.is_symlink():
+        raise BoardError(
+            f"{folder} is a link, and the program deletes old copies only in a real folder of its own. Put one in its "
+            "place. For copies elsewhere there is: sessionbay taskctl backup FOLDER"
+        )
 
 
 def _write_through(folder: Path) -> None:
@@ -93,6 +108,7 @@ def daily(project: Project, board: str) -> str | None:
         return None
     folder = folder_of(project)
     try:
+        _refuse_link(project, folder)
         mine = [
             one for one in found_in(folder) if one.kind == DAILY and one.board == board[:_BOARD_LENGTH]
         ]
@@ -110,7 +126,13 @@ def daily(project: Project, board: str) -> str | None:
 def _remove_unfinished(folder: Path) -> None:
     """What a cut left there."""
     for path in folder.glob(f"{_UNFINISHED}*"):
-        if time.time() - path.stat().st_mtime > _OLD_SECONDS:
+        if not _LEFT.fullmatch(path.name):
+            continue
+        try:
+            found = path.lstat()
+        except FileNotFoundError:  # a backup that ends just now
+            continue
+        if stat.S_ISREG(found.st_mode) and time.time() - found.st_mtime > _OLD_SECONDS:
             path.unlink(missing_ok=True)
 
 

@@ -383,7 +383,8 @@ sessionbay taskctl project restore shop --root FOLDER --published --remote ADDRE
 use it. The newest `backup.keep` daily ones of this board are kept. One that `taskctl backup` makes is never deleted, nor is one of another board.
 A copy is one file, private like the board, and checked when it is made. Its name holds the kind, the time, the start of the board's id and
 of the file's checksum, so a copy that changed later is refused. A backup that fails never stops the write: the reason is told
-beside its answer (over MCP as `backup`), and the next write tries again. These copies are on the same disk. For a lost disk there is
+beside its answer (over MCP as `backup`), and the next write tries again. The folder has to be a real one: with
+a link in its place no daily backup is made, as old copies are deleted in there. These copies are on the same disk. For a lost disk there is
 publishing, or `taskctl backup` into a folder elsewhere.
 
 **A restore never writes into a database that is there.** It makes a new one beside it, `<project>.<random>.db`, and compares it with its source before
