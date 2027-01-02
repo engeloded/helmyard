@@ -13,6 +13,9 @@ import { IN_PANE } from '@/lib/workspace/pane'
 import { router } from './router'
 import './index.css'
 
+// For public/start-again.js.
+document.documentElement.dataset.started = ''
+
 clearFrontSignIn()
 recallPalette()
 watchSeasons()

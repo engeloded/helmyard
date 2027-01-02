@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import dataclasses
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, suppress
-from typing import Optional, Sequence
+from typing import TYPE_CHECKING, Optional, Sequence
 
 from sessionbay_tasks import filters, graph as graph_mod
 from sessionbay_tasks.catalog import TestCatalog, read_catalog, read_expression
 from sessionbay_tasks.contract import load_contract
-from sessionbay_tasks.errors import CatalogError, TaskCoreError, TicketNotFound
+from sessionbay_tasks.errors import CatalogError, RestructuringRefused, TaskCoreError, TicketNotFound
 from sessionbay_tasks.history import (
     HistoryContractError,
     check_detail,
@@ -29,6 +29,11 @@ from sessionbay_tasks.model import (
     TicketType,
 )
 from sessionbay_tasks.settings import Project
+
+if TYPE_CHECKING:
+    from sessionbay_tasks.restructure_result import Board, Result
+
+LOOK_AGAIN = "the board, its settings or the plan are not as they were at the look. Nothing was changed: look again"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -60,6 +65,8 @@ class TaskBackend(ABC):
     """
 
     project: Project
+    #: False while the project's command must not be run.
+    _may_ask = True
     #: None outside of :meth:`_one_test_catalog`, inside a list with at most one catalog, or
     #: with the error of the project's command.
     _pinned_catalog: list[TestCatalog | CatalogError] | None = None
@@ -139,9 +146,12 @@ class TaskBackend(ABC):
         if target is None:
             raise TicketNotFound(canonical)
         return {
-            "depends_on": [t for t in tickets if t.id in target.depends_on],
-            "depended_on_by": [t for t in tickets if canonical in t.depends_on],
+            "depends_on": [t for t in tickets if t.id in self._waits_for(target)],
+            "depended_on_by": [t for t in tickets if canonical in self._waits_for(t)],
         }
+
+    def _waits_for(self, ticket: Ticket) -> set[str]:
+        return {graph_mod.meant(self.project.ids, entry) for entry in ticket.depends_on}
 
     def _tickets_with(self, roots: Sequence[str]) -> dict[str, Ticket]:
         """All tickets by id. Every root must be one of them."""
@@ -268,6 +278,8 @@ class TaskBackend(ABC):
         if self._pinned_catalog is None:
             return read_catalog(rule, self.project.root)
         if not self._pinned_catalog:
+            if not self._may_ask:
+                raise TaskCoreError(LOOK_AGAIN)
             try:
                 self._pinned_catalog.append(read_catalog(rule, self.project.root))
             except CatalogError as exc:
@@ -467,6 +479,66 @@ class TaskBackend(ABC):
     def reject(self, ticket_id: str, *, commit: bool = True, if_revision: Optional[str] = None) -> Ticket:
         """Mark the ticket as Rejected and move it to the archived directory."""
 
+    def restructure(self, plan: dict, *, apply: bool = False, expect: Optional[str] = None) -> dict:
+        """Merge, split, move and change tickets in one step, or tell what would happen. The
+        rules are in :mod:`sessionbay_tasks.restructuring`.
+
+        Nothing is changed without *apply*, which needs as *expect* the code that the look gave.
+        The plan is worked out again under the store's lock, and only written if that gives the
+        same code: then every ticket is as it was at the look."""
+        from sessionbay_tasks import restructuring, restructure_plan
+
+        request = restructure_plan.read_plan(plan)
+        if apply and not expect:
+            raise ValueError("look first: without --apply the plan gives the code that --expect needs")
+
+        def work(board: Board) -> Result:
+            result = restructuring.work_out(self.project, board, request, self._checked_labels)
+            return result if result.problems else result.with_problems(self._cannot_hold(result))
+
+        def work_again(board: Board) -> Result:
+            with self._no_new_command():
+                result = work(board)
+            if not result.problems and result.code() != expect:
+                result = result.with_problems([LOOK_AGAIN])
+            if result.problems:
+                raise RestructuringRefused(result.answer())
+            return result
+
+        # Once before the lock too: that says early what is wrong, and runs the project's command.
+        with self._one_test_catalog():
+            looked = work(self._whole_board())
+            if not apply or looked.problems:
+                return looked.answer()
+            try:
+                result, more = self._write_restructured(work_again)
+            except RestructuringRefused as exc:
+                return exc.answer
+        return {**result.answer(), "applied": True, **more}
+
+    @abstractmethod
+    def _whole_board(self) -> Board:
+        """One state of everything, for a look."""
+
+    def _cannot_hold(self, result: Result) -> list[str]:
+        """What keeps this store from holding the result."""
+        return []
+
+    @abstractmethod
+    def _write_restructured(self, work: Callable[[Board], Result]) -> tuple[Result, dict]:
+        """Write what *work* gives for the board as it is under the lock, all of it or nothing,
+        and what the answer has to tell besides."""
+
+    @contextmanager
+    def _no_new_command(self) -> Iterator[None]:
+        """In here the project's command for test names is not run: the store's lock is held, and
+        the command may read the board."""
+        self._may_ask = False
+        try:
+            yield
+        finally:
+            self._may_ask = True
+
     # ------------------------------------------------------------------ aggregation / validation
 
     def board(self) -> dict:
@@ -532,7 +604,7 @@ class TaskBackend(ABC):
             prescanned if prescanned is not None
             else self.list(include_archived=True)
         )
-        all_ids = {t.id for t in tickets}
+        all_ids = {t.id: t for t in tickets}
         seen_ids: set[str] = set()
 
         for t in tickets:
@@ -541,8 +613,12 @@ class TaskBackend(ABC):
             seen_ids.add(t.id)
 
             for dep in t.depends_on:
-                if dep and dep.startswith(f"{self.project.ids.prefix}-") and dep not in all_ids:
+                on = all_ids.get(graph_mod.meant(self.project.ids, dep))
+                if dep.startswith(f"{self.project.ids.prefix}-") and on is None:
                     errors.append(f"{t.id}: depends on {dep} which doesn't exist")
+                elif on is not None and on.replaced_by:
+                    errors.append(f"{t.id}: depends on {dep}, which was replaced by {', '.join(on.replaced_by)}")
+            errors.extend(f"{t.id}: {error}" for error in _redirect_errors(t, all_ids))
 
             if check_required_fields:
                 for field_name, value in (
@@ -568,3 +644,13 @@ class TaskBackend(ABC):
             "ticket_count": len(tickets),
             "ok": not errors,
         }
+
+
+def _redirect_errors(ticket: Ticket, tickets: Mapping[str, Ticket]) -> Iterator[str]:
+    if ticket.replaced_by and ticket.status is not TicketStatus.REJECTED:
+        yield f"is replaced by another ticket, and its status is {ticket.status.value}"
+    for named in ticket.replaced_by:
+        if named == ticket.id:
+            yield "is replaced by itself"
+        elif named not in tickets:
+            yield f"is replaced by {named} which doesn't exist"

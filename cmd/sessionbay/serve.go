@@ -42,7 +42,7 @@ func serve(args []string, _, stderr io.Writer) int {
 		return status
 	}
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
-		fmt.Fprint(stderr, usage())
+		fmt.Fprint(stderr, usageText)
 		return exitUsage
 	}
 	login := askLogin(stderr)
@@ -146,9 +146,15 @@ func runDaemon(cfg *config.Config, configPath, addr string, login *loginshell.Sh
 	if err != nil {
 		log.Printf("no updates of SessionBay are looked for: %v", err)
 	}
+	engine, err := tasksOf(home, os.Getenv, io.Discard)
+	if err != nil {
+		return err
+	}
+	// An install from the page runs pip, which has no business with the tokens of this process.
+	engine.Run = service.RunWithout(cfg.Withheld())
 	d, err := daemon.Start(ctx, daemon.Options{Config: cfg, DataDir: dataDir, Addr: addr, AddrBy: by, TmuxDir: tmuxDir,
 		Version: version, Commit: commit, ConfigPath: configPath, ConfigNamed: named, Login: login, Service: service.Run, Tailscale: tailscale.Installed(),
-		Cloudflared: cloudflared.Installed(home), Tunnel: func(folder string) *cloudflared.Service { return cloudflared.ServiceFor(home, folder) }, Updates: updates})
+		Cloudflared: cloudflared.Installed(home), Tunnel: func(folder string) *cloudflared.Service { return cloudflared.ServiceFor(home, folder) }, Updates: updates, Tasks: engine})
 	if err != nil {
 		return err
 	}
@@ -184,7 +190,7 @@ func loadConfig(stderr io.Writer) (*config.Config, string, error) {
 
 func configCommand(args []string, stdout, stderr io.Writer) int {
 	if len(args) != 1 || args[0] != "check" {
-		fmt.Fprint(stderr, usage())
+		fmt.Fprint(stderr, usageText)
 		return exitUsage
 	}
 	_, path, err := loadConfig(stderr)

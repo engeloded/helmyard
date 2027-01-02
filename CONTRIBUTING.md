@@ -60,6 +60,9 @@ CI balances desktop Playwright spec files using job timings. Add each new deskto
 once. Go splits the supervisor package by top-level test and balances the remaining packages across runners. The
 Go coverage job combines the Linux and native browser profiles before applying the existing floor.
 
+`make test-live-github REPO=YOU/sessionbay-throwaway` tries GitHub Issues with the real GitHub. CI does not have it, so run it after a
+change in `internal/tracker/github`. [How](docs/tasks-contract.md#trying-it-with-real-github).
+
 The pictures and the clips of the [website](site) are made by `web/demo/make-media.sh`, after `make build`. It needs Linux
 with bubblewrap and ffmpeg. Run it again when a change shows in them, and look at every picture before you commit it: all they
 show is made up. The clip of the README is made too, but is uploaded to GitHub by hand.

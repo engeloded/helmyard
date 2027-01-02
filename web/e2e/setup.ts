@@ -92,8 +92,9 @@ async function login(state: E2EState) {
 }
 
 /** A daemon of its own, in a new folder, logged in as a browser. `configure` gets that folder
- *  and returns the configuration; `extraEnv` is added to the daemon's short environment. */
-export async function makeRun(configure: (root: string) => string, extraEnv: Record<string, string> = {}) {
+ *  and returns the configuration; `extraEnv` is added to the daemon's short environment, and `programs` is a folder of
+ *  further fakes. */
+export async function makeRun(configure: (root: string) => string, extraEnv: Record<string, string> = {}, programs = '') {
   const bin = process.env.SESSIONBAY_E2E_BIN ?? path.resolve(E2E_DIR, '../../bin/sessionbay')
   if (!fs.existsSync(bin)) throw new Error(`no program at ${bin}: run "make build" first`)
 
@@ -119,7 +120,7 @@ export async function makeRun(configure: (root: string) => string, extraEnv: Rec
     SESSIONBAY_DATA_DIR: data,
     SESSIONBAY_CONFIG: configFile,
     SESSIONBAY_TMUX_DIR: dir('tmux'),
-    SESSIONBAY_SESSION_PATH: `${fakePrograms(root, data)}:${PATH_OF_RUN}`,
+    SESSIONBAY_SESSION_PATH: [programs, fakePrograms(root, data), PATH_OF_RUN].filter(Boolean).join(':'),
     ...extraEnv,
   }
   // Also in front of a PATH that a spec gives itself.

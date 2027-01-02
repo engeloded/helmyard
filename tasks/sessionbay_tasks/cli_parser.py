@@ -92,9 +92,69 @@ def _add_projects(sub) -> None:
         "--undo", action="store_true",
         help="back to the files, while nothing was written to the database; without --apply only tell whether it can",
     )
+    move.add_argument(
+        "--write", action="store_true",
+        help="with --undo, also after writes: write the tickets as files again and commit them",
+    )
+    _add_restore(actions)
+    _add_publishing(actions)
     actions.add_parser("list", help="list all projects")
+    shown = actions.add_parser("settings", help="print the settings of a project, and what cannot be changed")
+    shown.add_argument("name")
+    change = actions.add_parser(
+        "configure", help="replace the settings of a project by those on standard input",
+        description="The whole file is checked first, and nothing is written if anything is wrong with it. An MCP "
+        "server that runs has to be started again afterwards.",
+    )
+    change.add_argument("name")
+    change.add_argument("--if-revision", required=True, metavar="REVISION", help="as project settings tells it")
+    change.add_argument("--check", action="store_true", help="only tell whether it would be taken")
     check = actions.add_parser("check", help="check one project or all")
     check.add_argument("name", nargs="?")
+
+
+def _add_restore(actions) -> None:
+    restore = actions.add_parser(
+        "restore", help="list the backups of a database, or make the board again from one or from its repository",
+        description="Without --apply nothing is changed: it tells what would differ. The board gets a new database, "
+        "and the old one stays where it is. Nothing is published afterwards until you accept it with project publish.",
+    )
+    restore.add_argument("name")
+    restore.add_argument("--backup", type=Path, metavar="FILE", help="from this backup")
+    restore.add_argument(
+        "--published", nargs="?", const="", metavar="COMMIT",
+        help="from the private repository: its newest whole board, or the one of a commit",
+    )
+    restore.add_argument(
+        "--root", type=Path, metavar="FOLDER", help="the project's folder, if its settings are lost too: they are made again"
+    )
+    restore.add_argument("--remote", metavar="ADDRESS", help="the repository (default: that of the settings)")
+    restore.add_argument("--branch", help="its branch (default: that of the settings, else main)")
+    restore.add_argument(
+        "--leave-waiting", action="store_true", help="also if changes wait to be published, which then stay in the old database"
+    )
+    restore.add_argument("--apply", action="store_true", help="do it (default: only tell)")
+
+
+def _add_publishing(actions) -> None:
+    publish = actions.add_parser(
+        "publish", help="send every change of a database to a private Git repository: look first, then turn it on",
+        description="Without --apply nothing is changed: it tells what is there, what would be replaced, and the "
+        "command to run. The branch belongs to SessionBay from then on. Any other commit there stops it until you "
+        "name that commit with --onto. Every word of a ticket is published there.",
+    )
+    publish.add_argument("name")
+    publish.add_argument("--remote", metavar="ADDRESS", help="https, ssh, file:// or a folder's full path")
+    publish.add_argument("--branch", help="default: main")
+    publish.add_argument(
+        "--private", action="store_true", help="say that only you can read it, where that cannot be tested"
+    )
+    publish.add_argument("--onto", metavar="COMMIT", help='what is there now, "none" for no branch; needed with --apply')
+    publish.add_argument(
+        "--drop", type=int, metavar="N", help="never send the waiting changes up to number N, such as one with a password"
+    )
+    publish.add_argument("--off", action="store_true", help="stop publishing; what is there stays")
+    publish.add_argument("--apply", action="store_true", help="do it (default: only tell)")
 
 
 def _adopt(parser: argparse.ArgumentParser) -> None:
@@ -128,6 +188,13 @@ def _add_writes(sub, project: Project) -> None:
     create.add_argument("--labels", default="", help=labels_help)
     create.add_argument("--allowed-models", default="", help=models_help)
     _no_commit(create)
+    create_from = sub.add_parser("create-from", help="create a new ticket whose fields are JSON, for long texts")
+    create_from.add_argument(
+        "file", metavar="FILE",
+        help="the file, or - for standard input: title, type, priority, component and effort, and any of status, body, "
+        "related, classification, and the lists depends_on, labels and allowed_models",
+    )
+    _no_commit(create_from)
 
     chunk = sub.add_parser("chunk-create", help="create an Epic that bundles tickets into one feature")
     chunk.add_argument("--members", required=True, help=ids)
@@ -160,6 +227,17 @@ def _add_writes(sub, project: Project) -> None:
     _no_commit(update)
     _if_revision(update)
 
+    restructure = sub.add_parser(
+        "restructure", help="merge, split, move and change tickets in one step: look first, then do it",
+        description="The plan is JSON: {\"operations\": [...], \"active\": [ids]}. The operations are "
+        "merge {tickets, into}, split {ticket, original: close|keep|epic, parts}, move {tickets, to, from, before} and "
+        "change {tickets, set, add, remove, was}. Without --apply nothing is changed: it tells what would happen and "
+        "gives the code for --expect. Tickets in progress have to be named in active. There is no undo.",
+    )
+    restructure.add_argument("plan", metavar="FILE", help="the file with the plan, or - for standard input")
+    restructure.add_argument("--apply", action="store_true", help="do it, all or nothing (default: only look)")
+    restructure.add_argument("--expect", metavar="CODE", help="the code that the look gave; needed with --apply")
+
     for name, text in (
         ("archive", "archive a ticket (Done)"),
         ("reopen", "reopen a Done ticket as In Progress"),
@@ -174,6 +252,10 @@ def _add_writes(sub, project: Project) -> None:
 def _add_reads(sub, project: Project) -> None:
     read = sub.add_parser("read", help="read a ticket by id")
     read.add_argument("ticket_id")
+    read.add_argument(
+        "--parts", action="store_true",
+        help="with --json: the author's text without heading and table, and whether it can be edited, instead of the document",
+    )
 
     listing = sub.add_parser("list", help="list tickets")
     listing.add_argument("--include-archived", action="store_true", help="include Done and Rejected tickets")
@@ -203,6 +285,7 @@ def _add_reads(sub, project: Project) -> None:
         ("test-labels", "show what to give the project's test runner for a ticket's test labels"),
         ("chunk-members", "show the tickets that an Epic bundles"),
         ("history", "print the long text of a ticket that was shortened"),
+        ("log", "show what changed in a ticket, the newest first (databases only)"),
         ("is-blocked", "show whether a ticket waits for one that is not Done; a rejected one blocks too"),
     ):
         sub.add_parser(name, help=text).add_argument("ticket_id")
@@ -212,7 +295,8 @@ def _add_reads(sub, project: Project) -> None:
     graph.add_argument("--ticket-id", help="the same for one ticket")
     graph.add_argument("--direction", default="both", choices=DIRECTIONS)
 
-    sub.add_parser("board-snapshot", help="every ticket with its blockers and bundled tickets, in one read")
+    snapshot = sub.add_parser("board-snapshot", help="every ticket with its blockers and bundled tickets, in one read")
+    snapshot.add_argument("--no-text", action="store_true", help="with --json: without the texts, and with the dependencies")
     sub.add_parser("board", help="count tickets by status, priority, component and effort")
     sub.add_parser("status", help="the same as board")
 
@@ -245,6 +329,17 @@ def _add_maintenance(sub, project: Project) -> None:
     reconcile = sub.add_parser("reconcile-index", help="show or add rows that INDEX.md lacks")
     reconcile.add_argument("--apply", action="store_true", help="add them (default: only show them)")
     _no_commit(reconcile)
+    publish = sub.add_parser("publish", help="send now what waits for the private repository, and tell how it is")
+    publish.add_argument(
+        "--verify", nargs="?", const="", metavar="FOLDER",
+        help="then compare the repository, or an exported folder, with the database",
+    )
+    publish.add_argument("--background", action="store_true", help=argparse.SUPPRESS)
+    sub.add_parser("publication", help="show how far the board is published")
+    backup = sub.add_parser("backup", help="copy a database now, also while it is used; such a copy is never deleted")
+    backup.add_argument("folder", nargs="?", type=Path, help="default: the folder of the daily backups")
+    export = sub.add_parser("export", help="write a database's tickets as files into a new folder")
+    export.add_argument("folder", type=Path)
     branch = sub.add_parser(
         "check-branch", help="exit 0 if a folder's checkout is on the project's branch, else 3"
     )

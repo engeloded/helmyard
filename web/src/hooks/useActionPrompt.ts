@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { getActionPrompt } from '@/api/client'
-import type { ActionPrompt, Ticket, TicketAction } from '@/api/types'
+import type { BoardRead, Task, TicketAction } from '@/api/tasks'
+import type { ActionPrompt } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
 
 /** The action of a ticket that the user wants to start. */
 export interface TicketStart {
-  ticket: Ticket
+  board: BoardRead
+  ticket: Pick<Task, 'key' | 'session_ids'>
   action: TicketAction
 }
 
@@ -19,11 +21,14 @@ export function useActionPrompt(start: TicketStart | undefined) {
   const [reply, setReply] = useState<{ to: typeof question; agent?: string; error?: string } | null>(null)
   const action = start?.action.name
   const key = start?.ticket.key
+  const project = start?.board.project
+  const board = start?.board.id
+  const origin = start?.board.origin
 
   useEffect(() => {
-    if (!action || !key) return
+    if (!action || !key || !project || !board || !origin) return
     let left = false
-    getActionPrompt(action, key, question.agent).then(
+    getActionPrompt(action, { key, board: { project, id: board, origin } }, question.agent).then(
       (next) => {
         if (left) return
         setAnswer(next)
@@ -34,7 +39,7 @@ export function useActionPrompt(start: TicketStart | undefined) {
     return () => {
       left = true
     }
-  }, [action, key, question])
+  }, [action, key, project, board, origin, question])
 
   return {
     answer,

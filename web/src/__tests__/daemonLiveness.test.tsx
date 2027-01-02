@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { useDaemonLiveness } from '../hooks/useDaemonLiveness'
+import { tellOrigin, useTyped } from '../lib/tasks/origins'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -66,5 +67,28 @@ describe('useDaemonLiveness', () => {
     const { result } = renderHook(() => useDaemonLiveness())
     await waitFor(() => expect(result.current.healthz).not.toBeNull(), { timeout: 10000 })
     expect(result.current.healthz?.ws_clients).toBe(3)
+  })
+
+  it('ends what is open for the tickets only when the daemon says that there are none', async () => {
+    sessionStorage.clear()
+    tellOrigin('P', 'of')
+    const told = vi.fn()
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(told()) } as Response)))
+    const shown = (answer: object) => {
+      told.mockReturnValue(answer)
+      return renderHook(() => {
+        useTyped(() => [{ project: 'P', label: 'A-1, comment', text: 'typed' }])
+        return useDaemonLiveness()
+      })
+    }
+    // Without a login it says nothing more.
+    const first = shown({ status: 'ok' })
+    await waitFor(() => expect(first.result.current.status).toBe('up'))
+    expect(sessionStorage).toHaveLength(0)
+    first.unmount()
+    const second = shown({ status: 'ok', tasks: 'off' })
+    await waitFor(() => expect(second.result.current.status).toBe('up'))
+    expect(sessionStorage.getItem('sessionbay.kept-typed')).toContain('typed')
+    sessionStorage.clear()
   })
 })

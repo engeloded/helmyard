@@ -94,6 +94,16 @@ class Numbers(WithNotes):
             host.create("one", "a-template")
         self.assertEqual((host.made, host.changes(), len(host.calls("pct create"))), ({}, [], proxmox.TRIES))
 
+    def test_a_number_that_was_asked_for_is_taken_or_none_is(self):
+        host = Stand(self.notes)
+        host.wanted = 720
+        self.assertEqual(host.create_named("sessionbay-test", "template").number, 720)
+        for wanted in (720, 0):
+            host.wanted = wanted
+            with self.assertRaises(Broken):
+                host.create_named("sessionbay-test-2", "template")
+        self.assertEqual(len(host.calls("pct create")), 1)
+
     def test_a_number_that_has_a_disk_is_passed(self):
         self.assertEqual(Stand(self.notes, zfs={"subvol-500-disk-0": "7"}).create("one", "a-template").number, 501)
 

@@ -30,7 +30,7 @@ var (
 	// temporaryEntries begin the names of files that a write which was cut off leaves.
 	temporaryEntries = []string{
 		"ledger.db" + store.BackupMark, // the copies made before an upgrade, whole ones too
-		".token-", ".browser-host-", ".draft-key-", ".server-id-", ".daemon.json-", ".hooks.json-", ".attention.json-", ".webpush-", ".jira-cache-", ".pulls-cache-", ".context-limits.json-", ".builtin-commands.json-", ".setup.json-", ".setup-open.json-", "processes.json.tmp",
+		".token-", ".browser-host-", ".draft-key-", ".server-id-", ".daemon.json-", ".hooks.json-", ".attention.json-", ".webpush-", ".jira-cache-", "jira-cache-", ".pulls-cache-", ".context-limits.json-", ".builtin-commands.json-", ".setup.json-", ".setup-open.json-", "processes.json.tmp",
 		remote.TemporaryPrefix, "." + manifestName + "-", "." + appdir.PointerFile + "-",
 	}
 	// browserEntries are what Browser keeps in its folder: Chromium, and the profiles with their logins.
@@ -81,6 +81,8 @@ type purge struct {
 	// linked are the targets of entries that are links. They can be anybody's, so only the link
 	// goes and the target is named.
 	linked []string
+	// boards are where the boards of SessionBay Tasks are, which only the deleted settings say.
+	boards []tasks.Place
 }
 
 // purgePart is a folder in one of SessionBay's in which only some things are its own. Its name is a
@@ -149,6 +151,11 @@ func (h *Host) confirmPurge(p paths, peers peerKeys) (*purge, error) {
 	if err := add(p.configDir, names, temporary, purgePart{inTasks, tasks.SettingsFiles}); err != nil {
 		return nil, err
 	}
+	boards, err := tasks.Places(filepath.Join(p.configDir, inTasks))
+	if err != nil {
+		return nil, err
+	}
+	out.boards = boards
 	h.say("--purge deletes:")
 	for _, folder := range out.folders {
 		if err := h.showFolder(out, folder); err != nil {
@@ -159,12 +166,30 @@ func (h *Host) confirmPurge(p paths, peers peerKeys) (*purge, error) {
 		h.say("  %s, with its backups", out.file)
 		out.link(out.file)
 	}
+	h.sayBoards("The boards stay, but only the deleted settings say where they are. Note it down:", out.boards)
 	peers.show(h)
 	fmt.Fprint(h.Out, `Type "delete" to go on: `)
 	if word, err := h.line(); err != nil || word != "delete" {
 		return nil, errors.New("cancelled, nothing was changed")
 	}
 	return out, nil
+}
+
+func (h *Host) sayBoards(head string, boards []tasks.Place) {
+	if len(boards) == 0 {
+		return
+	}
+	h.say("%s", head)
+	for _, b := range boards {
+		what := "the ticket folder"
+		if b.Database {
+			what = "the database"
+		}
+		h.say("  %s: %s %s", b.Project, what, b.Board)
+		if b.Publish != "" {
+			h.say("    published to %s", b.Publish)
+		}
+	}
 }
 
 func (h *Host) showFolder(all *purge, folder purgeFolder) error {
@@ -276,6 +301,7 @@ func (d *purge) finish(h *Host) error {
 			h.say("left: %s, which was linked to: delete it yourself if it is no longer needed", target)
 		}
 	}
+	h.sayBoards("Where the boards are, which the deleted settings said:", d.boards)
 	return nil
 }
 

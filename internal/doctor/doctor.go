@@ -65,6 +65,8 @@ type Options struct {
 	// NoAgents leaves out the runs of agents, and Agent picks one.
 	NoAgents bool
 	Agent    string
+	// FreshLogin sends a login to Jira that it refused before, which is not done otherwise.
+	FreshLogin bool
 	// Confirm asks whether the agents may be run, which costs tokens.
 	Confirm func(context.Context) (bool, error)
 	// Cwd is the folder the agents are run in.
@@ -101,6 +103,9 @@ func Run(ctx context.Context, o Options) []Check {
 	if o.ConfigError != nil {
 		r.add(Check{"configuration", Fail, o.ConfigError.Error(), "sessionbay config check"})
 	}
+	if o.Config != nil && o.Config.OldTasksWarning != "" {
+		r.add(Check{"tickets", Warn, o.Config.OldTasksWarning, "give each project its own tickets, then sessionbay config check"})
+	}
 	running, problem := r.daemon(ctx)
 	if o.Host != nil {
 		r.add(o.Host.Checks(ctx, running)...)
@@ -108,9 +113,6 @@ func Run(ctx context.Context, o Options) []Check {
 	if running == nil {
 		r.add(Check{"daemon", Fail, cmp.Or(problem, "no daemon is running") + "; " + r.unchecked(),
 			r.o.Host.start() + ", or sessionbay serve"})
-		if r.jiraOn() && o.Config.Tasks.Mode == config.TasksOff {
-			r.add(neverMatch(o.Config, nil)...)
-		}
 		return r.checks
 	}
 	var told Diagnostics
@@ -122,8 +124,8 @@ func Run(ctx context.Context, o Options) []Check {
 	r.waits(told.WaitsFor)
 	r.environment(told.Env)
 	r.remote(ctx)
-	if r.jiraOn() {
-		r.jira(ctx)
+	if o.Config != nil {
+		r.tasks(ctx)
 	}
 	r.unusedDefault(told.DefaultMissing)
 	r.versions(told.Versions)
@@ -139,11 +141,21 @@ func (r *run) waits(address string) {
 	}
 }
 
-// jiraOn says that the configuration turns the experimental Jira on. Without, it is not named.
-func (r *run) jiraOn() bool { return r.o.Config != nil && r.o.Config.Experimental.Jira }
+// hasJira says that some project has its tickets in Jira. Without, Jira is not named.
+func (r *run) hasJira() bool {
+	if r.o.Config == nil {
+		return false
+	}
+	for _, p := range r.o.Config.Projects {
+		if p.Tasks.Mode == config.TasksJira {
+			return true
+		}
+	}
+	return false
+}
 
 func (r *run) unchecked() string {
-	if r.jiraOn() {
+	if r.hasJira() {
 		return "agents, keys and Jira were not checked"
 	}
 	return "agents and keys were not checked"

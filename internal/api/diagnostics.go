@@ -66,33 +66,57 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// diagnoseJira logs in and reads the site's ticket types and statuses.
+// diagnoseJira logs in for each project with Jira and reads the ticket types and statuses of its site.
 func (s *Server) diagnoseJira(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), diagnoseTimeout)
 	defer cancel()
-	t := s.cfg.Config.Tasks
-	out := doctor.JiraState{Mode: t.Mode}
-	if t.Mode == config.TasksJira {
-		if err := s.askJira(ctx, t, &out); err != nil {
+	out := []doctor.JiraState{}
+	// A login that Jira refuses in this run is not sent for the next project: Atlassian locks accounts.
+	refused := map[jiraLogin]error{}
+	for _, name := range s.cfg.Config.ProjectOrder {
+		t := s.cfg.Config.Projects[name].Tasks
+		if t.Mode != config.TasksJira {
+			continue
+		}
+		state := doctor.JiraState{Project: name}
+		if err := s.askJira(ctx, t, r.URL.Query().Get("fresh") == "true", refused, &state); err != nil {
 			var problem *jira.Error
 			if errors.As(err, &problem) {
-				out.Problem = problem.Message()
+				state.Problem = problem.Message()
+				if problem.Kept() {
+					state.Problem += ` It was not sent again. "sessionbay doctor --fresh" asks anew.`
+				}
 			} else {
-				out.Problem = err.Error() // of the token's reference, which holds none of it
+				state.Problem = err.Error() // of the token's reference, which holds none of it
 			}
 		}
+		out = append(out, state)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) askJira(ctx context.Context, t config.Tasks, out *doctor.JiraState) error {
+// jiraLogin is what tells one login from another. It is kept for one request only.
+type jiraLogin struct{ site, cloudID, email, token string }
+
+func (s *Server) askJira(ctx context.Context, t config.Tasks, fresh bool, refused map[jiraLogin]error, out *doctor.JiraState) error {
 	token, err := t.Token.Read(ctx)
 	if err != nil {
 		return err
 	}
+	id := jiraLogin{strings.TrimRight(t.Site, "/"), t.CloudID, t.Email, token}
+	if id.cloudID != "" {
+		id.site = "" // the cloud id alone says where it goes
+	}
+	if err := refused[id]; err != nil {
+		return err
+	}
 	client := jira.NewClient(t.Site, t.CloudID, s.cfg.JiraTransport, 0)
 	login := jira.NewLogin(t.Email, token)
-	if err := client.Myself(ctx, login); err != nil {
+	if err := client.Check(ctx, s.cfg.JiraRefusals, login, fresh); err != nil {
+		var problem *jira.Error
+		if errors.As(err, &problem) && problem.Reason == jira.ReasonAuth {
+			refused[id] = err
+		}
 		return err
 	}
 	if out.Types, err = client.IssueTypes(ctx, login); err != nil {

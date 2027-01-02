@@ -37,7 +37,8 @@ def test_a_ticket_without_a_text_gets_the_template(board):
 @pytest.mark.parametrize("text, below_the_table", [
     ("plain\nwords", "## Description\n\nplain\nwords\n"),
     ("## Description\n\nhey\n\n## More\n\nx", "## Description\n\nhey\n\n## More\n\nx\n"),
-    ("# DEMO-001: Other\n\nwords", "## Description\n\nwords\n"),
+    ("# DEMO-001: One\n\nwords", "## Description\n\nwords\n"),
+    ("# DEMO-001: Other\n\nwords", "## Description\n\n# DEMO-001: Other\n\nwords\n"),
     ("a\r\nb\rc", "## Description\n\na\nb\nc\n"),
 ])
 def test_the_body_is_the_whole_document(board, text, below_the_table):
@@ -298,13 +299,10 @@ def test_a_cycle_of_three_is_refused(three):
 
 
 @pytest.mark.parametrize("change", [{"depends_on": ("DEMO-001",)}, {"priority": Priority.P0}])
-def test_an_unknown_one_elsewhere_stops_a_change_of_the_graph(board, change):
+def test_an_unknown_one_elsewhere_stops_no_change(board, change):
     put(board, make_ticket(number=1, depends_on=("DEMO-999",)), make_ticket(number=2))
-    before = everything(board)
-    with pytest.raises(ValueError, match="existing dependency is unknown: DEMO-999"):
-        board.update("2", **change)
-    assert everything(board) == before
-    assert board.update("2", component="Stock").component == "Stock"
+    board.update("2", **change)
+    assert board.read("1").depends_on == ("DEMO-999",)
 
 
 def test_dependencies_are_replaced_left_and_cleared(three):

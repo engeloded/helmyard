@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/engeloded/sessionbay/internal/marker"
@@ -128,14 +131,14 @@ func (r *rig) golden(method, path, body string, status int, want string) {
 const sessionJSON = `{"id":"a","name":"AB-1 fix","label":"AB-1 fix","agent":"main","harness":"claude","model":"",
 	"permission_mode":"ask","cwd":"DIR","tmux_session":"sessionbay-a","attach_command":"tmux attach a",
 	"session_id":"conversation-a","state":"running","agent_exited":false,"resumable":false,"restart_run_id":"run-a","ticket_key":"AB-1",
-	"group_key":"ticket:AB-1","created_at":"2030-01-02T03:04:05Z","updated_at":"2030-01-02T03:04:05Z"}`
+	"group_key":"ticket:AB/AB-1","created_at":"2030-01-02T03:04:05Z","updated_at":"2030-01-02T03:04:05Z"}`
 
 func TestShapes(t *testing.T) {
 	r := newRig(t)
 	r.add("a", func(s *store.Session) { s.Label = "AB-1 fix" })
 	r.golden("GET", "/api/sessions/a", "", 200, `{"session":`+sessionJSON+`,"attach_command":"tmux attach a"}`)
 	r.golden("GET", "/api/sessions", "", 200, `{"items":[`+sessionJSON+`],"page":1,"limit":50,"total":1,
-		"groups":{"ticket:AB-1":{"title":"AB-1","kind":"ticket","ticket_key":"AB-1","url":"https://tracker.example/browse/AB-1"}}}`)
+		"groups":{"ticket:AB/AB-1":{"title":"AB-1","kind":"ticket","ticket_key":"AB-1","project":"AB","board":"mine","url":"https://tracker.example/browse/AB-1"}}}`)
 	r.golden("GET", "/api/sessions?page=2&limit=1", "", 200, `{"items":[],"page":2,"limit":1,"total":1,"groups":{}}`)
 	r.golden("GET", "/api/sessions?q=nothing", "", 200, `{"items":[],"page":1,"limit":50,"total":0,"groups":{}}`)
 	r.golden("GET", "/api/sessions?state=dead", "", 200, `{"items":[],"page":1,"limit":50,"total":0,"groups":{}}`)
@@ -143,11 +146,8 @@ func TestShapes(t *testing.T) {
 		{"name":"main","harness":"claude","models":["big","small"],"other_provider":true},{"name":"other","harness":"codex","models":[]}]}`)
 	r.golden("GET", "/api/actions", "", 200, `{"items":[{"name":"build","label":"Build","for":{"type":["Epic","Story"]}},
 		{"name":"chat","label":"Chat","agent":"other","for":{}},{"name":"all","label":"All","for":{"project":["AB"],"status":[""]}}]}`)
-	r.golden("POST", "/api/actions/chat/prompt", `{"ticket_key":"AB-7"}`, 200, `{"agent":"other","cwd":"DIR","label":"AB-7 Chat",
+	r.golden("POST", "/api/actions/chat/prompt", `{"ticket_project":"AB","ticket_key":"AB-7"}`, 200, `{"agent":"other","cwd":"DIR","label":"AB-7 Chat",
 		"prompt":"open AB-7 of AB at https://tracker.example/browse/AB-7","uses":["key","url","project"],"unfilled":[]}`)
-	r.golden("GET", "/api/tickets", "", 200, `{"mode":"jira","stale":false,"refreshing":false,"truncated":false,"hidden":0,"items":[{"key":"AB-1",
-		"url":"https://tracker.example/browse/AB-1","project":"AB","labels":[],"is_epic":false,"mine":false,"missing":false,"session_ids":["a"],
-		"actions":[{"name":"chat","label":"Chat","agent":"other"}]}]}`)
 
 	*r.rec = fakeRecovery{{Session: r.sup.row("a"), Waiting: true, AfterReboot: true, Reason: "later"}}
 	r.golden("GET", "/api/recovery", "", 200, `{"items":[{"session":`+sessionJSON+`,"waiting":true,"after_reboot":true,"reason":"later"}]}`)
@@ -160,11 +160,11 @@ func TestShapes(t *testing.T) {
 	var snapshot map[string]any
 	r.check(json.Unmarshal([]byte(raw), &snapshot))
 	updated := fmt.Sprintf("%q", snapshot["updated_at"])
-	r.golden("GET", "/api/sessions/derived", "", 200, `{"sessions":[`+strings.Replace(sessionJSON, "{", `{"project":"AB",`, 1)+`],"progress":[],"recovery_count":1,"unparseable_count":2,
+	r.golden("GET", "/api/sessions/derived", "", 200, `{"sessions":[`+strings.Replace(sessionJSON, "{", `{"project":"AB","board_project":"AB",`, 1)+`],"progress":[],"recovery_count":1,"unparseable_count":2,
 		"projects":[{"name":"AB","folder":"DIR"}],
 		"needs_you":[{"key":"k","name":"AB-1 fix","ledger_id":"a","session_id":"conversation-a","cwd":"DIR","ticket_key":"AB-1",
-			"group_key":"ticket:AB-1","asks":"question","prompt":"Go?","message":"Question: Go?","since":"0001-01-01T00:00:00Z","outside":false}],
-		"groups":[{"key":"ticket:AB-1","kind":"ticket","title":"AB-1","ticket_key":"AB-1","url":"https://tracker.example/browse/AB-1",
+			"group_key":"ticket:AB/AB-1","asks":"question","prompt":"Go?","message":"Question: Go?","since":"0001-01-01T00:00:00Z","outside":false}],
+		"groups":[{"key":"ticket:AB/AB-1","kind":"ticket","title":"AB-1","ticket_key":"AB-1","project":"AB","board":"mine","url":"https://tracker.example/browse/AB-1",
 			"session_ids":["a"],"live":1,"needs_you":1,"last_activity":null}],"updated_at":`+updated+`}`)
 
 	_, raw = r.call("GET", "/api/healthz", "")
@@ -176,7 +176,7 @@ func TestShapes(t *testing.T) {
 	delete(health, "time")
 	got, err := json.Marshal(health)
 	r.check(err)
-	if want := `{"alerts":{"browser":true,"push":false,"seen_within_minutes":5},"clock":true,"commit":"","default_cwd":"/home/user","derived_updated_at":` + updated + `,"editor":{"installed":false,"running":false},"hooks":{"claude":true,"codex":false},"jira":true,"palette":"bay","status":"ok","tasks":"jira","unparseable_count":2,"version":"","ws_clients":0}`; string(got) != want {
+	if want := `{"alerts":{"browser":true,"push":false,"seen_within_minutes":5},"clock":true,"commit":"","default_cwd":"/home/user","derived_updated_at":` + updated + `,"editor":{"installed":false,"running":false},"hooks":{"claude":true,"codex":false},"palette":"bay","status":"ok","tasks":"on","unparseable_count":2,"version":"","ws_clients":0}`; string(got) != want {
 		t.Errorf("healthz: %s", got)
 	}
 
@@ -275,6 +275,13 @@ func TestLaunchDefaults(t *testing.T) {
 	if got, status, _ = launch(`{"ticket_key":"AB-1","action":"chat"}`); status != 201 || got.Agent.Name != "other" || got.Model != "" || got.Prompt != "" || got.Action != "chat" {
 		t.Fatalf("%d %+v", status, got)
 	}
+	// A relative folder is refused by what starts the session, so it is not made into another one here.
+	real := t.TempDir()
+	t.Chdir(t.TempDir())
+	r.check(os.Symlink(real, "link"))
+	if got, _, _ = launch(`{"cwd":"link"}`); filepath.IsAbs(got.Cwd) {
+		t.Errorf("a relative folder became %q", got.Cwd)
+	}
 	if got, status, _ = launch(`{"parent_id":"p"}`); status != 201 || got.Cwd != "/parent" || got.PermissionMode != store.PermissionYolo {
 		t.Fatalf("helper: %d %+v", status, got)
 	}
@@ -307,6 +314,8 @@ func TestErrorCodesAndNoSecrets(t *testing.T) {
 		{store.ErrStateChanged, 409, "state_changed"}, {supervisor.ErrNoTerminal, 409, "no_attachable_terminal"},
 		{supervisor.ErrTooManyViewers, 429, "too_many_attaches"}, {supervisor.ErrHostStopping, 503, "host_stopping"},
 		{errors.New("an inner detail"), 500, ""},
+		{&fs.PathError{Op: "open", Path: "/inner", Err: syscall.ENOSPC}, 500, "disk_full"},
+		{&fs.PathError{Op: "write", Path: "/inner", Err: syscall.EDQUOT}, 500, "disk_full"},
 	} {
 		r.sup.setErr(fmt.Errorf("wrapped: %w", c.err))
 		for _, route := range []string{
@@ -358,7 +367,7 @@ func TestErrorCodesAndNoSecrets(t *testing.T) {
 
 func TestBareLists(t *testing.T) {
 	r := newRig(t)
-	for _, path := range []string{"/api/sessions", "/api/recovery", "/api/notifications", "/api/tickets"} {
+	for _, path := range []string{"/api/sessions", "/api/recovery", "/api/notifications", "/api/tasks/tickets?project=AB&board=mine"} {
 		if _, raw := r.call("GET", path, ""); !strings.Contains(raw, `"items":[]`) {
 			t.Errorf("%s: %s", path, raw)
 		}
@@ -441,7 +450,7 @@ func TestJoinAGroup(t *testing.T) {
 	if s := join("lead", "name:release", 200); s.GroupKey != "name:release" || s.GroupName != "release" {
 		t.Fatalf("%+v", s)
 	}
-	if s := join("other", "ticket:AB-1", 200); s.GroupKey != "ticket:AB-1" {
+	if s := join("other", "ticket:AB/AB-1", 200); s.GroupKey != "ticket:AB/AB-1" {
 		t.Fatalf("%+v", s)
 	}
 	if s := join("other", "none", 200); s.GroupKey != "" || s.GroupName != "" {
@@ -450,7 +459,7 @@ func TestJoinAGroup(t *testing.T) {
 	if s := join("other", "", 200); s.GroupKey != "" {
 		t.Fatalf("%+v", s)
 	}
-	for _, key := range []string{"name:", "name:a\u0007b", "ticket:nonsense", "parent_session:nobody", "folder:x"} {
+	for _, key := range []string{"name:", "name:a\u0007b", "ticket:nonsense", "ticket:AB-1", "parent_session:nobody", "folder:x"} {
 		join("other", key, 400)
 	}
 	if got, raw := r.call("PATCH", "/api/sessions/lead", `{"join":"none","group":"x"}`); got != 400 {

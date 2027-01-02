@@ -27,6 +27,7 @@ import { PaneBar } from '@/components/workspace/PaneBar'
 import { TabBar } from '@/components/workspace/TabBar'
 import { Workspace } from '@/components/workspace/Workspace'
 import { Toaster } from '@/components/Toaster'
+import { ElsewhereNotes } from '@/components/tasks/ElsewhereNotes'
 import { useKeysPage } from '@/hooks/useKeysPage'
 import { usePaletteKey } from '@/hooks/usePaletteKey'
 import { useDaemonLiveness } from '@/hooks/useDaemonLiveness'
@@ -354,6 +355,7 @@ function Shell() {
         <ChromiumUpdateDialog browser={browser} enabled={offerChromium} toast={toast} />
         {/* Toasts — app-global, owned by the shell */}
         <Toaster toasts={toasts} onDismiss={dismiss} />
+        <ElsewhereNotes />
         <SeasonNote />
       </ToastProvider>
     </ShellContext.Provider>

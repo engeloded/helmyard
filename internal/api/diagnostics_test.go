@@ -4,6 +4,10 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/jira"
+	"github.com/engeloded/sessionbay/internal/jira/jiratest"
 )
 
 var diagnosticRoutes = []string{"GET /api/diagnostics", "POST /api/diagnostics/jira", "GET /api/sessions/a/transcript", "GET /api/sessions/a/screen"}
@@ -67,5 +71,63 @@ func TestTheScreenIsShownWithoutKeys(t *testing.T) {
 	t.Setenv("HY_TEST_KEY", "")
 	if status, body := r.call("GET", "/api/sessions/a/screen", ""); status == 200 || strings.Contains(body, "Trust") {
 		t.Errorf("%d %s", status, body)
+	}
+}
+
+// A login that Jira refused is not sent again by the diagnosis, unless it is asked for.
+func TestTheDiagnosisKeepsARefusedLogin(t *testing.T) {
+	fake := jiratest.New(func(wrong string) { t.Error(wrong) })
+	t.Cleanup(fake.Close)
+	fake.Accept("another")
+	r := newRig(t)
+	t.Setenv("HY_TEST_KEY", jiratest.Token)
+	for name, p := range r.server.cfg.Config.Projects {
+		if p.Tasks.Mode == config.TasksJira {
+			p.Tasks.Site, p.Tasks.Email = fake.URL, jiratest.Email
+			r.server.cfg.Config.Projects[name] = p
+		}
+	}
+	r.server.cfg.JiraTransport, r.server.cfg.JiraRefusals = fake.Transport(), jira.NewRefusals()
+	for range 2 {
+		if status, body := r.call("POST", "/api/diagnostics/jira", ""); status != 200 || !strings.Contains(body, "refused the login") {
+			t.Fatalf("%d %s", status, body)
+		}
+	}
+	if n := fake.Requests(); n != 1 {
+		t.Errorf("sent %d times", n)
+	}
+	if _, body := r.call("POST", "/api/diagnostics/jira?fresh=true", ""); fake.Requests() != 2 {
+		t.Errorf("not asked anew: %d %s", fake.Requests(), body)
+	}
+}
+
+// One run sends a login that Jira refuses once, however many projects have it, also when it is asked anew.
+func TestTheDiagnosisSendsARefusedLoginOnceInARun(t *testing.T) {
+	fake := jiratest.New(func(wrong string) { t.Error(wrong) })
+	t.Cleanup(fake.Close)
+	fake.Accept("another")
+	r := newRig(t)
+	t.Setenv("HY_TEST_KEY", jiratest.Token)
+	c := r.server.cfg.Config
+	jiras := 0
+	for _, name := range c.ProjectOrder {
+		p := c.Projects[name]
+		if p.Tasks.Mode == config.TasksJira {
+			p.Tasks.Site, p.Tasks.Email = fake.URL, jiratest.Email
+			c.Projects[name] = p
+			c.Projects["ZZ"] = p
+			jiras++
+		}
+	}
+	if jiras != 1 {
+		t.Fatalf("%d projects with Jira", jiras)
+	}
+	c.ProjectOrder = append(c.ProjectOrder, "ZZ")
+	r.server.cfg.JiraTransport, r.server.cfg.JiraRefusals = fake.Transport(), jira.NewRefusals()
+	for i, path := range []string{"/api/diagnostics/jira?fresh=true", "/api/diagnostics/jira?fresh=true"} {
+		status, body := r.call("POST", path, "")
+		if status != 200 || strings.Count(body, "refused the login") != 2 || fake.Requests() != i+1 {
+			t.Fatalf("%d requests: %d %s", fake.Requests(), status, body)
+		}
 	}
 }

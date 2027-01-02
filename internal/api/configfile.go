@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/engeloded/sessionbay/internal/config"
@@ -141,16 +140,9 @@ func (s *Server) answerConfig(w http.ResponseWriter, r *http.Request, backup str
 	writeJSON(w, http.StatusOK, body)
 }
 
-// configFields offers only the agents that are on this machine, or all while none is found. The
-// settings of the tickets of Jira are offered only with the experimental feature on.
+// configFields offers only the agents that are on this machine, or all while none is found.
 func (s *Server) configFields() []config.Field {
 	fields := config.Fields()
-	if !s.cfg.Config.Experimental.Jira {
-		fields = slices.DeleteFunc(fields, func(f config.Field) bool {
-			top, _, _ := strings.Cut(f.Path, ".")
-			return top == "tasks" || top == "actions"
-		})
-	}
 	for i, f := range fields {
 		if f.Path != "agents.*.harness" || s.cfg.Programs == nil {
 			continue
@@ -212,6 +204,9 @@ func (s *Server) checkNew(ctx context.Context, text []byte) (configCheck, error)
 			before = s.cfg.Config
 		}
 		s.refuseBrokenAgents(&check, c, before)
+		if err := s.refuseMissingEngine(ctx, &check, c, before); err != nil {
+			return check, err
+		}
 	}
 	return check, nil
 }
@@ -241,6 +236,12 @@ func (s *Server) saveConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
+	s.configMu.Lock() // also for the look at what the text needs, which a removal could take away meanwhile
+	defer s.configMu.Unlock()
+	if s.restartPending() {
+		writeJSON(w, http.StatusConflict, errRestarting)
+		return
+	}
 	check, err := s.checkNew(r.Context(), []byte(*body.Text))
 	if err != nil {
 		writeError(w, r, err)
@@ -250,8 +251,6 @@ func (s *Server) saveConfig(w http.ResponseWriter, r *http.Request) {
 		refuseConfig(w, http.StatusUnprocessableEntity, check)
 		return
 	}
-	s.configMu.Lock()
-	defer s.configMu.Unlock()
 	if s.refuseShutOut(w, r, check) || s.refuseOtherPort(ctx, w, check, nil) || s.refuseListen(w, r, check) {
 		return
 	}
@@ -320,8 +319,15 @@ func (s *Server) letsIn(r *http.Request, origins []string) bool {
 }
 
 // applyConfig restarts the daemon, since its parts take the configuration at the start. It does
-// so only with a file that the next start will take: with another the service would stay down.
+// so only with a file that the next start will take: with another the service would stay down. A page can name the
+// revision that the user approved, and then no other is applied.
 func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Revision *string `json:"revision"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
 	ctx, done, ok := s.act(w, r)
 	if !ok {
 		return
@@ -329,7 +335,7 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	s.configMu.Lock() // no save is halfway
 	defer s.configMu.Unlock()
-	check, ok := s.nextConfig(w, r)
+	check, ok := s.nextConfig(w, r, body.Revision)
 	if !ok {
 		return
 	}
@@ -346,11 +352,12 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, apiError{Error: byHand(err), Reason: "no_service"})
 		return
 	}
-	if s.refuseBusyEditor(w) {
+	if !s.reserveRestart(w) {
 		return
 	}
 	log.Printf("api: restarting to apply the configuration, changed: %v", check.Changed)
 	if err := s.cfg.Service.Restart(ctx); err != nil {
+		s.releaseRestart()
 		writeError(w, r, err)
 		return
 	}
@@ -358,11 +365,15 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 // nextConfig is what the next start will read, or an answer that it could not start with that. The
-// caller holds configMu.
-func (s *Server) nextConfig(w http.ResponseWriter, r *http.Request) (configCheck, bool) {
+// caller holds configMu. With a revision, only that one will do.
+func (s *Server) nextConfig(w http.ResponseWriter, r *http.Request, revision *string) (configCheck, bool) {
 	file, err := config.ReadFile(s.cfg.ConfigPath)
 	if err != nil {
 		writeError(w, r, err)
+		return configCheck{}, false
+	}
+	if revision != nil && *revision != file.Revision {
+		writeJSON(w, http.StatusConflict, apiError{Error: "the file was changed since it was read: read it again", Reason: "config_changed"})
 		return configCheck{}, false
 	}
 	next, check, _, err := s.checkConfig(file.Text)
@@ -372,6 +383,10 @@ func (s *Server) nextConfig(w http.ResponseWriter, r *http.Request) (configCheck
 	}
 	if next != nil {
 		s.refuseBrokenAgents(&check, next, s.cfg.Config)
+		if err := s.refuseMissingEngine(r.Context(), &check, next, s.cfg.Config); err != nil {
+			writeError(w, r, err)
+			return configCheck{}, false
+		}
 	}
 	if !file.Exists && s.cfg.ConfigNamed {
 		check.Valid = false
@@ -384,10 +399,14 @@ func (s *Server) nextConfig(w http.ResponseWriter, r *http.Request) (configCheck
 	return check, true
 }
 
-// refuseBusyEditor refuses a restart that would cut an install of the editor off.
+// refuseBusyEditor refuses a restart that would cut an install off, of the editor or of another part.
 func (s *Server) refuseBusyEditor(w http.ResponseWriter) bool {
 	if s.browser != nil && s.browser.RuntimeBusy() {
 		writeJSON(w, http.StatusConflict, apiError{Error: "A Browser runtime operation is in progress: try again when it is done", Reason: "browser_busy"})
+		return true
+	}
+	if s.tasksJob.isRunning() {
+		writeJSON(w, http.StatusConflict, apiError{Error: "SessionBay Tasks is being installed or removed: try again when that is done", Reason: "tasks_busy"})
 		return true
 	}
 	if !s.editorJob.isRunning() {

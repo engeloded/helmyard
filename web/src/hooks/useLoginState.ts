@@ -4,6 +4,7 @@ import { AUTH_INVALID_EVENT, checkLogin } from '@/api/client'
 import { APIError } from '@/api/types'
 import { clearDrafts } from '@/components/advanced/commandDraft'
 import { rememberPage } from '@/lib/afterLogin'
+import { forgetTyped } from '@/lib/tasks/origins'
 import { askWindow } from '@/lib/workspace/ask'
 import { IN_PANE } from '@/lib/workspace/pane'
 
@@ -18,6 +19,7 @@ export function useLoginState(): 'checking' | 'in' {
     const toLogin = () => {
       if (left) return
       left = true
+      forgetTyped()
       // The login is the window's own page.
       if (IN_PANE) return askWindow('login')
       clearDrafts()

@@ -25,8 +25,10 @@ const maxFile = 1 << 20
 
 // Tasks modes.
 const (
-	TasksOff  = "off"
-	TasksJira = "jira"
+	TasksOff     = "off"
+	TasksJira    = "jira"
+	TasksGitHub  = "github"
+	TasksBuiltin = "builtin"
 )
 
 // Palettes are the colours the pages can have. The first is the default.
@@ -49,9 +51,9 @@ type Config struct {
 	DefaultAgent string
 	// Shell is what a session without an agent runs.
 	Shell []string
-	Tasks Tasks
-	// Experimental turns on what is not tested enough to be offered.
-	Experimental Experimental
+	// OldTasks is the block that once named one source for the whole app. It does nothing; its token
+	// is still kept from the sessions.
+	OldTasks     Tasks
 	Projects     map[string]Project
 	ProjectOrder []string // the keys of Projects in the file's order
 	Actions      []Action // in the file's order: the first match is the main button
@@ -74,11 +76,14 @@ type Config struct {
 	PublicURL string
 	// Warnings are problems that do not keep the file from being used.
 	Warnings []string
+	// OldTasksWarning is the one of them about the top-level tasks block, "" without that block. Whoever has only that
+	// has lost the tickets.
+	OldTasksWarning string
 	// Given are the paths of the keys that the file has, such as agents.work.models.
 	Given []string
 }
 
-// Tasks says where tickets come from.
+// Tasks says where the tickets of a project come from.
 type Tasks struct {
 	Mode string
 	Site string // an https origin
@@ -87,18 +92,35 @@ type Tasks struct {
 	Email     string
 	Token     SecretRef
 	MyTickets string
+	// Boards are the projects of Jira or the repositories of GitHub that the page offers beside
+	// the user's own tickets.
+	Boards []string
+	// OnlyBoards says that no ticket outside Boards is one of the project. It is false only for a
+	// Jira without boards, whose tickets are all that the login can see.
+	OnlyBoards bool
+	// Pattern finds the keys of the project's tickets in the names of its sessions.
+	Pattern *regexp.Regexp
+	// Write lets the pages change tickets in Jira and on GitHub.
+	Write bool
+	// StartMoves moves a ticket to In Progress when the user starts a session from it.
+	StartMoves bool
 }
 
-// Experimental holds the features that are off unless the file turns them on.
-type Experimental struct {
-	// Jira allows tasks.mode jira. Off, nothing of Jira or of the ticket actions is there.
-	Jira bool
-	// Tasks allows the ticket board: sessionbay tasks and sessionbay taskctl.
-	Tasks bool
+// Project is a folder to work in, and where its tickets come from, if it has any.
+type Project struct {
+	Folder string
+	Tasks  Tasks
 }
 
-// Project says where a ticket's session opens.
-type Project struct{ Folder string }
+// HasTasks reports that some project has a source of tickets.
+func (c *Config) HasTasks() bool {
+	for _, p := range c.Projects {
+		if p.Tasks.Mode != TasksOff {
+			return true
+		}
+	}
+	return false
+}
 
 // Recovery holds what happens after a reboot.
 type Recovery struct {
@@ -132,7 +154,6 @@ func defaults() *Config {
 		Agents:        []Agent{{Name: "claude", Harness: store.HarnessClaude}, {Name: "codex", Harness: store.HarnessCodex}},
 		DefaultAgent:  "claude",
 		Shell:         defaultShell(),
-		Tasks:         Tasks{Mode: TasksOff, MyTickets: defaultMyTickets},
 		GroupBy:       []string{"epic", "ticket", "parent_session"},
 		TicketPattern: regexp.MustCompile(defaultTicketPattern),
 		Permissions:   store.PermissionAsk,

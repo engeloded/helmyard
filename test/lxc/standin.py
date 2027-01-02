@@ -68,6 +68,10 @@ def act(state, words, line):
     verb = tuple(words[:2])
     if line.startswith("pvesh get /cluster/nextid"):
         used = {*state["lxc"], *state["other"]}
+        if "--vmid" in words:
+            wanted = words[words.index("--vmid") + 1]
+            is_free = wanted not in used and int(wanted) >= 100
+            return (0, f"{wanted}\n", "") if is_free else (2, "", f"VM {wanted} cannot be used\n")
         return 0, f"{next(n for n in range(500, 999) if str(n) not in used)}\n", ""
     if line.startswith("pvesh get /storage/"):
         return 0, json.dumps({"type": state["type"], "pool": POOL}), ""

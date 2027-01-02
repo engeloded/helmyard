@@ -34,6 +34,8 @@ type About struct {
 	SameWork []Related `json:"same_work"`
 	// Nearby are other sessions in the same folder, the last ones.
 	Nearby []Related `json:"nearby"`
+	// Project is the one with tickets that the session's folder is in, "" for none.
+	Project string `json:"project,omitempty"`
 	// Ticket is absent for a session without one.
 	Ticket *ticketHead `json:"ticket,omitempty"`
 }
@@ -53,7 +55,10 @@ type Related struct {
 type ticketHead struct {
 	Key   string `json:"key"`
 	Title string `json:"title,omitempty"`
-	URL   string `json:"url,omitempty"`
+	// Project and Board say where it is.
+	Project string `json:"project,omitempty"`
+	Board   string `json:"board,omitempty"`
+	URL     string `json:"url,omitempty"`
 }
 
 func (s *Server) about(w http.ResponseWriter, r *http.Request) {
@@ -76,7 +81,11 @@ func (s *Server) readAbout(row store.Session) (About, error) {
 	if err != nil {
 		return About{}, err
 	}
+	of, _ := s.cfg.Tickets.Of(row.Cwd)
 	out := About{Timeline: []Happening{}, Ticket: s.ticketOf(row)}
+	if of.Source != nil {
+		out.Project = of.Name
+	}
 	for _, run := range runs {
 		out.Timeline = append(out.Timeline, happeningsOf(row, run)...)
 	}
@@ -148,15 +157,15 @@ func (s *Server) startersOf(row store.Session) ([]store.Session, error) {
 // sameWork are those of the rows that are about the ticket of row, and then those of its epic.
 func sameWork(row store.Session, rows []store.Session, rules overview.Rules) []store.Session {
 	view := overview.New(nil, rules)
-	// A ticket that has no epic can be one itself.
-	of := func(one store.Session) (ticket, epic string) {
-		if ticket = view.Ticket(one); ticket != "" && rules.Ticket != nil {
-			_, epic, _ = rules.Ticket(ticket)
-		}
-		return ticket, cmp.Or(epic, ticket)
+	// The same key in another space is another ticket.
+	type place struct{ space, key string }
+	of := func(one store.Session) (ticket, epic place) {
+		key, home := view.About(one)
+		// A ticket that has no epic can be one itself.
+		return place{home.Space, key}, place{home.Space, cmp.Or(home.Epic.Key, key)}
 	}
 	ticket, epic := of(row)
-	if ticket == "" {
+	if ticket.key == "" {
 		return nil
 	}
 	var same, near []store.Session
@@ -195,14 +204,9 @@ func (s *Server) related(rows []store.Session) ([]Related, error) {
 }
 
 func (s *Server) ticketOf(row store.Session) *ticketHead {
-	rules := s.rules()
-	key := overview.New([]store.Session{row}, rules).Ticket(row)
+	key, home := overview.New([]store.Session{row}, s.rules()).About(row)
 	if key == "" {
 		return nil
 	}
-	out := &ticketHead{Key: key, URL: overview.TicketURL(rules.Site, key)}
-	if rules.Ticket != nil {
-		out.Title, _, _ = rules.Ticket(key)
-	}
-	return out
+	return &ticketHead{Key: key, Title: home.Ticket.Title, Project: home.Project, Board: home.Board, URL: home.Ticket.URL}
 }

@@ -182,6 +182,7 @@ def test_places_that_are_refused_before_anything_is_made(full, tmp_path):
     for path, reason in (
         (full.root / "x.db", "own folder"), (full.home.config / "x.db", "SessionBay's own folder"),
         (taken, "have the same database"), (tmp_path / "x.sqlite", 'must end in ".db"'),
+        ("/", "name the file"),
     ):
         for apply in ([], ["--apply"]):
             assert reason in full.home.refusal("project", "import", "shop", "--database", path, *apply)
@@ -517,3 +518,23 @@ def test_a_test_label_that_appears_meanwhile(labelled, monkeypatch):
     monkeypatch.setattr(projects, "registering", label_before)
 
     assert "have changed meanwhile" in labelled.home.refusal("project", "import", "shop", "--apply")
+
+
+def test_a_row_of_the_index_that_nobody_can_place_does_not_stop_it(full):
+    """No write to the files can tell whose it is, but the index is not taken along."""
+    index = full.folder / "INDEX.md"
+    full.run("migrate", "--apply")
+    row = next(line for line in index.read_text().splitlines() if line.startswith("| [TASK-001]"))
+    index.write_text(index.read_text().replace(row, f"{row}\n{row.replace('.md)', '-old.md)')}"))
+    full.commit(index=False)
+    code, answer = full.home.run("--project", "shop", "validate")
+    assert code != 0 and "2 rows" in json.dumps(answer)
+    assert full.move()["ok"]
+    full.moved()
+    assert full.move("--undo", "--apply")["applied"]
+
+
+def test_a_note_that_says_none(full):
+    made = full.run("create", "--title", "Later", *NEW, "--depends-on", "TASK-001 (a, None, b)")
+    full.commit()
+    assert full.move()["problems"] == [] and made

@@ -36,11 +36,14 @@ export const NAV_ITEMS = [
   { label: 'Settings', to: '/settings', match: 'prefix', icon: SlidersHorizontal },
 ] as const satisfies readonly NavItem[]
 
+/** Whether the daemon has a source of tickets. */
+export const hasTasks = (healthz: Healthz | null) => !!healthz?.tasks && healthz.tasks !== 'off'
+
 /** The destinations to show, which the daemon's configuration and what is installed decide. */
 export const navItems = (healthz: Healthz | null, canBrowse = false) =>
   NAV_ITEMS.filter(
     (item: NavItem) =>
-      (!item.needsTasks || healthz?.tasks === 'jira') && (!item.needsGithub || healthz?.github === 'on') &&
+      (!item.needsTasks || hasTasks(healthz)) && (!item.needsGithub || healthz?.github === 'on') &&
       (!item.needsEditor || !!healthz?.editor?.installed) && (!item.needsBrowser || canBrowse),
   )
 

@@ -10,11 +10,14 @@ import { ServerSelect } from '@/components/ServerSelect'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { launchSession } from '@/api/client'
+import { startedTask } from '@/api/tasks'
+import { useTyped, watched } from '@/lib/tasks/origins'
 import { APIError, type ActionPrompt, type PermissionMode } from '@/api/types'
 import { useActionPrompt, type TicketStart } from '@/hooks/useActionPrompt'
 import { useAgentsOf } from '@/hooks/useAgentsOf'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { useFolderChoices } from '@/hooks/useFolderChoices'
+import { errorMessage } from '@/lib/errorMessage'
 import { projectNames, useProjectFilter } from '@/hooks/useServerFilter'
 import { AUTOMATIC, groupChoices, groupError, joinOf, NEW_GROUP } from '@/lib/groups'
 import { passFocus } from '@/lib/passFocus'
@@ -92,7 +95,7 @@ function useLate(place: string, waiting: boolean) {
  *  `shell` it opens on the shell, in that place, and else on `server`, in `group` of it. */
 export function LaunchDialog({ onClose, start, shell, server: first = '', group = '', returnFocus }: { onClose: () => void; start?: TicketStart; shell?: ShellStart; server?: string; group?: string; returnFocus?: string }) {
   const navigate = useNavigate()
-  const { healthz, openResume, snapshot, servers = [] } = useShell()
+  const { healthz, openResume, snapshot, servers = [], toast } = useShell()
   const [server, setServer] = useState(shell?.server ?? first)
   const [asShell, setAsShell] = useState(Boolean(shell))
   const [ownGroup, setOwnGroup] = useState({ ...AUTOMATIC, key: group })
@@ -110,6 +113,12 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
   const choices = useFolderChoices(server)
   const promptRef = useRef<HTMLTextAreaElement>(null)
   const { pending, error, clearError, run, onOpenChange } = useDialogAction(onClose)
+
+  useTyped(() =>
+    start
+      ? Object.entries({ Prompt: edited?.text, Name: ownName, Folder: ownFolder }).map(([what, text]) => ({ project: start.board.project, board: start.board.id, label: `${what} for ${start.ticket.key}`, text: text ?? '' }))
+      : [],
+  )
 
   const items = agents ? [...agents.items].sort((a, b) => Number(b.name === agents.default) - Number(a.name === agents.default)) : []
   const filled = useActionPrompt(start)
@@ -175,11 +184,21 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
 
   const machine = servers.find(({ key }) => key === server)?.name ?? 'this machine'
 
+  /** The session runs already, so a ticket that stays where it is stops nothing. */
+  const moveTicket = ({ board, ticket: { key } }: TicketStart) =>
+    startedTask(board, key).then(
+      ({ moved, status, unsure, why }) => {
+        if (moved) toast({ title: `${key} is now ${status}` })
+        else if (why) toast({ title: unsure ? `${key} may not have been moved` : `${key} was not moved`, description: why, variant: 'warning' })
+      },
+      (failure: unknown) => toast({ title: `${key} may not have been moved`, description: errorMessage(failure), variant: 'warning' }),
+    )
+
   const launch = () =>
     run(async () => {
       try {
         const place = { cwd: folder.trim() || undefined, label: name.trim() || undefined, ...(join && { join }) }
-        const { session } = await launchSession(
+        const sent = launchSession(
           asShell
             ? { shell: true, ticket_key: shell?.ticket_key, group: shell?.group, ...place }
             : {
@@ -191,10 +210,12 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
                 ...place,
                 // An action's prompt goes exactly as the user saw it.
                 prompt: (start ? prompt : prompt.trim()) || undefined,
-                ...(start && { ticket_key: start.ticket.key, action: start.action.name }),
+                ...(start && { ticket_key: start.ticket.key, ticket_project: start.board.project, ticket_board: start.board.id, origin: start.board.origin, action: start.action.name }),
               },
           server,
         )
+        const { session } = await (start ? watched(start.board.project, sent) : sent)
+        if (start) void moveTicket(start)
         onClose()
         // The user wants to work in that session, so go straight to it. No note: it would cover the
         // head of the page, and the command to attach is behind Attach there.
