@@ -14,6 +14,12 @@ import (
 // Full is a ticket with what only its own page shows.
 type Full struct {
 	Issue
+	// ID is Jira's number of the ticket. See Client.Wrote.
+	ID string
+	// StatusName and PriorityName are the names exactly as Jira has them, and the ids say which they are:
+	// two can look the same.
+	StatusName, PriorityName string
+	StatusID, PriorityID     string
 	// Summary is the title exactly as Jira has it, to compare and to write.
 	Summary     string
 	Description json.RawMessage // in Atlassian's document format, or null
@@ -46,6 +52,7 @@ func issuePath(key string, more ...string) string {
 // Read returns one ticket with its description.
 func (c *Client) Read(ctx context.Context, login Login, key string) (Full, error) {
 	var raw struct {
+		ID     string          `json:"id"`
 		Key    string          `json:"key"`
 		Fields json.RawMessage `json:"fields"`
 	}
@@ -65,7 +72,12 @@ func (c *Client) Read(ctx context.Context, login Login, key string) (Full, error
 	if len(found) == 0 {
 		return Full{}, failed(ReasonBadAnswer)
 	}
-	return Full{Issue: found[0], Summary: more.Summary, Description: more.Description, AllLabels: more.Labels}, nil
+	full := Full{Issue: found[0], ID: raw.ID, Summary: more.Summary, Description: more.Description, AllLabels: more.Labels,
+		StatusName: listed.Status.Name, StatusID: listed.Status.ID}
+	if listed.Priority != nil {
+		full.PriorityName, full.PriorityID = listed.Priority.Name, listed.Priority.ID
+	}
+	return full, nil
 }
 
 // Notes returns the ticket's newest comments, the oldest of them first, and whether there are more.
@@ -99,11 +111,33 @@ func (c *Client) Editable(ctx context.Context, login Login, key string) ([]strin
 	return slices.Sorted(maps.Keys(answer.Fields)), nil
 }
 
+// Priority is one that a ticket can be given.
+type Priority struct{ ID, Name string }
+
+// Allowed are the priorities that the ticket can be given, their names cleaned.
+func (c *Client) Allowed(ctx context.Context, login Login, key string) ([]Priority, error) {
+	var answer struct {
+		Fields struct {
+			Priority struct {
+				Values []wireName `json:"allowedValues"`
+			} `json:"priority"`
+		} `json:"fields"`
+	}
+	if err := c.do(ctx, login, http.MethodGet, issuePath(key, "editmeta"), nil, &answer); err != nil {
+		return nil, err
+	}
+	var out []Priority
+	for _, v := range answer.Fields.Priority.Values {
+		out = append(out, Priority{v.ID, Clean(v.Name, maxText)})
+	}
+	return out, nil
+}
+
 // Move is a transition that the ticket can take now.
 type Move struct {
 	ID string
-	// To is the status that it leads to.
-	To, Category string
+	// To is the status that it leads to, and ToID says which one that is.
+	To, ToID, Category string
 	// Asks says that Jira wants more fields for it.
 	Asks bool
 }
@@ -125,7 +159,7 @@ func (c *Client) Moves(ctx context.Context, login Login, key string) ([]Move, er
 	}
 	var out []Move
 	for _, t := range answer.Transitions {
-		move := Move{ID: t.ID, To: Clean(t.To.Name, maxText), Category: Clean(t.To.Category.Key, maxText)}
+		move := Move{ID: t.ID, To: Clean(t.To.Name, maxText), ToID: t.To.ID, Category: Clean(t.To.Category.Key, maxText)}
 		for _, field := range t.Fields {
 			move.Asks = move.Asks || field.Required && !field.HasDefault
 		}
@@ -154,6 +188,7 @@ func (c *Client) Edit(ctx context.Context, login Login, key string, set, update 
 // Make creates a ticket and returns its key.
 func (c *Client) Make(ctx context.Context, login Login, fields map[string]any) (string, error) {
 	var made struct {
+		ID  string `json:"id"`
 		Key string `json:"key"`
 	}
 	if err := c.send(ctx, login, http.MethodPost, "/rest/api/3/issue", map[string]any{"fields": fields}, &made); err != nil {
@@ -162,6 +197,7 @@ func (c *Client) Make(ctx context.Context, login Login, fields map[string]any) (
 	if !ValidKey(made.Key) {
 		return "", failed(ReasonBadAnswer)
 	}
+	c.Wrote(made.ID)
 	return made.Key, nil
 }
 
@@ -249,13 +285,17 @@ func (c *Client) Priorities(ctx context.Context, login Login) ([]string, error) 
 
 // Project is what a new ticket and a board of the project need to know.
 type Project struct {
-	Name     string
-	Types    []string // for a new ticket, without subtasks
-	Statuses []ProjectStatus
-	Create   bool
-	Edit     bool
-	Move     bool
-	Comment  bool
+	Name  string
+	Types []string // for a new ticket, without subtasks
+	// Lacks are, by type, the fields of description, priority and labels that a new ticket of it has not.
+	Lacks map[string][]string
+	// MoreTypes says that not every type was looked at.
+	MoreTypes bool
+	Statuses  []ProjectStatus
+	Create    bool
+	Edit      bool
+	Move      bool
+	Comment   bool
 }
 
 // ProjectStatus is one of a project's, with its category.
@@ -267,25 +307,31 @@ var given = []string{"project", "issuetype", "summary", "description", "priority
 // maxTypes bounds the types that are asked about, each with a request of its own.
 const maxTypes = 20
 
-// creatable are the types whose required fields are all given.
-func (c *Client) creatable(ctx context.Context, login Login, project string) ([]string, error) {
+// optional are the fields of a new ticket that a type may be without.
+var optional = []string{"description", "priority", "labels"}
+
+// creatable sets the types whose required fields are all given, what each of them is without, and
+// whether there are more types than were looked at.
+func (c *Client) creatable(ctx context.Context, login Login, project string, out *Project) error {
 	path := "/rest/api/3/issue/createmeta/" + url.PathEscape(project) + "/issuetypes"
+	type kind struct {
+		ID      string `json:"id"`
+		Name    string `json:"name"`
+		Subtask bool   `json:"subtask"`
+	}
 	var types struct {
-		Types []struct {
-			ID      string `json:"id"`
-			Name    string `json:"name"`
-			Subtask bool   `json:"subtask"`
-		} `json:"issueTypes"`
+		Total int    `json:"total"`
+		Types []kind `json:"issueTypes"`
 	}
 	if err := c.do(ctx, login, http.MethodGet, path, nil, &types); err != nil {
-		return nil, err
+		return err
 	}
-	var out []string
-	for _, t := range types.Types[:min(len(types.Types), maxTypes)] {
+	all := len(types.Types)
+	usable := slices.DeleteFunc(types.Types, func(t kind) bool { return t.Subtask || Clean(t.Name, maxText) == "" })
+	out.MoreTypes = types.Total > all || len(usable) > maxTypes
+	out.Lacks = map[string][]string{}
+	for _, t := range usable[:min(len(usable), maxTypes)] {
 		name := Clean(t.Name, maxText)
-		if t.Subtask || name == "" {
-			continue
-		}
 		var fields struct {
 			Total  int `json:"total"`
 			Fields []struct {
@@ -295,17 +341,25 @@ func (c *Client) creatable(ctx context.Context, login Login, project string) ([]
 			} `json:"fields"`
 		}
 		if err := c.do(ctx, login, http.MethodGet, path+"/"+url.PathEscape(t.ID)+"?maxResults=200", nil, &fields); err != nil {
-			return nil, err
+			return err
 		}
 		asks := fields.Total > len(fields.Fields) // one that is not seen could be required
+		has := []string{}
 		for _, f := range fields.Fields {
 			asks = asks || f.Required && !f.HasDefault && !slices.Contains(given, f.ID)
+			has = append(has, f.ID)
 		}
-		if !asks {
-			out = append(out, name)
+		if asks {
+			continue
+		}
+		out.Types = append(out.Types, name)
+		for _, field := range optional {
+			if !slices.Contains(has, field) {
+				out.Lacks[name] = append(out.Lacks[name], field)
+			}
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // may asks what the login can do in one place.
@@ -353,7 +407,7 @@ func (c *Client) Project(ctx context.Context, login Login, key string, write boo
 	}
 	out := Project{Name: Clean(about.Name, maxText), Create: have["CREATE_ISSUES"], Edit: have["EDIT_ISSUES"], Move: have["TRANSITION_ISSUES"], Comment: have["ADD_COMMENTS"]}
 	if out.Create && write {
-		if out.Types, err = c.creatable(ctx, login, key); err != nil {
+		if err = c.creatable(ctx, login, key, &out); err != nil {
 			return Project{}, err
 		}
 	}

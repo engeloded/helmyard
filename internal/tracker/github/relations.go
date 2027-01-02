@@ -67,7 +67,7 @@ func (s *Source) other(ctx context.Context, home, text string) (*issue, error) {
 	if i.key() == "" || i.ID == "" {
 		return nil, broken()
 	}
-	return i, nil
+	return i, stays(k.repo(), i.Repository.Name)
 }
 
 // mayRelate says whether the login can give the issue a parent, sub-issues and blockers.
@@ -75,6 +75,15 @@ func mayRelate(i *issue) bool { return canTriage(i.Repository.Permission) && !i.
 
 func canTriage(permission string) bool {
 	return slices.Contains([]string{"ADMIN", "MAINTAIN", "WRITE", "TRIAGE"}, permission)
+}
+
+// current reads the issue right before it is changed, where it is still in the repository asked for.
+func (s *Source) current(ctx context.Context, k issueKey) (*issue, error) {
+	i := &issue{}
+	if err := s.issue(ctx, k, detailFields, i); err != nil {
+		return nil, err
+	}
+	return i, stays(k.repo(), i.Repository.Name)
 }
 
 // relate changes what an issue holds, what holds it, or what it waits for. The other issue is looked
@@ -87,8 +96,8 @@ func (s *Source) relate(ctx context.Context, k issueKey, c tracker.Change) (*tra
 			return nil, err
 		}
 	}
-	i := &issue{}
-	if err := s.issue(ctx, k, detailFields, i); err != nil {
+	i, err := s.current(ctx, k)
+	if err != nil {
 		return nil, err
 	}
 	switch {

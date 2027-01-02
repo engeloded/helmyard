@@ -54,6 +54,11 @@ changed, with what is there now. If no answer came, or the ticket could not be r
 happened. A comment and a new ticket's text are compared with what was sent, too. Nothing is sent again by itself. A new ticket comes back with the names of the fields that the source did not take, or with
 `unread` if it could not be looked at. The page keeps what was typed until the source has it.
 
+Only what was sent can be unsure: a failure before that, such as of the look at the login, says that nothing happened. A list that
+was being read while something was written is read once more. Jira's search stays behind for a moment after a write, so the tickets
+written in the last five minutes, at most 50, are named to it to be looked up again (`reconcileIssues`). Statuses and priorities of
+Jira that only look the same are told apart, and a change to a name that two of them read like is refused.
+
 Where a list knows the statuses that a ticket can go to (`can_go`, empty if it can go nowhere), a change of many names those that cannot before it is sent. Elsewhere
 the source is asked with the change, and the page says so.
 
@@ -95,7 +100,8 @@ A request without a key is refused too, and a key outside `ticket_pattern` is li
 ## Care with logins and texts
 
 - Jira's token is read when it is needed and never written to disk. A login that Jira refuses is not sent again until you ask: Atlassian
-  locks accounts. Every request goes through that one rule.
+  locks accounts. Every request goes through that one rule, and projects with the same site, email and token share what was refused.
+  `sessionbay doctor` sends such a login only with `--fresh`.
 - GitHub's login stays with `gh`. Names and texts go to it on standard input, never as arguments, which other users of the machine could
   see.
 - Texts, comments and history are read when a ticket is opened and never written to disk. Titles of your Jira tickets are kept in

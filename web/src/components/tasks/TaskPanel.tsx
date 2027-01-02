@@ -87,8 +87,8 @@ function RefLink({ to }: { to: TaskRef }) {
   )
 }
 
-function Refs({ title, refs, children }: { title: string; refs: TaskRef[]; children?: ReactNode }) {
-  if (refs.length === 0) return null
+function Refs({ title, refs, children, cut }: { title: string; refs: TaskRef[]; children?: ReactNode; cut?: boolean }) {
+  if (refs.length === 0 && !cut) return null
   return (
     <section aria-label={title} className="min-w-0 space-y-1">
       <h3 className="text-sm font-semibold">{title}</h3>
@@ -100,6 +100,7 @@ function Refs({ title, refs, children }: { title: string; refs: TaskRef[]; child
           </li>
         ))}
       </ul>
+      {cut && <p className="text-sm text-muted-foreground">There are more than are shown here.</p>}
     </section>
   )
 }
@@ -229,12 +230,12 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
             <ListField task={task} field={members} canEdit save={save} offers={offersFor(board, members, tasks, task.key)} draw={drawn(members.id)} bare />
           </section>
         ) : (
-          <Refs title="Tickets in it" refs={task.members}>
+          <Refs title="Tickets in it" refs={task.members} cut={task.more?.includes('members')}>
             {progress}
           </Refs>
         )}
         {!board.fields.some((field) => field.id === 'depends_on') && <Refs title="Waits for" refs={task.depends_on} />}
-        <Refs title="Others wait for it" refs={task.blocks} />
+        <Refs title="Others wait for it" refs={task.blocks} cut={task.more?.includes('blocks')} />
         {(task.blocked_by.length > 0 || task.blocks.some((one) => !isClosed(one.state))) && (
           <Link
             to="/tasks"

@@ -38,7 +38,9 @@ type Source struct {
 	mu     sync.Mutex
 	boards []tracker.Board
 	since  time.Time
-	names  sessionNames
+	// renamed are the repositories of Repos that GitHub calls otherwise by now, by their lower-case names.
+	renamed map[string]string
+	names   sessionNames
 }
 
 // sessionNames is what is known of the keys of sessions.
@@ -176,6 +178,18 @@ func (s *Source) bare(refs []tracker.Ref) {
 	for i := range refs {
 		refs[i] = s.named(refs[i])
 	}
+}
+
+// stays refuses a change in a repository that answers by another name than the one asked for: it was
+// renamed or transferred, and GitHub follows that for all but a search.
+func stays(asked, now string) error {
+	switch {
+	case now == "":
+		return broken()
+	case !strings.EqualFold(asked, now):
+		return tracker.Fail(tracker.Invalid, fmt.Sprintf(messageRenamed, asked, tracker.Clean(now, tracker.MaxWord)))
+	}
+	return nil
 }
 
 // on returns the key, if the board can hold it.

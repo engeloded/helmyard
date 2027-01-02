@@ -107,6 +107,10 @@ func (w *World) issue(i *Issue) object {
 		}
 		events = append(events, o)
 	}
+	edits := []object{}
+	for _, at := range i.Edits {
+		edits = append(edits, object{"__typename": "UserContentEdit", "createdAt": at, "editor": person(w.Login)})
+	}
 	var subs, blocking []string
 	closed := 0
 	for _, other := range w.Issues {
@@ -144,7 +148,7 @@ func (w *World) issue(i *Issue) object {
 			delete(args, "itemTypes")
 			return connection(events)(args)
 		}),
-		"userContentEdits": connection([]object{}),
+		"userContentEdits": connection(edits),
 	}
 	if w.NoLabels {
 		o["labels"] = resolver(func(map[string]any) any { return nil })

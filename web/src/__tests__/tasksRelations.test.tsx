@@ -249,3 +249,13 @@ describe('many tickets and new ones', () => {
     await waitFor(() => expect(taskApi.create).toHaveBeenCalledWith('b', { title: ['New one'], milestone: ['v2'], parent: ['A-1'] }))
   })
 })
+
+describe('lists that the source cut short', () => {
+  it('says that there are more', async () => {
+    details({ 'A-1': { editable: ['title', 'status'], members: [child], blocks: [far], more: ['members', 'blocks'] } })
+    const panel = await openTicket()
+    for (const name of ['Tickets in it', 'Others wait for it']) {
+      expect(within(within(panel).getByRole('region', { name })).getByText('There are more than are shown here.')).toBeTruthy()
+    }
+  })
+})

@@ -412,3 +412,13 @@ func TestOnlyAThrowawayIsWrittenTo(t *testing.T) {
 		}
 	}
 }
+
+// GraphQL says of a limit with 200, and the headers say until when.
+func TestALimitOfGraphQLWaitsAsTheHeadersSay(t *testing.T) {
+	w := newWorld(t)
+	w.update(func(g *ghtest.World) { g.Mode = "limited_later" })
+	_, err := w.source(true, repo).Read(context.Background(), repo, key("2"))
+	if e := tracker.As(err); e.Reason != tracker.Limited || e.Wait < 19*time.Minute || e.Wait > 20*time.Minute {
+		t.Errorf("%+v", e)
+	}
+}

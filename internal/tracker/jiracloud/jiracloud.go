@@ -47,10 +47,16 @@ type Source struct {
 	mu         sync.Mutex
 	boards     []tracker.Board // of the projects, nil before the first answer
 	priorities []string
-	reading    chan struct{} // closed when what is asked for is there, nil if nothing is
-	complete   bool
-	tried      time.Time
-	renewed    time.Time
+	// read is when each project was last read, by the start of that round.
+	read map[string]time.Time
+	// lacks are, by project and type, the fields that a new ticket has not.
+	lacks map[string]map[string][]string
+	// roundFor is set by tests only: how long a round of reading the projects may take.
+	roundFor time.Duration
+	reading  chan struct{} // closed when what is asked for is there, nil if nothing is
+	complete bool
+	tried    time.Time
+	renewed  time.Time
 }
 
 // About names the source.
@@ -83,7 +89,7 @@ func problem(err error) error {
 		return err
 	}
 	reasons := map[jira.Reason]tracker.Reason{
-		jira.ReasonToken: tracker.Login, jira.ReasonAuth: tracker.Login, jira.ReasonForbidden: tracker.Forbidden, jira.ReasonBadQuery: tracker.Invalid,
+		jira.ReasonToken: tracker.Login, jira.ReasonAuth: tracker.Login, jira.ReasonForbidden: tracker.Forbidden, jira.ReasonScope: tracker.Forbidden, jira.ReasonBadQuery: tracker.Invalid,
 		jira.ReasonRateLimited: tracker.Limited, jira.ReasonUnreachable: tracker.Unreachable, jira.ReasonTimeout: tracker.Timeout,
 	}
 	out := &tracker.Error{Reason: tracker.Broken, Message: e.Message(), Wait: e.RetryAfter}
@@ -111,170 +117,6 @@ func sent(err error) error {
 		return &unsure
 	}
 	return err
-}
-
-// Boards are the user's own tickets and the projects of the configuration. Jira is asked about
-// the projects in the background, and waited for only a moment if nothing is known of them: the
-// user's own tickets are there without an answer.
-func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
-	s.mu.Lock()
-	keep := boardsKeep
-	if !s.complete {
-		keep = boardsAgain
-	}
-	if s.reading == nil && (s.tried.IsZero() || time.Since(s.tried) >= keep) {
-		s.reading, s.tried = make(chan struct{}), time.Now()
-		go s.renew(context.WithoutCancel(ctx), s.reading)
-	}
-	kept, reading := s.boards, s.reading
-	s.mu.Unlock()
-	if kept == nil && reading != nil && len(s.Projects) > 0 {
-		timer := time.NewTimer(boardsWait)
-		defer timer.Stop()
-		select {
-		case <-reading:
-		case <-timer.C:
-		case <-ctx.Done():
-		}
-		s.mu.Lock()
-		kept = s.boards
-		s.mu.Unlock()
-	}
-	out := []tracker.Board{s.own()}
-	if kept != nil {
-		return append(out, kept...), nil
-	}
-	for _, key := range s.Projects {
-		b := s.board(key, key, jira.Project{}, false)
-		b.Problem = "Jira has not answered yet. This is tried again."
-		out = append(out, b)
-	}
-	return out, nil
-}
-
-func (s *Source) renew(ctx context.Context, done chan struct{}) {
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
-	defer cancel()
-	s.mu.Lock()
-	before := s.boards
-	s.mu.Unlock()
-	boards, complete := s.readBoards(ctx, before)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.boards, s.complete, s.renewed, s.reading = boards, complete, time.Now().UTC(), nil
-	close(done)
-}
-
-// readBoards asks for the projects. What fails is as it was before, or says why.
-func (s *Source) readBoards(ctx context.Context, before []tracker.Board) (out []tracker.Board, complete bool) {
-	out = []tracker.Board{}
-	var priorities []string
-	err := s.Cache.With(ctx, func(c *jira.Client, login jira.Login) (err error) {
-		priorities, err = c.Priorities(ctx, login)
-		return err
-	})
-	if err == nil {
-		s.mu.Lock()
-		s.priorities = priorities
-		s.mu.Unlock()
-	}
-	complete = err == nil
-	for _, key := range s.Projects {
-		var p jira.Project
-		if err == nil {
-			err = s.Cache.With(ctx, func(c *jira.Client, login jira.Login) (err error) {
-				p, err = c.Project(ctx, login, key, s.Write)
-				return err
-			})
-		}
-		if err != nil {
-			complete = false
-			failed := tracker.As(problem(err))
-			i := slices.IndexFunc(before, func(b tracker.Board) bool { return b.ID == key })
-			if i >= 0 && before[i].Problem == "" && failed.Reason != tracker.NotFound {
-				out = append(out, before[i])
-			} else {
-				b := s.board(key, key, jira.Project{}, false)
-				b.Problem = failed.Message
-				if failed.Reason == tracker.NotFound {
-					b.Problem = "Jira has no such project, or your login may not see it."
-				}
-				out = append(out, b)
-			}
-			if failed.Reason == tracker.NotFound || failed.Reason == tracker.Forbidden {
-				err = nil // the next project can be fine
-			}
-			continue
-		}
-		out = append(out, s.board(key, p.Name, p, false))
-	}
-	return out, complete
-}
-
-func (s *Source) board(id, name string, p jira.Project, own bool) tracker.Board {
-	s.mu.Lock()
-	priorities := slices.Clone(s.priorities)
-	s.mu.Unlock()
-	if priorities == nil {
-		priorities = []string{}
-	}
-	if name == "" {
-		name = id
-	}
-	edit, move := s.Write && (own || p.Edit), s.Write && (own || p.Move)
-	b := tracker.Board{ID: id, Name: name, Parent: "Epic", Statuses: []tracker.Status{}, Can: tracker.Can{
-		Comments: true, Comment: s.Write && (own || p.Comment), History: true, Create: s.Write && p.Create && len(p.Types) > 0,
-		// The user's own query says which tickets these are, so nothing can be added to it.
-		Closed: !own, Search: !own,
-	}}
-	statuses := []string{}
-	for _, status := range p.Statuses {
-		b.Statuses = append(b.Statuses, tracker.Status{Name: status.Name, State: stateOf(status.Category)})
-		statuses = append(statuses, status.Name)
-	}
-	types := p.Types
-	if types == nil {
-		types = []string{}
-	}
-	b.Fields = []tracker.Field{
-		{ID: tracker.FieldTitle, Name: "Title", Kind: tracker.Line, Values: []string{}, Change: edit, New: true, Required: true},
-		{ID: tracker.FieldType, Name: "Type", Kind: tracker.Choice, Values: types, New: true, Required: true},
-		{ID: tracker.FieldStatus, Name: "Status", Kind: tracker.Choice, Values: statuses, Change: move, Bulk: move},
-		{ID: tracker.FieldPriority, Name: "Priority", Kind: tracker.Choice, Values: priorities, Change: edit, Bulk: edit, New: true},
-		{ID: tracker.FieldLabels, Name: "Labels", Kind: tracker.List, Values: []string{}, Change: edit, Bulk: edit, New: true},
-		{ID: tracker.FieldPeople, Name: "Assignee", Kind: tracker.List, Values: []string{}},
-		{ID: tracker.FieldText, Name: "Description", Kind: tracker.Text, Values: []string{}, New: true},
-	}
-	if edit || move {
-		b.Can.Bulk = tracker.Each
-	}
-	switch {
-	case !s.Write:
-		b.WhyNot = readOnly
-	case !own && !p.Edit:
-		b.WhyNot = "Your login may not change tickets in this project."
-	}
-	return b
-}
-
-// own is the board of the user's tickets, with the statuses that they have now.
-func (s *Source) own() tracker.Board {
-	b := s.board(mine, "My tickets", jira.Project{}, true)
-	state := s.Cache.State()
-	names := []string{}
-	for _, key := range state.Mine {
-		issue := state.Issues[key]
-		if issue.Status != "" && !slices.Contains(names, issue.Status) {
-			names = append(names, issue.Status)
-			b.Statuses = append(b.Statuses, tracker.Status{Name: issue.Status, State: stateOf(issue.StatusCategory)})
-		}
-	}
-	for i := range b.Fields {
-		if b.Fields[i].ID == tracker.FieldStatus {
-			b.Fields[i].Values = names
-		}
-	}
-	return b
 }
 
 // when is Jira's time in the form that every browser reads.
@@ -312,8 +154,14 @@ func (s *Source) ticket(i jira.Issue) tracker.Ticket {
 	if i.MoreLabels {
 		t.More = append(t.More, tracker.FieldLabels)
 	}
-	if i.Seen != "" {
-		t.Seen = map[string]string{tracker.FieldTitle: i.Seen}
+	for field, seen := range map[string]string{tracker.FieldTitle: i.Seen, tracker.FieldStatus: i.StatusSeen, tracker.FieldPriority: i.PrioritySeen} {
+		if seen == "" {
+			continue
+		}
+		if t.Seen == nil {
+			t.Seen = map[string]string{}
+		}
+		t.Seen[field] = seen
 	}
 	if i.Assignee != "" {
 		t.People = append(t.People, i.Assignee)

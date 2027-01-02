@@ -17,7 +17,7 @@ Run `sessionbay` alone to see every option. These are the commands you are likel
 | `sessionbay wait ID`, `events` | Wait for a session, or read what happened |
 | `sessionbay send ID FILE` | Send a message to a session |
 | [`sessionbay progress`](#reporting-progress) | Report how far some work is |
-| `sessionbay doctor` | Find what is wrong and how to fix it |
+| `sessionbay doctor` | Find what is wrong and how to fix it. A login that Jira refused is not sent again without `--fresh` |
 | `sessionbay update` | Install the newest release |
 | `sessionbay servers`, `peers` | [Connect SessionBays](configuration.md#connected-servers) on several machines. `servers add ADDRESS` takes what you give to ssh, or `ssh://me@my-server:2222` for another port |
 | [`sessionbay tasks`, `taskctl`](#tickets) | Install or remove SessionBay Tasks, and work with its tickets |

@@ -159,6 +159,10 @@ projects:
 With `boards`, your own tickets are those of these Jira projects, and nothing else of the site is shown or changed. Without it
 they are all that are yours on the site.
 
+Jira's token can be one without scopes, which may do what your account may, or one **with scopes**. Reading needs the classic
+scopes `read:jira-work` and `read:jira-user`, and `write: true` needs `write:jira-work` too. A token that lacks one is told as that,
+and is not taken for a refused login. A token with scopes works only with `cloud_id`.
+
 ### GitHub Issues
 
 ```yaml

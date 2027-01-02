@@ -2,7 +2,9 @@ package github
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/engeloded/sessionbay/internal/tracker"
@@ -12,6 +14,7 @@ import (
 type offers struct {
 	labels, people, milestones []string
 	across                     bool
+	cut                        bool // there are more milestones than are listed
 }
 
 // fields are those of a board where the login can change some issue, and where manage says that it
@@ -22,6 +25,9 @@ func fields(o offers, change, manage bool) []tracker.Field {
 	milestone := tracker.Field{ID: fieldMilestone, Name: nameMilestone, Kind: tracker.Line, Values: []string{}, Change: manage}
 	if !o.across {
 		milestone.Kind, milestone.Values, milestone.Bulk, milestone.New = tracker.Choice, append([]string{""}, o.milestones...), manage, manage // "" is none
+	}
+	if o.cut { // a choice of these alone would refuse the others: the title is looked up
+		milestone.Kind, milestone.Values = tracker.Line, o.milestones
 	}
 	return []tracker.Field{
 		{ID: tracker.FieldTitle, Name: "Title", Kind: tracker.Line, Values: []string{}, Change: change, New: true, Required: true},
@@ -67,6 +73,7 @@ func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 			return out, nil // not kept: the next look asks again
 		}
 		out = append(out, found...)
+		out[0].WhyNot = strings.TrimSpace(out[0].WhyNot + s.missing())
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -75,6 +82,33 @@ func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 		s.since = time.Time{} // the next look asks again
 	}
 	return out, nil
+}
+
+// follow notes what GitHub calls the repository now, and returns the error if that is another name.
+func (s *Source) follow(repo, called string) error {
+	moved := stays(repo, called)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.renamed, strings.ToLower(repo))
+	if moved != nil && called != "" {
+		if s.renamed == nil {
+			s.renamed = map[string]string{}
+		}
+		s.renamed[strings.ToLower(repo)] = tracker.Clean(called, tracker.MaxWord)
+	}
+	return moved
+}
+
+// missing says which repositories "My issues" cannot show.
+func (s *Source) missing() (out string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, repo := range s.Repos {
+		if now := s.renamed[strings.ToLower(repo)]; now != "" {
+			out += fmt.Sprintf(" Issues of %s are missing here: GitHub now calls it %s.", repo, now)
+		}
+	}
+	return out
 }
 
 func (s *Source) board(id, name string, o offers, change, manage bool) tracker.Board {
@@ -103,11 +137,12 @@ func (s *Source) repositories(ctx context.Context, before []tracker.Board) (out 
 			Nodes []actor `json:"nodes"`
 		} `json:"assignableUsers"`
 		Milestones struct {
+			Total int         `json:"totalCount"`
 			Nodes []milestone `json:"nodes"`
 		} `json:"milestones"`
 	}
 	query, variables := aliased(s.Repos, func(string) string {
-		return `nameWithOwner viewerPermission hasIssuesEnabled isArchived labels(first:100,orderBy:{field:NAME,direction:ASC}){nodes{name}} assignableUsers(first:100){nodes{login}} milestones(first:100,states:OPEN){nodes{title}}`
+		return `nameWithOwner viewerPermission hasIssuesEnabled isArchived labels(first:100,orderBy:{field:NAME,direction:ASC}){nodes{name}} assignableUsers(first:100){nodes{login}} milestones(first:100,states:OPEN){totalCount nodes{title}}`
 	})
 	var found map[string]*repository
 	errs, err := s.Client.look(ctx, query, variables, &found)
@@ -145,9 +180,13 @@ func (s *Source) repositories(ctx context.Context, before []tracker.Board) (out 
 				milestones = append(milestones, m.Title)
 			}
 		}
+		moved := s.follow(repo, r.Name)
 		may := canTriage(r.Permission)
-		b := s.board(repo, repo, offers{labels: tracker.Plain(r.Labels.raw()), people: people, milestones: milestones}, !r.Archived, may && !r.Archived)
+		b := s.board(repo, repo, offers{labels: tracker.Plain(r.Labels.raw()), people: people, milestones: milestones, cut: r.Milestones.Total > len(r.Milestones.Nodes)}, !r.Archived, may && !r.Archived)
 		switch {
+		case moved != nil:
+			// A search does not follow the new name, so the board would look empty.
+			b.Can.Create, b.Can.Comment, b.Can.Bulk, b.Problem = false, false, "", tracker.As(moved).Message
 		case !r.HasIssues:
 			b.Problem = "Issues are turned off in this repository."
 		case r.Archived:

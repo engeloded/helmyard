@@ -65,6 +65,8 @@ type Options struct {
 	// NoAgents leaves out the runs of agents, and Agent picks one.
 	NoAgents bool
 	Agent    string
+	// FreshLogin sends a login to Jira that it refused before, which is not done otherwise.
+	FreshLogin bool
 	// Confirm asks whether the agents may be run, which costs tokens.
 	Confirm func(context.Context) (bool, error)
 	// Cwd is the folder the agents are run in.

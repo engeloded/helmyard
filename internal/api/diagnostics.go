@@ -77,10 +77,13 @@ func (s *Server) diagnoseJira(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		state := doctor.JiraState{Project: name}
-		if err := s.askJira(ctx, t, &state); err != nil {
+		if err := s.askJira(ctx, t, r.URL.Query().Get("fresh") == "true", &state); err != nil {
 			var problem *jira.Error
 			if errors.As(err, &problem) {
 				state.Problem = problem.Message()
+				if problem.Kept() {
+					state.Problem += ` It was not sent again. "sessionbay doctor --fresh" asks anew.`
+				}
 			} else {
 				state.Problem = err.Error() // of the token's reference, which holds none of it
 			}
@@ -90,14 +93,14 @@ func (s *Server) diagnoseJira(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) askJira(ctx context.Context, t config.Tasks, out *doctor.JiraState) error {
+func (s *Server) askJira(ctx context.Context, t config.Tasks, fresh bool, out *doctor.JiraState) error {
 	token, err := t.Token.Read(ctx)
 	if err != nil {
 		return err
 	}
 	client := jira.NewClient(t.Site, t.CloudID, s.cfg.JiraTransport, 0)
 	login := jira.NewLogin(t.Email, token)
-	if err := client.Myself(ctx, login); err != nil {
+	if err := client.Check(ctx, s.cfg.JiraRefusals, login, fresh); err != nil {
 		return err
 	}
 	if out.Types, err = client.IssueTypes(ctx, login); err != nil {

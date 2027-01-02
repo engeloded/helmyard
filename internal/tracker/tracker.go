@@ -118,6 +118,9 @@ type Comment struct {
 	Text   string `json:"text"`
 }
 
+// MoreBlocks stands in More for Detail.Blocks, which is no field of a board.
+const MoreBlocks = "blocks"
+
 // Detail is all that the page of one ticket shows.
 type Detail struct {
 	Ticket

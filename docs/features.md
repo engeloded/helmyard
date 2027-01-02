@@ -259,6 +259,13 @@ not part of this.
 Of an issue in none of `boards` only the key and the address are shown, not its title or status.
 While it is open it still counts as what blocks an issue, and it counts among the closed sub-issues once it is closed.
 
+A list that a source cuts short says so on the opened ticket: its sub-issues, what it waits for, what it blocks and its history.
+A board has no such mark. Where a repository has more than 100 open milestones, the title is typed and looked up, and
+where a project of Jira has more ticket types than the 20 that are looked at, the board says so.
+
+A repository that was renamed or transferred has to be named anew in `boards`: GitHub follows the old name everywhere but in a
+search. Until then its board says the new name and cannot be used, and nothing is written there.
+
 A login that may not do something on one ticket does not get it offered there. In a repository of others you can change your own issues, one
 at a time.
 

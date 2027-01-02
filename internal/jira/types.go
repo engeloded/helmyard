@@ -47,6 +47,9 @@ type Issue struct {
 	Updated    string            `json:"updated,omitempty"`
 	// Seen stands for the exact title where Title is not all of it. See tracker.Seen.
 	Seen string `json:"seen,omitempty"`
+	// StatusSeen and PrioritySeen are the same for the names of the status and the priority.
+	StatusSeen   string `json:"status_seen,omitempty"`
+	PrioritySeen string `json:"priority_seen,omitempty"`
 	// Links are the tickets that it blocks or that block it.
 	Links []Link `json:"links,omitempty"`
 	// MoreLinks says that it has others, which were not looked at.
@@ -69,6 +72,7 @@ func (i Issue) IsEpic() bool { return i.Level == levelEpic }
 func Clean(text string, limit int) string { return tracker.Clean(text, limit) }
 
 type wireStatus struct {
+	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Category struct {
 		Key string `json:"key"`
@@ -95,6 +99,11 @@ func (w *wireLinked) link(blocks bool) (Link, bool) {
 // rename it, and then its links are not shown as dependencies.
 const blocksLink = "Blocks"
 
+type wireName struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 // wireIssue is an issue as Jira sends it, of the fields that are asked for.
 type wireIssue struct {
 	Key    string     `json:"key"`
@@ -115,9 +124,7 @@ type wireFields struct {
 	Parent struct {
 		Key string `json:"key"`
 	} `json:"parent"`
-	Priority *struct {
-		Name string `json:"name"`
-	} `json:"priority"`
+	Priority *wireName `json:"priority"`
 	Assignee *struct {
 		Name string `json:"displayName"`
 	} `json:"assignee"`
@@ -156,8 +163,14 @@ func issues(wire []wireIssue) []Issue {
 		if seen := tracker.Seen(f.Summary, i.Title); seen != i.Title {
 			i.Seen = seen
 		}
+		if seen := tracker.Seen(f.Status.Name, i.Status); seen != i.Status {
+			i.StatusSeen = seen
+		}
 		if f.Priority != nil {
 			i.Priority = Clean(f.Priority.Name, maxText)
+			if seen := tracker.Seen(f.Priority.Name, i.Priority); seen != i.Priority {
+				i.PrioritySeen = seen
+			}
 		}
 		if f.Assignee != nil {
 			i.Assignee = Clean(f.Assignee.Name, maxText)

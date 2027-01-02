@@ -29,6 +29,7 @@ import (
 	"github.com/engeloded/sessionbay/internal/editor"
 	"github.com/engeloded/sessionbay/internal/gitview"
 	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/jira"
 	"github.com/engeloded/sessionbay/internal/notifier"
 	"github.com/engeloded/sessionbay/internal/overview"
 	"github.com/engeloded/sessionbay/internal/recovery"
@@ -172,6 +173,8 @@ type Config struct {
 	Updates Updates
 	// JiraTransport is set by tests only.
 	JiraTransport http.RoundTripper
+	// JiraRefusals are the logins that Jira refused, which the diagnosis sends again only on request.
+	JiraRefusals *jira.Refusals
 	// Cloudflared is the program of this machine, nil where the way through Cloudflare is not offered. Tunnel is
 	// the service that runs it, and there with it.
 	Cloudflared *cloudflared.Program

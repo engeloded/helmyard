@@ -60,21 +60,31 @@ func (s *Shelf) Get(ctx context.Context, name string, fresh bool, fetch func(con
 	old := list.listing.FetchedAt == nil || now.Sub(*list.listing.FetchedAt) >= shelfFresh
 	failed := list.listing.Problem != nil
 	wanted := !list.known || list.due || fresh || old || failed
-	if limited := failed && list.listing.Problem.Reason == Limited; now.Before(list.retry) && (limited || !fresh && !list.due) {
+	if now.Before(list.retry) && (s.limited(list) || !fresh && !list.due) {
 		wanted = false
 	}
-	if wanted && list.reading == nil {
-		list.reading = make(chan struct{})
-		go s.fetch(context.WithoutCancel(ctx), list, fetch)
+	if wanted {
+		s.start(ctx, list, fetch)
 	}
 	reading, wait := list.reading, waits(list, fresh)
 	s.mu.Unlock()
-	if reading != nil && wait {
+	// A read that began before a write is not the list after it: then one more is waited for.
+	for again := false; reading != nil && wait; {
 		select {
 		case <-reading:
 		case <-ctx.Done():
 			return Listing{}, Fail(Timeout, "The tickets did not come in time.")
 		}
+		s.mu.Lock()
+		reading = nil
+		if list.due && !s.limited(list) {
+			// After the second one it is read on, and the caller is told that it is.
+			s.start(ctx, list, fetch)
+			if !again {
+				reading, again = list.reading, true
+			}
+		}
+		s.mu.Unlock()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -84,6 +94,20 @@ func (s *Shelf) Get(ctx context.Context, name string, fresh bool, fetch func(con
 		out.Items = []Ticket{}
 	}
 	return out, nil
+}
+
+// start reads the list anew, unless that is under way. The lock is held.
+func (s *Shelf) start(ctx context.Context, list *shelved, fetch func(context.Context) ([]Ticket, bool, error)) {
+	if list.reading == nil {
+		list.reading = make(chan struct{})
+		go s.fetch(context.WithoutCancel(ctx), list, fetch)
+	}
+}
+
+// limited says whether the source asked to wait, and the time is not over. The lock is held.
+func (s *Shelf) limited(list *shelved) bool {
+	p := list.listing.Problem
+	return p != nil && p.Reason == Limited && s.now().Before(list.retry)
 }
 
 // waits says whether the caller waits for the answer that is on its way. The lock is held.

@@ -116,6 +116,8 @@ type Cache struct {
 
 	asking chan struct{} // holds one while somebody asks Jira
 	held   Login         // for who has taken asking
+	// refusals are the logins that are not sent again. See Share.
+	refusals *Refusals
 
 	// Only the goroutine that steps uses these.
 	badQuery *Error
@@ -157,7 +159,9 @@ func NewCache(o Options) *Cache {
 		},
 		token: o.Token, keys: o.Keys, jql: o.JQL, only: o.Only, file: o.File, now: o.Now, jitter: o.Jitter,
 		hash: sourceHash(o.Site, o.CloudID, o.Email, o.JQL+" only "+strings.Join(o.Only, ",")), wake: make(chan struct{}, 1), asking: make(chan struct{}, 1),
+		refusals: NewRefusals(),
 	}
+	c.client.recent.now = o.Now
 	c.state.Data = load(c.file, c.hash)
 	if !c.state.FetchedAt.IsZero() {
 		c.state.ChangedAt = o.Now().UTC()

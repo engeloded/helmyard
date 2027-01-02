@@ -52,7 +52,11 @@ func (r *run) tasks(ctx context.Context) {
 // together, nil if one of them did not answer.
 func (r *run) jira(ctx context.Context) *JiraState {
 	var states []JiraState
-	if err := r.call(ctx, http.MethodPost, "/api/diagnostics/jira", nil, &states); err != nil {
+	path := "/api/diagnostics/jira"
+	if r.o.FreshLogin {
+		path += "?fresh=true"
+	}
+	if err := r.call(ctx, http.MethodPost, path, nil, &states); err != nil {
 		r.add(Check{Area: "jira", Level: Fail, Message: err.Error()})
 		return nil
 	}

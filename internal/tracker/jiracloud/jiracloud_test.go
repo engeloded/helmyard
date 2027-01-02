@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -398,5 +400,236 @@ func TestOnlyTheTicketsOfTheProject(t *testing.T) {
 		if err := s.Comment(ctx, mine, key, "x"); err == nil {
 			t.Errorf("%s: commented", key)
 		}
+	}
+}
+
+// A token with scopes that lacks one is no refused login: what it may do goes on, and the words say what is missing.
+func TestATokenThatLacksAScope(t *testing.T) {
+	fake := newFake(t)
+	fake.NoWriteScope(true)
+	s := newSource(t, fake, true)
+	ctx := context.Background()
+	out, _ := s.Change(ctx, "SHOP", []tracker.Change{{Key: "SHOP-2", Field: tracker.FieldLabels, Add: "bug"}}, nil)
+	if out[0].Done || out[0].Unsure || !strings.Contains(out[0].Error, "lacks a right") {
+		t.Errorf("%+v", out[0])
+	}
+	if _, err := s.Read(ctx, "SHOP", "SHOP-2"); err != nil {
+		t.Errorf("reading after a refused write: %v", err)
+	}
+	s.Cache.Step(ctx)
+	if state := s.Cache.State(); state.Problem != nil {
+		t.Errorf("%+v", state.Problem)
+	}
+	fake.Set(jiratest.Scopeless)
+	if _, err := s.Read(ctx, "SHOP", "SHOP-2"); tracker.As(err).Reason != tracker.Forbidden {
+		t.Errorf("%v", err)
+	}
+	fake.Set(jiratest.OK)
+	if _, err := s.Read(ctx, "SHOP", "SHOP-2"); err != nil {
+		t.Errorf("the login was stopped: %v", err)
+	}
+}
+
+// Jira's search is behind right after a write, and is asked to look the written tickets up again.
+func TestAListRightAfterAWrite(t *testing.T) {
+	fake := newFake(t)
+	fake.Lag()
+	s := newSource(t, fake, true)
+	ctx := context.Background()
+	s.Cache.Step(ctx)
+	list := func() map[string]string {
+		l, err := s.List(ctx, "SHOP", tracker.Query{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		titles := map[string]string{}
+		for _, one := range l.Items {
+			titles[one.Key] = one.Title
+		}
+		return titles
+	}
+	list()
+	if out, _ := s.Change(ctx, "SHOP", []tracker.Change{{Key: "SHOP-2", Field: tracker.FieldTitle, From: trackertest.PlainTitle, To: "New words"}}, nil); !out[0].Done {
+		t.Fatalf("%+v", out[0])
+	}
+	if got := list()["SHOP-2"]; got != "New words" {
+		t.Errorf("the project lists %q", got)
+	}
+	s.Cache.Step(ctx)
+	if got := s.Cache.State().Issues["SHOP-2"].Title; got != "New words" {
+		t.Errorf("my tickets have %q", got)
+	}
+	made, err := s.Create(ctx, "SHOP", tracker.New{Fields: map[string][]string{"title": {"Fresh"}, "type": {"Task"}}})
+	if err != nil {
+		t.Fatalf("%+v, %v", made, err)
+	}
+	list()
+	if n := len(fake.Reconciled()); n != 2 {
+		t.Errorf("%d numbers sent, want the changed and the new one", n)
+	}
+}
+
+// What fails before anything was sent did not happen, and says so.
+func TestAFailureBeforeSendingIsNotUnsure(t *testing.T) {
+	ctx := context.Background()
+	n := tracker.New{Fields: map[string][]string{"title": {"Fresh"}, "type": {"Task"}}}
+	fake := newFake(t)
+	s := newSource(t, fake, true)
+	fake.Set(jiratest.Down)
+	if _, err := s.Create(ctx, "SHOP", n); err == nil || tracker.As(err).Unsure {
+		t.Errorf("a new ticket: %+v", err)
+	}
+	if err := s.Comment(ctx, "SHOP", "SHOP-2", "Hello"); err == nil || tracker.As(err).Unsure {
+		t.Errorf("a comment: %+v", err)
+	}
+	fake.Set(jiratest.OK)
+	fake.NextWrite("silence")
+	if err := s.Comment(ctx, "SHOP", "SHOP-2", "Hello"); err == nil || !tracker.As(err).Unsure {
+		t.Errorf("a comment without an answer: %+v", err)
+	}
+}
+
+// With many projects one round may not be enough for all: what was read is kept, and the next goes on.
+func TestTheProjectsThatAreMissingAreReadNext(t *testing.T) {
+	fake := newFake(t)
+	fake.Put(jiratest.Ticket{Key: "ALSO-1", Title: "Another", Type: "Task"})
+	s := newSource(t, fake, false)
+	s.Projects, s.roundFor = []string{"SHOP", "ALSO"}, 2*time.Second
+	var asked atomic.Int32
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	fake.OnPath("/project/ALSO", func(http.ResponseWriter) bool {
+		if asked.Add(1) > 1 {
+			return false
+		}
+		<-release // the first time it takes longer than the round
+		return true
+	})
+	first := s.round(t)
+	if first[1].Problem != "" || first[2].Problem != notYet {
+		t.Fatalf("%q, %q", first[1].Problem, first[2].Problem)
+	}
+	before := fake.Counts()["/rest/api/3/project/SHOP"]
+	second := s.round(t)
+	if second[1].Problem != "" || second[2].Problem != "" {
+		t.Errorf("%q, %q", second[1].Problem, second[2].Problem)
+	}
+	if n := fake.Counts()["/rest/api/3/project/SHOP"] - before; n != 0 {
+		t.Errorf("the one that was read is asked %d times more", n)
+	}
+}
+
+// An error of the priorities is theirs: the projects are asked all the same.
+func TestPrioritiesThatCannotBeRead(t *testing.T) {
+	fake := newFake(t)
+	fake.OnPath("/priority", func(w http.ResponseWriter) bool {
+		w.WriteHeader(http.StatusInternalServerError)
+		return true
+	})
+	s := newSource(t, fake, false)
+	if boards := s.round(t); boards[1].Problem != "" || boards[1].Name != "Project SHOP" {
+		t.Errorf("%+v", boards[1])
+	}
+}
+
+// round has the boards read anew, and waits for all of it.
+func (s *Source) round(t *testing.T) []tracker.Board {
+	t.Helper()
+	s.mu.Lock()
+	s.tried = time.Time{}
+	s.mu.Unlock()
+	if _, err := s.Boards(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	reading := s.reading
+	s.mu.Unlock()
+	if reading != nil {
+		<-reading
+	}
+	boards, err := s.Boards(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return boards
+}
+
+// The form offers what some type has, and a field that the chosen one lacks is named.
+func TestFieldsThatATypeHasNot(t *testing.T) {
+	fake := newFake(t)
+	fake.Without("1", "priority", "description")
+	fake.Without("2", "description")
+	s := newSource(t, fake, true)
+	board := s.round(t)[1]
+	for id, want := range map[string]bool{tracker.FieldPriority: true, tracker.FieldLabels: true, tracker.FieldText: false} {
+		if f, _ := board.Field(id); f.New != want {
+			t.Errorf("%s is offered: %v", id, f.New)
+		}
+	}
+	_, err := s.Create(context.Background(), "SHOP", tracker.New{Fields: map[string][]string{"title": {"Fresh"}, "type": {"Task"}, "priority": {"High"}}})
+	if err == nil || tracker.As(err).Reason != tracker.Invalid || !strings.Contains(err.Error(), "no field Priority") || fake.Writes() != 0 {
+		t.Errorf("%v, %d writes", err, fake.Writes())
+	}
+}
+
+func TestMoreTypesThanAreLookedAt(t *testing.T) {
+	fake := newFake(t)
+	fake.MoreTypes(25)
+	s := newSource(t, fake, true)
+	board := s.round(t)[1]
+	if f, _ := board.Field(tracker.FieldType); len(f.Values) != 19 || !strings.Contains(board.WhyNot, "Not every ticket type") {
+		t.Errorf("%d types, %q", len(f.Values), board.WhyNot)
+	}
+}
+
+// Two statuses or priorities that only look the same are two, for the check of a newer change and for
+// what is chosen.
+func TestNamesThatLookTheSame(t *testing.T) {
+	fake := newFake(t)
+	s := newSource(t, fake, true)
+	ctx := context.Background()
+	change := func(field, from, to string) tracker.Outcome {
+		out, err := s.Change(ctx, "SHOP", []tracker.Change{{Key: "SHOP-2", Field: field, From: from, To: to}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out[0]
+	}
+	// The user saw "To Do" and "Medium". By now it has others that read like that.
+	fake.Edit("SHOP-2", func(ticket *jiratest.Ticket) { ticket.Status, ticket.Priority = "To  Do", "Medium\u200b" })
+	for field, c := range map[string][2]string{tracker.FieldStatus: {"To Do", "Done"}, tracker.FieldPriority: {"Medium", "Low"}} {
+		if out := change(field, c[0], c[1]); out.Conflict == nil || fake.Writes() != 0 {
+			t.Errorf("%s: %+v", field, out)
+		}
+	}
+	// With what the page is given now, the change goes through.
+	d, err := s.Read(ctx, "SHOP", "SHOP-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for field, to := range map[string]string{tracker.FieldStatus: "Done", tracker.FieldPriority: "Low"} {
+		if out := change(field, d.Seen[field], to); !out.Done {
+			t.Errorf("%s: %+v", field, out)
+		}
+	}
+	fake.AlsoStatus("In  Progress")
+	fake.AlsoPriority("High\u200b")
+	writes := fake.Writes()
+	for field, c := range map[string][2]string{tracker.FieldStatus: {"Done", "In Progress"}, tracker.FieldPriority: {"Low", "High"}} {
+		if out := change(field, c[0], c[1]); out.Done || !strings.Contains(out.Error, "several") || fake.Writes() != writes {
+			t.Errorf("%s: %+v", field, out)
+		}
+	}
+}
+
+func TestMoreTicketsInAnEpicThanAreRead(t *testing.T) {
+	fake := newFake(t)
+	for i := range 6 {
+		fake.Put(jiratest.Ticket{Key: fmt.Sprint("SHOP-", 100+i), Title: "Part", Type: "Task", Parent: "SHOP-1"})
+	}
+	fake.PageSize(1) // five pages are read
+	d, err := newSource(t, fake, true).Read(context.Background(), "SHOP", "SHOP-1")
+	if err != nil || len(d.Members) != 5 || !slices.Contains(d.More, tracker.FieldMembers) {
+		t.Errorf("%d members, more %q, %v", len(d.Members), d.More, err)
 	}
 }
