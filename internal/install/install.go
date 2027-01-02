@@ -317,7 +317,7 @@ func (in *installation) begin(context.Context) error {
 		return err
 	}
 	in.m.Version, in.m.Commit = in.o.Version, in.o.Commit
-	in.m.Answers.Service = &in.service
+	in.m.answerService(in.p, in.service)
 	if in.h.Editor != nil && in.o.VSCode != nil {
 		in.m.Answers.VSCode = &in.vscode
 	}

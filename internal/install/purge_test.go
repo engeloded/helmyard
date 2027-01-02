@@ -362,6 +362,41 @@ func TestAnUninstallLeavesTheOtherHomeWithTheSameData(t *testing.T) {
 	}
 }
 
+// Its settings can be anywhere, also in the home that is uninstalled.
+func TestTheHooksOfTheOtherProgramStay(t *testing.T) {
+	r, first, second := twoHomes(t)
+	r.host.Home = first
+	r.options.Hooks = nil
+	settings := filepath.Join(filepath.Dir(first), "settings", "settings.json")
+	hook := fmt.Sprintf(`{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"'%s' hook# sessionbay-hook"}]}]}}`, filepath.Join(first, ".local", "bin", "sessionbay"))
+	r.write(settings, hook)
+	r.host.Env["CLAUDE_CONFIG_DIR"] = filepath.Dir(settings)
+	r.host.Home = second
+	r.check(r.uninstall(Removal{OtherHome: true}))
+	if got, err := os.ReadFile(settings); err != nil || string(got) != hook {
+		t.Errorf("%v, %s", err, got)
+	}
+}
+
+// A copy of a home lists the program of the old one, and has its own answer all the same.
+func TestACopiedHomeKeepsItsAnswerAboutTheService(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	to := filepath.Join(filepath.Dir(r.home), "new home")
+	r.check(os.CopyFS(to, os.DirFS(r.home)))
+	r.check(os.Remove(filepath.Join(to, ".config", "systemd", "user", "sessionbay.service")))
+	r.host.Home = to
+	r.check(r.install())
+	service := false
+	r.options.Service = &service
+	r.check(r.install())
+	r.options.Service = nil
+	r.check(r.install())
+	if slices.ContainsFunc(r.calls, func(call string) bool { return strings.HasPrefix(call, "systemctl --user restart") }) {
+		t.Errorf("--no-service was forgotten: %q", r.calls)
+	}
+}
+
 func TestAPurgeOfSharedDataStillAsks(t *testing.T) {
 	r, first, _ := twoHomes(t)
 	token := filepath.Join(r.paths().data, "token")

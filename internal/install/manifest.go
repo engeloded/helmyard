@@ -37,6 +37,8 @@ type manifest struct {
 type answers struct {
 	VSCode  *bool `json:"vscode,omitempty"`
 	Service *bool `json:"service,omitempty"`
+	// Services are the answers by program, where more than one home is in the manifest.
+	Services map[string]bool `json:"services,omitempty"`
 }
 
 type hookFile struct {
@@ -166,32 +168,45 @@ func (h *Host) notYours(command, program string, p paths) error {
 		"Check HOME and %s. If you do mean that data: sessionbay %s --other-home", p.data, program, h.Home, appdir.DataEnv, command)
 }
 
-// service is the earlier answer about the service. Two homes with one manifest have one answer, so there
-// the unit of this home says it.
+// service is the earlier answer about the service, of this home where several are in the manifest.
 func (m *manifest) service(p paths) *bool {
-	if other, _ := m.other(p); other != "" && m.Files[p.program] != "" {
-		_, listed := m.Files[p.unit]
-		return &listed
+	if answer, ok := m.Answers.Services[p.program]; ok {
+		return &answer
 	}
 	return m.Answers.Service
 }
 
+// answerService notes the answer, and keeps that of another home in the manifest.
+func (m *manifest) answerService(p paths, service bool) {
+	if other, _ := m.other(p); other == "" {
+		m.Answers.Services = nil
+	} else {
+		if m.Answers.Services == nil {
+			m.Answers.Services = map[string]bool{other: choose(nil, m.Answers.Service, true)}
+		}
+		m.Answers.Services[p.program] = service
+	}
+	m.Answers.Service = &service
+}
+
 // leaveTo takes out what was this home's, so that the SessionBay at program can still be updated and
 // uninstalled.
-func (m *manifest) leaveTo(program, goos string, p paths) {
+func (m *manifest) leaveTo(program string, p paths) {
 	for _, file := range []string{p.program, p.previous, p.unit} {
 		delete(m.Files, file)
 		delete(m.Before, file)
 	}
-	home := strings.TrimSuffix(program, programPath)
-	m.Hooks = slices.DeleteFunc(m.Hooks, func(f hookFile) bool { return !within(f.Path, home) })
-	_, service := m.Files[appdir.UnitFileOn(goos, home)]
-	m.Answers.Service = &service
+	m.Hooks = slices.DeleteFunc(m.Hooks, func(f hookFile) bool { return !runs(f.Path, program) })
+	if answer, ok := m.Answers.Services[program]; ok {
+		m.Answers.Service = &answer
+	}
+	m.Answers.Services = nil
 }
 
-// within reports that the file lies in the folder.
-func within(file, dir string) bool {
-	return strings.HasPrefix(file, dir+string(filepath.Separator))
+// runs reports that the agents' settings in the file name the program, as its hooks do.
+func runs(file, program string) bool {
+	content, err := os.ReadFile(file)
+	return err == nil && bytes.Contains(content, []byte(program))
 }
 
 // free refuses a file at path that is neither the installer's nor already what it would be.

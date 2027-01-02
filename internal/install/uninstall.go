@@ -97,8 +97,8 @@ func (u *removal) prepare(ctx context.Context, r Removal) error {
 		if !r.OtherHome {
 			return u.h.notYours("uninstall", u.other, u.p)
 		}
-		u.h.say("warning: the data in %s belongs to the SessionBay at %s too. The sessions, VS Code, Chromium and "+
-			"the ticket engine there go for both", u.p.data, u.other)
+		u.h.say("warning: the data in %s belongs to the SessionBay at %s too. The sessions, the remote access, "+
+			"VS Code, Chromium and the ticket engine go for both, and its service can be stopped: sessionbay install there starts it again", u.p.data, u.other)
 		if r.Purge {
 			u.h.say("warning: --purge also deletes the record of that install, so its program, service and hooks can then only be removed by hand")
 		}
@@ -153,7 +153,7 @@ func (u *removal) deleteData(context.Context) error {
 
 func (u *removal) finish() error {
 	if u.other != "" && u.purge == nil {
-		u.m.leaveTo(u.other, u.h.OS, u.p)
+		u.m.leaveTo(u.other, u.p)
 		if err := u.m.save(u.p.manifest()); err != nil {
 			return err
 		}
