@@ -53,7 +53,9 @@ func TestAWriteThatPanickedIsUnsure(t *testing.T) {
 	runs := 0
 	send := func() (err error) {
 		_, err = all.once(context.Background(), "comment", "one", func() (any, error) {
-			runs++
+			if runs++; runs > 1 {
+				return nil, nil
+			}
 			close(begun)
 			<-let
 			panic("made up")
