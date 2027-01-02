@@ -232,6 +232,14 @@ export function SettingsPage() {
                 {WITH_COMMANDS.includes(id) && (id !== 'projects' || hasJira) && <CommandWarning />}
                 {id === 'hooks' && <HooksPanel hooks={hooks} />}
                 {formOf(id)}
+                {id === 'projects' && healthz?.tasks === 'builtin' && (
+                  <p className="px-1.5 text-sm text-muted-foreground">
+                    Each board has settings of its own:{' '}
+                    <Link to="/tasks/settings" className="min-tap-44 text-foreground underline underline-offset-2">
+                      Board settings
+                    </Link>
+                  </p>
+                )}
                 {id === 'notifications' && id === section && <PushPanel look={`${file?.revision}|${file?.started_at}|${healthz?.alerts?.push}`} className="rounded-2xl border border-border px-4 py-3" />}
                 {id === 'general' && <UpdatePanel />}
                 {id === 'general' && <EditorPanel />}
