@@ -243,7 +243,7 @@ export function TasksPage() {
     status: () => wishFor('status'),
     edit: () => wishFor('edit'),
     help: () => setDialog('keys'),
-  })
+  }, isLeaving)
 
   const made = ({ ticket, lost, unread }: TaskMade) => {
     setDialog(null)

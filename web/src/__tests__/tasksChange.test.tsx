@@ -520,6 +520,9 @@ describe('leaving Tasks', () => {
     leave()
     await waitFor(() => expect(taskApi.change).toHaveBeenCalledTimes(1))
     expect(panel).toBeInTheDocument()
+    // What a shortcut opened now would go with the page.
+    fireEvent.keyDown(document.body, { key: 'c' })
+    expect(screen.queryByRole('dialog')).toBeNull()
     await act(async () => arrive([{ key: 'A-1', done: false, error: 'Too long.' }]))
     expect(await screen.findByRole('dialog')).toHaveTextContent('Leave without saving?')
     fireEvent.click(screen.getByRole('button', { name: 'Stay' }))
