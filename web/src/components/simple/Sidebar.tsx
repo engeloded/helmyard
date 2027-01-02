@@ -76,6 +76,9 @@ export function Sidebar({ bell, install, onNew, phone }: SidebarProps) {
   )
 }
 
+/** With Split there too, New session has room for its picture only in a sidebar this wide. */
+const CROWDED_PX = 280
+
 const ROW = 'min-tap-44 flex h-9 items-center gap-3 rounded-xl px-2.5 text-sm font-medium outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring'
 
 /** The whole sidebar. Over the page it has the Close button of a sheet in place of Collapse, and the bell
@@ -84,7 +87,7 @@ function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'b
   const label = useLabel()
   const { browser, healthz, openPalette, openResume, hasTabs, snapshot, servers } = useShell()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const isNarrow = useSidebarWidth().width < NARROW_PX && onCollapse !== undefined
+  const isNarrow = useSidebarWidth().width < (hasTabs ? NARROW_PX : CROWDED_PX) && onCollapse !== undefined
   const overview = useOverviewInSight(pathname)
   const pages = navItems(healthz, browser?.canBrowse)
   const link = (item: NavItem, className?: string) => {
@@ -129,20 +132,22 @@ function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'b
           </Tip>
         )}
       </div>
-      {/* Smaller round buttons leave New session its words in the narrowest sidebar. Where a touch screen
-          makes them larger, one goes to a second line, and the words are still whole. */}
-      <div className="flex shrink-0 flex-wrap gap-1 px-3 pb-2 [&>[aria-label]]:h-9 [&>[aria-label]]:w-9">
-        <Button className="min-w-fit flex-1 gap-2 px-0.5" onClick={() => onNew()}>
+      {/* The round buttons stand beside New session where its words stay whole, and else share a line
+          of their own under it. */}
+      <div className="flex shrink-0 flex-wrap gap-1 px-3 pb-2">
+        <Button className="h-9 shrink-0 grow-[999] gap-2 px-3" onClick={() => onNew()}>
           {!isNarrow && <Play aria-hidden="true" className="h-4 w-4" />}
           New session
         </Button>
-        <Tip label="Resume a past conversation">
-          <Button variant="outline" size="icon" className="shrink-0" aria-label="Resume a conversation" onClick={openResume}>
-            <RotateCcw aria-hidden="true" className="h-4 w-4" />
-          </Button>
-        </Tip>
-        <NewWindowButton look="sidebar" label="New window" path="/" />
-        {!hasTabs && <SidebarSplitMenu />}
+        <div className="flex shrink-0 grow gap-1 [&>[aria-label]]:h-9 [&>[aria-label]]:w-9 [&>[aria-label]]:grow">
+          <Tip label="Resume a past conversation">
+            <Button variant="outline" size="icon" className="shrink-0" aria-label="Resume a conversation" onClick={openResume}>
+              <RotateCcw aria-hidden="true" className="h-4 w-4" />
+            </Button>
+          </Tip>
+          <NewWindowButton look="sidebar" label="New window" path="/" />
+          {!hasTabs && <SidebarSplitMenu />}
+        </div>
       </div>
       {/* The art has the room beside the menu, and no link lies under it. */}
       <div className="flex shrink-0 px-3 pb-2">
