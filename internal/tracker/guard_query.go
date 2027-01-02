@@ -1,8 +1,10 @@
 package tracker
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"math/big"
 	"slices"
 	"strings"
 	"unicode"
@@ -15,7 +17,7 @@ func (g Guard) List(ctx context.Context, board string, q Query) (Listing, error)
 	if err != nil {
 		return Listing{}, err
 	}
-	if err := asked(b, &q); err != nil {
+	if err := g.asked(ctx, b, &q); err != nil {
 		return Listing{}, err
 	}
 	out, err := g.Source.List(ctx, board, q)
@@ -29,7 +31,7 @@ func (g Guard) Groups(ctx context.Context, board string, q Query, by string) ([]
 		return nil, err
 	}
 	q.After, q.Limit = "", 0 // the groups are those of the whole list
-	if err := asked(b, &q); err != nil {
+	if err := g.asked(ctx, b, &q); err != nil {
 		return nil, err
 	}
 	source, ok := g.Source.(Grouper)
@@ -41,14 +43,17 @@ func (g Guard) Groups(ctx context.Context, board string, q Query, by string) ([]
 }
 
 // asked holds a query to what the board can list, and cleans its words.
-func asked(b Board, q *Query) error {
+func (g Guard) asked(ctx context.Context, b Board, q *Query) error {
 	q.Text = Clean(q.Text, MaxTitle)
 	if q.Closed && !b.Can.Closed || q.Text != "" && !b.Can.Search {
 		return offered(b, false)
 	}
+	if q.Hidden && !slices.ContainsFunc(b.Types, func(t Type) bool { return t.Hidden }) {
+		return noListing()
+	}
 	if b.Lists == nil {
 		q.Busy = nil
-		if q.Mine || len(q.Where) > 0 || len(q.Every) > 0 || q.Sort != "" || q.Under != nil || len(q.Only) > 0 || q.After != "" || q.Limit != 0 {
+		if q.filtered() || q.Sort != "" || q.Flip || q.Under != nil || len(q.Only) > 0 || q.After != "" || q.Limit != 0 {
 			return noListing()
 		}
 		return nil
@@ -56,7 +61,12 @@ func asked(b Board, q *Query) error {
 	if err := b.Lists.takes(*q); err != nil {
 		return err
 	}
-	return b.Lists.filters(*q)
+	return g.filters(ctx, b, *q)
+}
+
+// filtered says whether the query narrows the list by more than words.
+func (q Query) filtered() bool {
+	return len(q.Where) > 0 || len(q.Not) > 0 || len(q.Between) > 0 || len(q.Every) > 0 || q.Raw != ""
 }
 
 func noListing() error { return Fail(Unsupported, "This board cannot list tickets that way.") }
@@ -64,40 +74,110 @@ func noListing() error { return Fail(Unsupported, "This board cannot list ticket
 // takes holds all of a query but its filters to the lists.
 func (l *Lists) takes(q Query) error {
 	switch {
-	case q.Mine && l.Mine == "", q.Sort != "" && !slices.Contains(l.Sorts, q.Sort):
+	case q.Sort != "" && !slices.ContainsFunc(l.Sorts, func(s SortBy) bool { return s.ID == q.Sort }):
 		return noListing()
-	case q.Under != nil && (!l.Tree || !l.TreeFilters && (q.Mine || q.Text != "" || len(q.Where) > 0)):
+	case q.Flip && !l.flips(q.Sort), q.Raw != "" && l.Raw == "":
+		return noListing()
+	case q.Under != nil && (!l.Tree || !l.TreeFilters && (q.Text != "" || q.filtered())):
 		return noListing()
 	case q.Limit < 0 || q.Limit > MaxPage:
 		return Fail(Invalid, fmt.Sprintf("A page has at most %d tickets.", MaxPage))
 	case len(q.Only) > MaxOnly:
 		return Fail(Invalid, fmt.Sprintf("At most %d tickets can be asked for by key.", MaxOnly))
-	case len(q.Where) > maxFilters || len(q.Every) > maxFilters || len(q.After) > maxAfter:
+	case len(q.Where)+len(q.Not)+len(q.Between) > maxFilters || len(q.Every) > maxFilters || len(q.After) > maxAfter:
 		return Fail(Invalid, "That asks for too much at once.")
+	case !line(q.Raw):
+		return Fail(Invalid, "A search is one line, without control characters.")
 	case q.Under != nil && !line(*q.Under) || slices.ContainsFunc(q.Only, func(key string) bool { return key == "" || !line(key) }):
 		return Fail(Invalid, "That is no key of a ticket.")
 	}
 	return nil
 }
 
-// filters holds the filters of a query to those that are declared.
-func (l *Lists) filters(q Query) error {
-	for id, values := range q.Where {
-		f, ok := l.filter(id)
-		if !ok {
-			return noListing()
+// flips says whether the sort, "" for the first, can be turned round.
+func (l *Lists) flips(sort string) bool {
+	for _, s := range l.Sorts {
+		if s.ID == sort || sort == "" {
+			return s.Flip
 		}
-		if err := f.takes(values); err != nil {
+	}
+	return false
+}
+
+// filters holds the filters of a query to those that the board has.
+func (g Guard) filters(ctx context.Context, b Board, q Query) error {
+	for _, named := range []map[string][]string{q.Where, q.Not} {
+		for id, values := range named {
+			f, err := g.filterOf(ctx, b, id)
+			if err == nil {
+				err = f.takes(values)
+			}
+			if err != nil {
+				return err
+			}
+		}
+	}
+	for id, ends := range q.Between {
+		f, err := g.filterOf(ctx, b, id)
+		if err == nil {
+			err = f.spans(ends)
+		}
+		if err != nil {
 			return err
 		}
 	}
 	for _, id := range q.Every {
-		f, ok := l.filter(id)
-		if _, given := q.Where[id]; !ok || !f.Every || !given {
-			return noListing()
+		f, err := g.filterOf(ctx, b, id)
+		if _, given := q.Where[id]; err != nil || !f.Every || !given {
+			return cmp.Or(err, noListing())
 		}
 	}
 	return nil
+}
+
+// filterOf is the board's filter of that id: a declared one, or else the one that the source itself
+// says has just that id.
+func (g Guard) filterOf(ctx context.Context, b Board, id string) (Filter, error) {
+	if b.Lists == nil {
+		return Filter{}, noListing()
+	}
+	if f, ok := b.Lists.filter(id); ok {
+		return f, nil
+	}
+	source, ok := g.Source.(FilterFinder)
+	if !ok || !b.Lists.MoreFilters || id == "" || strings.HasPrefix(id, FieldLabels+":") || utf8.RuneCountInString(id) > MaxWord || !line(id) {
+		return Filter{}, noListing()
+	}
+	found, err := source.FindFilters(ctx, b.ID, id)
+	if err != nil {
+		return Filter{}, told(err)
+	}
+	if i := slices.IndexFunc(found, func(f Filter) bool { return f.ID == id }); i >= 0 {
+		return found[i], nil
+	}
+	return Filter{}, noListing()
+}
+
+// FindFilters is FilterFinder.FindFilters for a board with more filters than it names.
+func (g Guard) FindFilters(ctx context.Context, board, text string) ([]Filter, error) {
+	b, err := g.board(ctx, board)
+	if err != nil {
+		return nil, err
+	}
+	source, ok := g.Source.(FilterFinder)
+	if !ok || b.Lists == nil || !b.Lists.MoreFilters {
+		return nil, noListing()
+	}
+	found, err := source.FindFilters(ctx, board, Clean(text, MaxTitle))
+	if err != nil {
+		return nil, told(err)
+	}
+	out := make([]Filter, 0, min(len(found), MaxOffers))
+	for _, f := range found[:min(len(found), MaxOffers)] {
+		f.Name = Clean(f.Name, MaxTitle)
+		out = append(out, f)
+	}
+	return out, nil
 }
 
 func (f Filter) takes(values []string) error {
@@ -113,6 +193,38 @@ func (f Filter) takes(values []string) error {
 		}
 	}
 	return nil
+}
+
+// spans holds the ends of a range to the filter: dates or numbers, at least one, and in order.
+func (f Filter) spans(r Range) error {
+	if f.Kind != Date && f.Kind != Number {
+		return noListing()
+	}
+	if r.From == "" && r.To == "" {
+		return Fail(Invalid, f.Name+" needs a beginning or an end.")
+	}
+	for _, end := range []string{r.From, r.To} {
+		if end == "" {
+			continue
+		}
+		if err := fits(Field{Name: f.Name, Kind: f.Kind}, end); err != nil {
+			return err
+		}
+	}
+	if r.From != "" && r.To != "" && after(f.Kind, r.From, r.To) {
+		return Fail(Invalid, f.Name+" ends before it begins.")
+	}
+	return nil
+}
+
+// after says whether the first of two good values is the later one.
+func after(kind Kind, a, b string) bool {
+	if kind == Date {
+		return a > b
+	}
+	x, _ := new(big.Rat).SetString(a)
+	y, _ := new(big.Rat).SetString(b)
+	return x == nil || y == nil || x.Cmp(y) > 0
 }
 
 // groups says whether the list can be grouped by this: each group is a further filter, so it has

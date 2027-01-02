@@ -74,7 +74,7 @@ func newOffice() *office {
 		{ID: "due", Name: "Due", Kind: Date, Change: true}, {ID: "points", Name: "Points", Kind: Number, Change: true},
 		{ID: "owner", Name: "Owner", Kind: Person, Change: true, Find: true},
 		{ID: "reviewer", Name: "Reviewer", Kind: Person, Options: []Offer{{Value: "u1", Label: "Ann"}}, Change: true}, {ID: "helpers", Name: "Helpers", Kind: People, Options: []Offer{{Value: "u1", Label: "Ann"}}, Change: true}, {ID: "watchers", Name: "Watchers", Kind: People, Change: true},
-	}, Lists: &Lists{Mine: "choice", Sorts: []string{"urgent"}, Tree: true, Groups: []string{"status"}, Filters: []Filter{
+	}, Lists: &Lists{Sorts: []SortBy{{ID: "urgent", Name: "Urgent"}, {ID: "due", Name: "Due", Flip: true}}, Tree: true, Groups: []string{"status"}, Filters: []Filter{
 		{ID: "status", Name: "Status"}, {ID: FieldLabels, Name: "Labels", Every: true, None: true, Find: true},
 	}}}}
 }
@@ -86,7 +86,7 @@ func TestTheGuardHoldsAQueryToTheLists(t *testing.T) {
 		q    Query
 		want Reason
 	}{
-		"all that is declared":  {Query{Mine: true, Text: "x", Sort: "urgent", Where: map[string][]string{"status": {"Todo"}, "labels:area": {"area: web", ""}}, Every: []string{"labels:area"}, Only: []string{"k"}, After: "x", Limit: MaxPage}, ""},
+		"all that is declared":  {Query{Text: "x", Sort: "urgent", Where: map[string][]string{"status": {"Todo"}, "labels:area": {"area: web", ""}}, Every: []string{"labels:area"}, Only: []string{"k"}, After: "x", Limit: MaxPage}, ""},
 		"the tree":              {Query{Under: &top, Sort: "urgent"}, ""},
 		"another filter":        {Query{Where: map[string][]string{"type": {"Bug"}}}, Unsupported},
 		"another sort":          {Query{Sort: "newest"}, Unsupported},

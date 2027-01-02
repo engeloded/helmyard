@@ -4,6 +4,7 @@ package trackertest
 // broken switches one rule off, and rules_test.go has the case of the rule fail then.
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
@@ -42,7 +43,7 @@ var (
 	// options are the values of the fields that have ids, with their words. Two components have one.
 	options = map[string][]tracker.Offer{
 		"status":     {{Value: "s1", Label: "Todo"}, {Value: "s2", Label: "In Progress"}, {Value: "s3", Label: "Done"}},
-		"type":       {{Value: "t-bug", Label: "Bug"}, {Value: "t-task", Label: "Task"}, {Value: "t-epic", Label: "Epic"}, {Value: "t-incident", Label: "Incident"}, {Value: "t-trip", Label: "Trip"}},
+		"type":       {{Value: "t-bug", Label: "Bug"}, {Value: "t-task", Label: "Task"}, {Value: "t-epic", Label: "Epic"}, {Value: "t-incident", Label: "Incident"}, {Value: "t-trip", Label: "Trip"}, {Value: "t-sub", Label: "Sub-task"}},
 		"priority":   {{Value: "p1", Label: "High"}, {Value: "p2", Label: "Low"}},
 		"component":  {{Value: "c1", Label: "UI"}, {Value: "c2", Label: "UI"}},
 		"versions":   {{Value: "v1", Label: "1.0"}, {Value: "v2", Label: "2.0"}},
@@ -50,6 +51,15 @@ var (
 		"resolution": {{Value: "r1", Label: "Fixed"}, {Value: "r2", Label: "Won't"}},
 	}
 )
+
+var fakeTypes = []tracker.Type{
+	{ID: "t-bug", Name: "Bug"}, {ID: "t-task", Name: "Task"}, {ID: "t-epic", Name: "Epic", Level: 1}, {ID: "t-incident", Name: "Incident"},
+	{ID: "t-trip", Name: "Trip"}, {ID: "t-sub", Name: "Sub-task", Level: -1, Hidden: true},
+}
+
+func typeOf(id string) tracker.Type {
+	return fakeTypes[max(slices.IndexFunc(fakeTypes, func(t tracker.Type) bool { return t.ID == id }), 0)]
+}
 
 // word is what the user reads for a value.
 func word(field, value string) string {
@@ -74,14 +84,15 @@ func newFake(broken string) *fake {
 	}
 	add("F-1", "Accounts", "t-epic", "p2", "L", 5, nil)
 	add("F-2", PlainTitle, "t-bug", "p1", "M", 2, record{
-		"labels": {"web", "area: ui"}, "people": {"acc-1", "acc-2"}, "parent": {"F-1"}, "component": {"c1"}, "reviewer": {"acc-2"}, "text": {PlainText},
-		"own:team": {"red"}, "note": {"keep"}, "versions": {"v1"}, "due": {"2030-03-01"}, "mine": {"yes"},
+		"labels": {"web", "area: ui"}, "people": {"acc-1", "acc-2"}, "parent": {"F-1"}, "component": {"c1"}, "reviewer": {"acc-2"}, "text": {PlainText}, "sprint": {"9"}, "points": {"3"},
+		"own:team": {"red"}, "note": {"keep"}, "versions": {"v1"}, "due": {"2030-03-01"},
 	})
-	add("F-3", "Another one", "t-task", "", "S", 6, nil)
-	add("F-4", "Wait for it", "t-task", "p1", "", 1, record{"depends_on": {"F-2"}, "mine": {"yes"}})
+	add("F-3", "Another one", "t-task", "", "S", 6, record{"points": {"10"}})
+	add("F-4", "Wait for it", "t-task", "p1", "", 1, record{"depends_on": {"F-2"}, "people": {"acc-1"}, "due": {"2030-04-01"}})
 	add("F-5", "Old", "t-task", "p2", "S", 3, record{"status": {"s3"}})
 	add("F-6", "Sixth", "t-bug", "", "M", 4, record{"component": {"c2"}, "labels": {"web"}})
 	add("F-7", "Seventh", "t-task", "p2", "S", 7, record{"people": {"acc-3"}, "parent": {"F-2"}})
+	add("F-8", "A part", "t-sub", "", "", 8, record{"parent": {"F-6"}})
 	return f
 }
 
@@ -116,23 +127,27 @@ func (f *fake) Boards(context.Context) ([]tracker.Board, error) {
 	members := field("members", "Members", tracker.Tickets, true)
 	text := field("text", "Description", tracker.Text, false)
 	text.New = true
+	sorts := []tracker.SortBy{}
+	for _, id := range []string{"urgent", "awaited", "changed", "newest", "oldest", "number", "small"} {
+		sorts = append(sorts, tracker.SortBy{ID: id, Name: id, Flip: id == "newest"})
+	}
 	lists := &tracker.Lists{
-		Mine: "choice", Tree: true, TreeFilters: true, Order: true,
-		Sorts: []string{"urgent", "awaited", "changed", "newest", "oldest", "number", "small"}, Groups: []string{"state", "status", "priority", "labels", "step"},
+		Tree: true, TreeFilters: true, Order: true, MoreFilters: true, Raw: "Fake search",
+		Sorts: append(sorts, tracker.SortBy{ID: "due", Name: "Due date", Flip: true}), Groups: []string{"state", "status", "priority", "labels", "step"},
 		Filters: []tracker.Filter{
 			{ID: "state", Name: "State"}, {ID: "status", Name: "Status"}, {ID: "type", Name: "Type"}, {ID: "priority", Name: "Priority", None: true},
-			{ID: "people", Name: "People", None: true}, {ID: "labels", Name: "Labels", None: true, Every: true, Find: true}, {ID: "component", Name: "Component", None: true},
-			{ID: "step", Name: "Step"},
+			{ID: "people", Name: "People", None: true, Me: "acc-1", Kind: tracker.People, Main: true}, {ID: "labels", Name: "Labels", None: true, Every: true, Find: true}, {ID: "component", Name: "Component", None: true},
+			{ID: "step", Name: "Step"}, {ID: "due", Name: "Due", Kind: tracker.Date, None: true}, {ID: "points", Name: "Points", Kind: tracker.Number, None: true},
 		},
 	}
 	if later && f.is("declares more") {
 		lists.Filters = append(lists.Filters, tracker.Filter{ID: "nothing", Name: "Nothing"})
 	}
 	if f.is("groups by what is no filter") {
-		lists.Groups = append(lists.Groups, "due")
+		lists.Groups = append(lists.Groups, "effort")
 	}
 	return []tracker.Board{{
-		ID: "F", Name: "Fake", Parent: "Epic", Statuses: fakeStates, Lists: lists,
+		ID: "F", Name: "Fake", Parent: "Epic", Statuses: fakeStates, Lists: lists, Types: fakeTypes,
 		Can: tracker.Can{Create: true, Search: true, Closed: true, Bulk: tracker.Each, Own: true, Ask: true},
 		Fields: []tracker.Field{
 			title, kind, field("status", "Status", tracker.Choice, true), field("priority", "Priority", tracker.Choice, true), labels, people, component, versions,
@@ -162,7 +177,7 @@ func (f *fake) ticket(key string) tracker.Ticket {
 	r := f.tickets[key]
 	people, names := f.shown(r["people"])
 	t := tracker.Ticket{
-		Key: key, Title: r.one("title"), Type: word("type", r.one("type")), IsEpic: r.one("type") == "t-epic", Status: word("status", r.one("status")),
+		Key: key, Title: r.one("title"), Type: word("type", r.one("type")), Level: typeOf(r.one("type")).Level, IsEpic: typeOf(r.one("type")).Level >= 1, Status: word("status", r.one("status")),
 		State: stateOf(r.one("status")), Labels: append([]string{}, r["labels"]...), People: people, Parent: r.one("parent"), BlockedBy: []tracker.Ref{},
 		Created: r.one("created"), Updated: r.one("updated"), Names: map[string]map[string]string{"people": names}, Extra: map[string][]string{},
 		Seen: map[string]string{"status": r.one("status"), "type": r.one("type")},
@@ -180,6 +195,9 @@ func (f *fake) ticket(key string) tracker.Ticket {
 		if other := f.tickets[blocker]; other != nil && !stateOf(other.one("status")).Closed() {
 			t.BlockedBy = append(t.BlockedBy, tracker.Ref{Key: blocker, Title: other.one("title")})
 		}
+	}
+	if f.is("gets a level wrong") {
+		t.Level++
 	}
 	return t
 }
@@ -206,8 +224,15 @@ func (f *fake) matches(key string, q tracker.Query) bool {
 	if stateOf(f.tickets[key].one("status")).Closed() && !q.Closed || len(q.Only) > 0 && !slices.Contains(q.Only, key) {
 		return false
 	}
-	if q.Mine && f.tickets[key]["mine"] == nil && !f.is("takes mine for everybody's") {
+	named := q.Text == key && !f.is("cannot find a hidden key")
+	if typeOf(f.tickets[key].one("type")).Hidden && !q.Hidden && !named && !slices.Contains(q.Only, key) && !f.is("lists what is hidden") {
 		return false
+	}
+	if !f.narrows(key, q) {
+		return false
+	}
+	if named {
+		return true
 	}
 	if f.is("takes words for a query") && strings.Contains(q.Text, "label:") {
 		return true
@@ -218,10 +243,13 @@ func (f *fake) matches(key string, q tracker.Query) bool {
 		}
 	}
 	for filter, wanted := range q.Where {
-		if f.is("ignores a filter") && filter == "priority" {
+		if f.is("ignores a filter") && filter == "priority" || f.is("ignores a found filter") && filter == "sprint" {
 			continue
 		}
 		values := f.of(key, filter)
+		if f.is("takes me for everybody") && slices.Equal(wanted, []string{"acc-1"}) {
+			continue
+		}
 		has := func(v string) bool {
 			return v == "" && len(values) == 0 || slices.Contains(values, v) || v == "*" && f.is("takes a star for all")
 		}
@@ -231,6 +259,51 @@ func (f *fake) matches(key string, q tracker.Query) bool {
 		}
 	}
 	return true
+}
+
+// narrows says whether the ticket is among what Not, Between and Raw leave.
+func (f *fake) narrows(key string, q tracker.Query) bool {
+	for filter, out := range q.Not {
+		values := f.of(key, filter)
+		if len(values) == 0 && (slices.Contains(out, "") || f.is("drops those without a value")) {
+			return false
+		}
+		if !f.is("leaves nothing out") && slices.ContainsFunc(out, func(v string) bool { return slices.Contains(values, v) }) {
+			return false
+		}
+	}
+	for filter, ends := range q.Between {
+		if !f.within(f.tickets[key].one(filter), filter, ends) {
+			return false
+		}
+	}
+	return q.Raw == "" || f.is("ignores a search of its own") || f.tickets[key].one("type") == q.Raw
+}
+
+func (f *fake) within(value, filter string, ends tracker.Range) bool {
+	if value == "" {
+		return false
+	}
+	order := strings.Compare
+	if filter == "points" && !f.is("compares numbers as words") {
+		order = func(a, b string) int {
+			x, _ := strconv.ParseFloat(a, 64)
+			y, _ := strconv.ParseFloat(b, 64)
+			return cmp.Compare(x, y)
+		}
+	}
+	if f.is("leaves the ends out") && (value == ends.From || value == ends.To) {
+		return false
+	}
+	return (ends.From == "" || order(value, ends.From) >= 0) && (ends.To == "" || order(value, ends.To) <= 0)
+}
+
+func (f *fake) FindFilters(_ context.Context, _, text string) (out []tracker.Filter, err error) {
+	sprint := tracker.Filter{ID: "sprint", Name: "Iteration"}
+	if strings.Contains(strings.ToLower(sprint.Name), strings.ToLower(text)) || text == sprint.ID && !f.is("does not find a filter by its id") {
+		out = []tracker.Filter{sprint}
+	}
+	return out, nil
 }
 
 // in says whether the ticket or one below it is found.
@@ -299,6 +372,8 @@ func (f *fake) place(key, sort string) string {
 		at = down(t.Created)
 	case "oldest":
 		at = t.Created
+	case "due":
+		at = cmp.Or(f.tickets[key].one("due"), "9999")
 	case "small":
 		at = map[string]string{"S": "0", "M": "1", "L": "2", "": "3"}[f.tickets[key].one("effort")] + urgent
 	}
@@ -317,17 +392,26 @@ func (f *fake) found(q tracker.Query) []string {
 		}
 	}
 	slices.SortFunc(keys, func(a, b string) int { return strings.Compare(f.place(a, q.Sort), f.place(b, q.Sort)) })
+	if q.Flip && !f.is("does not turn a sort round") {
+		slices.Reverse(keys)
+	}
 	return keys
 }
 
 func (f *fake) List(_ context.Context, _ string, q tracker.Query) (tracker.Listing, error) {
 	now := time.Now()
+	if strings.Contains(q.Raw, " ") && !f.is("lets a search out") {
+		return tracker.Listing{}, tracker.Fail(tracker.Invalid, "That is no condition alone.")
+	}
 	keys := f.found(q)
+	if strings.Contains(q.Raw, " ") {
+		keys = []string{"X-1"}
+	}
 	out := tracker.Listing{Items: []tracker.Ticket{}, FetchedAt: &now}
 	if f.cut {
 		keys, out.Truncated = keys[:min(3, len(keys))], true
 	}
-	if total := len(keys); !f.cut || f.is("counts a cut list") {
+	if total := len(keys); q.Raw == "" && !f.cut || f.is("counts a cut list") || f.is("counts a search of its own") && q.Raw != "" {
 		out.Total = &total
 	}
 	from := 0
@@ -336,7 +420,8 @@ func (f *fake) List(_ context.Context, _ string, q tracker.Query) (tracker.Listi
 	case f.is("counts rows for a place"):
 		from, _ = strconv.Atoi(q.After)
 	default:
-		for from < len(keys) && f.place(keys[from], q.Sort) <= q.After {
+		turned := q.Flip && !f.is("does not turn a sort round")
+		for from < len(keys) && (f.place(keys[from], q.Sort) == q.After || (f.place(keys[from], q.Sort) < q.After) != turned) {
 			from++
 		}
 	}
@@ -453,6 +538,11 @@ func (f *fake) Read(_ context.Context, _, key string) (tracker.Detail, error) {
 	}
 	for _, other := range r["members"] {
 		d.Members = append(d.Members, tracker.Ref{Key: other})
+	}
+	for other, o := range f.tickets {
+		if o.one("parent") == key && typeOf(o.one("type")).Hidden {
+			d.Members = append(d.Members, tracker.Ref{Key: other})
+		}
 	}
 	// A relation is removed by an id of its own, which it gets with it.
 	for _, other := range r["depends_on"] {
@@ -731,7 +821,8 @@ func fakeWorld(broken string) func(t *testing.T) World {
 			Extras: Extras{
 				Large: &Large{Source: large, Board: "F", Made: func() int { return large.made }, Asked: func() int { return large.asked }, Change: func() {}},
 				Cut:   func(*testing.T) { f.cut = true },
-				Mine:  []string{"F-2", "F-4"}, Filtered: map[string]string{"step": "ready"},
+				Mine:  []string{"F-2", "F-4"}, Filtered: map[string]string{"step": "ready", "sprint": "9"}, Hidden: "F-8", Found: "sprint",
+				Raw: &Raw{Text: "t-bug", Want: []string{"F-2", "F-6"}, Widening: []string{"t-bug) OR (1", "ORDER BY key"}},
 				Asking: &Asking{
 					To: "Done", With: map[string][]string{"resolution": {"r1"}, "versions": {}}, Field: "resolution", Other: "r2", Untouched: "note",
 					Lookup: "component", Withdraw: func(*testing.T) { f.withdrawn = true },

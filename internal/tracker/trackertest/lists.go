@@ -59,22 +59,15 @@ func (s *suite) refusedLists(t *testing.T) {
 	}
 	queries["another filter"] = tracker.Query{Where: map[string][]string{"nothing": {"x"}}}
 	queries["another sort"] = tracker.Query{Sort: "nothing"}
+	s.refusedShapes(l, queries)
 	queries["all values of another filter"] = tracker.Query{Every: []string{"nothing"}}
 	for name, id := range map[string]string{
 		"a filter of two lines": "labels:x\nis:closed", "no prefix": "labels:", "a filter without end": "labels:" + strings.Repeat("x", 100_000),
 	} {
 		queries[name] = tracker.Query{Where: map[string][]string{id: {"x"}}}
 	}
-	if l.Mine == "" {
-		queries["mine"] = tracker.Query{Mine: true}
-	}
 	if !l.Tree {
 		queries["the tree"] = tracker.Query{Under: &top}
-	}
-	for _, f := range l.Filters {
-		if !f.None {
-			queries["none of "+f.ID] = tracker.Query{Where: map[string][]string{f.ID: {""}}}
-		}
 	}
 	if !s.board.Can.Closed {
 		queries["closed ones"] = tracker.Query{Closed: true}
@@ -143,7 +136,8 @@ func sorted(keys []string) []string {
 
 func (s *suite) pages(t *testing.T) {
 	var all []tracker.Ticket
-	for _, sort := range s.board.Lists.Sorts {
+	for _, by := range s.board.Lists.Sorts {
+		sort := by.ID
 		whole := s.walk(t, tracker.Query{Sort: sort}, tracker.MaxPage)
 		if small := s.walk(t, tracker.Query{Sort: sort}, 2); !slices.Equal(keysOf(small), keysOf(whole)) {
 			t.Errorf("sorted by %s, small pages give %q and large ones %q", sort, keysOf(small), keysOf(whole))
@@ -261,20 +255,21 @@ func meant(all []tracker.Ticket) map[string]func(a, b tracker.Ticket) int {
 	}
 }
 
+// sorts holds the sorts of the contract to what they mean. A source's own are held to be total and
+// steady, which pages tries, and no more.
 func (s *suite) sorts(t *testing.T) {
-	for _, sort := range s.board.Lists.Sorts {
-		got := s.walk(t, tracker.Query{Sort: sort}, 2)
-		order, ok := meant(got)[sort]
-		switch {
-		case !ok:
-			t.Errorf("the contract has no sort %q", sort)
-		case !slices.IsSortedFunc(got, order):
-			t.Errorf("sorted by %s: %q", sort, keysOf(got))
+	for _, by := range s.board.Lists.Sorts {
+		got := s.walk(t, tracker.Query{Sort: by.ID}, 2)
+		if order, ok := meant(got)[by.ID]; ok && !slices.IsSortedFunc(got, order) {
+			t.Errorf("sorted by %s: %q", by.ID, keysOf(got))
+		}
+		if by.Name == "" {
+			t.Errorf("the sort %s has no name", by.ID)
 		}
 	}
 	if first := s.board.Lists.Sorts; len(first) > 0 {
-		if !slices.Equal(keysOf(s.walk(t, tracker.Query{}, 2)), keysOf(s.walk(t, tracker.Query{Sort: first[0]}, 2))) {
-			t.Errorf("without a sort it is not %s", first[0])
+		if !slices.Equal(keysOf(s.walk(t, tracker.Query{}, 2)), keysOf(s.walk(t, tracker.Query{Sort: first[0].ID}, 2))) {
+			t.Errorf("without a sort it is not %s", first[0].ID)
 		}
 	}
 }
@@ -425,7 +420,8 @@ func (s *suite) hostileLookups(t *testing.T, words string) {
 
 func (s *suite) moving(t *testing.T) {
 	ctx := context.Background()
-	for i, sort := range s.board.Lists.Sorts {
+	for i, by := range s.board.Lists.Sorts {
+		sort := by.ID
 		before := s.walk(t, tracker.Query{Sort: sort}, tracker.MaxPage)
 		page, err := s.guard.List(ctx, s.Board, tracker.Query{Sort: sort, Limit: 2})
 		if err != nil || len(page.Items) != 2 || page.Next == "" {

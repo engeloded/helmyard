@@ -10,7 +10,7 @@ import (
 )
 
 // triedLists are the abilities of Lists that have a case here. A new one needs one.
-var triedLists = []string{"Mine", "Filters", "Groups", "Sorts", "Tree", "TreeFilters", "Order"}
+var triedLists = []string{"Own", "Filters", "MoreFilters", "Groups", "Sorts", "Raw", "Tree", "TreeFilters", "Order"}
 
 func (s *suite) declared(t *testing.T) {
 	lists := reflect.ValueOf(*s.board.Lists)
@@ -66,17 +66,21 @@ func (s *suite) everyOf(t *testing.T, f tracker.Filter, all []tracker.Ticket) bo
 	return false
 }
 
-func (s *suite) mine(t *testing.T) {
+// me asks for the tickets of the login through each filter that says which value that is. On a
+// board that is the user's own, that can be all of them.
+func (s *suite) me(t *testing.T) {
 	all := keysOf(s.walk(t, tracker.Query{}, tracker.MaxPage))
-	got := keysOf(s.walk(t, tracker.Query{Mine: true}, 2))
-	want := s.Mine
-	if s.board.Lists.Mine == "always" {
-		want = all
-	} else if len(want) == 0 || len(want) == len(all) {
+	if len(s.Mine) == 0 || !s.board.Lists.Own && len(s.Mine) == len(all) {
 		t.Fatal("the World needs Mine: some of the open tickets, and not all")
 	}
-	if !slices.Equal(sorted(got), sorted(want)) {
-		t.Errorf("mine gives %q, want %q", got, want)
+	for _, f := range s.board.Lists.Filters {
+		if f.Me == "" {
+			continue
+		}
+		got := keysOf(s.walk(t, tracker.Query{Where: map[string][]string{f.ID: {f.Me}}}, 2))
+		if !slices.Equal(sorted(got), sorted(s.Mine)) {
+			t.Errorf("%s of the login gives %q, want %q", f.ID, got, s.Mine)
+		}
 	}
 }
 

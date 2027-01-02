@@ -140,7 +140,11 @@ func (g Guard) Find(ctx context.Context, board, field, text string, at At) ([]Of
 		return nil, err
 	}
 	source, ok := g.Source.(Finder)
-	if !ok || !g.found(b, field, at) {
+	can, err := g.found(ctx, b, field, at)
+	if err != nil && As(err).Reason != Unsupported {
+		return nil, err
+	}
+	if !ok || !can {
 		return nil, Fail(Unsupported, "Nothing can be looked up there.")
 	}
 	if field == "" || !line(field) || !line(at.Key) || !line(at.Type) || !line(at.Move) {
@@ -160,21 +164,18 @@ func (g Guard) Find(ctx context.Context, board, field, text string, at At) ([]Of
 
 // found says whether values can be looked up for the field: one of the board with Find, or one of a
 // move, of a ticket or of the form of a type, where the adapter refuses one without Find.
-func (g Guard) found(b Board, field string, at At) bool {
+func (g Guard) found(ctx context.Context, b Board, field string, at At) (bool, error) {
 	if at.Filter {
-		if b.Lists == nil {
-			return false
-		}
-		f, ok := b.Lists.filter(field)
-		return ok && f.Find
+		f, err := g.filterOf(ctx, b, field)
+		return err == nil && f.Find, err
 	}
 	// A move, a ticket or a form can have a field of the same name that is looked up where the
 	// board's is not: theirs decides then, which the adapter knows.
 	if f, ok := b.Field(field); ok && f.Find {
-		return true
+		return true, nil
 	}
 	_, forms := g.Source.(FormGiver)
-	return at.Move != "" && b.Can.Ask || at.Key != "" && b.Can.Own && strings.HasPrefix(field, OwnPrefix) || at.Type != "" && b.Can.Create && forms
+	return at.Move != "" && b.Can.Ask || at.Key != "" && b.Can.Own && strings.HasPrefix(field, OwnPrefix) || at.Type != "" && b.Can.Create && forms, nil
 }
 
 // told cleans and cuts the source's own reasons in an error, which goes to the reader.

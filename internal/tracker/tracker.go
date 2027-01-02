@@ -33,10 +33,12 @@ type Priority struct {
 
 // Ticket is what a list shows of one. Its texts are of one line, cleaned and cut.
 type Ticket struct {
-	Key      string    `json:"key"` // unique on its board
-	URL      string    `json:"url,omitempty"`
-	Title    string    `json:"title"`
-	Type     string    `json:"type,omitempty"`
+	Key   string `json:"key"` // unique on its board
+	URL   string `json:"url,omitempty"`
+	Title string `json:"title"`
+	Type  string `json:"type,omitempty"` // the name of its Type
+	// Level is that of its type: see Type. IsEpic says that it is 1 or more.
+	Level    int       `json:"level,omitempty"`
 	IsEpic   bool      `json:"is_epic"`
 	Status   string    `json:"status"`
 	State    State     `json:"state"`
@@ -271,6 +273,18 @@ type Can struct {
 	Ask bool `json:"ask,omitempty"`
 }
 
+// Type is a kind of ticket, as the source names it. Where it has an ID, that tells it apart: it is
+// the value of the type filter, of Ticket.Seen and of a new ticket's type. Else the name is.
+type Type struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Level is 0 for normal work, 1 for what holds that, 2 and more for what holds those, and below 0
+	// for a part of normal work.
+	Level int `json:"level"`
+	// Hidden types are left out of lists until asked for: see Query.Hidden.
+	Hidden bool `json:"hidden,omitempty"`
+}
+
 // Board is a set of tickets that are looked at together.
 type Board struct {
 	ID   string `json:"id"`
@@ -279,7 +293,9 @@ type Board struct {
 	Parent   string   `json:"parent"`
 	Statuses []Status `json:"statuses"` // those known without a ticket, in the source's order
 	Fields   []Field  `json:"fields"`
-	Can      Can      `json:"can"`
+	// Types are the kinds of tickets that it has, where the source tells them.
+	Types []Type `json:"types,omitempty"`
+	Can   Can    `json:"can"`
 	// WhyNot says what turns on what the board could do and does not, "" when nothing is held back.
 	WhyNot string `json:"why_not,omitempty"`
 	// Problem is why this board cannot be used, while others can.

@@ -17,8 +17,14 @@ type Extras struct {
 	Large *Large
 	// Cut makes the source cut its lists from now on.
 	Cut func(t *testing.T)
-	// Mine are the open tickets of the login, where Lists.Mine is not "".
+	// Mine are the open tickets of the login, for a board with a filter that has Me.
 	Mine []string
+	// Hidden is an open ticket of a hidden type that another one holds.
+	Hidden string
+	// Found is a filter that only FilterFinder knows, for Lists.MoreFilters. Filtered has its value.
+	Found string
+	// Raw is a search in the source's own language, for Lists.Raw.
+	Raw *Raw
 	// Filtered has, by filter, a value that some open tickets have, where no ticket shows it.
 	Filtered map[string]string
 	// Asking is a move of Plain that asks for values, for a board with Can.Ask.
@@ -33,6 +39,14 @@ type Extras struct {
 	Lose *Lose
 	// Refuse makes the source refuse the next write and give this as its reason for the title.
 	Refuse func(reason string)
+}
+
+// Raw is a condition in the source's language.
+type Raw struct {
+	Text string
+	Want []string // the open tickets that it finds
+	// Widening are texts that try to get out of the board's borders, or bring an order of their own.
+	Widening []string
 }
 
 // Large is a source with 100000 tickets, each of which it makes only when it is asked for.
@@ -96,14 +110,28 @@ func never(*suite) bool  { return false }
 func lists(s *suite) bool { return s.board.Lists != nil }
 func asks(s *suite) bool  { return s.board.Can.Ask }
 
+// filters says whether the board has such a filter.
+func (s *suite) filters(such func(tracker.Filter) bool) bool {
+	return lists(s) && slices.ContainsFunc(s.board.Lists.Filters, such)
+}
+
 var mores = []more{
 	{"refused lists", always, never, (*suite).refusedLists},
 	{"refused values", always, never, (*suite).refusedValues},
 	{"declared", lists, never, (*suite).declared},
-	{"every", func(s *suite) bool {
-		return lists(s) && slices.ContainsFunc(s.board.Lists.Filters, func(f tracker.Filter) bool { return f.Every })
-	}, never, (*suite).every},
-	{"mine", func(s *suite) bool { return lists(s) && s.board.Lists.Mine != "" }, never, (*suite).mine},
+	{"every", func(s *suite) bool { return s.filters(func(f tracker.Filter) bool { return f.Every }) }, never, (*suite).every},
+	{"me", func(s *suite) bool { return s.filters(func(f tracker.Filter) bool { return f.Me != "" }) }, never, (*suite).me},
+	{"types", func(s *suite) bool { return len(s.board.Types) > 0 }, never, (*suite).types},
+	{"hidden", func(s *suite) bool {
+		return slices.ContainsFunc(s.board.Types, func(t tracker.Type) bool { return t.Hidden })
+	}, never, (*suite).hidden},
+	{"not", lists, never, (*suite).not},
+	{"between", func(s *suite) bool { return s.filters(ranged) }, never, (*suite).between},
+	{"more filters", func(s *suite) bool { return lists(s) && s.board.Lists.MoreFilters }, never, (*suite).moreFilters},
+	{"flip", func(s *suite) bool {
+		return lists(s) && slices.ContainsFunc(s.board.Lists.Sorts, func(by tracker.SortBy) bool { return by.Flip })
+	}, never, (*suite).flip},
+	{"raw", func(s *suite) bool { return lists(s) && s.board.Lists.Raw != "" }, never, (*suite).raw},
 	{"tree", func(s *suite) bool { return lists(s) && s.board.Lists.Tree }, never, (*suite).tree},
 	{"order view", func(s *suite) bool { return lists(s) && s.board.Lists.Order }, never, (*suite).orderView},
 	{"pages", lists, never, (*suite).pages},
