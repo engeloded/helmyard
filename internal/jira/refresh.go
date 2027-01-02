@@ -177,6 +177,9 @@ func (c *Cache) usable(ctx context.Context) error {
 	case problem != nil && problem.Reason == ReasonAuth:
 		return &Error{Reason: ReasonAuth, known: true}
 	case c.held.header != nil:
+		if c.refusals.has(c.client.base, c.held) {
+			return c.refusedElsewhere()
+		}
 		return nil
 	}
 	token, err := c.token(ctx)
@@ -186,14 +189,26 @@ func (c *Cache) usable(ctx context.Context) error {
 	// Most of Jira answers nobody with an empty list, so a new login is tried first.
 	login := c.login(token)
 	c.held = login
-	if err := c.client.Myself(ctx, login); err != nil {
+	if err := c.client.Check(ctx, c.refusals, login, false); err != nil {
 		var e *Error
+		if errors.As(err, &e) && e.Kept() {
+			return c.refusedElsewhere()
+		}
 		if !errors.As(err, &e) || e.Reason != ReasonAuth {
 			c.held = Login{} // not known to be good, so the next one tries it again
 		}
 		return err
 	}
 	return nil
+}
+
+// refusedElsewhere takes over what another one learned of the login. The caller has taken asking.
+func (c *Cache) refusedElsewhere() error {
+	c.fail(&Error{Reason: ReasonAuth, known: true})
+	c.mu.Lock()
+	c.state.ChangedAt = c.now().UTC()
+	c.mu.Unlock()
+	return &Error{Reason: ReasonAuth, known: true}
 }
 
 func (c *Cache) refresh(ctx context.Context, keys []string, forced bool) {
@@ -219,13 +234,14 @@ func (c *Cache) refresh(ctx context.Context, keys []string, forced bool) {
 			return
 		}
 		login := c.login(token)
-		if refused && login.same(c.held) {
+		// Another one that holds it may have got in since, and then it is tried here too.
+		if refused && login.same(c.held) && c.refusals.has(c.client.base, login) {
 			c.postpone(fixedWait)
 			return
 		}
 		c.held = login
 	}
-	data, err := c.fetch(all, keys)
+	data, err := c.fetch(all, keys, forced)
 	switch {
 	case ctx.Err() != nil: // the daemon ends
 	case err != nil:
@@ -244,9 +260,9 @@ func (c *Cache) refresh(ctx context.Context, keys []string, forced bool) {
 
 // fetch makes one refresh. With a bad query, my tickets stay as they were and those of
 // sessions are still asked for.
-func (c *Cache) fetch(ctx context.Context, keys []string) (Data, error) {
+func (c *Cache) fetch(ctx context.Context, keys []string, forced bool) (Data, error) {
 	old := c.State().Data
-	if err := c.client.Myself(ctx, c.held); err != nil {
+	if err := c.client.Check(ctx, c.refusals, c.held, forced); err != nil {
 		return Data{}, err
 	}
 	data := Data{Issues: map[string]Issue{}, Missing: map[string]bool{}, Mine: old.Mine, Truncated: old.Truncated, FetchedAt: old.FetchedAt}
@@ -369,6 +385,10 @@ func (c *Cache) succeed(data Data) {
 // fail keeps the data and says why it is not newer.
 func (c *Cache) fail(e *Error) {
 	c.failures++
+	// A 401 of any request counts for everyone who holds the login.
+	if e.Reason == ReasonAuth && !e.known && c.held.header != nil {
+		c.refusals.note(c.refusals.of(c.client.base, c.held), true)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now().UTC()

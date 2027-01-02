@@ -44,7 +44,8 @@ const usageText = `usage:
   sessionbay update [--check] [--yes]        to the newest release, after asking; --check only looks
   sessionbay uninstall [--stop-sessions] [--purge]
   sessionbay version
-  sessionbay doctor [--yes|--no-agents] [--agent NAME] [--json]   what is wrong, and the fix
+  sessionbay doctor [--yes|--no-agents] [--agent NAME] [--fresh] [--json]
+                                             what is wrong, and the fix
   sessionbay serve [--addr 127.0.0.1:7171]   run the daemon; listen in the configuration sets the address too
   sessionbay config check                    check the configuration file
   sessionbay hooks install|approve|uninstall|status   the agents' hooks; --dry-run shows the changes.

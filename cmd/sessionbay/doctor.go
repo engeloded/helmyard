@@ -35,6 +35,7 @@ func doctorCommand(args []string, stdout, stderr io.Writer) int {
 	yes := flags.Bool("yes", false, "run the agents without asking")
 	noAgents := flags.Bool("no-agents", false, "do not run the agents")
 	agent := flags.String("agent", "", "check only this agent")
+	fresh := flags.Bool("fresh", false, "send a login to Jira that it refused before")
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 || *noAgents && (*yes || *agent != "") {
 		fmt.Fprint(stderr, usage())
 		return exitUsage
@@ -52,7 +53,7 @@ func doctorCommand(args []string, stdout, stderr io.Writer) int {
 	context.AfterFunc(ctx, stop) // a second signal ends it at once
 
 	o := doctor.Options{
-		Host: host, Environ: os.Environ(), NoAgents: *noAgents, Agent: *agent, Cwd: cwd,
+		Host: host, Environ: os.Environ(), NoAgents: *noAgents, FreshLogin: *fresh, Agent: *agent, Cwd: cwd,
 		Progress: stdout, Confirm: confirmAgents(*yes, stderr),
 		Emit: func(c doctor.Check) { fmt.Fprintln(stdout, c) },
 	}

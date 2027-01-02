@@ -311,6 +311,8 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if err != nil {
 		return err
 	}
+	// Before any of the caches runs: a login that one of them found refused is not sent by the next.
+	refused := jira.Share(d.jira)
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return fmt.Errorf("daemon: %w", err)
@@ -367,7 +369,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
 		Editor: editorFactory, EditorReleases: d.editorReleases, TaskEngine: taskEngine(opts.Tasks, os.Getuid(), d.supervisor.Program),
 		ServerID: serverID, ServerName: hostName(), Servers: d.servers,
-		Mail: d.mail, Programs: d.supervisor.Program, AgentVersion: d.supervisor.ProgramVersion, JiraTransport: opts.JiraTransport, Updates: updates,
+		Mail: d.mail, Programs: d.supervisor.Program, AgentVersion: d.supervisor.ProgramVersion, JiraTransport: opts.JiraTransport, JiraRefusals: refused, Updates: updates,
 	})
 	return err
 }
