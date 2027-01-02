@@ -497,6 +497,19 @@ describe('a dialog on the agent’s screen', () => {
     await settled('Cancel')
   })
 
+  it('says how long the agent still waits, and takes an answer while that runs down', async () => {
+    let left = 76
+    api.getAgentScreen.mockImplementation(async () => ({ hold: 'request', text: CLAUDE, reading: `r.${++look}`, time_left: `0:${--left}` }))
+    api.pressChatKey.mockResolvedValue({ pressed: true })
+    await show([go], { wait })
+    await settled('1. Yes')
+    const first = screen.getByText(/goes on without you in 0:/).textContent
+    await waitFor(() => expect(screen.getByText(/goes on without you in 0:/).textContent).not.toBe(first), { timeout: 3000 })
+    expect(screen.getByRole('button', { name: '1. Yes' })).toHaveAttribute('aria-disabled', 'false')
+    await click('1. Yes')
+    expect(api.pressChatKey).toHaveBeenCalledExactlyOnceWith(`s${session}`, '1', seen(parseDialog(CLAUDE)!.seen))
+  })
+
   describe('that follows another one', () => {
     const next = CLAUDE.replace('   touch a\n', '   rm -r everything\n')
     const yes = () => screen.getByRole('button', { name: '1. Yes' })

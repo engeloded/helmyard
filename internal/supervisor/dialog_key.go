@@ -40,6 +40,9 @@ type AgentScreen struct {
 	Text string
 	// Reading names this one look at the screen. A key comes with it.
 	Reading string
+	// TimeLeft is how long the agent still waits before it answers by itself, empty without a
+	// timer. Text has none, so that it stays the same while the time runs.
+	TimeLeft string
 	// Answered says that the dialog has just got its answer, and that the agent may not have
 	// drawn yet what that did.
 	Answered bool
@@ -157,7 +160,8 @@ func (s *Supervisor) agentScreen(ctx context.Context, id string) (AgentScreen, e
 	}
 	screen := AgentScreen{
 		Hold: hold, Text: strings.Join(rows, "\n"), Reading: s.answered.name(now), Answered: s.answered.has(id, to.dialogBody(rows), now),
-		Start: start, Cut: len(to.talks) == 0 && !start && hold != HoldMenu && hold != HoldMessage || needsRoom(hold, rows, shown), Servers: servers, Waits: waits,
+		TimeLeft: shown.TimeLeft(),
+		Start:    start, Cut: len(to.talks) == 0 && !start && hold != HoldMenu && hold != HoldMessage || needsRoom(hold, rows, shown), Servers: servers, Waits: waits,
 	}
 	if to.screenChoice {
 		options, _ := harness.ReadStartupOptions(rows)

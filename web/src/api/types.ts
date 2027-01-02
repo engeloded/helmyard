@@ -1068,6 +1068,9 @@ export interface AgentScreen {
   reading?: string
   /** The dialog has just got its answer, and the agent may not have drawn yet what that did. */
   answered?: boolean
+  /** How long the agent still waits before it goes on by itself, such as "1:16". `text` has no
+   *  timer, so that it stays the same while the time runs. */
+  time_left?: string
   /** What the agent runs with, by its message box. */
   now?: AgentSetup
   /** What it said about that when it started, or since. */

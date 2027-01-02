@@ -105,7 +105,7 @@ var loggedOut = regexp.MustCompile(`(?i)notloggedin`)
 
 // ReadStart reads the screen of an agent that was started a moment ago.
 func ReadStart(v Screen) StartScreen {
-	rows := v.Rows()
+	rows := v.placed()
 	if box, ok := findComposer(v); ok {
 		if loggedOut.MatchString(Bare(strings.Join(rows[box.bottom:], "\n"))) {
 			return StartScreen{Box: true, Wait: logIn}

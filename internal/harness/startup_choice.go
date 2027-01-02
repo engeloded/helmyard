@@ -163,7 +163,7 @@ func readScreenChoice(v Screen, atStart bool) (rows []string, options StartupOpt
 	if v.Side != SideNone || v.Scrolled {
 		return nil, StartupOptions{}, false, false
 	}
-	rows = v.Rows()
+	rows = v.placed()
 	start := 0
 	plainFrame := false
 	for i := len(rows) - 1; i >= 0; i-- {

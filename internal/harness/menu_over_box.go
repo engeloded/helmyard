@@ -6,7 +6,7 @@ import "strings"
 // has the cursor. That is how Claude draws a menu on the normal screen while it works; anywhere else the
 // menu takes the place of the box. The box takes no keys then, and must not pass for one that does.
 func WithoutIdleBox(v Screen) Screen {
-	rows := v.Rows()
+	rows := v.placed()
 	if v.Scrolled || v.CursorY < 0 || v.CursorY >= len(rows) {
 		return v
 	}
