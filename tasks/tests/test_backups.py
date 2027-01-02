@@ -6,6 +6,7 @@ import os
 import shutil
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 
@@ -68,6 +69,35 @@ def test_only_the_newest_ones_of_this_board_are_kept(home, shop, database, clock
     assert [(one["kind"], one["at"][:8]) for one in listed(home)] == [
         ("daily", "20260105"), ("daily", "20260104"), ("manual", "20260101"), ("daily", "20250101"),
     ]
+
+
+@pytest.mark.parametrize("how", ["registered", "by a link", "left", "written", "a file beside it", "unreadable settings"])
+def test_a_backup_that_became_a_database_is_never_deleted(home, shop, database, clock, tmp_path, how):
+    """The owner gave it to another project, or has gone on with it."""
+    home.settings("shop", shop, backend="sqlite", sqlite={"path": str(database)}, backup={"keep": 1})
+    add(home, shop, "one")
+    (taken,) = (Path(one["file"]) for one in listed(home))
+    other, path = tmp_path / "other", taken
+    other.mkdir()
+    if how == "by a link":
+        (tmp_path / "there").symlink_to(taken.parent)
+        path = tmp_path / "there" / taken.name
+    if how in ("registered", "by a link", "left"):
+        home.settings("other", other, backend="files" if how == "left" else "sqlite", sqlite={"path": str(path)})
+    elif how == "written":
+        with closing(sqlite3.connect(taken)) as connection, connection:
+            connection.execute("UPDATE tickets SET title = 'mine'")
+            connection.execute("PRAGMA user_version = 77")
+    elif how == "a file beside it":
+        taken.with_name(f"{taken.name}-wal").write_bytes(b"x")
+    else:
+        home.settings("other", other, backend="no such one")
+    for day in (2, 3, 4):
+        clock[0] = f"202601{day:02d}T100000Z"
+        assert home.data_of("--project", "shop", "create", "--title", "x", *NEW)
+    assert taken.is_file()
+    days = [one["at"][:8] for one in listed(home) if one["kind"] == "daily"]
+    assert days == ["20260104", *(["20260103", "20260102"] if how == "unreadable settings" else []), "20260101"]
 
 
 def test_none_when_turned_off_and_none_for_a_read(home, shop, database):

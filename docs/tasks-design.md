@@ -408,7 +408,8 @@ sessionbay taskctl project restore shop --root FOLDER --published --remote ADDRE
 ```
 
 **Backups.** Before the first write of a day (UTC) the database is copied as it is then, into `<project>.backups` beside it, also while others
-use it. The newest `backup.keep` daily ones of this board are kept. One that `taskctl backup` makes is never deleted, nor is one of another board.
+use it. The newest `backup.keep` daily ones of this board are kept. A copy that a project uses as its database, or that has changed since it was
+made, is never deleted, and while the settings of any project cannot be read none is. One that `taskctl backup` makes is never deleted, nor is one of another board.
 A copy is one file, private like the board, and checked when it is made. Its name holds the kind, the time, the start of the board's id and
 of the file's checksum, so a copy that changed later is refused. A backup that fails never stops the write: the reason is told
 beside its answer (over MCP as `backup`), and the next write tries again. The folder has to be a real one: with
