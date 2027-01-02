@@ -78,6 +78,9 @@ type Config struct {
 	PublicURL string
 	// Warnings are problems that do not keep the file from being used.
 	Warnings []string
+	// OldTasksWarning is the one of them about the top-level tasks block, "" without that block. Whoever has only that
+	// has lost the tickets.
+	OldTasksWarning string
 	// Given are the paths of the keys that the file has, such as agents.work.models.
 	Given []string
 }
