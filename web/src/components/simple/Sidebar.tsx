@@ -1,6 +1,7 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { PanelLeftClose, Play, RotateCcw, Search } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
+import { NewWindowButton } from '@/components/NewWindowButton'
 import { NavArt, useOverviewInSight } from '@/components/scene/NavArt'
 import { Button } from '@/components/ui/button'
 import { ModeToggle } from '@/components/ui/mode-toggle'
@@ -128,8 +129,10 @@ function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'b
           </Tip>
         )}
       </div>
-      <div className="flex shrink-0 gap-1.5 px-3 pb-2">
-        <Button className="min-w-0 flex-1 gap-2" onClick={() => onNew()}>
+      {/* Smaller round buttons leave New session its words in the narrowest sidebar. Where a touch screen
+          makes them larger, one goes to a second line, and the words are still whole. */}
+      <div className="flex shrink-0 flex-wrap gap-1 px-3 pb-2 [&>[aria-label]]:h-9 [&>[aria-label]]:w-9">
+        <Button className="min-w-fit flex-1 gap-2 px-0.5" onClick={() => onNew()}>
           {!isNarrow && <Play aria-hidden="true" className="h-4 w-4" />}
           New session
         </Button>
@@ -138,6 +141,7 @@ function Open({ bell, install, onNew, onCollapse, phone }: Omit<SidebarProps, 'b
             <RotateCcw aria-hidden="true" className="h-4 w-4" />
           </Button>
         </Tip>
+        <NewWindowButton look="sidebar" label="New window" path="/" />
         {!hasTabs && <SidebarSplitMenu />}
       </div>
       {/* The art has the room beside the menu, and no link lies under it. */}

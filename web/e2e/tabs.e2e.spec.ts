@@ -126,6 +126,24 @@ test('a tab is a fresh view of the app, with a name of its own', async ({ page }
   await expect(tabs(page).first().getByRole('button', { name: 'Tab 2', exact: true })).toBeVisible()
 })
 
+test('New window, beside New session, opens a fresh SessionBay, and the collapsed sidebar has none', async ({ page, context }) => {
+  await home(page)
+  // The narrowest sidebar keeps the words of New session whole.
+  await page.evaluate(() => localStorage.setItem('sessionbay-sidebar-width', '232'))
+  await page.reload()
+  const start = sidebar(page).getByRole('button', { name: 'New session', exact: true })
+  const button = sidebar(page).getByRole('button', { name: 'New window', exact: true })
+  await expect(button).toBeVisible()
+  expect(await start.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect((await button.boundingBox())!.y).toBeLessThan((await start.boundingBox())!.y + 10)
+  const [other] = await Promise.all([context.waitForEvent('page'), button.click()])
+  await expect(other).toHaveURL(`${loadState().baseURL}/`)
+  await other.close()
+  await sidebar(page).getByRole('button', { name: 'Collapse the sidebar' }).click()
+  await expect(sidebar(page).getByRole('button', { name: 'Open the sidebar' })).toBeVisible()
+  await expect(button).toHaveCount(0)
+})
+
 test('the menu of a session opens it here, in a split, a tab or a window', async ({ page, context }) => {
   await home(page)
   const actions = page.getByRole('button', { name: `Actions for ${LANTERN}` })
