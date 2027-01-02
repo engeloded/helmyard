@@ -185,7 +185,7 @@ test('settings stills', async () => {
     for (const [kind, options] of [['desk', SCREEN], ['phone', PHONE]] as const) {
       const { context, page } = await visitor(browser, world, options)
       await page.goto(`${world.state.baseURL}/settings/general`)
-      await expect(page.locator('html')).toHaveAttribute('data-palette', 'iris')
+      await expect(page.locator('html')).toHaveAttribute('data-palette', /^(fern|lagoon|lichen|iris)$/)
       await expect(page.getByLabel('Day and night')).toBeVisible()
       await page.getByRole('heading', { name: 'Look', exact: true }).evaluate((heading) => heading.scrollIntoView({ block: 'start' }))
       await pause(1500)

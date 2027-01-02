@@ -108,6 +108,7 @@
   // The clip of a phone. Its steps seek in it. It plays only while it is in sight.
   const video = document.querySelector('.clip video')
   if (video) {
+    video.controls = false
     const steps = all('.steps [data-at]')
     const play = document.querySelector('.steps .play')
     const now = () => steps.findLastIndex((s) => video.currentTime >= Number(s.dataset.at) - 0.05)

@@ -103,7 +103,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* Sessions as the Overview shows them */
 .dock{position:relative;margin-top:-.4rem;z-index:1}
 .berths{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
-.berths li{display:flex;flex-direction:column;gap:3px;min-height:136px;padding:15px 17px;border:1px solid var(--line);border-radius:var(--radius);background:color-mix(in srgb,var(--pane) 93%,transparent)}
+.berths li{display:flex;flex-direction:column;gap:3px;min-height:150px;padding:15px 17px;border:1px solid var(--line);border-radius:var(--radius);background:color-mix(in srgb,var(--pane) 93%,transparent)}
 .berths strong{line-height:1.3}
 .berths p{margin:0;font-size:.95rem;line-height:1.4;color:var(--soft)}
 .berths .ask{border-color:var(--amber-line);background:var(--amber-pane)}
@@ -112,7 +112,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .state::before{content:'';flex:none;width:9px;height:9px;border-radius:50%;border:2px solid var(--soft)}
 .ask .state::before{width:8px;height:8px;border:0;border-radius:1.5px;background:var(--amber);rotate:45deg;outline:1px solid var(--amber-line)}
 .run .state::before{border:0;background:var(--glow)}
-.berths button{align-self:flex-start;margin-top:auto;min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--brand);color:var(--on-brand);font-weight:600;font-size:.95rem}
+.berths button{align-self:flex-start;margin-top:10px;min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--brand);color:var(--on-brand);font-weight:600;font-size:.95rem}
 .told{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;min-height:44px;margin-top:12px}
 .told p{margin:0}
 .again{border:0;background:none;text-decoration:underline;text-underline-offset:.2em;min-height:44px;padding:0;color:var(--brand);font-size:.9rem}
@@ -142,6 +142,7 @@ section{padding-block:clamp(44px,6vw,84px)}
 .look .wrap{position:relative;z-index:1}
 .look .themes{margin-bottom:20px}
 .look figure{margin:0}
+.look .shot{width:100%}
 .clip .steps{flex-wrap:nowrap}
 .clip{display:grid;justify-items:center}
 .steps{display:flex;flex-wrap:wrap;justify-content:center;margin-top:20px}
@@ -262,6 +263,7 @@ th,td{text-align:left;padding:12px 16px 12px 0;border-bottom:1px solid var(--lin
   .chips button{padding:0 11px;font-size:.92rem}.chips i{display:none}
   .pair{grid-template-columns:minmax(0,1fr)}
   picture .shot{width:min(300px,100%);margin-inline:auto;border-radius:26px}
+  .look .shot{width:min(300px,100%)}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
