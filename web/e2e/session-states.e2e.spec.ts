@@ -173,3 +173,26 @@ test('a page left alone on a desk marks nothing until somebody is there again', 
   await expect.poll(() => stands(talk.id)).toBe('idle')
   await context.close()
 })
+
+test('an idle session with no finished turn on record can be marked unread', async ({ browser }) => {
+  const talk = await talking()
+  const [desk, phone] = [await device(browser, DESK), await device(browser, PHONE, '/sessions')]
+  // A turn that no hook told of, as after a restart: only the transcript and Claude's own file say it.
+  endsTurn(talk, 'All done')
+  talk.status('idle')
+  await expect(row(desk, talk.id).getByText('idle', { exact: true })).toBeAttached()
+  await row(desk, talk.id).click({ button: 'right' })
+  await desk.getByRole('menuitem', { name: 'Mark unread' }).click()
+  await leaveList(desk)
+  for (const page of [desk, phone]) await expect(group(page, 'Finished').locator(`[data-item="${talk.id}"]`)).toBeVisible()
+
+  await row(phone, talk.id).tap()
+  await expect.poll(() => stands(talk.id)).toBe('idle')
+  await phone.goto(loadState().baseURL + '/sessions')
+  const name = await row(phone, talk.id).getAttribute('data-name')
+  await phone.getByRole('button', { name: `Actions for ${name}`, exact: true }).tap()
+  await phone.getByRole('menuitem', { name: 'Mark unread' }).tap()
+  await expect.poll(() => stands(talk.id)).toBe('finished message')
+  await desk.context().close()
+  await phone.context().close()
+})
