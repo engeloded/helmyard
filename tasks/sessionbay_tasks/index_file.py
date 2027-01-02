@@ -58,36 +58,45 @@ class UnclearRow(ValueError):
     """Nobody can tell which row of the index is the ticket's own."""
 
 
-def with_row(ids: TicketIds, text: str, ticket: Ticket, before: Ticket | None) -> str:
-    """The index with the ticket's row as it is now. Only its row changes, and one that fits
-    stays at its place. Another line that links to the ticket stays too: an example in a code
-    block, and a row of a table with other columns beside the one that was written for the
-    ticket *before*. Of several rows that could be its own none is taken."""
-    row = build_row(ticket)
-    lines = text.splitlines(keepends=True)
+def _own_rows(ids: TicketIds, lines: list[str], ticket_id: str, before: Ticket | None) -> list[int]:
+    """Where the ticket's rows are: table lines outside code whose first link is to it. Another row that only names it
+    is none. With the ticket as it was *before*, a row of a table with other columns than the one that was written
+    for it stays too, and of several rows that could be its own none is taken."""
     mine = [
         at for at, (line, fenced) in enumerate(fenced_line_flags(lines))
-        if not fenced and (found := ids.index_row.match(line)) and found.group(1) == ticket.id
+        if not fenced and (found := ids.index_row.match(line)) and found.group(1) == ticket_id
     ]
-    if before is not None:
-        written = build_row(before)
-        own = [at for at in mine if len(_CELL_BORDER_RE.findall(lines[at])) == len(_CELL_BORDER_RE.findall(written))]
-        exact = [at for at in own if lines[at].rstrip("\r\n") == written]
-        if len(mine) > 1 and not len(own) == len(exact) == 1:
-            raise UnclearRow(
-                f"{FILE_NAME} has {len(mine)} rows with a link to {ticket.id}, and it is not clear which is its own. Keep "
-                f"this one, and take the link out of the others: {written}"
-            )
-        mine = exact or mine
+    if before is None:
+        return mine
+    written = build_row(before)
+    own = [at for at in mine if len(_CELL_BORDER_RE.findall(lines[at])) == len(_CELL_BORDER_RE.findall(written))]
+    exact = [at for at in own if lines[at].rstrip("\r\n") == written]
+    if len(mine) > 1 and not len(own) == len(exact) == 1:
+        raise UnclearRow(
+            f"{FILE_NAME} has {len(mine)} rows with a link to {ticket_id}, and it is not clear which is its own. Keep "
+            f"this one, and take the link out of the others: {written}"
+        )
+    return exact or mine
+
+
+def _without(lines: list[str], gone: list[int]) -> str:
+    return "".join(line for at, line in enumerate(lines) if at not in gone)
+
+
+def with_row(ids: TicketIds, text: str, ticket: Ticket, before: Ticket | None) -> str:
+    """The index with the ticket's row as it is now. Only its row changes, and one that fits
+    stays at its place. Which row is the ticket's own, :func:`_own_rows` tells."""
+    row = build_row(ticket)
+    lines = text.splitlines(keepends=True)
+    mine = _own_rows(ids, lines, ticket.id, before)
     if [lines[at].rstrip("\r\n") for at in mine] == [row]:
         return text
-    return insert_row(ids, "".join(line for at, line in enumerate(lines) if at not in mine), row, ticket.status)
+    return insert_row(ids, _without(lines, mine), row, ticket.status)
 
 
-def remove_row(ids: TicketIds, text: str, ticket_id: str) -> str:
-    return "".join(
-        line for line in text.splitlines(keepends=True) if ticket_id not in ids.index_link.findall(line)
-    )
+def remove_row(ids: TicketIds, text: str, ticket_id: str, before: Ticket | None = None) -> str:
+    lines = text.splitlines(keepends=True)
+    return _without(lines, _own_rows(ids, lines, ticket_id, before))
 
 
 def _separator_of(lines: list[str], section: str) -> int | None:
@@ -154,11 +163,13 @@ def insert_row(
 
 
 def replace_row(
-    ids: TicketIds, text: str, old_id: str, ticket: Ticket, *, canonical_order: bool = False
+    ids: TicketIds, text: str, old_id: str, ticket: Ticket, *, before: Ticket | None = None,
+    canonical_order: bool = False,
 ) -> str:
-    """Remove the row of *old_id*, wherever it is, and add the ticket's row."""
+    """Remove the row of *old_id*, wherever it is, and add the ticket's row. *before* is the ticket
+    as its row was written."""
     return insert_row(
-        ids, remove_row(ids, text, old_id), build_row(ticket), ticket.status,
+        ids, remove_row(ids, text, old_id, before), build_row(ticket), ticket.status,
         canonical_order=canonical_order,
     )
 

@@ -124,9 +124,5 @@ class TicketIds:
         return re.compile(rf"^\s*\|[^\n]*?\[({self.pattern})\]\([^)]+\)", re.MULTILINE)
 
     @cached_property
-    def index_link(self) -> re.Pattern[str]:
-        return re.compile(rf"\[({self.pattern})\]")
-
-    @cached_property
     def ticket_field(self) -> re.Pattern[str]:
         return re.compile(rf"^\|\s*Ticket\s*\|\s*({self.pattern})\s*\|$", re.MULTILINE)

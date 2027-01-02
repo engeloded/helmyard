@@ -7,9 +7,10 @@ import json
 import pytest
 
 from sessionbay_tasks import cli
+from sessionbay_tasks.index_file import build_row
 from sessionbay_tasks.model import Priority
 from sessionbay_tasks.ticket_file import author_text, render
-from tests.support import IDS, PROJECT, make_ticket, use_opened, write_ticket_file
+from tests.support import IDS, PROJECT, files_backend, make_ticket, use_opened, write_ticket_file
 
 
 def new(title: str = "Mine", body: str = "", *, number: int = 0, **more):
@@ -157,3 +158,28 @@ def test_bold_fields_at_the_start_of_a_text_are_refused(board, monkeypatch, caps
     assert said in refusal(capsys, "create", "--title", "x", *new_one, "--body", text)
     assert board.read(made) == before and len(board.list()) == 1
     assert cli.main(["--json", "update", made, "--body", "## Description\n\n**Priority:** P0"]) == cli.EXIT_OK
+
+
+# ---------------------------------------------------------------------- the index
+
+
+def test_only_the_own_row_of_the_index_goes(tmp_path, checkout):
+    folder = tmp_path / "files"
+    for number in (1, 2):
+        write_ticket_file(folder, make_ticket(number))
+    backend = files_backend(folder, checkout=checkout)
+    others = [
+        "Read [DEMO-001] first, and see [DEMO-001](todo/x.md).",
+        "| [DEMO-002](todo/b.md) | Task | P2 | Testing | Waits for [DEMO-001] | M | [DEMO-001](todo/a.md) |",
+        "| Release | [DEMO-001](todo/a.md) |",
+    ]
+    example = ["```", "| [DEMO-001](todo/a.md) | Task | P2 | Testing | Test ticket | M | None |", "```"]
+    index = folder / "INDEX.md"
+    index.write_text("\n".join([
+        "## In Progress", "", "| Ticket | Type | Pri | Component | Title | Effort | Depends On |",
+        "|---|---|---|---|---|---|---|", build_row(backend.read("1")), "", *others, "", *example, "",
+    ]))
+    backend.update("1", priority=Priority.P0)
+    lines = index.read_text().splitlines()
+    assert all(line in lines for line in [*others, *example])
+    assert sum(line.startswith("| [DEMO-001](todo/DEMO-001-P0") for line in lines) == 1
