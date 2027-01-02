@@ -18,18 +18,27 @@ interface Rule {
 
 const isOn = (root: Value | undefined) => root === true
 const isJira = (mode: Value | undefined) => mode === 'jira'
+const isBuiltin = (mode: Value | undefined) => mode === 'builtin'
 const isElsewhere = (mode: Value | undefined) => mode === 'jira' || mode === 'github'
-const hasTickets = (mode: Value | undefined) => mode !== undefined && mode !== 'off'
+/** The `tasks.mode` of each project. */
+const modesOf = (projects: Value | undefined) => (projects instanceof Map ? [...projects.values()].map((one) => (one instanceof Map ? valueAt(one, ['tasks', 'mode']) : undefined)) : [])
+const anyHasTickets = (projects: Value | undefined) => modesOf(projects).some((mode) => mode != null && mode !== 'off')
+export const anyHasJira = (projects: Value | undefined) => modesOf(projects).some(isJira)
+/** Whether a project has boards with settings of their own. */
+export const anyHasBoards = (projects: Value | undefined) => modesOf(projects).some(isBuiltin)
 
 const goesOn = (setting: Value | undefined) => setting === 'continue'
 const anyGoesOn = (actions: Value | undefined) => actions instanceof Map && [...actions.values()].some((one) => one instanceof Map && goesOn(one.get('after_reboot')))
 
 const RULES: Rule[] = [
   { keys: ['recovery.prompt'], root: 'recovery.default', counts: goesOn, or: { root: 'actions', counts: anyGoesOn } },
-  { keys: ['tasks.site', 'tasks.cloud_id', 'tasks.email', 'tasks.token', 'tasks.my_tickets'], root: 'tasks.mode', counts: isJira },
-  { keys: ['tasks.boards', 'tasks.write'], root: 'tasks.mode', counts: isElsewhere },
-  { keys: ['actions', 'tasks.start_moves_ticket'], root: 'tasks.mode', counts: hasTickets },
-  { keys: ['ticket_pattern'], root: 'group_by', counts: (by) => Array.isArray(by) && (by.includes('ticket') || by.includes('epic')), or: { root: 'tasks.mode', counts: hasTickets } },
+  { keys: ['site', 'cloud_id', 'email', 'token', 'my_tickets'].map((key) => `projects.*.tasks.${key}`), root: 'projects.*.tasks.mode', counts: isJira },
+  { keys: ['projects.*.tasks.boards', 'projects.*.tasks.write'], root: 'projects.*.tasks.mode', counts: isElsewhere },
+  { keys: ['projects.*.tasks.ticket_pattern'], root: 'projects.*.tasks.mode', counts: (mode) => isElsewhere(mode) || isBuiltin(mode) },
+  // Issues of GitHub have no status that it could set.
+  { keys: ['projects.*.tasks.start_moves_ticket'], root: 'projects.*.tasks.mode', counts: (mode) => isJira(mode) || isBuiltin(mode) },
+  { keys: ['actions'], root: 'projects', counts: anyHasTickets },
+  { keys: ['ticket_pattern'], root: 'group_by', counts: (by) => Array.isArray(by) && (by.includes('ticket') || by.includes('epic')), or: { root: 'projects', counts: anyHasTickets } },
   { keys: ['alerts.hide_titles'], root: 'alerts.phone', counts: isOn },
   {
     keys: ['alerts.ntfy.server', 'alerts.ntfy.topic', 'alerts.ntfy.include_text', 'alerts.ntfy.token_env', 'alerts.ntfy.priority', 'public_url'],
@@ -46,10 +55,14 @@ export interface Where {
   root: Group
   fields: ConfigField[]
   hasHooks: boolean
+  /** The entry that stands for the * of a path. */
+  entry?: string
 }
 
+const keysOf = (path: string, entry?: string) => path.split('.').map((key) => (key === '*' && entry !== undefined ? entry : key))
+
 /** What holds: the file's value, or else the default. */
-const effective = (path: string, { root, fields }: Where) => valueAt(root, path.split('.')) ?? fields.find((field) => field.path === path)?.default
+const effective = (path: string, { root, fields, entry }: Where) => valueAt(root, keysOf(path, entry)) ?? fields.find((field) => field.path === path)?.default
 
 /** Whether the setting has any effect as things are chosen. */
 export function counts(path: string, where: Where): boolean {
@@ -62,4 +75,4 @@ export function counts(path: string, where: Where): boolean {
 export const rootOf = (path: string) => ruleOf(path)?.root
 
 /** Whether the file has something at the path. */
-export const isKept = (path: string, { root }: Where) => valueAt(root, path.split('.')) !== undefined
+export const isKept = (path: string, { root, entry }: Where) => valueAt(root, keysOf(path, entry)) !== undefined

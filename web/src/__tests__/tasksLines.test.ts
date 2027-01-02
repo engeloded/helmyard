@@ -9,7 +9,7 @@ describe('the wait for lines that are being saved', () => {
   it('ends after its limit, but not while a question is open', async () => {
     vi.useFakeTimers()
     const store = new LineStore()
-    store.of('b', 'A-1').set('title', busy)
+    store.of({ project: 'p', id: 'b' }, 'A-1').set('title', busy)
     let isAsking = true
     const over = vi.fn()
     void store.settled(100, () => isAsking).then(over)
@@ -24,9 +24,9 @@ describe('the wait for lines that are being saved', () => {
 
   it('ends when the line is saved while another question is open', async () => {
     const store = new LineStore()
-    store.of('b', 'A-1').set('title', busy)
+    store.of({ project: 'p', id: 'b' }, 'A-1').set('title', busy)
     const over = store.settled(60_000, () => true)
-    store.of('b', 'A-1').set('title', null)
+    store.of({ project: 'p', id: 'b' }, 'A-1').set('title', null)
     await over
     expect(store.isLeaving()).toBe(false)
   })

@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import type { TaskLook, TaskPlan, TaskRef } from '@/api/tasks'
+import type { BoardAt, TaskLook, TaskPlan, TaskRef } from '@/api/tasks'
 import { useTaskPlan } from '@/hooks/useTaskPlan'
 import { useUnsaved } from '@/lib/workspace/edits'
 import { LoseTextDialog } from './TaskQuestions'
@@ -51,7 +51,7 @@ function Steps({ look }: { look: TaskLook }) {
 }
 
 interface Props {
-  board: string
+  board: BoardAt
   title: string
   description: string
   /** What the choices make, null while they are not complete. */
@@ -75,6 +75,13 @@ export function PlanDialog({ board, title, description, plan, missing, verb, isD
   const [isLeaving, setLeaving] = useState(false)
   const agree = useId()
   useUnsaved(Boolean(isDirty), '/tasks?')
+  // Back asks by itself, and a reload would not.
+  useEffect(() => {
+    if (!isDirty) return
+    const hold = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', hold)
+    return () => window.removeEventListener('beforeunload', hold)
+  }, [isDirty])
   const asked = active.join()
   // An answer is for the tickets that it was asked about.
   useEffect(() => setSure(false), [asked])

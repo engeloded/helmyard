@@ -54,7 +54,7 @@ function GroupCard({ group, server = '', note, folders, children }: { group: Gro
         {!group.url && group.board && group.ticket_key && !server && (
           <Link
             to="/tasks"
-            search={{ board: group.board, ticket: group.ticket_key }}
+            search={{ project: group.project, board: group.board, ticket: group.ticket_key }}
             className="inline-flex min-tap-44 items-center text-xs underline-offset-2 hover:text-foreground hover:underline"
             aria-label={`Open ticket ${group.ticket_key}`}
           >

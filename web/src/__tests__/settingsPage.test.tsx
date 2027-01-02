@@ -6,7 +6,7 @@ import { setUp, statusOf } from './remoteFixtures'
 import { renderSettings } from './renderSettings'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), validate: vi.fn(), save: vi.fn(), apply: vi.fn(), toast: vi.fn(), hooks: vi.fn(), agents: vi.fn(), offered: vi.fn(), preview: vi.fn(), saveAgents: vi.fn(), setup: vi.fn(), versions: vi.fn(), logins: vi.fn(), remote: vi.fn(), kinds: vi.fn(), setKind: vi.fn() }))
-const shell = vi.hoisted(() => ({ healthz: null as { alerts: { browser?: boolean; push: boolean; ntfy?: boolean } } | null }))
+const shell = vi.hoisted(() => ({ healthz: null as { alerts: { browser?: boolean; push: boolean; ntfy?: boolean }; tasks?: string } | null }))
 const looks = vi.hoisted(() => [] as unknown[])
 vi.mock('../components/PushPanel', () => ({
   PushPanel: ({ look }: { look?: unknown }) => {
@@ -41,7 +41,7 @@ const TEXT = '# mine\nagents:\n  work:   # the router\n    harness: claude\n    
 
 const settingsWith = (more: Partial<ConfigSettings> = {}): ConfigSettings => ({
   agents: [{ name: 'work', command: ['router', 'claude'], base_url: '', api_key: null }],
-  shell: ['zsh'], tasks: { token: null }, permissions: 'ask', allowed_origins: [], ...more,
+  shell: ['zsh'], permissions: 'ask', allowed_origins: [], ...more,
 })
 const checkOf = (more: Partial<ConfigCheck> = {}): ConfigCheck => ({ valid: true, problems: [], warnings: [], settings: settingsWith(), changed: [], ...more })
 const fileOf = (more: Partial<ConfigFile> = {}): ConfigFile => ({
@@ -619,10 +619,12 @@ describe('SettingsPage: sections', () => {
 
 describe('SettingsPage: what a choice decides', () => {
   const MORE: ConfigField[] = [
-    { path: 'tasks', type: 'group', description: 'Tickets.' },
-    { path: 'tasks.mode', type: 'choice', choices: ['off', 'jira'], default: 'off', description: 'From where.' },
-    { path: 'tasks.site', type: 'text', default: '', description: 'The site.' },
-    { path: 'tasks.token', type: 'secret', description: 'The token.' },
+    { path: 'projects', type: 'group', description: 'Where you work.' },
+    { path: 'projects.*.folder', type: 'text', description: 'The folder.' },
+    { path: 'projects.*.tasks', type: 'group', description: 'Tickets.' },
+    { path: 'projects.*.tasks.mode', type: 'choice', choices: ['off', 'jira'], default: 'off', description: 'From where.' },
+    { path: 'projects.*.tasks.site', type: 'text', default: '', description: 'The site.' },
+    { path: 'projects.*.tasks.token', type: 'secret', description: 'The token.' },
     { path: 'alerts.hide_titles', type: 'flag', default: true, description: 'Names.' },
     { path: 'alerts.ntfy', type: 'group', description: 'ntfy.' },
     { path: 'alerts.ntfy.enabled', type: 'flag', default: false, description: 'On.' },
@@ -645,14 +647,21 @@ describe('SettingsPage: what a choice decides', () => {
   }
 
   it('shows the settings of Jira and the ticket buttons only while tickets come from it, and drops nothing', async () => {
-    const text = 'tasks:\n  mode: jira\n  site: https://a.example\nactions:\n  fix:\n    label: Fix\n'
+    const text = 'projects:\n  AB:\n    folder: /w/ab\n    tasks:\n      mode: jira\n      site: https://a.example\n  CD:\n    folder: /w/cd\nactions:\n  fix:\n    label: Fix\n'
     await start(text, 'projects')
+    fireEvent.click(screen.getByRole('button', { name: /^CD/ }))
+    // The choice of one project says nothing about another.
+    expect(screen.getByLabelText('Tickets from')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Jira site')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^CD/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^AB/ }))
     expect(screen.getByLabelText('Jira site')).toHaveValue('https://a.example')
     expect(screen.getByRole('region', { name: 'Ticket buttons' })).toBeInTheDocument()
     pick('Tickets from', 'Off')
     expect(screen.queryByLabelText('Jira site')).toBeNull()
     expect(screen.queryByRole('region', { name: 'Ticket buttons' })).toBeNull()
-    expect(at('projects').getByText(/kept in the config file: Jira site, Actions\./)).toBeInTheDocument()
+    expect(at('projects').getByText(/kept in the config file: Jira site\./)).toBeInTheDocument()
+    expect(at('projects').getByText(/kept in the config file: Actions\./)).toBeInTheDocument()
     pick('Tickets from', 'Jira')
     expect(screen.getByLabelText('Jira site')).toHaveValue('https://a.example')
     await showFile()
@@ -660,8 +669,8 @@ describe('SettingsPage: what a choice decides', () => {
   })
 
   it('shows what is hidden once it is wrong, since it would block the save', async () => {
-    const problems = [{ line: 2, path: 'tasks.token', reason: 'needs env, file or command' }]
-    await start('tasks:\n  token: { env: A, file: b }\n', 'network', { valid: false, settings: null, problems })
+    const problems = [{ line: 4, path: 'projects.AB.tasks.token', reason: 'needs env, file or command' }]
+    await start('projects:\n  AB:\n    folder: /w/ab\n    tasks: { token: { env: A, file: b } }\n', 'network', { valid: false, settings: null, problems })
     fireEvent.click(within(screen.getByRole('alert')).getByRole('link', { name: 'Go to Projects' }))
     await screen.findByRole('heading', { level: 2, name: 'Projects' })
     expect(screen.getByLabelText('Jira token')).toBeVisible()
@@ -711,13 +720,22 @@ describe('SettingsPage: what a choice decides', () => {
     expect(area().value).toContain('codex: true')
   })
 
-  it('asks for the ticket pattern with Jira too, not only where it groups', async () => {
+  it('asks for the ticket pattern where it groups', async () => {
     await start('group_by: [folder]\n', 'general')
     expect(screen.queryByLabelText('Ticket pattern')).toBeNull()
-    pick('Tickets from', 'Jira')
-    expect(screen.getByLabelText('Ticket pattern')).toBeInTheDocument()
-    pick('Tickets from', 'Off')
     fireEvent.click(screen.getByRole('button', { name: 'Ticket' }))
+    expect(screen.getByLabelText('Ticket pattern')).toBeInTheDocument()
+  })
+
+  it.each([['builtin', true], ['jira', false]])('leads to the settings of the boards with %s: %s', async (mode, isThere) => {
+    shell.healthz = { alerts: { push: false }, tasks: 'on' }
+    await start(`projects:\n  AB: { folder: /w, tasks: { mode: ${mode} } }\n`, 'projects')
+    expect(screen.queryByRole('link', { name: 'Board settings' }) !== null).toBe(isThere)
+    shell.healthz = null
+  })
+
+  it('asks for it where a project has tickets', async () => {
+    await start('group_by: [folder]\nprojects:\n  AB: { folder: /w, tasks: { mode: jira } }\n', 'general')
     expect(screen.getByLabelText('Ticket pattern')).toBeInTheDocument()
   })
 

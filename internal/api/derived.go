@@ -22,7 +22,9 @@ import (
 type Live struct {
 	Session
 	// HelperOf is the live session that looks after this one.
-	HelperOf     string     `json:"helper_of,omitempty"`
+	HelperOf string `json:"helper_of,omitempty"`
+	// Project is the one with tickets that its folder is in: it can only be about a ticket of that one.
+	Project      string     `json:"project,omitempty"`
 	LastActivity *time.Time `json:"last_activity,omitempty"`
 	// Latest is what the agent did or said last, a line of it.
 	Latest *chat.Glance `json:"latest,omitempty"`
@@ -157,11 +159,7 @@ func (s *Server) Refresh(unparseable int) error {
 	out := emptySnapshot()
 	out.UnparseableCount, out.RecoveryCount, out.UpdatedAt = unparseable, len(offered), time.Now().UTC()
 	out.Pulls = s.pullCounts()
-	if s.cfg.Tickets != nil {
-		if at := s.cfg.Tickets.Changed(); !at.IsZero() {
-			out.TicketsUpdatedAt = &at
-		}
-	}
+	out.TicketsUpdatedAt = s.ticketsChanged()
 	waits := map[string]int{}
 	for _, w := range s.cfg.Waits() {
 		if w.LedgerID != "" {
@@ -195,8 +193,12 @@ func (s *Server) Refresh(unparseable int) error {
 		live, sessions = append(live, row), append(sessions, session)
 		exited[row.ID] = session.AgentExited
 	}
+	find := s.cfg.Tickets.Finder()
 	for i, row := range live {
 		one := Live{Session: sessions[i], HelperOf: view.HelperOf(row.ID, exited), Mail: mail[row.ID], Activity: activity[row.ID]}
+		if p, ok := find(row.Cwd); ok {
+			one.Project = p.Name
+		}
 		if file := s.readTranscript(row); file.path != "" {
 			seen[transcriptKey(row)] = file
 			one.LastActivity, one.Latest = &file.at, file.latest
@@ -221,6 +223,14 @@ func (s *Server) Refresh(unparseable int) error {
 	}
 	s.feed.transcripts = seen
 	s.feed.publish(out)
+	return nil
+}
+
+// ticketsChanged is when some tickets changed, nil where none did.
+func (s *Server) ticketsChanged() *time.Time {
+	if at := s.cfg.Tickets.Changed(); !at.IsZero() {
+		return &at
+	}
 	return nil
 }
 

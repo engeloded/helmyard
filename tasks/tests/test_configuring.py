@@ -9,6 +9,7 @@ import stat
 
 import pytest
 
+from sessionbay_tasks import git as git_module
 from sessionbay_tasks import publish_process, publishing
 from sessionbay_tasks.configuring import MAX_BYTES, holds_login
 from tests.support import git, make_checkout
@@ -227,12 +228,36 @@ def test_an_empty_board_goes_only_to_a_folder_with_a_board(home, shop, change): 
     assert home.data_of("create", "--title", "First", *NEW, at=shop)["id"]
 
 
+def test_an_empty_board_does_not_go_to_tickets_that_it_cannot_read(home, shop, change):  # noqa: F811
+    home.data_of("project", "add", "shop", "--root", shop, "--prefix", "SHOP")
+    now = json.loads(home.places.file("shop").read_text())
+    (shop / "elsewhere" / "todo").mkdir(parents=True)
+    (shop / "elsewhere" / "INDEX.md").write_text("# Task index\n")
+    (shop / "elsewhere" / "todo" / "SHOP-00001-P1-first.md").write_text("made up\n")
+    assert change("shop", {**now, "files": {"folder": "elsewhere"}}, "--check")[1]["key"] == "files.folder"
+
+
+def test_a_write_that_was_cut_off_is_not_finished_by_a_check(home, shop, change):  # noqa: F811
+    home.data_of("project", "add", "shop", "--root", shop)
+    now = json.loads(home.places.file("shop").read_text())
+    cut = shop / ".git" / git_module.READY
+    cut.mkdir()
+    assert change("shop", {**now, "ids": {"prefix": "SHOP"}}, "--check")[1]["code"] == "busy"
+    assert cut.is_dir()
+
+
+def test_unchanged_settings_are_checked_with_the_files_they_name(home, shop, board, change):  # noqa: F811
+    labels = {"axes": [{"name": "area", "values": ["web"]}], "contract": "gone.json"}
+    board.write_text(json.dumps({**json.loads(board.read_text()), "labels": labels}))
+    assert change("shop", board.read_bytes(), "--check")[1]["key"] == "labels.contract"
+
+
 def test_unchanged_settings_that_are_refused_are_not_right(home, board, change):  # noqa: F811
     board.write_text(json.dumps({**json.loads(board.read_text()), "nonsense": 1}))
     assert change("shop", board.read_bytes(), "--check")[1]["key"] == "nonsense"
 
 
-@pytest.mark.parametrize("branch, right", [("feature..one", False), ("a b", False), ("x.lock", False), ("a/", False), ("feat/one-2.x", True)])
+@pytest.mark.parametrize("branch, right", [("feature..one", False), ("a b", False), ("x.lock", False), ("a/", False), ("HEAD", False), ("feat/one-2.x", True)])
 def test_a_branch_has_a_name_that_git_takes(home, board, change, branch, right):  # noqa: F811
     now = json.loads(board.read_text())
     assert (change("shop", {**now, "files": {"branch": branch}}, "--check")[0] == 0) is right
@@ -250,3 +275,13 @@ def test_a_published_board_is_repaired_with_its_address(published, change):  # n
     on = json.loads(published.file.read_text())
     published.file.write_text(json.dumps({**on, "backup": {"keep": -1}}))
     assert change("shop", {**on, "backup": {"keep": 2}})[0] == 0
+
+
+def test_a_refused_board_is_listed_with_its_folder(home, shop, board):  # noqa: F811
+    good = json.loads(board.read_text())
+    for settings, root in [({**good, "nonsense": 1}, str(shop)), ({**good, "root": "shop"}, None), ({**good, "root": 1}, None), ([], None)]:
+        board.write_text(json.dumps(settings))
+        [told] = home.data_of("project", "list")
+        assert told["error"] and told["root"] == root
+    board.write_text("{")
+    assert home.data_of("project", "list")[0]["root"] is None

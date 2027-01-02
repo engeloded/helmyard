@@ -156,9 +156,10 @@ test('a change that is only saved stays marked, also after a reload, until it is
 })
 
 test('a feature that is off shows none of its settings, and keeps what it had', async ({ page }) => {
-  const own = first() + 'tasks:\n  mode: jira # mine\n  site: https://a.example\n  email: me@a.example\n  token: { env: A_TOKEN }\n'
+  const own = first() + 'projects:\n  AB:\n    folder: ~/\n    tasks:\n      mode: jira # mine\n      site: https://a.example\n      email: me@a.example\n      token: { env: A_TOKEN }\n'
   fs.writeFileSync(file(), own)
   await page.goto(loadState().baseURL + '/settings/projects')
+  await page.getByRole('button', { name: /^AB/ }).click()
   await expect(page.getByLabel('Jira site')).toHaveValue('https://a.example')
   await shot(page, 'jira-on')
   const from = page.getByRole('radiogroup', { name: 'Tickets from' })
@@ -177,7 +178,7 @@ test('a feature that is off shows none of its settings, and keeps what it had', 
   await expect(page.getByLabel('Address to listen at')).toHaveCount(0)
   await shot(page, 'listen')
   await go(page, 'Config file')
-  await expect(text(page)).toHaveValue(new RegExp('mode: off # mine\\n  site: https://a.example\\n'))
+  await expect(text(page)).toHaveValue(new RegExp('mode: off # mine\\n {6}site: https://a.example\\n'))
   await page.getByRole('button', { name: 'Discard' }).click()
   await expect(text(page)).toHaveValue(own)
 })
@@ -186,7 +187,7 @@ test('an address leads to a section, a former one too, and a problem to its fiel
   fs.writeFileSync(file(), first())
   await page.goto(loadState().baseURL + '/settings#ticket-buttons')
   await expect(page).toHaveURL(/\/settings\/projects#actions$/)
-  await expect(page.getByRole('radiogroup', { name: 'Tickets from' })).toBeInViewport()
+  await expect(page.getByRole('region', { name: 'Projects' })).toBeInViewport()
   await page.goto(loadState().baseURL + '/settings/nothing')
   await expect(page).toHaveURL(/\/settings$/)
   await page.goto(loadState().baseURL + '/settings/network')

@@ -10,6 +10,7 @@ import type { EditorSetup } from './editor'
 import type { CloudflareStatus, LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus, TailscaleStatus } from './remote'
 import type { HookStatus, SetupInfo } from './setup'
 import type { ServerList } from './servers'
+import type { BoardAt, TicketAt } from './tasks'
 import type { UpdateStatus } from './update'
 import { APIError } from './types'
 import type {
@@ -372,7 +373,7 @@ export async function updateSessionLabel(id: string, label: string): Promise<Ses
 }
 
 /** Says which ticket the session is about, or that it is about none. */
-export async function linkSession(id: string, ticket: { board: string; key: string } | null): Promise<Session> {
+export async function linkSession(id: string, ticket: TicketAt | null): Promise<Session> {
   return (await change<{ session: Session }>('PATCH', sessionPath(id), { ticket: ticket ?? { key: '' } })).session
 }
 
@@ -558,8 +559,8 @@ export function connectGitHub(on: boolean): Promise<PullList> {
   return change<PullList>('PUT', '/pulls/connection', { on })
 }
 
-export function getActionPrompt(action: string, ticket: { key: string; board: string }, agent?: string): Promise<ActionPrompt> {
-  return change<ActionPrompt>('POST', `/actions/${encodeURIComponent(action)}/prompt`, { ticket_key: ticket.key, ticket_board: ticket.board, agent })
+export function getActionPrompt(action: string, ticket: { key: string; board: BoardAt }, agent?: string): Promise<ActionPrompt> {
+  return change<ActionPrompt>('POST', `/actions/${encodeURIComponent(action)}/prompt`, { ticket_key: ticket.key, ticket_project: ticket.board.project, ticket_board: ticket.board.id, agent })
 }
 
 // --- Terminal ---

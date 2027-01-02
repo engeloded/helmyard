@@ -253,11 +253,10 @@ func TestAnInterruptedRunLeavesNoSession(t *testing.T) {
 
 func TestJiraAndTheActionsThatCannotMatch(t *testing.T) {
 	r := newRig(t, `experimental: {jira: true}
-tasks:
-  mode: jira
-  site: SITE
-  email: EMAIL
-  token: {env: DOCTOR_JIRA_TOKEN}
+projects:
+  shop:
+    folder: DIR
+    tasks: {mode: jira, site: SITE, email: EMAIL, token: {env: DOCTOR_JIRA_TOKEN}}
 actions:
   fine: {for: {type: bug, status: To Do}}
   no-type: {for: {type: Story}}
@@ -267,7 +266,7 @@ actions:
 	t.Setenv("DOCTOR_JIRA_TOKEN", jiratest.Token)
 	only := func(o *doctor.Options) { o.NoAgents = true }
 	checks, said := r.run(context.Background(), only)
-	if c := find(t, checks, "jira"); c.Level != doctor.OK {
+	if c := find(t, checks, "jira"); c.Level != doctor.OK || !strings.HasPrefix(c.Message, "shop: ") {
 		t.Errorf("%+v %s", c, said)
 	}
 	if c := find(t, checks, "action no-type"); c.Level != doctor.Warn || !strings.Contains(c.Message, "never") || !strings.Contains(c.Message, "Story") {

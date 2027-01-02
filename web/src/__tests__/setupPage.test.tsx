@@ -34,7 +34,7 @@ const info = (by = ''): SetupInfo => ({
   listen: { address: '127.0.0.1:7171', by, waits_for: '', network: ['192.0.2.7'] },
 })
 const agent = (name: 'claude' | 'codex') => ({ name, harness: name, command: [name], base_url: '', api_key: null })
-const settings: SetupSettings = { agents: [agent('claude'), agent('codex')], default_agent: 'claude', shell: ['zsh'], tasks: { token: null }, permissions: 'ask', allowed_origins: [], listen: '127.0.0.1:7171', projects: [],
+const settings: SetupSettings = { agents: [agent('claude'), agent('codex')], default_agent: 'claude', shell: ['zsh'], permissions: 'ask', allowed_origins: [], listen: '127.0.0.1:7171', projects: [],
   public_url: '', updates: { check: true, codex: false }, recovery: { default: 'resume', prompt: 'Go on.' }, theme: { palette: 'fern' },
   alerts: { browser: true, phone: false, hide_titles: true, seen_within_minutes: 5, ntfy: { enabled: false, server: 'https://ntfy.sh', topic: '', token_env: '', include_text: true } },
 }

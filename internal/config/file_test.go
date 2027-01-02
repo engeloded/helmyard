@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -134,8 +135,7 @@ const everyKey = `agents:
     harness: codex
     base_url: https://x.example
     api_key: {env: SOME_KEY}
-tasks: {mode: "off", token: {file: ~/token}}
-projects: {x: {folder: /}}
+projects: {x: {folder: /, tasks: {mode: "off", token: {file: ~/token}}}}
 actions:
   x: {for: {type: Bug}, prompt: {claude: a}}
 recovery: {default: ask}
@@ -167,12 +167,16 @@ func TestEveryKeyIsDescribed(t *testing.T) {
 	delete(want, "experimental.jira")
 	delete(want, "experimental.tasks")
 	delete(want, "experimental.github")
+	// The old block of the whole app is read and does nothing.
+	maps.DeleteFunc(want, func(path string, _ bool) bool { return path == "tasks" || strings.HasPrefix(path, "tasks.") })
 	for _, f := range Fields() {
 		if !want[f.Path] {
 			t.Errorf("%s is described and does not exist, or twice", f.Path)
 		}
 		delete(want, f.Path)
 		top := !strings.Contains(f.Path, "*") && f.Type != "group" && f.Type != "secret" && f.Path != "default_agent"
+		// Of an entry, only the source has a default: a project has none.
+		top = top || f.Path == "projects.*.tasks.mode"
 		if f.Description == "" || top != (len(f.Default) > 0) || string(f.Default) == "null" {
 			t.Errorf("%+v", f)
 		}
@@ -203,7 +207,7 @@ func TestTheDefaultShellIsTheUsers(t *testing.T) {
 			t.Errorf("%q: %v", env, got)
 		}
 	}
-	jira := "tasks: {mode: jira, site: https://x.example, email: a@x.example, token: {env: JIRA_T}}\n"
+	jira := "projects: {p: {tasks: {token: {env: JIRA_T}}}}\n"
 	if got := loaded(t, jira).ShellSpec().Unset; !slices.Equal(got, []string{"JIRA_T"}) {
 		t.Errorf("a shell gets the Jira token: %v", got)
 	}

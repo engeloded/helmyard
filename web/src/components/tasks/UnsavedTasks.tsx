@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useBlocker } from '@tanstack/react-router'
 import type { LineStore } from '@/lib/tasks/lines'
 import { useUnsaved } from '@/lib/workspace/edits'
@@ -33,5 +33,10 @@ export function UnsavedTasks({ lines, drafts, isAsking }: { lines: LineStore; dr
     disabled: !isKept && !hasText,
     withResolver: true,
   })
+  // A save that took longer can come through while it asks: then there is nothing left to lose.
+  const { status, proceed } = leaving
+  useEffect(() => {
+    if (status === 'blocked' && !isKept && !hasText) proceed()
+  }, [status, proceed, isKept, hasText])
   return leaving.status === 'blocked' ? <LoseTextDialog what="What you wrote in Tasks" onLeave={leaving.proceed} onStay={leaving.reset} /> : null
 }

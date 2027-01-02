@@ -445,13 +445,13 @@ def _project_command(args: argparse.Namespace) -> int:
         return _configure(args, places)
     registry = Registry.read(places)
     if args.action == "list":
-        from sessionbay_tasks.configuring import without_login
+        from sessionbay_tasks.configuring import root_of_refused, without_login
 
         found = [
             {"name": name, "root": str(project.root), "board": _place(project), "error": None, "backend": project.backend,
              "prefix": project.ids.prefix, "label_axes": [axis.name for axis in project.labels.axes]}
             if (project := registry.projects.get(name)) is not None
-            else {"name": name, "root": None, "board": None, "error": without_login(str(registry.refused[name]))}
+            else {"name": name, "root": root_of_refused(places, name), "board": None, "error": without_login(str(registry.refused[name]))}
             for name in registry.names
         ]
         lines = [f"  {p['name']}  {p['error'] or p['root']}" for p in found]

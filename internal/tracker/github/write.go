@@ -20,7 +20,7 @@ func (s *Source) Change(ctx context.Context, board string, changes []tracker.Cha
 }
 
 func (s *Source) change(ctx context.Context, board string, c tracker.Change) (*tracker.Conflict, error) {
-	k, err := on(board, c.Key)
+	k, err := s.on(board, c.Key)
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +272,7 @@ func (s *Source) Create(ctx context.Context, board string, n tracker.New) (track
 
 // Comment adds one.
 func (s *Source) Comment(ctx context.Context, board, key, text string) error {
-	k, err := on(board, key)
+	k, err := s.on(board, key)
 	if err != nil {
 		return err
 	}

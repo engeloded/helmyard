@@ -11,7 +11,7 @@ import (
 
 const sessionColumns = `id, agent, harness, model, permission_mode, cwd, config_dir, tmux_session, conversation_id, state, label,
 	COALESCE(ticket_key,''), COALESCE(group_name,''), COALESCE(parent_session_id,''), COALESCE(action,''), COALESCE(recovery,''),
-	own_subagents, effort, created_at, updated_at`
+	own_subagents, effort, ticket_project, created_at, updated_at`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -20,7 +20,7 @@ func scanSession(row scanner) (Session, error) {
 	var created, updated string
 	err := row.Scan(&out.ID, &out.Agent, &out.Harness, &out.Model, &out.PermissionMode, &out.Cwd, &out.ConfigDir, &out.TmuxSession,
 		&out.ConversationID, &out.State, &out.Label, &out.TicketKey, &out.GroupName, &out.ParentSessionID, &out.Action,
-		&out.Recovery, &out.OwnSubagents, &out.Effort, &created, &updated)
+		&out.Recovery, &out.OwnSubagents, &out.Effort, &out.TicketProject, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrNotFound
 	}
@@ -38,11 +38,11 @@ func scanSession(row scanner) (Session, error) {
 
 func insertSession(tx *sql.Tx, in Session, now string) error {
 	_, err := tx.Exec(`INSERT INTO sessions(id, agent, harness, model, permission_mode, cwd, config_dir, tmux_session, conversation_id,
-			state, label, ticket_key, group_name, parent_session_id, action, recovery, own_subagents, effort, created_at, updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			state, label, ticket_key, group_name, parent_session_id, action, recovery, own_subagents, effort, ticket_project, created_at, updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		in.ID, in.Agent, in.Harness, in.Model, in.PermissionMode, in.Cwd, in.ConfigDir, in.TmuxSession, in.ConversationID, in.State, in.Label,
 		nullable(in.TicketKey), nullable(in.GroupName), nullable(in.ParentSessionID), nullable(in.Action), nullable(string(in.Recovery)),
-		in.OwnSubagents, in.Effort, now, now)
+		in.OwnSubagents, in.Effort, in.TicketProject, now, now)
 	if err != nil {
 		return fmt.Errorf("store: insert session: %w", err)
 	}
@@ -219,12 +219,56 @@ func (s *Store) SetModel(id, model, effort string) (Session, error) {
 // NoTicket stands for a ticket when the user said that the session is about none, whatever its name says.
 const NoTicket = "-"
 
-// SetTicket links the session to a ticket. An empty key says that it is about none.
-func (s *Store) SetTicket(id, key string) (Session, error) {
+// SetTicket links the session to a ticket of the project. An empty key says that it is about none.
+func (s *Store) SetTicket(id, project, key string) (Session, error) {
 	if key == "" {
-		key = NoTicket
+		project, key = "", NoTicket
 	}
-	return s.setField(id, "ticket_key", key)
+	var out Session
+	err := s.write(func(tx *sql.Tx, now string) error {
+		res, err := tx.Exec(`UPDATE sessions SET ticket_key=?, ticket_project=?, updated_at=? WHERE id=?`, key, project, now, id)
+		if err := changedOne(res, err, ErrNotFound); err != nil {
+			return err
+		}
+		out, err = sessionTx(tx, id)
+		return err
+	})
+	if err != nil {
+		return Session{}, fmt.Errorf("store: set the ticket: %w", err)
+	}
+	return out, nil
+}
+
+// AdoptTickets names the project of each link that an older version made, as far as projectOf knows one.
+func (s *Store) AdoptTickets(projectOf func(Session) string) error {
+	rows, err := s.ListSessions(Filter{}, 0, 0)
+	if err != nil {
+		return err
+	}
+	found := map[string]string{}
+	for _, row := range rows {
+		if row.TicketKey == "" || row.TicketKey == NoTicket || row.TicketProject != "" {
+			continue
+		}
+		if project := projectOf(row); project != "" {
+			found[row.ID] = project
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	err = s.write(func(tx *sql.Tx, _ string) error {
+		for id, project := range found {
+			if _, err := tx.Exec(`UPDATE sessions SET ticket_project=? WHERE id=? AND ticket_project=''`, project, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("store: name the projects of tickets: %w", err)
+	}
+	return nil
 }
 
 // SetGroup puts the session in a group; an empty name takes it out.

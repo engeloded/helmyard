@@ -20,11 +20,11 @@ var inJira = map[string]string{tracker.FieldTitle: "summary", tracker.FieldPrior
 func (s *Source) Change(ctx context.Context, board string, changes []tracker.Change, _ []string) ([]tracker.Outcome, error) {
 	defer s.outdate()
 	return tracker.OneByOne(ctx, changes, func(ctx context.Context, c tracker.Change) (conflict *tracker.Conflict, err error) {
-		if err := on(board, c.Key); err != nil {
+		if err := s.on(board, c.Key); err != nil {
 			return nil, err
 		}
 		err = s.Cache.With(ctx, func(client *jira.Client, login jira.Login) (err error) {
-			conflict, err = change(ctx, client, login, c)
+			conflict, err = change(ctx, client, login, c, func(key string) error { return s.on(board, key) })
 			return err
 		})
 		var told *tracker.Error
@@ -72,7 +72,7 @@ const noSpaces = "A label in Jira has no spaces."
 func spaced(label string) bool { return strings.ContainsFunc(label, unicode.IsSpace) }
 
 // change makes one. What Jira itself refuses goes back as Jira's error, which the cache has to see.
-func change(ctx context.Context, client *jira.Client, login jira.Login, c tracker.Change) (*tracker.Conflict, error) {
+func change(ctx context.Context, client *jira.Client, login jira.Login, c tracker.Change, here func(key string) error) (*tracker.Conflict, error) {
 	// The ways to other statuses are asked first, so that nothing comes between the look at the
 	// ticket and the change.
 	var moves []jira.Move
@@ -83,6 +83,9 @@ func change(ctx context.Context, client *jira.Client, login jira.Login, c tracke
 		}
 	}
 	full, err := client.Read(ctx, login, c.Key)
+	if err == nil {
+		err = here(full.Key) // it can have been moved
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -228,12 +231,15 @@ func (s *Source) Create(ctx context.Context, board string, n tracker.New) (track
 
 // Comment adds one, as it was typed.
 func (s *Source) Comment(ctx context.Context, board, key, text string) error {
-	if err := on(board, key); err != nil {
+	if err := s.on(board, key); err != nil {
 		return err
 	}
 	body := document(text)
 	var stored json.RawMessage
 	err := s.Cache.With(ctx, func(c *jira.Client, login jira.Login) (err error) {
+		if err = s.still(ctx, c, login, board, key); err != nil {
+			return err
+		}
 		stored, err = c.Say(ctx, login, key, body)
 		return err
 	})

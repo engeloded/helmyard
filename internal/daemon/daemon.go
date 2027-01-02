@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -111,7 +112,7 @@ type Daemon struct {
 	switches   *notifier.Switches
 	mail       *mail.Room
 	rules      overview.Rules
-	jira       *jira.Cache // nil unless the tickets are in Jira
+	jira       []*jira.Cache // one for each project with its tickets in Jira
 	pulls      *github.Cache
 	api        *api.Server
 	servers    *servers.Hub
@@ -302,7 +303,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if d.pulls, err = d.pullRequests(); err != nil {
 		return err
 	}
-	d.rules = overview.Rules{GroupBy: opts.Config.GroupBy, Pattern: opts.Config.TicketPattern}
+	d.rules = overview.Rules{GroupBy: opts.Config.GroupBy, Pattern: func(string) *regexp.Regexp { return opts.Config.TicketPattern }}
 	tickets, err := d.tasks(opts)
 	if err != nil {
 		return err

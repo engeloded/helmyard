@@ -91,8 +91,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 	// A loop of its own: nothing of the sessions waits for GitHub.
 	work.Go(func() { d.pulls.Run(ctx) })
 	// A loop of its own: nothing of the sessions waits for Jira.
-	if d.jira != nil {
-		work.Go(func() { guard.Keep(ctx, "jira", d.jira.Run) })
+	for _, cache := range d.jira {
+		work.Go(func() { guard.Keep(ctx, "jira", cache.Run) })
 	}
 
 	// Boards of tickets that are published. What waited while no daemon ran goes first.

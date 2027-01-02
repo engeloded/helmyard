@@ -108,7 +108,7 @@ func Run(ctx context.Context, o Options) []Check {
 	if running == nil {
 		r.add(Check{"daemon", Fail, cmp.Or(problem, "no daemon is running") + "; " + r.unchecked(),
 			r.o.Host.start() + ", or sessionbay serve"})
-		if r.jiraOn() && o.Config.Tasks.Mode == config.TasksOff {
+		if r.jiraOn() && !o.Config.HasTasks() {
 			r.add(neverMatch(o.Config, nil)...)
 		}
 		return r.checks
@@ -122,12 +122,8 @@ func Run(ctx context.Context, o Options) []Check {
 	r.waits(told.WaitsFor)
 	r.environment(told.Env)
 	r.remote(ctx)
-	switch {
-	case o.Config == nil:
-	case o.Config.Tasks.Mode == config.TasksGitHub || o.Config.Tasks.Mode == config.TasksBuiltin:
-		r.tickets(ctx)
-	case r.jiraOn():
-		r.jira(ctx)
+	if o.Config != nil {
+		r.tasks(ctx)
 	}
 	r.unusedDefault(told.DefaultMissing)
 	r.versions(told.Versions)

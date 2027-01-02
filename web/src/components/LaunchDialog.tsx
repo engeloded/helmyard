@@ -165,7 +165,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', return
                 ...place,
                 // An action's prompt goes exactly as the user saw it.
                 prompt: (start ? prompt : prompt.trim()) || undefined,
-                ...(start && { ticket_key: start.ticket.key, ticket_board: start.board, action: start.action.name }),
+                ...(start && { ticket_key: start.ticket.key, ticket_project: start.board.project, ticket_board: start.board.id, action: start.action.name }),
               },
           server,
         )

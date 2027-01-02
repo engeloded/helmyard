@@ -68,7 +68,7 @@ func (s *Source) Changed() time.Time {
 	return s.names.changed
 }
 
-const readOnly = "Issues can only be read here. To change them, set tasks.write: true in the configuration."
+const readOnly = "Issues can only be read here. To change them, set write: true in the tasks of this project in the configuration."
 
 // fields are those of a board where the login can change some issue, and where manage says that it
 // can change all of them, with their labels and people.
@@ -220,6 +220,9 @@ func (s *Source) List(ctx context.Context, board string, q tracker.Query) (track
 	words := []string{"is:issue"}
 	if board == mine {
 		words = append(words, "assignee:@me", "archived:false")
+		for _, repo := range s.Repos {
+			words = append(words, "repo:"+repo) // one of them
+		}
 	} else {
 		words = append(words, "repo:"+board)
 	}
@@ -264,7 +267,7 @@ func (s *Source) search(ctx context.Context, board, words string) ([]tracker.Tic
 				continue
 			}
 			t := i.ticket()
-			t.MarkAway(func(key string) bool { _, err := on(board, key); return err == nil })
+			t.MarkAway(func(key string) bool { _, err := s.on(board, key); return err == nil })
 			out = append(out, t)
 		}
 		if !page.Search.PageInfo.More {
@@ -275,9 +278,17 @@ func (s *Source) search(ctx context.Context, board, words string) ([]tracker.Tic
 	return out, true, nil
 }
 
+// has reports that the issue is in a repository of the project. Without any named, all are.
+func (s *Source) has(k issueKey) bool {
+	return len(s.Repos) == 0 || slices.ContainsFunc(s.Repos, func(r string) bool { return strings.EqualFold(r, k.repo()) })
+}
+
 // on returns the key, if the board can hold it.
-func on(board, key string) (issueKey, error) {
+func (s *Source) on(board, key string) (issueKey, error) {
 	k, err := parseKey(key)
+	if err == nil && !s.has(k) {
+		return k, tracker.Fail(tracker.NotFound, "That issue is in none of the repositories of this project.")
+	}
 	if err == nil && board != mine && !strings.EqualFold(board, k.repo()) {
 		err = tracker.Fail(tracker.NotFound, "That issue is not on this board.")
 	}
@@ -305,7 +316,7 @@ func (s *Source) issue(ctx context.Context, k issueKey, fields string, into any)
 }
 
 func (s *Source) read(ctx context.Context, board, key string) (issueKey, *issue, error) {
-	k, err := on(board, key)
+	k, err := s.on(board, key)
 	if err != nil {
 		return k, nil, err
 	}
@@ -320,7 +331,7 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 		return tracker.Detail{}, err
 	}
 	d := i.detail()
-	d.MarkAway(func(key string) bool { _, err := on(board, key); return err == nil })
+	d.MarkAway(func(key string) bool { _, err := s.on(board, key); return err == nil })
 	if s.Write {
 		d.Moves, d.Editable = moves(i), editable(i)
 		writes := slices.Contains([]string{"ADMIN", "MAINTAIN", "WRITE"}, i.Repository.Permission)
@@ -370,7 +381,7 @@ func editable(i *issue) []string {
 // the same issue on every board.
 func (s *Source) Home(_, key, _ string) (tracker.Home, bool) {
 	k, err := parseKey(key)
-	if err != nil {
+	if err != nil || !s.has(k) {
 		return tracker.Home{}, false
 	}
 	board := mine

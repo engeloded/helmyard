@@ -60,6 +60,7 @@ var oldRows = [][]string{
 	{`INSERT INTO editor_folders VALUES('z','/w')`},
 	{`INSERT INTO agent_names(session_id, seen) VALUES('z','agent title')`},
 	{`INSERT INTO session_pulls(session_id, url) VALUES('z','https://example.test/pull/1')`},
+	{`INSERT INTO sessions(rowid,id,agent,harness,permission_mode,cwd,tmux_session,state,ticket_key,created_at,updated_at) VALUES(14,'ti','a','claude','ask','/w','t5','dead','AB-1','` + oldTime + `','` + oldTime + `')`},
 }
 
 // oldDatabase makes the database as a program of that version left it.

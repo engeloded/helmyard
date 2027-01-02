@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getTask, getTaskBoards, getTaskHistory, getTasks } from '@/api/tasks'
-import type { TaskBoards, TaskDetail, TaskHistory, TaskListing, TaskQuery } from '@/api/tasks'
+import { getTask, getTaskBoards, getTaskHistory, getTaskProjects, getTasks } from '@/api/tasks'
+import type { BoardAt, TaskBoards, TaskDetail, TaskHistory, TaskListing, TaskProject, TaskQuery } from '@/api/tasks'
 import { errorMessage } from '@/lib/errorMessage'
 
 /** How soon the tickets are read again while the source is still being asked. */
@@ -42,15 +42,24 @@ function useAnswer<T>(of: string, stamp: string, read: (again: boolean) => Promi
   return { ...(answer.of === of ? answer : { data: undefined, error: null }), ask }
 }
 
-/** The source and its boards. */
-export function useTaskBoards(stamp: string) {
-  const { data, error, ask } = useAnswer<TaskBoards>('boards', stamp, getTaskBoards)
+/** Names a board, and what is asked about it. */
+const idOf = ({ project, id }: BoardAt, ...more: unknown[]) => JSON.stringify([project, id, ...more])
+
+/** The projects that have tickets. They change only with a restart of the daemon. */
+export function useTaskProjects() {
+  const { data, error, ask } = useAnswer<TaskProject[]>('projects', '', getTaskProjects)
+  return { projects: data, error, again: ask }
+}
+
+/** The source of a project and its boards. Without a project nothing is asked. */
+export function useTaskBoards(project: string | undefined, stamp: string) {
+  const { data, error, ask } = useAnswer<TaskBoards>(project ?? '', stamp, () => getTaskBoards(project!))
   return { told: data, error, again: ask }
 }
 
 /** The tickets of a board, read again while the source has not answered yet. */
 export function useTaskList(query: TaskQuery | undefined, stamp: string) {
-  const { data: list, error, ask } = useAnswer<TaskListing>(query ? JSON.stringify([query.board, query.closed ?? false, query.q ?? '']) : '', stamp, (fresh) => getTasks(query!, fresh))
+  const { data: list, error, ask } = useAnswer<TaskListing>(query ? idOf(query.board, query.closed ?? false, query.q ?? '') : '', stamp, (fresh) => getTasks(query!, fresh))
   const [asking, setAsking] = useState(false)
   useEffect(() => {
     if (!list?.loading) return
@@ -66,12 +75,12 @@ export function useTaskList(query: TaskQuery | undefined, stamp: string) {
 }
 
 /** One ticket with all that its panel shows. */
-export function useTask(board: string | undefined, key: string | undefined, stamp: string) {
-  const { data, error, ask } = useAnswer<TaskDetail>(board && key ? JSON.stringify([board, key]) : '', stamp, () => getTask(board!, key!))
+export function useTask(board: BoardAt | undefined, key: string | undefined, stamp: string) {
+  const { data, error, ask } = useAnswer<TaskDetail>(board && key ? idOf(board, key) : '', stamp, () => getTask(board!, key!))
   return { task: data, error, reread: ask }
 }
 
-export function useTaskHistory(board: string, key: string, stamp: string) {
-  const { data, error, ask } = useAnswer<TaskHistory>(JSON.stringify([board, key]), stamp, () => getTaskHistory(board, key))
+export function useTaskHistory(board: BoardAt, key: string, stamp: string) {
+  const { data, error, ask } = useAnswer<TaskHistory>(idOf(board, key), stamp, () => getTaskHistory(board, key))
   return { history: data, error, again: ask }
 }

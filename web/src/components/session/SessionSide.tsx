@@ -63,7 +63,7 @@ export function SessionSide({ session, stamp, editor, onLeave, onCount, unfolds 
       {about.data && withTasks && (
         <Part title="Ticket">
           <Suspense fallback={null}>
-            <SessionTicket session={session} ticket={about.data.ticket} stamp={String(snapshot?.tickets_updated_at)} onLinked={about.reload} onLeave={onLeave} />
+            <SessionTicket session={session} ticket={about.data.ticket} project={about.data.project} stamp={String(snapshot?.tickets_updated_at)} onLinked={about.reload} onLeave={onLeave} />
           </Suspense>
         </Part>
       )}

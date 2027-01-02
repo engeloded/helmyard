@@ -55,8 +55,8 @@ func TestTicketsAreLoadedAndNotStoredInTheLedger(t *testing.T) {
 	fake.Put(jiratest.Ticket{Key: "AB-1", Title: "marker-title", Type: "Task"})
 	fake.Mine("AB-1")
 	r.check(os.WriteFile(filepath.Join(r.dir, "jira-token"), []byte(jiratest.Token+"\n"), 0o600))
-	r.tasks("experimental: {jira: true}\ntasks: {mode: jira, site: \"" + fake.URL + "\", email: " + jiratest.Email + ", token: {file: " +
-		filepath.Join(r.dir, "jira-token") + "}}\nactions:\n  chat: {}\n")
+	r.tasks("experimental: {jira: true}\nprojects: {shop: {folder: " + filepath.Join(r.dir, "work") + ", tasks: {mode: jira, site: \"" + fake.URL + "\", email: " + jiratest.Email + ", token: {file: " +
+		filepath.Join(r.dir, "jira-token") + "}}}}\nactions:\n  chat: {}\n")
 	r.opts.JiraTransport = fake.Transport()
 	r.check(os.MkdirAll(r.opts.DataDir, 0o700))
 	left := filepath.Join(r.opts.DataDir, ".jira-cache-123")
@@ -66,7 +66,7 @@ func TestTicketsAreLoadedAndNotStoredInTheLedger(t *testing.T) {
 		t.Error("the temporary file is still there", err)
 	}
 	r.waitFor("the tickets", func() bool {
-		_, raw := r.get(d, "/api/tasks/tickets?board=mine")
+		_, raw := r.get(d, "/api/tasks/tickets?project=shop&board=mine")
 		return strings.Contains(raw, "marker-title")
 	})
 	status, prompt := r.get(d, "/api/actions")
@@ -96,7 +96,7 @@ func TestTicketsAreLoadedAndNotStoredInTheLedger(t *testing.T) {
 	if strings.Contains(logged.String(), "marker-title") || strings.Contains(logged.String(), jiratest.Token) {
 		t.Error(logged)
 	}
-	if _, err := os.Stat(filepath.Join(r.opts.DataDir, "jira-cache.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(r.opts.DataDir, jiraCacheFile("shop"))); err != nil {
 		t.Error(err)
 	}
 }
@@ -106,7 +106,7 @@ func TestOffLeavesNoTrace(t *testing.T) {
 	fake := jiratest.New(func(what string) { t.Error(what) })
 	t.Cleanup(fake.Close)
 	ran := filepath.Join(r.dir, "secret-ran")
-	r.tasks("tasks: {mode: off, site: \"" + fake.URL + "\", email: " + jiratest.Email + ", token: {command: [touch, " + ran + "]}}\n")
+	r.tasks("projects: {shop: {folder: " + filepath.Join(r.dir, "work") + ", tasks: {mode: off, site: \"" + fake.URL + "\", email: " + jiratest.Email + ", token: {command: [touch, " + ran + "]}}}}\n")
 	r.opts.JiraTransport = fake.Transport()
 	r.check(os.MkdirAll(r.opts.DataDir, 0o700))
 	cache := filepath.Join(r.opts.DataDir, "jira-cache.json")
@@ -134,17 +134,17 @@ func TestOffLeavesNoTrace(t *testing.T) {
 	}
 }
 
-// Without the experimental feature, tasks.mode jira reads nothing and asks nobody.
+// Without the experimental feature, mode jira reads nothing and asks nobody.
 func TestJiraIsOffWithoutTheExperimentalFeature(t *testing.T) {
 	r := newRig(t)
 	fake := jiratest.New(func(what string) { t.Error(what) })
 	t.Cleanup(fake.Close)
 	ran := filepath.Join(r.dir, "ran")
-	r.tasks("tasks: {mode: jira, site: \"" + fake.URL + "\", email: " + jiratest.Email + ", token: {command: [touch, " + ran + "]}}\nactions:\n  chat: {}\n")
+	r.tasks("projects: {shop: {folder: " + filepath.Join(r.dir, "work") + ", tasks: {mode: jira, site: \"" + fake.URL + "\", email: " + jiratest.Email + ", token: {command: [touch, " + ran + "]}}}}\nactions:\n  chat: {}\n")
 	r.opts.JiraTransport = fake.Transport()
 	cfg := r.opts.Config
-	if cfg.Tasks.Mode != config.TasksOff || cfg.Actions != nil || len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0], "experimental.jira") {
-		t.Fatalf("%q %v %q", cfg.Tasks.Mode, cfg.Actions, cfg.Warnings)
+	if cfg.Projects["shop"].Tasks.Mode != config.TasksOff || cfg.Actions != nil || len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0], "experimental.jira") {
+		t.Fatalf("%q %v %q", cfg.Projects["shop"].Tasks.Mode, cfg.Actions, cfg.Warnings)
 	}
 	d, stop := r.serve()
 	defer stop()

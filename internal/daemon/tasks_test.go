@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -28,13 +29,13 @@ func TestGitHubThroughTheDaemon(t *testing.T) {
 		*w = ghtest.World{Login: "ann", Users: []string{"ann"}, Repos: []*ghtest.Repo{{Name: "demo/shop", Permission: "WRITE"}},
 			Issues: []*ghtest.Issue{{Repo: "demo/shop", Number: 4, Title: "marker-title", People: []string{"ann"}, Updated: "2026-01-01T00:00:04Z"}}}
 	}))
-	r.tasks("experimental: {github: true}\ntasks: {mode: github, boards: [demo/shop]}\n")
+	r.tasks("experimental: {github: true}\nprojects: {shop: {folder: " + filepath.Join(r.dir, "work") + ", tasks: {mode: github, boards: [demo/shop]}}}\n")
 	d, stop := r.serve()
 	defer stop()
-	if _, raw := r.get(d, "/api/tasks"); !strings.Contains(raw, `"id":"demo/shop"`) || strings.Contains(raw, `"problem"`) {
+	if _, raw := r.get(d, "/api/tasks?project=shop"); !strings.Contains(raw, `"id":"demo/shop"`) || strings.Contains(raw, `"problem"`) {
 		t.Error(raw)
 	}
-	if _, raw := r.get(d, "/api/tasks/tickets?board=demo/shop"); !strings.Contains(raw, "marker-title") {
+	if _, raw := r.get(d, "/api/tasks/tickets?project=shop&board=demo/shop"); !strings.Contains(raw, "marker-title") {
 		t.Error(raw)
 	}
 	r.check(ghtest.Update(world, func(w *ghtest.World) {
@@ -67,19 +68,47 @@ func TestSessionBayTasksThroughTheDaemon(t *testing.T) {
 			t.Fatalf("%q: %v %s", args, err, out)
 		}
 	}
-	r.tasks("experimental: {tasks: true}\ntasks: {mode: builtin}\n")
+	r.tasks("experimental: {tasks: true}\nprojects: {store: {folder: " + filepath.Join(r.dir, "work") + ", tasks: {mode: builtin}}}\n")
 	d, stop := r.serve()
-	defer stop()
+	defer func() { stop() }()
 	_, err = d.Store().CreateLaunch(store.Session{ID: "a", Agent: "wrapped", Harness: store.HarnessClaude, PermissionMode: store.PermissionAsk,
 		Cwd: work, TmuxSession: "sessionbay-a", ConversationID: "c", TicketKey: "SHOP-001"},
 		store.Run{ID: "run", SessionID: "a", Kind: store.RunLaunch, Argv: []string{"claude"}, ConversationID: "c"}, nil)
 	r.check(err)
-	_, raw := r.get(d, "/api/tasks/tickets?board=shop")
+	_, raw := r.get(d, "/api/tasks/tickets?project=store&board=shop")
 	if !strings.Contains(raw, "marker-title") || !strings.Contains(raw, `"session_ids":["a"]`) {
 		t.Error(raw)
 	}
 	r.waitFor("the ticket's title on its group", func() bool {
 		_, raw := r.get(d, "/api/sessions/derived")
-		return strings.Contains(raw, `"key":"ticket:shop/SHOP-001"`) && strings.Contains(raw, `"title":"marker-title"`)
+		return strings.Contains(raw, `"key":"ticket:store/shop/SHOP-001"`) && strings.Contains(raw, `"title":"marker-title"`)
 	})
+	// The link has no project, like one of an older version. The next start names it.
+	if row, err := d.Store().GetSession("a"); err != nil || row.TicketProject != "" {
+		t.Fatalf("%q, %v", row.TicketProject, err)
+	}
+	stop()
+	d, stop = r.serve()
+	if row, err := d.Store().GetSession("a"); err != nil || row.TicketProject != "store" {
+		t.Errorf("%q, %v", row.TicketProject, err)
+	}
+}
+
+// The name of the data folder is no pattern.
+func TestCachesOfOtherFoldersStay(t *testing.T) {
+	dir := t.TempDir()
+	ours, theirs := filepath.Join(dir, "[ab]"), filepath.Join(dir, "a")
+	for _, folder := range []string{ours, theirs} {
+		if err := errors.Join(os.Mkdir(folder, 0o700), os.WriteFile(filepath.Join(folder, "jira-cache-x.json"), nil, 0o600), os.WriteFile(filepath.Join(folder, "jira-cache-y.json"), nil, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := (&Daemon{dataDir: ours}).removeCaches([]string{"jira-cache-x.json"}); err != nil {
+		t.Fatal(err)
+	}
+	for file, stays := range map[string]bool{filepath.Join(ours, "jira-cache-x.json"): true, filepath.Join(ours, "jira-cache-y.json"): false, filepath.Join(theirs, "jira-cache-y.json"): true} {
+		if _, err := os.Stat(file); (err == nil) != stays {
+			t.Errorf("%s: %v", file, err)
+		}
+	}
 }

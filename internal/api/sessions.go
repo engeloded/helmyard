@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -95,7 +96,7 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		items = append(items, s.toSession(row, view))
 		if group := view.GroupOf(row.ID); group.Key != "" {
-			groups[group.Key] = groupHead{group.Title, group.Kind, group.TicketKey, group.Board, group.URL}
+			groups[group.Key] = groupHead{group.Title, group.Kind, group.TicketKey, group.Project, group.Board, group.URL}
 		}
 	}
 	body := map[string]any{"items": items, "page": page, "limit": limit, "total": total, "groups": groups}
@@ -113,6 +114,7 @@ type groupHead struct {
 	Title     string        `json:"title"`
 	Kind      overview.Kind `json:"kind"`
 	TicketKey string        `json:"ticket_key,omitempty"`
+	Project   string        `json:"project,omitempty"`
 	Board     string        `json:"board,omitempty"`
 	URL       string        `json:"url,omitempty"`
 }
@@ -129,12 +131,14 @@ type launchBody struct {
 	Prompt         string               `json:"prompt"`
 	Label          string               `json:"label"`
 	TicketKey      string               `json:"ticket_key"`
-	// TicketBoard is where the ticket is, which decides the folder if none is given.
-	TicketBoard string         `json:"ticket_board"`
-	Group       string         `json:"group"`
-	Action      string         `json:"action"`
-	Recovery    store.Recovery `json:"recovery"`
-	ParentID    string         `json:"parent_id"`
+	// TicketProject and TicketBoard are where the ticket is, which decides the folder if none is
+	// given. Without them the project is the one of the folder.
+	TicketProject string         `json:"ticket_project"`
+	TicketBoard   string         `json:"ticket_board"`
+	Group         string         `json:"group"`
+	Action        string         `json:"action"`
+	Recovery      store.Recovery `json:"recovery"`
+	ParentID      string         `json:"parent_id"`
 	// ByUser is what the app says when a person starts the session there.
 	ByUser bool `json:"by_user"`
 }
@@ -193,13 +197,6 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 		return req, err
 	}
 	cfg := s.cfg.Config
-	_, view, err := s.view()
-	if err != nil {
-		return req, err
-	}
-	if body.TicketKey != "" && !view.IsTicket(body.TicketKey) {
-		return req, invalidRequest("ticket_key is not a ticket's key")
-	}
 	var action config.Action
 	if body.Action != "" {
 		i := slices.IndexFunc(cfg.Actions, func(a config.Action) bool { return a.Name == body.Action })
@@ -218,10 +215,21 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 		req.ParentSessionID = ""
 	}
 	if req.Cwd == "" {
-		req.Cwd = cmp.Or(s.ticketFolder(ctx, body.TicketBoard, body.TicketKey), parent.Cwd)
+		folder, err := s.launchFolder(ctx, body)
+		if err != nil {
+			return req, err
+		}
+		req.Cwd = cmp.Or(folder, parent.Cwd)
 	}
 	if req.Cwd == "" {
 		return req, invalidRequest("cwd is required")
+	}
+	// What is checked is the very folder that the agent opens in. One that cannot be resolved is refused there.
+	if real, err := filepath.EvalSymlinks(req.Cwd); err == nil && filepath.IsAbs(req.Cwd) {
+		req.Cwd = real
+	}
+	if req.TicketProject, err = s.projectOfTicket(ctx, body, req.Cwd); err != nil {
+		return req, err
 	}
 	if body.Shell {
 		if body.Agent != "" || body.Model != "" || body.Effort != "" || body.PermissionMode != "" || body.Prompt != "" || body.Action != "" {
@@ -283,32 +291,6 @@ func (s *Server) liveParent(id string) (store.Session, error) {
 	return parent, nil
 }
 
-// project is the part of a ticket's key before its number, as in AB-12 and owner/repo#12.
-func project(key string) string {
-	if i := strings.LastIndexAny(key, "-#"); i >= 0 {
-		return key[:i]
-	}
-	return ""
-}
-
-// ticketFolder is where a session about the ticket opens, "" when nothing says it.
-func (s *Server) ticketFolder(ctx context.Context, board, key string) string {
-	if s.cfg.Tickets != nil && board != "" {
-		home, _ := s.cfg.Tickets.Home(board, key, "")
-		if home.Board == "" {
-			// Right after a start the source may not know its boards yet.
-			if _, err := s.cfg.Tickets.Boards(ctx); err == nil {
-				home, _ = s.cfg.Tickets.Home(board, key, "")
-			}
-		}
-		// The key's letters can be those of another board, whose folder would be the wrong one.
-		if home.Folder != "" || home.Board == "" {
-			return home.Folder
-		}
-	}
-	return s.cfg.Config.Projects[project(key)].Folder
-}
-
 func cleanGroup(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if len([]rune(name)) > maxGroup || strings.ContainsFunc(name, unicode.IsControl) {
@@ -329,44 +311,9 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 // ticketLink names a ticket. Two boards can have the same key. A request without a key is a mistake,
 // and not the wish to unlink: that is an empty one.
 type ticketLink struct {
-	Board string  `json:"board"`
-	Key   *string `json:"key"`
-}
-
-// linkable refuses a link that would not hold: where keys are unique only in a project, the folder
-// of the session says which project is meant.
-func (s *Server) linkable(ctx context.Context, row store.Session, to ticketLink) error {
-	switch {
-	case to.Key == nil:
-		return invalidRequest("ticket needs a key; an empty one links the session to none")
-	case *to.Key == "":
-		return nil
-	case s.cfg.Tickets == nil:
-		return invalidRequest("there are no tickets here")
-	}
-	// Asked first, so that the source knows its boards and can say where a key belongs.
-	boards, err := s.cfg.Tickets.Boards(ctx)
-	if err != nil {
-		return err
-	}
-	if !slices.ContainsFunc(boards, func(b tracker.Board) bool { return b.ID == to.Board }) {
-		return invalidRequest("there is no such board")
-	}
-	rules := s.rules()
-	// A source can have keys that nobody would find in the name of a session. Then it has to know this one.
-	if !overview.New(nil, rules).IsTicket(*to.Key) {
-		if _, err := s.cfg.Tickets.Read(ctx, to.Board, *to.Key); err != nil {
-			return err
-		}
-	}
-	on, _ := s.cfg.Tickets.Home(to.Board, *to.Key, "")
-	if on.Board == "" || on.Missing {
-		return invalidRequest("there is no such ticket on that board")
-	}
-	if on.Space != rules.Ticket(*to.Key, row.Cwd).Space {
-		return invalidRequest("the session works in the folder of another project, so this ticket is not one of its own")
-	}
-	return nil
+	Project string  `json:"project"`
+	Board   string  `json:"board"`
+	Key     *string `json:"key"`
 }
 
 // patchSession changes what is given; an empty text clears it.
@@ -412,7 +359,7 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 		row, err = s.cfg.Store.SetRecovery(id, *body.Recovery)
 	}
 	if err == nil && body.Ticket != nil {
-		row, err = s.cfg.Store.SetTicket(id, *body.Ticket.Key)
+		row, err = s.cfg.Store.SetTicket(id, body.Ticket.Project, *body.Ticket.Key)
 	}
 	if err != nil {
 		writeError(w, r, err)

@@ -18,18 +18,21 @@ type answers struct {
 	more, canComment bool
 }
 
-func (s *Source) ask(ctx context.Context, key string) (a answers, err error) {
+func (s *Source) ask(ctx context.Context, board, key string) (a answers, err error) {
 	err = s.Cache.With(ctx, func(c *jira.Client, login jira.Login) (err error) {
 		if a.full, err = c.Read(ctx, login, key); err != nil {
 			return err
 		}
+		if err = s.on(board, a.full.Key); err != nil {
+			return err // it was moved, and has another key now
+		}
 		if a.notes, a.more, err = c.Notes(ctx, login, a.full.Key); err != nil {
 			return err
 		}
-		if a.members, _, err = c.Search(ctx, login, `parent = "`+a.full.Key+`" ORDER BY created ASC`); err != nil {
+		if a.members, _, err = c.Search(ctx, login, s.within(`parent = "`+a.full.Key+`"`)+" ORDER BY created ASC"); err != nil {
 			return err
 		}
-		if a.full.Parent != "" {
+		if a.full.Parent != "" && s.has(a.full.Parent) {
 			if a.parents, err = c.Fetch(ctx, login, []string{a.full.Parent}); err != nil {
 				return err
 			}
@@ -49,10 +52,10 @@ func (s *Source) ask(ctx context.Context, key string) (a answers, err error) {
 
 // Read asks for the ticket, what it holds and where it can go.
 func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, error) {
-	if err := on(board, key); err != nil {
+	if err := s.on(board, key); err != nil {
 		return tracker.Detail{}, err
 	}
-	a, err := s.ask(ctx, key)
+	a, err := s.ask(ctx, board, key)
 	if err != nil {
 		return tracker.Detail{}, problem(err)
 	}
@@ -62,9 +65,12 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 		ReplacedBy: []tracker.Ref{}, Moves: []tracker.Status{}, Comments: []tracker.Comment{}, MoreComments: a.more, CanComment: a.canComment, Editable: []string{},
 	}
 	for _, i := range a.members {
+		if !s.has(i.Key) {
+			continue
+		}
 		d.Members = append(d.Members, s.ref(i))
 	}
-	if len(a.parents) == 1 {
+	if len(a.parents) == 1 && s.has(a.parents[0].Key) {
 		epic := s.ref(a.parents[0])
 		d.Epic = &epic
 	}
@@ -95,17 +101,20 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 	for _, note := range a.notes {
 		d.Comments = append(d.Comments, tracker.Comment{ID: note.ID, Author: note.Author, At: when(note.Created), Text: markdown(note.Body)})
 	}
-	d.MarkAway(func(key string) bool { return on(board, key) == nil })
+	d.MarkAway(func(key string) bool { return s.on(board, key) == nil })
 	return d, nil
 }
 
 // History is Jira's changelog.
 func (s *Source) History(ctx context.Context, board, key string) (tracker.History, error) {
-	if err := on(board, key); err != nil {
+	if err := s.on(board, key); err != nil {
 		return tracker.History{}, err
 	}
 	out := tracker.History{Events: []tracker.Event{}}
 	err := s.Cache.With(ctx, func(c *jira.Client, login jira.Login) error {
+		if err := s.still(ctx, c, login, board, key); err != nil {
+			return err
+		}
 		steps, more, err := c.Changelog(ctx, login, key)
 		out.Truncated = more
 		for _, step := range slices.Backward(steps) {
@@ -125,4 +134,16 @@ func (s *Source) History(ctx context.Context, board, key string) (tracker.Histor
 		return err
 	})
 	return out, problem(err)
+}
+
+// still refuses a ticket that was moved off the board: Jira finds it by its old key too.
+func (s *Source) still(ctx context.Context, c *jira.Client, login jira.Login, board, key string) error {
+	if !s.Only && board == mine {
+		return nil
+	}
+	full, err := c.Read(ctx, login, key)
+	if err != nil {
+		return err
+	}
+	return s.on(board, full.Key)
 }

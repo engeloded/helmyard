@@ -38,6 +38,8 @@ type Source struct {
 	Site string
 	// Projects are the boards beside "My tickets", by their keys.
 	Projects []string
+	// Only says that tickets of other projects of Jira are none of this source.
+	Only bool
 	// Write lets the user change tickets.
 	Write bool
 
@@ -69,7 +71,7 @@ func (s *Source) Changed() time.Time {
 	return at
 }
 
-const readOnly = "Tickets can only be read here. To change them, set tasks.write: true in the configuration."
+const readOnly = "Tickets can only be read here. To change them, set write: true in the tasks of this project in the configuration."
 
 // problem says in the contract's words why Jira did not do it.
 func problem(err error) error {
@@ -325,12 +327,18 @@ func (s *Source) ticket(i jira.Issue) tracker.Ticket {
 		}
 		t.Priority = &tracker.Priority{Name: i.Priority, Rank: rank}
 	}
+	moreLinks := i.MoreLinks
 	for _, link := range i.Links {
-		if !link.Blocks && !stateOf(link.StatusCategory).Closed() {
+		if link.Blocks || stateOf(link.StatusCategory).Closed() {
+			continue
+		}
+		if !s.has(link.Key) {
+			moreLinks = true // it blocks, but is none of the project's tickets
+		} else {
 			t.BlockedBy = append(t.BlockedBy, s.linked(link))
 		}
 	}
-	if i.MoreLinks {
+	if moreLinks {
 		t.More = append(t.More, tracker.FieldDepends)
 	}
 	return t
@@ -368,7 +376,7 @@ func (s *Source) List(ctx context.Context, board string, q tracker.Query) (track
 			truncated = more
 			for _, issue := range found {
 				t := s.ticket(issue)
-				t.MarkAway(func(key string) bool { return on(board, key) == nil })
+				t.MarkAway(func(key string) bool { return s.on(board, key) == nil })
 				out = append(out, t)
 			}
 			if err == nil && len(found) == 0 {
@@ -399,7 +407,7 @@ func (s *Source) listOwn(q tracker.Query) tracker.Listing {
 	}
 	add := func(key string) {
 		issue, ok := state.Issues[key]
-		if !ok || slices.ContainsFunc(out.Items, func(t tracker.Ticket) bool { return t.Key == key }) {
+		if !ok || !s.has(key) || slices.ContainsFunc(out.Items, func(t tracker.Ticket) bool { return t.Key == key }) {
 			return
 		}
 		t := s.ticket(issue)
@@ -415,12 +423,29 @@ func (s *Source) listOwn(q tracker.Query) tracker.Listing {
 	return out
 }
 
+// linked names another ticket. Of one that is none of the project only the key is told.
 func (s *Source) linked(l jira.Link) tracker.Ref {
+	if !s.has(l.Key) {
+		return tracker.Ref{Key: l.Key, URL: s.url(l.Key)}
+	}
 	return tracker.Ref{Key: l.Key, Title: l.Title, Status: l.Status, State: stateOf(l.StatusCategory), URL: s.url(l.Key)}
 }
 
 func (s *Source) ref(i jira.Issue) tracker.Ref {
 	return tracker.Ref{Key: i.Key, Title: i.Title, Status: i.Status, State: stateOf(i.StatusCategory), URL: s.url(i.Key)}
+}
+
+// has reports that the ticket is one of the project.
+func (s *Source) has(key string) bool {
+	return !s.Only || slices.ContainsFunc(s.Projects, func(project string) bool { return strings.HasPrefix(key, project+"-") })
+}
+
+// within holds a query to the tickets of the project.
+func (s *Source) within(jql string) string {
+	if !s.Only {
+		return jql
+	}
+	return `project in ("` + strings.Join(s.Projects, `", "`) + `") AND ` + jql
 }
 
 func valid(key string) error {
@@ -430,9 +455,12 @@ func valid(key string) error {
 	return nil
 }
 
-func on(board, key string) error {
+func (s *Source) on(board, key string) error {
 	if err := valid(key); err != nil {
 		return err
+	}
+	if !s.has(key) {
+		return tracker.Fail(tracker.NotFound, "That ticket is in none of the Jira projects of this project.")
 	}
 	if board != mine && !strings.HasPrefix(key, board+"-") {
 		return tracker.Fail(tracker.NotFound, "That ticket is not on this board.")
@@ -442,6 +470,9 @@ func on(board, key string) error {
 
 // Home is what the cache knows of a session's ticket. A key is the same ticket on every board.
 func (s *Source) Home(_, key, _ string) (tracker.Home, bool) {
+	if !s.has(key) {
+		return tracker.Home{}, false
+	}
 	state := s.Cache.State()
 	issue, ok := state.Issues[key]
 	if !ok {

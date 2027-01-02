@@ -53,6 +53,8 @@ export interface LiveSession extends Session {
   seen_end_key?: string
   /** The live session that looks after this one. */
   helper_of?: string
+  /** The project with tickets that it belongs to. */
+  project?: string
   last_activity?: string
   latest?: LatestOutput
   /** The usage or rate limit that stopped its agent, absent while it can work. */
@@ -154,6 +156,7 @@ export interface GroupInfo {
   kind: GroupKind
   ticket_key?: string
   /** Of the ticket: it has a page here. */
+  project?: string
   board?: string
   url?: string
 }
@@ -384,7 +387,9 @@ export interface About {
   same_work: RelatedSession[]
   /** Others in the same folder. */
   nearby: RelatedSession[]
-  ticket?: { key: string; title?: string; board?: string; url?: string }
+  /** The project with tickets that it belongs to. */
+  project?: string
+  ticket?: { key: string; title?: string; project?: string; board?: string; url?: string }
 }
 
 export type FileChange = 'added' | 'modified' | 'deleted' | 'renamed' | 'untracked' | 'conflict'
@@ -463,6 +468,7 @@ export interface LaunchRequest {
   prompt?: string
   label?: string
   ticket_key?: string
+  ticket_project?: string
   ticket_board?: string
   group?: string
   action?: string
@@ -660,7 +666,7 @@ export interface ConfigSettings {
   theme?: { palette: string }
   agents: { name: string; command: string[]; base_url: string; api_key: ConfigSecret | null }[]
   shell: string[]
-  tasks: { token: ConfigSecret | null; mode?: string; write?: boolean }
+  projects?: { name: string; folder: string; tasks: { mode: string; token: ConfigSecret | null; write: boolean } }[]
   permissions: PermissionMode
   allowed_origins: string[]
   listen?: string

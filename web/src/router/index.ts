@@ -51,9 +51,9 @@ const taskSettingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/tasks/settings',
   component: TaskSettingsRoute,
-  validateSearch: (raw: Record<string, unknown>): { board?: string } => {
-    const { board } = parseTasksSearch(raw)
-    return board ? { board } : {}
+  validateSearch: (raw: Record<string, unknown>): { project?: string; board?: string } => {
+    const { project, board } = parseTasksSearch(raw)
+    return { ...(project && { project }), ...(board && { board }) }
   },
 })
 

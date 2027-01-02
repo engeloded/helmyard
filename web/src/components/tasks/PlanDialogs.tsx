@@ -63,7 +63,7 @@ function MergeDialog({ tasks, isOpen, all, board, onDone, ...rest }: Common & { 
   const others = chosen.filter((task) => task.key !== stays).map((task) => task.key)
   return (
     <PlanDialog
-      board={board.id}
+      board={board}
       title={isOpen ? `Merge ${first.key} with…` : `Merge ${plural(chosen.length, 'ticket')}`}
       description="One of them stays and takes in the others."
       plan={others.length > 0 ? { merge: { keys: others, into: stays } } : null}
@@ -97,7 +97,7 @@ function SplitDialog({ task, text, board, onDone, all: _all, ...rest }: Common &
   const holder = board.parent.toLowerCase()
   return (
     <PlanDialog
-      board={board.id}
+      board={board}
       title={`Split ${task.key}`}
       description={task.title}
       plan={titles.length >= least ? { split: { key: task.key, original, parts: titles.map((title) => ({ title })) } } : null}
@@ -159,7 +159,7 @@ function MoveDialog({ tasks, to, all, board, onDone, ...rest }: Common & { tasks
   const what = tasks.length === 1 ? tasks[0].key : plural(tasks.length, 'ticket')
   return (
     <PlanDialog
-      board={board.id}
+      board={board}
       title={`Move ${what}`}
       description={`Into another ${holder}, behind what it holds.`}
       plan={target ? { move: { keys, to: target === OUT ? '' : target } } : null}
@@ -182,7 +182,7 @@ function FillDialog({ epic, all, board, onDone, ...rest }: Common & { epic: Task
   const [picked, setPicked] = useState<string[]>([])
   return (
     <PlanDialog
-      board={board.id}
+      board={board}
       title={`Add to ${epic.key}`}
       description={epic.title}
       plan={picked.length > 0 ? { move: { keys: picked, to: epic.key } } : null}
