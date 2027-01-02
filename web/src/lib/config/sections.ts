@@ -32,7 +32,7 @@ export const SECTIONS: Section[] = [
     ],
   },
   {
-    id: 'projects', title: 'Projects', about: 'Folders to start in', words: '',
+    id: 'projects', title: 'Projects', about: 'Folders to start in', words: 'tickets tasks boards jira install',
     groups: [{ title: 'Projects', keys: ['projects'] }, { title: 'Ticket buttons', keys: ['actions'] }],
   },
   {

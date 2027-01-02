@@ -8,7 +8,7 @@ import { adoptAbout, adoptBell, adoptConversations, adoptHistory, adoptMessage, 
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { CloudflareStatus, LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus, TailscaleStatus } from './remote'
-import type { HookStatus, SetupInfo } from './setup'
+import type { HookStatus, SetupInfo, TasksSetup } from './setup'
 import type { ServerList } from './servers'
 import type { BoardAt, TicketAt } from './tasks'
 import type { UpdateStatus } from './update'
@@ -455,9 +455,9 @@ export function saveConfig(text: string, revision: string): Promise<ConfigFile> 
   return change('PUT', '/config', { text, revision })
 }
 
-/** Restarts the daemon with the saved file. The sessions live on. */
-export function applyConfig(): Promise<{ restarting: boolean; started_at: string }> {
-  return change('POST', '/config/apply')
+/** Restarts the daemon with the saved file, and only with that revision if one is given. The sessions live on. */
+export function applyConfig(revision?: string): Promise<{ restarting: boolean; started_at: string }> {
+  return change('POST', '/config/apply', revision === undefined ? undefined : { revision })
 }
 
 /** Sends a test message through ntfy, as the text would, saved or not. */
@@ -490,6 +490,21 @@ export function getSetup(): Promise<SetupInfo> {
 /** The setup does not open by itself again. */
 export async function finishSetup(): Promise<void> {
   await call('/setup/done', { method: 'POST' })
+}
+
+/** Asks a Python on the daemon's machine, so only for who chose SessionBay Tasks. */
+export function getTasksSetup(): Promise<TasksSetup> {
+  return get('/setup/tasks')
+}
+
+/** Removes the ticket engine. Boards and tickets stay. */
+export function uninstallTasks(): Promise<TasksSetup> {
+  return change('POST', '/setup/tasks/uninstall')
+}
+
+/** Installs the ticket engine. It answers at once, and the install goes on. */
+export function installTasks(): Promise<TasksSetup> {
+  return change('POST', '/setup/tasks/install')
 }
 
 export async function getHooks(): Promise<HookStatus[]> {

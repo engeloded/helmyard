@@ -25,6 +25,8 @@ export interface ControlProps {
   value: Value | undefined
   /** What the key can be, where the file itself says so. */
   choices?: string[]
+  /** A choice that is shown and cannot be made now. */
+  blocked?: string
   /** Whether the saved file has the key. Then its default is written too, and the line stays with its comment. */
   isSaved?: boolean
   /** Whether the daemon refuses what stands there. */
@@ -138,7 +140,7 @@ function FlagControl(props: ControlProps) {
 }
 
 function ChoiceControl(props: ControlProps) {
-  const { id, describedBy, field, value, choices, onSet } = props
+  const { id, describedBy, field, value, choices, blocked, onSet } = props
   const now = textOf(value)
   const options = choices ?? field.choices ?? []
   const byDefault = typeof field.default === 'string' ? field.default : ''
@@ -149,7 +151,7 @@ function ChoiceControl(props: ControlProps) {
         id={id}
         aria-labelledby={`${id}-label`}
         aria-describedby={describedBy}
-        options={options.map((choice) => ({ value: choice, label: wordOf(choice, field.path) }))}
+        options={options.map((choice) => ({ value: choice, label: wordOf(choice, field.path), disabled: choice === blocked }))}
         value={now || byDefault}
         onChange={(next) => onSet(written(next, props))}
       />
@@ -166,7 +168,7 @@ function ChoiceControl(props: ControlProps) {
       {options
         .filter((choice) => (choice !== byDefault || choice === now) && !(field.path === 'theme.palette' && choice === 'seasons'))
         .map((choice) => (
-          <option key={choice} value={choice}>
+          <option key={choice} value={choice} disabled={choice === blocked}>
             {say(choice)}
           </option>
         ))}

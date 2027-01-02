@@ -35,6 +35,8 @@ type Publisher struct {
 	Tasks *Tasks
 	// Spawn starts a process that outlives this one, and calls done with how it ended.
 	Spawn func(start Start, done func(error)) error
+	// Skips says whether nothing is sent of a board with this root; nil sends all.
+	Skips func(root string) bool
 
 	mu      sync.Mutex
 	running map[string]bool
@@ -59,7 +61,7 @@ func (p *Publisher) Look(ctx context.Context) error {
 			continue
 		}
 		name := strings.TrimSuffix(entry.Name(), ".json")
-		waits, err := waits(ctx, filepath.Join(folder, entry.Name()), name)
+		waits, err := p.waits(ctx, filepath.Join(folder, entry.Name()), name)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("project %s: %w", name, err))
 		}
@@ -147,12 +149,13 @@ func spawnApart(start Start, done func(error)) error {
 
 // waits says whether the engine has to look at a project: something waits, or the settings are
 // others than when nothing did. If that cannot be told, it does too, and says what is wrong.
-func waits(ctx context.Context, file, name string) (bool, error) {
+func (p *Publisher) waits(ctx context.Context, file, name string) (bool, error) {
 	raw, err := os.ReadFile(file) // a link is followed, as the engine does
 	if err != nil {
 		return false, err
 	}
 	var settings struct {
+		Root    string          `json:"root"`
 		Backend string          `json:"backend"`
 		Publish json.RawMessage `json:"publish"`
 		SQLite  struct {
@@ -163,6 +166,9 @@ func waits(ctx context.Context, file, name string) (bool, error) {
 		return false, fmt.Errorf("its settings cannot be read: %w", err)
 	}
 	if settings.Backend != sqliteStore || settings.Publish == nil || !filepath.IsAbs(settings.SQLite.Path) {
+		return false, nil
+	}
+	if p.Skips != nil && p.Skips(settings.Root) {
 		return false, nil
 	}
 	pending, seen, err := askBoard(ctx, settings.SQLite.Path)

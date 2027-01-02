@@ -133,7 +133,8 @@ What this does not cover:
   measured), the address of your SessionBay page, with your install's secret name, is part of that request.
 - The ticket board is experimental and off by default. `sessionbay tasks install --mcp` downloads the packages of its MCP
   server from PyPI (or the index your pip is set to), in the versions and with the checksums of
-  [tasks/requirements.txt](tasks/requirements.txt). Without `--mcp` it downloads nothing.
+  [tasks/requirements.txt](tasks/requirements.txt). Without `--mcp` it downloads nothing. The button in the setup and the
+  Settings does the same as the command with `--mcp`, and only when you press it.
 - Tickets of Jira or GitHub are experimental and off by default. Turned on, SessionBay asks your Jira site, or github.com through `gh`, with
   your login. It changes nothing there unless `write` is on in the `tasks` of that project and you click. With `start_moves_ticket` in a project's `tasks`, off by
   default, your start of a session from a ticket counts as such a click. Titles and texts of tickets are other people's words:

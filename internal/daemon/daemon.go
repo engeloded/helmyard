@@ -184,7 +184,7 @@ func Start(ctx context.Context, opts Options) (*Daemon, error) {
 	}
 	d := &Daemon{dataDir: opts.DataDir, store: ledger, updates: opts.Updates}
 	if opts.Tasks != nil && opts.Config.Experimental.Tasks {
-		d.publisher = &tasks.Publisher{Tasks: opts.Tasks}
+		d.publisher = &tasks.Publisher{Tasks: opts.Tasks, Skips: leftBoards(opts.Config)}
 	}
 	if err := d.start(ctx, opts); err != nil {
 		return nil, errors.Join(err, d.Close())
@@ -362,7 +362,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Version: opts.Version, Commit: opts.Commit, Port: port, BrowserHost: browserHost, Remote: record, Tailscale: opts.Tailscale, Cloudflared: opts.Cloudflared, Tunnel: tunnel, DataDir: d.dataDir, Pages: webui.Handler(),
 		Push: push, Photos: photos.New(d.photoDir()), Tickets: tickets, Pulls: d.pulls,
 		ConfigPath: opts.ConfigPath, ConfigNamed: opts.ConfigNamed, Service: self, ServiceLook: look,
-		Editor: editorFactory, EditorReleases: d.editorReleases,
+		Editor: editorFactory, EditorReleases: d.editorReleases, TaskEngine: taskEngine(opts.Tasks, os.Getuid(), d.supervisor.Program),
 		ServerID: serverID, ServerName: hostName(), Servers: d.servers,
 		Mail: d.mail, Programs: d.supervisor.Program, AgentVersion: d.supervisor.ProgramVersion, JiraTransport: opts.JiraTransport, Updates: updates,
 	})

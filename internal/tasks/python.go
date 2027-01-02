@@ -54,6 +54,9 @@ func (t *Tasks) find(ctx context.Context) (python, error) {
 			continue
 		}
 		found, err := t.probe(ctx, path)
+		if err == nil && !t.hasSQLite(ctx, found.path) {
+			err = fmt.Errorf("%s has no SQLite module", path)
+		}
 		if err == nil {
 			return found, nil
 		}

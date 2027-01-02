@@ -19,6 +19,7 @@ const failureOf = (error: unknown): Failure =>
 
 /** useSettings holds the configuration file as it was read and the text that the user makes of it. */
 export function useSettings(onRestarted: (now: ConfigFile) => void) {
+  const [looks, setLooks] = useState(0)
   const [file, setFile] = useState<ConfigFile | null>(null)
   const [text, setText] = useState('')
   const [checked, setChecked] = useState<{ text: string; check: ConfigCheck } | null>(null)
@@ -107,7 +108,10 @@ export function useSettings(onRestarted: (now: ConfigFile) => void) {
       stale = true
       clearTimeout(timer)
     }
-  }, [dirty, text])
+  }, [dirty, text, looks])
+
+  /** Has the text checked again, when something that it needs is there now. */
+  const recheck = useCallback(() => setLooks((count) => count + 1), [])
 
   const change = (next: string) => {
     setText(next)
@@ -183,7 +187,7 @@ export function useSettings(onRestarted: (now: ConfigFile) => void) {
     setFailure(null)
     let before = of.started_at
     try {
-      const answer = await applyConfig()
+      const answer = await applyConfig(of.revision)
       before = answer.started_at
       if (!answer.restarting) {
         setRestart('no')
@@ -191,15 +195,21 @@ export function useSettings(onRestarted: (now: ConfigFile) => void) {
       }
     } catch (error) {
       if (error instanceof APIError && error.status < BAD_GATEWAY) {
+        const why = failureOf(error)
+        // Somebody else saved meanwhile. What they saved is shown, and not applied unseen.
+        const now = why.reason === 'config_changed' ? await getConfig().catch(() => null) : null
+        if (gone.current) return
         setRestart('no')
-        return setFailure(failureOf(error))
+        if (now && shown.current.text === shown.current.file?.text) adopt(now)
+        else if (now) setTheirs(now)
+        return setFailure(why)
       }
       // The restart may have cut the answer off.
     }
     await waitFor(before)
   }
 
-  return { file, text, change, dirty, check, failure, saving, theirs, restart, load, reload, refresh, review, save, useTheirs, keepMine, apply }
+  return { file, text, change, dirty, check, failure, saving, theirs, restart, load, reload, refresh, recheck, review, save, useTheirs, keepMine, apply }
 }
 
 export type Settings = ReturnType<typeof useSettings>

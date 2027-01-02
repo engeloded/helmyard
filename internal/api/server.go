@@ -36,6 +36,7 @@ import (
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/supervisor"
 	"github.com/engeloded/sessionbay/internal/tailscale"
+	"github.com/engeloded/sessionbay/internal/tasks"
 	"github.com/engeloded/sessionbay/internal/tracker"
 	"github.com/engeloded/sessionbay/internal/watcher"
 )
@@ -157,6 +158,8 @@ type Config struct {
 	// Editor is VS Code of this user, whose steps are written to out; nil where it cannot be installed.
 	Editor         func(out io.Writer) *editor.Editor
 	EditorReleases *editor.Releases
+	// TaskEngine is the ticket engine of this user, whose steps are written to out; nil where it cannot be installed.
+	TaskEngine func(out io.Writer) *tasks.Tasks
 	// ServiceLook is the command with which the user looks at a daemon that does not come back.
 	ServiceLook string
 	// Updates looks for newer releases and installs one; nil for a build from the source.
@@ -193,9 +196,13 @@ type Server struct {
 	themeMu         sync.Mutex // one writer of the editor's settings
 	// editorJob is the install or removal of the editor that a page asked for last.
 	editorJob editorJob
-	browser   *nativebrowser.Manager
-	updateMu  sync.Mutex // admits Editor jobs and app update launches
-	now       func() time.Time
+	// tasksJob is the install or removal of the ticket engine.
+	tasksJob installJob
+	browser  *nativebrowser.Manager
+	updateMu sync.Mutex // admits installs, app update launches and restarts
+	// restartAsked is when the last restart was asked for.
+	restartAsked time.Time
+	now          func() time.Time
 	// configMu admits one writer of the configuration.
 	configMu sync.Mutex
 	started  time.Time

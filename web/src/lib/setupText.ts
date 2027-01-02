@@ -1,10 +1,31 @@
-import type { SetupInfo, SetupSettings } from '@/api/setup'
-import type { ConfigField, Harness, Recovery } from '@/api/types'
+import type { ProjectTasks, SetupInfo, SetupSettings } from '@/api/setup'
+import type { ConfigField, ConfigSecret, Harness, Recovery } from '@/api/types'
 import { joinCommand } from './commandLine'
-import { readConfig, setValue, valueAt, type Value } from './config/configText'
+import { readConfig, same, setValue, valueAt, type Value } from './config/configText'
 import { labelOf, wrongName } from './config/formPlan'
 import { wordOf } from './config/words'
 import { isPort, readListen, writeListen, type Listen } from './listen'
+
+export type TasksMode = ProjectTasks['mode']
+
+/** Where a project's tickets come from. token says where the one of Jira is, as the file does. */
+export interface TasksChoice {
+  mode: TasksMode
+  site: string
+  cloudId: string
+  email: string
+  token: Value | undefined
+  /** The login as it was entered, with the site that it is for. It stays while another site is typed. */
+  login?: Pick<TasksChoice, 'site' | 'token' | 'cloudId'>
+}
+
+export const NO_TASKS: TasksChoice = { mode: 'off', site: '', cloudId: '', email: '', token: undefined }
+
+export interface ProjectDraft {
+  name: string
+  folder: string
+  tasks: TasksChoice
+}
 
 /** What the user chooses in the setup. */
 export interface Draft {
@@ -21,7 +42,7 @@ export interface Draft {
   hideDetails: boolean
   updateCheck: boolean
   palette: string
-  projects: { name: string; folder: string }[]
+  projects: ProjectDraft[]
   listen: Listen
   ntfy: { enabled: boolean; server: string; topic: string; tokenEnv: string; includeText: boolean }
   publicUrl: string
@@ -53,7 +74,7 @@ export const draftOf = (settings: SetupSettings, fields: ConfigField[], defaultA
   hideDetails: settings.alerts.hide_titles,
   updateCheck: settings.updates.check,
   palette: settings.theme.palette,
-  projects: settings.projects,
+  projects: settings.projects.map(({ name, folder, tasks }) => ({ name, folder, tasks: choiceOf(tasks) })),
   listen: readListen(settings.listen),
   ntfy: ntfyOf(settings),
   publicUrl: settings.public_url,
@@ -63,6 +84,21 @@ export const draftOf = (settings: SetupSettings, fields: ConfigField[], defaultA
   defaultPrompt: String(fields.find(({ path }) => path === 'recovery.prompt')?.default ?? ''),
 })
 
+/** A secret's place as the file has it. */
+const placeOf = (secret: ConfigSecret | null): Value | undefined => {
+  const [entry] = Object.entries(secret ?? {})
+  return entry && new Map<string, Value>([entry])
+}
+
+export const choiceOf = (tasks: ProjectTasks | undefined): TasksChoice =>
+  tasks ? { mode: tasks.mode, site: tasks.site, cloudId: tasks.cloud_id, email: tasks.email, token: placeOf(tasks.token) } : NO_TASKS
+
+const inWords = (place: Value | undefined): string => {
+  const [kind, where] = place instanceof Map ? ([...place][0] ?? []) : []
+  if (kind === 'command') return `read by ${joinCommand(where as string[])}`
+  return kind === 'env' ? `in the variable ${String(where)}` : `in the file ${String(where)}`
+}
+
 const ntfyOf = ({ alerts: { ntfy } }: SetupSettings): Draft['ntfy'] => ({
   enabled: ntfy.enabled,
   server: ntfy.server,
@@ -70,6 +106,72 @@ const ntfyOf = ({ alerts: { ntfy } }: SetupSettings): Draft['ntfy'] => ({
   tokenEnv: ntfy.token_env,
   includeText: ntfy.include_text,
 })
+
+/** The flag that allows each source of tickets. */
+const FLAGS = { jira: 'jira', github: 'github', builtin: 'tasks' } as const
+/** The shape of a Jira project's key. */
+const PROJECT = /^[A-Z][A-Z0-9_]{1,99}$/
+
+/** Writes where the tickets of one project come from. Nothing that the user leaves is deleted, so that going back is easy. */
+function applyTasks(text: string, { name, tasks }: ProjectDraft, before: ProjectTasks | undefined): { text: string; changes: Change[] } {
+  let next = text
+  const changes: Change[] = []
+  const old = choiceOf(before)
+  const put = (key: string, what: string, value: Value | undefined, is: string) => {
+    next = setValue(next, ['projects', name, 'tasks', key], value)
+    changes.push({ what, is })
+  }
+  const isNew = tasks.mode !== old.mode
+  if (isNew) put('mode', `Tickets of ${name} come from`, tasks.mode, tasks.mode === 'off' ? 'nowhere' : wordOf(tasks.mode))
+  if (tasks.mode !== 'jira') return { text: next, changes }
+  if (tasks.site !== old.site) put('site', `The Jira site of ${name}`, tasks.site, tasks.site)
+  if (tasks.email !== old.email) put('email', `The Jira email of ${name}`, tasks.email, tasks.email)
+  if (!same(tasks.token, old.token)) put('token', `The Jira token of ${name} is`, tasks.token, inWords(tasks.token))
+  if (tasks.cloudId !== old.cloudId) put('cloud_id', `The Jira cloud ID of ${name}`, tasks.cloudId || undefined, tasks.cloudId || 'none')
+  if (isNew && before) {
+    // Repositories of GitHub would make the file invalid.
+    const boards = before.boards.filter((board) => PROJECT.test(board))
+    if (boards.length < before.boards.length) put('boards', `The boards of ${name}`, boards.length > 0 ? boards : undefined, boards.join(', ') || 'none')
+    if (before.write) changes.push({ what: `Tickets of ${name} can be changed in`, is: wordOf('jira') })
+  }
+  return { text: next, changes }
+}
+
+/** A flag that goes on would wake up projects whose mode it held back. They showed no tickets, so they get none. */
+function keepOff(text: string, before: string, settings: SetupSettings, projects: ProjectDraft[]): { text: string; changes: Change[] } {
+  let next = text
+  const changes: Change[] = []
+  const isOn = (of: string, mode: keyof typeof FLAGS) => valueAt(readConfig(of), ['experimental', FLAGS[mode]]) === true
+  for (const { name, tasks } of settings.projects) {
+    const path = ['projects', name, 'tasks', 'mode']
+    const held = (Object.keys(FLAGS) as (keyof typeof FLAGS)[]).find((mode) => mode === valueAt(readConfig(before), path))
+    const now = projects.find((one) => one.name === name)?.tasks.mode ?? tasks.mode
+    if (!held || now !== 'off' || tasks.mode !== 'off' || isOn(before, held) || !isOn(text, held)) continue
+    next = setValue(next, path, 'off')
+    changes.push({ what: `Tickets of ${name} come from`, is: 'nowhere' })
+  }
+  return { text: next, changes }
+}
+
+/** The flags are for the whole app: on for what a project uses, and off for what the last one left. */
+function applyFlags(text: string, settings: SetupSettings, projects: ProjectDraft[]): string {
+  let next = text
+  const old = (name: string): TasksMode => settings.projects.find((one) => one.name === name)?.tasks?.mode ?? 'off'
+  const moved = projects.filter(({ name, tasks }) => name !== '' && tasks.mode !== old(name))
+  if (moved.length === 0) return text
+  const kept = settings.projects.filter(({ name }) => !projects.some((one) => one.name === name)).map(({ name }) => old(name))
+  const used = new Set<TasksMode>([...kept, ...projects.filter(({ name }) => name !== '').map(({ tasks }) => tasks.mode)])
+  used.delete('off')
+  const left = new Set(moved.map(({ name }) => old(name)))
+  // The flag of SessionBay Tasks alone keeps its boards published, so it goes too when the last source does.
+  if (used.size === 0) left.add('builtin')
+  for (const mode of Object.keys(FLAGS) as (keyof typeof FLAGS)[]) {
+    const path = ['experimental', FLAGS[mode]]
+    if (moved.some(({ tasks }) => tasks.mode === mode)) next = setValue(next, path, true)
+    else if (left.has(mode) && !used.has(mode) && valueAt(readConfig(text), path) === true) next = setValue(next, path, false)
+  }
+  return next
+}
 
 export interface Change {
   what: string
@@ -91,10 +193,20 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
     next = setValue(next, ['agents', wrapper.name, 'command'], wrapper.command)
     changes.push({ what: `The agent ${wrapper.name} runs`, is: joinCommand(wrapper.command as string[]) })
   }
-  for (const { name, folder } of draft.projects) {
-    if (name === '' || folder === '' || settings.projects.some((old) => old.name === name && old.folder === folder)) continue
-    next = setValue(next, ['projects', name, 'folder'], folder)
-    changes.push({ what: `Tickets of ${name} open in`, is: folder })
+  const flagged = keepOff(applyFlags(next, settings, draft.projects), text, settings, draft.projects)
+  next = flagged.text
+  changes.push(...flagged.changes)
+  for (const project of draft.projects) {
+    const { name, folder } = project
+    if (name === '' || folder === '') continue
+    const old = settings.projects.find((one) => one.name === name)
+    if (old?.folder !== folder) {
+      next = setValue(next, ['projects', name, 'folder'], folder)
+      changes.push({ what: `Tickets of ${name} open in`, is: folder })
+    }
+    const tickets = applyTasks(next, project, old?.tasks)
+    next = tickets.text
+    changes.push(...tickets.changes)
   }
   const listen = writeListen(draft.listen)
   if (info.listen.by === '' && listen !== settings.listen) {
@@ -150,6 +262,50 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
 
 /** A wrapper was added and nothing of it is filled in yet. That is no mistake to point at. */
 export const isWrapperEmpty = ({ wrapper }: Draft) => wrapper !== null && wrapper.name === '' && wrapper.command.length === 0
+
+const lacks = ({ mode, site, email, token }: TasksChoice) => mode === 'jira' && !(site && email && token)
+
+/** Jira was chosen and nothing of it is filled in yet, which is no mistake either. */
+export const isJiraEmpty = ({ mode, site, email, token }: TasksChoice) => mode === 'jira' && !site && !email && !token
+
+/** Whether nothing but such a choice stands in the way. */
+export const isJiraUntouched = ({ projects }: Draft) => projects.filter(({ tasks }) => lacks(tasks)).every(({ tasks }) => isJiraEmpty(tasks)) && projects.some(({ tasks }) => lacks(tasks))
+
+/** The draft with the tickets as they are in force, for a look at an earlier step. */
+export const withoutTickets = (draft: Draft, settings: SetupSettings): Draft => ({
+  ...draft, projects: draft.projects.map((one) => ({ ...one, tasks: choiceOf(settings.projects.find(({ name }) => name === one.name)?.tasks) })),
+})
+
+const bare = (site: string) => site.replace(/\/+$/, '')
+
+/** The choice with another site. A token and a cloud ID that are known for some site never go to another one by
+ *  themselves, and come back with theirs. */
+export function withSite(tasks: TasksChoice, site: string, others: TasksChoice[]): TasksChoice {
+  type Login = NonNullable<TasksChoice['login']>
+  const known: Login[] = [...(tasks.login ? [tasks.login] : []), ...others].filter((one) => one.site !== '')
+  const isHere = (one: Login) => bare(one.site) === bare(site)
+  const isOfOther = (has: (one: Login) => boolean) => known.some((one) => !isHere(one) && has(one)) && !known.some((one) => isHere(one) && has(one))
+  const token = tasks.token && isOfOther((one) => same(one.token, tasks.token)) ? undefined : tasks.token
+  const cloudId = tasks.cloudId && isOfOther((one) => one.cloudId === tasks.cloudId) ? '' : tasks.cloudId
+  const isCleared = token !== tasks.token || cloudId !== tasks.cloudId
+  const home = known.find(isHere)
+  const { login = isCleared && tasks.site ? { site: tasks.site, token: tasks.token, cloudId: tasks.cloudId } : undefined } = tasks
+  return { ...tasks, login, site, token: token ?? home?.token, cloudId: cloudId || (home?.cloudId ?? '') }
+}
+
+/** The choice once its site is typed to the end: what it has of a login is for that site from then on. */
+export const boundToSite = (tasks: TasksChoice): TasksChoice =>
+  /^https:\/\/[^/\s]+$/.test(bare(tasks.site)) && (tasks.token || tasks.cloudId) ? { ...tasks, login: { site: tasks.site, token: tasks.token, cloudId: tasks.cloudId } } : tasks
+
+/** Says that a login was left behind with its site, "" when none was. */
+export const leftLogin = ({ site, token, login }: TasksChoice): string =>
+  login && site !== '' && !token && bare(login.site) !== bare(site) ? `The token and the cloud ID were for ${login.site}, and are not used for another site. Enter those of this one.` : ''
+
+/** What is still missing for the tickets, "" when nothing is. */
+export function wrongTasks({ projects }: Draft): string {
+  const without = projects.find(({ tasks }) => lacks(tasks))
+  return without ? `Jira for ${without.name} needs its site, your email and where the token is.` : ''
+}
 
 /** Why the draft cannot be used, "" when it can. The daemon checks the rest. */
 export function wrongDraft({ projects, listen, ntfy, wrapper }: Draft, agents: string[]): string {

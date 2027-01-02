@@ -23,6 +23,16 @@ type Start struct {
 	Args, Env []string
 }
 
+// ownFolders says what is wrong with the names of the folders, which the engine gets in one list.
+func (t *Tasks) ownFolders() error {
+	for _, folder := range []string{t.ConfigDir, t.DataDir} {
+		if strings.ContainsRune(folder, os.PathListSeparator) {
+			return fmt.Errorf("tasks: the folder %s has a %q in its name", folder, os.PathListSeparator)
+		}
+	}
+	return nil
+}
+
 // Start prepares the engine of this program with the arguments. After an upgrade of the
 // program its engine is unpacked first, with the Python of the last one.
 func (t *Tasks) Start(ctx context.Context, args, environ []string) (Start, error) {
@@ -37,12 +47,10 @@ func (t *Tasks) Start(ctx context.Context, args, environ []string) (Start, error
 	if err != nil {
 		return Start{}, err
 	}
-	own := []string{t.ConfigDir, t.DataDir}
-	for _, folder := range own {
-		if strings.ContainsRune(folder, os.PathListSeparator) {
-			return Start{}, fmt.Errorf("tasks: the folder %s has a %q in its name", folder, os.PathListSeparator)
-		}
+	if err := t.ownFolders(); err != nil {
+		return Start{}, err
 	}
+	own := []string{t.ConfigDir, t.DataDir}
 	// The environment of the MCP server is a full Python, so it serves all commands. Without it
 	// the engine refuses to start the server: another Python may have other packages.
 	program, server := t.environment(list, r.Version).python(), "1"

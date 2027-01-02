@@ -472,5 +472,5 @@ and commits. Only these differ:
 
 ## Not here yet
 
-Boards of files in a repository of their own, the setup wizard's question. The page and the contract behind it are in
+Boards of files in a repository of their own. The page and the contract behind it are in
 [tasks-contract.md](tasks-contract.md).

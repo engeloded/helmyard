@@ -86,7 +86,7 @@ test('a new install opens its setup, installs the hooks on a click and has Codex
   expect(await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
   const next = () => page.getByRole('button', { name: 'Next' }).click()
   const fits = () => expect.poll(() => page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
-  for (const name of ['Permissions', 'Projects', 'Alerts']) {
+  for (const name of ['Permissions', 'Projects', 'Tasks', 'Alerts']) {
     await next()
     await expect(step(page, name)).toBeVisible()
     await fits()
@@ -192,7 +192,7 @@ test('the address can be opened to the network, where a browser still has to log
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
   await page.goto(new URL('/setup', links()[0]).href)
   await expect(step(page, 'Agents')).toContainText('Claude Code')
-  for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Next' }).click()
+  for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('radio', { name: /Everyone/ }).check()
   await expect(page.getByRole('note')).toContainText('plain HTTP')
   await page.getByRole('button', { name: 'Next' }).click()

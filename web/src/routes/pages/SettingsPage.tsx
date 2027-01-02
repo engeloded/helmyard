@@ -16,6 +16,8 @@ import { EditorPanel } from '@/components/editor/EditorPanel'
 import { BrowserRuntimeCard } from '@/components/browser/BrowserRuntimeCard'
 import { GitHubPanel } from '@/components/pulls/GitHubPanel'
 import { UpdatePanel } from '@/components/settings/UpdatePanel'
+import { ENGINE_CARD } from '@/components/setup/EngineSetup'
+import { TasksPanel } from '@/components/setup/TasksPanel'
 import { HooksPanel } from '@/components/setup/HooksPanel'
 import { ServersPanel } from '@/components/servers/ServersPanel'
 import { NtfySettings } from '@/components/setup/Ntfy'
@@ -25,6 +27,7 @@ import { useAgentHooks } from '@/hooks/useAgentHooks'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSaveAll } from '@/hooks/useSaveAll'
 import { useSettings } from '@/hooks/useSettings'
+import { useTasksSetup } from '@/hooks/useTasksSetup'
 import { useUnavailableAgents } from '@/hooks/useUnavailableAgents'
 import { readConfig, setValue, valueAt } from '@/lib/config/configText'
 import { planOf } from '@/lib/config/formPlan'
@@ -37,6 +40,8 @@ import { cn } from '@/lib/utils'
 import { useUnsaved } from '@/lib/workspace/edits'
 import { useShell } from '../shellContext'
 import { Alert } from '@/components/ui/alert'
+
+const TICKETS_FROM = 'projects.*.tasks.mode'
 
 /** These can say what runs on this machine. */
 const WITH_COMMANDS: SectionId[] = ['agents', 'projects', 'file']
@@ -83,6 +88,11 @@ export function SettingsPage() {
   const { file, text, change, check, failure, theirs, restart } = settings
   const agents = useAgentConfig(section === 'agents', () => toast({ title: 'Agent settings saved', description: 'Running sessions may need a restart to take them up.' }))
   const hooks = useAgentHooks()
+  const engine = useTasksSetup(section === 'projects', `${file?.revision} ${file?.started_at}`)
+  const { recheck } = settings
+  useEffect(() => {
+    if (engine.isUsable) recheck()
+  }, [engine.isUsable, recheck])
   const unavailable = useUnavailableAgents(file?.revision)
   const hasConfig = settings.dirty && !file?.withheld
   const saveAll = useSaveAll({
@@ -183,7 +193,7 @@ export function SettingsPage() {
     }
     return (
       <fieldset key={discards} disabled={busy} className="min-w-0">
-        <SettingsForm fields={file.fields} cards={sectionCards} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} unavailable={unavailable} edit={edit} openText={openText} extras={{ ntfy: <NtfySettings text={text} root={root} remote={file.remote_origin} edit={edit} /> }} />
+        <SettingsForm fields={file.fields} cards={sectionCards} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} unavailable={unavailable} notReady={engine.why ? { field: TICKETS_FROM, choice: 'builtin', why: engine.why, card: ENGINE_CARD } : undefined} edit={edit} openText={openText} extras={{ ntfy: <NtfySettings text={text} root={root} remote={file.remote_origin} edit={edit} /> }} />
       </fieldset>
     )
   }
@@ -262,6 +272,7 @@ export function SettingsPage() {
                     </Link>
                   </p>
                 )}
+                {id === 'projects' && id === section && <TasksPanel engine={engine} canChoose={file?.fields.some(({ path, choices }) => path === TICKETS_FROM && choices?.includes('builtin')) ?? false} />}
                 {id === 'notifications' && id === section && <PushPanel look={`${file?.revision}|${file?.started_at}|${healthz?.alerts?.push}`} className="rounded-2xl border border-border px-4 py-3" />}
                 {id === 'remote' && id === section && (
                   <>

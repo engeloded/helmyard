@@ -6,6 +6,9 @@ boards can do, and the page offers exactly that. No page asks which source it ha
 
 ## Turning one on
 
+The browser setup asks for the source of each project and writes what is below. For SessionBay Tasks it also offers to install what that
+needs. It offers SessionBay Tasks, Jira or none; GitHub is set in the file. Another choice later removes no board and no ticket.
+
 ```yaml
 experimental: { jira: true }     # or github, or tasks for SessionBay Tasks
 projects:

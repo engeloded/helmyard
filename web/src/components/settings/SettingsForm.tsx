@@ -5,6 +5,9 @@ import { Button } from '@/components/ui/button'
 import { addEntry, moveEntry, removeEntry, setValue, valueAt, type Group, type Named, type Path, type Value } from '@/lib/config/configText'
 import { freshEntry, labelOf, wrongName, type Card, type Part } from '@/lib/config/formPlan'
 import { counts, HOOKS, isKept, rootOf, type Where } from '@/lib/config/roots'
+import { wordOf } from '@/lib/config/words'
+import { bindLogin, changeLogin, loginKey, ticketsOf, type Logins } from '@/lib/config/ticketLogin'
+import { leftLogin } from '@/lib/setupText'
 import { randomTopic } from '@/lib/ntfy'
 import { cn } from '@/lib/utils'
 import { canShow, Control } from './controls'
@@ -25,6 +28,16 @@ interface FormContext {
   installed: string[]
   /** Why an agent cannot be used now, by its name. */
   unavailable?: Record<string, string>
+  /** A choice of a setting that cannot be made before something is installed: why, and the id of the card that does it. */
+  notReady?: NotReady
+  logins: Logins
+}
+
+export interface NotReady {
+  field: string
+  choice: string
+  why: string
+  card: string
 }
 
 /** Some keys can only be the name of an agent of the file. */
@@ -48,18 +61,26 @@ function Problems({ list }: { list: ConfigProblem[] }) {
 }
 
 /** A change of one key, with what a feature that is turned on cannot be without. */
-function change(text: string, root: Group, path: Path, next: Value | undefined): string {
-  const made = setValue(text, path, next)
+function change(text: string, root: Group, saved: Group | null, path: Path, next: Value | undefined): string {
+  // Left and never set are not the same for a source of tickets: what was left is no longer sent to Git.
+  const isLeft = next === undefined && path[0] === 'projects' && path.slice(2).join('.') === 'tasks.mode' && valueAt(saved, path) !== undefined
+  const made = setValue(text, path, isLeft ? 'off' : next)
   const needsTopic = path.join('.') === 'alerts.ntfy.enabled' && next === true && !valueAt(root, ['alerts', 'ntfy', 'topic'])
   return needsTopic ? setValue(made, ['alerts', 'ntfy', 'topic'], randomTopic()) : made
 }
 
-function FieldRow({ field, path, isIdle, root, saved, problems, edit, openText, installed }: FormContext & { field: ConfigField; path: Path; isIdle?: boolean }) {
+function FieldRow({ field, path, isIdle, root, saved, problems, edit, openText, installed, notReady, logins }: FormContext & { field: ConfigField; path: Path; isIdle?: boolean }) {
   const id = useId()
   const value = valueAt(root, path)
   const wrong = problems.filter((p) => isUnder(p, path.join('.')))
   // A switch stands beside its label also on a phone.
+  // What the file has already can stay.
+  const blocked = notReady?.field === field.path && valueAt(saved, path) !== notReady.choice ? notReady : undefined
   const isFlag = field.type === 'flag' && canShow(field, value)
+  const login = loginKey(path)
+  // Before the first key as well: the login can come from the file's own editor.
+  const bind = login === 'site' ? () => bindLogin(root, String(path[1]), logins) : undefined
+  const left = login === 'site' ? leftLogin(ticketsOf(root, String(path[1]), logins)) : ''
   return (
     <div
       id={path.join('.')}
@@ -72,10 +93,11 @@ function FieldRow({ field, path, isIdle, root, saved, problems, edit, openText, 
         </label>
         <p id={`${id}-about`} className="text-xs text-muted-foreground">
           {field.description}
+          {blocked && ` ${wordOf(blocked.choice)} cannot be chosen yet: ${blocked.why}`}
           {field.type === 'command' && ' As on a command line: quotes keep blanks in one argument.'}
         </p>
       </div>
-      <div className="min-w-0 space-y-1">
+      <div className="min-w-0 space-y-1" onFocus={bind} onBlur={bind}>
         {canShow(field, value) ? (
           <Control
             id={id}
@@ -83,15 +105,22 @@ function FieldRow({ field, path, isIdle, root, saved, problems, edit, openText, 
             field={field}
             value={value}
             isWrong={wrong.length > 0}
+            blocked={blocked?.choice}
             isSaved={valueAt(saved, path) !== undefined}
             choices={NAMES_AN_AGENT.test(field.path) ? agentsOf(root, installed) : undefined}
-            onSet={(next: Value | undefined, below?: string) => edit((text) => change(text, root, below ? [...path, below] : path, next))}
+            onSet={(next: Value | undefined, below?: string) => edit((text) => (login ? changeLogin(text, root, saved, logins, path, next) : change(text, root, saved, below ? [...path, below] : path, next)))}
           />
         ) : (
           <Button variant="outline" size="sm" id={id} onClick={() => openText()}>
             Change this one in the file
           </Button>
         )}
+        {blocked && (
+          <button type="button" className="min-tap-44 text-xs text-foreground underline underline-offset-2" onClick={() => document.getElementById(blocked.card)?.scrollIntoView?.({ block: 'start' })}>
+            Go to the install of {wordOf(blocked.choice)}
+          </button>
+        )}
+        {left && <p role="status" className="text-xs">{left}</p>}
         <Problems list={wrong} />
         {isIdle && <p className="text-xs text-muted-foreground">It is not in use as things are chosen, but it has to be right before anything can be saved.</p>}
       </div>
@@ -107,7 +136,7 @@ function brief(entry: Value): string {
 }
 
 function Entry({ group, name, at, count, fields, ...context }: FormContext & { group: Named; name: string; at: number; count: number; fields: ConfigField[] }) {
-  const { root, problems, edit, hasHooks } = context
+  const { root, problems, edit, hasHooks, logins } = context
   const path = [group, name]
   const wrong = problems.some((p) => isUnder(p, path.join('.')))
   const [toggled, setToggled] = useState(false)
@@ -146,7 +175,10 @@ function Entry({ group, name, at, count, fields, ...context }: FormContext & { g
           </>
         )}
         <Tip label={`Remove ${name}`}>
-          <Button variant="ghost" size="sm" className={icon} aria-label={`Remove ${name}`} onClick={() => edit((text) => removeEntry(text, group, name))}>
+          <Button variant="ghost" size="sm" className={icon} aria-label={`Remove ${name}`} onClick={() => {
+            if (group === 'projects') logins.delete(name)
+            edit((text) => removeEntry(text, group, name))
+          }}>
             <Trash2 aria-hidden="true" className="h-4 w-4" />
           </Button>
         </Tip>
@@ -240,7 +272,7 @@ function Kept({ paths }: { paths: string[] }) {
   return <p className="py-3 text-xs text-muted-foreground">Not in use now, but kept in the config file: {paths.map(labelOf).join(', ')}.</p>
 }
 
-type Given = Omit<FormContext, 'installed'> & {
+type Given = Omit<FormContext, 'installed' | 'logins'> & {
   fields: ConfigField[]
   cards: Card[]
   extras?: Record<string, ReactNode>
@@ -249,7 +281,8 @@ type Given = Omit<FormContext, 'installed'> & {
 /** SettingsForm shows the keys of one section that count as things are chosen, and changes the text
  *  of the file. One that does not count is shown all the same while it is wrong. */
 export function SettingsForm({ fields, cards, extras, ...given }: Given) {
-  const context = { ...given, installed: fields.find((field) => field.path === 'agents.*.harness')?.choices ?? ['claude', 'codex'] }
+  const [logins] = useState<Logins>(() => new Map())
+  const context = { ...given, logins, installed: fields.find((field) => field.path === 'agents.*.harness')?.choices ?? ['claude', 'codex'] }
   const { root, problems, hasHooks } = given
   const where: Where = { root, fields, hasHooks }
   const all = cards.flatMap(({ parts }) => parts).map(pathOf)

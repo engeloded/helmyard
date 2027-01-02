@@ -538,6 +538,7 @@ func TestTheSameTunnelAgainRestarts(t *testing.T) {
 		if status, raw := r.change("PUT", "/api/remote", putCloud); status != 202 || r.service.restarted == restarts {
 			t.Errorf("%d %s", status, raw)
 		}
+		r.server.releaseRestart() // it did not come, and its minute is over
 	}
 	r.declines("PUT", "/api/remote", strings.Replace(putCloud, "me@example.com", "you@example.com", 1), "restart_first")
 	creates := 0

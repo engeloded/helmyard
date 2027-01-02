@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -20,6 +21,37 @@ import (
 	"github.com/engeloded/sessionbay/internal/tracker/github"
 	"github.com/engeloded/sessionbay/internal/tracker/jiracloud"
 )
+
+// taskEngine is the ticket engine for the setup, nil where it cannot be installed. It looks for Python as a session
+// does, since a service can have a shorter path.
+func taskEngine(engine *tasks.Tasks, uid int, program func(string) (string, error)) func(io.Writer) *tasks.Tasks {
+	if engine == nil || uid == 0 {
+		return nil
+	}
+	return func(out io.Writer) *tasks.Tasks {
+		own := *engine
+		own.Out, own.LookPath = out, program
+		return &own
+	}
+}
+
+// leftBoards says whether a board is of a project that the file gives another source, or none. Such a board is not
+// sent to Git. One of a project about which the file says nothing is: it may be used on the command line alone.
+func leftBoards(c *config.Config) func(root string) bool {
+	all := []tracker.Project{}
+	for _, name := range c.ProjectOrder {
+		one := tracker.Project{Name: name, Folder: c.Projects[name].Folder}
+		if c.Projects[name].Tasks.Mode == config.TasksBuiltin {
+			one.Source = &builtin.Source{} // never asked: of two projects with one folder, this one counts
+		}
+		all = append(all, one)
+	}
+	projects := tracker.NewProjects(all)
+	return func(root string) bool {
+		of, isBuiltin := projects.Of(root)
+		return !isBuiltin && of.Name != "" && slices.Contains(c.Given, "projects."+of.Name+".tasks.mode")
+	}
+}
 
 // jiraCaches are the files with what each project's Jira said last, also the one of an older version.
 const jiraCaches = "jira-cache*.json"
