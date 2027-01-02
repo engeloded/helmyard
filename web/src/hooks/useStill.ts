@@ -10,9 +10,11 @@ export const TAP_MS = 500
 export function useStill() {
   const [isStill, setStill] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const isPressed = useRef(false)
 
   const release = () => {
     clearTimeout(timer.current)
+    isPressed.current = false
     setStill(false)
   }
   const hold = () => {
@@ -32,13 +34,17 @@ export function useStill() {
     holds: {
       // A list can appear beneath an unmoving pointer as a page opens.
       onPointerMove: byMouse,
-      onPointerDown: hold,
+      onPointerDown: () => {
+        isPressed.current = true
+        hold()
+      },
       onPointerCancel: release, // the finger scrolls
       onPointerLeave: (event: PointerEvent) => (event.pointerType === 'mouse' ? release() : letGo()),
       onKeyDownCapture: hold,
       // A click leaves the focus there too, and the user is elsewhere by then.
       onFocusCapture: (event: FocusEvent) => event.target.matches(':focus-visible') && hold(),
-      onBlurCapture: (event: FocusEvent) => !event.currentTarget.contains(event.relatedTarget) && release(),
+      // A press can take the focus away before its click. Safari gives it to no link or button.
+      onBlurCapture: (event: FocusEvent) => !isPressed.current && !event.currentTarget.contains(event.relatedTarget) && release(),
     },
   }
 }

@@ -81,6 +81,7 @@ func TestAnAddressIsCheckedSavedAndRemoved(t *testing.T) {
 		t.Fatalf("%+v, restarts %d", got, r.service.restarted)
 	}
 	r.server.cfg.Remote = r.server.recordNow() // as the next start does
+	r.server.releaseRestart()
 	if got := r.remoteStatus(); !got.InForce || !slices.Equal(got.Origins, []string{"https://tunnel.example", yard}) {
 		t.Fatalf("%+v", got)
 	}
@@ -182,6 +183,7 @@ func TestThePageKeepsItsOwnAddress(t *testing.T) {
 	if status, raw := r.call("DELETE", "/api/remote?leave=true", "", there); status != 202 || r.service.restarted != 1 {
 		t.Errorf("%d %s", status, raw)
 	}
+	r.server.releaseRestart() // as the next start does
 	r.check(remote.Save(r.dir, remote.Record{Way: remote.Other, Origin: "https://old.example"}))
 	if status, raw := r.call("DELETE", "/api/remote", "", browser(cookie, with("Origin", r.page))); status != 202 {
 		t.Errorf("from this machine: %d %s", status, raw)

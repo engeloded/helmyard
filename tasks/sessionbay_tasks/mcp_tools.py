@@ -151,6 +151,21 @@ def _writes(project: Project) -> list[types.Tool]:
             ("epic_id", "members"),
         ),
         _tool(
+            "task_restructure",
+            "Merge, split, move or bulk-change tickets in one step, all or nothing. Call it without apply first: it "
+            "changes nothing, and gives the result, the problems and the code for expect. There is no undo. "
+            "Operations, in order: {op:merge, tickets, into}; {op:split, ticket, original:close|keep|epic, "
+            "parts:[{title, name?, body?, depends_on?, members?, and fields}]}; {op:move, tickets, to:epic|null, "
+            "from?, before?}; {op:change, tickets, set?, add?, remove?}. @name is a part made earlier.",
+            {
+                "operations": {"type": "array", "items": {"type": "object"}},
+                "active": _texts("tickets in progress that may be touched"),
+                "apply": {"type": "boolean", "default": False},
+                "expect": _text("needed with apply"),
+            },
+            ("operations",),
+        ),
+        _tool(
             "task_update",
             f"Change the given fields of a ticket. The others stay. {_ACK}",
             {
@@ -159,7 +174,7 @@ def _writes(project: Project) -> list[types.Tool]:
                 "priority": _choice(PRIORITIES),
                 "depends_on": _texts("replaces those it has"),
                 "component": _text(),
-                "body": _text("replaces the ticket's text"),
+                "body": _text("replaces the ticket's text, as task_read gives it"),
                 "classification": _choice(CLASSIFICATIONS),
                 "labels": _texts("replaces those it has" + (f"; {note}" if note else "")),
                 "allowed_models": _texts("replaces those it has"),
@@ -281,6 +296,12 @@ def _maintenance(project: Project) -> list[types.Tool]:
             "missing fields, labels, and on a board of files whether folders, names and INDEX.md fit. "
             "Returns {errors, warnings, ticket_count, ok}.",
             strictness if project.labels.required is not None else {},
+        ),
+        _tool(
+            "task_publication",
+            "Say how far the board is sent to its private Git repository: {state, reason, ...}, where state is "
+            "off, stopped, failing, pending or current. A ticket that is not listed as waiting has arrived at "
+            "the revision that task_read shows, unless whole_board_waits.",
         ),
         _tool(
             "task_check_branch",

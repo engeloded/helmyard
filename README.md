@@ -37,6 +37,7 @@ _Made-up projects and stand-in agents. The [website](https://engeloded.github.io
   conversation on the machine, even one that SessionBay never started.
 - **Git and pull requests.** See the branch, the diffs and the last commits of a session, and which of your GitHub pull requests
   failed or can be merged.
+- **Tickets**, optional: a page for the tickets of Jira Cloud, GitHub Issues or boards on your machine, to start sessions from.
 
 **Wherever you work**
 

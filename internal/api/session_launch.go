@@ -3,10 +3,10 @@ package api
 import (
 	"cmp"
 	"context"
+	"path/filepath"
 	"slices"
 
 	"github.com/engeloded/sessionbay/internal/config"
-	"github.com/engeloded/sessionbay/internal/overview"
 	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
@@ -19,14 +19,6 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 		Temporary: body.Temporary,
 	}
 	cfg := s.cfg.Config
-	var view *overview.View
-	var err error
-	if req.GroupName, view, err = s.launchGroup(body); err != nil {
-		return req, err
-	}
-	if body.TicketKey != "" && !view.IsTicket(body.TicketKey) {
-		return req, invalidRequest("ticket_key is not a ticket's key")
-	}
 	var action config.Action
 	if body.Action != "" {
 		i := slices.IndexFunc(cfg.Actions, func(a config.Action) bool { return a.Name == body.Action })
@@ -48,10 +40,24 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 		return req, err
 	}
 	if req.Cwd == "" {
-		req.Cwd = cmp.Or(s.projectFolder(body.TicketKey), parent.Cwd)
+		folder, err := s.launchFolder(ctx, body)
+		if err != nil {
+			return req, err
+		}
+		req.Cwd = cmp.Or(folder, parent.Cwd)
 	}
 	if req.Cwd == "" {
 		return req, invalidRequest("cwd is required")
+	}
+	// What is checked is the very folder that the agent opens in. One that cannot be resolved is refused there.
+	if real, err := filepath.EvalSymlinks(req.Cwd); err == nil && filepath.IsAbs(req.Cwd) {
+		req.Cwd = real
+	}
+	if req.TicketProject, err = s.projectOfTicket(ctx, body, req.Cwd); err != nil {
+		return req, err
+	}
+	if req.GroupName, err = s.launchGroup(body, req.Cwd); err != nil {
+		return req, err
 	}
 	if body.Shell {
 		if body.Agent != "" || body.Model != "" || body.Effort != "" || body.PermissionMode != "" || body.Prompt != "" || body.Action != "" || body.Temporary {
@@ -74,21 +80,20 @@ func (s *Server) launchRequest(ctx context.Context, body launchBody) (supervisor
 	return req, err
 }
 
-// launchGroup is the group that a new session is put into, with the view of the sessions it was looked up in.
-func (s *Server) launchGroup(body launchBody) (string, *overview.View, error) {
+// launchGroup is the group_name of a new session in the folder.
+func (s *Server) launchGroup(body launchBody, folder string) (string, error) {
 	group, err := cleanGroup(body.Group)
-	if err != nil {
-		return "", nil, err
-	}
-	_, view, err := s.view()
 	if err != nil || body.Join == nil {
-		return group, view, err
+		return group, err
 	}
 	if body.Group != "" {
-		return "", view, invalidRequest("give group or join, not both")
+		return "", invalidRequest("give group or join, not both")
 	}
-	group, err = joinGroup(view, "", *body.Join)
-	return group, view, err
+	_, view, err := s.view()
+	if err != nil {
+		return "", err
+	}
+	return joinGroup(view, "", folder, *body.Join)
 }
 
 // agentToRun is the configured agent, with the model it is to use: "" for the agent's own.

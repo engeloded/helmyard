@@ -8,6 +8,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startDaemon, stopDaemon } from './daemon'
+import { restartAsked } from './helpers'
 import { makeRun } from './setup'
 import { STATE_ENV } from './state'
 
@@ -69,9 +70,9 @@ async function shot(page: Page, name: string) {
   await page.evaluate(() => (document.documentElement.className = 'dark'))
 }
 
-async function restarted(ask: () => Promise<void>, address: string) {
+async function restarted(page: Page, ask: () => Promise<void>, address: string) {
   await ask()
-  await expect.poll(() => fs.existsSync(inRoot('restart-wanted'))).toBe(true)
+  await restartAsked(page, run.state.root)
   await stopDaemon(run.state)
   await startDaemon(run.state, address)
 }
@@ -86,7 +87,7 @@ test('a new install opens its setup, installs the hooks on a click and has Codex
   expect(await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
   const next = () => page.getByRole('button', { name: 'Next' }).click()
   const fits = () => expect.poll(() => page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
-  for (const name of ['Permissions', 'Projects', 'Alerts']) {
+  for (const name of ['Permissions', 'Projects', 'Tasks', 'Alerts']) {
     await next()
     await expect(step(page, name)).toBeVisible()
     await fits()
@@ -132,7 +133,7 @@ test('a new install opens its setup, installs the hooks on a click and has Codex
   await next()
   await expect(step(page, 'Finish')).toContainText('Then: set up Tailscale')
   await shot(page, 'setup-finish')
-  await restarted(() => page.getByRole('button', { name: 'Finish' }).click(), new URL(run.state.apiURL).host)
+  await restarted(page, () => page.getByRole('button', { name: 'Finish' }).click(), new URL(run.state.apiURL).host)
   // The guided steps of the way that was chosen.
   await expect(page).toHaveURL(/\/settings\/remote$/, { timeout: 20_000 })
   const address = page.getByRole('region', { name: 'Address' })
@@ -202,12 +203,12 @@ test('the address can be opened to the network, where a browser still has to log
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
   await page.goto(new URL('/setup', links()[0]).href)
   await expect(step(page, 'Agents')).toContainText('Claude Code')
-  for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Next' }).click()
+  for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('radio', { name: /Everyone/ }).check()
   await expect(page.getByRole('note')).toContainText('plain HTTP')
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Next' }).click()
-  await restarted(() => page.getByRole('button', { name: 'Finish' }).click(), '')
+  await restarted(page, () => page.getByRole('button', { name: 'Finish' }).click(), '')
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached({ timeout: 20_000 })
   expect(fs.readFileSync(file, 'utf8')).toBe(`listen: "0.0.0.0:${port}"\n`)
 
@@ -293,7 +294,7 @@ for (const from of ['Home', 'the Settings']) test(`logged in at the https addres
     await card.getByRole('button', { name: 'Close the plain address' }).click()
     await expect(card).toContainText('SessionBay restarts')
     await shot(page, `close-restarting${where && '-settings'}`)
-    await restarted(async () => {}, '')
+    await restarted(page, async () => {}, '')
     await expect(page.getByText('The plain address is closed', { exact: true })).toBeVisible({ timeout: 20_000 })
     await expect(card).toHaveCount(0)
     // The written file is taken for the page's own, so nothing asks to undo the close.

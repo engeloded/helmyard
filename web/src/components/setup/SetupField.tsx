@@ -8,6 +8,8 @@ interface Props {
   path: string
   value: Value
   choices?: string[]
+  /** Where the same setting is there more than once. */
+  id?: string
   /** In place of the words of the Settings. */
   about?: string
   /** undefined goes back to the default. */
@@ -15,10 +17,10 @@ interface Props {
 }
 
 /** One setting, with the control and the words that the Settings have for it. */
-export function SetupField({ fields, path, value, choices, about, onSet }: Props) {
+export function SetupField({ fields, path, value, choices, about, id: own, onSet }: Props) {
   const field = fields.find((one) => one.path === path)
   if (!field) return null
-  const id = `setup-${path}`
+  const id = own ?? `setup-${path}`
   return (
     <div className={field.type === 'flag' ? 'flex items-start justify-between gap-3' : 'space-y-1.5'}>
       <div className="min-w-0 space-y-0.5">

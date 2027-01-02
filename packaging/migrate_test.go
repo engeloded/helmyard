@@ -247,12 +247,7 @@ func (o *oldInstall) shortcuts(addr, method, body string) string {
 
 func TestMigration(t *testing.T) {
 	needSystemdStubs(t)
-	before := untouched(t)
-	defer func() {
-		if after := untouched(t); after != before {
-			t.Errorf("the account's own files changed:\n%s\nwere\n%s", after, before)
-		}
-	}()
+	keepAccount(t)
 	source := sourceCopy(t)
 	pages(t, source)
 	key := newKey(t)
@@ -329,7 +324,38 @@ func TestMigration(t *testing.T) {
 		o := newOldInstall(t, web, server.URL)
 		// A proxy or tunnel of the user's own is no reason to stop.
 		write(t, filepath.Join(o.data, "remote.json"), `{"version":1,"way":"other","origin":"https://h.example.com"}`, 0o600)
-		data, config := files(t, o.data), files(t, o.config)
+		// A board that is being published when the service stops.
+		sent, sending := filepath.Join(o.data, "tasks", "boards", "sent"), filepath.Join(o.data, "tasks", "engine", "1", "taskctl.py")
+		write(t, sent, "no", 0o600)
+		write(t, sending, "import os, sys, time\nwhile not os.path.exists(sys.argv[-1]): time.sleep(0.1)\ntime.sleep(3)\nopen(sys.argv[-2], 'w').write('yes')\n", 0o600)
+		publisher := exec.Command("python3", "-I", sending, "publish", "--background", sent, o.path(".local", "share", "sessionbay"))
+		check(t, publisher.Start())
+		t.Cleanup(func() { _ = publisher.Process.Kill() })
+		go func() { _ = publisher.Wait() }()
+		// A ticket that an agent of an open session changes after the last copy, and before that session is closed.
+		late := filepath.Join(o.data, "tasks", "boards", "late")
+		write(t, late, "no", 0o600)
+		over := make(chan struct{})
+		defer close(over)
+		go func() {
+			for {
+				select {
+				case <-over:
+					return
+				case <-time.After(time.Millisecond):
+				}
+				calls, _ := os.ReadFile(filepath.Join(o.state, "calls"))
+				if _, copied, ok := strings.Cut(string(calls), "--user stop sessionbay.service"); ok && strings.Contains(copied, "start sessionbay.service") {
+					// With a project that is made meanwhile. The test writes no more once the board is there.
+					_ = os.MkdirAll(filepath.Join(o.config, "tasks"), 0o700)
+					_ = os.WriteFile(filepath.Join(o.config, "tasks", "late.yaml"), []byte("folder: "+o.data+"/notes\n"), 0o600)
+					_ = os.Symlink(filepath.Join(o.data, "notes", "linked.yaml"), filepath.Join(o.config, "tasks", "linked.yaml"))
+					_ = os.WriteFile(late, []byte("yes"), 0o600)
+					return
+				}
+			}
+		}()
+		data, config := strings.Replace(files(t, o.data), sent+"\x00no\x00", sent+"\x00yes\x00", 1), files(t, o.config)
 		out, err := o.migrate("--yes")
 		if err != nil {
 			calls, _ := os.ReadFile(filepath.Join(o.state, "calls"))
@@ -356,6 +382,18 @@ func TestMigration(t *testing.T) {
 			raw, err := os.ReadFile(o.path(parts...))
 			check(t, err)
 			return string(raw)
+		}
+		if got := read(".local", "share", "sessionbay", "tasks", "boards", "sent"); got != "yes" || !strings.Contains(out, "Waiting until a ticket board is published") {
+			t.Errorf("the board was copied while it was published: %q", got)
+		}
+		if got := read(".local", "share", "sessionbay", "tasks", "boards", "late"); got != "yes" {
+			t.Errorf("a ticket that was changed during the move was left behind: %q", got)
+		}
+		if got, want := read(".config", "sessionbay", "tasks", "late.yaml"), "folder: "+o.path(".local", "share", "sessionbay")+"/notes\n"; got != want {
+			t.Errorf("a project that was made during the move: %q", got)
+		}
+		if got, err := os.Readlink(o.path(".config", "sessionbay", "tasks", "linked.yaml")); err != nil || got != o.path(".local", "share", "sessionbay", "notes", "linked.yaml") {
+			t.Errorf("a linked project that was made during the move: %q %v", got, err)
 		}
 		// What the server keeps of a session and of the user's choices.
 		for i, want := range []string{"group: name:kept-group", "temporary: yes"} {
@@ -393,6 +431,7 @@ func TestMigration(t *testing.T) {
 		if got := read(".claude", "settings.json"); strings.Contains(got, "helmyard") || !strings.Contains(got, "my-own-hook") || !strings.Contains(got, "sessionbay-hook") {
 			t.Errorf("hooks: %s", got)
 		}
+		check(t, os.RemoveAll(filepath.Join(o.config, "tasks")))
 		if now := files(t, o.config); now != config {
 			t.Errorf("the old configuration changed")
 		}

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import dataclasses
 import json
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -17,10 +18,12 @@ import mcp.types as types
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
 
+from sessionbay_tasks import publication_status, publish_commands
 from sessionbay_tasks.backend import TaskBackend
 from sessionbay_tasks.branch import check_branch
 from sessionbay_tasks.errors import TaskCoreError
 from sessionbay_tasks.filters import label_filter
+from sessionbay_tasks.ids import TicketIds
 from sessionbay_tasks.labels import EnforcementMode
 from sessionbay_tasks.mcp_tools import DEFAULT_PAGE_LIMIT, DETAIL_LEVELS, MAX_PAGE_LIMIT, tools_for
 from sessionbay_tasks.model import (
@@ -32,6 +35,10 @@ from sessionbay_tasks.model import (
     TicketType,
 )
 from sessionbay_tasks.settings import Project
+from sessionbay_tasks.sqlite_backend import SqliteBackend
+from sessionbay_tasks.text_check import refuse_fields_in_text, refuse_new_text
+from sessionbay_tasks.ticket_file import author_text
+from sessionbay_tasks.update_validation import given_dependencies
 
 _SNIPPET_CHARS = 180
 
@@ -51,7 +58,11 @@ def _detail(args: dict) -> str:
     return detail
 
 
-def ticket_to_dict(t: Ticket, *, detail: str = "summary", snippet: str | None = None) -> dict[str, Any]:
+def ticket_to_dict(
+    ids: TicketIds, t: Ticket, *, detail: str = "summary", snippet: str | None = None
+) -> dict[str, Any]:
+    """With *detail* "full" the ``text`` is what the author wrote: the table of fields above it is the other keys,
+    and ``task_update`` takes the text alone."""
     shown: dict[str, Any] = {"id": t.id}
     if detail != "ids":
         shown.update({
@@ -65,13 +76,16 @@ def ticket_to_dict(t: Ticket, *, detail: str = "summary", snippet: str | None = 
             "classification": t.classification.value,
         })
     if detail == "full":
+        text, editable = author_text(ids, t)
         shown.update({
             "created": t.created,
             "updated": t.updated,
             "related": t.related,
-            "body": t.body,
+            "text": text,
+            **({} if editable else {"text_editable": False}),
             "labels": list(t.labels),
             "allowed_models": list(t.allowed_models),
+            **({"replaced_by": list(t.replaced_by)} if t.replaced_by else {}),
             **({"revision": t.revision} if t.revision is not None else {}),
         })
     if snippet is not None:
@@ -120,9 +134,13 @@ class TaskTools:
             "task_create_chunk": self._create_chunk,
             "task_attach_chunk_members": self._attach_chunk_members,
             "task_read": lambda backend, args: ticket_to_dict(
-                backend.read(args["ticket_id"]), detail="full"
+                project.ids, backend.read(args["ticket_id"]), detail="full"
             ),
             "task_update": self._update,
+            "task_restructure": lambda backend, args: backend.restructure(
+                {key: value for key, value in args.items() if key not in ("apply", "expect")},
+                apply=args.get("apply", False), expect=args.get("expect"),
+            ),
             "task_archive": self._archive,
             "task_reject": self._reject,
             "task_list": self._list,
@@ -138,6 +156,7 @@ class TaskTools:
             "task_board": lambda backend, _args: backend.board(),
             "task_release_rollup": lambda backend, _args: backend.release_rollup(),
             "task_validate": self._validate,
+            "task_publication": lambda backend, _args: publish_commands.publication(backend)[1],
         }
 
     def call(self, name: str, args: dict) -> list[types.TextContent]:
@@ -154,7 +173,13 @@ class TaskTools:
         self._check()
         if name == "task_check_branch":  # needs no board
             return check_branch(Path(args["path"]), self._project.files.branch)
-        return self._handlers[name](self._open_backend(), args)
+        backend = self._open_backend()
+        found = self._handlers[name](backend, args)
+        told = publication_status.short(self._project, backend.publication) if isinstance(backend, SqliteBackend) else None
+        failure = backend.backup_failure if isinstance(backend, SqliteBackend) else None
+        return {
+            **found, **({"publication": told} if told is not None else {}), **({"backup": failure} if failure is not None else {}),
+        } if told is not None or failure is not None else found
 
     # ------------------------------------------------------------------ writes
 
@@ -185,6 +210,9 @@ class TaskTools:
             labels=tuple(args.get("labels", [])),
             allowed_models=tuple(args.get("allowed_models", [])),
         )
+        refuse_fields_in_text(self._project, template)
+        dependencies = given_dependencies(self._project.ids, backend.read, template.depends_on)
+        template = dataclasses.replace(template, depends_on=dependencies)
         return self._ack(backend.create_next(template, commit=args.get("commit", True)), (
             "title", "type", "priority", "status", "component", "depends_on",
             "effort", "related", "body", "classification", "labels", "allowed_models",
@@ -226,6 +254,8 @@ class TaskTools:
             "allowed_models": tuple,
         }
         changes = {field: to(args[field]) for field, to in convert.items() if field in args}
+        if "body" in changes:
+            refuse_new_text(backend, args["ticket_id"], changes["body"])
         ticket = backend.update(args["ticket_id"], **changes, **self._write_options(args))
         return self._ack(ticket, changes)
 
@@ -259,7 +289,7 @@ class TaskTools:
         )
         shown = {**args, "detail": detail, "include_archived": include_archived}
         selected, page = self._page(tickets, shown, "task_list")
-        return {"items": [ticket_to_dict(t, detail=detail) for t in selected], "page": page}
+        return {"items": [ticket_to_dict(self._project.ids, t, detail=detail) for t in selected], "page": page}
 
     def _search(self, backend: TaskBackend, args: dict) -> dict[str, Any]:
         detail, term = _detail(args), args["term"]
@@ -269,7 +299,7 @@ class TaskTools:
         selected, page = self._page(tickets, shown, "task_search")
         items = [
             ticket_to_dict(
-                t, detail=detail, snippet=matched_snippet(t, term) if detail != "ids" else None
+                self._project.ids, t, detail=detail, snippet=matched_snippet(t, term) if detail != "ids" else None
             )
             for t in selected
         ]
@@ -279,7 +309,7 @@ class TaskTools:
         detail = _detail(args)
         found = backend.deps(args["ticket_id"])
         return {
-            key: [ticket_to_dict(t, detail=detail) for t in found[key]]
+            key: [ticket_to_dict(self._project.ids, t, detail=detail) for t in found[key]]
             for key in ("depends_on", "depended_on_by")
         }
 
@@ -296,7 +326,7 @@ class TaskTools:
         elsewhere = {end for edge in edges for end in (edge["from"], edge["to"]) if end not in here}
         return {
             "nodes": [
-                *(ticket_to_dict(ticket, detail=detail) for ticket in selected),
+                *(ticket_to_dict(self._project.ids, ticket, detail=detail) for ticket in selected),
                 *({"id": end, "out_of_page": True} for end in sorted(elsewhere, key=self._end_key)),
             ],
             "edges": edges,

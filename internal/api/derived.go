@@ -26,7 +26,9 @@ type Live struct {
 	// Under is the nearest live session above this one, under which the lists show it.
 	Under string `json:"under,omitempty"`
 	// Project is the name of the configured project it belongs to, that of its group's lead for all in one.
-	Project      string     `json:"project,omitempty"`
+	Project string `json:"project,omitempty"`
+	// BoardProject is the one with tickets that its folder is in: it can only be about a ticket of that one.
+	BoardProject string     `json:"board_project,omitempty"`
 	LastActivity *time.Time `json:"last_activity,omitempty"`
 	// Latest is what the agent did or said last, a line of it.
 	Latest *chat.Glance `json:"latest,omitempty"`
@@ -170,11 +172,7 @@ func (s *Server) Refresh(unparseable int) error {
 	out := emptySnapshot()
 	out.UnparseableCount, out.RecoveryCount, out.UpdatedAt = unparseable, len(offered), time.Now().UTC()
 	out.Pulls = s.pullCounts()
-	if s.cfg.Tickets != nil {
-		if at := s.cfg.Tickets.State().ChangedAt; !at.IsZero() {
-			out.TicketsUpdatedAt = &at
-		}
-	}
+	out.TicketsUpdatedAt = s.ticketsChanged()
 	waits := s.needsYou(&out, view)
 	paused := map[string]harness.Limit{}
 	if s.cfg.Paused != nil {
@@ -198,10 +196,13 @@ func (s *Server) Refresh(unparseable int) error {
 		live, sessions = append(live, row), append(sessions, session)
 		exited[row.ID] = session.AgentExited
 	}
-	held := s.activitiesHeld()
+	held, find := s.activitiesHeld(), s.cfg.Tickets.Finder()
 	for i, row := range live {
 		under, helperOf := view.Above(row.ID, exited)
 		one := Live{Session: sessions[i], HelperOf: helperOf, Under: under, Mail: mail[row.ID], Activity: activity[row.ID], ActivityHeld: held[row.ID], Project: s.projectOf(row.Cwd)}
+		if p, ok := find(row.Cwd); ok {
+			one.BoardProject = p.Name
+		}
 		if file := s.readTranscript(row); file.path != "" {
 			seen[transcriptKey(row)] = file
 			one.LastActivity, one.Latest = &file.at, file.latest
@@ -231,6 +232,14 @@ func (s *Server) Refresh(unparseable int) error {
 	}
 	s.feed.transcripts = seen
 	s.feed.publish(out)
+	return nil
+}
+
+// ticketsChanged is when some tickets changed, nil where none did.
+func (s *Server) ticketsChanged() *time.Time {
+	if at := s.cfg.Tickets.Changed(); !at.IsZero() {
+		return &at
+	}
 	return nil
 }
 

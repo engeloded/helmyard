@@ -3,7 +3,7 @@
 
 DIST := internal/webui/dist
 
-.PHONY: build web release lint test test-web test-tasks e2e e2e-small e2e-lxc e2e-vm
+.PHONY: build web release lint test test-web test-tasks test-live-github e2e e2e-small e2e-lxc e2e-vm
 
 build: web
 	go build -trimpath -o bin/sessionbay ./cmd/sessionbay
@@ -49,6 +49,10 @@ tasks/.venv/ready: tasks/requirements.txt tasks/requirements-test.txt
 	tasks/.venv/bin/python -m pip install --quiet --disable-pip-version-check --require-hashes --no-deps \
 	    --only-binary :all: -r tasks/requirements.txt -r tasks/requirements-test.txt
 	touch $@
+
+# Writes to real GitHub with your gh, only in a private repository with "throwaway" in its name.
+test-live-github:
+	SESSIONBAY_LIVE_GITHUB_REPO="$(REPO)" go test -tags githublive -count=1 -run '^TestLive' -v ./internal/tracker/github
 
 e2e: build
 	cd web && npm run test:e2e

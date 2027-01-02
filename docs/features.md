@@ -237,6 +237,60 @@ conversation the first time and remembers what it found as the conversation grow
 can change what can be confirmed. If several pull requests were created or the URL is outside the part that was checked, use
 Attach PR. You can replace or remove an attachment. Open in SessionBay opens its details, and Open on GitHub opens a browser tab.
 
+## Tickets
+
+A project can show its tickets on a Tasks page, from Jira Cloud, GitHub Issues or SessionBay Tasks. A project has none until you
+[choose its source](configuration.md#tickets). On the page you can:
+
+- see the tickets as a **list** or in **columns**, grouped by state or by any field; as a **tree**, where what holds others stands
+  above it; or in **order**: what can start now, and what comes after it. What waits for a ticket that is not listed never counts
+  as ready, and where the source does not tell all, the page says so
+- filter by words and by the values of the tickets. Labels with a prefix, such as `area:web`, are a field of their own. Filters,
+  view, groups and sorting are in the address
+- open a ticket, change it, comment on it and make a new one, as far as its source and your login allow. Jira and GitHub need
+  `write` for that
+- change many tickets at once, at most 100
+- start a session from a ticket with one of your [actions](configuration.md#actions), and link a session to a ticket by hand
+- use the keyboard: `?` lists the keys
+
+A change is only made if the field still has the value that you saw; else the page shows both and you decide. With Jira and GitHub,
+what somebody changes in the instant between that look and the write is overwritten, and the source's history keeps it.
+SessionBay Tasks compares and writes in one step. It asks you before it changes a ticket that is being worked on.
+
+SessionBay Tasks is [installed by hand](install.md#sessionbay-tasks), and its boards have settings of their own behind the gear of
+the page. [How it works](tasks-design.md) describes it.
+
+### What each source can do
+
+| | SessionBay Tasks | Jira Cloud | GitHub Issues |
+|---|---|---|---|
+| Boards | its projects | my tickets, each project of `boards` | my issues, each repository of `boards` |
+| Change | everything a ticket has: title, type, status, priority, component, effort, labels, models, what it waits for, text | title, status, priority, labels | title, status, labels, assignees, text, milestone, parent, sub-issues, blocked by |
+| New ticket | yes | in a project, for types that ask for no more than the form has | in a repository |
+| Comments | none | read and write | read and write |
+| History | its log, kept since the board had one; boards in files have theirs in Git | changelog | timeline |
+| Closed tickets, search in all texts | yes | in a project | in a repository, my issues too |
+| Many at once | all or none | one after the other | one after the other |
+| Merge, split, order in an epic | yes | no | no |
+
+**Relations on GitHub.** `depends_on`, `members` and `parent` can be changed: an entry is `owner/repo#12`, or `#12` in the issue's own repository.
+What is added has to be in one of `boards` or in the changed issue's own repository, and anything else is refused before GitHub is asked. What
+is there can be taken away wherever it is. A sub-issue that has another parent is not moved by adding it: its own `parent` is changed for that.
+In a repository the open milestones can be chosen. "My issues" spans several, so there the title is typed and looked up. GitHub's Projects are
+not part of this.
+Of an issue in none of `boards` only the key and the address are shown, not its title or status.
+While it is open it still counts as what blocks an issue, and it counts among the closed sub-issues once it is closed.
+
+A list that a source cuts short says so on the opened ticket: its sub-issues, what it waits for, what it blocks and its history.
+A board has no such mark. Where a repository has more than 100 open milestones, the title is typed and looked up, and
+where a project of Jira has more ticket types than the 20 that are looked at, the board says so.
+
+A repository that was renamed or transferred has to be named anew in `boards`: GitHub follows the old name everywhere but in a
+search. Until then its board says the new name and cannot be used, and nothing is written there.
+
+A login that may not do something on one ticket does not get it offered there. In a repository of others you can change your own issues, one
+at a time.
+
 ## Pull requests
 
 SessionBay can show your open pull requests on GitHub and those that wait for your review: which failed, which can be merged,

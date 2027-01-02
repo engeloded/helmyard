@@ -88,10 +88,10 @@ func TestHelpOfOneCommand(t *testing.T) {
 			}
 		}
 	}
-	if code, out := command("send", "--nonsense"); code != exitUsage || !strings.Contains(out, "not defined: -nonsense") || !strings.Contains(out, usage()) {
+	if code, out := command("send", "--nonsense"); code != exitUsage || !strings.Contains(out, "not defined: -nonsense") || !strings.Contains(out, usageText) {
 		t.Errorf("a mistake: %d %s", code, out)
 	}
-	if code, out := command("help"); code != exitOK || out != usage() {
+	if code, out := command("help"); code != exitOK || out != usageText {
 		t.Errorf("%d %s", code, out)
 	}
 	for name := range commands {

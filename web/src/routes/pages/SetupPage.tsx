@@ -12,6 +12,7 @@ import { MachineStep } from '@/components/setup/MachineStep'
 import { SetupField } from '@/components/setup/SetupField'
 import { FolderStep, type WrongFolders } from '@/components/setup/FolderStep'
 import { NetworkWarning } from '@/components/settings/NetworkWarning'
+import { TasksStep } from '@/components/setup/TasksStep'
 import { RecoveryStep } from '@/components/setup/RecoveryStep'
 import { Button } from '@/components/ui/button'
 import type { RemoteWay } from '@/api/remote'
@@ -22,9 +23,10 @@ import { useAgentHooks } from '@/hooks/useAgentHooks'
 import { useEditorSetup } from '@/hooks/useEditorSetup'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSetup, type Outcome } from '@/hooks/useSetup'
+import { useTasksSetup } from '@/hooks/useTasksSetup'
 import { errorMessage } from '@/lib/errorMessage'
 import { isLoopback, writeListen } from '@/lib/listen'
-import { applyDraft, isWrapperEmpty, wrongDraft } from '@/lib/setupText'
+import { applyDraft, hasOldTasks, isJiraUntouched, isWrapperEmpty, wrongDraft, wrongTasks } from '@/lib/setupText'
 import { Alert } from '@/components/ui/alert'
 
 const WAY_NAMES: Record<RemoteWay, string> = { tailscale: 'Tailscale', cloudflare: 'Cloudflare', other: 'your own https address' }
@@ -85,13 +87,14 @@ export function SetupPage() {
   const hooks = useAgentHooks()
   const editor = useEditorSetup()
   const hasEditor = editor.setup?.supported ?? false
-  const steps = ['Agents', 'Permissions', 'Projects', 'Alerts', 'After a reboot', hasEditor ? 'Hooks and VS Code' : 'Hooks', 'This machine', 'Other devices', 'Finish']
+  const steps = ['Agents', 'Permissions', 'Projects', 'Tasks', 'Alerts', 'After a reboot', hasEditor ? 'Hooks and VS Code' : 'Hooks', 'This machine', 'Other devices', 'Finish']
   const [step, setStep] = useState(0)
   const [badFolders, setBadFolders] = useState<WrongFolders>({})
   const [looking, setLooking] = useState(false)
   const name = steps[step]
   usePageTitle('Setup')
   const { info, file, settings, draft, setDraft, failure, saving, outcome } = setup
+  const engine = useTasksSetup(draft?.projects.some((one) => one.tasks.mode === 'builtin' || (name === 'Tasks' && one.name !== '' && one.folder !== '')) ?? false)
 
   let body: ReactNode = <p className="py-10 text-center text-muted-foreground">Looking around…</p>
   let wrong = ''
@@ -99,7 +102,7 @@ export function SetupPage() {
     body = <p className="break-words">The configuration cannot be changed from here: {file.withheld ?? 'it is not valid'}. Its file is {file.path}. The Settings say more.</p>
     wrong = 'unusable'
   } else if (info && file && settings && draft) {
-    wrong = wrongDraft(draft, settings.agents.map((agent) => agent.name))
+    wrong = wrongDraft(draft, settings.agents.map((agent) => agent.name)) || (name === 'Tasks' || name === 'Finish' ? wrongTasks(draft) : '')
     const fields = file.fields
     const hooksDone = hooks.items && hooks.items.length > 0 && hooks.items.every((item) => item.state === 'ok')
     if (name === 'Agents') {
@@ -108,6 +111,8 @@ export function SetupPage() {
       body = <SetupField fields={fields} path="permissions" value={draft.permissions} onSet={(next) => setDraft({ ...draft, permissions: String(next) })} />
     } else if (name === 'Projects') {
       body = <FolderStep draft={draft} onChange={setDraft} wrong={badFolders} />
+    } else if (name === 'Tasks') {
+      body = <TasksStep fields={info.jira_fields} draft={draft} onChange={setDraft} was={settings.projects} engine={engine} hasOldBlock={hasOldTasks(file.text)} />
     } else if (name === 'Alerts') {
       body = (
         <AlertsStep
@@ -146,7 +151,7 @@ export function SetupPage() {
       }
       body = (
         <div className="space-y-3">
-          {changes.length === 0 && !wrong && <p>Nothing changes in the configuration.</p>}
+          {changes.length === 0 && !wrong && <p>{file.restart.needed ? 'The configuration is saved, but not in force yet. Finish restarts SessionBay.' : 'Nothing changes in the configuration.'}</p>}
           {changes.length > 0 && (
             <>
               <p className="break-words">
@@ -169,7 +174,10 @@ export function SetupPage() {
     }
   }
 
-  const isUntouched = name === 'Agents' && draft !== null && isWrapperEmpty(draft)
+  const isUntouched = draft !== null && ((name === 'Agents' && isWrapperEmpty(draft)) || (name === 'Tasks' && isJiraUntouched(draft)))
+  // Chosen but not there, it would leave a Tasks page that only fails. Who has it already can go on.
+  const hadEngine = (project: string) => settings?.projects.some((one) => one.name === project && one.tasks?.mode === 'builtin')
+  const needsEngine = (name === 'Tasks' || name === 'Finish') && !engine.isUsable && (draft?.projects.some((one) => one.tasks.mode === 'builtin' && !hadEngine(one.name)) ?? false)
   const isLast = step === steps.length - 1
   // A wrapper is checked where it is typed: the daemon takes no agent whose program it cannot find.
   const next = async () => {
@@ -181,7 +189,8 @@ export function SetupPage() {
       setLooking(false)
       if (Object.keys(found).length > 0) return setBadFolders({ ...badFolders, ...found })
     }
-    if (name !== 'Agents' || !draft?.wrapper || (await setup.check())) setStep(step + 1)
+    const isChecked = (name === 'Agents' && draft?.wrapper) || (name === 'Tasks' && draft?.projects.some(({ tasks }) => tasks.mode !== 'off'))
+    if (!isChecked || (await setup.check(name === 'Tasks'))) setStep(step + 1)
   }
   // Finishing restarts the daemon, which would cut the install off.
   const editorBusy = editor.setup?.supported === true && editor.setup.job?.running === true
@@ -198,7 +207,10 @@ export function SetupPage() {
         ))}
       </ol>
       <section aria-label={name} className="glass rounded-[1.375rem] p-4 text-sm md:p-6">
-        {outcome ? <Result outcome={outcome} look={file?.restart.look ?? 'sessionbay doctor'} way={way} /> : body}
+        {outcome ? <Result outcome={outcome} look={file?.restart.look ?? 'sessionbay doctor'} way={way} /> : (
+          // What is being looked at does not change meanwhile.
+          <fieldset disabled={saving || looking} className="contents">{body}</fieldset>
+        )}
       </section>
       {(failure || (wrong && wrong !== 'unusable' && !isUntouched)) && !outcome && (
         <Alert className="space-y-2">
@@ -222,17 +234,19 @@ export function SetupPage() {
             </Button>
           )}
           {isLast ? (
-            <Button onClick={() => void setup.finish()} disabled={saving || editorBusy || wrong !== '' || !draft}>
+            <Button onClick={() => void setup.finish()} disabled={saving || editorBusy || engine.isWorking || needsEngine || wrong !== '' || !draft}>
               {saving ? 'Saving…' : 'Finish'}
             </Button>
           ) : (
-            <Button onClick={() => void next()} disabled={saving || looking || !draft || wrong !== ''}>
+            <Button onClick={() => void next()} disabled={saving || looking || !draft || wrong !== '' || needsEngine}>
               Next
             </Button>
           )}
         </div>
       )}
       {!outcome && isLast && editorBusy && <p className="px-1.5 text-sm text-muted-foreground">You can finish once VS Code is done, since SessionBay may restart then.</p>}
+      {!outcome && isLast && needsEngine && !engine.isWorking && <p className="px-1.5 text-sm text-muted-foreground">SessionBay Tasks is not ready yet. Go back to Tasks to install it, or choose something else there.</p>}
+      {!outcome && isLast && engine.isWorking && <p className="px-1.5 text-sm text-muted-foreground">You can finish once SessionBay Tasks is installed, since SessionBay restarts then.</p>}
     </div>
   )
 }

@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { Cove } from '@/components/Cove'
 import { DaemonDownOverlay } from '@/components/DaemonDownOverlay'
 import { Toaster } from '@/components/Toaster'
+import { ElsewhereNotes } from '@/components/tasks/ElsewhereNotes'
 import { ToastProvider } from '@/components/ui/toast'
 import { PaneBar } from '@/components/workspace/PaneBar'
 import { useDaemonLiveness } from '@/hooks/useDaemonLiveness'
@@ -83,6 +84,7 @@ export function PaneShell() {
           </main>
         </div>
         <Toaster toasts={toasts} onDismiss={dismiss} />
+        <ElsewhereNotes />
       </ToastProvider>
     </ShellContext.Provider>
   )

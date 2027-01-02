@@ -17,9 +17,10 @@
 | `sessionbay wait ID`, `events` | Wait for a session, or read what happened |
 | `sessionbay send ID FILE` | Send a message to a session |
 | [`sessionbay progress`](#reporting-progress) | Report how far some work is |
-| `sessionbay doctor` | Find what is wrong and how to fix it |
+| `sessionbay doctor` | Find what is wrong and how to fix it. A login that Jira refused is not sent again without `--fresh` |
 | `sessionbay update` | Install the newest release |
 | `sessionbay servers`, `peers` | [Connect SessionBays](configuration.md#connected-servers) on several machines. `servers add ADDRESS` takes what you give to ssh, or `ssh://me@my-server:2222` for another port |
+| [`sessionbay tasks`, `taskctl`](#tickets) | Install or remove SessionBay Tasks, and work with its tickets |
 | `sessionbay hooks`, `editor` | Install, remove or check the optional parts |
 | [`sessionbay skill`](#the-skill-for-agents) | Install, remove or check the optional skill that tells your agents how to use this command |
 
@@ -61,6 +62,26 @@ delete it if nothing else uses it.
 
 A `cloudflared` that you set up yourself to lead to SessionBay's port is your own: SessionBay does not check who comes through it,
 and `sessionbay doctor` does not look for it.
+
+## Tickets
+
+These are for [SessionBay Tasks](features.md#tickets), the boards on this machine.
+
+| Command | What it does |
+|---|---|
+| `sessionbay tasks install [--mcp]` | Installs it, with Python 3.11 or later. Only `--mcp` downloads packages, for the [MCP server](install.md#sessionbay-tasks) |
+| `sessionbay tasks status` | Says what is installed |
+| `sessionbay tasks uninstall` | Removes it. Boards, tickets and settings stay. It refuses while a project of the configuration uses it, unless `--force` |
+| `sessionbay taskctl project add NAME --root FOLDER` | Makes a board: tickets as files in the repository, or with `--database` in a database outside of it |
+| `sessionbay taskctl list`, `read ID`, `search`, `board` | Read tickets |
+| `sessionbay taskctl create`, `update ID` | Make and change tickets |
+| `sessionbay taskctl mcp` | The MCP server for agents, on standard input and output |
+
+`taskctl` takes the project of the folder that you are in, or `--project`. `sessionbay taskctl --help` lists all, and
+[the design](tasks-design.md) describes import, publishing and backups.
+
+`sessionbay launch --ticket KEY` says which ticket a session is for, and `--action NAME` takes the agent and the reboot setting of
+an [action](configuration.md#actions). Its prompt is not sent.
 
 ## Sessions that work together
 
@@ -123,3 +144,7 @@ sessionbay progress --current 2 --status 'Running checks'
 
 The first step is 1. Calling the command with no updates shows the current report. Use `--blocker` or `--link LABEL=URL`
 to add detail and `--clear` to remove the report. Outside a session, pass `--session ID` or `--group KEY`.
+The key of a ticket's group names its project, as in `ticket:shop/AB-1` or `epic:shop/AB-1`, with the board before the
+ticket where the project's boards can have the same keys. The older `ticket:AB-1` still works here and in `events` and
+`wait` while only one project can have that ticket.
+If a project gets another name or loses its source, a report of such a group stays under the old key.

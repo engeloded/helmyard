@@ -13,7 +13,7 @@ var (
 
 func versionCommand(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
-		fmt.Fprint(stderr, usage())
+		fmt.Fprint(stderr, usageText)
 		return exitUsage
 	}
 	fmt.Fprintf(stdout, "sessionbay %s (commit %s)\n", version, commit)

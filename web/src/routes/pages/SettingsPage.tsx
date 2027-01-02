@@ -18,6 +18,8 @@ import { BrowserRuntimeCard } from '@/components/browser/BrowserRuntimeCard'
 import { GitHubPanel } from '@/components/pulls/GitHubPanel'
 import { UpdatePanel } from '@/components/settings/UpdatePanel'
 import { AgentSkillCard } from '@/components/setup/AgentSkillCard'
+import { ENGINE_CARD } from '@/components/setup/EngineSetup'
+import { TasksPanel } from '@/components/setup/TasksPanel'
 import { HooksPanel } from '@/components/setup/HooksPanel'
 import { ServersPanel } from '@/components/servers/ServersPanel'
 import { NtfySettings } from '@/components/setup/Ntfy'
@@ -27,11 +29,12 @@ import { useAgentHooks } from '@/hooks/useAgentHooks'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useSaveAll } from '@/hooks/useSaveAll'
 import { useSettings } from '@/hooks/useSettings'
+import { useTasksSetup } from '@/hooks/useTasksSetup'
 import { useUnavailableAgents } from '@/hooks/useUnavailableAgents'
 import { readConfig, setValue, valueAt } from '@/lib/config/configText'
 import { planOf } from '@/lib/config/formPlan'
 import { changedSections, placeOf } from '@/lib/config/places'
-import { rootOf } from '@/lib/config/roots'
+import { anyHasBoards, anyHasJira, rootOf } from '@/lib/config/roots'
 import { HOOK_FOLDERS_CARD, isSettingsPath, OWN_SETTINGS, agentOf, sectionAt, SECTIONS, titleOf, type SectionId } from '@/lib/config/sections'
 import { errorMessage } from '@/lib/errorMessage'
 import { setPalette } from '@/lib/palette'
@@ -39,6 +42,8 @@ import { cn } from '@/lib/utils'
 import { useUnsaved } from '@/lib/workspace/edits'
 import { useShell } from '../shellContext'
 import { Alert } from '@/components/ui/alert'
+
+const TICKETS_FROM = 'projects.*.tasks.mode'
 
 /** These can say what runs on this machine. */
 const WITH_COMMANDS: SectionId[] = ['agents', 'projects', 'file']
@@ -85,6 +90,11 @@ export function SettingsPage() {
   const { file, text, change, check, failure, theirs, restart } = settings
   const agents = useAgentConfig(section === 'agents', () => toast({ title: 'Agent settings saved', description: 'Running sessions may need a restart to take them up.' }))
   const hooks = useAgentHooks()
+  const engine = useTasksSetup(section === 'projects', `${file?.revision} ${file?.started_at}`)
+  const { recheck } = settings
+  useEffect(() => {
+    if (engine.isUsable) recheck()
+  }, [engine.isUsable, recheck])
   const unavailable = useUnavailableAgents(file?.revision)
   const hasConfig = settings.dirty && !file?.withheld
   const saveAll = useSaveAll({
@@ -106,7 +116,7 @@ export function SettingsPage() {
   const cards = useMemo(() => planOf(file?.fields ?? []), [file?.fields])
 
   // Of the tickets, only Jira's token can be a command. Its settings are offered only where the feature is on.
-  const hasJira = !!file?.fields.some((field) => field.path === 'tasks.mode') && valueAt(root, ['tasks', 'mode']) === 'jira'
+  const hasJira = !!file?.fields.some((field) => field.path === 'projects.*.tasks.mode') && anyHasJira(valueAt(root, ['projects']))
   const isDirty = settings.dirty || agents.dirty
   const leaving = useBlocker({
     shouldBlockFn: ({ next }) => isDirty && !isSettingsPath(next.pathname) && next.pathname !== '/login',
@@ -185,7 +195,7 @@ export function SettingsPage() {
     }
     return (
       <fieldset key={discards} disabled={busy} className="min-w-0">
-        <SettingsForm fields={file.fields} cards={sectionCards} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} unavailable={unavailable} edit={edit} openText={openText} extras={{ ntfy: <NtfySettings text={text} root={root} remote={file.remote_origin} edit={edit} /> }} />
+        <SettingsForm fields={file.fields} cards={sectionCards} root={root} saved={savedRoot} problems={problems} hasHooks={hasHooks} unavailable={unavailable} notReady={engine.why ? { field: TICKETS_FROM, choice: 'builtin', why: engine.why, card: ENGINE_CARD } : undefined} edit={edit} openText={openText} extras={{ ntfy: <NtfySettings text={text} root={root} remote={file.remote_origin} edit={edit} /> }} />
       </fieldset>
     )
   }
@@ -257,6 +267,15 @@ export function SettingsPage() {
                 {id === 'servers' && <ServersPanel />}
                 {id === 'notifications' && <AlertKindsCard active={id === section} channels={healthz?.alerts} github={healthz?.github} />}
                 {formOf(id === 'agents' ? cards.agents.filter(({ title }) => title !== HOOK_FOLDERS_CARD) : cards[id])}
+                {id === 'projects' && healthz?.tasks === 'on' && anyHasBoards(valueAt(savedRoot, ['projects'])) && (
+                  <p className="px-1.5 text-sm text-muted-foreground">
+                    Each board has settings of its own:{' '}
+                    <Link to="/tasks/settings" className="min-tap-44 text-foreground underline underline-offset-2">
+                      Board settings
+                    </Link>
+                  </p>
+                )}
+                {id === 'projects' && id === section && <TasksPanel engine={engine} />}
                 {id === 'notifications' && id === section && <PushPanel look={`${file?.revision}|${file?.started_at}|${healthz?.alerts?.push}`} className="rounded-2xl border border-border px-4 py-3" />}
                 {id === 'remote' && id === section && (
                   <>

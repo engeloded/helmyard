@@ -44,3 +44,4 @@ e2e      a phone has no such keys
 e2e      a desktop has room
 e2e      a phone uses the Sessions page
 e2e      a phone has its dock at the bottom
+e2e      a phone has no sidebar
