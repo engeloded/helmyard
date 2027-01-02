@@ -39,6 +39,9 @@ type Live struct {
 	// ActivityHeld says that Activity is how the session stood a moment ago and nothing tells
 	// how it stands now: what must be sure of the state takes it as unknown.
 	ActivityHeld bool `json:"activity_held,omitempty"`
+	// LeftRunning says that it is "working" only by a subagent or command that it left running: no turn
+	// of its agent runs, so what stops or ends a turn is not meant for it.
+	LeftRunning bool `json:"left_running,omitempty"`
 	// SeenEndKey is there while the session can be marked unread, and is what marking it names.
 	SeenEndKey string `json:"seen_end_key,omitempty"`
 	// Quota is how much of its usage limits a running Codex last wrote is used.
@@ -196,10 +199,10 @@ func (s *Server) Refresh(unparseable int) error {
 		live, sessions = append(live, row), append(sessions, session)
 		exited[row.ID] = session.AgentExited
 	}
-	held, find := s.activitiesHeld(), s.cfg.Tickets.Finder()
+	held, left, find := s.activitiesHeld(), s.leftRunning(), s.cfg.Tickets.Finder()
 	for i, row := range live {
 		under, helperOf := view.Above(row.ID, exited)
-		one := Live{Session: sessions[i], HelperOf: helperOf, Under: under, Mail: mail[row.ID], Activity: activity[row.ID], ActivityHeld: held[row.ID], Project: s.projectOf(row.Cwd)}
+		one := Live{Session: sessions[i], HelperOf: helperOf, Under: under, Mail: mail[row.ID], Activity: activity[row.ID], ActivityHeld: held[row.ID], LeftRunning: left[row.ID], Project: s.projectOf(row.Cwd)}
 		if p, ok := find(row.Cwd); ok {
 			one.BoardProject = p.Name
 		}
@@ -264,6 +267,13 @@ func (s *Server) activitiesHeld() map[string]bool {
 		return nil
 	}
 	return s.cfg.ActivityHeld()
+}
+
+func (s *Server) leftRunning() map[string]bool {
+	if s.cfg.LeftRunning == nil {
+		return nil
+	}
+	return s.cfg.LeftRunning()
 }
 
 func (s *Server) activities() map[string]watcher.Activity {

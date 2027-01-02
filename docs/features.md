@@ -35,7 +35,7 @@ without being asked. They are told to report progress only when you ask. The set
 |---|---|---|
 | needs you | The agent asks a question, a permission or for a plan to be approved | amber diamond |
 | finished | Its turn ended and you have not looked since, or you marked it unread | orchid square |
-| running | It works, or will be called again by its own work in the background | lit disc |
+| running | It works, or a subagent or background command of it runs | lit disc |
 | idle | None of these | empty ring |
 
 A plain shell, or an agent of which nobody can tell, is shown as open. A question stays "needs you" until it is answered, also
@@ -45,10 +45,13 @@ recently used (you typed, clicked, touched or scrolled there within
 device, it sends no alert if none has gone yet, and its pop-up on the device where you look closes. What was sent through ntfy
 stays.
 
+A session is running while its agent works, while a subagent of it works and while a command that it or a subagent left in the
+background runs, however long that takes. Claude Code is called again when that ends, so its finished turn is told then. Codex
+is not, so its finished turn is alerted at once. The session shows as running all the same, and as finished once the command ends,
+unless you looked at it meanwhile.
+
 **Mark unread** in the menu of an idle session puts it back in finished, as your own reminder: however its last turn ended, and
 also after a restart. It sends no alert. It stays until you open the session or the agent works again, and does not show while the agent asks.
-
-A background command of Claude Code or of its subagents that goes on after a turn counts as running for up to an hour.
 
 ## Overview and Sessions
 

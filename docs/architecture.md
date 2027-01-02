@@ -80,10 +80,12 @@ Neither agent offers one interface for all that SessionBay shows, so it combines
   current mode. The daemon reads the pane through tmux.
 
 From these the daemon also says how each session stands (`internal/daemon/activity.go`). An open question comes first, then
-an unseen finished turn. Else Claude Code's own file of its process tells whether it works, and Codex's rollout whether its
-last turn ended. Claude's file also says at once that it asks something, seconds before its hook has the words for it, and
-that it is still busy after a turn's end, while other hooks run (`internal/watcher/status.go`). What Codex cannot tell: a
-background terminal that outlives a turn (the session shows as finished or idle, and Codex is not called again for it), and a
+a live subagent or background command, then an unseen finished turn. Those two are found as Chat lists them
+(`internal/supervisor/conversations.go`): a command by the processes below the terminal, which needs no record of its end, and
+a subagent by the conversations. The end of a subagent can stay unrecorded, so a Claude Code that says it is idle has none. When
+such a look fails, the last one counts for 15 seconds. Else Claude Code's own file of its process tells whether it works, and
+Codex's rollout whether its last turn ended. Claude's file also says at once that it asks something, seconds before its hook has
+the words for it, and that it is still busy after a turn's end, while other hooks run (`internal/watcher/status.go`). What Codex cannot tell: a
 permission request while its hook is not installed or not approved (it shows as running). Without hooks neither agent shows
 finished, and of Claude it shows that it asks something but not what.
 
