@@ -39,7 +39,8 @@ function useAnswer<T>(of: string, stamp: string, read: (again: boolean) => Promi
     void ask()
     return () => void ++questions.current
   }, [ask, stamp])
-  return { ...(answer.of === of ? answer : { data: undefined, error: null }), ask }
+  // `answered` is new with every answer, also with one that says the same as the last.
+  return { ...(answer.of === of ? answer : { data: undefined, error: null }), ask, answered: answer }
 }
 
 /** Names a board, and what is asked about it. */
@@ -59,13 +60,14 @@ export function useTaskBoards(project: string | undefined, stamp: string) {
 
 /** The tickets of a board, read again while the source has not answered yet. */
 export function useTaskList(query: TaskQuery | undefined, stamp: string) {
-  const { data: list, error, ask } = useAnswer<TaskListing>(query ? idOf(query.board, query.closed ?? false, query.q ?? '') : '', stamp, (fresh) => getTasks(query!, fresh))
+  const { data: list, error, ask, answered } = useAnswer<TaskListing>(query ? idOf(query.board, query.closed ?? false, query.q ?? '') : '', stamp, (fresh) => getTasks(query!, fresh))
   const [asking, setAsking] = useState(false)
+  // After a failed reading too: else one of them would end the asking.
   useEffect(() => {
     if (!list?.loading) return
     const timer = setTimeout(() => void ask(), LOADING_POLL_MS)
     return () => clearTimeout(timer)
-  }, [list, ask])
+  }, [list, answered, ask])
   const refresh = useCallback(async () => {
     setAsking(true)
     await ask(true)

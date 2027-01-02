@@ -8,6 +8,7 @@ import { createBrowserHistory } from '@tanstack/react-router'
 import { TasksPage } from '../routes/pages/TasksPage'
 import { renderInRouter } from './renderInRouter'
 import { openPage } from './tasksHarness'
+import { LOADING_POLL_MS } from '../hooks/useTasks'
 
 vi.mock('../api/tasks', async () => (await import('./tasksWorld')).taskClient)
 vi.mock('../api/client', async () => {
@@ -590,5 +591,23 @@ describe('starting a ticket action', () => {
     expect(dialog).toHaveTextContent('Nothing is known for {type}')
     expect(field('Folder')).toHaveValue('')
     expect(field('Folder')).toBeRequired()
+  })
+})
+
+describe('a reading of the list that failed', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('is asked again while the source is still being asked, and can be asked by hand', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    taskApi.list.mockResolvedValueOnce(listOf([loose], { loading: true })).mockRejectedValueOnce(new Error('no line')).mockResolvedValue(listOf([loose], { loading: true }))
+    openPage()
+    await screen.findByRole('link', { name: 'Loose end' })
+    await act(() => vi.advanceTimersByTimeAsync(LOADING_POLL_MS))
+    expect(await screen.findByRole('alert')).toHaveTextContent('no line')
+    expect(screen.getByRole('button', { name: 'Read again' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(LOADING_POLL_MS))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(taskApi.list).toHaveBeenCalledTimes(3)
   })
 })

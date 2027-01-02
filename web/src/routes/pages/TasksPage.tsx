@@ -296,7 +296,7 @@ export function TasksPage() {
           choosing={choosing}
           onChoosing={setChoosing}
           read={list?.fetched_at && `Read ${formatRelative(list.fetched_at)}`}
-          busy={asking || Boolean(list?.loading)}
+          busy={asking || (Boolean(list?.loading) && !error)}
           onRefresh={() => void (board && !board.problem ? refresh() : again())}
           onNew={() => setDialog('new')}
           onKeys={() => setDialog('keys')}
@@ -365,7 +365,10 @@ export function TasksPage() {
             }}>
             {error && (
               <Alert>
-                The tickets could not be read: {error}
+                The tickets could not be read: {error}{' '}
+                <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => void refresh()}>
+                  Try again
+                </button>
               </Alert>
             )}
             {isFirstLoad && <p className={note}>Loading tickets…</p>}
