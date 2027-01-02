@@ -33,6 +33,8 @@ type Options struct {
 	// Hooks, VSCode, Browser and Service are the answers given as flags; nil is none.
 	Hooks, VSCode, Browser, Service *bool
 	AcceptLicense, DryRun           bool
+	// OtherHome allows the data folder of a SessionBay in another home.
+	OtherHome bool
 	// Login prints how to log a browser in.
 	Login func(dataDir string) error
 	// Listen is the address of this machine at which others may reach it, "" for none that was given.
@@ -139,8 +141,10 @@ func (in *installation) prepare(ctx context.Context) error {
 	if in.m, err = in.earlier(); err != nil {
 		return err
 	}
-	if in.stale == "" { // else the manifest is that of this home's earlier folder, and not of the chosen one
-		if err := in.m.foreign(in.p, in.h.Home); err != nil {
+	// A stale manifest is that of this home's earlier folder, and not of the chosen one. When this home's
+	// program is listed the user allowed it before, and an update cannot give the flag again.
+	if in.stale == "" && in.m.Files[in.p.program] == "" {
+		if err := in.h.foreign(in.m, in.p, in.o.OtherHome); err != nil {
 			return err
 		}
 	}

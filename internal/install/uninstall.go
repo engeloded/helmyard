@@ -19,6 +19,8 @@ import (
 // Removal is one uninstall.
 type Removal struct {
 	StopSessions, Purge bool
+	// OtherHome allows the data folder of a SessionBay in another home.
+	OtherHome bool
 	// After is for tests: an error cuts the uninstall off after the named step.
 	After func(step string) error
 }
@@ -90,7 +92,7 @@ func (u *removal) prepare(ctx context.Context, r Removal) error {
 	if u.m, err = readManifest(u.p.manifest()); err != nil {
 		return err
 	}
-	if err := u.m.foreign(u.p, u.h.Home); err != nil {
+	if err := u.h.foreign(u.m, u.p, r.OtherHome); err != nil {
 		return err
 	}
 	if u.installed = u.m != nil; !u.installed {

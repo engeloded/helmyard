@@ -38,11 +38,13 @@ const remoteUsage = `  sessionbay remote                          set up an http
 const usageText = `usage:
   sessionbay install                         install for this user, or upgrade
       [--hooks|--no-hooks] [--vscode|--no-vscode] [--accept-vscode-license] [--browser|--no-browser]
-      [--no-service|--service] [--no-login] [--dry-run]
+      [--no-service|--service] [--no-login] [--dry-run] [--other-home]
       [--listen ADDRESS [--public]]          open it to the network at once, over plain HTTP: whoever can read
                                              the traffic can run programs as you
   sessionbay update [--check] [--yes]        to the newest release, after asking; --check only looks
-  sessionbay uninstall [--stop-sessions] [--purge]
+  sessionbay uninstall [--stop-sessions] [--purge] [--other-home]
+                                             --other-home, here and for install: also when the data folder
+                                             belongs to a SessionBay in another home
   sessionbay version
   sessionbay doctor [--yes|--no-agents] [--agent NAME] [--json]   what is wrong, and the fix
   sessionbay serve [--addr 127.0.0.1:7171]   run the daemon; listen in the configuration sets the address too

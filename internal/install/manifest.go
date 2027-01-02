@@ -120,8 +120,9 @@ func (m *manifest) owns(path, sum string) bool {
 // foreign refuses the data folder of a SessionBay that is installed in another home, as a test gets it that
 // has a HOME of its own in a shell with the SESSIONBAY_DATA_DIR of a session. The usual folder of this home
 // is its own in any case, also in a copy of a home. So is one whose other program is gone, as after a move.
-func (m *manifest) foreign(p paths, home string) error {
-	if m == nil || p.data == filepath.Join(home, ".local", "share", appName) {
+// With allowed the user wants it all the same, and is only told.
+func (h *Host) foreign(m *manifest, p paths, allowed bool) error {
+	if m == nil || p.data == filepath.Join(h.Home, ".local", "share", appName) {
 		return nil
 	}
 	for file := range m.Files {
@@ -133,8 +134,12 @@ func (m *manifest) foreign(p paths, home string) error {
 			continue
 		}
 		if here, hereErr := os.Stat(p.program); err != nil || hereErr != nil || !os.SameFile(here, there) {
+			if allowed {
+				h.say("warning: the data in %s belongs to the SessionBay at %s too", p.data, file)
+				return nil
+			}
 			return fmt.Errorf("the data in %s belongs to the SessionBay at %s, and your home is %s, so nothing was changed. "+
-				"Check HOME and %s. If that SessionBay is not used any more, delete its program first", p.data, file, home, appdir.DataEnv)
+				"Check HOME and %s. If you do mean that data: --other-home", p.data, file, h.Home, appdir.DataEnv)
 		}
 	}
 	return nil

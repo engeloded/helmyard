@@ -43,7 +43,8 @@ T/private sh my-test.sh
 
 **Before a command that deletes, stops or overwrites**, run the check with the same `T/private`, as a command of its own, and read it:
 the program has to be in your worktree, and both folders in your `.dev/tmp` folder. If one is not, or you are not sure, do not run
-it. Write out the folder in an `rm`, and give `tmux` its `-S`. That the program asks or refuses is no protection to count on.
+it. Write out the folder in an `rm`, and give `tmux` its `-S`. That the program asks or refuses is no protection to count on,
+and its flag `--other-home`, which overrides such a refusal, is the user's to ask for and never yours to add.
 
 - `ssh` takes the user's keys and settings whatever `HOME` says, so do not run `servers add` against a real host.
 - Reading counts too: `tasks status` or `sessionbay taskctl` without the isolation opens the real data.

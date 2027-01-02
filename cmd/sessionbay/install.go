@@ -162,11 +162,12 @@ func installCommand(args []string, stdout, stderr io.Writer) int {
 	service := pair(flags, "service", "no-service")
 	license := flags.Bool("accept-vscode-license", false, "")
 	dryRun := flags.Bool("dry-run", false, "")
+	otherHome := flags.Bool("other-home", false, "")
 	listen, public := flags.String("listen", "", ""), flags.Bool("public", false, "")
 	noLogin := flags.Bool("no-login", false, "") // an update has an older program give this and --no-vscode
 	return installer(flags, args, stdout, stderr, func(ctx context.Context, h *install.Host) error {
 		o := install.Options{
-			Version: version, Commit: commit, AcceptLicense: *license, DryRun: *dryRun,
+			Version: version, Commit: commit, AcceptLicense: *license, DryRun: *dryRun, OtherHome: *otherHome,
 			Login:  func(dataDir string) error { return printLogin(ctx, dataDir, stdout) },
 			Listen: *listen, Headless: seatHere().away,
 			Network: func(ctx context.Context, address string) error {
@@ -223,7 +224,8 @@ func uninstallCommand(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("uninstall", flag.ContinueOnError)
 	stop := flags.Bool("stop-sessions", false, "")
 	purge := flags.Bool("purge", false, "")
+	otherHome := flags.Bool("other-home", false, "")
 	return installer(flags, args, stdout, stderr, func(ctx context.Context, h *install.Host) error {
-		return install.Uninstall(ctx, h, install.Removal{StopSessions: *stop, Purge: *purge})
+		return install.Uninstall(ctx, h, install.Removal{StopSessions: *stop, Purge: *purge, OtherHome: *otherHome})
 	})
 }

@@ -298,6 +298,39 @@ func TestTheDataOfAnotherHomeIsRefused(t *testing.T) {
 	}
 }
 
+// The user can want it all the same. An update after that cannot give the flag again.
+func TestTheDataOfAnotherHomeIsUsedWhenTheUserSaysSo(t *testing.T) {
+	r := newRig(t)
+	service := false
+	r.options.Service = &service
+	r.check(r.install())
+	data, installed := r.paths().data, r.paths().program
+	token := filepath.Join(data, "token")
+	r.write(token, "x")
+	r.host.Env["SESSIONBAY_DATA_DIR"] = data
+	r.host.Home = filepath.Join(filepath.Dir(r.home), "second")
+	r.check(os.MkdirAll(r.host.Home, 0o700))
+	r.options.OtherHome = true
+	r.check(r.install())
+	if !strings.Contains(r.out.String(), "warning: the data in "+data+" belongs to the SessionBay at "+installed) {
+		t.Errorf("it does not say whose data it is:\n%s", r.out)
+	}
+	r.options.OtherHome = false
+	r.check(r.install())
+
+	if err := r.uninstall(Removal{Purge: true}); err == nil || !strings.Contains(err.Error(), "--other-home") {
+		t.Errorf("a purge without the flag: %v", err)
+	}
+	r.host.In = strings.NewReader("no\ndelete\n") // the host reads all its answers from one reader
+	if err := r.uninstall(Removal{Purge: true, OtherHome: true}); err == nil || !r.exists(token) {
+		t.Errorf("the flag answers the question of the purge: %v", err)
+	}
+	r.check(r.uninstall(Removal{Purge: true, OtherHome: true}))
+	if r.exists(token) || !r.exists(installed) {
+		t.Error("the purge left the data, or took the program of the other home")
+	}
+}
+
 // The same home by another name, one that was moved, and a copy with data of its own are no other home.
 func TestUninstallFromAHomeThatWasLinkedMovedOrCopied(t *testing.T) {
 	for name, change := range map[string]func(from, to string) error{
