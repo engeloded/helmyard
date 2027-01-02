@@ -10,13 +10,21 @@ const Value = ({ title, text }: { title: string; text: string }) => (
   </div>
 )
 
+interface QuestionsProps {
+  asking: Asking | null
+  board?: TaskBoard
+  /** The page is being left, maybe with Back. A question of then is not closed by Back: its own step
+   *  in the history would come in the middle of that. */
+  isLeaving?: boolean
+}
+
 /** What the user has to decide before a change goes on. */
-export function TaskQuestions({ asking, board }: { asking: Asking | null; board?: TaskBoard }) {
+export function TaskQuestions({ asking, board, isLeaving = false }: QuestionsProps) {
   if (!asking) return null
   if (asking.kind === 'active') {
     const one = asking.keys.length === 1
     return (
-      <Dialog key={asking.n} open onOpenChange={(open) => !open && asking.answer(false)}>
+      <Dialog key={asking.n} open backCloses={!isLeaving} onOpenChange={(open) => !open && asking.answer(false)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{one ? `${asking.keys[0]} is being worked on` : 'Some of these are being worked on'}</DialogTitle>
@@ -39,7 +47,7 @@ export function TaskQuestions({ asking, board }: { asking: Asking | null; board?
   const { key, conflict } = asking
   const name = board?.fields.find((field) => field.id === conflict.field)?.name ?? conflict.field
   return (
-    <Dialog key={asking.n} open onOpenChange={(open) => !open && asking.answer('later')}>
+    <Dialog key={asking.n} open backCloses={!isLeaving} onOpenChange={(open) => !open && asking.answer('later')}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Somebody else changed this</DialogTitle>

@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, fireEvent, within, waitFor, act } from '@testing-library/react'
+import { createBrowserHistory } from '@tanstack/react-router'
 import type { TaskOutcome } from '../api/tasks'
 import { APIError } from '../api/types'
 import { hasEdits, PAGE } from '../lib/workspace/edits'
 import { resetWorld, world } from './homeWorld'
 import { boardOf, detailOf, field, onScreen, serve, taskApi, taskOf } from './tasksWorld'
-import { openPage } from './tasksHarness'
+import { openPage, openPageIn } from './tasksHarness'
 
 vi.mock('../api/tasks', async () => (await import('./tasksWorld')).taskClient)
 vi.mock('../api/client', async () => {
@@ -508,6 +509,43 @@ describe('leaving Tasks', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Change it anyway' }))
     await isGone()
     expect(taskApi.change).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the address and the page together when a question comes up during Back', async () => {
+    // Only the history of a browser asks before Back.
+    const start = window.location.href
+    window.history.pushState(null, '', '/elsewhere')
+    const browser = createBrowserHistory()
+    browser.push('/tasks?board=b&ticket=A-1')
+    browser.flush()
+    openPageIn(browser)
+    const again = await screen.findByRole('region', { name: 'Ticket A-1' })
+    await within(again).findByRole('combobox', { name: 'Status' })
+    typeTitle(again)
+    answers([{ key: 'A-1', done: false, confirm: true }])
+    act(() => window.history.back())
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave it as it is' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Stay' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(again).toBeInTheDocument()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)))
+    expect(window.location.pathname).toBe('/tasks')
+    browser.destroy()
+    window.history.pushState(null, '', start)
+  })
+
+  it('asks for a new ticket that is begun while a line is saved', async () => {
+    const panel = await openTicket()
+    typeTitle(panel)
+    let arrive: (outcomes: TaskOutcome[]) => void = () => {}
+    taskApi.change.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)))
+    leave()
+    await waitFor(() => expect(taskApi.change).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'New ticket' }))
+    fireEvent.change(within(await screen.findByRole('dialog')).getByLabelText('Title'), { target: { value: 'Half a' } })
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    await act(async () => arrive([done('A-1')]))
+    expect(await screen.findByRole('button', { name: 'Leave' })).toBeInTheDocument()
   })
 
   it('asks once for a line and a comment together', async () => {

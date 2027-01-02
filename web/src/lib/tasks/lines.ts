@@ -40,8 +40,20 @@ export class LineStore {
     this.tell()
   }
 
-  /** Waits until no line is on its way, at most this long. */
-  settled = (limit: number) =>
+  private leavings = 0
+  /** Whether the page waits for the lines before it is left. */
+  isLeaving = () => this.leavings > 0
+  /** Waits until no line is on its way, at most this long after the last moment that *isAsking*. */
+  settled = async (limit: number, isAsking: () => boolean) => {
+    this.leavings++
+    this.tell()
+    do await this.quiet(limit)
+    while (isAsking())
+    this.leavings--
+    this.tell()
+  }
+
+  private quiet = (limit: number) =>
     new Promise<void>((resolve) => {
       const end = () => {
         clearTimeout(timer)

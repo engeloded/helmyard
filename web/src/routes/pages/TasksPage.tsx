@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { BulkBar } from '@/components/tasks/BulkBar'
@@ -62,6 +62,7 @@ export function TasksPage() {
   }, [])
   /** The lines that are being written or were not saved. They outlive the panel. */
   const [typed] = useState(() => new LineStore())
+  const isLeaving = useSyncExternalStore(typed.subscribe, typed.isLeaving)
   /** Leaving a field saves it, so its ticket can be closed by the time that it fails. */
   const saveOne: typeof save = async (change) => {
     const saved = await save(change)
@@ -366,8 +367,8 @@ export function TasksPage() {
           onDone={(failed) => setSelected(new Set(failed))}
         />
       )}
-      <TaskQuestions asking={question} board={board} />
-      <UnsavedTasks lines={typed} drafts={drafts} />
+      <TaskQuestions asking={question} board={board} isLeaving={isLeaving} />
+      <UnsavedTasks lines={typed} drafts={drafts} isAsking={question !== null} />
       {board && dialog === 'new' && <NewTaskDialog board={board} tasks={items} draft={drafts[board.id] ?? {}} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
       {dialog === 'keys' && <KeysDialog onClose={() => setDialog(null)} />}
       {start && <LaunchDialog start={start} onClose={() => setStart(null)} />}
