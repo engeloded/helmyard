@@ -341,6 +341,11 @@ class ScrollBurstTest(unittest.TestCase):
         self.assertIn("scenario !== 'iframe-burst' || process.env.SESSIONBAY_INSPECTOR_BURST !== 'skip'", spec)
         self.assertIn("for (const scenario of measured)", spec)
 
+    def test_only_a_reduced_run_leaves_x86_out(self):
+        self.assertIn("""        runner: ${{ fromJSON(needs.plan.outputs.full == 'false' && '["ubuntu-22.04-arm"]' """
+                      """|| '["ubuntu-22.04-arm", "ubuntu-22.04"]') }}\n""", self.job)
+        self.assertIn("    runs-on: ${{ matrix.runner }}\n", self.job)
+
     def missing(self, burst, *written):
         with tempfile.TemporaryDirectory() as results:
             for name in written:
