@@ -324,8 +324,15 @@ func (s *Server) readyToChange(ctx context.Context, w http.ResponseWriter, r *ht
 	ctx, cancel := context.WithTimeout(ctx, serviceTimeout)
 	defer cancel()
 	byHandOnly = s.supervised(ctx)
-	if byHandOnly == nil && !sameRecord(next, s.cfg.Remote) && s.refuseBusyEditor(w) {
-		return nil, nil, false
+	if byHandOnly == nil && !sameRecord(next, s.cfg.Remote) {
+		// Before anything is made at a service that would have to be undone.
+		if s.restartPending() {
+			writeJSON(w, http.StatusConflict, errRestarting)
+			return nil, nil, false
+		}
+		if s.refuseBusyEditor(w) {
+			return nil, nil, false
+		}
 	}
 	return before, byHandOnly, true
 }

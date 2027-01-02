@@ -2,7 +2,7 @@ import type { SetupSettings } from '@/api/setup'
 import type { ConfigField } from '@/api/types'
 import { inputClass } from '@/components/settings/inputClass'
 import type { useTasksSetup } from '@/hooks/useTasksSetup'
-import { boundToSite, choiceOf, isJiraEmpty, withSite, type Draft, type ProjectDraft, type TasksChoice, type TasksMode } from '@/lib/setupText'
+import { boundToSite, choiceOf, isJiraEmpty, leftLogin, withSite, type Draft, type ProjectDraft, type TasksChoice, type TasksMode } from '@/lib/setupText'
 import { ENGINE_CARD, EngineSetup } from './EngineSetup'
 import { SetupField } from './SetupField'
 
@@ -99,6 +99,7 @@ export function TasksStep({ fields, draft, onChange, was, hasCommand, engine }: 
             {tasks.mode === 'jira' && (
               <>
                 <div onBlur={() => set(project, boundToSite(tasks))}>{field(project, 'site', 'site')}</div>
+                {leftLogin(tasks) && <p role="status">{leftLogin(tasks)}</p>}
                 {field(project, 'email', 'email')}
                 {field(project, 'token', 'token')}
                 {field(project, 'cloudId', 'cloud_id')}

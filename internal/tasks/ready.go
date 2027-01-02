@@ -64,11 +64,6 @@ func (t *Tasks) Ready(ctx context.Context) (Ready, error) {
 	out.Version = found.version
 	if err := t.ownFolders(); err != nil {
 		out.Problem = strings.TrimPrefix(err.Error(), "tasks: ")
-	} else if !t.hasSQLite(ctx, found.path) {
-		if ctx.Err() != nil {
-			return Ready{}, ctx.Err()
-		}
-		out.Problem = "Python " + found.version + " has no SQLite module (" + found.path + "): install the one of your package manager"
 	}
 	return out, nil
 }

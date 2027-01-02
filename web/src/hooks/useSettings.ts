@@ -195,12 +195,13 @@ export function useSettings(onRestarted: (now: ConfigFile) => void) {
       }
     } catch (error) {
       if (error instanceof APIError && error.status < BAD_GATEWAY) {
-        setRestart('no')
         const why = failureOf(error)
         // Somebody else saved meanwhile. What they saved is shown, and not applied unseen.
         const now = why.reason === 'config_changed' ? await getConfig().catch(() => null) : null
         if (gone.current) return
-        if (now) adopt(now)
+        setRestart('no')
+        if (now && shown.current.text === shown.current.file?.text) adopt(now)
+        else if (now) setTheirs(now)
         return setFailure(why)
       }
       // The restart may have cut the answer off.

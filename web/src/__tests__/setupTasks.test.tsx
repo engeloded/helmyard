@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import type { ProjectTasks, SetupInfo, SetupSettings, TasksSetup } from '../api/setup'
 import type { ConfigField, ConfigFile } from '../api/types'
 import { readConfig, valueAt } from '../lib/config/configText'
-import { applyDraft, draftOf, NO_TASKS, withSite, type TasksChoice } from '../lib/setupText'
+import { applyDraft, boundToSite, draftOf, leftLogin, NO_TASKS, withSite, type TasksChoice } from '../lib/setupText'
 import { SetupPage } from '../routes/pages/SetupPage'
 import { renderInRouter } from './renderInRouter'
 
@@ -94,7 +94,13 @@ describe('What the choice of tasks writes', () => {
     const one: TasksChoice = { ...NO_TASKS, ...jira, cloudId: 'c1' }
     const moved = withSite(one, 'https://other.example', [one])
     expect(moved).toMatchObject({ site: 'https://other.example', cloudId: '', token: undefined })
-    expect(withSite(moved, one.site, [one])).toEqual(one)
+    expect(withSite(moved, one.site, [one])).toMatchObject(one)
+    // Also one that is in no file yet, and a slash at the end is no other site.
+    const typed = withSite(boundToSite(one), one.site + 'x', [])
+    expect(typed).toMatchObject({ cloudId: '', token: undefined })
+    expect(leftLogin(typed)).toContain(one.site)
+    expect(withSite(typed, one.site, [])).toMatchObject(one)
+    expect(withSite(boundToSite(one), one.site + '/', [])).toMatchObject({ cloudId: 'c1', token: one.token })
     // What was typed for a new site stays while the site is typed.
     expect(withSite({ ...NO_TASKS, token: one.token }, 'https://n', [])).toMatchObject({ token: one.token })
   })

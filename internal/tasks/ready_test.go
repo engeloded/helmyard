@@ -42,6 +42,9 @@ func TestReadySaysWhatStartWouldDo(t *testing.T) {
 	if got := r.ready(); got.Usable || !strings.Contains(got.Problem, "no SQLite") {
 		t.Errorf("a Python without SQLite: %+v", got)
 	}
+	if err := r.install(false); err == nil || !strings.Contains(err.Error(), "no SQLite") {
+		t.Errorf("an install takes a Python without SQLite: %v", err)
+	}
 	delete(r.fails, askSQLite)
 
 	// The engine of another program is taken over at the first start, which asks the recorded Python.
