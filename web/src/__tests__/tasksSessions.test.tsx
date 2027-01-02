@@ -216,3 +216,23 @@ describe('the ticket of a session', () => {
     expect(screen.queryByRole('button', { name: 'Link a ticket' })).toBeNull()
   })
 })
+
+describe('a text for a new ticket of a session', () => {
+  it('is not lost with Escape twice or a reload without a question', async () => {
+    renderInRouter(() => <SessionTicket session={make({ id: 's2', label: 'Stop double refunds' })} project="P" stamp="1" onLinked={() => {}} />)
+    const reload = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    const escape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Link a ticket' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'New ticket from this session' }))
+    expect(reload()).toBe(false)
+    fireEvent.change(await screen.findByLabelText('Text (optional)'), { target: { value: 'A long story' } })
+    expect(reload()).toBe(true)
+    escape()
+    await screen.findByRole('dialog', { name: 'Link a ticket' })
+    escape()
+    const asked = await screen.findByRole('dialog', { name: 'Leave without saving?' })
+    fireEvent.click(within(asked).getByRole('button', { name: 'Stay' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'New ticket from this session' }))
+    expect(await screen.findByLabelText('Text (optional)')).toHaveValue('A long story')
+  })
+})
