@@ -271,7 +271,7 @@ def test_a_write_sends_by_itself(alone, tmp_path):
 
 def test_three_writers_during_one_pass(alone, tmp_path):
     go = tmp_path / "go"
-    alone.refuses(f"touch {tmp_path}/held; while [ ! -e {go} ]; do sleep 0.05; done")
+    alone.refuses(f"touch {tmp_path}/held; while [ -d {tmp_path} ] && [ ! -e {go} ]; do sleep 0.05; done")
     create(alone, "T1")
     until((tmp_path / "held").exists, "the push was not held")
     for number in (2, 3, 4):
@@ -284,7 +284,10 @@ def test_three_writers_during_one_pass(alone, tmp_path):
 
 def test_a_pass_is_killed_while_it_pushes(alone, tmp_path):
     go = tmp_path / "go"
-    alone.refuses(f"[ -e {tmp_path}/held ] && exit 0; touch {tmp_path}/held; while [ ! -e {go} ]; do sleep 0.05; done")
+    # The hook outlives the killed pass. Without the folder check it would wait for ever once the test's folder is gone.
+    alone.refuses(
+        f"[ -e {tmp_path}/held ] && exit 0; touch {tmp_path}/held; "
+        f"while [ -d {tmp_path} ] && [ ! -e {go} ]; do sleep 0.05; done")
     create(alone, "Two")
     until((tmp_path / "held").exists, "the push was not held")
     found = passes(alone)
