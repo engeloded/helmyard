@@ -126,6 +126,8 @@ type Fake struct {
 	readOnly   bool
 	noWrite    bool // the token lacks the scope to write
 	behind     map[string]Ticket
+	hookPath   string
+	hook       func(http.ResponseWriter) bool
 	reconciled []int64
 }
 
@@ -211,6 +213,11 @@ func (f *Fake) Lag() { f.locked(func() { f.behind = map[string]Ticket{} }) }
 func (f *Fake) Reconciled() (out []int64) {
 	f.locked(func() { out = slices.Clone(f.reconciled) })
 	return out
+}
+
+// OnPath has do run before a request for a path that ends like that is answered; "" ends it.
+func (f *Fake) OnPath(suffix string, do func(w http.ResponseWriter) (answered bool)) {
+	f.locked(func() { f.hookPath, f.hook = suffix, do })
 }
 
 // PageSize makes the search answer in pages of n; 0 answers all at once.
@@ -337,6 +344,15 @@ func (f *Fake) check(r *http.Request) (body request) {
 func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body := f.check(r)
 	f.count(r.URL.Path)
+	f.mu.Lock()
+	hook := f.hook
+	if f.hookPath == "" || !strings.HasSuffix(r.URL.Path, f.hookPath) {
+		hook = nil
+	}
+	f.mu.Unlock()
+	if hook != nil && hook(w) {
+		return
+	}
 	f.mu.Lock()
 	mode, changed, retry, token, refusal := f.mode, f.changed, f.retryAfter, f.token, f.refusal
 	f.mu.Unlock()

@@ -3,8 +3,10 @@
 package jiracloud
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -47,10 +49,14 @@ type Source struct {
 	mu         sync.Mutex
 	boards     []tracker.Board // of the projects, nil before the first answer
 	priorities []string
-	reading    chan struct{} // closed when what is asked for is there, nil if nothing is
-	complete   bool
-	tried      time.Time
-	renewed    time.Time
+	// read is when each project was last read, by the start of that round.
+	read map[string]time.Time
+	// roundFor is set by tests only: how long a round of reading the projects may take.
+	roundFor time.Duration
+	reading  chan struct{} // closed when what is asked for is there, nil if nothing is
+	complete bool
+	tried    time.Time
+	renewed  time.Time
 }
 
 // About names the source.
@@ -146,14 +152,14 @@ func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 	}
 	for _, key := range s.Projects {
 		b := s.board(key, key, jira.Project{}, false)
-		b.Problem = "Jira has not answered yet. This is tried again."
+		b.Problem = notYet
 		out = append(out, b)
 	}
 	return out, nil
 }
 
 func (s *Source) renew(ctx context.Context, done chan struct{}) {
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(s.roundFor, time.Minute))
 	defer cancel()
 	s.mu.Lock()
 	before := s.boards
@@ -165,50 +171,97 @@ func (s *Source) renew(ctx context.Context, done chan struct{}) {
 	close(done)
 }
 
-// readBoards asks for the projects. What fails is as it was before, or says why.
+// readBoards asks for the projects. What fails is as it was before, or says why. With many of them the
+// time may not be enough: the next round begins with those that are missing.
 func (s *Source) readBoards(ctx context.Context, before []tracker.Board) (out []tracker.Board, complete bool) {
-	out = []tracker.Board{}
 	var priorities []string
 	err := s.Cache.With(ctx, func(c *jira.Client, login jira.Login) (err error) {
 		priorities, err = c.Priorities(ctx, login)
 		return err
 	})
+	s.mu.Lock()
 	if err == nil {
-		s.mu.Lock()
 		s.priorities = priorities
-		s.mu.Unlock()
 	}
+	if s.read == nil {
+		s.read = map[string]time.Time{}
+	}
+	round, read := s.tried, maps.Clone(s.read)
+	s.mu.Unlock()
 	complete = err == nil
-	for _, key := range s.Projects {
+	if !stops(err) {
+		err = nil // an error of the priorities alone says nothing of the projects
+	}
+	boards := map[string]tracker.Board{}
+	// Those that were read the longest ago come first, and one read lately is left as it is.
+	order := slices.Clone(s.Projects)
+	slices.SortStableFunc(order, func(a, b string) int { return read[a].Compare(read[b]) })
+	for _, key := range order {
+		i := slices.IndexFunc(before, func(b tracker.Board) bool { return b.ID == key })
+		if at := read[key]; i >= 0 && !at.IsZero() && round.Sub(at) < boardsKeep {
+			continue
+		}
+		if ctx.Err() != nil {
+			complete = false
+			break
+		}
 		var p jira.Project
-		if err == nil {
-			err = s.Cache.With(ctx, func(c *jira.Client, login jira.Login) (err error) {
+		failure := err
+		if failure == nil {
+			failure = s.Cache.With(ctx, func(c *jira.Client, login jira.Login) (err error) {
 				p, err = c.Project(ctx, login, key, s.Write)
 				return err
 			})
 		}
-		if err != nil {
-			complete = false
-			failed := tracker.As(problem(err))
-			i := slices.IndexFunc(before, func(b tracker.Board) bool { return b.ID == key })
-			if i >= 0 && before[i].Problem == "" && failed.Reason != tracker.NotFound {
-				out = append(out, before[i])
-			} else {
-				b := s.board(key, key, jira.Project{}, false)
-				b.Problem = failed.Message
-				if failed.Reason == tracker.NotFound {
-					b.Problem = "Jira has no such project, or your login may not see it."
-				}
-				out = append(out, b)
-			}
-			if failed.Reason == tracker.NotFound || failed.Reason == tracker.Forbidden {
-				err = nil // the next project can be fine
-			}
+		if failure == nil {
+			boards[key] = s.board(key, p.Name, p, false)
+			s.mu.Lock()
+			s.read[key] = round
+			s.mu.Unlock()
 			continue
 		}
-		out = append(out, s.board(key, p.Name, p, false))
+		complete = false
+		if ctx.Err() != nil {
+			break // the time of this round is over, which says nothing of the project
+		}
+		if stops(failure) {
+			err = failure
+		}
+		failed := tracker.As(problem(failure))
+		if i < 0 || before[i].Problem != "" || failed.Reason == tracker.NotFound {
+			b := s.board(key, key, jira.Project{}, false)
+			b.Problem = failed.Message
+			if failed.Reason == tracker.NotFound {
+				b.Problem = "Jira has no such project, or your login may not see it."
+			}
+			boards[key] = b
+		}
+	}
+	out = []tracker.Board{}
+	for _, key := range s.Projects {
+		if b, ok := boards[key]; ok {
+			out = append(out, b)
+		} else if i := slices.IndexFunc(before, func(b tracker.Board) bool { return b.ID == key }); i >= 0 {
+			out = append(out, before[i])
+		} else {
+			b := s.board(key, key, jira.Project{}, false)
+			b.Problem = notYet
+			out = append(out, b)
+		}
 	}
 	return out, complete
+}
+
+const notYet = "Jira has not answered yet. This is tried again."
+
+// stops says whether the error is one that the next request would meet too: of the login, of a limit
+// or of the connection.
+func stops(err error) bool {
+	if err == nil {
+		return false
+	}
+	var e *jira.Error
+	return errors.As(err, &e) && slices.Contains([]jira.Reason{jira.ReasonToken, jira.ReasonAuth, jira.ReasonRateLimited, jira.ReasonUnreachable, jira.ReasonTimeout}, e.Reason)
 }
 
 func (s *Source) board(id, name string, p jira.Project, own bool) tracker.Board {

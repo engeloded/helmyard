@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -485,4 +487,69 @@ func TestAFailureBeforeSendingIsNotUnsure(t *testing.T) {
 	if err := s.Comment(ctx, "SHOP", "SHOP-2", "Hello"); err == nil || !tracker.As(err).Unsure {
 		t.Errorf("a comment without an answer: %+v", err)
 	}
+}
+
+// With many projects one round may not be enough for all: what was read is kept, and the next goes on.
+func TestTheProjectsThatAreMissingAreReadNext(t *testing.T) {
+	fake := newFake(t)
+	fake.Put(jiratest.Ticket{Key: "ALSO-1", Title: "Another", Type: "Task"})
+	s := newSource(t, fake, false)
+	s.Projects, s.roundFor = []string{"SHOP", "ALSO"}, 2*time.Second
+	var asked atomic.Int32
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	fake.OnPath("/project/ALSO", func(http.ResponseWriter) bool {
+		if asked.Add(1) > 1 {
+			return false
+		}
+		<-release // the first time it takes longer than the round
+		return true
+	})
+	first := s.round(t)
+	if first[1].Problem != "" || first[2].Problem != notYet {
+		t.Fatalf("%q, %q", first[1].Problem, first[2].Problem)
+	}
+	before := fake.Counts()["/rest/api/3/project/SHOP"]
+	second := s.round(t)
+	if second[1].Problem != "" || second[2].Problem != "" {
+		t.Errorf("%q, %q", second[1].Problem, second[2].Problem)
+	}
+	if n := fake.Counts()["/rest/api/3/project/SHOP"] - before; n != 0 {
+		t.Errorf("the one that was read is asked %d times more", n)
+	}
+}
+
+// An error of the priorities is theirs: the projects are asked all the same.
+func TestPrioritiesThatCannotBeRead(t *testing.T) {
+	fake := newFake(t)
+	fake.OnPath("/priority", func(w http.ResponseWriter) bool {
+		w.WriteHeader(http.StatusInternalServerError)
+		return true
+	})
+	s := newSource(t, fake, false)
+	if boards := s.round(t); boards[1].Problem != "" || boards[1].Name != "Project SHOP" {
+		t.Errorf("%+v", boards[1])
+	}
+}
+
+// round has the boards read anew, and waits for all of it.
+func (s *Source) round(t *testing.T) []tracker.Board {
+	t.Helper()
+	s.mu.Lock()
+	s.tried = time.Time{}
+	s.mu.Unlock()
+	if _, err := s.Boards(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	reading := s.reading
+	s.mu.Unlock()
+	if reading != nil {
+		<-reading
+	}
+	boards, err := s.Boards(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return boards
 }
