@@ -637,3 +637,10 @@ describe('"Tickets" on a phone', () => {
     expect(history.location.state.__TSR_index).toBe(list)
   })
 })
+
+describe('the words on the scene', () => {
+  it('say when the tickets were read on a surface of their own', async () => {
+    openPage()
+    expect(await screen.findByText(/^Read 2h/)).toHaveClass('glass')
+  })
+})
