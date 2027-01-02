@@ -19,6 +19,7 @@ import { projectNames, useProjectFilter } from '@/hooks/useServerFilter'
 import { AUTOMATIC, groupChoices, groupError, joinOf, NEW_GROUP } from '@/lib/groups'
 import { passFocus } from '@/lib/passFocus'
 import { modeFor, modesOf, modeWords } from '@/lib/permissionModes'
+import { NO_PROJECT } from '@/lib/sessionOrder'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 
@@ -118,14 +119,17 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
   const mode = modeFor(agent?.harness, ownMode ?? agents?.permission_mode ?? 'ask')
   // The folder of the project that the list shows, unless something says which folder it is.
   const { filter: project } = useProjectFilter(projectNames(snapshot?.projects))
-  const projectFolder = snapshot?.projects?.find((one) => one.name === project && (one.server ?? '') === server)?.folder
+  const here = (snapshot?.projects ?? []).filter((one) => (one.server ?? '') === server)
+  const projectFolder = here.find((one) => one.name === project)?.folder
+  // With "No project" shown, only a folder that is in none.
+  const offered = project === NO_PROJECT ? choices?.filter((choice) => !here.some(({ folder }) => choice.path === folder || choice.path.startsWith(`${folder}/`))) : choices
   // A ticket's session opens in its project's folder, or in one that the user says.
   // Not one that is gone or does not answer. Where the choices cannot be read, or not soon, nothing says so. One that was
   // offered because they were late stays, or it would change under the hand that launches.
   const late = useLate(`${server} ${projectFolder}`, choices === null && Boolean(projectFolder))
-  const answering = choices?.filter((one) => !one.unanswered)
+  const answering = offered?.filter((one) => !one.unanswered)
   const usable = projectFolder && (late || choices?.length === 0 || answering?.some((one) => one.path === projectFolder))
-  const preselected = (usable ? projectFolder : choices && (answering?.[0]?.path ?? (server ? '' : healthz?.default_cwd))) || ''
+  const preselected = (usable ? projectFolder : offered && (answering?.[0]?.path ?? (server ? '' : healthz?.default_cwd))) || ''
   const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : preselected)
   /** The folder to preselect is still being read. */
   const waitingForFolder = !start && choices === null && !preselected && ownFolder === null && !shell?.cwd
@@ -302,7 +306,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
             </>
           )}
           <Field label="Folder">
-            {(id) => <FolderField id={id} className={fieldClass} required={Boolean(start)} value={folder} choices={choices} server={server} project={project} showProject onPick={pickFolder} />}
+            {(id) => <FolderField id={id} className={fieldClass} required={Boolean(start)} value={folder} choices={choices} server={server} project={project === NO_PROJECT ? null : project} showProject onPick={pickFolder} />}
           </Field>
           <Field label="Name">
             {(id) => <input id={id} className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="optional" />}

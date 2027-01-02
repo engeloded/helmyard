@@ -1,6 +1,7 @@
 import type { ProjectFolder } from '@/api/projects'
 import type { ListServer } from './useSessionSource'
 import { browserChoice } from '@/lib/browserChoice'
+import { NO_PROJECT } from '@/lib/sessionOrder'
 
 const ALL = '*'
 export const filterChoice = browserChoice<string>('sessionbay-server-filter', ALL, () => true)
@@ -22,10 +23,10 @@ export function projectNames(projects: ProjectFolder[] = []): string[] {
   return names.length > 1 ? names : []
 }
 
-/** useProjectFilter is the project whose sessions the list shows, null for all. One that is gone hides
- *  nothing. */
+/** useProjectFilter is the project whose sessions the list shows, NO_PROJECT for those of none, null for
+ *  all. One that is gone hides nothing. */
 export function useProjectFilter(names: string[]) {
   const kept = projectChoice.use()
-  const filter = names.includes(kept) ? kept : null
+  const filter = names.includes(kept) || (names.length > 0 && kept === NO_PROJECT) ? kept : null
   return { filter, setFilter: (project: string | null) => projectChoice.set(project ?? ALL) }
 }

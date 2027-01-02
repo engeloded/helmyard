@@ -55,8 +55,11 @@ A wide window keeps the full session list in the sidebar beside the page:
   with a count for each. **X** shows all again, and a note says how many more need you while some are hidden. The choice is
   kept in this browser.
 - A session belongs to the project whose folder holds its folder, the deepest such one, also from a git worktree of it
-  elsewhere. A group is where its lead is, and without a lead where its oldest session is. One of no project is only under
-  **All projects**. Projects of one name on several servers count as one. **New session** starts in the chosen project's folder.
+  elsewhere. A group is where its lead is, and without a lead where its oldest session is. Those of no project are under
+  **No project**, which is there while there are any, also what waits from a session that SessionBay did not start.
+  A connected server
+  with an older SessionBay does not tell projects, so all its sessions are there until you update it. Projects of one name on several servers count as one. **New session** starts in the chosen project's folder, and under
+  **No project** in a folder of none.
 - The folder field of **New session** is one list: the folders of the chosen project by last use, its git repositories that
   have no session yet (found up to three levels below its folder), other recent folders and home. Only folders that are there
   are listed, and a worktree is marked. Type words to search, or `/` or `~/` to complete a path with Tab. Any path can be typed,

@@ -61,6 +61,15 @@ describe('LaunchDialog', () => {
     projectChoice.set('*')
   })
 
+  it('starts outside every project when the list shows those of none', async () => {
+    world.snapshot = snapshotOf([], { projects: [{ name: 'shop', folder: '/w/shop' }, { name: 'site', folder: '/w/site' }] })
+    world.choices = known(['/w/shop', '/w/site', '/w/shop/api', '/w/shopping', '/home/u'])
+    projectChoice.set('')
+    const { field } = await open()
+    await waitFor(() => expect(field('Folder')).toHaveValue('/w/shopping'))
+    projectChoice.set('*')
+  })
+
   it('lists an agent that cannot be used, with why, and says it when that is the default', async () => {
     world.agents = {
       default: 'work',
