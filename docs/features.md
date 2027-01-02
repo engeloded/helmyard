@@ -57,8 +57,9 @@ A wide window keeps the full session list in the sidebar beside the page:
   elsewhere. A group is where its lead is, and without a lead where its oldest session is. One of no project is only under
   **All projects**. Projects of one name on several servers count as one. **New session** starts in the chosen project's folder.
 - With connected servers, each row names its server.
-- A server that is offline has an icon on that button and in its menu, and in the collapsed sidebar. Choose it to see why, with
-  **Try again**. The page of one of its sessions says the same. Overview and the Sessions page say it under their own filter.
+- A server that is offline has an icon on that button and in its menu, and in the collapsed sidebar. **Try again** is
+  below it in the menu. Choose the server to see why it is away. The page of one of its sessions says the same. Overview and
+  the Sessions page say it under their own filter.
 
 Use **Rename** in a session's menu to change its name. **Restart** is available from the menu and from **Session actions**
 once an agent has a conversation. It starts the idle agent again in the same conversation without sending a message.
