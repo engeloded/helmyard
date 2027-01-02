@@ -52,7 +52,8 @@ const usageText = `usage:
   sessionbay editor install|uninstall|status VS Code in the browser [--accept-vscode-license]
   sessionbay browser setup                   install Chromium and offer optional GPU setup
   sessionbay tasks install|uninstall|status  the ticket engine, installed by hand; --mcp adds its MCP server,
-                                             from the network
+                                             from the network. uninstall refuses while a project uses it, unless
+                                             --force
   sessionbay taskctl ...                     tickets of SessionBay Tasks: taskctl --help
   sessionbay login                           a code and links that log a browser in
   sessionbay network                         how to open SessionBay from another computer: directly at one address
