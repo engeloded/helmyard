@@ -171,7 +171,7 @@ func TestSetupChangesOnlyWhatWasShown(t *testing.T) {
 
 // Every session pays for the first number, so the description stays short.
 func TestTheSkillStaysSmall(t *testing.T) {
-	if cost := CostOf(); cost.Always == 0 || cost.Always > 90 || cost.Used > 440 {
+	if cost := CostOf(); cost.Always == 0 || cost.Always > 90 || cost.Used > 460 {
 		t.Errorf("%+v", cost)
 	}
 	if !strings.HasPrefix(body, "---\nname: "+name+"\ndescription: ") || !strings.Contains(body, "\nuser-invocable: false\n---\n") {

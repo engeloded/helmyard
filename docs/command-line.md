@@ -85,17 +85,18 @@ A shell cannot be temporary.
 
 An agent that writes these commands from memory gets some of them wrong. `sessionbay skill install` gives Claude Code and Codex
 a short skill: what SessionBay is, which commands there are, and to read their help first. It lets an agent find, message and wait
-for your other sessions also without being asked. It tells it to start or resume sessions, report progress or stop a session that it
-did not start only when you ask. The setup and Settings > Agents offer it too, with its whole text.
+for your other sessions, and start, resume or stop sessions, also without being asked. An agent that wants another one, such as to
+review its work, then starts a session that you can see and answer, and no hidden `claude -p` or `codex exec`. It is told to report
+progress and change settings only when you ask. The setup and Settings > Agents offer it too, with its whole text.
 
 The agents find the skill and decide by themselves when to read it. In Claude Code it is not in the menu of `/`, since it is nothing
 for you to start. Codex has no setting for that. Its sandbox hides SessionBay from the command, so Codex may ask you to let it run
 outside.
 
 It is optional and only you install it, since it uses tokens: its name and description, about 90 tokens, are in every session of
-the agent, also outside SessionBay. An agent that uses it reads about 440 more, and the help of the commands.
-Codex usually lists only the name of a skill, which is less. Each message to another session also starts a turn there, which
-uses far more than the skill.
+the agent, also outside SessionBay. An agent that uses it reads about 460 more, and the help of the commands.
+Codex usually lists only the name of a skill, which is less. Each message to another session starts a turn there, and each
+session that an agent starts has turns of its own. Both use far more than the skill.
 
 | Command | What it does |
 |---|---|
