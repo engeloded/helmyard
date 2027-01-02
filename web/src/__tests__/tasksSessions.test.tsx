@@ -170,6 +170,17 @@ describe('the ticket of a session', () => {
     expect(taskApi.create).toHaveBeenCalledTimes(1)
   })
 
+  it('links no session to a new ticket that is not on the board', async () => {
+    taskApi.create.mockResolvedValue({ ticket: taskOf(''), lost: [], unread: true })
+    await makeOne()
+    const dialog = await screen.findByRole('dialog', { name: 'The ticket is created, but it is not on this board.' })
+    expect(dialog).toHaveTextContent('The session is not linked to it.')
+    expect(dialog).toHaveTextContent('All the steps')
+    expect(dialog).not.toHaveTextContent('look whether all is there')
+    expect(within(dialog).queryByRole('button', { name: 'Link again' })).toBeNull()
+    expect(taskApi.link).not.toHaveBeenCalled()
+  })
+
   it('says that it is linked when only the answer was lost', async () => {
     taskApi.create.mockResolvedValue({ ticket: taskOf('T-9'), lost: ['Text'] })
     taskApi.link.mockRejectedValue(new Error('The line broke.'))

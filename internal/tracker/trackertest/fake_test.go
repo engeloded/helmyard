@@ -30,6 +30,7 @@ type fake struct {
 	tickets, outside   map[string]record
 	writes, boards     int
 	silence, lose, cut bool
+	away               bool
 	refuse             string
 	changes            int
 	drop, withdrawn    bool
@@ -825,6 +826,15 @@ func (f *fake) Create(_ context.Context, _ string, n tracker.New) (tracker.Made,
 		}
 	}
 	key := fmt.Sprintf("F-%d", 10+len(f.tickets))
+	if f.away {
+		f.away = false
+		f.outside["X-2"], made.Unread = r, !f.is("gives no key and does not say unread")
+		if f.is("shows the key of a ticket that moved away") {
+			made.Ticket = tracker.Ticket{Key: "X-2"}
+		}
+		f.writes++
+		return made, nil
+	}
 	f.tickets[key] = r
 	f.writes++
 	made.Ticket = f.ticket(key)
@@ -868,6 +878,7 @@ func fakeWorld(broken string) func(t *testing.T) World {
 					}
 					return "F-3"
 				}},
+				Away:   func() { f.away = true },
 				Lose:   &Lose{Field: "component", Do: func() { f.lose = true }},
 				Refuse: func(why string) { f.refuse = why },
 			},

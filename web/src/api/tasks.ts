@@ -235,6 +235,7 @@ export interface TaskOutcome {
 }
 
 export interface TaskMade {
+  /** With no key where it left the board at once: see `NOT_HERE` in lib/tasks/fields. */
   ticket: Task
   /** The names of the fields that the source did not take. */
   lost: string[]

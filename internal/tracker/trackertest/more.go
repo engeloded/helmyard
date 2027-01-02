@@ -35,6 +35,9 @@ type Extras struct {
 	Twins *Twins
 	// Outside is a ticket that is on none of the project's boards.
 	Outside *Outside
+	// Away makes the source take the next new ticket out of the project's boards at once, nil where
+	// that cannot happen.
+	Away func()
 	// Lose makes the source not take one field of the next new ticket.
 	Lose *Lose
 	// Refuse makes the source refuse the next write and give this as its reason for the title.
@@ -154,6 +157,7 @@ var mores = []more{
 	{"own", func(s *suite) bool { return s.board.Can.Own }, always, (*suite).own},
 	{"same names", always, func(s *suite) bool { return s.Twins != nil }, (*suite).sameNames},
 	{"form", func(s *suite) bool { return s.board.Can.Create }, func(s *suite) bool { return s.Lose != nil }, (*suite).form},
+	{"moved at once", func(s *suite) bool { return s.Away != nil && s.board.Can.Create }, always, (*suite).movedAtOnce},
 	{"borders", func(s *suite) bool { return s.Outside != nil }, always, (*suite).borders},
 	{"silent", always, always, (*suite).silent},
 }

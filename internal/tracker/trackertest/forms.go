@@ -2,6 +2,7 @@ package trackertest
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"testing"
 
@@ -168,5 +169,17 @@ func (s *suite) form(t *testing.T) {
 	made, err := s.guard.Create(ctx, s.Board, tracker.New{Fields: fields})
 	if err != nil || !slices.Equal(made.Lost, []string{s.Lose.Field}) {
 		t.Errorf("a ticket that lost %s: %q, %v", s.Lose.Field, made.Lost, err)
+	}
+}
+
+// movedAtOnce makes a ticket that the source moves elsewhere before it is read back. It is made, and
+// the key that it has now is not the board's to show.
+func (s *suite) movedAtOnce(t *testing.T) {
+	fields := map[string][]string{tracker.FieldTitle: {newTitle}}
+	maps.Copy(fields, s.New)
+	s.Away()
+	made, err := s.guard.Create(context.Background(), s.Board, tracker.New{Fields: fields})
+	if err != nil || !made.Unread || made.Ticket.Key != "" || made.Ticket.URL != "" {
+		t.Errorf("a ticket that is not on the board: %q %q, unread %v, %v", made.Ticket.Key, made.Ticket.URL, made.Unread, err)
 	}
 }

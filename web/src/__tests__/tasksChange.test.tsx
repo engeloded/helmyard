@@ -514,6 +514,23 @@ describe('a new ticket', () => {
   })
 })
 
+describe('a new ticket that left the board', () => {
+  it('is said to be created elsewhere, is not opened, and stays in the form', async () => {
+    serve([one, two])
+    openPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'New ticket' }))
+    fireEvent.change(within(await screen.findByRole('dialog')).getByLabelText('Title'), { target: { value: 'Fresh' } })
+    taskApi.create.mockResolvedValue({ ticket: taskOf(''), lost: [], unread: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(world.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'The ticket is created, but it is not on this board.', description: 'What you wrote is still in the form for a new ticket.' })))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByRole('region', { name: /^Ticket/ })).toBeNull()
+    expect(taskApi.ticket).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'New ticket' }))
+    expect(within(await screen.findByRole('dialog')).getByLabelText('Title')).toHaveValue('Fresh')
+  })
+})
+
 describe('leaving Tasks', () => {
   const typeTitle = (panel: HTMLElement) => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Edit title' }))

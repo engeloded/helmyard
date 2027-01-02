@@ -20,7 +20,7 @@ import { useTaskChanges } from '@/hooks/useTaskChanges'
 import { useTaskKeys } from '@/hooks/useTaskKeys'
 import { useListStep } from '@/hooks/useListStep'
 import { plural } from '@/lib/plural'
-import { MAX_CHANGES, typedIn } from '@/lib/tasks/fields'
+import { NOT_HERE, MAX_CHANGES, typedIn } from '@/lib/tasks/fields'
 import { formatRelative } from '@/lib/relativeTime'
 import { arrange, foldOf, isOrderPartial } from '@/lib/tasks/arrange'
 import { asksForClosed, facetsOf } from '@/lib/tasks/facets'
@@ -272,12 +272,30 @@ export function ProjectTickets({ all: { projects, error: projectsError, again: a
     const isKept = !isGone.current && (unread || board?.fields.some((field) => (field.kind === 'text' || field.kind === 'line') && lost.includes(field.name)))
     if (!isKept && !isGone.current) setDraft({})
     const kept = isKept ? ' What you wrote is still in the form for a new ticket.' : ''
-    if (unread) toast({ title: `${ticket.key} is created`, description: `It could not be read back, so look whether all is there.${kept}`, variant: 'warning', sticky: true })
+    if (!ticket.key) toast({ title: NOT_HERE, description: kept.trim() || undefined, variant: 'warning', sticky: true })
+    else if (unread) toast({ title: `${ticket.key} is created`, description: `It could not be read back, so look whether all is there.${kept}`, variant: 'warning', sticky: true })
     else toast(lost.length > 0 ? { title: `${ticket.key} is created`, description: `Not taken over: ${lost.join(', ')}.${kept}`, variant: 'warning', sticky: true } : { title: `${ticket.key} is created` })
     // The answer came after the page went on, maybe to another source with a ticket of that key.
     if (isGone.current) return
     void reread()
-    openTicket(ticket.key)
+    if (ticket.key) openTicket(ticket.key)
+  }
+
+  const gathered = ({ ticket }: TaskMade) => {
+    if (!ticket.key) {
+      // Nothing can be moved into it. What was typed goes to the form for a new ticket, where that is
+      // empty; else its own form stays open.
+      const isFree = Object.keys(drafts[draftAt] ?? {}).length === 0
+      if (isFree && gather) setDraft(gather.draft)
+      if (isFree) setGather(null)
+      toast({ title: NOT_HERE, description: isFree ? 'What you wrote is still in the form for a new ticket.' : 'What you wrote is still in this form.', variant: 'warning', sticky: true })
+      void reread()
+      return
+    }
+    setPlan({ kind: 'move', tasks: gather!.tasks, to: ticket })
+    setGather(null)
+    toast({ title: `${ticket.key} is created`, description: 'Now move the tickets into it.' })
+    void reread()
   }
 
   const rereadAll = () => Promise.all([reread(), rereadTask()])
@@ -463,12 +481,7 @@ export function ProjectTickets({ all: { projects, error: projectsError, again: a
           draft={gather.draft}
           // Cancel empties the draft before it closes.
           onDraft={(next) => setGather(Object.keys(next).length > 0 ? { ...gather, draft: next } : null)}
-          onMade={({ ticket }) => {
-            setGather(null)
-            toast({ title: `${ticket.key} is created`, description: 'Now move the tickets into it.' })
-            void reread()
-            setPlan({ kind: 'move', tasks: gather.tasks, to: ticket })
-          }}
+          onMade={gathered}
           onClose={() => setGather((last) => (last && Object.keys(last.draft).some((id) => id !== 'type') ? { ...last, isLeaving: true } : null))}
         />
       )}

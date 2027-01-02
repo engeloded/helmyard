@@ -255,6 +255,9 @@ names a type, a field or a value that is gone is shown as such, by name, and nev
 - Forms and lookups never name a ticket that is outside the project's boards. `Guard` cannot know this: the adapter checks it before it answers,
   and again before it writes, by the key that the source gives back.
 - A list that a source can only replace as a whole is shown, and given for a new ticket. It is never written back.
+- A new ticket that the source moves outside the project's boards at once comes back `unread`, with an empty `key` and `url`: a key of outside
+  the boards is not shown. An empty key without `unread` is not valid. The page says that the ticket is created and is not on this board,
+  keeps what was typed, and neither opens it, links a session to it nor moves tickets into it.
 
 ### Change back
 
@@ -279,7 +282,7 @@ split do.
 ## What every adapter keeps
 
 The cases are in `trackertest`. One is left out only if the board does not declare what it tries. Those of the lines 2, 3, 5, 6, 8, 9, 11 and 13
-to 22 that need something new run against no adapter yet: a small source inside `trackertest` declares all of it, and
+to 23 that need something new run against no adapter yet: a small source inside `trackertest` declares all of it, and
 `TestEachCaseFailsWhenItsRuleIsBroken` shows that each case fails when its rule is broken.
 
 | | The rule | Proven by the case |
@@ -306,6 +309,7 @@ to 22 that need something new run against no adapter yet: a small source inside 
 | 20 | `not` keeps tickets without a value; `between` includes both ends and compares numbers as numbers | `not`, `between` |
 | 21 | A filter that is looked up is found by its id, and filters | `more filters` |
 | 22 | A flipped sort is another order of the same tickets; a raw search stays inside the borders, and filters hold for all of it | `flip`, `raw` |
+| 23 | A new ticket that left the boards has no key and says `unread` | `moved at once` |
 
 Where this does not hold today:
 

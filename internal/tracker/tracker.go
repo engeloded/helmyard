@@ -431,6 +431,8 @@ type Made struct {
 	Ticket Ticket   `json:"ticket"`
 	Lost   []string `json:"lost"`
 	// Unread says that it is made and could not be read back, so that nobody knows what was lost.
+	// Ticket has no Key and no URL where the source took it out of the project's boards at once: a
+	// key of outside them is not shown.
 	Unread bool `json:"unread,omitempty"`
 	// LostNames are the words for Lost, for the page of today, which looks fields up by name. Guard
 	// fills them in.

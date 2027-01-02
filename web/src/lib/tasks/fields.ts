@@ -85,3 +85,6 @@ export const offersFor = (board: TaskBoard, field: TaskField, tasks: Task[], sel
   field.kind === 'tickets' || field.id === 'parent'
     ? tasks.filter((task) => task.key !== self).map((task) => ({ value: task.key, label: task.title }))
     : offersOf(board, field.id, tasks)
+
+/** What is said of a new ticket that has no key: nothing can be opened, linked or moved into it. */
+export const NOT_HERE = 'The ticket is created, but it is not on this board.'
