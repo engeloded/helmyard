@@ -322,6 +322,19 @@ func TestUninstallFromAHomeThatWasLinkedMovedOrCopied(t *testing.T) {
 	}
 }
 
+// A copied home lists the program of the old one, which says nothing about a new data folder.
+func TestACopiedHomeCanTakeANewDataFolder(t *testing.T) {
+	r := newRig(t)
+	r.check(r.install())
+	to := filepath.Join(filepath.Dir(r.home), "new home")
+	r.check(os.CopyFS(to, os.DirFS(r.home)))
+	r.host.Home = to
+	r.host.Env["SESSIONBAY_DATA_DIR"] = filepath.Join(to, "new data")
+	if err := r.install(); err != nil && strings.Contains(err.Error(), "belongs to") {
+		t.Error(err)
+	}
+}
+
 // The folders of an install stay known to a shell that lacks the variables, also after it.
 func TestACustomDataFolderIsStillFoundAfterTheUninstall(t *testing.T) {
 	for name, service := range map[string]bool{"service": true, "no service": false} {
