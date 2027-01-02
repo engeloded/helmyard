@@ -54,6 +54,8 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
   const [made, setMade] = useState<TaskMade | null>(null)
   const [isLinked, setLinked] = useState(false)
   const [isLeaving, setLeaving] = useState(false)
+  /** The ticket that was chosen while something is written for a new one. */
+  const [instead, setInstead] = useState<string | null>(null)
   const { pending, error, run, onOpenChange } = useDialogAction(onClose)
   const board = boards.find((one) => one.id === id)
   const { list, error: listError, refresh, asking } = useTaskList(board && { board }, '')
@@ -178,7 +180,7 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
                   type="button"
                   disabled={pending}
                   className="min-tap-44 flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50"
-                  onClick={() => void link(task.key)}
+                  onClick={() => (isUnsaved ? setInstead(task.key) : void link(task.key))}
                 >
                   <StateMark state={task.state} status={task.status} />
                   <span className="min-w-0 flex-1 break-words">{task.title || task.key}</span>
@@ -205,6 +207,17 @@ export function LinkTicketDialog({ boards, name, linked, onLink, onClose }: Prop
           )}
         </div>
         {leaving}
+        {instead !== null && (
+          <LoseTextDialog
+            what="What you wrote for a new ticket"
+            onStay={() => setInstead(null)}
+            onLeave={() => {
+              setDrafts({})
+              setInstead(null)
+              void link(instead)
+            }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )
