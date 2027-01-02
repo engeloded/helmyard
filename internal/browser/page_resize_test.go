@@ -266,6 +266,8 @@ func TestFrameMatchesViewport(t *testing.T) {
 		{"as large as the page", 1200, 590, 1200, 590, true},
 		{"scaled down to the old window", 1000, 492, 1200, 590, false},
 		{"scaled down in its height", 1200, 590, 1200, 800, false},
+		{"scaled down after a small resize", 1200, 590, 1209, 594, false},
+		{"rounded to whole pixels", 1200, 590, 1200.6, 590.4, true},
 		{"a screen with more pixels", 2400, 1180, 1200, 590, true},
 		{"a page wider than the limit", 2400, 1350, 3840, 2160, true},
 		{"a page taller than the limit", 800, 1600, 1080, 2160, true},
