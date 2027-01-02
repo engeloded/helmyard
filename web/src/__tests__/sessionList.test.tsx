@@ -311,6 +311,50 @@ describe('folding', () => {
   })
 })
 
+describe('the title that stays at the top', () => {
+  /** jsdom lays nothing out: the list starts at 0, and each section and title where it is said to. */
+  function layOut(places: Record<string, { top: number; bottom: number; head?: number }>) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const own = places[this.dataset.title ?? '']
+      const parent = places[this.parentElement?.dataset.title ?? '']
+      const top = own?.top ?? parent?.top ?? 0
+      const bottom = own?.bottom ?? (parent ? top + (parent.head ?? 24) : 0)
+      return { top, bottom, left: 0, right: 0, x: 0, y: top, width: 0, height: bottom - top, toJSON: () => ({}) }
+    })
+  }
+  const pinned = (list: HTMLElement) => list.parentElement!.querySelector<HTMLElement>('[data-pinned-title]')
+  afterEach(() => vi.restoreAllMocks())
+
+  it('is not there while the titles are in sight', async () => {
+    const { list } = await show()
+    layOut({ Idle: { top: 0, bottom: 500 } })
+    fireEvent.scroll(list)
+    expect(pinned(list)).toBeNull()
+  })
+
+  it('names the section whose title has left, and folds it', async () => {
+    const { list } = await show()
+    layOut({ Idle: { top: -100, bottom: 500 } })
+    fireEvent.scroll(list)
+    const title = pinned(list)!
+    expect(title).toHaveAccessibleName('Minimize Idle')
+    expect(title).toHaveAttribute('tabindex', '-1')
+    fireEvent.click(title)
+    expect(within(list).getByRole('button', { name: /^Idle/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(pinned(list)).toBeNull()
+  })
+
+  it('names the group inside it once the group\u2019s own line is covered, and folds only that', async () => {
+    const { list } = await show()
+    layOut({ Idle: { top: -200, bottom: 500 }, photos: { top: -100, bottom: 400 } })
+    fireEvent.scroll(list)
+    expect(pinned(list)).toHaveAccessibleName('Minimize photos')
+    fireEvent.click(pinned(list)!)
+    expect(within(list).getByRole('button', { name: /^photos/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(within(list).getByRole('button', { name: /^Idle/ })).toHaveAttribute('aria-expanded', 'true')
+  })
+})
+
 describe('the open session', () => {
   const scrolled = () => vi.mocked(Element.prototype.scrollIntoView).mock.contexts.map((row) => (row as HTMLElement).dataset.item)
   beforeEach(() => { Element.prototype.scrollIntoView = vi.fn() })
