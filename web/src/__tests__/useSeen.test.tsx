@@ -101,6 +101,18 @@ describe('useSeen', () => {
     expect(api.markSeen).toHaveBeenCalledWith('a', 'rewritten-marker')
   })
 
+  it('keeps a second mark of the open page, which has the same turn key', async () => {
+    const idle = snapshotOf([{ ...make({ id: 'a' }), activity: 'idle', seen_end_key: 'c|unread' }])
+    const { result, rerender } = mount(idle)
+    for (const key of ['first-mark', 'second-mark']) {
+      rerender({ snapshot: live([finished({ turn_key: 'c|unread', key })]) })
+      await later()
+      expect(result.current.needs_you).toHaveLength(1)
+      rerender({ snapshot: idle }) // read on another device
+    }
+    expect(api.markSeen).not.toHaveBeenCalled()
+  })
+
   it('waits until the page is looked at', async () => {
     visibility = 'hidden'
     const { result } = mount(live([finished()]))

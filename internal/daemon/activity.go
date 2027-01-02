@@ -6,12 +6,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/sessionbay/internal/api"
 	"github.com/engeloded/sessionbay/internal/chat"
 	"github.com/engeloded/sessionbay/internal/guard"
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/marker"
-	"github.com/engeloded/sessionbay/internal/notifier"
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/watcher"
 )
@@ -100,18 +98,17 @@ type activities struct {
 	codex map[string]codexFile // by session and conversation
 	held  map[string]time.Time // since when nothing told of the session
 
-	mu       sync.Mutex
-	last     map[string]watcher.Activity // never changed once it is here
-	seenEnds map[string]api.SeenEnd
-	carried  map[string]bool // never changed once it is here
-	resting  map[string]bool // never changed once it is here
+	mu      sync.Mutex
+	last    map[string]watcher.Activity // never changed once it is here
+	carried map[string]bool             // never changed once it is here
+	left    map[string]bool             // never changed once it is here
 }
 
 // leftNow are the sessions of now that work only by what they left running: no turn of theirs runs.
 func (a *activities) leftNow() map[string]bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.resting
+	return a.left
 }
 
 // heldNow are the sessions of now whose standing is the one of before, as nothing tells it.
@@ -132,12 +129,6 @@ func (a *activities) now() map[string]watcher.Activity {
 	return a.last
 }
 
-func (a *activities) readEnds() map[string]api.SeenEnd {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.seenEnds
-}
-
 // look says how each session stands and takes what the user has seen out of the snapshot. rows and
 // runs belong together.
 func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.Snapshot, seen map[string]store.SeenTurn) watcher.Snapshot {
@@ -145,12 +136,12 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 	for _, row := range rows {
 		byID[row.ID] = row
 	}
-	asked, finished, unseen, readEnds, open := finishedTurns(snap.Asks, byID, seen)
+	asked, finished, unseen, hidden, open := finishedTurns(snap.Asks, byID, seen)
 	snap.Asks = open
 	now := map[string]watcher.Activity{}
 	codex := map[string]codexFile{}
 	held := map[string]time.Time{}
-	carried, resting := map[string]bool{}, map[string]bool{}
+	carried, left := map[string]bool{}, map[string]bool{}
 	claude := map[string]map[string]harness.ClaudeProcess{} // by config directory
 	last := a.now()
 	for i, row := range rows {
@@ -182,38 +173,44 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 				held[row.ID] = since
 				if snap.At.Sub(since) < holdActivity {
 					previous, was := last[row.ID]
-					if !was || previous == watcher.NeedsYou {
+					switch {
+					case !was || previous == watcher.NeedsYou:
 						previous = watcher.Working
+					case previous == watcher.Finished: // of a mark: nothing else of it waits
+						previous = watcher.Idle
 					}
 					in.agent = previous
 					carried[row.ID] = true
 				}
 			}
 		}
-		if activity := activityOf(in); activity != "" {
-			now[row.ID] = activity
-			resting[row.ID] = activity == watcher.Working && (status == "shell" || in.agent == watcher.Idle)
+		activity := activityOf(in)
+		left[row.ID] = activity == watcher.Working && (status == "shell" || in.agent == watcher.Idle)
+		if was := seen[row.ID]; activity == watcher.Idle && !in.paused && was.Unread && was.ConversationID == row.ConversationID {
+			activity = watcher.Finished
+			snap.Asks = append(snap.Asks, marked(row, was, hidden[row.ID]))
 		}
-		if now[row.ID] != watcher.Idle || in.paused {
-			delete(readEnds, row.ID)
+		if activity != "" {
+			now[row.ID] = activity
 		}
 	}
 	a.codex, a.held = codex, held
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.seenEnds, a.carried, a.resting = readEnds, carried, resting
+	a.carried, a.left = carried, left
 	if !maps.Equal(a.last, now) {
 		a.last = now
 	}
 	return snap
 }
 
-// finishedTurns hides acknowledged completions and remembers which can be reopened.
+// finishedTurns hides the completions that the user has seen, and those that were interrupted. hidden are
+// these, by session.
 func finishedTurns(asks []watcher.Ask, byID map[string]store.Session, seen map[string]store.SeenTurn) (
-	asked, finished, unseen map[string]bool, readEnds map[string]api.SeenEnd, open []watcher.Ask,
+	asked, finished, unseen map[string]bool, hidden map[string]watcher.Ask, open []watcher.Ask,
 ) {
 	asked, finished, unseen = map[string]bool{}, map[string]bool{}, map[string]bool{}
-	readEnds = map[string]api.SeenEnd{}
+	hidden = map[string]watcher.Ask{}
 	open = make([]watcher.Ask, 0, len(asks))
 	for _, ask := range asks {
 		if ask.SessionID == "" || ask.Asks != marker.Message {
@@ -226,18 +223,31 @@ func finishedTurns(asks []watcher.Ask, byID map[string]store.Session, seen map[s
 		finished[ask.SessionID] = true
 		was, ok := seen[ask.SessionID]
 		sameConversation := ok && was.ConversationID == byID[ask.SessionID].ConversationID && was.ConversationID == ask.Conversation
-		exact := sameConversation && ask.TurnEnd.Equal(was.TurnEndedAt)
-		if ask.Stopped || sameConversation && (ask.TurnEnd.Before(was.TurnEndedAt) || exact && !was.Unread) {
-			if !ask.Stopped && exact {
-				readEnds[ask.SessionID] = api.SeenEnd{Key: notifier.TurnKey(ask), Seen: was}
-			}
+		if ask.Stopped || sameConversation && !ask.TurnEnd.After(was.TurnEndedAt) {
+			hidden[ask.SessionID] = ask
 			continue
 		}
 		unseen[ask.SessionID] = true
-		ask.ReadAgain = exact && was.Unread
 		open = append(open, ask)
 	}
-	return asked, finished, unseen, readEnds, open
+	return asked, finished, unseen, hidden, open
+}
+
+// marked is what waits of a session that the user marked unread. last is its finished turn that is hidden,
+// if there is one: it waits since that turn, and what the agent said then is said again, unless it was
+// interrupted. ID and TurnEnd are of the mark, so that a second mark is a wait of its own.
+func marked(row store.Session, was store.SeenTurn, last watcher.Ask) watcher.Ask {
+	ask := watcher.Ask{SessionID: row.ID, Conversation: row.ConversationID, Cwd: row.Cwd, Asks: marker.Message,
+		ID: was.TurnEndedAt.UTC().Format(time.RFC3339Nano), Since: was.TurnEndedAt, TurnEnd: was.TurnEndedAt, ReadAgain: true}
+	if last.Conversation == row.ConversationID {
+		if !last.TurnEnd.IsZero() {
+			ask.Since = last.TurnEnd
+		}
+		if !last.Stopped {
+			ask.Prompt = last.Prompt
+		}
+	}
+	return ask
 }
 
 // codexPath is the file that a conversation goes on in, which was this one. To find one means to look through

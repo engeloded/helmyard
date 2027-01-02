@@ -26,7 +26,7 @@ call a model.
 | State | When | Its mark |
 |---|---|---|
 | needs you | The agent asks a question, a permission or for a plan to be approved | amber diamond |
-| finished | Its turn ended and you have not looked since | orchid square |
+| finished | Its turn ended and you have not looked since, or you marked it unread | orchid square |
 | running | It works, or a subagent or background command of it runs | lit disc |
 | idle | None of these | empty ring |
 
@@ -41,6 +41,9 @@ A session is running while its agent works, while a subagent of it works and whi
 background runs, however long that takes. Claude Code is called again when that ends, so its finished turn is told then. Codex
 is not, so its finished turn is alerted at once. The session shows as running all the same, and as finished once the command ends,
 unless you looked at it meanwhile.
+
+**Mark unread** in the menu of an idle session puts it back in finished, as your own reminder: however its last turn ended, and
+also after a restart. It sends no alert. It stays until you open the session or the agent works again, and does not show while the agent asks.
 
 ## Overview and Sessions
 

@@ -8,10 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
+	"github.com/engeloded/sessionbay/internal/appdir"
 	"github.com/engeloded/sessionbay/internal/store"
 )
 
@@ -34,6 +37,8 @@ type manifest struct {
 type answers struct {
 	VSCode  *bool `json:"vscode,omitempty"`
 	Service *bool `json:"service,omitempty"`
+	// Services are the answers by program, where more than one home is in the manifest.
+	Services map[string]bool `json:"services,omitempty"`
 }
 
 type hookFile struct {
@@ -113,6 +118,95 @@ func present(path string) (content []byte, exists bool, err error) {
 // owns reports that the installer wrote what has this hash at path.
 func (m *manifest) owns(path, sum string) bool {
 	return m != nil && sum != "" && (m.Files[path] == sum || m.Before[path] == sum)
+}
+
+// programPath is where the program is in a home.
+var programPath = filepath.Join("/", ".local", "bin", appName)
+
+// other is the program in another home that this manifest lists too, "" without one. One that is gone, as
+// after a move of the home, or that is this one by another name, does not count.
+func (m *manifest) other(p paths) (program string, err error) {
+	for _, file := range slices.Sorted(maps.Keys(m.Files)) {
+		if file == p.program || !strings.HasSuffix(file, programPath) {
+			continue
+		}
+		there, err := os.Stat(file)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if here, hereErr := os.Stat(p.program); err != nil || hereErr != nil || !os.SameFile(here, there) {
+			return file, err
+		}
+	}
+	return "", nil
+}
+
+// foreign is the program in another home that the data folder belongs to, "" without one. A test gets such a
+// folder that has a HOME of its own in a shell with the SESSIONBAY_DATA_DIR of a session. The usual folder of
+// this home is its own, also in a copy of a home, unless the other home is set up to use it.
+func (h *Host) foreign(m *manifest, p paths) string {
+	if m == nil {
+		return ""
+	}
+	program, err := m.other(p)
+	if program == "" || p.data != filepath.Join(h.Home, ".local", "share", appName) {
+		return program
+	}
+	if err != nil {
+		return ""
+	}
+	at, err := appdir.FindOn(h.OS, strings.TrimSuffix(program, programPath), func(string) string { return "" })
+	if err != nil || at.Data != p.data {
+		return ""
+	}
+	return program
+}
+
+// notYours refuses the data folder of the SessionBay at program.
+func (h *Host) notYours(command, program string, p paths) error {
+	return fmt.Errorf("the data in %s belongs to the SessionBay at %s, and your home is %s, so nothing was changed. "+
+		"Check HOME and %s. If you do mean that data: sessionbay %s --other-home", p.data, program, h.Home, appdir.DataEnv, command)
+}
+
+// service is the earlier answer about the service, of this home where several are in the manifest.
+func (m *manifest) service(p paths) *bool {
+	if answer, ok := m.Answers.Services[p.program]; ok {
+		return &answer
+	}
+	return m.Answers.Service
+}
+
+// answerService notes the answer, and keeps that of another home in the manifest.
+func (m *manifest) answerService(p paths, service bool) {
+	if other, _ := m.other(p); other == "" {
+		m.Answers.Services = nil
+	} else {
+		if m.Answers.Services == nil {
+			m.Answers.Services = map[string]bool{other: choose(nil, m.Answers.Service, true)}
+		}
+		m.Answers.Services[p.program] = service
+	}
+	m.Answers.Service = &service
+}
+
+// leaveTo takes out what was this home's, so that the SessionBay at program can still be updated and
+// uninstalled.
+func (m *manifest) leaveTo(program string, p paths) {
+	for _, file := range []string{p.program, p.previous, p.unit} {
+		delete(m.Files, file)
+		delete(m.Before, file)
+	}
+	m.Hooks = slices.DeleteFunc(m.Hooks, func(f hookFile) bool { return !runs(f.Path, program) })
+	if answer, ok := m.Answers.Services[program]; ok {
+		m.Answers.Service = &answer
+	}
+	m.Answers.Services = nil
+}
+
+// runs reports that the agents' settings in the file name the program, as its hooks do.
+func runs(file, program string) bool {
+	content, err := os.ReadFile(file)
+	return err == nil && bytes.Contains(content, []byte(program))
 }
 
 // free refuses a file at path that is neither the installer's nor already what it would be.

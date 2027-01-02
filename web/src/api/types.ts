@@ -60,7 +60,7 @@ export interface LiveSession extends Session {
   activity_held?: boolean
   /** It is "working" only by what it left running: no turn of its agent runs. */
   left_running?: boolean
-  /** The finished turn that can be marked unread. */
+  /** There while the session can be marked unread, and what marking it names. */
   seen_end_key?: string
   /** The live session that looks after this one. */
   helper_of?: string

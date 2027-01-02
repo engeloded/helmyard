@@ -51,7 +51,7 @@ type Ask struct {
 	// Request marks what the agent's status tells of, whether a dialog or a plan. Which of them can turn out
 	// later, so an alert must not go by it.
 	Request bool
-	// ReadAgain marks a turn the user deliberately put back in Finished.
+	// ReadAgain marks a conversation that the user marked unread.
 	ReadAgain bool
 }
 

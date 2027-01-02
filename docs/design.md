@@ -20,7 +20,7 @@ water. The scene gives the mood. Everything in front of it is calm, readable and
 | Meaning | Token | Used for | Not for |
 |---|---|---|---|
 | Needs you | `signal` (the light), `warning-*` (words, surfaces) | A question, an approval, a real warning | Decoration, "new", "beta", counts |
-| Finished, not seen yet | `news-*` | A turn that ended while the user was away | Any other news |
+| Finished, not seen yet | `news-*` | A turn that ended while the user was away, or one that they marked unread | Any other news |
 | The agent is working | `telemetry-*`, `glow` for the dot | Running, calm notes of the agent | Success |
 | Good outcome | `success-*` | Connected, passed, merged, done, added lines | Running |
 | Error, or it destroys something | `destructive-*` | Failures, Delete, removed lines | A warning that can wait |
@@ -42,7 +42,7 @@ One state has one look everywhere: sidebar, header, tabs, Overview, History. `St
 |---|---|---|
 | Needs you | `warning` | Amber diamond |
 | Running | `running` | Filled circle |
-| Finished, not seen | `news` | Orchid square |
+| Finished, not seen or marked unread | `news` | Orchid square |
 | Idle, open | `muted` | Ring |
 | Paused, starting, stopping | `muted` | Half ring |
 | Ended | `muted` | Short line |

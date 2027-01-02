@@ -7,7 +7,8 @@ import (
 )
 
 // SeenTurn is the last turn of a session whose end the user has seen.
-// Unread marks a turn put back in Finished without announcing it again.
+// Unread says that the user marked the conversation unread, as of TurnEndedAt: it is in Finished again once
+// the session is idle, and is not announced again.
 type SeenTurn struct {
 	ConversationID string
 	TurnEndedAt    time.Time
@@ -58,19 +59,32 @@ func (s *Store) SeenTurns() (map[string]SeenTurn, error) {
 
 const schemaV17 = `ALTER TABLE seen_turns ADD COLUMN unread INTEGER NOT NULL DEFAULT 0 CHECK (unread IN (0, 1));`
 
-// ReopenSeenTurn puts an acknowledged turn back in Finished while it is still the one read.
-func (s *Store) ReopenSeenTurn(id string, seen SeenTurn) error {
+// ClearUnread takes a mark of a conversation away for good, once its agent works again.
+func (s *Store) ClearUnread(id, conversation string) error {
 	return s.write(func(tx *sql.Tx, _ string) error {
-		result, err := tx.Exec(`UPDATE seen_turns SET unread=1
-			WHERE session_id=? AND conversation_id=? AND turn_ended_at=?
-			AND EXISTS (SELECT 1 FROM sessions WHERE id=? AND conversation_id=? AND state=?)`,
-			id, seen.ConversationID, formatTime(seen.TurnEndedAt), id, seen.ConversationID, StateRunning)
+		if _, err := tx.Exec(`UPDATE seen_turns SET unread=0 WHERE session_id=? AND conversation_id=?`, id, conversation); err != nil {
+			return fmt.Errorf("store: clear unread: %w", err)
+		}
+		return nil
+	})
+}
+
+// MarkUnread puts the conversation of a running session back in Finished, as of at, whether a turn of
+// it was seen or not. Within one conversation the time never goes back.
+func (s *Store) MarkUnread(id, conversation string, at time.Time) error {
+	return s.write(func(tx *sql.Tx, _ string) error {
+		result, err := tx.Exec(`INSERT INTO seen_turns(session_id,conversation_id,turn_ended_at,unread)
+			SELECT id,?,?,1 FROM sessions WHERE id=? AND conversation_id=? AND state=?
+			ON CONFLICT(session_id) DO UPDATE SET conversation_id=excluded.conversation_id, unread=1,
+				turn_ended_at=CASE WHEN seen_turns.conversation_id=excluded.conversation_id AND seen_turns.turn_ended_at>excluded.turn_ended_at
+					THEN seen_turns.turn_ended_at ELSE excluded.turn_ended_at END`,
+			conversation, formatTime(at), id, conversation, StateRunning)
 		if err != nil {
-			return fmt.Errorf("store: reopen seen turn: %w", err)
+			return fmt.Errorf("store: mark unread: %w", err)
 		}
 		n, err := result.RowsAffected()
 		if err != nil {
-			return fmt.Errorf("store: reopen seen turn: %w", err)
+			return fmt.Errorf("store: mark unread: %w", err)
 		}
 		if n == 0 {
 			return ErrStateChanged

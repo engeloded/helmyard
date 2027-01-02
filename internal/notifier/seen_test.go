@@ -117,3 +117,15 @@ func (noHistory) AddBell(uint64, []byte, int) error                     { return
 func (noHistory) AddBellFrom(string, uint64, uint64, []byte, int) error { return nil }
 func (noHistory) DeleteBell(uint64) error                               { return nil }
 func (noHistory) ClearBell() error                                      { return nil }
+
+func TestAMarkIsCalledThatAndAlertsNobody(t *testing.T) {
+	r := newRig(t)
+	mark := ask(marker.Message, "w1", "")
+	mark.ReadAgain, mark.TurnEnd = true, t0
+	waits := r.see(0, mark)
+	r.see(time.Hour, mark)
+	r.want(0, "marked unread")
+	if len(waits) != 1 || waits[0].Message != "Marked unread" || waits[0].TurnKey != UnreadKey(mark.Conversation) {
+		t.Fatalf("%+v", waits)
+	}
+}
