@@ -241,7 +241,8 @@ test('the Settings install it, offer it only then, and remove it again', async (
   test.setTimeout(150_000)
   await newInstall(page, { config: (work) => `projects:\n  SHOP:\n    folder: ${work}\n` })
   const card = page.getByRole('region', { name: 'SessionBay Tasks' })
-  const source = page.getByRole('radio', { name: 'SessionBay Tasks' })
+  const choose = (mode: string) => page.getByRole('combobox', { name: 'Tickets from' }).selectOption({ label: mode })
+  const source = page.getByRole('option', { name: 'SessionBay Tasks' })
   const open = async () => {
     await page.goto(run!.state.baseURL + '/settings/projects')
     await page.getByRole('button', { name: /^SHOP/ }).click()
@@ -264,14 +265,13 @@ test('the Settings install it, offer it only then, and remove it again', async (
 
   await card.getByRole('button', { name: 'Install SessionBay Tasks' }).click()
   await expect(source).toBeEnabled({ timeout: 60_000 })
-  await page.locator('label').filter({ hasText: /^SessionBay Tasks$/ }).click()
+  await choose('SessionBay Tasks')
   await apply()
   await open()
   await expect(card).toContainText('Used by SHOP')
   await expect(card.getByRole('button', { name: /^Remove/ })).toHaveCount(0)
   await shot(page, 'settings-used')
-  // By its label, which a click waits for until nothing covers it.
-  await page.locator('label').filter({ hasText: /^Off$/ }).click()
+  await choose('Off (default)')
   await apply()
   await open()
   await card.getByRole('button', { name: 'Remove SessionBay Tasks…' }).click()
