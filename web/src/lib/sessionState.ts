@@ -15,6 +15,16 @@ export function waitFor(snapshot: Snapshot | null | undefined, id: string): Wait
 }
 
 /**
+ * shownOf is the snapshot that the pages show: one that runs is running, also when a turn of it ended and has not
+ * been seen. Only the bell still lists that turn, which is news to the pages once nothing runs.
+ */
+export function shownOf(snapshot: Snapshot | null): Snapshot | null {
+  const running = new Set(snapshot?.sessions.flatMap((s) => (s.activity === 'working' ? [s.id] : [])))
+  const isHidden = (wait: Wait) => !isQuestion(wait) && wait.ledger_id !== undefined && running.has(wait.ledger_id)
+  return snapshot?.needs_you.some(isHidden) ? { ...snapshot, needs_you: snapshot.needs_you.filter((wait) => !isHidden(wait)) } : snapshot
+}
+
+/**
  * viewOf is the one place that says how a session stands. That something waits comes from its wait, so
  * that an older server works too; whether it runs or is idle comes from what the server tells.
  */
@@ -57,7 +67,8 @@ export function finishedOf(snapshot: Snapshot | null | undefined): ReadonlySet<s
 }
 
 /** What the terminal's keys on a phone need to know of a session. Working is a turn that runs, not
- *  what was left running. What nothing tells is neither working nor idle. With `held` the activity is that of a moment ago: it is not taken for idle. */
+ *  what was left running. What nothing tells is neither working nor idle. With `held` the activity is that of a moment
+ *  ago: it is not taken for idle. */
 export function terminalAgent(session: Session | null | undefined, activity?: Activity, wait?: Wait, stale?: boolean, held?: boolean, leftRunning?: boolean) {
   const harness = !session || session.agent_exited ? 'shell' as const : session.harness
   const isKnown = Boolean(session) && !stale && !isQuestion(wait)

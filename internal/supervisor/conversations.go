@@ -138,9 +138,9 @@ type Left struct {
 }
 
 // LeftRunning reports what the agent of a session has running, by the same two lists as Chat shows:
-// Subagents and Running. A command counts however short it has run, and commands says whether to
-// look for them. A Codex turn that is open tells nothing here: the agent works anyway.
-func (s *Supervisor) LeftRunning(ctx context.Context, row store.Session, commands bool) (Left, error) {
+// Subagents and Running. A command counts however short it has run. What was found before an error
+// counts too.
+func (s *Supervisor) LeftRunning(ctx context.Context, row store.Session) (Left, error) {
 	if row.ConversationID == "" || row.Harness.IsShell() {
 		return Left{}, nil
 	}
@@ -160,27 +160,20 @@ func (s *Supervisor) LeftRunning(ctx context.Context, row store.Session, command
 	if err != nil {
 		return Left{}, err
 	}
-	if row.Harness == store.HarnessCodex {
-		if runs, began, known := chat.CodexTurn(path); known && runs && !began.Before(run.StartedAt) {
-			return Left{}, nil
-		}
-	}
 	file := chat.File{ID: row.ConversationID, Path: path, Format: harness.FormatOf(row.Harness)}
-	left, err := s.leftIn(file, agent.startedAt(run.StartedAt), agent.PID, commands)
+	left, err := s.leftIn(file, agent.startedAt(run.StartedAt), agent.PID)
 	left.Since = info.ModTime()
 	return left, err
 }
 
 // leftIn is LeftRunning for a conversation, with an agent that runs since alive below the pane.
-func (s *Supervisor) leftIn(file chat.File, alive time.Time, pane int, commands bool) (left Left, err error) {
+func (s *Supervisor) leftIn(file chat.File, alive time.Time, pane int) (left Left, err error) {
 	agents, err := s.subagents.List(file, alive)
 	if err != nil {
 		return Left{}, err
 	}
 	left.Subagent = slices.ContainsFunc(agents, func(a chat.Subagent) bool { return a.State == chat.SubagentRunning })
-	if commands {
-		left.Command, err = s.running.Left(file, pane)
-	}
+	left.Command, err = s.running.Left(file, pane)
 	return left, err
 }
 

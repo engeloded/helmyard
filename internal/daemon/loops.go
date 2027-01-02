@@ -202,13 +202,13 @@ func (d *Daemon) observe(ctx context.Context) error {
 }
 
 // unmarkWorking takes the mark "unread" from the sessions whose agent is seen to work: the user has used
-// them since. A standing that is only held from before says nothing of that.
+// them since. A standing that is only held from before says nothing of that, nor does what was left running.
 func (d *Daemon) unmarkWorking(rows []store.Session) error {
-	now, held := d.activity.now(), d.activity.heldNow()
+	now, held, left := d.activity.now(), d.activity.heldNow(), d.activity.leftNow()
 	var failed []error
 	for _, row := range rows {
 		mark := d.seen[row.ID]
-		if mark.Unread && mark.ConversationID == row.ConversationID && now[row.ID] == watcher.Working && !held[row.ID] {
+		if mark.Unread && mark.ConversationID == row.ConversationID && now[row.ID] == watcher.Working && !held[row.ID] && !left[row.ID] {
 			failed = append(failed, d.store.ClearUnread(row.ID, row.ConversationID))
 		}
 	}

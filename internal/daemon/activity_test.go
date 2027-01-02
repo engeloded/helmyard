@@ -65,7 +65,7 @@ func TestClaudeSays(t *testing.T) {
 	}{
 		"busy":       {harness.ClaudeProcess{Status: "busy"}, watcher.Working},
 		"idle":       {harness.ClaudeProcess{Status: "idle"}, watcher.Idle},
-		"shell":      {harness.ClaudeProcess{Status: "shell"}, watcher.Working},
+		"shell":      {harness.ClaudeProcess{Status: "shell"}, watcher.Idle},
 		"a menu":     {harness.ClaudeProcess{Status: "waiting", WaitingFor: "dialog open"}, watcher.Idle},
 		"permission": {harness.ClaudeProcess{Status: "waiting", WaitingFor: "permission prompt"}, ""},
 		"input":      {harness.ClaudeProcess{Status: "waiting", WaitingFor: "input needed"}, ""},

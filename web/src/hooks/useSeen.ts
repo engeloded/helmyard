@@ -39,17 +39,9 @@ function without(snapshot: Snapshot, seen: ReadonlySet<string>): Snapshot {
   }
 }
 
-/** Without the finished turns of sessions that still run: they show as running. Their alerts have
- *  gone, and the turn is news once nothing runs, unless it was seen. */
-function withoutRunning(snapshot: Snapshot): Snapshot {
-  const running = new Set(snapshot.sessions.filter((s) => s.activity === 'working').map((s) => s.id))
-  const shown = snapshot.needs_you.filter((wait) => wait.asks !== 'message' || !wait.ledger_id || !running.has(wait.ledger_id))
-  return shown.length === snapshot.needs_you.length ? snapshot : { ...snapshot, needs_you: shown }
-}
-
 /**
  * useSeen takes a finished turn out of the list once the user looks at the page of its session, and
- * tells the session's server, so that other devices agree. It gives the list that all pages get.
+ * tells the session's server, so that other devices agree. The pages get shownOf of what it gives.
  * A visible page is looked at where it had input within the last `minutes`, or always with 0.
  */
 export function useSeen(snapshot: Snapshot | null, servers?: ServerStatus[], minutes = 5): Snapshot | null {
@@ -111,5 +103,5 @@ export function useSeen(snapshot: Snapshot | null, servers?: ServerStatus[], min
     if (open && looking && !asking) void closePopUps(open)
   }, [open, looking, asking, waitKey])
 
-  return useMemo(() => snapshot && withoutRunning(without(snapshot, seen)), [snapshot, seen])
+  return useMemo(() => snapshot && without(snapshot, seen), [snapshot, seen])
 }

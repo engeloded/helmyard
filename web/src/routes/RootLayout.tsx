@@ -1,6 +1,6 @@
 import { Outlet, useRouterState } from '@tanstack/react-router'
 import { MoreHorizontal, Search } from 'lucide-react'
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ChromiumUpdateDialog } from '@/components/browser/ChromiumUpdateDialog'
@@ -59,6 +59,7 @@ import { Dock } from './Dock'
 import { Brand } from './Nav'
 import { moorings } from '@/lib/moorings'
 import { isAsked } from '@/lib/isAsked'
+import { shownOf } from '@/lib/sessionState'
 import { PaneShell } from './PaneShell'
 import { ShellContext, type ShellState } from './shellContext'
 import { Tip } from '@/components/ui/tip'
@@ -93,7 +94,8 @@ function Shell() {
   const { snapshot: own, loading, error, usingPoll, reconnects } = useSessionsDerived()
   const { snapshot: fleet, servers, selfName, refreshServers, retryServer } = useFleet(own)
   // Above every page, so that all of them agree on what has been seen.
-  const snapshot = useSeen(fleet, servers, healthz?.alerts?.seen_within_minutes)
+  const unseen = useSeen(fleet, servers, healthz?.alerts?.seen_within_minutes)
+  const snapshot = useMemo(() => shownOf(unseen), [unseen])
   const { toasts, toast, dismiss } = useToast()
   // A new version is offered, never loaded by itself: a terminal would lose its state.
   useSwUpdatePrompt(toast, reconnects)
@@ -183,7 +185,7 @@ function Shell() {
     openResume: () => setResumeOpen(true),
   }
 
-  const bell = <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} github={healthz?.github} pulls={snapshot?.pulls?.updated_at} waits={snapshot?.needs_you} servers={servers} selfName={selfName} />
+  const bell = <NotificationBell daemon={`${reconnects}|${healthz?.alerts?.push}`} github={healthz?.github} pulls={snapshot?.pulls?.updated_at} waits={unseen?.needs_you} servers={servers} selfName={selfName} />
 
   // The page keeps its place when the window changes size, so that a change in layout loses
   // neither the open session nor what was typed.

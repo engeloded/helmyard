@@ -32,15 +32,18 @@ func TestSinceWhenWorkIsLeftRunning(t *testing.T) {
 		"Claude says so itself":    {runningClaude, supervisor.Left{}, says("shell"), since, true},
 		"a command of an idle one": {runningClaude, command, says("idle"), since, true},
 		"a command of a busy one":  {runningClaude, command, says("busy"), time.Time{}, true},
+		"a busy one":               {runningClaude, supervisor.Left{}, says("busy"), time.Time{}, true},
+		"a command, while it asks": {runningClaude, command, says("waiting"), time.Time{}, true},
+		"a subagent without end":   {runningClaude, subagent, says("idle"), time.Time{}, false},
 		"a command, no status":     {runningClaude, command, harness.ClaudeProcess{}, written, true},
 		"a subagent":               {runningClaude, subagent, says("shell"), time.Time{}, true},
 		"a command of a Codex":     {codex, command, harness.ClaudeProcess{}, written, true},
 		"nothing of a Codex":       {codex, supervisor.Left{}, harness.ClaudeProcess{}, time.Time{}, false},
 	} {
-		b := newBackground(func(context.Context, store.Session, bool) (supervisor.Left, error) { return c.left, nil },
+		b := newBackground(func(context.Context, store.Session) (supervisor.Left, error) { return c.left, nil },
 			func(string, string) harness.ClaudeProcess { return c.claude })
 		b.begin(context.Background(), []store.Session{c.row})
-		got, running, _ := b.of(watcher.Session{ID: c.row.ID, Conversation: c.row.ConversationID})
+		got, running := b.of(watcher.Session{ID: c.row.ID, Conversation: c.row.ConversationID})
 		if !got.Equal(c.since) || running != c.running {
 			t.Errorf("%s: %v %v, want %v %v", name, got, running, c.since, c.running)
 		}
@@ -49,24 +52,61 @@ func TestSinceWhenWorkIsLeftRunning(t *testing.T) {
 
 // It is looked at no more than once a second, and what was found stands a while when a look fails.
 func TestTheLastAnswerAboutWorkStandsAWhile(t *testing.T) {
-	at, looks := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC), 0
-	var failing error
-	b := newBackground(func(context.Context, store.Session, bool) (supervisor.Left, error) {
-		looks++
-		return supervisor.Left{Command: failing == nil}, failing
-	}, func(string, string) harness.ClaudeProcess { return harness.ClaudeProcess{} })
-	b.now = func() time.Time { return at }
-	check := func(after time.Duration, want bool, wantLooks int) {
-		t.Helper()
-		at = at.Add(after)
-		b.begin(context.Background(), []store.Session{runningClaude})
-		if _, running, err := b.of(watcher.Session{ID: runningClaude.ID}); running != want || (err != nil) == want || looks != wantLooks {
-			t.Errorf("running %v, %v after %d looks, want %v after %d", running, err, looks, want, wantLooks)
-		}
+	type look struct {
+		after   time.Duration
+		status  string // of Claude
+		left    supervisor.Left
+		err     error
+		crash   bool
+		running bool
+		looks   int // so far
 	}
-	check(0, true, 1)
-	check(100*time.Millisecond, true, 1)
-	failing = errors.New("made up")
-	check(time.Second, true, 2)
-	check(leftStands, false, 3)
+	command, subagent, nothing := supervisor.Left{Command: true}, supervisor.Left{Subagent: true}, supervisor.Left{}
+	failed := errors.New("made up")
+	for name, looks := range map[string][]look{
+		"a look that fails": {
+			{left: command, running: true, looks: 1},
+			{after: 100 * time.Millisecond, running: true, looks: 1},
+			{after: time.Second, err: failed, running: true, looks: 2},
+			{after: time.Second, crash: true, running: true, looks: 3},
+			{after: holdActivity, err: failed, looks: 4},
+			{after: time.Second, left: command, running: true, looks: 5},
+		},
+		"busy, then idle while looks fail": {
+			{status: "shell", left: command, running: true, looks: 1},
+			{after: time.Second, status: "busy", running: true, looks: 1}, // not looked at, so nothing is learned
+			{after: time.Second, status: "idle", err: failed, running: true, looks: 2},
+			{after: holdActivity, status: "idle", err: failed, looks: 3},
+		},
+		"busy for long, then idle while looks fail": {
+			{status: "idle", left: command, running: true, looks: 1},
+			{after: time.Hour, status: "busy", running: true, looks: 1},
+			{after: time.Second, status: "idle", err: failed, looks: 2},
+		},
+		"a subagent, and no look for commands works": {
+			{left: subagent, err: failed, running: true, looks: 1},
+			{after: time.Hour, left: subagent, err: failed, running: true, looks: 2},
+			{after: time.Second, left: nothing, running: false, looks: 3},
+			{after: time.Second, left: subagent, err: failed, running: true, looks: 4},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			at, made := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC), 0
+			var now look
+			b := newBackground(func(context.Context, store.Session) (supervisor.Left, error) {
+				if made++; now.crash {
+					panic("made up")
+				}
+				return now.left, now.err
+			}, func(string, string) harness.ClaudeProcess { return harness.ClaudeProcess{Status: now.status} })
+			b.now = func() time.Time { return at }
+			for i, one := range looks {
+				now, at = one, at.Add(one.after)
+				b.begin(context.Background(), []store.Session{runningClaude})
+				if _, running := b.of(watcher.Session{ID: runningClaude.ID}); running != one.running || made != one.looks {
+					t.Errorf("%d: running %v after %d looks, want %v after %d", i, running, made, one.running, one.looks)
+				}
+			}
+		})
+	}
 }

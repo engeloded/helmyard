@@ -2,7 +2,6 @@ package watcher
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/engeloded/sessionbay/internal/procfs"
 	"os"
@@ -55,9 +54,9 @@ func newRig(t *testing.T) *rig {
 			return func(_ store.Harness, _, conv string) (int, error) { return r.open[conv], nil }
 		},
 		Now: func() time.Time { return now },
-		Background: func(s Session) (time.Time, bool, error) {
+		Background: func(s Session) (time.Time, bool) {
 			since, ok := r.left[s.ID]
-			return since, ok, nil
+			return since, ok
 		},
 	})
 	return r
@@ -424,25 +423,12 @@ func TestASessionThatBreaksALookLeavesTheOthers(t *testing.T) {
 func TestAPanicOverBackgroundWorkHidesNoQuestion(t *testing.T) {
 	r := newRig(t)
 	path := r.file("t.jsonl", asked(-time.Second, "q1"))
-	r.w.cfg.Background = func(Session) (time.Time, bool, error) { panic("made up") }
+	r.w.cfg.Background = func(Session) (time.Time, bool) { panic("made up") }
 	r.mark(question(path, "q1"))
 	snap := r.w.Refresh(r.sessions)
 	if len(snap.Asks) != 1 || snap.Asks[0].ID != "q1" || snap.PendingDialogs["conv"] || snap.Unparseable != 1 {
 		t.Errorf("a question: %+v", snap)
 	}
-	// Whether the turn is over is not known then.
-	r.mark(marker.Marker{Transcript: path, Asks: marker.Message, WrittenAt: t0.Add(time.Second)})
-	r.file("t.jsonl", said(-time.Second, "done"))
-	unknown := func(why string, unparseable int) {
-		t.Helper()
-		snap = r.w.Refresh(r.sessions)
-		if len(snap.Asks) != 0 || !snap.PendingDialogs["conv"] || !snap.Unknown["row"] || snap.Unparseable != unparseable {
-			t.Errorf("%s: %+v", why, snap)
-		}
-	}
-	unknown("the end of a turn", 1)
-	r.w.cfg.Background = func(Session) (time.Time, bool, error) { return time.Time{}, false, errors.New("made up") }
-	unknown("a look that fails", 0)
 }
 
 // A Claude that the app did not start says itself that it is not done.

@@ -45,16 +45,18 @@ const mount = (snapshot: Snapshot, servers?: ServerStatus[], minutes = 5) => {
 const later = () => act(() => Promise.resolve())
 
 describe('useSeen', () => {
-  it('shows no finished turn while the session still runs, and it is news afterwards unless seen', async () => {
-    const running = (activity: 'working' | 'finished') => snapshotOf([{ ...make({ id: 'a' }), activity }], { needs_you: [finished()] })
+  it('keeps a finished turn of a session that still runs, for the bell, until its page is looked at', async () => {
+    const running = snapshotOf([{ ...make({ id: 'a' }), activity: 'working' }], { needs_you: [finished()] })
     open.ref = undefined
-    const { result, rerender } = mount(running('working'))
-    expect(result.current.needs_you).toEqual([])
-    rerender({ snapshot: running('finished') })
-    expect(result.current.needs_you).toHaveLength(1)
-    open.ref = 'a'
-    rerender({ snapshot: running('working') })
+    const { result, rerender } = mount(running)
     await later()
+    expect(result.current.needs_you).toHaveLength(1)
+    expect(api.markSeen).not.toHaveBeenCalled()
+    open.ref = 'a'
+    rerender({ snapshot: { ...running } })
+    await later()
+    expect(result.current.needs_you).toEqual([])
+    expect(result.current.sessions[0]?.activity).toBe('working')
     expect(api.markSeen).toHaveBeenCalledWith('a', 'c|message|1')
   })
 

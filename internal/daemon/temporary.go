@@ -55,14 +55,15 @@ func temporaryDone(rows []store.Session, snap watcher.Snapshot) []string {
 	}
 	rests := func(row store.Session) bool {
 		_, paused := snap.Paused[row.ID]
-		if asks[row.ID] || paused || snap.Unknown[row.ID] {
+		if asks[row.ID] || paused {
 			return false
 		}
-		// A Claude with a command has no finished turn for the watcher, so this goes first.
-		if since, running := snap.Background[row.ID]; running {
-			return !since.IsZero() && snap.At.Sub(since) >= temporaryKeeps
+		since, running := snap.Background[row.ID]
+		if running && (since.IsZero() || snap.At.Sub(since) < temporaryKeeps) {
+			return false
 		}
-		return finished[row.ID]
+		// A Claude with a command has no finished turn for the watcher.
+		return finished[row.ID] || running && row.Harness == store.HarnessClaude
 	}
 	needed := map[string]bool{}
 	for _, row := range rows {

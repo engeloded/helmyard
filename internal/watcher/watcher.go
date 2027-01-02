@@ -65,13 +65,10 @@ type Snapshot struct {
 	Unparseable    int // markers and transcripts that could not be understood
 	// Ended holds the app's sessions whose agent has ended, though their pane may run on.
 	Ended map[string]bool
-	// Background holds the app's sessions that have a live subagent or command, whoever works. Claude is
-	// called again when that ends, so nothing waits for the user; Codex is not. The time is since when a
-	// command alone holds the session, zero with a subagent or an agent that works itself.
+	// Background holds the app's sessions that have a live subagent or command, or a Claude that says it
+	// is busy. Claude is called again when that ends, so nothing waits for the user; Codex is not. The time
+	// is since when a command alone holds the session, zero with a subagent or an agent that works itself.
 	Background map[string]time.Time
-	// Unknown holds the app's sessions of which nobody can tell whether anything is left running. The
-	// end of a Claude's turn is held then.
-	Unknown map[string]bool
 	// Paused holds the app's sessions that a usage limit stopped. The daemon fills it in.
 	Paused map[string]harness.Limit
 	At     time.Time
@@ -93,8 +90,8 @@ type Config struct {
 	// Without it only the markers and transcripts tell.
 	Process func(sessionID, conversation string) harness.ClaudeProcess
 	// Background says whether a session has a live subagent or command, and since when as
-	// Snapshot.Background has it. Without it none has. An error says that nobody knows.
-	Background func(Session) (since time.Time, running bool, err error)
+	// Snapshot.Background has it. Without it none has.
+	Background func(Session) (since time.Time, running bool)
 }
 
 // Watcher keeps what it read of the transcripts. It is not safe for concurrent use.
@@ -184,21 +181,12 @@ func (w *Watcher) readBackground(snap *Snapshot, sessions []Session) {
 		if s.Ended || s.Conversation == "" {
 			continue
 		}
-		err := guard.Do("looking for background work", func() error {
-			since, running, err := w.cfg.Background(s)
-			if running {
+		if guard.Do("looking for background work", func() error {
+			if since, running := w.cfg.Background(s); running {
 				snap.Background[s.ID] = since
 			}
-			return err
-		})
-		if err == nil {
-			continue
-		}
-		if snap.Unknown == nil {
-			snap.Unknown = map[string]bool{}
-		}
-		snap.Unknown[s.ID] = true
-		if guard.IsCrash(err) {
+			return nil
+		}) != nil {
 			snap.Unparseable++
 		}
 	}
@@ -224,11 +212,6 @@ func (w *Watcher) readMarker(snap *Snapshot, m marker.Marker, session Session, o
 	return true
 }
 
-// unsure reports that a Claude's turn ended, and nobody knows whether it is over for the user.
-func (s *Snapshot) unsure(ask Ask, m marker.Marker, session Session) bool {
-	return ask.Asks == marker.Message && m.Harness == store.HarnessClaude && s.Unknown[session.ID]
-}
-
 // recordWait adds what a marker that may ask something waits for.
 func (w *Watcher) recordWait(snap *Snapshot, m marker.Marker, session Session, own bool) {
 	if m.Harness == store.HarnessClaude {
@@ -248,10 +231,6 @@ func (w *Watcher) recordWait(snap *Snapshot, m marker.Marker, session Session, o
 		return
 	}
 	if ask.SessionID = session.ID; !own && !w.open(m) {
-		return
-	}
-	if snap.unsure(ask, m, session) {
-		snap.hold(m.Conversation)
 		return
 	}
 	if own {

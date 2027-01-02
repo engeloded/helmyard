@@ -169,7 +169,7 @@ func TestWhatIsLeftRunning(t *testing.T) {
 			c, s := newLeftCase(t, tc.format), &Supervisor{}
 			alive := time.Now().Add(-time.Minute)
 			tc.prepare(c)
-			got, err := s.leftIn(c.file, alive, os.Getpid(), true)
+			got, err := s.leftIn(c.file, alive, os.Getpid())
 			if err != nil || got != tc.want {
 				t.Fatalf("%+v, %v; want %+v", got, err, tc.want)
 			}
@@ -187,7 +187,7 @@ func TestLeftRunningOfASession(t *testing.T) {
 	k := newTalk(t)
 	look := func(what string, want Left) {
 		t.Helper()
-		got, err := k.LeftRunning(ctx, k.row, true)
+		got, err := k.LeftRunning(ctx, k.row)
 		got.Since = time.Time{}
 		if err != nil || got != want {
 			t.Errorf("%s: %+v, %v; want %+v", what, got, err, want)

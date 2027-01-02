@@ -20,6 +20,8 @@ func TestWhichTemporarySessionsLookDone(t *testing.T) {
 	t1 := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 	finished := func(id string) watcher.Ask { return watcher.Ask{SessionID: id, Asks: marker.Message} }
 	session := store.Session{ID: "a", Harness: store.HarnessClaude, State: store.StateRunning, Temporary: true}
+	codex := session
+	codex.Harness = store.HarnessCodex
 	child := store.Session{ID: "b", Harness: store.HarnessCodex, State: store.StateRunning, ParentSessionID: "a"}
 	normal, shell := session, child
 	normal.Temporary = false
@@ -37,6 +39,8 @@ func TestWhichTemporarySessionsLookDone(t *testing.T) {
 		"its background works":   {[]store.Session{session}, watcher.Snapshot{Asks: []watcher.Ask{finished("a")}, Background: map[string]time.Time{"a": {}}}, false},
 		"a command for 59 min":   {[]store.Session{session}, watcher.Snapshot{At: t1, Background: map[string]time.Time{"a": t1.Add(-59 * time.Minute)}}, false},
 		"a command for 61 min":   {[]store.Session{session}, watcher.Snapshot{At: t1, Background: map[string]time.Time{"a": t1.Add(-61 * time.Minute)}}, true},
+		"a Codex in a long turn": {[]store.Session{codex}, watcher.Snapshot{At: t1, Background: map[string]time.Time{"a": t1.Add(-2 * time.Hour)}}, false},
+		"a Codex left a command": {[]store.Session{codex}, watcher.Snapshot{At: t1, Asks: []watcher.Ask{finished("a")}, Background: map[string]time.Time{"a": t1.Add(-2 * time.Hour)}}, true},
 		"a subagent for long":    {[]store.Session{session}, watcher.Snapshot{At: t1, Asks: []watcher.Ask{finished("a")}, Background: map[string]time.Time{"a": {}}}, false},
 		"a command, but it asks": {[]store.Session{session}, watcher.Snapshot{At: t1, Asks: []watcher.Ask{{SessionID: "a", Asks: marker.Question}}, Background: map[string]time.Time{"a": t1.Add(-2 * time.Hour)}}, false},
 		"its agent has ended":    {[]store.Session{session}, watcher.Snapshot{Asks: []watcher.Ask{finished("a")}, Ended: map[string]bool{"a": true}}, false},

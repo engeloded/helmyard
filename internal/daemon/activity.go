@@ -61,9 +61,9 @@ func asksAgent(in standing) bool {
 // tell. That it asks something is no more than that: without an ask there is no card to answer.
 func claudeSays(p harness.ClaudeProcess) watcher.Activity {
 	switch p.Status {
-	case "busy", "shell": // "shell" is a turn that is over, with a command that runs on
+	case "busy":
 		return watcher.Working
-	case "idle":
+	case "idle", "shell": // "shell" is a turn that is over, with a command that runs on: see background
 		return watcher.Idle
 	case "waiting":
 		if p.Wait() == harness.ClaudeWaitMenu {
@@ -149,7 +149,6 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 			seen: !unseen[row.ID]}
 		_, in.background = snap.Background[row.ID]
 		_, in.paused = snap.Paused[row.ID]
-		status := ""
 		if asksAgent(in) && row.State == store.StateRunning && !row.Harness.IsShell() && !in.ended {
 			// After a panic it does not tell.
 			_ = guard.Do("looking at how a session stands", func() error {
@@ -160,7 +159,6 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 					if _, ok := claude[dir]; !ok {
 						claude[dir] = a.claudeNow(dir)
 					}
-					status = claude[dir][row.ConversationID].Status
 					in.agent = claudeSays(claude[dir][row.ConversationID])
 				}
 				return nil
@@ -185,13 +183,15 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 			}
 		}
 		activity := activityOf(in)
-		left[row.ID] = activity == watcher.Working && (status == "shell" || in.agent == watcher.Idle)
 		if was := seen[row.ID]; activity == watcher.Idle && !in.paused && was.Unread && was.ConversationID == row.ConversationID {
 			activity = watcher.Finished
 			snap.Asks = append(snap.Asks, marked(row, was, hidden[row.ID]))
 		}
 		if activity != "" {
 			now[row.ID] = activity
+		}
+		if activity == watcher.Working && in.agent == watcher.Idle {
+			left[row.ID] = true
 		}
 	}
 	a.codex, a.held = codex, held

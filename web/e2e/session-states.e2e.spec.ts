@@ -218,6 +218,16 @@ for (const agent of ['claude', 'codex'] as const) {
       await expect.poll(() => stands(talk.id), { timeout: 20_000 }).toBe(agent === 'claude' ? 'working' : 'working message')
       await expect(row(page, talk.id).getByText('running', { exact: true })).toBeAttached()
       await expect(group(page, 'Finished')).toHaveCount(0)
+      if (agent === 'codex') {
+        // The alert goes two minutes after the turn: here the bell is given it at once.
+        const wait = (await daemonApi().get<Derived>('/sessions/derived')).needs_you.find((one) => one.ledger_id === talk.id)
+        await page.route('**/api/notifications', (route) => route.fulfill({ json: { items: [{ ...wait, id: 1, timestamp: hoursAgo, edge: 'finished', title: 'Its turn ended' }] } }))
+        await page.reload()
+        await expect(row(page, talk.id).getByText('running', { exact: true })).toBeAttached()
+        await page.getByRole('button', { name: /^Notifications/ }).filter({ visible: true }).first().click()
+        await expect(page.getByRole('list', { name: 'Notification history' }).getByText('Its turn ended')).toBeVisible()
+        await page.keyboard.press('Escape')
+      }
       await page.goto(`${sessionURL(talk.id)}?view=chat`)
       await expect(page.getByRole('button', { name: /running command/ })).toHaveText('1 running', { timeout: 30_000 })
       await expect(row(page, talk.id).getByText('running', { exact: true })).toBeAttached()
