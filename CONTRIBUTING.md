@@ -31,6 +31,9 @@ The tests use their own folders, their own tmux server and fake agents. They do 
 call a model. If you run your own build beside an installed one, give it other folders and another port through
 `HELMYARD_CONFIG`, `HELMYARD_DATA_DIR`, `HELMYARD_TMUX_DIR` and `HELMYARD_ADDR`.
 
+`make test-live-github REPO=YOU/helmyard-throwaway` tries GitHub Issues with the real GitHub. CI does not have it, so run it after a
+change in `internal/tracker/github`. [How](docs/tasks-contract.md#trying-it-with-real-github).
+
 The pictures and the clips of the [website](site) are made by `web/demo/make-media.sh`, after `make build`. It needs Linux
 with bubblewrap and ffmpeg. Run it again when a change shows in them, and look at every picture before you commit it: all they
 show is made up. The clip of the README is made too, but is uploaded to GitHub by hand.

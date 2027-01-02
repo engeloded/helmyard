@@ -5,9 +5,9 @@ import { createTask } from '@/api/client'
 import type { Task, TaskBoard, TaskField, TaskMade } from '@/api/tasks'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { failureText } from '@/hooks/useTaskChanges'
-import { isListed, offersOf } from '@/lib/tasks/fields'
+import { isListed, offersFor, type Offer } from '@/lib/tasks/fields'
 import { fieldLook, labelLook } from '@/lib/tasks/look'
-import { Entries } from './TaskFields'
+import { Entries, Offers } from './TaskFields'
 
 /** What is filled in, by field. */
 export type NewTask = Record<string, string[]>
@@ -28,7 +28,7 @@ interface Props {
   onClose: () => void
 }
 
-function NewField({ field, values, offers, onValues }: { field: TaskField; values: string[]; offers: string[]; onValues: (values: string[]) => void }) {
+function NewField({ field, values, offers, onValues }: { field: TaskField; values: string[]; offers: Offer[]; onValues: (values: string[]) => void }) {
   const id = useId()
   const value = values[0] ?? ''
   const set = (next: string) => onValues(next === '' ? [] : [next])
@@ -69,12 +69,8 @@ function NewField({ field, values, offers, onValues }: { field: TaskField; value
         <textarea id={id} rows={6} required={field.required} className={fieldLook} value={value} onChange={(event) => set(event.target.value)} />
       ) : (
         <>
-          <input id={id} required={field.required} list={`${id} values`} className={fieldLook} value={value} onChange={(event) => set(event.target.value)} />
-          <datalist id={`${id} values`}>
-            {offers.map((one) => (
-              <option key={one} value={one} />
-            ))}
-          </datalist>
+          <input id={id} required={field.required} list={`${id}-values`} className={fieldLook} value={value} onChange={(event) => set(event.target.value)} />
+          <Offers id={`${id}-values`} values={offers} />
         </>
       )}
     </div>
@@ -116,7 +112,7 @@ export function NewTaskDialog({ board, tasks, draft, onDraft, title = 'New ticke
                 key={field.id}
                 field={field}
                 values={valuesOf(field)}
-                offers={field.kind === 'tickets' ? tasks.map((task) => task.key) : offersOf(board, field.id, tasks)}
+                offers={offersFor(board, field, tasks)}
                 onValues={(values) => onDraft({ ...draft, [field.id]: values })}
               />
             ))}

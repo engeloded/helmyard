@@ -7,14 +7,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tip } from '@/components/ui/tip'
 import type { BoardAt, Task, TaskBoard, TaskDetail, TaskRef } from '@/api/tasks'
 import type { SaveTask } from '@/hooks/useTaskChanges'
-import { offersOf } from '@/lib/tasks/fields'
+import { offersFor, refsOf } from '@/lib/tasks/fields'
 import type { LineStore } from '@/lib/tasks/lines'
 import { isClosed } from '@/lib/tasks/groups'
 import { holdersOf, isBlocked, type Relations } from '@/lib/tasks/relations'
 import { cn } from '@/lib/utils'
 import { EpicOrder } from './EpicOrder'
 import type { PlanWish } from './PlanDialogs'
-import { FieldEdit, LineEdit } from './TaskFields'
+import { FieldEdit, LineEdit, ListField } from './TaskFields'
 import { LoseTextDialog } from './TaskQuestions'
 import { nameOfRef, Progress, StateMark, TaskActions, type TaskContext } from './TaskRow'
 import { TaskSessionLinks } from './TaskSessionLinks'
@@ -159,7 +159,15 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
       <Progress task={{ ...task, parts: task.parts ?? { total: task.members.length, closed: task.members.filter((one) => isClosed(one.state)).length } }} relations={relations} />
     </p>
   )
-  const waitsFor = new Map(task.depends_on.map((ref) => [ref.entry ?? ref.key, ref]))
+  /** How a field shows a ticket that it names. */
+  const drawn = (id: string) => {
+    if (id === 'parent') return (key: string) => <RefLink to={task.epic?.key === key ? task.epic : (relations.known.get(key) ?? { key, away: true })} />
+    if (id !== 'depends_on' && id !== 'members') return undefined
+    const refs = new Map(refsOf(task, id).map((ref) => [ref.entry ?? ref.key, ref]))
+    return (entry: string) => <RefLink to={refs.get(entry) ?? { key: '', entry }} />
+  }
+  // What it holds has a section of its own, so it is not among the other fields.
+  const members = board.fields.find((field) => field.id === 'members')
   return (
     <OfBoard.Provider value={board}>
       <div className="space-y-5">
@@ -182,7 +190,7 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
         <Refs title="Replaced by" refs={task.replaced_by} />
         <div ref={fields} className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
           {board.fields
-            .filter((field) => field.id !== 'title' && field.kind !== 'text')
+            .filter((field) => field.id !== 'title' && field.id !== 'members' && field.kind !== 'text')
             .map((field) => (
               <FieldEdit
                 key={field.id}
@@ -191,8 +199,8 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
                 canEdit={task.editable.includes(field.id)}
                 save={save}
                 lines={lines}
-                offers={field.kind === 'tickets' ? tasks.filter((one) => one.key !== task.key).map((one) => one.key) : offersOf(board, field.id, tasks)}
-                draw={field.id === 'depends_on' ? (entry) => <RefLink to={waitsFor.get(entry) ?? { key: '', entry }} /> : undefined}
+                offers={offersFor(board, field, tasks, task.key)}
+                draw={drawn(field.id)}
               />
             ))}
         </div>
@@ -202,6 +210,12 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
             <h3 className="text-sm font-semibold">Tickets in it</h3>
             {task.members.length > 0 && progress}
             <EpicOrder board={board} epic={task} draw={(ref) => <RefLink to={ref} />} onReread={onReread} onAdd={() => onPlan({ kind: 'fill', epic: task })} />
+          </section>
+        ) : members && task.editable.includes(members.id) ? (
+          <section aria-label="Tickets in it" className="min-w-0 space-y-1">
+            <h3 className="text-sm font-semibold">Tickets in it</h3>
+            {task.members.length > 0 && progress}
+            <ListField task={task} field={members} canEdit save={save} offers={offersFor(board, members, tasks, task.key)} draw={drawn(members.id)} bare />
           </section>
         ) : (
           <Refs title="Tickets in it" refs={task.members}>

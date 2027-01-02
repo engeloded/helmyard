@@ -30,7 +30,7 @@ const eventCount = 100
 
 const historyFields = `timelineItems(last:100,itemTypes:[RENAMED_TITLE_EVENT,CLOSED_EVENT,REOPENED_EVENT,LABELED_EVENT,UNLABELED_EVENT,
  ASSIGNED_EVENT,UNASSIGNED_EVENT,MILESTONED_EVENT,DEMILESTONED_EVENT,MARKED_AS_DUPLICATE_EVENT,PARENT_ISSUE_ADDED_EVENT,PARENT_ISSUE_REMOVED_EVENT,
- BLOCKED_BY_ADDED_EVENT,BLOCKED_BY_REMOVED_EVENT]){totalCount nodes{__typename
+ SUB_ISSUE_ADDED_EVENT,SUB_ISSUE_REMOVED_EVENT,BLOCKED_BY_ADDED_EVENT,BLOCKED_BY_REMOVED_EVENT]){totalCount nodes{__typename
  ... on RenamedTitleEvent{createdAt actor{login} previousTitle currentTitle}
  ... on ClosedEvent{createdAt actor{login} stateReason}
  ... on ReopenedEvent{createdAt actor{login}}
@@ -43,6 +43,8 @@ const historyFields = `timelineItems(last:100,itemTypes:[RENAMED_TITLE_EVENT,CLO
  ... on MarkedAsDuplicateEvent{createdAt actor{login}}
  ... on ParentIssueAddedEvent{createdAt actor{login} parent{number repository{nameWithOwner}}}
  ... on ParentIssueRemovedEvent{createdAt actor{login} parent{number repository{nameWithOwner}}}
+ ... on SubIssueAddedEvent{createdAt actor{login} subIssue{number repository{nameWithOwner}}}
+ ... on SubIssueRemovedEvent{createdAt actor{login} subIssue{number repository{nameWithOwner}}}
  ... on BlockedByAddedEvent{createdAt actor{login} blockingIssue{number repository{nameWithOwner}}}
  ... on BlockedByRemovedEvent{createdAt actor{login} blockingIssue{number repository{nameWithOwner}}}}}
  userContentEdits(first:20){nodes{createdAt editor{login}}}`
@@ -61,6 +63,7 @@ type happening struct {
 	MilestoneTitle string     `json:"milestoneTitle"`
 	Parent         *reference `json:"parent"`
 	Blocking       *reference `json:"blockingIssue"`
+	Sub            *reference `json:"subIssue"`
 }
 
 func (h happening) event() (tracker.Event, bool) {
@@ -82,19 +85,23 @@ func (h happening) event() (tracker.Event, bool) {
 	case "UnassignedEvent":
 		e.What, e.From = "Assignees", h.Assignee.name()
 	case "MilestonedEvent":
-		e.What, e.To = "Milestone", word(h.MilestoneTitle)
+		e.What, e.To = nameMilestone, word(h.MilestoneTitle)
 	case "DemilestonedEvent":
-		e.What, e.From = "Milestone", word(h.MilestoneTitle)
+		e.What, e.From = nameMilestone, word(h.MilestoneTitle)
 	case "MarkedAsDuplicateEvent":
 		e.What, e.To = "Status", duplicate
 	case "ParentIssueAddedEvent":
-		e.What, e.To = "Parent", h.Parent.key()
+		e.What, e.To = nameParent, h.Parent.key()
 	case "ParentIssueRemovedEvent":
-		e.What, e.From = "Parent", h.Parent.key()
+		e.What, e.From = nameParent, h.Parent.key()
+	case "SubIssueAddedEvent":
+		e.What, e.To = nameMembers, h.Sub.key()
+	case "SubIssueRemovedEvent":
+		e.What, e.From = nameMembers, h.Sub.key()
 	case "BlockedByAddedEvent":
-		e.What, e.To = "Depends on", h.Blocking.key()
+		e.What, e.To = nameDepends, h.Blocking.key()
 	case "BlockedByRemovedEvent":
-		e.What, e.From = "Depends on", h.Blocking.key()
+		e.What, e.From = nameDepends, h.Blocking.key()
 	default:
 		return e, false
 	}
