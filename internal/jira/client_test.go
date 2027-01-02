@@ -95,7 +95,7 @@ func TestEveryModeGivesItsReason(t *testing.T) {
 	for mode, want := range map[jiratest.Mode]Reason{
 		jiratest.Down: ReasonUnreachable, jiratest.Slow: ReasonTimeout, jiratest.Limited: ReasonRateLimited,
 		jiratest.Denied: ReasonAuth, jiratest.Header: ReasonAuth, jiratest.Silent: ReasonAuth, jiratest.Refused: ReasonForbidden,
-		jiratest.Broken: ReasonServerError, jiratest.Busy: ReasonServerError, jiratest.Redirect: ReasonBadAnswer,
+		jiratest.Scopeless: ReasonScope, jiratest.Broken: ReasonServerError, jiratest.Busy: ReasonServerError, jiratest.Redirect: ReasonBadAnswer,
 		jiratest.HTML: ReasonBadAnswer, jiratest.BadJSON: ReasonBadAnswer, jiratest.Huge: ReasonBadAnswer,
 	} {
 		f.Set(mode)

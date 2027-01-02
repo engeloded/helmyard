@@ -375,7 +375,7 @@ func (c *Cache) fail(e *Error) {
 	problem := c.asProblem(e, now)
 	var wait time.Duration
 	switch e.Reason {
-	case ReasonToken, ReasonForbidden, ReasonAuth:
+	case ReasonToken, ReasonForbidden, ReasonScope, ReasonAuth:
 		wait = fixedWait
 	default:
 		wait = e.RetryAfter

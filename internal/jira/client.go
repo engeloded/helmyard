@@ -97,6 +97,9 @@ func (c *Client) do(ctx context.Context, login Login, method, path string, in, i
 		return transportError(err)
 	}
 	defer res.Body.Close()
+	if lacksScope(res) {
+		return failed(ReasonScope)
+	}
 	problem := statusError(res)
 	if problem != nil && res.StatusCode != http.StatusBadRequest {
 		return problem

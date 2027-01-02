@@ -83,7 +83,7 @@ func problem(err error) error {
 		return err
 	}
 	reasons := map[jira.Reason]tracker.Reason{
-		jira.ReasonToken: tracker.Login, jira.ReasonAuth: tracker.Login, jira.ReasonForbidden: tracker.Forbidden, jira.ReasonBadQuery: tracker.Invalid,
+		jira.ReasonToken: tracker.Login, jira.ReasonAuth: tracker.Login, jira.ReasonForbidden: tracker.Forbidden, jira.ReasonScope: tracker.Forbidden, jira.ReasonBadQuery: tracker.Invalid,
 		jira.ReasonRateLimited: tracker.Limited, jira.ReasonUnreachable: tracker.Unreachable, jira.ReasonTimeout: tracker.Timeout,
 	}
 	out := &tracker.Error{Reason: tracker.Broken, Message: e.Message(), Wait: e.RetryAfter}

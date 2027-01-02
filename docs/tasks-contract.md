@@ -43,6 +43,10 @@ folder is in that of the project.
 The block `tasks:` at the top of the file, which was one source for the whole app, does nothing any more, and SessionBay says so at the
 start. Move it under the project that it is for.
 
+Jira's token can be one without scopes, which may do what your account may, or one **with scopes**. Reading needs the classic
+scopes `read:jira-work` and `read:jira-user`, and `write: true` needs `write:jira-work` too. A token that lacks one is told as that,
+and is not taken for a refused login. A token with scopes works only with `cloud_id`.
+
 `github` needs no login here: it runs `gh`, which has yours (`gh auth login`), and only ever asks github.com. `builtin` needs
 `sessionbay tasks install` and a board in the folder (`sessionbay taskctl project add`), and neither `boards` nor `write`. `ticket_pattern` of
 the block finds the keys in the names of its sessions. By default that is `owner/repo#12` with `github`, and else the `ticket_pattern` at the

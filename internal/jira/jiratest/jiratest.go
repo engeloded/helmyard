@@ -28,22 +28,23 @@ type Mode string
 
 // The modes.
 const (
-	OK       Mode = "ok"
-	Down     Mode = "down"         // nothing listens
-	Slow     Mode = "slow"         // answers only when the mode changes
-	Limited  Mode = "rate_limited" // 429, with Retry-After when one is set
-	Denied   Mode = "unauthorized" // 401
-	Header   Mode = "anonymous_header"
-	Silent   Mode = "anonymous" // myself says 401, the others answer an empty list
-	Refused  Mode = "forbidden"
-	BadQuery Mode = "bad_query"
-	Broken   Mode = "server_error"
-	Busy     Mode = "unavailable" // 503, with Retry-After when one is set
-	Redirect Mode = "redirect"
-	HTML     Mode = "html"
-	BadJSON  Mode = "broken_json"
-	Huge     Mode = "oversized"
-	Loop     Mode = "repeated_token"
+	OK        Mode = "ok"
+	Down      Mode = "down"         // nothing listens
+	Slow      Mode = "slow"         // answers only when the mode changes
+	Limited   Mode = "rate_limited" // 429, with Retry-After when one is set
+	Denied    Mode = "unauthorized" // 401
+	Header    Mode = "anonymous_header"
+	Silent    Mode = "anonymous" // myself says 401, the others answer an empty list
+	Refused   Mode = "forbidden"
+	Scopeless Mode = "scopeless" // 401, as for a token with scopes that lacks one
+	BadQuery  Mode = "bad_query"
+	Broken    Mode = "server_error"
+	Busy      Mode = "unavailable" // 503, with Retry-After when one is set
+	Redirect  Mode = "redirect"
+	HTML      Mode = "html"
+	BadJSON   Mode = "broken_json"
+	Huge      Mode = "oversized"
+	Loop      Mode = "repeated_token"
 )
 
 const (
@@ -122,6 +123,7 @@ type Fake struct {
 	next       string // what happens to the next write
 	writes     int
 	readOnly   bool
+	noWrite    bool // the token lacks the scope to write
 }
 
 // New starts a fake. fail is told of every request that a client should not have made.
@@ -187,6 +189,14 @@ func (f *Fake) Refusal(message string) { f.locked(func() { f.refusal = message }
 
 // Accept changes the token that is accepted.
 func (f *Fake) Accept(token string) { f.locked(func() { f.token = token }) }
+
+// NoWriteScope gives the token the scopes to read alone.
+func (f *Fake) NoWriteScope(yes bool) { f.locked(func() { f.noWrite = yes }) }
+
+func (f *Fake) readsOnly() (yes bool) {
+	f.locked(func() { yes = f.noWrite })
+	return yes
+}
 
 // PageSize makes the search answer in pages of n; 0 answers all at once.
 func (f *Fake) PageSize(n int) { f.locked(func() { f.pageSize = n }) }
@@ -329,6 +339,9 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 	case mode == Denied:
 		w.WriteHeader(http.StatusUnauthorized)
+	case mode == Scopeless || f.readsOnly() && r.Method != http.MethodGet && r.URL.Path != search && r.URL.Path != bulk && !anonymous:
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = io.WriteString(w, `{"code":401,"message":"Unauthorized; scope does not match"}`)
 	case mode == Refused:
 		w.WriteHeader(http.StatusForbidden)
 	case mode == Broken:

@@ -400,3 +400,30 @@ func TestOnlyTheTicketsOfTheProject(t *testing.T) {
 		}
 	}
 }
+
+// A token with scopes that lacks one is no refused login: what it may do goes on, and the words say what is missing.
+func TestATokenThatLacksAScope(t *testing.T) {
+	fake := newFake(t)
+	fake.NoWriteScope(true)
+	s := newSource(t, fake, true)
+	ctx := context.Background()
+	out, _ := s.Change(ctx, "SHOP", []tracker.Change{{Key: "SHOP-2", Field: tracker.FieldLabels, Add: "bug"}}, nil)
+	if out[0].Done || out[0].Unsure || !strings.Contains(out[0].Error, "lacks a right") {
+		t.Errorf("%+v", out[0])
+	}
+	if _, err := s.Read(ctx, "SHOP", "SHOP-2"); err != nil {
+		t.Errorf("reading after a refused write: %v", err)
+	}
+	s.Cache.Step(ctx)
+	if state := s.Cache.State(); state.Problem != nil {
+		t.Errorf("%+v", state.Problem)
+	}
+	fake.Set(jiratest.Scopeless)
+	if _, err := s.Read(ctx, "SHOP", "SHOP-2"); tracker.As(err).Reason != tracker.Forbidden {
+		t.Errorf("%v", err)
+	}
+	fake.Set(jiratest.OK)
+	if _, err := s.Read(ctx, "SHOP", "SHOP-2"); err != nil {
+		t.Errorf("the login was stopped: %v", err)
+	}
+}
