@@ -379,9 +379,10 @@ only find more that is public.
 `https` address wants a login, it is used. In every other case, always for `ssh` and folders, nobody can tell, and `--private` is the
 owner's word for it, given once for each address.
 
-**Your Git** is used with your logins, 2.32 or later. Its configuration is read once for each attempt, so what was checked is what is used.
-What `ssh` reads itself (`~/.ssh/config`) and the names of the network are not held. Hooks, signatures and traces are off. No question is
-asked. What Git says is never stored or shown, as it can hold a login: the answer has words of its own and a command to try.
+**Your Git** is used with your logins, 2.32 or later. Its configuration is read once for each attempt, so what was checked is what is
+used. The copy beside the database has none of its own: what somebody else wrote into its configuration is taken out before each
+attempt. What `ssh` reads itself (`~/.ssh/config`) and the names of the network are not held. Hooks, signatures and traces are off. No
+question is asked. What Git says is never stored or shown, as it can hold a login: the answer has words of its own and a command to try.
 A folder that you allowed by `safe.directory` is refused all the same, as Git does not hand that on. Repositories with SHA-256 ids are
 not supported.
 

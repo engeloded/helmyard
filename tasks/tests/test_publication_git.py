@@ -7,6 +7,7 @@ import http.server
 import itertools
 import json
 import os
+import re
 import subprocess
 import threading
 
@@ -125,6 +126,57 @@ def test_a_rewrite_after_the_check_has_no_effect(board, config, tmp_path):
     assert board.run_pass() == "current"
     assert run_git(tmp_path / "other.git", "for-each-ref").stdout == ""
     assert len(board.log()) == 2
+
+
+@pytest.mark.parametrize("file", ["config", "config.worktree"])
+@pytest.mark.parametrize("words", [
+    '[http "https://git.example/"]\n followRedirects = true\n extraHeader = X: y\n proxy = http://localhost:1\n',
+    '[url "{other}"]\n insteadOf = {mine}\n',
+    '[url "{other}"]\n pushInsteadOf = {mine}\n',
+    '[credential "https://git.example"]\n helper = !touch {ran}\n',
+    '[core]\n sshCommand = touch {ran}\n',
+    '[include]\n path = {more}\n',
+    '[remote "pass-0011223344556677"]\n url = {mine}\n pushurl = {other}\n proxy = http://localhost:1\n',
+])
+def test_nothing_but_the_program_sets_up_its_own_repository(board, tmp_path, file, words):
+    """What stands in there would win over the user's configuration, and partly over the program's."""
+    other, more = tmp_path / "other.git", tmp_path / "more"
+    make_remote(other)
+    more.write_text(f'[url "{other}"]\n insteadOf = {board.remote}\n')
+    cache = publishing.repository_path(board.open().project)
+
+    def keys() -> set[str]:
+        names = run_git(cache, "config", "--includes", "--show-scope", "--name-only", "--list").stdout.splitlines()
+        return {re.sub("pass-[0-9a-f]+", "pass", name) for name in names if name.startswith(("local", "worktree"))}
+
+    clean, folder = keys(), cache.stat().st_ino
+    with (cache / "config").open("a") as config:
+        config.write("[extensions]\n worktreeConfig = true\n" if file != "config" else "")
+    with (cache / file).open("a") as config:
+        config.write(words.format(mine=board.remote, other=other, ran=tmp_path / "ran", more=more))
+    assert keys() != clean
+    board.ticket("Three")
+    assert board.run_pass() == "current"
+    assert run_git(other, "for-each-ref").stdout == "" and not (tmp_path / "ran").exists()
+    assert keys() == clean and cache.stat().st_ino == folder
+
+
+@pytest.mark.parametrize("name", ["config", "commondir"])
+def test_a_configuration_that_lies_elsewhere_is_left_alone(board, tmp_path, name):
+    """The program makes its repository anew, and does not write into the file of somebody else."""
+    cache, mine = publishing.repository_path(board.open().project), tmp_path / "mine"
+    if name == "config":
+        mine.write_text((cache / name).read_text() + "[user]\n name = Somebody\n")
+        (cache / name).unlink()
+        (cache / name).symlink_to(mine)
+    else:
+        make_remote(mine)
+        (cache / name).write_text(f"{mine}\n")
+    before = mine.read_text() if mine.is_file() else (mine / "config").read_text()
+    board.ticket("Two")
+    assert board.run_pass() == "current"
+    assert before == (mine.read_text() if mine.is_file() else (mine / "config").read_text())
+    assert not (cache / name).is_symlink() and not (cache / "commondir").exists()
 
 
 def test_the_users_configuration_counts(board, config, tmp_path, monkeypatch):

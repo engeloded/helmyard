@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from sessionbay_tasks import publication_git
+from sessionbay_tasks import publication_git, publishing
 from tests.support_https import OWNER, READER, HttpsGit
 from tests.support_publish import home, make_remote, published, shop  # noqa: F401  (fixtures)
 
@@ -157,6 +157,21 @@ def test_an_address_that_leads_on_is_not_followed(server, leads_on):
     assert turn_on(server)[0] == 0
     said = board.home.refusal("project", "restore", "shop", "--published", "--remote", leads_on)
     assert "Give the final address" in said
+
+
+def test_an_address_that_leads_on_by_the_programs_own_repository(server, leads_on):
+    """The configuration of that one wins over the command line, if it is for one address."""
+    board = server.board
+    server.leads_on.clear()
+    board.remote.rename(board.remote.with_name("old.git"))
+    assert board.publish("--remote", leads_on, onto="none")[0] == 0
+    make_remote(board.remote)
+    server.leads_on["/old.git"] = f"/{board.remote.name}"
+    with (publishing.repository_path(board.open().project) / "config").open("a") as config:
+        config.write(f'[http "https://localhost:{server.port}/"]\n followRedirects = true\n')
+    board.ticket("Two")
+    assert board.run_pass() == "failing"
+    assert "Give the final address" in board.status()["reason"] and board.tip() == ""
 
 
 def test_an_address_that_leads_on_later(server, leads_on):
