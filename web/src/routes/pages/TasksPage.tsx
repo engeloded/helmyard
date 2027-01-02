@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useNavigate, useRouter, useRouterState, useSearch } from '@tanstack/react-router'
+import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { BulkBar } from '@/components/tasks/BulkBar'
 import { KeysDialog } from '@/components/tasks/KeysDialog'
@@ -8,6 +8,7 @@ import { PlanDialogs, type PlanWish } from '@/components/tasks/PlanDialogs'
 import { TaskGroups } from '@/components/tasks/TaskGroups'
 import { TaskHead } from '@/components/tasks/TaskHead'
 import { TaskNotes } from '@/components/tasks/TaskNotes'
+import { WithCommands } from '@/components/tasks/WithCommands'
 import { TaskPanel, type PanelWish } from '@/components/tasks/TaskPanel'
 import { LoseTextDialog, TaskQuestions } from '@/components/tasks/TaskQuestions'
 import { UnsavedTasks } from '@/components/tasks/UnsavedTasks'
@@ -17,6 +18,7 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { useTask, useTaskBoards, useTaskList, useTaskProjects } from '@/hooks/useTasks'
 import { useTaskChanges } from '@/hooks/useTaskChanges'
 import { useTaskKeys } from '@/hooks/useTaskKeys'
+import { useListStep } from '@/hooks/useListStep'
 import { plural } from '@/lib/plural'
 import { MAX_CHANGES } from '@/lib/tasks/fields'
 import { formatRelative } from '@/lib/relativeTime'
@@ -41,9 +43,6 @@ const GATHERED = ''
 
 /** The rows as they are drawn, without those of a closed group. */
 const rowsIn = (list: HTMLElement | null) => [...(list?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
-
-/** What stands between backticks is a command. */
-const withCommands = (text = '') => text.split('`').map((part, i) => (i % 2 ? <code key={i} className="break-words font-mono">{part}</code> : part))
 
 /** The tickets of a board, and the one that is open. The address has both. */
 export function TasksPage() {
@@ -172,18 +171,8 @@ export function TasksPage() {
     router.history.flush()
   }
 
-  // Where there is no room for both, "Tickets" goes back to the list's own entry of the history, over
-  // all tickets that were opened from it. Any other step would have Back show one of them again.
-  const index = useRouterState({ select: (s) => s.location.state.__TSR_index })
-  // Of the same state as the index: `search` follows a moment later.
-  const isList = useRouterState({ select: (s) => !parseTasksSearch({ ...s.location.search }).ticket })
-  const listAt = useRef<number>(undefined)
-  useEffect(() => {
-    if (isList) listAt.current = index
-    // From before the list, a new step replaces it.
-    else if (listAt.current !== undefined && index <= listAt.current) listAt.current = undefined
-  }, [isList, index])
-
+  // Where there is no room for both, Back leads to the list as it was left.
+  const toList = useListStep()
   const place = useRef<HTMLDivElement>(null)
   const left = useRef(0)
   const wasOpen = useRef(open)
@@ -198,9 +187,7 @@ export function TasksPage() {
   }, [open, isWide])
   const close = () => {
     if (!open) return
-    const back = (listAt.current ?? Infinity) - router.history.location.state.__TSR_index
-    if (!isWide && back < 0) router.history.go(back)
-    else go({ ...search, ticket: undefined })
+    if (isWide || !toList()) go({ ...search, ticket: undefined })
   }
 
   const rows = () => rowsIn(place.current)
@@ -351,7 +338,7 @@ export function TasksPage() {
           </p>
         )}
         {(project ? !told && !boardsError : !projects && !projectsError) && <p className={note}>Loading…</p>}
-        {told && boards.length === 0 && <p className={note}>There is no board yet. {withCommands(told.source.none)}</p>}
+        {told && boards.length === 0 && <p className={note}>There is no board yet. <WithCommands text={told.source.none} /></p>}
         {told && boards.length > 0 && !board && (
           <p className={note}>
             There is no board of that name.{' '}
