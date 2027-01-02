@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
+import { useNavigate, useRouter, useRouterState, useSearch } from '@tanstack/react-router'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { BulkBar } from '@/components/tasks/BulkBar'
 import { KeysDialog } from '@/components/tasks/KeysDialog'
@@ -169,15 +169,24 @@ export function TasksPage() {
     router.history.flush()
   }
 
-  // Where there is no room for both, Back leads to the list as it was left.
+  // Where there is no room for both, "Tickets" goes back to the list's own entry of the history, over
+  // all tickets that were opened from it. Any other step would have Back show one of them again.
+  const index = useRouterState({ select: (s) => s.location.state.__TSR_index })
+  // Of the same state as the index: `search` follows a moment later.
+  const isList = useRouterState({ select: (s) => !parseTasksSearch({ ...s.location.search }).ticket })
+  const listAt = useRef<number>(undefined)
+  useEffect(() => {
+    if (isList) listAt.current = index
+    // From before the list, a new step replaces it.
+    else if (listAt.current !== undefined && index <= listAt.current) listAt.current = undefined
+  }, [isList, index])
+
   const place = useRef<HTMLDivElement>(null)
-  const fromList = useRef<string>(undefined)
   const left = useRef(0)
   const wasOpen = useRef(open)
   useEffect(() => {
     if (wasOpen.current === open) return
     const main = document.getElementById('main-content')
-    if (open && !wasOpen.current) fromList.current = open
     if (main && !isWide) main.scrollTop = open ? 0 : left.current
     if (!open) rowsIn(place.current).find((row) => row.dataset.row === wasOpen.current)?.focus({ preventScroll: true })
     wasOpen.current = open
@@ -186,7 +195,8 @@ export function TasksPage() {
   }, [open, isWide])
   const close = () => {
     if (!open) return
-    if (!isWide && fromList.current === open) router.history.back()
+    const back = (listAt.current ?? Infinity) - router.history.location.state.__TSR_index
+    if (!isWide && back < 0) router.history.go(back)
     else go({ ...search, ticket: undefined })
   }
 

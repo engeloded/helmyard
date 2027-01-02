@@ -3,7 +3,7 @@ import { screen, fireEvent, within, waitFor, act } from '@testing-library/react'
 import type { ActionPrompt } from '../api/types'
 import { ROWS_DRAWN } from '../components/tasks/TaskGroups'
 import { calls, make, resetWorld, snapshotOf, world } from './homeWorld'
-import { boardOf, boardsOf, listOf, onScreen, projectOf, readOnly, serve, taskApi, taskOf } from './tasksWorld'
+import { boardOf, boardsOf, detailOf, listOf, onScreen, projectOf, readOnly, serve, taskApi, taskOf } from './tasksWorld'
 import { createBrowserHistory } from '@tanstack/react-router'
 import { TasksPage } from '../routes/pages/TasksPage'
 import { renderInRouter } from './renderInRouter'
@@ -609,5 +609,28 @@ describe('a reading of the list that failed', () => {
     await act(() => vi.advanceTimersByTimeAsync(LOADING_POLL_MS))
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
     expect(taskApi.list).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('"Tickets" on a phone', () => {
+  it('goes back to the list itself after a linked ticket, so that Back does not open the first again', async () => {
+    onScreen(false)
+    taskApi.ticket.mockImplementation((_b: string, key: string) =>
+      Promise.resolve(detailOf(key === 'PROJ-3' ? loose : epic, key === 'PROJ-3' ? { related: [{ key: 'PROJ-1', title: 'Big thing' }] } : {})))
+    const history = createBrowserHistory()
+    window.history.replaceState(null, '', '/tasks')
+    renderInRouter(TasksPage, '/tasks', '/tasks', history)
+    const row = await screen.findByRole('link', { name: 'Loose end' })
+    const list = history.location.state.__TSR_index
+    fireEvent.click(row)
+    const related = await screen.findByRole('region', { name: 'Related' })
+    fireEvent.click(within(related).getByRole('link'))
+    await screen.findByRole('region', { name: 'Ticket PROJ-1' })
+    const steps = window.history.length
+    fireEvent.click(screen.getByRole('button', { name: 'Tickets' }))
+    await waitFor(() => expect(window.location.search).not.toContain('ticket='))
+    // Gone back, and no step added: what was opened is still ahead.
+    expect(window.history.length).toBe(steps)
+    expect(history.location.state.__TSR_index).toBe(list)
   })
 })
