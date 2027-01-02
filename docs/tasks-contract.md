@@ -96,7 +96,8 @@ last look and the write is overwritten without a word. That is usually well unde
 source's own history keeps the older value.
 
 **What the source did is checked.** GitHub and Jira are read again after a write. If the value is not there, the ticket is listed as not
-changed, with what is there now. If no answer came, or the ticket could not be read again, the outcome says `unsure`: it may have
+changed, with an `error` and, from GitHub, a `conflict` beside it that has what is there now. The words of the error have no value of the
+ticket, as it can be a title. The page asks nothing then: it shows the error and what is there. Jira says nothing of what is there yet. If no answer came, or the ticket could not be read again, the outcome says `unsure`: it may have
 happened. A comment and a new ticket's text are compared with what was sent, too. Nothing is sent again by itself. A new ticket comes back with the names of the fields that the source did not take, or with
 `unread` if it could not be looked at. The page keeps what was typed until the source has it.
 
@@ -140,7 +141,9 @@ everything. Such a board is asked only for `closed`, words and `fresh`, as befor
 
 ### Lists
 
-- A `Query` names only what `Board.Lists` declares, else it is refused. A filter `labels` also takes `labels:PREFIX`, and its values are whole
+- A `Query` names only what `Board.Lists` declares, else it is refused. Each of `groups` is a declared filter, `state` too, as its tickets are
+  listed by it. A filter with `direct` finds direct ones only, such as "in a parent" where what is further below is not found. The id of a
+  filter is one line of at most 200 characters, and a prefix is not empty. A filter `labels` also takes `labels:PREFIX`, and its values are whole
   labels. `""` is "has none", where the filter has `none`. `Under` works with words, filters or "mine" only with `tree_filters`.
 - `Limit` is 1 to 100. 0 is for the daemon itself, and asks for all that is held in memory.
 - A list is **cut** if the daemon does not hold every ticket that it could be about: it says `truncated`, and has no total and no counts.
@@ -159,25 +162,30 @@ everything. Such a board is asked only for `closed`, words and `fresh`, as befor
 ### Moves that ask
 
 - A move of `Detail.Moves` can have an id, `move`, and `asks`: the fields that can or have to be given with it. Each has what the ticket has
-  there (`now`) and what to give as `from` (`seen`). `Status.Asks` is a pointer to the fields, so that a `Status` can still be compared.
+  there (`now`) and what to give as `from` (`seen`).
 - A change of `status` names the move and gives the values in `with`, each `from` what the user saw `to` a list. **A field that the user did not
   touch is left out of `with`, and keeps its value. An empty `to` clears the field**, and only what the user cleared sends one. A `to` that is
   missing is refused.
 - It is one request. The adapter reads the ticket, compares the status and every `from`, and writes nothing if one differs; the conflict names
   the field. A ticket that is in the status already counts as done only for a move without values.
+- **The adapter holds a move to what it asks for, as `Guard` cannot know that.** It reads the ticket right before it writes, and refuses:
+  a move that the ticket does not have then, a field in `with` that the move does not ask for, an option that the field does not have
+  (unless it is `free`), a value of another kind or two for one, and a move without a required value. Nothing is written then.
 - `With` and `Move` are for one ticket. A change of many, and the move at a start, take only a move that requires nothing.
 
 ### Fields of one ticket, ids, forms and lookups
 
 - `Guard` lets a change of an `own:` field through on a board with `can.own`, for one ticket. The adapter holds it to what the ticket says of
   the field, and refuses one that the ticket has not.
-- Where a `choice` or a `list` that is not `free` has `options`, a change gives an option's `value`, never its label. Two labels can be the same.
+- Where a `choice`, a `list`, a `person` or `people` that is not `free` has `options`, a change gives an option's `value`, never its label.
+  Two labels can be the same. An empty value clears a `choice` or a `person`.
 - A form belongs to a type. `Guard` checks a new ticket against the form of its type, refuses one whose form has a `problem` or `blocked`
   fields, and takes no field of another type's form.
 - `Made.Lost` holds field ids. An adapter that still gives names has them translated by `Guard`, which keeps the names beside them; the daemon
   answers with the names for as long as the page looks fields up by them.
-- `Guard` allows a lookup where the field or filter has `find`, and for a field that the board does not list, where it can be one of a move, of a
-  ticket's own or of a type's form. It gives at most 20 offers.
+- `Guard` allows a lookup where the field or filter has `find`, and for a field where it can be one of a move, of a ticket's own or of a
+  type's form, also if the board has a field of that id without `find`. The adapter then refuses one that has no `find` there. At most 20
+  offers are given.
 - Forms and lookups never name a ticket that is outside the project's boards. `Guard` cannot know this: the adapter checks it before it answers,
   and again before it writes, by the key that the source gives back.
 - A list that a source can only replace as a whole is shown, and given for a new ticket. It is never written back.
@@ -185,7 +193,7 @@ everything. Such a board is asked only for `closed`, words and `fresh`, as befor
 ### Change back
 
 `Outcome.back` is the exact change that puts the old value back, made by the adapter from what it read before and after the write. It is sent like
-any other change, so its `from` is the value just written, and somebody else's change since then is a conflict. Without `back` there is no way
+any other change, and both `from` and `to` of a single value are in it also when empty, so its `from` is the value just written, and somebody else's change since then is a conflict. Without `back` there is no way
 back, and nobody works one out. A status has one only if the ticket then has a move to the old status that asks for nothing, and no values went
 along. New tickets, comments, merge, split and order have none.
 
@@ -193,7 +201,7 @@ along. New tickets, comments, merge, split and order have none.
 
 `Error.Fields` and `Outcome.Fields` hold what the source said of each field that it refused, by field id. These are its own words, which can repeat
 the text of a ticket. `Guard` makes each one line and cuts it to 500 characters. They are for the reader alone: `Error()` leaves them out, nothing
-logs them, and an answer that is kept for an `operation` that comes again has none.
+logs them, and an answer that is kept for an `operation` that comes again has none. `Guard` does this for the error of every use.
 
 ### Setting up and storage
 
@@ -205,7 +213,7 @@ split do.
 ## What every adapter keeps
 
 The cases are in `trackertest`. One is left out only if the board does not declare what it tries. Those of the lines 2, 3, 5, 6, 8, 9, 11 and 13
-to 16 that need something new run against no adapter yet: a small source inside `trackertest` declares all of it, and
+to 17 that need something new run against no adapter yet: a small source inside `trackertest` declares all of it, and
 `TestEachCaseFailsWhenItsRuleIsBroken` shows that each case fails when its rule is broken.
 
 | | The rule | Proven by the case |
@@ -218,19 +226,18 @@ to 16 that need something new run against no adapter yet: a small source inside 
 | 6 | Filters and groups agree: the filter of a group finds as many as the group says | `groups` |
 | 7 | Words of the user are only words | `search`, `hostile` |
 | 8 | A place survives changes: no error, and no row lost that did not move | `moving` |
-| 9 | One change is one field, or one move with its values. Every `from` is compared right before the write | `conflict`, `move with values` |
+| 9 | One change is one field, or one move with its values. Every `from` is compared right before the write. A move is held to what the ticket asks for then | `conflict`, `move with values`, `move beyond what is asked` |
 | 10 | What the source did is read back. No answer is `unsure`, and nothing is sent twice | `lost writes`, `move without an answer` |
 | 11 | `back` brings the exact old value, or is missing | `back`, `move with values` |
-| 12 | Shown words are distinct on a ticket, and a change uses the exact value | `exact`, `same names` |
+| 12 | Shown words are distinct on a ticket, and a change uses the exact value: what `seen`, `options` or `names` say, and the words only without them | `exact`, `same names` |
 | 13 | A form belongs to a type, required fields that cannot be given are named, and `lost` has ids | `form` |
 | 14 | Lookups, forms and relations stay inside the project's boards, also for a ticket that was moved | `borders` |
 | 15 | No text, title, login or reason of a field is in an error's words or in a log | `silent` |
 | 16 | A check only reads, sends a login only where it says, and never one that was refused | `check`, `refused login` (`RunCheck`) |
+| 17 | What `Lists` declares does something: `every`, `mine`, the tree and the order of work | `declared`, `every`, `mine`, `tree`, `order view` |
 
 Where this does not hold today:
 
-- Line 15: if GitHub or Jira drop a write, the error names the value that is there now (`NotConfirmed`), which can be a title. It is answered and
-  not logged. `silent` does not try it.
 - Line 14: no adapter's test gives the suite a ticket outside its boards yet, so `borders` runs against the small source alone.
 - Line 16: the daemon does not check drafts yet, so nothing binds a login to its host.
 
@@ -279,7 +286,7 @@ A request without a key is refused too, and a key outside `ticket_pattern` is li
 1. A package below `internal/tracker` with a type that has the methods of `Source`. Return a `*tracker.Error` for what the user should read.
 2. A test that calls `trackertest.Run` with a `World`: a fake of the source, and ways to change a ticket behind the adapter's back. A case is
    left out only if the board does not declare the ability, and a declared one without its case fails. `World.Extras` has what the cases of
-   version 2 need. A `Checker` is tried with `trackertest.RunCheck`.
+   version 2 need. The cases take ids for ids: where a field has options, a `World` gives their values in what it changes and expects. A `Checker` is tried with `trackertest.RunCheck`.
 3. A mode in `internal/config`, and its line in `internal/daemon/tasks.go`.
 
 ## Trying it with real GitHub
