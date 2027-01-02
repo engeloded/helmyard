@@ -7,6 +7,7 @@ import { BrowseFolder } from '@/components/FolderPicker'
 import { inputClass } from '@/components/settings/inputClass'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Tip } from '@/components/ui/tip'
 import { folderRow, folderSections, isPath, tellApart, type FolderRow, type FolderSection } from '@/lib/folderRows'
 import { formatRelative } from '@/lib/relativeTime'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
@@ -264,20 +265,22 @@ export function FolderField({ value, choices, server, project = null, showProjec
             onKeyDown={onKeyDown}
             {...plain}
           />
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label="Show the list"
-            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-muted-foreground hover:text-foreground"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              if (open) return close()
-              if (!phone) inputRef.current?.focus()
-              show()
-            }}
-          >
-            <ChevronDown aria-hidden="true" className="h-4 w-4" />
-          </button>
+          <Tip label="Show the list">
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label="Show the list"
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-muted-foreground hover:text-foreground"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                if (open) return close()
+                if (!phone) inputRef.current?.focus()
+                show()
+              }}
+            >
+              <ChevronDown aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </Tip>
           {open && !phone && <div ref={popupRef} className="absolute inset-x-0 top-full z-20 mt-1 rounded-lg border border-border bg-card shadow-lg">{list}</div>}
         </div>
         <BrowseFolder value={browsing ?? value} server={server} onPick={onPick} open={browsing !== null} onOpenChange={(next) => setBrowsing(next ? value : null)} />
