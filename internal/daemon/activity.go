@@ -29,7 +29,7 @@ type standing struct {
 	paused     bool             // by a usage limit
 	finished   bool             // the end of a turn waits
 	seen       bool             // and the user has seen it
-	background bool             // work that it started runs on
+	background bool             // a subagent or a command of it runs
 	agent      watcher.Activity // what the agent says of itself, "" when it does not tell
 }
 
@@ -42,12 +42,12 @@ func activityOf(in standing) watcher.Activity {
 		return watcher.NeedsYou
 	case in.paused:
 		return watcher.Idle
+	case in.background:
+		return watcher.Working
 	case in.finished && in.seen:
 		return watcher.Idle
 	case in.finished:
 		return watcher.Finished
-	case in.background:
-		return watcher.Working
 	default:
 		return in.agent
 	}
@@ -57,9 +57,9 @@ func activityOf(in standing) watcher.Activity {
 // tell. That it asks something is no more than that: without an ask there is no card to answer.
 func claudeSays(p harness.ClaudeProcess) watcher.Activity {
 	switch p.Status {
-	case "busy":
+	case "busy", "shell": // "shell" is a turn that is over, with a command that runs on
 		return watcher.Working
-	case "idle", "shell": // a background command that the watcher counts was looked at before
+	case "idle":
 		return watcher.Idle
 	case "waiting":
 		if p.Wait() == harness.ClaudeWaitMenu {
@@ -141,7 +141,8 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 	last := a.now()
 	for i, row := range rows {
 		in := standing{row: row, ended: snap.Ended[row.ID], asked: asked[row.ID], finished: finished[row.ID],
-			seen: !unseen[row.ID], background: snap.Background[row.ID]}
+			seen: !unseen[row.ID]}
+		_, in.background = snap.Background[row.ID]
 		_, in.paused = snap.Paused[row.ID]
 		// The agent is asked only when nothing above what it says settles it.
 		if activityOf(in) == "" && row.State == store.StateRunning && !row.Harness.IsShell() && !in.ended {

@@ -172,6 +172,8 @@ type Supervisor struct {
 	sideFiles chat.SideFiles
 	subagents chat.Subagents
 	running   chat.Running
+	// leftPanes and leftPaths are what LeftRunning remembers.
+	leftPanes, leftPaths sync.Map
 	// boxSeen has, for each session, the PID of the pane in which its message box was, and choosing
 	// the sessions whose model menu is open for a choice from Chat.
 	boxSeen, choosing sync.Map

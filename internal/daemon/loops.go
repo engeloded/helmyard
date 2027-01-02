@@ -161,6 +161,7 @@ func (d *Daemon) observe(ctx context.Context) error {
 		rows[i].TicketKey = view.Ticket(rows[i])
 	}
 	d.claudes.begin(rows)
+	d.background.begin(ctx, rows)
 	snapshot := d.watcher.Refresh(sessions)
 	d.lookAgain = snapshot.LookAgain
 	d.asked.set(snapshot)

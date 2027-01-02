@@ -125,6 +125,7 @@ type Daemon struct {
 	startups    startups
 	pauses      pauses
 	signals     signals
+	background  *background
 	activity    *activities
 	claudes     *claudes
 	wake        *waker
@@ -289,7 +290,8 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Store: d.store, Deliver: d.supervisor.Deliver, Ended: d.supervisor.AgentEnded, Alert: d.undelivered(opts.Config.Alerts.Browser),
 	})
 	d.claudes = &claudes{configDir: d.supervisor.ConfigDir, read: harness.ClaudeNow}
-	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind, Process: d.claudes.of})
+	d.background = newBackground(d.supervisor.LeftRunning, d.claudes.of)
+	d.watcher = watcher.New(watcher.Config{Markers: marker.Dir(d.dataDir), Screen: d.screenBehind, Process: d.claudes.of, Background: d.background.of})
 	d.activity = newActivities(d.supervisor.ConfigDir, d.supervisor.TranscriptPath)
 	d.activity.claudeNow = d.claudes.in
 	d.wake = newWaker(marker.Dir(d.dataDir), d.supervisor.ExitFolder())

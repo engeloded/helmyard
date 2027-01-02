@@ -11,7 +11,9 @@ import (
 
 	"github.com/engeloded/sessionbay/internal/chat"
 	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/procfs"
 	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 // conversation is one the agent of a session may be in now.
@@ -124,6 +126,118 @@ func (s *Supervisor) Running(ctx context.Context, id string, file chat.File, wit
 		return nil, nil
 	}
 	return s.running.List(file, pane.PID, withOutput)
+}
+
+// Left is what the agent of a session has left running.
+type Left struct {
+	Subagent bool
+	// Command is a command of the agent or of a subagent. It is not looked for beside a subagent.
+	Command bool
+	// Since is when the conversation was last written.
+	Since time.Time
+}
+
+// LeftRunning reports what the agent of a session has running, by the same two lists as Chat shows:
+// Subagents and Running. A command counts however short it has run. A Codex turn that is open tells
+// nothing here: the agent works anyway.
+func (s *Supervisor) LeftRunning(ctx context.Context, row store.Session) (Left, error) {
+	if row.ConversationID == "" || row.Harness.IsShell() {
+		return Left{}, nil
+	}
+	run, err := s.cfg.Store.LatestRun(row.ID)
+	if err != nil {
+		return Left{}, err
+	}
+	agent, there, err := s.leftAgent(ctx, row.ID, run.ID)
+	if err != nil || !there {
+		return Left{}, err
+	}
+	path, err := s.leftPath(row)
+	if err != nil || path == "" {
+		return Left{}, err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return Left{}, err
+	}
+	if row.Harness == store.HarnessCodex {
+		if runs, began, known := chat.CodexTurn(path); known && runs && !began.Before(run.StartedAt) {
+			return Left{}, nil
+		}
+	}
+	file := chat.File{ID: row.ConversationID, Path: path, Format: harness.FormatOf(row.Harness)}
+	left, err := s.leftIn(file, agent.startedAt(run.StartedAt), agent.PID)
+	left.Since = info.ModTime()
+	return left, err
+}
+
+// leftIn is LeftRunning for a conversation, with an agent that runs since alive below the pane.
+func (s *Supervisor) leftIn(file chat.File, alive time.Time, pane int) (Left, error) {
+	agents, err := s.subagents.List(file, alive)
+	if err != nil {
+		return Left{}, err
+	}
+	if slices.ContainsFunc(agents, func(a chat.Subagent) bool { return a.State == chat.SubagentRunning }) {
+		return Left{Subagent: true}, nil
+	}
+	command, err := s.running.Left(file, pane)
+	return Left{Command: command}, err
+}
+
+// leftPane is the process of a run's terminal, remembered so that tmux is not asked every second.
+type leftPane struct {
+	runID   string
+	process procfs.Process
+}
+
+// leftAgent is agentIn for LeftRunning.
+func (s *Supervisor) leftAgent(ctx context.Context, id, runID string) (agentPane, bool, error) {
+	_, ended, err := s.readExit(runID)
+	if err != nil {
+		return agentPane{}, false, err
+	}
+	if known, ok := s.leftPanes.Load(id); ok && !ended && known.(leftPane).runID == runID {
+		process := known.(leftPane).process
+		if stat, err := procfs.ReadStat(process.PID); err == nil && stat.Process == process && !stat.Ended {
+			return agentPane{Pane: tmux.Pane{PID: process.PID}}, true, nil
+		}
+	}
+	row, terminal, err := s.terminalOf(ctx, id)
+	if errors.Is(err, ErrNoTerminal) || errors.Is(err, ErrStopping) {
+		return agentPane{}, false, nil
+	}
+	if err != nil {
+		return agentPane{}, false, err
+	}
+	agent, there, err := s.agentIn(row, terminal)
+	if err == nil && there && !agent.byHand() {
+		if stat, err := procfs.ReadStat(agent.PID); err == nil {
+			s.leftPanes.Store(id, leftPane{terminal.RunID, stat.Process})
+		}
+	}
+	return agent, there, err
+}
+
+// leftPath is TranscriptPath, looked up again only when the file can be another: to find one of
+// Codex means to look through the folders of all days.
+func (s *Supervisor) leftPath(row store.Session) (string, error) {
+	key := row.ID + "|" + row.ConversationID
+	if was, ok := s.leftPaths.Load(key); ok {
+		path := was.(string)
+		if _, err := os.Stat(path); err == nil {
+			if row.Harness != store.HarnessCodex {
+				return path, nil
+			}
+			if back, err := harness.CodexWentBack(path); err == nil && !back {
+				return path, nil
+			}
+		}
+	}
+	path, err := s.TranscriptPath(row)
+	if err == nil && path != "" {
+		s.leftPaths.Store(key, path)
+	}
+	return path, err
 }
 
 // withResumeStartup distinguishes the old transcript from work in the current run.

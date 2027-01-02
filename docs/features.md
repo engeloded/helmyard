@@ -35,7 +35,11 @@ after you looked at it. A finished turn is seen once the page of its session is 
 recently used (you typed, clicked, touched or scrolled there within
 [`alerts.seen_within_minutes`](configuration.md), 5 by default; 0 asks for a visible page only): it then counts as idle on every
 device, it sends no alert if none has gone yet, and its pop-up on the device where you look closes. What was sent through ntfy
-stays. A background command of Claude Code or of its subagents that goes on after a turn counts as running for up to an hour.
+stays.
+
+A session is running while its agent works, while a subagent of it works and while a command that it or a subagent left in the
+background runs, however long that takes. Claude Code is called again when that ends, so its finished turn is told then. Codex
+is not, so its finished turn is told at once, and the session shows as running all the same.
 
 ## Overview and Sessions
 

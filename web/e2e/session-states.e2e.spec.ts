@@ -1,5 +1,7 @@
 import { expect, test, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
-import { claudeTalk, endsTurn, needsPermission, PHONE, sessionURL, waits } from './chat-talk'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import { claudeTalk, codexTalk, endsTurn, needsPermission, PHONE, sessionURL, typeIn, waits } from './chat-talk'
 import { daemonApi, kill, loadState } from './helpers'
 
 // The states of a session against the real daemon: needs you, finished, running and idle, and that a
@@ -173,3 +175,61 @@ test('a page left alone on a desk marks nothing until somebody is there again', 
   await expect.poll(() => stands(talk.id)).toBe('idle')
   await context.close()
 })
+
+// A turn is over, and a command that it left in the background still runs hours later. Both are real
+// processes below the session's terminal, started the way each agent starts its own.
+for (const agent of ['claude', 'codex'] as const) {
+  test(`${agent}: a session is running while its command is, however long after its turn`, async ({ browser }) => {
+    const talk = agent === 'claude' ? await claudeTalk() : await codexTalk()
+    started.push(talk.id)
+    const conversation = path.basename(talk.file, '.jsonl').slice(-36)
+    const dir = fs.mkdtempSync(path.join(loadState().home, 'left-'))
+    const ends = () => fs.writeFileSync(path.join(dir, 'ends'), '')
+    const loop = `bash -c 'while [ ! -e ${dir}/ends ]; do sleep 0.2; done'`
+    const tasks = path.join(dir, conversation, 'tasks')
+    fs.mkdirSync(tasks, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'runs.sh'), agent === 'claude'
+      ? `${loop} >${tasks}/dev.output 2>&1 &\nwait\n`
+      : `CODEX_THREAD_ID=${conversation} CODEX_TOOL_CALL_ID=exec-dev ${loop} >/dev/null 2>&1 &\nwait\n`)
+    const hoursAgo = new Date(Date.now() - 3 * 3600_000).toISOString()
+    const line = (entry: object) => talk.raw(`${JSON.stringify({ timestamp: hoursAgo, ...entry })}\n`)
+    try {
+      if (agent === 'claude') {
+        line({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_dev', name: 'Bash', input: { command: 'npm run dev' } }] } })
+        line({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_dev', content: 'It runs' }] }, toolUseResult: { stdout: '', backgroundTaskId: 'dev' } })
+      } else {
+        line({ type: 'event_msg', payload: { type: 'task_started' } })
+        line({ type: 'response_item', payload: { type: 'custom_tool_call', call_id: 'c1', name: 'exec', input: 'await tools.exec_command({cmd: "npm run dev"})' } })
+        line({ type: 'response_item', payload: { type: 'custom_tool_call_output', call_id: 'c1', output: 'It runs' } })
+      }
+      typeIn(talk.tmux, `runs ${dir}/runs.sh`)
+      const page = await device(browser, DESK, '/sessions')
+      if (agent === 'claude') {
+        finishes(talk as Awaited<ReturnType<typeof claudeTalk>>, 'It runs in the background')
+      } else {
+        const size = fs.statSync(talk.file).size
+        line({ type: 'event_msg', payload: { type: 'task_complete' } })
+        const { env, home, work } = loadState()
+        const markers = path.join(env.SESSIONBAY_DATA_DIR, 'markers')
+        fs.mkdirSync(markers, { recursive: true })
+        fs.writeFileSync(path.join(markers, `${conversation}.json`), JSON.stringify({ conversation, harness: 'codex', cwd: work, config_dir: path.join(home, '.codex'), session_id: talk.id, transcript: talk.file, asks: 'message', size, written_at: new Date().toISOString() }), { mode: 0o600 })
+      }
+      // Claude is called again when its command ends, Codex is not: its turn is news at once.
+      await expect.poll(() => stands(talk.id), { timeout: 20_000 }).toBe(agent === 'claude' ? 'working' : 'working message')
+      if (agent === 'claude') {
+        await expect(row(page, talk.id).getByText('running', { exact: true })).toBeAttached()
+        await expect(group(page, 'Finished')).toHaveCount(0)
+      }
+      await page.goto(`${sessionURL(talk.id)}?view=chat`)
+      await expect(page.getByRole('button', { name: /running command/ })).toHaveText('1 running', { timeout: 30_000 })
+      await expect(row(page, talk.id).getByText('running', { exact: true })).toBeAttached()
+      await page.goto(loadState().baseURL + '/sessions')
+      ends()
+      if (agent === 'claude') await expect(group(page, 'Finished').locator(`[data-item="${talk.id}"]`)).toBeVisible({ timeout: 20_000 })
+      else await expect(row(page, talk.id).getByText('idle', { exact: true })).toBeAttached({ timeout: 20_000 })
+      await page.context().close()
+    } finally {
+      ends()
+    }
+  })
+}

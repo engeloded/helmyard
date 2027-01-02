@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -40,10 +39,12 @@ type rig struct {
 	sessions []Session
 	open     map[string]int
 	w        *Watcher
+	// left are the sessions with work left running.
+	left map[string]time.Time
 }
 
 func newRig(t *testing.T) *rig {
-	r := &rig{t: t, dir: t.TempDir(), open: map[string]int{}}
+	r := &rig{t: t, dir: t.TempDir(), open: map[string]int{}, left: map[string]time.Time{}}
 	r.sessions = []Session{{ID: "row", Conversation: "conv", RunStarted: t0.Add(-time.Hour)}}
 	r.w = New(Config{
 		Markers: filepath.Join(r.dir, "markers"),
@@ -51,6 +52,10 @@ func newRig(t *testing.T) *rig {
 			return func(_ store.Harness, _, conv string) (int, error) { return r.open[conv], nil }
 		},
 		Now: func() time.Time { return now },
+		Background: func(s Session) (time.Time, bool) {
+			since, ok := r.left[s.ID]
+			return since, ok
+		},
 	})
 	return r
 }
@@ -214,18 +219,32 @@ func TestWhichSessionAMarkerSpeaksFor(t *testing.T) {
 	r.none("closed")
 }
 
-func TestATurnEndOnItsOwnBackgroundWorkWaitsForNobody(t *testing.T) {
+// Claude is called again when its work ends, so its turn's end is no wait, with or without a marker.
+// Codex is not, and its turn's end is one wait all the same.
+func TestWorkLeftRunningIsTold(t *testing.T) {
 	r := newRig(t)
-	started := `{"type":"user","timestamp":"` + at(-time.Minute) + `","toolUseResult":{"backgroundTaskId":"b1"}}`
-	path := r.file("t.jsonl", started, said(-time.Second, "waiting for it"))
+	told := func(when string, running bool, asks int) {
+		t.Helper()
+		snap := r.w.Refresh(r.sessions)
+		if _, ok := snap.Background["row"]; ok != running || len(snap.Asks) != asks {
+			t.Fatalf("%s: %+v", when, snap)
+		}
+	}
+	r.left["row"] = t0
+	told("without a marker", true, 0)
+	path := r.file("t.jsonl", said(-3*time.Hour, "waiting for it"))
 	r.mark(marker.Marker{Transcript: path, Asks: marker.Message})
-	r.none("work runs")
+	told("a turn that ended long ago", true, 0)
 	r.mark(marker.Marker{Transcript: path, Asks: marker.Dialog})
-	r.one()
+	told("a dialog goes before it", true, 1)
+	codex := r.file("c.jsonl", `{"type":"session_meta","payload":{}}`, `{"type":"event_msg","payload":{"type":"task_complete"}}`)
+	r.mark(marker.Marker{Harness: store.HarnessCodex, Transcript: codex, Asks: marker.Message, SessionID: "row"})
+	told("a Codex", true, 1)
+	delete(r.left, "row")
 	r.mark(marker.Marker{Transcript: path, Asks: marker.Message})
-	done := `{"type":"queue-operation","timestamp":"` + at(-time.Second) + `","content":"<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>"}`
-	r.file("t.jsonl", started, said(-time.Second, "waiting for it"), done)
-	r.one()
+	told("it has ended", false, 1)
+	r.left["row"], r.sessions[0].Ended = t0, true
+	told("an ended agent has none", false, 0)
 }
 
 func TestCodexWaits(t *testing.T) {
@@ -402,25 +421,10 @@ func TestASessionThatBreaksALookLeavesTheOthers(t *testing.T) {
 func TestAPanicOverBackgroundWorkHidesNoQuestion(t *testing.T) {
 	r := newRig(t)
 	path := r.file("t.jsonl", asked(-time.Second, "q1"))
-	if err := os.MkdirAll(filepath.Join(r.dir, "t", "subagents"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	helper := filepath.Join("t", "subagents", "agent-a1.jsonl")
-	r.file(helper, `{"type":"user","isSidechain":true,"timestamp":"`+at(-time.Second)+`","message":{"content":"<task-notification></task-notification>"}}`)
-	r.recent(helper)
-	defer func(was *regexp.Regexp) { notificationBlock = was }(notificationBlock)
-	notificationBlock = nil // reading the subagent's file panics from now on
-
+	r.w.cfg.Background = func(Session) (time.Time, bool) { panic("made up") }
 	r.mark(question(path, "q1"))
 	snap := r.w.Refresh(r.sessions)
 	if len(snap.Asks) != 1 || snap.Asks[0].ID != "q1" || snap.PendingDialogs["conv"] || snap.Unparseable != 1 {
 		t.Errorf("a question: %+v", snap)
-	}
-	// Whether the turn is over is not known then.
-	r.mark(marker.Marker{Transcript: path, Asks: marker.Message, WrittenAt: t0.Add(time.Second)})
-	r.file("t.jsonl", said(-time.Second, "done"))
-	snap = r.w.Refresh(r.sessions)
-	if len(snap.Asks) != 0 || !snap.PendingDialogs["conv"] || snap.Unparseable != 1 {
-		t.Errorf("the end of a turn: %+v", snap)
 	}
 }
