@@ -1,5 +1,9 @@
 # Tickets: one contract for every source
 
+**The contract fixes the shapes of things and never the list of them.** Each source brings its own types, fields, filters and sorts, under its own
+names and for the login that asks; the page draws them by their shape. A few ids mean the same everywhere, such as `state`, `type`, `priority`,
+`people` and `labels`, and the named sorts below. They are a floor, not a limit.
+
 **A project has no tickets until it names a source.** The Tasks page, the names of sessions on the home page and the actions of tickets work with one
 source for each project: SessionBay Tasks, Jira Cloud or GitHub Issues. They know only the types in `internal/tracker`. A source says itself what its
 boards can do, and the page offers exactly that. No page asks which source it has.
@@ -124,7 +128,8 @@ Every new JSON field is left out while it is empty.
 
 | Part | Declared by | Types | Not there yet |
 |---|---|---|---|
-| Lists: filters, sorts, groups, pages, tree, order | `Board.Lists`, `Grouper` | `Query`, `Listing`, `Lists`, `Filter`, `Group`, `Place` | any source, the routes, sealed cursors, a helper for a source that holds all its tickets |
+| Lists: filters, sorts, groups, pages, tree, order | `Board.Lists`, `Grouper`, `FilterFinder` | `Query`, `Range`, `Listing`, `Lists`, `SortBy`, `Filter`, `Group`, `Place` | any source, the routes, sealed cursors, a helper for a source that holds all its tickets |
+| Types and their levels | `Board.Types` | `Type`, `Ticket.Level` | any source, the page, the setup that chooses the hidden ones |
 | Moves that ask for values | `Can.Ask` | `Status.Asks` and `Move`, `Change.Move` and `With`, `Given` | any source, the page |
 | Fields of one ticket | `Can.Own` | `Detail.Own`, ids that begin with `own:` | any source, the page |
 | Values with ids | `Field.Options`, `Free` | `Offer` | any source, the page |
@@ -139,16 +144,59 @@ Every new JSON field is left out while it is empty.
 `Guard` does not yet give a board without `Lists` the filters and sorts that a helper could answer: an adapter would ignore them and give
 everything. Such a board is asked only for `closed`, words and `fresh`, as before.
 
+### Types
+
+- `Board.Types` are the source's own. **A type is told apart by its `id`**, where it has one: that is what the filter `type`, `Ticket.Seen` and the
+  type of a new ticket give, as with `options`. Else the name is. A board of several projects can give one type for each name and level, with an
+  id that stands for several.
+- `level` says what holds what, and the page knows no names: 0 is normal work (a story, a bug, or a type of the company's own), 1 holds that
+  (an epic), 2 and up holds epics (an initiative), and below 0 is a part of one (a sub-task). `Ticket.Level` comes with each ticket, and `is_epic`
+  means level 1 and up. Where a source has no level above epics, the page promises none: the tree starts at the highest level that there is.
+- A `hidden` type is left out of lists until `Query.Hidden` asks for it; by default those below 0 are. Such a ticket still shows inside the one
+  that holds it, and a key that is asked for, as the whole `Text` or in `Only`, finds it. While types are hidden, the page says so, with one
+  click to show them. Which ones are hidden is chosen in the setup of the source, by name (`hide_types`, not there yet); a name that the source
+  does not have is a `Board.Note` and no error.
+
+### What a source is asked
+
+`Boards` is the question for a source's scheme: types with levels, statuses, fields, filters, sorts and groups, under its own names and for this
+login. An adapter asks the source for all that the source can tell, and knows by itself only what it cannot, such as GitHub's search words. The
+answer is remembered for a while, never on disk beyond what is allowed today, and is asked anew on a refresh. A saved view or an address that
+names a type, a field or a value that is gone is shown as such, by name, and never ignored in silence.
+
+- Values offered for a field can come from other projects of a site, as labels do. That names a value and never a ticket.
+- Two fields of one name get an ending that tells them apart. A shape that a source does not know is left out.
+
 ### Lists
 
 - A `Query` names only what `Board.Lists` declares, else it is refused. Each of `groups` is a declared filter, `state` too, as its tickets are
   listed by it. A filter with `direct` finds direct ones only, such as "in a parent" where what is further below is not found. The id of a
   filter is one line of at most 200 characters, and a prefix is not empty. A filter `labels` also takes `labels:PREFIX`, and its values are whole
-  labels. `""` is "has none", where the filter has `none`. `Under` works with words, filters or "mine" only with `tree_filters`.
+  labels. `Under` works with words or filters only with `tree_filters`.
+- **Any field can be a filter.** `kind` is the shape of its values. A filter with `main` stands on the page at once, and the others are added when
+  wanted. A source with more fields than a board can name says `more_filters`: the others are looked up by name (`FilterFinder`).
+  `FindFilters` returns those whose name holds the text, and first the one whose id the text is. For a query that names a filter which the
+  board does not declare, `Guard` asks for exactly that id, and refuses the query if none has it.
+- `where` names values of which a ticket has one, and `""` is "has none". `not` names values of which it has none: **a ticket without a value
+  stays**, so an adapter whose language drops those adds them, and `""` there is "has a value". Both need `none` for `""`. Every filter takes both.
+- `between` is for a filter of dates or numbers. Both ends are included, and either can be empty, not both. A date is a whole day in the time
+  zone that the source uses for this login; where that is not the browser's, the filter's name says so.
+- **There is no switch between mine and everyone.** The assignee is a filter like the others, whose `me` is the value of this login. The page
+  offers it first as "Me", then a search over people, then "Nobody". Where a source knows the login, a project opens with it set the first time,
+  as a filter that can be seen and removed, and after that with the last filters. A board that is the user's own query says `own`, and nothing
+  is set there in advance.
+- People in a filter can be looked up by words that the list of today's members lacks, so that somebody who left is found. Where a source cannot,
+  the filter's name says that these are members only.
+- `lists.raw` names the source's own search language, and `query.raw` is a condition in it. It is joined with the board's borders and can never
+  widen them; an adapter proves that or refuses. The condition alone goes through the source's own strict parser, an order in it is refused, it
+  is joined in parentheses with the borders, and each ticket that comes back from outside them is dropped. Such a list has no total. No source
+  declares it in the first version.
 - `Limit` is 1 to 100. 0 is for the daemon itself, and asks for all that is held in memory.
 - A list is **cut** if the daemon does not hold every ticket that it could be about: it says `truncated`, and has no total and no counts.
 - `Next` is where the next page begins, and comes back as `After`. A page can be shorter than the limit and still have one.
-- The sorts mean the same everywhere. What has no value comes last, and the key's number makes the order total.
+- `lists.sorts` are named, and the first is the default. `query.flip` turns one round that allows it. A source can have sorts of its own, such as
+  by a due date or a rank. The ones below mean the same everywhere. **Without `flip`, what has no value comes last in them**, and the key's
+  number makes the order total. A source's own sorts, and a flipped one, are total and steady, and no more.
 
 | Sort | Means |
 |---|---|
@@ -213,14 +261,14 @@ split do.
 ## What every adapter keeps
 
 The cases are in `trackertest`. One is left out only if the board does not declare what it tries. Those of the lines 2, 3, 5, 6, 8, 9, 11 and 13
-to 17 that need something new run against no adapter yet: a small source inside `trackertest` declares all of it, and
+to 22 that need something new run against no adapter yet: a small source inside `trackertest` declares all of it, and
 `TestEachCaseFailsWhenItsRuleIsBroken` shows that each case fails when its rule is broken.
 
 | | The rule | Proven by the case |
 |---|---|---|
 | 1 | What is not declared is refused, and writes nothing | `refused`, `refused lists`, `refused values` |
 | 2 | A page has at most the limit of rows, each fits the query, and following `next` gives every ticket once if nothing changes | `pages` |
-| 3 | A sort means the same everywhere, is total, and what has no value is last | `sorts` |
+| 3 | A named sort means the same everywhere, and without `flip` what has no value is last. Each sort is total | `sorts`, `pages` |
 | 4 | A cut answer says `truncated` and has no total | `cut` |
 | 5 | A large source is never read whole | `large` |
 | 6 | Filters and groups agree: the filter of a group finds as many as the group says | `groups` |
@@ -234,7 +282,12 @@ to 17 that need something new run against no adapter yet: a small source inside 
 | 14 | Lookups, forms and relations stay inside the project's boards, also for a ticket that was moved | `borders` |
 | 15 | No text, title, login or reason of a field is in an error's words or in a log | `silent` |
 | 16 | A check only reads, sends a login only where it says, and never one that was refused | `check`, `refused login` (`RunCheck`) |
-| 17 | What `Lists` declares does something: `every`, `mine`, the tree and the order of work | `declared`, `every`, `mine`, `tree`, `order view` |
+| 17 | What `Lists` declares does something: `every`, `me`, the tree and the order of work | `declared`, `every`, `me`, `tree`, `order view` |
+| 18 | Each ticket has a type of the board and its level | `types` |
+| 19 | Hidden types are listed only when asked for, show in what holds them, and are found by their key | `hidden` |
+| 20 | `not` keeps tickets without a value; `between` includes both ends and compares numbers as numbers | `not`, `between` |
+| 21 | A filter that is looked up is found by its id, and filters | `more filters` |
+| 22 | A flipped sort is another order of the same tickets, and a raw search stays inside the borders | `flip`, `raw` |
 
 Where this does not hold today:
 
