@@ -336,7 +336,7 @@ def _stale(state: _State, tickets: Iterable[str], asked: Change) -> Iterator[Sta
             wanted = asked.set[name]
             if name == "component":
                 wanted = state.project.components.normalize(wanted)
-            if _compared(now) not in (_compared(was), _compared(getattr(wanted, "value", wanted))):
+            if _compared(name, now) not in (_compared(name, was), _compared(name, getattr(wanted, "value", wanted))):
                 yield Stale(ticket_id, name, now)
 
 
@@ -349,8 +349,11 @@ def _shown(state: _State, ticket: Ticket, name: str) -> str:
     return state.project.components.normalize(value) if name == "component" else getattr(value, "value", value)
 
 
-def _compared(text: str) -> str:
-    return document_edit.plain_line_ends(text).strip()
+def _compared(name: str, text: str) -> str:
+    """What is blank around a field says nothing, but the indentation of a text's first line does:
+    it can make it code."""
+    return document_edit.without_blank_ends(text).rstrip() if name == "body" \
+        else document_edit.plain_line_ends(text).strip()
 
 
 def _can_go(ticket: Ticket, status: TicketStatus) -> bool:
