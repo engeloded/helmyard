@@ -27,6 +27,7 @@ import { keepProject, lastProject } from '@/lib/tasks/lastProject'
 import { LineStore } from '@/lib/tasks/lines'
 import { parseTasksSearch, type TasksSearch } from '@/lib/tasks/search'
 import { useMediaQuery } from '@/lib/useMediaQuery'
+import { errorMessage } from '@/lib/errorMessage'
 import { cn } from '@/lib/utils'
 import { useShell } from '../shellContext'
 import { Alert } from '@/components/ui/alert'
@@ -86,7 +87,10 @@ export function TasksPage() {
   }
   /** The dialog that shows what became of each can be gone with the page by then. */
   const saveAll: typeof saveMany = async (changes, together) => {
-    const outcomes = await saveMany(changes, together)
+    const outcomes = await saveMany(changes, together).catch((failure: unknown) => {
+      if (isGone.current) toast({ title: `${changes.length} tickets were not changed`, description: errorMessage(failure), variant: 'destructive' })
+      throw failure
+    })
     const failed = outcomes.filter((outcome) => !outcome.done)
     if (isGone.current && failed.length > 0) {
       toast({ title: `${failed.length} of ${outcomes.length} tickets were not changed`, description: failed.map(({ key }) => key).join(', '), variant: 'destructive' })
