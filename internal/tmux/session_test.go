@@ -151,6 +151,24 @@ func TestAServerThatStartsDuringTheQuestionIsFound(t *testing.T) {
 	}
 }
 
+// Cancelled in the pause before the server is asked again.
+func TestACancelledWaitForASilentServerSaysSo(t *testing.T) {
+	r := newRig(t)
+	if err := r.start("a", "run-1"); err != nil {
+		t.Fatal(err)
+	}
+	hidden := r.Socket() + ".hidden"
+	if err := os.Rename(r.Socket(), hidden); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Rename(hidden, r.Socket()) })
+	waiting, cancel := context.WithCancel(ctx)
+	r.pause = func(time.Duration) <-chan time.Time { cancel(); return nil }
+	if _, _, err := r.Session(waiting, "a"); !errors.Is(err, context.Canceled) || !errors.Is(err, ErrUnreachable) {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestACancelledQuestionProvesNothing(t *testing.T) {
 	r := newRig(t)
 	cancelled, cancel := context.WithCancel(ctx)

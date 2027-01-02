@@ -46,6 +46,7 @@ type Server struct {
 	useSystemd bool
 	startMu    sync.Mutex
 	without    []string
+	pause      func(time.Duration) <-chan time.Time // time.After, but for a test
 }
 
 // Options configures a Server.
@@ -76,7 +77,7 @@ func New(o Options) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("tmux: %w", err)
 	}
-	s := &Server{bin: bin, dir: filepath.Clean(o.Dir), useSystemd: !o.NoSystemd && systemdAvailable(), without: o.Without}
+	s := &Server{bin: bin, dir: filepath.Clean(o.Dir), useSystemd: !o.NoSystemd && systemdAvailable(), without: o.Without, pause: time.After}
 	if n := len(s.Socket()); n > maxSocketPath {
 		return nil, fmt.Errorf("tmux: socket path of %d bytes is too long, the limit is %d", n, maxSocketPath)
 	}
