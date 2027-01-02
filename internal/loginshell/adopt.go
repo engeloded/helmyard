@@ -7,6 +7,8 @@ import (
 	"io"
 	"math"
 	"os"
+	"os/exec"
+	"os/signal"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,14 +21,13 @@ import (
 // ReportCommand is the subcommand of our own program that runs Report.
 const ReportCommand = "login-report"
 
-const filesEnv = "SESSIONBAY_LOGIN_FILES"
-
 // own are the variables that each shell sets for itself.
-var own = []string{"PWD", "OLDPWD", "SHLVL", "_", scriptEnv, filesEnv}
+var own = []string{"PWD", "OLDPWD", "SHLVL", "_", scriptEnv, programEnv}
 
 // limits are those of ulimit that a profile sets, next to that of open files. Go changes that one in its own
-// process, so the script asks for it.
-var limits = []int{unix.RLIMIT_CORE, unix.RLIMIT_DATA, unix.RLIMIT_FSIZE, unix.RLIMIT_STACK, unix.RLIMIT_AS}
+// process and not in those it starts, so a shell is asked for it.
+var limits = append([]int{unix.RLIMIT_CORE, unix.RLIMIT_DATA, unix.RLIMIT_FSIZE, unix.RLIMIT_STACK, unix.RLIMIT_AS, unix.RLIMIT_CPU},
+	unix.RLIMIT_NPROC, unix.RLIMIT_MEMLOCK)
 
 // State is what a login shell hands on to the programs that it starts.
 type State struct {
@@ -40,7 +41,11 @@ type State struct {
 func Report(to io.Writer) error {
 	umask := syscall.Umask(0)
 	syscall.Umask(umask)
-	said := []string{strconv.Itoa(umask), os.Getenv(filesEnv)}
+	files, err := exec.Command(Sh, "-c", `echo "$(ulimit -S -n) $(ulimit -H -n)"`).Output()
+	if err != nil {
+		return err
+	}
+	said := []string{strconv.Itoa(umask), strings.TrimSpace(string(files))}
 	for _, which := range limits {
 		var limit unix.Rlimit
 		if err := unix.Getrlimit(which, &limit); err != nil {
@@ -49,29 +54,24 @@ func Report(to io.Writer) error {
 		said = append(said, fmt.Sprint(limit.Cur, limit.Max))
 	}
 	said = append(said, without(os.Environ(), own...)...)
-	_, err := io.WriteString(to, beginMark+strings.Join(said, "\x00")+"\x00"+endMark)
+	_, err = io.WriteString(to, beginMark+strings.Join(said, "\x00")+"\x00"+endMark)
 	return err
 }
 
 // Ask asks the login shell for all that it hands on. Of a shell that answered before, only that way is tried;
 // the zero one is looked for. program is ours, which runs ReportCommand.
-func Ask(ctx context.Context, program string, shell Shell, stdin *os.File, timeout time.Duration) (State, Shell, error) {
+func Ask(ctx context.Context, program string, shell Shell, timeout time.Duration) (State, Shell, error) {
 	from := []Shell{shell}
 	if shell.Path == "" {
 		from = ways(Find(os.Getenv("SHELL")))
 	}
-	answer, by, err := ask(ctx, from, question{
-		script: filesEnv + `="$(ulimit -S -n) $(ulimit -H -n)"; export ` + filesEnv + `; exec ` + quote(program) + " " + ReportCommand,
-		env:    os.Environ(), stdin: stdin, timeout: timeout,
-	})
+	answer, by, err := ask(ctx, from, question{program: program, env: os.Environ(), timeout: timeout})
 	if err != nil {
 		return State{}, Shell{}, err
 	}
 	state, err := parse(answer)
 	return state, by, err
 }
-
-func quote(word string) string { return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'" }
 
 func parse(answer string) (State, error) {
 	said := strings.Split(strings.TrimSuffix(answer, "\x00"), "\x00")
@@ -111,6 +111,32 @@ func readLimit(text string) (limit unix.Rlimit, ok bool) {
 	ok = true
 	limit.Cur, limit.Max = read(soft), read(hard)
 	return limit, ok
+}
+
+// UntilSignal runs do for a process that nothing else tells of signals: one that ends it ends what do started first.
+func UntilSignal(do func(context.Context)) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	signals, over := make(chan os.Signal, 1), make(chan struct{})
+	signal.Notify(signals, unix.SIGINT, unix.SIGTERM, unix.SIGHUP)
+	var got os.Signal
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		select {
+		case got = <-signals:
+			cancel()
+		case <-over:
+		}
+	}()
+	do(ctx)
+	close(over)
+	<-watched
+	signal.Stop(signals)
+	if which, ok := got.(syscall.Signal); ok {
+		_ = syscall.Kill(os.Getpid(), which)
+		time.Sleep(time.Second) // it ends here
+	}
 }
 
 // SetEnv gives this process the variables and the umask. The limits are for programs that it becomes.

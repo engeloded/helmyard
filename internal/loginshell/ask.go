@@ -20,6 +20,10 @@ const (
 	scriptEnv = "SESSIONBAY_LOGIN_SCRIPT"
 	// command is read the same by bash, zsh, fish, sh, csh and others.
 	command = `exec /bin/sh -c 'eval "$` + scriptEnv + `"'`
+	// programEnv holds our own program. The shells that take its name from a variable start it themselves:
+	// some /bin/sh drop variables on the way, such as the functions that bash exports.
+	programEnv    = "SESSIONBAY_LOGIN_PROGRAM"
+	reportCommand = `exec "$` + programEnv + `" ` + ReportCommand
 
 	// What a profile prints comes before the first mark, and what it left running may print after the second.
 	beginMark = "\nsessionbay-login:"
@@ -37,9 +41,9 @@ var errNoAnswer = errors.New("it printed something else")
 
 // question is what a login shell is asked.
 type question struct {
-	script string
-	env    []string // what the shell starts with
-	stdin  *os.File // nil is nothing
+	// script runs in /bin/sh, or program runs ReportCommand.
+	script, program string
+	env             []string // what the shell starts with
 	// timeout is for each way to start the shell.
 	timeout time.Duration
 }
@@ -69,12 +73,16 @@ func run(ctx context.Context, shell Shell, q question) (string, error) {
 	defer r.Close()
 	cmd := exec.Command(shell.Path)
 	cmd.Args = shell.argv(command)
-	cmd.Env = append(without(q.env, scriptEnv), scriptEnv+"="+q.script)
-	cmd.Stdout = w
-	if q.stdin != nil {
-		cmd.Stdin = q.stdin
+	if q.program != "" {
+		q.script = reportCommand
+		if shell.known() {
+			cmd.Args = shell.argv(reportCommand)
+		}
 	}
-	// An interactive shell would take the terminal, and all that a profile hangs in has to end with it.
+	cmd.Env = append(without(q.env, scriptEnv, programEnv), scriptEnv+"="+q.script, programEnv+"="+q.program)
+	cmd.Stdout = w
+	// All that a profile hangs in has to end with the shell. So it gets no terminal: with one, an interactive
+	// shell puts each command in a group of its own, and what is left of them would take the user's keys.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	err = cmd.Start()
 	_ = w.Close()
@@ -87,7 +95,13 @@ func run(ctx context.Context, shell Shell, q question) (string, error) {
 	read := make(chan string, 1)
 	go func() { read <- answerIn(r) }()
 
-	kill := func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	kill := func() {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		select { // as below
+		case <-ended:
+		case <-time.After(closeDelay):
+		}
+	}
 	gone := ended // nil after that
 	var closed <-chan time.Time
 	for {
@@ -161,7 +175,7 @@ func without(env []string, names ...string) []string {
 // Variables are these variables as the login shell $SHELL or the account names has them, "" for one that it does
 // not have. The shell starts with env on top of this process's own variables. by is how it answered.
 // Errors wrap context.DeadlineExceeded when it hung.
-func Variables(env, names []string, timeout time.Duration) (found map[string]string, by Shell, err error) {
+func Variables(ctx context.Context, env, names []string, timeout time.Duration) (found map[string]string, by Shell, err error) {
 	script := begin
 	for _, name := range names { // some are of the configuration of an agent
 		value := ""
@@ -170,7 +184,7 @@ func Variables(env, names []string, timeout time.Duration) (found map[string]str
 		}
 		script += `printf '%s\0' "` + value + `"; `
 	}
-	answer, by, err := ask(context.Background(), ways(Find(os.Getenv("SHELL"))),
+	answer, by, err := ask(ctx, ways(Find(os.Getenv("SHELL"))),
 		question{script: script + end, env: append(os.Environ(), env...), timeout: timeout})
 	if err != nil {
 		return nil, Shell{}, err

@@ -8,7 +8,6 @@
 package supervisor
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -20,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/engeloded/sessionbay/internal/chat"
@@ -135,10 +135,9 @@ type Config struct {
 // Supervisor acts on sessions. It is safe for concurrent use.
 type Supervisor struct {
 	cfg     Config
-	login   map[string]string // what the login shell says of loginNames
-	shell   loginshell.Shell  // the login shell that sessions ask
-	exits   string            // the folder of the exit records
-	launch  string            // the folder of the launch envelopes
+	login   atomic.Pointer[loginState]
+	exits   string // the folder of the exit records
+	launch  string // the folder of the launch envelopes
 	runs    sessionLocks
 	sending sessionLocks
 	// noting is held while the settings in the ledger are read and written anew.
@@ -224,15 +223,12 @@ func New(cfg Config) (*Supervisor, error) {
 	var shell loginshell.Shell
 	if cfg.Login != nil {
 		login, shell = pinned(ownEnv()), *cfg.Login
-	} else if login, shell, err = askLogin(); err != nil {
+	} else if login, shell, err = askLogin(context.Background()); err != nil {
 		log.Printf("supervisor: the login shell did not answer, using the daemon's environment: %v", err)
 	}
-	cfg.SessionPath = cmp.Or(cfg.SessionPath, login[pathName])
 	s := &Supervisor{liveLog: findLiveLog, markKey: []byte(rand.Text()),
 		cfg:       cfg,
 		startedAt: time.Now(),
-		login:     login,
-		shell:     shell,
 		exits:     filepath.Join(cfg.DataDir, "exits"),
 		launch:    LaunchDir(cfg.Tmux.Dir()),
 		kin:       procfs.NewKin(tmux.RunEnv, filepath.Join(cfg.DataDir, "processes.json")),
@@ -242,6 +238,7 @@ func New(cfg Config) (*Supervisor, error) {
 		past:      conversations.New(),
 		names:     sessionNames{wake: make(chan struct{}, 1), sent: map[string]string{}, retries: map[string]nameRetry{}},
 	}
+	s.login.Store(&loginState{login, shell})
 	s.versions.Env = s.ProgramEnv
 	if err := os.MkdirAll(s.exits, 0o700); err != nil {
 		return nil, fmt.Errorf("supervisor: %w", err)

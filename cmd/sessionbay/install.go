@@ -64,9 +64,9 @@ func host(stdout io.Writer) (*install.Host, error) {
 	}
 	h.Terminal = isTerminal(os.Stdin.Fd())
 	login := map[string]string{} // by the PATH it was asked with; each time it reads the whole profile
-	h.FindAgent = func(name, path string) error {
+	h.FindAgent = func(ctx context.Context, name, path string) error {
 		if login[path] == "" {
-			asked, err := supervisor.LoginPath(path)
+			asked, err := supervisor.LoginPath(ctx, path)
 			if err != nil {
 				return err
 			}

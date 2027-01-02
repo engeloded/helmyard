@@ -49,11 +49,11 @@ type Host struct {
 	Env map[string]string
 	// LoginEnv is what the user's login shell says of the agents' folders, as the sessions get it. A nil
 	// one is not asked.
-	LoginEnv func() (map[string]string, error)
+	LoginEnv func(context.Context) (map[string]string, error)
 	Run      service.Runner
 	LookPath func(string) (string, error)
 	// FindAgent looks for a program as the sessions of a daemon with this PATH would.
-	FindAgent func(name, path string) error
+	FindAgent func(ctx context.Context, name, path string) error
 	// OSRelease is the content of /etc/os-release, for the hint of how to install a program.
 	OSRelease string
 	// Interactive runs a command at the user's terminal, which it may ask at.

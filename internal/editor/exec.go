@@ -36,7 +36,10 @@ func Exec(args []string) error {
 	if err != nil {
 		return err
 	}
-	state, _, err := loginshell.Ask(context.Background(), program, loginshell.Shell{}, nil, profileTimeout)
+	var state loginshell.State
+	loginshell.UntilSignal(func(ctx context.Context) {
+		state, _, err = loginshell.Ask(ctx, program, loginshell.Shell{}, profileTimeout)
+	})
 	if err == nil {
 		err = state.SetAll()
 	}

@@ -60,14 +60,17 @@ func (h *Host) check(ctx context.Context, p paths, withService bool) error {
 			return fmt.Errorf("a daemon that was not started by the service runs (pid %d): stop it first", info.PID)
 		}
 	}
-	h.lookForAgents(p)
+	h.lookForAgents(ctx, p)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return portFree(p)
 }
 
 // lookForAgents warns of the agents that sessions would not find. One of the two that nobody
 // configured is enough.
-func (h *Host) lookForAgents(p paths) {
-	missing := func(name string) bool { return !h.hasAgent(name, p) }
+func (h *Host) lookForAgents(ctx context.Context, p paths) {
+	missing := func(name string) bool { return !h.hasAgent(ctx, name, p) }
 	var configured []string
 	if c, err := config.Load(p.config, h.Home); err == nil { // a file that is refused is the daemon's to complain about
 		for _, a := range c.Agents {
@@ -88,12 +91,12 @@ func (h *Host) lookForAgents(p paths) {
 
 // hasAgent looks where the sessions will: in the PATH of the user's login shell. On a Mac that is started
 // with the PATH that the service gets.
-func (h *Host) hasAgent(name string, p paths) bool {
+func (h *Host) hasAgent(ctx context.Context, name string, p paths) bool {
 	path := h.Env["PATH"]
 	if h.mac() {
 		path = agentEnv(h, p)["PATH"]
 	}
-	return h.FindAgent(name, path) == nil
+	return h.FindAgent(ctx, name, path) == nil
 }
 
 // portFree refuses an address that another program has on it or on either loopback.

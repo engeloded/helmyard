@@ -43,10 +43,7 @@ func paneArgv(h store.Harness, login loginshell.Shell, record, runID string, com
 	if h.IsShell() {
 		script = recordScript
 	}
-	stays, flag := loginshell.Sh, ""
-	if login.Path != "" {
-		stays, flag = login.Path, "-l" // it is interactive by itself, as it has a terminal
-	}
+	stays, flag := login.Interactive()
 	if h.IsShell() {
 		login = login.Plain() // the shell of the session reads the rest itself
 	}

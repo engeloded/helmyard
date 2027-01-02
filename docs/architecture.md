@@ -61,8 +61,9 @@ side in `web/src/components/advanced`. The view of a tmux client in a pseudo-ter
    permission to start: once it is gone, that run cannot start a second time.
 
 Before it becomes the agent, it asks the user's login shell for its environment, as the daemon does when it starts
-(`internal/loginshell`). That shell may be any, so it only starts `/bin/sh`, which runs all scripts of ours. It has ten seconds.
-Without an answer the agent starts with what the daemon has.
+(`internal/loginshell`). That shell may be any, so it only starts our own program or `/bin/sh`, which runs all scripts of ours. It has 30 seconds
+and no terminal. Without an answer, or after Ctrl+C, the agent starts with what the daemon has. A shell that was too slow when the
+daemon started is asked again in the background.
 
 A conversation is never opened twice. The daemon checks the ledger and the running processes before it starts or resumes one.
 

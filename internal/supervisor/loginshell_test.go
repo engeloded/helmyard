@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -41,7 +42,7 @@ func TestTheSessionOfEachShell(t *testing.T) {
 			}
 			r.endByItself(agent, row)
 			waitFor(t, "the shell of the user", func() bool {
-				return r.tmux("display-message", "-p", "-t", row.TmuxSession, "#{pane_current_command}") == filepath.Base(r.Supervisor.shell.Path)
+				return r.tmux("display-message", "-p", "-t", row.TmuxSession, "#{pane_current_command}") == filepath.Base(r.login.Load().shell.Path)
 			})
 		})
 	}
@@ -67,12 +68,12 @@ func TestTheSessionOfABrokenProfile(t *testing.T) {
 			t.Setenv("SHELL", "/bin/bash")
 			r.profile(".bash_profile", "exit 3\n")
 			r.restart()
-			if r.Supervisor.shell.Path != "/bin/bash" {
-				t.Fatalf("%+v", r.Supervisor.shell)
+			if r.login.Load().shell.Path != "/bin/bash" {
+				t.Fatalf("%+v", r.login.Load().shell)
 			}
 			if hung {
 				r.profile(".bash_profile", "sleep 300\n")
-				r.Supervisor.shell = loginshell.Shell{}
+				r.login.Store(&loginState{r.login.Load().env, loginshell.Shell{}})
 			}
 			row := r.launched(r.request("plain-claude"))
 			r.started(1)
@@ -84,22 +85,56 @@ func TestTheSessionOfABrokenProfile(t *testing.T) {
 			waitFor(t, "the reason in the terminal", func() bool {
 				return strings.Contains(r.tmux("capture-pane", "-p", "-J", "-t", row.TmuxSession), "Going on without your login shell")
 			})
+			if path, _ := r.login.Load().shell.Interactive(); path != loginshell.Sh {
+				t.Errorf("the user would be left in %s, which ends at once", path)
+			}
 		})
 	}
 }
 
-// A profile that hangs only in the terminal can be skipped with Ctrl+C.
+// A profile that hangs later than at the start of the daemon can be skipped with Ctrl+C. Nothing of it is left, which
+// would take keys from the agent.
 func TestCtrlCSkipsTheProfile(t *testing.T) {
+	for name, file := range map[string]string{"bash": ".bash_profile", "zsh": ".zshrc"} {
+		shell, err := exec.LookPath(name)
+		if err != nil {
+			t.Logf("no %s here", name)
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			t.Setenv("SHELL", shell)
+			r.restart()
+			note := filepath.Join(r.dir, "hangs")
+			r.profile(file, "sh -c 'echo $$ > "+note+".new; mv "+note+".new "+note+"; exec sleep 300'\n")
+			row := r.launched(r.request("plain-claude"))
+			waitFor(t, "the profile", func() bool { _, err := os.Stat(note); return err == nil })
+			r.tmux("send-keys", "-t", row.TmuxSession, "C-c")
+			r.started(1)
+			raw, err := os.ReadFile(note)
+			pid, bad := strconv.Atoi(strings.TrimSpace(string(raw)))
+			if err != nil || bad != nil {
+				t.Fatal(err, bad)
+			}
+			waitFor(t, "the end of what the profile hung in", func() bool { return !alive(pid) })
+			if got := r.row(row.ID); got.State != store.StateRunning {
+				t.Errorf("%+v", got)
+			}
+		})
+	}
+}
+
+// A shell that was too slow at the start of the daemon is asked again.
+func TestASlowLoginShellIsAskedAgain(t *testing.T) {
 	r := newRig(t)
 	t.Setenv("SHELL", "/bin/bash")
-	r.restart()
-	r.profile(".bash_profile", "echo > '"+r.dir+"/hangs'\nsleep 300\n")
-	row := r.launched(r.request("plain-claude"))
-	waitFor(t, "the profile", func() bool { _, err := os.Stat(filepath.Join(r.dir, "hangs")); return err == nil })
-	r.tmux("send-keys", "-t", row.TmuxSession, "C-c")
-	r.started(1)
-	if got := r.row(row.ID); got.State != store.StateRunning {
-		t.Errorf("%+v", got)
+	dir := filepath.Join(r.dir, "of the profile")
+	r.profile(".bash_profile", "export CLAUDE_CONFIG_DIR='"+dir+"' GPG_TTY=$(tty)\n")
+	r.login.Store(&loginState{ownEnv(), loginshell.Shell{}})
+	r.AskLoginAgain(ctx)
+	r.launched(r.request("plain-claude"))
+	if agent := r.started(1); agent.ConfigDir != dir {
+		t.Errorf("the agent is in %q", agent.ConfigDir)
 	}
 }
 
@@ -114,6 +149,7 @@ func TestThePaneInEachSh(t *testing.T) {
 		}
 		t.Run(sh[0], func(t *testing.T) {
 			r := newRig(t)
+			r.tmux("-f", "/dev/null", "new-session", "-d", "-s", "stays", "--", "sleep", "300") // the server ends with its last one
 			for name, c := range map[string]struct{ agent, want string }{
 				"ends":   {"exit 7", `{"run_id":"run-1","status":7}`},
 				"killed": {"kill -TERM $$", `{"run_id":"run-1","status":143}`},

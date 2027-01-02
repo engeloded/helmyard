@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/engeloded/sessionbay/internal/service"
@@ -55,6 +56,16 @@ func TestRefusals(t *testing.T) {
 
 // The service asks the login shell, and an older program would not notice. What the daemon starts does not ask again.
 func TestTheServiceAsksTheLoginShell(t *testing.T) {
+	before, umask := os.Environ(), syscall.Umask(0) // all of it is replaced
+	syscall.Umask(umask)
+	t.Cleanup(func() {
+		syscall.Umask(umask)
+		os.Clearenv()
+		for _, kv := range before {
+			name, value, _ := strings.Cut(kv, "=")
+			_ = os.Setenv(name, value)
+		}
+	})
 	for profile, want := range map[string]struct{ named, said string }{
 		"export NAMED=yes\n": {"yes", ""}, "exit 3\n": {"", "could not be asked"},
 	} {

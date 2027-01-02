@@ -1,6 +1,7 @@
 package install
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,7 +15,7 @@ func newMac(t *testing.T) *rig {
 	r := newRig(t)
 	r.answers["tmux -V"] = "tmux 3.5a\n"
 	r.host.OS = "darwin"
-	r.host.FindAgent = func(string, string) error { return nil }
+	r.host.FindAgent = func(context.Context, string, string) error { return nil }
 	delete(r.host.Env, "XDG_RUNTIME_DIR")
 	r.host.Env["SHELL"] = "/bin/zsh"
 	r.host.Env["PATH"] = "/Users/x/.nvm/bin:relative:" + filepath.Join(r.home, ".local", "bin")
@@ -109,7 +110,7 @@ func TestMacInstallIsRefused(t *testing.T) {
 
 func TestMacLooksForAgentsWhereSessionsDo(t *testing.T) {
 	r := newMac(t) // whose terminal has both
-	r.host.FindAgent = func(name, path string) error {
+	r.host.FindAgent = func(_ context.Context, name, path string) error {
 		if !strings.HasPrefix(path, "/Users/x/.nvm/bin:") || !strings.HasSuffix(path, ":/sbin") {
 			t.Errorf("not the PATH of the service: %q", path)
 		}

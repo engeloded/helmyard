@@ -64,6 +64,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}
 
 	var work sync.WaitGroup
+	work.Go(func() { d.supervisor.AskLoginAgain(ctx) })
 	if d.missing != "" {
 		work.Go(func() {
 			guard.Keep(ctx, "waiting for the address", func(ctx context.Context) {

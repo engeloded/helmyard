@@ -111,7 +111,7 @@ func servedModels(own []harness.Model, served []gateway.Model) []harness.Model {
 func (s *Supervisor) gatewayOf(ctx context.Context, spec AgentSpec, row store.Session) (*harness.Gateway, error) {
 	switch spec.Harness {
 	case store.HarnessClaude:
-		to := harness.ClaudeGateway(s.configDir(row), s.agentVariables(spec, harness.ClaudeGatewayNames))
+		to := harness.ClaudeGateway(s.configDir(row), s.agentVariables(ctx, spec, harness.ClaudeGatewayNames))
 		if to == nil || to.KeyCommand == "" {
 			return to, nil
 		}
@@ -126,17 +126,17 @@ func (s *Supervisor) gatewayOf(ctx context.Context, spec AgentSpec, row store.Se
 		if err != nil {
 			return nil, err
 		}
-		return provider.Gateway(s.agentVariables(spec, provider.Names())), nil
+		return provider.Gateway(s.agentVariables(ctx, spec, provider.Names())), nil
 	}
 	return nil, nil
 }
 
 // agentVariables looks these up as the agent has them: its own, or else what the user's login shell
 // exports. The shell is asked only when one is needed, and nothing of it is kept.
-func (s *Supervisor) agentVariables(spec AgentSpec, names []string) func(string) string {
+func (s *Supervisor) agentVariables(ctx context.Context, spec AgentSpec, names []string) func(string) string {
 	own := s.ownVariables(spec)
 	login := sync.OnceValue(func() map[string]string {
-		found, _, err := loginshell.Variables(nil, names, profileTimeout)
+		found, _, err := loginshell.Variables(ctx, nil, names, profileTimeout)
 		if err != nil {
 			log.Printf("agent %s: the login shell did not answer, using the daemon's environment", spec.Name)
 			found = map[string]string{}

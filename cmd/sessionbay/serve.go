@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 
@@ -89,18 +90,23 @@ func askLogin(stderr io.Writer) *loginshell.Shell {
 		return nil
 	}
 	best := loginshell.Users()
-	state, shell, err := loginshell.Ask(context.Background(), program, loginshell.Shell{}, nil, serviceProfileTimeout)
+	var state loginshell.State
+	var shell loginshell.Shell
+	loginshell.UntilSignal(func(ctx context.Context) {
+		state, shell, err = loginshell.Ask(ctx, program, loginshell.Shell{}, serviceProfileTimeout)
+	})
 	if err == nil {
 		err = state.SetEnv()
 	}
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
-		fmt.Fprintf(stderr, "sessionbay: warning: your login shell hangs, so sessions start without its environment: %v\n", err)
+		fmt.Fprintf(stderr, "sessionbay: warning: your login shell gives no answer, so sessions start without its environment until it does: %v\n", err)
 		return &loginshell.Shell{}
 	case err != nil:
 		fmt.Fprintf(stderr, "sessionbay: warning: your login shell could not be asked for its environment: %v\n", err)
+		best.Silent = true
 		return &best // it may do better in the terminal of a session
-	case len(shell.Flags) < len(best.Flags):
+	case slices.Contains(best.Flags, "-i") && !slices.Contains(shell.Flags, "-i"):
 		fmt.Fprintf(stderr, "sessionbay: warning: %s gives no answer when it is interactive, so .zshrc is not read\n", shell.Path)
 	}
 	return &shell

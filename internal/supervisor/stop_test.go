@@ -262,7 +262,7 @@ func TestALatePaneStartsNoAgent(t *testing.T) {
 		t.Helper()
 		err := r.cfg.Tmux.Start(ctx, tmux.NewSession{
 			Name: row.TmuxSession, RunID: old.ID, Cwd: row.Cwd,
-			Argv: paneArgv(store.HarnessClaude, r.Supervisor.shell, r.exitFile(old.ID), old.ID, []string{r.cfg.Executable, envelope.ExecCommand, r.launch, old.ID}),
+			Argv: paneArgv(store.HarnessClaude, r.login.Load().shell, r.exitFile(old.ID), old.ID, []string{r.cfg.Executable, envelope.ExecCommand, r.launch, old.ID}),
 		})
 		if err != nil {
 			t.Fatal(err)

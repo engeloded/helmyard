@@ -31,7 +31,7 @@ func TestMain(m *testing.M) {
 			self, err := os.Executable()
 			if err == nil {
 				var state State
-				if state, _, err = Ask(context.Background(), self, Shell{}, nil, 10*time.Second); err == nil {
+				if state, _, err = Ask(context.Background(), self, Shell{}, 10*time.Second); err == nil {
 					err = errors.Join(state.SetAll(), syscall.Exec(Sh, append([]string{"sh", "-c"}, os.Args[2:]...), os.Environ()))
 				}
 			}
@@ -87,7 +87,7 @@ func TestVariablesOfEachShell(t *testing.T) {
 		write(t, profile, text, 0o600)
 		t.Setenv("GONE", "x")
 		t.Setenv("KEPT", "of this process")
-		found, by, err := Variables([]string{"GIVEN=1"}, []string{"NAMED", "GONE", "KEPT", "no name", "GIVEN", "PATH"}, 10*time.Second)
+		found, by, err := Variables(t.Context(), []string{"GIVEN=1"}, []string{"NAMED", "GONE", "KEPT", "no name", "GIVEN", "PATH"}, 10*time.Second)
 		if err != nil || by.Path != shell {
 			t.Fatalf("%+v, %v", by, err)
 		}
@@ -125,7 +125,7 @@ func TestBrokenProfiles(t *testing.T) {
 			}
 			write(t, profile, text, 0o600)
 			began := time.Now()
-			found, _, err := Variables(nil, []string{"PATH"}, time.Second)
+			found, _, err := Variables(t.Context(), nil, []string{"PATH"}, time.Second)
 			if filepath.Base(shell) == "zsh" { // then it is asked without the files of an interactive one
 				if err != nil || found["PATH"] == "" {
 					t.Errorf("%q: %q, %v", text, found, err)
@@ -155,7 +155,7 @@ func stub(t *testing.T, name, script string) string {
 func TestWhatHangsIsEnded(t *testing.T) {
 	note := filepath.Join(t.TempDir(), "pid")
 	t.Setenv("SHELL", stub(t, "bash", "sleep 300 & echo $! > '"+note+"'; wait\n"))
-	if _, _, err := Variables(nil, []string{"PATH"}, time.Second); !errors.Is(err, context.DeadlineExceeded) {
+	if _, _, err := Variables(t.Context(), nil, []string{"PATH"}, time.Second); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(note)
@@ -176,15 +176,36 @@ func TestWhatHangsIsEnded(t *testing.T) {
 func TestAProfileThatLeavesSomethingRunning(t *testing.T) {
 	t.Setenv("SHELL", stub(t, "bash", "sleep 4 &\nexec /bin/sh \"$@\"\n"))
 	began := time.Now()
-	if found, _, err := Variables(nil, []string{"PATH"}, 10*time.Second); err != nil || found["PATH"] == "" || time.Since(began) > 3*time.Second {
+	if found, _, err := Variables(t.Context(), nil, []string{"PATH"}, 10*time.Second); err != nil || found["PATH"] == "" || time.Since(began) > 3*time.Second {
 		t.Errorf("%q, %v after %s", found, err, time.Since(began))
+	}
+}
+
+// Some /bin/sh drop variables that are no names, so the functions of bash must not go through one.
+func TestExportedFunctions(t *testing.T) {
+	shell, err := exec.LookPath("bash")
+	if err != nil {
+		t.Log("no bash here")
+		return
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("SHELL", shell)
+	write(t, filepath.Join(home, ".bash_profile"), "greet() { echo hi; }\nexport -f greet\n", 0o600)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, _, err := Ask(t.Context(), self, Shell{}, 10*time.Second)
+	if err != nil || !slices.ContainsFunc(state.Env, func(kv string) bool { return strings.HasPrefix(kv, "BASH_FUNC_greet") }) {
+		t.Errorf("no function, %v", err)
 	}
 }
 
 func TestEndlessNoise(t *testing.T) {
 	began := time.Now()
 	t.Setenv("SHELL", stub(t, "bash", "exec yes\n"))
-	if _, _, err := Variables(nil, []string{"PATH"}, 10*time.Second); err == nil || time.Since(began) > 8*time.Second {
+	if _, _, err := Variables(t.Context(), nil, []string{"PATH"}, 10*time.Second); err == nil || time.Since(began) > 8*time.Second {
 		t.Error("noise was taken for an answer")
 	}
 }
@@ -192,7 +213,7 @@ func TestEndlessNoise(t *testing.T) {
 // A shell that nobody knows is asked as a login shell and, if it refuses that, without.
 func TestAnUnknownShell(t *testing.T) {
 	t.Setenv("SHELL", stub(t, "other", "[ \"$1\" = -l ] && exit 2\nexec /bin/sh \"$@\"\n"))
-	if found, by, err := Variables(nil, []string{"PATH"}, 10*time.Second); err != nil || found["PATH"] == "" || len(by.Flags) != 0 {
+	if found, by, err := Variables(t.Context(), nil, []string{"PATH"}, 10*time.Second); err != nil || found["PATH"] == "" || len(by.Flags) != 0 {
 		t.Errorf("%q by %+v, %v", found, by, err)
 	}
 }
@@ -235,9 +256,20 @@ func TestHowAShellIsStarted(t *testing.T) {
 		if back := FromArgs(shell.Args()); back.Path != path || !slices.Equal(back.Flags, shell.Flags) {
 			t.Errorf("%s: %+v", path, back)
 		}
+		if stays, flag := shell.Interactive(); stays != path || flag != "-l" {
+			t.Errorf("%s: %q %q", path, stays, flag)
+		}
 		if slices.Contains(shell.Plain().Flags, "-i") {
 			t.Errorf("%s: %+v", path, shell.Plain())
 		}
+	}
+	for _, shell := range []Shell{{}, {Path: "/bin/bash", Flags: []string{"-l"}, Silent: true}} {
+		if stays, flag := shell.Interactive(); stays != Sh || flag != "" {
+			t.Errorf("%+v: %q %q", shell, stays, flag)
+		}
+	}
+	if stays, flag := (Shell{Path: "/opt/other"}).Interactive(); stays != "/opt/other" || flag != "" {
+		t.Errorf("%q %q", stays, flag)
 	}
 	if FromArgs(Shell{}.Args()).Path != "" {
 		t.Error("no shell became one")

@@ -1,6 +1,7 @@
 package install
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"net"
@@ -252,7 +253,7 @@ func TestAgentsThatTheInstallerWarnsOf(t *testing.T) {
 		if c.config != "" {
 			r.write(filepath.Join(r.home, ".config", "sessionbay", "config.yaml"), c.config)
 		}
-		r.host.FindAgent = func(name, _ string) error {
+		r.host.FindAgent = func(_ context.Context, name, _ string) error {
 			if slices.Contains(c.missing, name) {
 				return errors.New("not there")
 			}

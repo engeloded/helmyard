@@ -36,7 +36,9 @@ const (
 	// maxArg is the longest single argument Linux passes to a program.
 	maxArg = 128<<10 - 1
 	// profileTimeout keeps a profile that hangs from holding up the agent.
-	profileTimeout = 10 * time.Second
+	profileTimeout = 30 * time.Second
+	// patience is how long nothing is said of waiting for it.
+	patience = 3 * time.Second
 	// oomScoreStep makes the kernel end an agent before the tmux server that holds them all.
 	oomScoreStep = 250
 )
@@ -307,19 +309,39 @@ func enter(shell loginshell.Shell) error {
 		case <-over:
 		}
 	}()
-	state, _, err := loginshell.Ask(ctx, program, shell, os.Stdin, profileTimeout)
+	waiting := time.AfterFunc(patience, func() {
+		fmt.Fprintln(os.Stderr, "[sessionbay] Waiting for your login shell. Ctrl+C goes on without it.")
+	})
+	state, _, err := loginshell.Ask(ctx, program, shell, profileTimeout)
+	waiting.Stop()
 	select {
 	case <-killed:
 		return errors.New("the session was ended")
 	default:
 	}
 	if err == nil {
-		err = state.SetAll()
+		err = errors.Join(state.SetAll(), nameTerminal())
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[sessionbay] Going on without your login shell: %v\n", err)
 	}
 	return nil
+}
+
+// nameTerminal repairs the variable by which gpg finds the terminal to ask at: many profiles set it from the
+// command tty, and the shell that was asked had none.
+func nameTerminal() error {
+	const name = "GPG_TTY"
+	if value, set := os.LookupEnv(name); !set || filepath.IsAbs(value) {
+		return nil
+	}
+	tty := exec.Command("tty")
+	tty.Stdin = os.Stdin
+	out, err := tty.Output()
+	if err != nil {
+		return os.Unsetenv(name)
+	}
+	return os.Setenv(name, strings.TrimSpace(string(out)))
 }
 
 // MergeEnv lays the launch's variables over the login shell's, without those in unset.

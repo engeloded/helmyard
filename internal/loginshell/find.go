@@ -29,6 +29,8 @@ type Shell struct {
 	Path string
 	// Flags make it a login shell.
 	Flags []string
+	// Silent says that it gave no answer. It may do better at another time, but is none to leave the user in.
+	Silent bool
 }
 
 // takeLogin are the shells that are known to take -l together with a command.
@@ -39,13 +41,17 @@ var takeLogin = []string{"bash", "zsh", "fish", "sh", "dash", "ash", "ksh", "ksh
 func ways(path string) []Shell {
 	switch name := filepath.Base(path); {
 	case name == "zsh":
-		return []Shell{{path, []string{"-l", "-i"}}, {path, []string{"-l"}}}
+		return []Shell{{Path: path, Flags: []string{"-l", "-i"}}, {Path: path, Flags: []string{"-l"}}}
 	case likeCsh(path):
 		return []Shell{{Path: path}} // takes -l only alone, see argv
 	case slices.Contains(takeLogin, name):
-		return []Shell{{path, []string{"-l"}}}
+		return []Shell{{Path: path, Flags: []string{"-l"}}}
 	}
-	return []Shell{{path, []string{"-l"}}, {Path: path}}
+	return []Shell{{Path: path, Flags: []string{"-l"}}, {Path: path}}
+}
+
+func (s Shell) known() bool {
+	return likeCsh(s.Path) || slices.Contains(takeLogin, filepath.Base(s.Path))
 }
 
 func likeCsh(path string) bool {
@@ -76,6 +82,18 @@ func FromArgs(args []string) Shell {
 		return Shell{}
 	}
 	return Shell{Path: args[0], Flags: args[1:]}
+}
+
+// Interactive is the command line that leaves the user in the shell, at a terminal. It is sh where there is
+// none that answers, as that one might end at once.
+func (s Shell) Interactive() (path, flag string) {
+	switch {
+	case s.Path == "" || s.Silent:
+		return Sh, ""
+	case likeCsh(s.Path) || slices.Contains(s.Flags, "-l"):
+		return s.Path, "-l" // csh takes it as the only flag
+	}
+	return s.Path, ""
 }
 
 // Plain is the shell without the files that only an interactive one reads.

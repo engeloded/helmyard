@@ -2,6 +2,7 @@ package install
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,12 +13,12 @@ import (
 // removeHooks takes the app's hooks out of every file that can hold them: those of the
 // manifest, and those of the login shell, of this terminal and the usual ones, where the app,
 // "sessionbay hooks install" or an install whose manifest is lost can have put them.
-func (h *Host) removeHooks(m *manifest) error {
+func (h *Host) removeHooks(ctx context.Context, m *manifest) error {
 	files := slices.Clone(m.Hooks)
 	login := map[string]string{}
 	if h.LoginEnv != nil {
 		var err error
-		if login, err = h.LoginEnv(); err != nil {
+		if login, err = h.LoginEnv(ctx); err != nil {
 			h.say("warning: your login shell could not be asked where Claude Code and Codex keep their files: %v.\n"+
 				"If your profile sets CLAUDE_CONFIG_DIR or CODEX_HOME, look for hooks of sessionbay in settings.json and hooks.json in those folders, and delete them.", err)
 		}

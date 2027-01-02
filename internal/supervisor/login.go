@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"log"
 	"os"
 	"strings"
 	"time"
@@ -31,19 +32,20 @@ var loginNames = append([]string{pathName, harness.ConfigDirEnv(store.HarnessCla
 // A daemon started by systemd or launchd has a short PATH that lacks the folders agents are installed in,
 // and does not see what a profile exports. The shell starts with the daemon's own variables, as those of
 // the panes do.
-func LoginEnv() (map[string]string, error) {
-	found, _, err := askLogin()
+func LoginEnv(ctx context.Context) (map[string]string, error) {
+	found, _, err := askLogin(ctx)
 	return found, err
 }
 
 // askLogin is LoginEnv, and the shell that sessions ask. One that hung is none: each session would wait for it.
 // Any other that failed may do better in a terminal.
-func askLogin() (map[string]string, loginshell.Shell, error) {
-	found, shell, err := loginshell.Variables(nil, loginNames, profileTimeout)
+func askLogin(ctx context.Context) (map[string]string, loginshell.Shell, error) {
+	found, shell, err := loginshell.Variables(ctx, nil, loginNames, profileTimeout)
 	if err != nil {
 		found = ownEnv()
 		if !errors.Is(err, context.DeadlineExceeded) {
 			shell = loginshell.Users()
+			shell.Silent = true
 		}
 	}
 	return pinned(found), shell, err
@@ -63,8 +65,42 @@ func pinned(found map[string]string) map[string]string {
 	return found
 }
 
+// loginState is what the login shell said, and how sessions ask it.
+type loginState struct {
+	env   map[string]string // loginNames
+	shell loginshell.Shell
+}
+
+const (
+	againTimeout = 2 * time.Minute
+	againPause   = 5 * time.Minute
+	againTries   = 3
+)
+
+// AskLoginAgain is for a login shell that gave no answer in time when the daemon started. A computer that has just
+// booted can be slow, and later sessions are not to go without the user's environment for that.
+func (s *Supervisor) AskLoginAgain(ctx context.Context) {
+	for try := range againTries {
+		if s.login.Load().shell.Path != "" {
+			return
+		}
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(againPause):
+			}
+		}
+		found, shell, err := loginshell.Variables(ctx, nil, loginNames, againTimeout)
+		if err == nil {
+			s.login.Store(&loginState{pinned(found), shell})
+			log.Printf("supervisor: the login shell answered now: new sessions get its environment. The daemon itself gets it when it is restarted")
+		}
+	}
+}
+
 // LoginPath is the PATH that sessions get from a daemon with this one, for the installer.
-func LoginPath(path string) (string, error) {
-	found, _, err := loginshell.Variables([]string{pathName + "=" + path}, loginNames, profileTimeout)
+func LoginPath(ctx context.Context, path string) (string, error) {
+	found, _, err := loginshell.Variables(ctx, []string{pathName + "=" + path}, loginNames, profileTimeout)
 	return found[pathName], err
 }

@@ -143,7 +143,7 @@ login, type `~/.local/bin/sessionbay`.
 
 Sessions get the `PATH` and the other variables of your own login shell, be it bash, zsh, fish, plain sh or another: of `$SHELL`, or
 else the one of your account. If that shell hangs or fails, they start without them, and the log says so:
-`journalctl --user -u sessionbay`. After a change of your shell, log out everywhere or restart the computer, as your services keep
+`journalctl --user -u sessionbay`. A profile is read without a terminal, so it cannot ask anything. After a change of your shell, log out everywhere or restart the computer, as your services keep
 the old `$SHELL` until then.
 
 HTTPS, which a phone needs for the app and its notifications, is described in [Remote access](remote-access.md).

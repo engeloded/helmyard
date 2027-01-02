@@ -91,7 +91,7 @@ func newRig(t *testing.T) *rig {
 		Env: map[string]string{"SESSIONBAY_ADDR": addr, "XDG_RUNTIME_DIR": filepath.Join(root, "run"),
 			"PATH": filepath.Join(r.home, ".local", "bin")},
 		LookPath:  func(name string) (string, error) { return "/usr/bin/" + name, nil },
-		FindAgent: func(string, string) error { return nil },
+		FindAgent: func(context.Context, string, string) error { return nil },
 		Open:      func(string) (API, error) { return r, nil },
 	}
 	yes := true

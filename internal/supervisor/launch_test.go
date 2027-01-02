@@ -100,7 +100,7 @@ func TestSecretsReachOnlyTheAgent(t *testing.T) {
 	if runtime.GOOS == "linux" { // no other shows the environment of a shell
 		waitFor(t, "the shell", func() bool {
 			raw, err := os.ReadFile(filepath.Join("/proc", itoa(terminal.Panes[0].PID), "cmdline"))
-			return err == nil && bytes.HasPrefix(raw, []byte(r.Supervisor.shell.Path+"\x00-l\x00"))
+			return err == nil && bytes.HasPrefix(raw, []byte(r.login.Load().shell.Path+"\x00-l\x00"))
 		})
 		if raw, err := os.ReadFile(filepath.Join("/proc", itoa(terminal.Panes[0].PID), "environ")); err != nil || bytes.Contains(raw, []byte(secret)) {
 			t.Fatalf("the shell has the secret, or cannot be read: %v", err)
