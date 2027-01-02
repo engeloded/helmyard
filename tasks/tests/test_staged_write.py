@@ -358,6 +358,64 @@ def test_a_file_that_somebody_changed_since_is_left_alone(cut):
     assert board.read("7").replaced_by == names(5)
 
 
+def bytes_of(folder: Path) -> dict[str, bytes]:
+    return {str(path.relative_to(folder)): path.read_bytes() for path in sorted(folder.rglob("*")) if path.is_file()}
+
+
+@pytest.mark.parametrize("what", ["changed", "gone", "list"])
+def test_staged_contents_that_are_not_as_written_replace_nothing(cut, what):
+    """The damaged one is the last, so the others would be there already."""
+    board = cut(23)
+    folder = board.project.root / ".git" / engine_git.READY
+    files = json.loads((folder / "list.json").read_text())["files"]
+    last = max(number for number, one in enumerate(files) if one["new"] is not None)
+    damaged = folder / ("list.json" if what == "list" else f"new-{last}")
+    damaged.unlink() if what == "gone" else damaged.write_bytes(damaged.read_bytes()[:-9])
+    before, staged = tree(board), bytes_of(folder)
+    with pytest.raises(BoardError, match="is not as it was written. Nothing was changed") as found:
+        board.list()
+    assert str(damaged) in str(found.value)
+    assert (tree(board), bytes_of(folder)) == (before, staged)
+
+
+@pytest.mark.parametrize("what", ["folder", "file"])
+def test_a_link_since_the_crash_is_not_written_through(cut, tmp_path, what):
+    board = cut(23)
+    place = board.project.tasks_dir / "todo"
+    if what == "file":
+        place = next(place.glob("DEMO-005-*"))
+    elsewhere = tmp_path / "elsewhere"
+    place.rename(elsewhere)
+    place.symlink_to(elsewhere)
+    ready = board.project.root / ".git" / engine_git.READY
+    look_at = lambda: (elsewhere.read_bytes() if what == "file" else bytes_of(elsewhere), tree(board), bytes_of(ready))
+    before = look_at()
+    with pytest.raises(BoardError, match="no real files or folders of the board") as found:
+        staged_write.finish(board._place(), left_over=True)
+    assert str(place) in str(found.value) and look_at() == before
+    place.unlink()
+    elsewhere.rename(place)
+    assert board.read("7").replaced_by == names(5)
+
+
+def test_another_board_of_the_checkout_does_not_finish_it(cut, files):
+    project = demo_project(files.project.root, files=FilesSettings(
+        folder="docs/other", branch="trunk", clean="folder", commit_prefix="docs(other)", index_title="Other",
+    ))
+    other = FilesBackend(project.tasks_dir, project, today=TODAY)
+    other.make_board()
+    with pytest.MonkeyPatch.context() as patch:  # the same commit as at the crash
+        patch.setattr(FilesBackend, "_pre_write_checks", lambda _self: None)
+        board = cut(23)
+    before = tree(board)
+    with pytest.raises(BoardError, match="other tickets in this checkout") as found:
+        other.list()
+    assert str(board.project.tasks_dir) in str(found.value)
+    assert tree(board) == before and left_over(board) == [engine_git.READY]
+    assert board.read("7").replaced_by == names(5)
+    assert other.list() == []
+
+
 def subprocess_show(board, path: Path) -> str:
     return git(board.project.root, "show", f"HEAD:{path.relative_to(board.project.root).as_posix()}")
 

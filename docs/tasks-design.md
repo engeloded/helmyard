@@ -215,8 +215,9 @@ board back, also the later work of others, and numbers are given again. These co
 commit before is that copy.
 
 **A crash while files are written.** The old and the new content of all files first lie in `taskctl-ready`, a folder in the checkout's
-Git folder. The next command finishes from it, whichever it is, a read too. After an error `taskctl-back` leads back to the old files. If a file
-or the branch has changed since, nothing is touched and the error says what to do. A crash in the commit itself leaves the new files
+Git folder. The next command finishes from it, whichever it is, a read too. After an error `taskctl-back` leads back to the old files. All is
+looked at before the first file is replaced. If a file or the branch has changed since, a folder or file of the board is a link now, a
+staged content is not as it was written, or the folder is of another board in the same checkout, nothing is touched and the error says what to do. A crash in the commit itself leaves the new files
 uncommitted, as with every write.
 
 **Limits.** Ids in free text (`Related`, bodies) stay as written and lead to the old ticket, which names the new one. A release contract that names
