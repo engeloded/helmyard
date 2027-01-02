@@ -419,7 +419,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
     ) -> dict:
         """The general checks, and those of files: a field that is missing or empty, a folder,
         name, heading or detail file that does not fit the ticket, a file that no reader
-        sees, and an index that lists other tickets than there are."""
+        sees, a link, for which every write is refused, and an index that lists other tickets than there are."""
         return self.validate_scanned(
             self._scan_all_with_meta(include_archived=True), enforcement_mode=enforcement_mode
         )
@@ -436,6 +436,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
             )
         errors = [
             *general["errors"],
+            *self.link_errors(),
             *self._physical_corpus_errors(scanned),
             *self._outside_status_ticket_errors(),
             *self._per_ticket_disagreement_errors(scanned),

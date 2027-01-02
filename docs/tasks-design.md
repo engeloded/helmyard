@@ -435,7 +435,8 @@ cut left is used by nobody and can be deleted.
   bisect is unfinished, writes, and commits exactly its own
   files, by name. If one of them would be ignored by Git, or other files are staged with them, it is undone and refused.
 - A ticket that cannot be read keeps its number. A ticket whose id has other digits than `ids.width` gives is refused, not
-  skipped. No part of the board may be a link, neither a folder nor a file in it nor `INDEX.md`: every write refuses it. Another program's database is recognized and left alone.
+  skipped. No part of the board may be a link, neither a folder nor a file in it nor `INDEX.md`: every write refuses it, and
+  `validate` and `project check` name each one. Another program's database is recognized and left alone.
 - Git's state cannot be read: refused, not taken as clean. Inherited `GIT_*` repository variables are dropped.
 - A merge of two branches can leave several rows of one ticket in `INDEX.md`. The next write of the ticket makes one of those that
   lead to its file or are the same. If one in the engine's form leads elsewhere, the write is refused, `validate` says so, and

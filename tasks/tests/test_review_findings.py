@@ -16,6 +16,7 @@ from sessionbay_tasks.model import Priority
 from sessionbay_tasks.settings import FilesSettings
 from sessionbay_tasks.ticket_file import author_text, render
 from tests.support import IDS, PROJECT, files_backend, git, make_ticket, use_opened, write_ticket_file
+from tests.support_projects import NEW, home, shop  # noqa: F401  (fixtures)
 
 
 def new(title: str = "Mine", body: str = "", *, number: int = 0, **more):
@@ -262,6 +263,26 @@ def test_no_write_goes_through_a_link(tmp_path, checkout, linked):
         with pytest.raises(BoardError, match="is a link"):
             write()
     assert outside.read_text().startswith("## In Progress\n\n| a |") and link.is_symlink()
+
+
+def test_every_link_that_blocks_a_write_is_reported(home, shop, tmp_path):
+    home.data_of("project", "add", "shop", "--root", shop)
+    home.data_of("create", "--title", "x", *NEW, at=shop)
+    folder, outside = shop / "tasks", tmp_path / "outside"
+    outside.write_text((folder / "INDEX.md").read_text())
+    links = [folder / "INDEX.md", folder / "_history/001.md", folder / "chunks/notes/deep"]
+    links[0].unlink()
+    for link in links:
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(outside)
+    git(shop, "add", "-A")
+    git(shop, "commit", "--quiet", "-m", "links")
+    told = home.run("validate", at=shop)[1]["data"]["errors"]
+    code, checked = home.run("project", "check", "shop")
+    assert code == cli.EXIT_ERROR
+    for link in links:
+        assert sum(f"{link} is a link" in error for error in told) == 1
+        assert sum(f"{link} is a link" in error for error in checked["data"]["shop"]) == 1
 
 
 def test_a_linked_detail_text_is_not_shown(tmp_path, checkout):

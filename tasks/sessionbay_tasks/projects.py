@@ -668,6 +668,8 @@ def problems(project: Project, registry: Registry) -> list[str]:
         lambda: registry.refuse_twins(project),
         lambda: _read_something(open_backend(project, registry.places)),
     )
+    if not found and project.backend == FILES:
+        found += FilesBackend(project.tasks_dir, project).link_errors()
     if project.labels.contract is not None:
         attempt(lambda: load_contract(
             project.labels.contract, project.labels, project.release, project.ids
