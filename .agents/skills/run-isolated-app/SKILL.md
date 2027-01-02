@@ -51,7 +51,7 @@ Good to know:
 - Claude draws on the full screen or on the normal one, and things stand in other places there. Try both
   (`CLAUDE_CODE_NO_FLICKER=1` and `0`), idle and during a turn, also at 80x24. `TestSettingsInEachState` in `test/newestagents`
   shows how, at no cost.
-- Claude reports that it is idle only after 60 seconds. Wait longer than that before you call "finished" broken.
+- "Finished" shows as soon as Claude's Stop hook runs. Claude sends its idle notice only 60 seconds later, and that changes nothing shown.
 - The conversations of 2 and 3 stay in the user's home, as for any use of the agents. Do not read others there.
 - Screens and files of the agents differ between versions. Write the version down (`claude --version`), and make the example for a
   test up in the shape you saw.
