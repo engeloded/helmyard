@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { authenticate, loadState } from './helpers'
+import { authenticate, layersGone, loadState } from './helpers'
 import { inPane, pick, sidebar } from './tabs'
 
 // Synthetic catalog versions exercise the UI only. The production Chromium and DevTools
@@ -50,6 +50,7 @@ test('offers one Chromium update across the window and Settings pane, and rememb
   await expect(settings.getByRole('alertdialog', { name: /^Chromium .* is available$/, includeHidden: true })).toHaveCount(0)
   await dialog(page).getByRole('button', { name: 'Later', exact: true }).click()
   await expect(previousFocus).toBeFocused()
+  await layersGone(page)
   await page.reload()
   await expect(settings.getByRole('button', { name: `Update Chromium ${offered}` })).toBeVisible()
   await expect(update(page)).toHaveCount(0)
@@ -61,6 +62,7 @@ test('offers one Chromium update across the window and Settings pane, and rememb
   await page.keyboard.press('Escape')
   await expect(previousFocus).toBeFocused()
   await expect(dialog(page)).toHaveCount(0)
+  await layersGone(page)
   await page.reload()
   await expect(settings.getByRole('button', { name: `Update Chromium ${next}` })).toBeVisible()
   await expect(dialog(page)).toHaveCount(0)
@@ -168,6 +170,7 @@ for (const outcome of ['success', 'job failure', 'request failure'] as const) {
         ? 'The fixture Chromium probe failed.'
         : 'The available Chromium version changed. Check Settings again.', { exact: true })).toBeVisible()
       await expect(sidebar(page).getByRole('link', { name: 'Browser', exact: true })).toBeVisible()
+      await layersGone(page)
       await page.goto(loadState().baseURL + '/settings/general')
       await expect(page.getByRole('button', { name: `Update Chromium ${offered}` })).toBeEnabled()
       await expect(update(page)).toHaveCount(0)

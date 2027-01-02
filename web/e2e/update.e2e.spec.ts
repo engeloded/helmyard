@@ -5,6 +5,7 @@ import * as http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { layersGone } from './helpers'
 import { makeRun } from './setup'
 import { STATE_ENV } from './state'
 
@@ -87,6 +88,7 @@ test('a new release is offered once, with its notes, and nothing is installed wi
   await version.getByRole('button', { name: 'Update to 1.1.0…' }).click()
   await expect(version).toContainText('Your sessions keep running.')
   await version.getByRole('button', { name: 'Cancel' }).click()
+  await layersGone(page)
   await page.goto(baseURL + '/')
   await expect(page.getByRole('button', { name: 'Later' })).toBeVisible()
   await page.waitForTimeout(500) // it slides in

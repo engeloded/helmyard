@@ -5,7 +5,7 @@ import * as path from 'node:path'
 import * as readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { startDaemon, stopDaemon } from './daemon'
-import { daemonApi } from './helpers'
+import { daemonApi, layersGone } from './helpers'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
 import { inPane, pick } from './tabs'
@@ -243,6 +243,7 @@ for (const source of [jira(), gitHub(), builtin()]) {
       await page.keyboard.press('Escape')
       await expect(choice).toHaveCount(0)
       await expect(page.getByRole('list', { name: 'Filtered by' })).toContainText('Ready to start')
+      await layersGone(page)
       await page.reload()
       await expect(row(page, source.first)).toBeVisible()
       if (source.after) await expect(row(page, source.after)).toHaveCount(0)
@@ -687,6 +688,7 @@ test.describe('with a source for each of two projects', () => {
       await shot(page, 'kept-other-boards')
       await kept.getByRole('button', { name: 'Close and drop it' }).click()
       await expect(kept).toHaveCount(0)
+      await layersGone(page)
       await page.reload()
       await expect(page.getByText('There is no board of that name.')).toBeVisible()
       await expect(kept).toHaveCount(0)

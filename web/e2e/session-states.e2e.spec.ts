@@ -2,7 +2,7 @@ import { expect, test, type Browser, type BrowserContextOptions, type Page } fro
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { claudeTalk, codexTalk, endsTurn, needsPermission, PHONE, sessionURL, typeIn, waits } from './chat-talk'
-import { daemonApi, kill, loadState } from './helpers'
+import { daemonApi, kill, layersGone, loadState } from './helpers'
 
 // The states of a session against the real daemon: needs you, finished, running and idle, and that a
 // finished turn is seen once its page is looked at, on every device.
@@ -37,7 +37,7 @@ const row = (page: Page, id: string) => list(page).locator(`a[data-item="${id}"]
 const leaveList = (page: Page) => page.mouse.move(900, 500)
 
 interface Derived {
-  sessions: { id: string; activity?: string }[]
+  sessions: { id: string; activity?: string; left_running?: boolean }[]
   needs_you: { ledger_id?: string; asks: string }[]
 }
 const stands = async (id: string) => {
@@ -216,6 +216,9 @@ for (const agent of ['claude', 'codex'] as const) {
       }
       // Claude is called again when its command ends, Codex is not: its turn is news at once.
       await expect.poll(() => stands(talk.id), { timeout: 20_000 }).toBe(agent === 'claude' ? 'working' : 'working message')
+      // It counts as working before its command was found. Until then the turn can show as finished for a moment,
+      // and a page that is open on it would take it as read.
+      await expect.poll(async () => (await daemonApi().get<Derived>('/sessions/derived')).sessions.find((s) => s.id === talk.id)?.left_running).toBe(true)
       await expect(row(page, talk.id).getByText('running', { exact: true })).toBeAttached()
       await expect(group(page, 'Finished')).toHaveCount(0)
       if (agent === 'codex') {
@@ -227,6 +230,7 @@ for (const agent of ['claude', 'codex'] as const) {
         await page.getByRole('button', { name: /^Notifications/ }).filter({ visible: true }).first().click()
         await expect(page.getByRole('list', { name: 'Notification history' }).getByText('Its turn ended')).toBeVisible()
         await page.keyboard.press('Escape')
+        await layersGone(page)
       }
       await page.goto(`${sessionURL(talk.id)}?view=chat`)
       await expect(page.getByRole('button', { name: /running command/ })).toHaveText('1 running', { timeout: 30_000 })
