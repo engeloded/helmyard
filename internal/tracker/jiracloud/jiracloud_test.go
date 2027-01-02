@@ -621,3 +621,15 @@ func TestNamesThatLookTheSame(t *testing.T) {
 		}
 	}
 }
+
+func TestMoreTicketsInAnEpicThanAreRead(t *testing.T) {
+	fake := newFake(t)
+	for i := range 6 {
+		fake.Put(jiratest.Ticket{Key: fmt.Sprint("SHOP-", 100+i), Title: "Part", Type: "Task", Parent: "SHOP-1"})
+	}
+	fake.PageSize(1) // five pages are read
+	d, err := newSource(t, fake, true).Read(context.Background(), "SHOP", "SHOP-1")
+	if err != nil || len(d.Members) != 5 || !slices.Contains(d.More, tracker.FieldMembers) {
+		t.Errorf("%d members, more %q, %v", len(d.Members), d.More, err)
+	}
+}

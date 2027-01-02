@@ -12,6 +12,7 @@ import (
 type offers struct {
 	labels, people, milestones []string
 	across                     bool
+	cut                        bool // there are more milestones than are listed
 }
 
 // fields are those of a board where the login can change some issue, and where manage says that it
@@ -22,6 +23,9 @@ func fields(o offers, change, manage bool) []tracker.Field {
 	milestone := tracker.Field{ID: fieldMilestone, Name: nameMilestone, Kind: tracker.Line, Values: []string{}, Change: manage}
 	if !o.across {
 		milestone.Kind, milestone.Values, milestone.Bulk, milestone.New = tracker.Choice, append([]string{""}, o.milestones...), manage, manage // "" is none
+	}
+	if o.cut { // a choice of these alone would refuse the others: the title is looked up
+		milestone.Kind, milestone.Values = tracker.Line, o.milestones
 	}
 	return []tracker.Field{
 		{ID: tracker.FieldTitle, Name: "Title", Kind: tracker.Line, Values: []string{}, Change: change, New: true, Required: true},
@@ -103,11 +107,12 @@ func (s *Source) repositories(ctx context.Context, before []tracker.Board) (out 
 			Nodes []actor `json:"nodes"`
 		} `json:"assignableUsers"`
 		Milestones struct {
+			Total int         `json:"totalCount"`
 			Nodes []milestone `json:"nodes"`
 		} `json:"milestones"`
 	}
 	query, variables := aliased(s.Repos, func(string) string {
-		return `nameWithOwner viewerPermission hasIssuesEnabled isArchived labels(first:100,orderBy:{field:NAME,direction:ASC}){nodes{name}} assignableUsers(first:100){nodes{login}} milestones(first:100,states:OPEN){nodes{title}}`
+		return `nameWithOwner viewerPermission hasIssuesEnabled isArchived labels(first:100,orderBy:{field:NAME,direction:ASC}){nodes{name}} assignableUsers(first:100){nodes{login}} milestones(first:100,states:OPEN){totalCount nodes{title}}`
 	})
 	var found map[string]*repository
 	errs, err := s.Client.look(ctx, query, variables, &found)
@@ -146,7 +151,7 @@ func (s *Source) repositories(ctx context.Context, before []tracker.Board) (out 
 			}
 		}
 		may := canTriage(r.Permission)
-		b := s.board(repo, repo, offers{labels: tracker.Plain(r.Labels.raw()), people: people, milestones: milestones}, !r.Archived, may && !r.Archived)
+		b := s.board(repo, repo, offers{labels: tracker.Plain(r.Labels.raw()), people: people, milestones: milestones, cut: r.Milestones.Total > len(r.Milestones.Nodes)}, !r.Archived, may && !r.Archived)
 		switch {
 		case !r.HasIssues:
 			b.Problem = "Issues are turned off in this repository."

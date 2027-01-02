@@ -36,6 +36,8 @@ type Issue struct {
 	Created   string    `json:"created"`
 	Updated   string    `json:"updated"`
 	Locked    bool      `json:"locked"`
+	// Edits are when the text was edited, the newest first.
+	Edits []string `json:"edits"`
 }
 
 // Key is owner/repo#number.
@@ -176,6 +178,9 @@ func play(mode string, say func(status, body string, headers ...string)) (code i
 		return 1, true
 	case "limited_body":
 		say("200 OK", `{"data":null,"errors":[{"type":"RATE_LIMITED"}]}`)
+		return 1, true
+	case "limited_later":
+		say("200 OK", `{"data":null,"errors":[{"type":"RATE_LIMITED"}]}`, "X-RateLimit-Remaining: 0", fmt.Sprint("X-RateLimit-Reset: ", time.Now().Add(20*time.Minute).Unix()))
 		return 1, true
 	case "null":
 		say("200 OK", `{"data":null,"errors":[{"message":"Something went wrong"}]}`)

@@ -79,6 +79,10 @@ not part of this.
 Of an issue in none of `boards` only the key and the address are shown, not its title or status.
 While it is open it still counts as what blocks an issue, and it counts among the closed sub-issues once it is closed.
 
+A list that a source cuts short says so: `more` of an opened ticket names `members`, `depends_on` or `blocks`, and its history is
+`truncated`. A board has no such mark. Where a repository has more than 100 open milestones, the title is typed and looked up, and
+where a project of Jira has more ticket types than the 20 that are looked at, `why_not` says so.
+
 A login that may not do something on one ticket does not get it offered there. In a repository of others you can change your own issues, one
 at a time.
 

@@ -47,7 +47,7 @@ const historyFields = `timelineItems(last:100,itemTypes:[RENAMED_TITLE_EVENT,CLO
  ... on SubIssueRemovedEvent{createdAt actor{login} subIssue{number repository{nameWithOwner}}}
  ... on BlockedByAddedEvent{createdAt actor{login} blockingIssue{number repository{nameWithOwner}}}
  ... on BlockedByRemovedEvent{createdAt actor{login} blockingIssue{number repository{nameWithOwner}}}}}
- userContentEdits(first:20){nodes{createdAt editor{login}}}`
+ userContentEdits(first:20){totalCount nodes{createdAt editor{login}}}`
 
 type happening struct {
 	Type          string `json:"__typename"`
@@ -120,6 +120,7 @@ func (s *Source) History(ctx context.Context, board, key string) (tracker.Histor
 			Nodes []happening `json:"nodes"`
 		} `json:"timelineItems"`
 		Edits struct {
+			Total int `json:"totalCount"`
 			Nodes []struct {
 				CreatedAt string `json:"createdAt"`
 				Editor    *actor `json:"editor"`
@@ -129,7 +130,7 @@ func (s *Source) History(ctx context.Context, board, key string) (tracker.Histor
 	if err := s.issue(ctx, k, historyFields, &found); err != nil {
 		return tracker.History{}, err
 	}
-	out := tracker.History{Events: []tracker.Event{}, Truncated: found.Timeline.Total > eventCount}
+	out := tracker.History{Events: []tracker.Event{}, Truncated: found.Timeline.Total > eventCount || found.Edits.Total > len(found.Edits.Nodes)}
 	for _, h := range found.Timeline.Nodes {
 		if e, ok := h.event(); ok {
 			out.Events = append(out.Events, e)

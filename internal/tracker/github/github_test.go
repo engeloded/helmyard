@@ -488,3 +488,34 @@ func TestThreeLevelsAndManyBlockers(t *testing.T) {
 		t.Errorf("%+v, more %q", waits.BlockedBy, waits.More)
 	}
 }
+
+// A list that GitHub cuts short says so.
+func TestListsThatAreCutShort(t *testing.T) {
+	w := newWorld(t)
+	var milestones []string
+	for i := range 101 {
+		milestones = append(milestones, "m"+strconv.Itoa(i))
+	}
+	w.update(func(g *ghtest.World) {
+		g.Repos[0].Milestones = milestones
+		for i := range 51 {
+			g.Issues = append(g.Issues, &ghtest.Issue{Repo: repo, Number: 100 + i, Title: "Waits", BlockedBy: []string{key("2")}})
+		}
+		for range 21 {
+			g.Issue(key("2")).Edits = append(g.Issue(key("2")).Edits, "2026-01-02T00:00:00Z")
+		}
+	})
+	s, ctx := tracker.Guard{Source: w.source(true, repo)}, context.Background()
+	d, err := s.Read(ctx, repo, key("2"))
+	if err != nil || len(d.Blocks) != 50 || !slices.Contains(d.More, tracker.MoreBlocks) {
+		t.Errorf("%d blocks, more %q, %v", len(d.Blocks), d.More, err)
+	}
+	if h, err := s.History(ctx, repo, key("2")); err != nil || !h.Truncated {
+		t.Errorf("%+v, %v", h.Truncated, err)
+	}
+	// One that is not among the hundred can be chosen all the same.
+	out, err := s.Change(ctx, repo, []tracker.Change{{Key: key("2"), Field: fieldMilestone, To: "m100"}}, nil)
+	if err != nil || !out[0].Done {
+		t.Errorf("%+v, %v", out, err)
+	}
+}
