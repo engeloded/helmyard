@@ -27,9 +27,10 @@ scripts/instance.py stop FOLDER            # ends its sessions and deletes the f
   Settings page.
 - The log is `FOLDER/daemon.log`. The tmux server is `tmux -S FOLDER/run/tmux.sock`; never use `tmux` without `-S`.
 
-**Pages:** look at 1440×900 and at a phone (390×844, touch), in a browser of your own and not the user's. The link opens a
-page with the button "Log in". Without a browser tool, write a short script with `@playwright/test` in `web/`, which is installed
-there, and delete it afterwards. Look at the pictures yourself; put those that the user should see in `.dev/out/`.
+**Pages:** look at 1440×900 and at a phone (390×844, touch), in a light and a dark theme, and compare with
+`docs/design.md`. Use a browser of your own and not the user's. The link opens a page with the button "Log in". Without a
+browser tool, write a short script with `@playwright/test` in `web/`, which is installed there, and delete it afterwards. Look at the
+pictures yourself; put those that the user should see in `.dev/out/`.
 
 ## With the real Claude Code or Codex
 

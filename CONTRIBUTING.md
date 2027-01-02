@@ -62,7 +62,9 @@ The pictures and the clips of the [website](site) are made by `web/demo/make-med
 with bubblewrap and ffmpeg. Run it again when a change shows in them, and look at every picture before you commit it: all they
 show is made up. The clip of the README is made too, but is uploaded to GitHub by hand.
 
-The README is short on purpose. How to use SessionBay, with pictures, is on the website, and reference is in [docs](docs).
+The README is short on purpose. How to use SessionBay, with pictures, is on the website, and reference is in [docs](docs). A pull
+request that changes what users see, type or set updates them too: [docs/agents.md](docs/agents.md#readme-docs-and-website) says
+what belongs where.
 
 [docs/architecture.md](docs/architecture.md) explains how the parts fit together.
 

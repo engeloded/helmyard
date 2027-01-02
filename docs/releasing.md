@@ -79,8 +79,8 @@ warns, and you have to type `unchecked`. Your signature then says no more than t
 - The website names no version: its install command takes the newest release.
 - **With the first release of SessionBay**, remove what `data-before-release` marks in `site/index.html` and `site/guide.html`, and the
   note that `before-release` marks in `README.md`, where "Once SessionBay is released" goes too.
-- **When the release changes what the site describes** (install, login, setup, commands, Chat, alerts, remote access), update the
-  text too and redo the pictures it affects. Take pictures only from the demo sandbox, `web/demo/make-media.sh`, never from a
+- **Each pull request updates what the site says about its change.** Before a release, look once whether something is missing and
+  whether the pictures still show the app as it is. Take pictures only from the demo sandbox, `web/demo/make-media.sh`, never from a
   real SessionBay.
 
 ## Replace a key
