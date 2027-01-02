@@ -322,12 +322,16 @@ test.describe('on a phone', () => {
     await authenticate(page)
     await page.locator('[data-phone-sessions]').tap()
     await expect(row(page, sessions[13].id)).toBeAttached()
-    await list(page).evaluate((el) => (el.scrollTop = el.scrollHeight))
+    // The drawer slides in, and new sessions still move between Live and Idle: until both have settled
+    // the title can move or leave under the thumb.
     const pinned = page.locator('[data-pinned-title]')
-    await expect(pinned).toBeVisible()
-    expect((await pinned.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    await pinned.tap()
-    await expect(pinned).toHaveCount(0)
+    await expect(async () => {
+      await list(page).evaluate((el) => (el.scrollTop = el.scrollHeight))
+      expect((await pinned.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      const title = (await pinned.getAttribute('aria-label'))!.replace('Minimize ', '')
+      await pinned.tap({ timeout: 1000 })
+      await expect(group(page, title).getByRole('button', { name: new RegExp(`^${title}`) })).toHaveAttribute('aria-expanded', 'false', { timeout: 1000 })
+    }).toPass()
   })
 
   test('@small the phone Overview can fold a group and a session leads back to its place in Sessions', async ({ page }) => {
