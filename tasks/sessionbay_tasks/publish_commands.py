@@ -20,32 +20,33 @@ Answer = tuple[int, Any]
 NAMES = ("publish", "publication", "export")
 
 
-def _open(places: Places, name: str) -> SqliteBackend:
+def _published(places: Places, name: str) -> Project:
     """As the settings are now, which can be others than when the command began."""
     project = Registry.read(places).choose(name, Path.cwd())
-    backend = projects.open_backend(project, places)
-    if not isinstance(backend, SqliteBackend):
+    if project.backend != SQLITE:
         raise BoardError(
             f"the board of {name} is in files, which go wherever its repository goes. Only a database can be "
             f"published: sessionbay taskctl project import {name}"
         )
-    return backend
+    return project
 
 
-def _folder(places: Places, name: str) -> Path:
-    return publishing.folder_of(_open(places, name).project)
+def _open(places: Places, name: str) -> SqliteBackend:
+    return projects.open_backend(_published(places, name), places)
 
 
 @contextmanager
-def _turn(folder: Callable[[], Path], *, wait: bool) -> Iterator[bool]:
-    """A turn to publish the board that the settings name once the lock is held. While this waits,
-    a restore can give the project another database, whose lock is another one. It holds the
-    lock of the old one until then, so what is found here stays true."""
+def _turn(named: Callable[[], Project], *, wait: bool) -> Iterator[Project | None]:
+    """A turn to publish the board that the settings name once the lock is held, and that project. None if it is
+    not this one's turn. While this waits, a restore, or a way back and a new import, can give the project another
+    database, whose lock is another one. Each holds the lock of the old one until then, so what is found here stays
+    true."""
     while True:
-        taken = folder()
-        with publish_process.turn(taken, wait=wait) as mine:
-            if not mine or folder() == taken:
-                yield mine
+        folder = publishing.folder_of(named())
+        with publish_process.turn(folder, wait=wait) as mine:
+            project = named() if mine else None
+            if project is None or publishing.folder_of(project) == folder:
+                yield project
                 return
 
 
@@ -55,9 +56,9 @@ def publish(places: Places, name: str, args: argparse.Namespace) -> Answer:
         return _in_background(places, name), None
     if args.verify:  # an export needs no repository
         return _verified(publication_check.check_folder(_open(places, name), Path(args.verify)))
-    with _turn(lambda: _folder(places, name), wait=True):
-        backend = _open(places, name)
-        if backend.project.publish is None:
+    with _turn(lambda: _published(places, name), wait=True) as project:
+        backend = projects.open_backend(project, places)
+        if project.publish is None:
             raise BoardError(
                 f"the board of {name} is not published. To turn it on: "
                 f"sessionbay taskctl project publish {name} --remote ADDRESS"
@@ -66,7 +67,7 @@ def publish(places: Places, name: str, args: argparse.Namespace) -> Answer:
         found = publication_status.full(backend)
         if args.verify is None or found["state"] != publication_status.CURRENT:
             return (0 if found["state"] == publication_status.CURRENT else 1), found
-        with _scratch(places, name) as folder:
+        with _scratch(project) as folder:
             return _verified(publication_check.check_remote(backend, Path(folder)))
 
 
@@ -76,19 +77,19 @@ def _verified(answer: dict[str, Any]) -> Answer:
 
 def _in_background(places: Places, name: str) -> int:
     """1 if this process tried and it did not work, which the daemon then logs."""
-    with _turn(lambda: _folder(places, name), wait=False) as mine:
-        if not mine:
+    with _turn(lambda: _published(places, name), wait=False) as project:
+        if project is None:
             return 0
-        backend = _open(places, name)
+        backend = projects.open_backend(project, places)
         publishing.run_pass(backend)
         found = publication_status.full(backend)["state"]
         return int(found in (publication_status.FAILING, publication_status.STOPPED))
 
 
 @contextmanager
-def _scratch(places: Places, name: str) -> Iterator[str]:
+def _scratch(project: Project) -> Iterator[str]:
     """Beside the database, where a copy of the tickets is as private as they are."""
-    beside = publish_process.private_folder(_folder(places, name))
+    beside = publish_process.private_folder(publishing.folder_of(project))
     with tempfile.TemporaryDirectory(prefix=publishing.SCRATCH, dir=beside) as folder:
         publishing.mark_scratch(Path(folder))
         yield folder
@@ -118,10 +119,16 @@ def project_publish(places: Places, args: argparse.Namespace) -> Answer:
         return 0, _off(places, args.name, apply=args.apply)
     wish = Wish(args.remote, args.branch, args.private, args.onto, args.drop)
     if not args.apply:
-        with _scratch(places, args.name) as folder:
+        with _scratch(_published(places, args.name)) as folder:
             answer = publishing.rehearse(places, args.name, wish, Path(folder))
         return (0 if answer["ok"] else 1), {**answer, "applied": False}
-    with _turn(lambda: _folder(places, args.name), wait=True):
+    asked_for = _identity(_open(places, args.name))
+    with _turn(lambda: _published(places, args.name), wait=True) as project:
+        if _identity(projects.open_backend(project, places)) != asked_for:
+            raise BoardError(
+                f"{args.name} has another database since this command began to wait, and you have not looked at that one. "
+                f"Nothing was changed. Look first: sessionbay taskctl project publish {args.name}"
+            )
         answer = publishing.accept(places, args.name, wish)
         backend = _open(places, args.name)
         publishing.run_pass(backend)
@@ -129,6 +136,12 @@ def project_publish(places: Places, args: argparse.Namespace) -> Answer:
     return (0 if found["state"] == publication_status.CURRENT else 1), {
         **answer, "applied": True, "publication": found,
     }
+
+
+def _identity(backend: SqliteBackend) -> tuple[Path, str]:
+    """Which database it is. Another one can lie at the same place later."""
+    with backend.publication_read() as tx:
+        return backend.project.sqlite_path, tx.board
 
 
 def _in_database(places: Places, name: str) -> Project:
@@ -143,7 +156,7 @@ def _off(places: Places, name: str, *, apply: bool) -> dict[str, Any]:
     project = _in_database(places, name)
     done = False
     if apply and project.publish is not None:
-        with _turn(lambda: publishing.folder_of(_in_database(places, name)), wait=True):
+        with _turn(lambda: _in_database(places, name), wait=True):
             done = publishing.switch_off(places, name)
     return {
         "name": name, "published": project.publish is not None and not done, "applied": done, "off": True,

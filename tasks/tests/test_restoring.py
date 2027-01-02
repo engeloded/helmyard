@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 import shutil
 import threading
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
 
-from sessionbay_tasks import projects, publish_commands, publish_process, publishing, restoring
+from sessionbay_tasks import importing, projects, publish_commands, publish_process, publishing, restoring, returning
 from sessionbay_tasks.errors import BoardError
 from tests.support import git
 from tests.support_projects import NEW, home, shop  # noqa: F401  (fixtures)
@@ -258,7 +259,7 @@ def test_a_restore_waits_for_a_push(published, monkeypatch):
 
     def meanwhile():
         with monkeypatch.context() as patch:
-            patch.setattr(restoring, "_WAIT_SECONDS", 0.1, raising=False)
+            patch.setattr(publishing, "_WAIT_SECONDS", 0.1)
             with pytest.raises(BoardError, match="being published right now"):
                 restoring.restore(*args, apply=True)
         restorer.append(threading.Thread(target=restoring.restore, args=args, kwargs={"apply": True}))
@@ -278,7 +279,8 @@ def test_a_restore_waits_for_a_push(published, monkeypatch):
 
 @pytest.mark.parametrize("command", ["publish", "background", "accept", "off"])
 def test_a_restore_while_a_command_waits_for_its_turn(published, monkeypatch, command):
-    """The new board has a lock of its own, and the old one keeps nobody from publishing it."""
+    """The new board has a lock of its own, and the old one keeps nobody from publishing it. But the owner's word was
+    for the board that they looked at."""
     filled(published)
     published.on()
     backup, tip = published.home.data_of("backup", at=published.root)["file"], published.tip()
@@ -308,8 +310,77 @@ def test_a_restore_while_a_command_waits_for_its_turn(published, monkeypatch, co
             publish_commands._in_background(published.home.places, "shop"), None)
     new = path_of(published).with_suffix(".publish")
     assert taken == [old, new] and old != new
-    assert code == (0 if command in ("accept", "off") else 1), answer
-    assert (published.tip() == tip) is (command != "accept")
+    assert code == (0 if command == "off" else 1), answer
+    assert published.tip() == tip
+    if command == "accept":
+        assert "another database since" in answer["error"] and "project publish shop" in answer["error"]
+        assert published.publish("--private", onto=tip)[0] == 0 and published.tip() != tip
+
+
+def test_another_database_at_the_same_place_needs_another_look(published, monkeypatch):
+    filled(published)
+    published.on()
+    tip, turn = published.tip(), publish_process.turn
+
+    def after_a_swap(folder, **more):
+        monkeypatch.setattr(publish_process, "turn", turn)
+        backup = published.home.data_of("backup", at=published.root)["file"]
+        restoring.restore(published.home.places, "shop", restoring.Wish(backup=Path(backup)), apply=True)
+        lose(published.path)
+        path_of(published).rename(published.path)
+        settings = json.loads(published.file.read_text())
+        settings["sqlite"]["path"] = str(published.path)
+        published.file.write_text(json.dumps(settings))
+        return turn(folder, **more)
+
+    monkeypatch.setattr(publish_process, "turn", after_a_swap)
+    code, answer = published.publish("--private", onto=tip)
+    assert code == 1 and "another database since" in answer["error"] and published.tip() == tip
+
+
+@pytest.mark.parametrize("write", [False, True])
+def test_a_way_back_waits_for_a_push(published, monkeypatch, write):
+    """Nothing is sent after it has answered that publishing has ended."""
+    filled(published)
+    published.on()
+    leave = returning.write_back if write else importing.undo
+    args, settings = (published.home.places, "shop"), published.file.read_text()
+    sent, ended = [], []
+
+    def in_the_end():
+        with suppress(BoardError):  # there are no files that could be the board again as they are
+            leave(*args, apply=True)
+
+    def meanwhile():
+        with monkeypatch.context() as patch:
+            patch.setattr(publishing, "_WAIT_SECONDS", 0.1)
+            with pytest.raises(BoardError, match="being published right now"):
+                leave(*args, apply=True)
+        sent.append(published.file.read_text() == settings)
+        ended.append(threading.Thread(target=in_the_end))
+        ended[0].start()
+        ended[0].join(0.5)
+        sent.append(ended[0].is_alive())
+
+    published.ticket("One more")
+    published.git.before["push"] = meanwhile
+    with publish_process.turn(publishing.folder_of(published.open().project), wait=True):
+        publishing.run_pass(published.open())
+    ended[0].join(30)
+    assert sent == [True, True] and not ended[0].is_alive()
+
+
+def test_an_import_waits_for_a_pass_on_the_database_that_lies_there(published, monkeypatch):
+    filled(published)
+    places, second = published.home.places, published.path.with_name("second.db")
+    returning.write_back(places, "shop", apply=True)
+    assert importing.import_board(places, "shop", path=second, apply=True)["applied"]
+    assert importing.undo(places, "shop", apply=True)["applied"]
+    monkeypatch.setattr(publishing, "_WAIT_SECONDS", 0.1)
+    with publish_process.turn(second.with_suffix(".publish"), wait=True):
+        with pytest.raises(BoardError, match="being published right now"):
+            importing.import_board(places, "shop", path=second, apply=True)
+    assert importing.import_board(places, "shop", path=second, apply=True)["applied"]
 
 
 def test_a_hand_copy_with_changes_in_its_side_file_is_refused(published, tmp_path):

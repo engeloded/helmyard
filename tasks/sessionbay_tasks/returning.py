@@ -25,6 +25,7 @@ from sessionbay_tasks.import_proof import prove
 from sessionbay_tasks.importing import ENDS, RESTART
 from sessionbay_tasks.migration import Plan
 from sessionbay_tasks.projects import Places, Registry
+from sessionbay_tasks.publishing import not_meanwhile
 from sessionbay_tasks.settings import FILES, SQLITE, Project
 from sessionbay_tasks.sqlite_backend import SqliteBackend
 from sessionbay_tasks.ticket_file import STATUS_DIRS, file_name, read_own_file
@@ -36,7 +37,7 @@ def write_back(places: Places, name: str, *, apply: bool = False) -> dict[str, A
         raise BoardError(f"the tickets of {name} are in files already: {project.tasks_dir}")
     projects.check_places(project, places)
     target, text = projects.moved_settings(project, places, FILES, project.sqlite_path)
-    with projects.registering(places):
+    with not_meanwhile(project) if apply else contextlib.nullcontext(), projects.registering(places):
         projects.require_same_settings(project, places)
         projects.check_places(target, places)
         Registry.read(places).refuse_twins(target)

@@ -15,10 +15,11 @@ import re
 import shutil
 import stat
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
-from sessionbay_tasks import backups, export, projects
+from sessionbay_tasks import backups, export, projects, publish_process
 from sessionbay_tasks import publication_state as state
 from sessionbay_tasks.database import Transaction
 from sessionbay_tasks.errors import BoardError, ProjectChoiceError
@@ -33,6 +34,8 @@ from sessionbay_tasks.sqlite_backend import SqliteBackend
 
 #: How often one pass looks again after it found that an answer was lost.
 _LOOKS = 5
+#: How long a command that gives the project another board waits for a pass on the old one.
+_WAIT_SECONDS = 30.0
 _TITLE_LENGTH = 200
 #: The last line of a commit whose files are the whole board of one moment. Only such a one is restored.
 COMPLETE = "Complete: yes"
@@ -59,6 +62,18 @@ def repository_path(project: Project) -> Path:
 def folder_of(project: Project) -> Path:
     """What publishing keeps beside the database, and as long as it."""
     return project.sqlite_path.with_suffix(".publish")
+
+
+@contextmanager
+def not_meanwhile(project: Project) -> Iterator[None]:
+    """Hold the lock of publishing until the settings name another board: a pass that runs has ended then, and
+    the next one finds the new board. So nothing is sent that the owner leaves behind. It comes before the lock of
+    the settings, as in ``project publish``."""
+    if not project.sqlite_path.parent.is_dir():  # all is lost, and with it what could be sent
+        yield
+        return
+    with publish_process.turn(folder_of(project), wait=True, seconds=_WAIT_SECONDS):
+        yield
 
 
 def _refuse_own_places(remote: Path | None, owners: Iterable[Project]) -> None:

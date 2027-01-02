@@ -12,11 +12,12 @@ the database. See "Moving a board" in the design document.
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import tempfile
 from collections import Counter
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,7 @@ from sessionbay_tasks.files_backend import FilesBackend
 from sessionbay_tasks.history import links_in
 from sessionbay_tasks.import_proof import Copy, Proof, fingerprint, prove
 from sessionbay_tasks.projects import Places, Registry
+from sessionbay_tasks.publishing import folder_of, not_meanwhile
 from sessionbay_tasks.settings import FILES, SQLITE, Project
 from sessionbay_tasks.sqlite_backend import SqliteBackend
 
@@ -60,7 +62,10 @@ def import_board(places: Places, name: str, *, path: Path | None = None, apply: 
         raise BoardError(f"the tickets of {name} are in a database already: {project.sqlite_path}")
     path = _full(path) if path is not None else project.sqlite_path or places.boards / f"{name}.db"
     files = _files(project, places)
-    with _alone(project, places, files, for_write=apply) as whole:
+    left = dataclasses.replace(project, backend=SQLITE, sqlite_path=path)
+    # A database that the board has left can lie there, and a pass that began before that.
+    alone = not_meanwhile(left) if apply and folder_of(left).is_dir() else nullcontext()
+    with alone, _alone(project, places, files, for_write=apply) as whole:
         target, text = projects.moved_settings(project, places, SQLITE, path)
         _check_target(target, places)
         there = os.path.lexists(path)
@@ -234,7 +239,7 @@ def undo(places: Places, name: str, *, apply: bool = False) -> dict[str, Any]:
         raise BoardError(f"the tickets of {name} are in files already: {project.tasks_dir}")
     projects.check_places(project, places)
     target, text = projects.moved_settings(project, places, FILES, project.sqlite_path)
-    with projects.registering(places):
+    with not_meanwhile(project) if apply else nullcontext(), projects.registering(places):
         projects.require_same_settings(project, places)
         projects.check_places(target, places)
         Registry.read(places).refuse_twins(target)

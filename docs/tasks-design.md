@@ -360,8 +360,10 @@ Copies for a single look lie in `look-…` folders in `.publish`. One that a cut
 that SessionBay puts in there first. One of a version before the mark stays, and can be deleted by hand.
 
 `--off` waits for an attempt that runs, so nothing begins to send after it. A command that waited looks again which database the settings
-name, as a restore can have changed it, and then waits for that one's turn. Each change of the settings needs a new start of an MCP server
-that runs.
+name, as a restore or a move can have changed it, and then waits for that one's turn. But `project publish --onto` refuses if it is
+another one then, as the owner's word was for the board that they looked at. `project import --apply`, with and without `--undo`, waits for
+the turn of the database that it leaves or takes, as `project restore` does, for 30 seconds at most. Each change of the settings needs a
+new start of an MCP server that runs.
 
 **The address.** `https`, `ssh`, `user@host:path`, `file://` or a folder's full path, and no login in it. Refused: a folder in the
 project's root or in a `.publish` or `.backups` folder beside a board's database, the project's own repository by whatever path, and an address that your Git configuration changes (`insteadOf`): write the one that Git uses. A new address, or a new
