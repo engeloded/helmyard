@@ -69,6 +69,9 @@ func (s *Supervisor) FindConversations(ctx context.Context, agent AgentSpec, que
 			if one.Keeps = s.sameTalk(row, agent, dir, c.Cwd); one.Keeps && !one.Live {
 				row = s.withLastMode(ctx, row)
 			}
+			if one.Keeps {
+				one.Cwd = row.Cwd
+			}
 		}
 		out.Items = append(out.Items, one)
 	}
@@ -173,10 +176,11 @@ func (s *Supervisor) makeWay(ctx context.Context, id string, req LaunchRequest) 
 }
 
 // sameTalk reports that resuming the session opens the conversation just as it was found. The
-// session's agent can have moved to it from one of another folder.
+// session's agent can have moved to it from one of another folder. A folder that is gone was renamed,
+// or nothing else could go on there either.
 func (s *Supervisor) sameTalk(row store.Session, agent AgentSpec, dir, cwd string) bool {
 	if real, err := filepath.EvalSymlinks(cwd); err == nil {
 		cwd = real
 	}
-	return row.Agent == agent.Name && row.Harness == agent.Harness && s.configDir(row) == dir && row.Cwd == cwd
+	return row.Agent == agent.Name && row.Harness == agent.Harness && s.configDir(row) == dir && (row.Cwd == cwd || folderGone(cwd))
 }
