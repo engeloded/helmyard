@@ -201,15 +201,16 @@ func (s *Source) Create(ctx context.Context, board string, n tracker.New) (track
 	}
 	defer s.outdate()
 	var full jira.Full
-	key := ""
+	key, sending := "", false
 	err := s.Cache.With(ctx, func(c *jira.Client, login jira.Login) (err error) {
+		sending = true
 		if key, err = c.Make(ctx, login, fields); err == nil {
 			full, err = c.Read(ctx, login, key)
 		}
 		return err
 	})
 	if key == "" {
-		return tracker.Made{}, sent(err)
+		return tracker.Made{}, outcome(err, sending)
 	}
 	if err != nil { // it is made, whether it can be read now or not
 		return tracker.Made{Ticket: s.ticket(jira.Issue{Key: key, Title: one(tracker.FieldTitle), Type: one(tracker.FieldType)}), Lost: []string{}, Unread: true}, nil
@@ -237,15 +238,26 @@ func (s *Source) Comment(ctx context.Context, board, key, text string) error {
 	}
 	body := document(text)
 	var stored json.RawMessage
+	sending := false
 	err := s.Cache.With(ctx, func(c *jira.Client, login jira.Login) (err error) {
 		if err = s.still(ctx, c, login, board, key); err != nil {
 			return err
 		}
+		sending = true
 		stored, err = c.Say(ctx, login, key, body)
 		return err
 	})
 	if err == nil && !same(stored, body) {
 		return &tracker.Error{Reason: tracker.Broken, Message: "Jira has the comment, but not as it was written.", Unsure: true}
 	}
-	return sent(err)
+	return outcome(err, sending)
+}
+
+// outcome is sent for an error of the sending call. What failed before it, such as the look at the
+// login, sent nothing.
+func outcome(err error, sending bool) error {
+	if sending {
+		return sent(err)
+	}
+	return problem(err)
 }

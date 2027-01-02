@@ -466,3 +466,23 @@ func TestAListRightAfterAWrite(t *testing.T) {
 		t.Errorf("%d numbers sent, want the changed and the new one", n)
 	}
 }
+
+// What fails before anything was sent did not happen, and says so.
+func TestAFailureBeforeSendingIsNotUnsure(t *testing.T) {
+	ctx := context.Background()
+	n := tracker.New{Fields: map[string][]string{"title": {"Fresh"}, "type": {"Task"}}}
+	fake := newFake(t)
+	s := newSource(t, fake, true)
+	fake.Set(jiratest.Down)
+	if _, err := s.Create(ctx, "SHOP", n); err == nil || tracker.As(err).Unsure {
+		t.Errorf("a new ticket: %+v", err)
+	}
+	if err := s.Comment(ctx, "SHOP", "SHOP-2", "Hello"); err == nil || tracker.As(err).Unsure {
+		t.Errorf("a comment: %+v", err)
+	}
+	fake.Set(jiratest.OK)
+	fake.NextWrite("silence")
+	if err := s.Comment(ctx, "SHOP", "SHOP-2", "Hello"); err == nil || !tracker.As(err).Unsure {
+		t.Errorf("a comment without an answer: %+v", err)
+	}
+}
