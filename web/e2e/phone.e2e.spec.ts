@@ -157,6 +157,24 @@ test.describe('on a phone', () => {
     await kill(session.id)
   })
 
+  test('a tap opens its session, also when the order of the list is due to change', async ({ page }) => {
+    const first = await launch('shell', 'tapped first')
+    const second = await launch('shell', 'tapped second')
+    await authenticate(page)
+    await openSessionList(page)
+    const rows = page.locator('main [data-item]')
+    const orderOf = () => rows.evaluateAll((all, ids) => all.map((row) => (row as HTMLElement).dataset.item!).filter((id) => ids.includes(id)), [first.id, second.id])
+    await expect.poll(orderOf).toEqual([first.id, second.id])
+    // Both are older than a minute from the moment of the touch, and then the one that started last is the first.
+    await page.evaluate(() => {
+      const now = Date.now
+      addEventListener('pointerdown', () => { Date.now = () => now() + 60_000 }, { capture: true, once: true })
+    })
+    await page.locator(`main a[href="/sessions/${first.id}"]`).tap()
+    await expect(page).toHaveURL(new RegExp(`/sessions/${first.id}`))
+    await Promise.all([first, second].map(({ id }) => kill(id)))
+  })
+
   test("Codex's quota stays in sight in the chat header, however long the model's name is", async ({ page }) => {
     const session = await launch('codex', 'phone codex')
     await page.route(/\/api\/sessions\/[^/]+\/chat(\?|$)/, async (route) => {
