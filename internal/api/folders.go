@@ -1,17 +1,24 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
+	"time"
 )
 
-// maxFolders bounds the folders of one answer.
-const maxFolders = 500
+const (
+	// maxFolders bounds the folders of one answer.
+	maxFolders = 500
+	// listWait is how long a folder is waited for.
+	listWait = 2 * time.Second
+	// childWait is how long the folders in it are waited for, so that one that hangs does not hide the others.
+	childWait = listWait / 4
+)
 
 // Folder is a folder inside the one that was asked for.
 type Folder struct {
@@ -21,28 +28,30 @@ type Folder struct {
 }
 
 // folders lists the folders inside a folder, for the page to choose one. It reads no file and
-// names none.
+// names none. With prefix only those whose names start so, in any case.
 func (s *Server) folders(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	path := query.Get("path")
 	if path == "" {
 		path = s.cfg.Home
 	}
-	if path == "~" || strings.HasPrefix(path, "~/") {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			writeError(w, r, err)
-			return
-		}
-		path = home + path[1:]
+	path, err := expandHome(path)
+	if err != nil {
+		writeError(w, r, err)
+		return
 	}
 	if !filepath.IsAbs(path) {
 		writeJSON(w, http.StatusBadRequest, apiError{Error: "the path has to start with / or ~/"})
 		return
 	}
-	path = filepath.Clean(path)
-	found, truncated, err := readFolders(path, query.Get("hidden") == "1")
+	// From the root, so that no ".." is left: below here a path is only ever a folder and a name in it.
+	path = filepath.Clean("/" + path)
+	ctx, cancel := context.WithTimeout(r.Context(), listWait)
+	defer cancel()
+	found, truncated, err := s.listFolders(ctx, path, query.Get("hidden") == "1", query.Get("prefix"))
 	switch {
+	case errors.Is(err, errNoAnswer):
+		writeJSON(w, http.StatusServiceUnavailable, apiError{Error: "this folder does not answer"})
 	case errors.Is(err, fs.ErrNotExist):
 		writeJSON(w, http.StatusNotFound, apiError{Error: "there is no such folder"})
 	case errors.Is(err, fs.ErrPermission):
@@ -55,69 +64,104 @@ func (s *Server) folders(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// maxRecentFolders bounds the folders of sessions among the choices.
-const maxRecentFolders = 20
-
-// folderChoices lists the folders to offer where one is asked for: those of the configured projects
-// in the file's order, then those of sessions, the latest first, then the home folder. Only folders
-// that are there, each once.
-func (s *Server) folderChoices(w http.ResponseWriter, r *http.Request) {
-	recent, err := s.cfg.Store.Folders(maxRecentFolders)
+// expandHome puts the user's home folder in the place of a leading ~.
+func expandHome(path string) (string, error) {
+	if path != "~" && !strings.HasPrefix(path, "~/") {
+		return path, nil
+	}
+	home, err := os.UserHomeDir()
 	if err != nil {
-		writeError(w, r, err)
-		return
+		return "", err
 	}
-	out := []string{}
-	add := func(folder string) {
-		if info, err := os.Stat(folder); err == nil && info.IsDir() && !slices.Contains(out, folder) {
-			out = append(out, folder)
-		}
-	}
-	for _, key := range s.cfg.Config.ProjectOrder {
-		add(s.cfg.Config.Projects[key].Folder)
-	}
-	for _, f := range recent {
-		add(f.Cwd)
-	}
-	add(s.cfg.Home)
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"folders": out})
+	return home + path[1:], nil
 }
 
-// readFolders are the folders in dir, those that links lead to included, sorted by name.
-func readFolders(dir string, hidden bool) ([]Folder, bool, error) {
+var errNoAnswer = errors.New("no answer in time")
+
+// folderList is what was read of a folder.
+type folderList struct {
+	entries []fs.DirEntry
+	err     error
+}
+
+// folderChild is what a look at an entry of a folder found.
+type folderChild struct{ dir, git bool }
+
+// listFolders are the folders in dir, those that links lead to included, sorted by name.
+func (s *Server) listFolders(ctx context.Context, dir string, hidden bool, prefix string) ([]Folder, bool, error) {
+	// For all prefixes together, so that typing in a folder that hangs leaves one reader and not many.
+	read, ok := s.looks.lists.run(dir, func() folderList {
+		s.looks.touching(dir)
+		entries, err := readEntries(dir)
+		return folderList{entries: entries, err: err}
+	}).wait(ctx)
+	if !ok {
+		return nil, false, errNoAnswer
+	}
+	if read.err != nil {
+		return nil, false, read.err
+	}
+	prefix = strings.ToLower(prefix)
+	var wanted []fs.DirEntry
+	for _, entry := range read.entries {
+		name := entry.Name()
+		if (hidden || !strings.HasPrefix(name, ".")) && strings.HasPrefix(strings.ToLower(name), prefix) && (entry.IsDir() || entry.Type()&fs.ModeSymlink != 0) {
+			wanted = append(wanted, entry)
+		}
+	}
+	found := []Folder{}
+	// As many at a time as there is room for, since links can lead to no folder. One more says that the list is cut.
+	for len(wanted) > 0 && len(found) <= maxFolders {
+		if ctx.Err() != nil {
+			return found, true, nil
+		}
+		some := wanted[:min(len(wanted), maxFolders+1-len(found))]
+		wanted = wanted[len(some):]
+		found = append(found, s.foldersAmong(ctx, dir, some)...)
+	}
+	if len(found) > maxFolders {
+		return found[:maxFolders], true, nil
+	}
+	return found, false, nil
+}
+
+// foldersAmong are the entries that are folders. One that does not answer in time is listed too: it
+// is a folder, or a link that may lead to one.
+func (s *Server) foldersAmong(ctx context.Context, dir string, entries []fs.DirEntry) []Folder {
+	ctx, cancel := context.WithTimeout(ctx, childWait)
+	defer cancel()
+	looks := make([]*job[folderChild], len(entries))
+	for i, entry := range entries {
+		full, isDir := filepath.Join(dir, entry.Name()), entry.IsDir()
+		looks[i] = s.looks.children.run(full, func() folderChild {
+			s.looks.touching(full)
+			if !isDir {
+				target, err := os.Stat(full)
+				if err != nil || !target.IsDir() {
+					return folderChild{}
+				}
+			}
+			_, err := os.Stat(filepath.Join(full, ".git"))
+			return folderChild{dir: true, git: err == nil}
+		})
+	}
+	var found []Folder
+	for i, entry := range entries {
+		if child, answered := looks[i].wait(ctx); child.dir || !answered {
+			found = append(found, Folder{Name: entry.Name(), Git: child.git})
+		}
+	}
+	return found
+}
+
+func readEntries(dir string) ([]fs.DirEntry, error) {
 	// Before it is opened: the opening of a pipe would wait for a writer.
 	info, err := os.Stat(dir)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if !info.IsDir() {
-		return nil, false, errors.New("not a folder")
+		return nil, errors.New("not a folder")
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, false, err
-	}
-	found := []Folder{}
-	for _, entry := range entries {
-		name := entry.Name()
-		if !hidden && strings.HasPrefix(name, ".") {
-			continue
-		}
-		full := filepath.Join(dir, name)
-		isDir := entry.IsDir()
-		if entry.Type()&fs.ModeSymlink != 0 {
-			target, err := os.Stat(full)
-			isDir = err == nil && target.IsDir()
-		}
-		if !isDir {
-			continue
-		}
-		if len(found) == maxFolders {
-			return found, true, nil
-		}
-		_, err := os.Stat(filepath.Join(full, ".git"))
-		found = append(found, Folder{Name: name, Git: err == nil})
-	}
-	return found, false, nil
+	return os.ReadDir(dir)
 }

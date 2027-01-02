@@ -124,9 +124,10 @@ const history = shape({
 })
 
 export const isHistory = (value: unknown): value is History => history(value)
-export const isTexts = (value: unknown): value is string[] => list(text)(value)
 export const isAgents = (value: unknown): value is Agents => agents(value)
 export const isModels = (value: unknown): value is AgentModel[] => models(value)
+export const isFolderChoices = (value: unknown): value is { folders: string[] } =>
+  shape({ folders: list(text), details: maybe(list(shape({ path: text, last_used: maybe(time), project: maybe(text), worktree: maybe(flag), home: maybe(flag), unanswered: maybe(flag) }))) })(value)
 export const isFolders = (value: unknown): value is Folders => folders(value)
 export const isConversations = (value: unknown): value is ConversationList => conversations(value)
 /** Of the home page's answer only where the projects are. */

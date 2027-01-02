@@ -5,7 +5,7 @@ import { groupOf, offeredOf, settingsOf, snapshotOf } from './homeWorld'
 import { calls, make, renderHome, resetWorld, world } from './homeHarness'
 import { projectChoice } from '../hooks/useServerFilter'
 
-const there = vi.hoisted(() => ({ servers: [] as unknown[], agents: vi.fn() }))
+const there = vi.hoisted(() => ({ servers: [] as unknown[], agents: vi.fn(), folders: vi.fn() }))
 vi.mock('../api/client', async () => {
   const { world } = await import('./homeWorld')
   const { calls } = await import('./homeWorld')
@@ -13,8 +13,10 @@ vi.mock('../api/client', async () => {
     listRecovery: () => Promise.resolve([]),
     getHome: () => Promise.resolve(world.home),
     getHistory: () => Promise.resolve({ items: [], page: 1, limit: 6, total: 0 }),
-    getFolderChoices: (server = '') => (server ? Promise.resolve(['/there/code']) : world.choices()),
+    getFolderChoices: (server = '') => (server ? Promise.resolve([{ path: '/there/code' }]) : world.choices()),
     getAgents: (server = '') => (server ? there.agents(server) : Promise.resolve(world.agents)),
+    getFolders: (path: string) => there.folders(path),
+    getPlaces: () => Promise.resolve([]),
     getAgentConfig: () => Promise.resolve(world.agentConfig),
     getAgentModels: (agent: string) => world.modelsOf(agent),
     launchSession: (request: unknown, server = '') => calls.launch(request, ...(server ? [server] : [])),
@@ -61,7 +63,7 @@ describe('LaunchDialog', () => {
 
   it('starts outside every project when the list shows those of none', async () => {
     world.snapshot = snapshotOf([], { projects: [{ name: 'shop', folder: '/w/shop' }, { name: 'site', folder: '/w/site' }] })
-    world.choices = () => Promise.resolve(['/w/shop', '/w/site', '/w/shop/api', '/w/shopping', '/home/u'])
+    world.choices = known(['/w/shop', '/w/site', '/w/shop/api', '/w/shopping', '/home/u'])
     projectChoice.set('')
     const { field } = await open()
     await waitFor(() => expect(field('Folder')).toHaveValue('/w/shopping'))
@@ -100,17 +102,76 @@ describe('LaunchDialog', () => {
     expect(world.toast).not.toHaveBeenCalled()
   })
 
+  const known = (paths: string[]) => () => Promise.resolve(paths.map((path) => ({ path })))
+  const rows = (dialog: HTMLElement) => within(dialog).getAllByRole('option').filter((one) => one.closest('[role="listbox"]')).map((one) => one.getAttribute('title') ?? one.textContent)
+
   it('preselects the first known folder and lists all of them, whatever the folder is', async () => {
-    world.choices = () => Promise.resolve(['/w/app', '/past/work', '/home/u'])
+    world.choices = known(['/w/app', '/past/work'])
     calls.launch.mockResolvedValue({ session: make({ id: 'new' }), attach_command: 'tmux attach' })
     const { field, dialog } = await open()
     await waitFor(() => expect(field('Folder')).toHaveValue('/w/app'))
-    fireEvent.change(field('Folder'), { target: { value: '/typed' } })
-    expect(optionsOf(field('Known places'))).toEqual(['/w/app', '/past/work', '/home/u'])
-    fireEvent.change(field('Known places'), { target: { value: '/past/work' } })
+    fireEvent.click(field('Folder'))
+    expect(rows(dialog)).toEqual(['/w/app', '/past/work', 'Browse folders…'])
+    fireEvent.keyDown(field('Folder'), { key: 'ArrowDown' })
+    fireEvent.keyDown(field('Folder'), { key: 'ArrowDown' })
+    // The form around it would launch with a key that is not stopped.
+    expect(fireEvent.keyDown(field('Folder'), { key: 'Enter' })).toBe(false)
     expect(field('Folder')).toHaveValue('/past/work')
+    expect(field('Folder')).toHaveAttribute('aria-expanded', 'false')
+    expect(calls.launch).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
     await waitFor(() => expect(calls.launch).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/past/work' })))
+  })
+
+  it('does not preselect the folder of the chosen project when it is gone', async () => {
+    world.snapshot = snapshotOf([], { projects: [{ name: 'shop', folder: '/w/shop' }, { name: 'site', folder: '/w/site' }] })
+    world.choices = known(['/w/shop', '/past/work'])
+    projectChoice.set('site')
+    const { field } = await open()
+    await waitFor(() => expect(field('Folder')).toHaveValue('/w/shop'))
+    projectChoice.set('*')
+  })
+
+  it('searches by a word without taking it for the folder, and Escape closes only the list', async () => {
+    world.choices = () =>
+      Promise.resolve([
+        { path: '/w/app', project: 'shop', last_used: '2026-01-02T00:00:00Z' },
+        { path: '/w/docs', worktree: true, last_used: '2026-01-01T00:00:00Z' },
+      ])
+    const { field, dialog } = await open()
+    await waitFor(() => expect(field('Folder')).toHaveValue('/w/app'))
+    expect(dialog).toHaveTextContent('Project: shop')
+    fireEvent.change(field('Folder'), { target: { value: 'doc' } })
+    expect(rows(dialog)).toEqual(['/w/docs', 'Browse folders…'])
+    expect(dialog).toHaveTextContent('worktree')
+    fireEvent.keyDown(field('Folder'), { key: 'Escape' })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(field('Folder')).toHaveAttribute('aria-expanded', 'false')
+    expect(field('Folder')).toHaveValue('/w/app')
+    fireEvent.change(field('Folder'), { target: { value: 'shop' } })
+    fireEvent.blur(field('Folder'))
+    expect(field('Folder')).toHaveValue('/w/app')
+  })
+
+  it('completes a typed path with Tab, one level at a time', async () => {
+    there.folders.mockImplementation(async (path: string) => ({
+      path: path === '~/' ? '/home/u' : '/home/u/code',
+      folders: path === '~/' ? [{ name: 'code' }, { name: 'music' }] : [{ name: 'app' }],
+      truncated: false,
+    }))
+    const { field, dialog } = await open()
+    fireEvent.change(field('Folder'), { target: { value: '~/co' } })
+    await waitFor(() => expect(rows(dialog)).toEqual(['/home/u/code', 'Browse folders…']))
+    fireEvent.keyDown(field('Folder'), { key: 'Tab' })
+    expect(field('Folder')).toHaveValue('~/code/')
+    await waitFor(() => expect(rows(dialog)).toEqual(['/home/u/code/app', 'Browse folders…']))
+    // Nothing is marked after a slash: Enter keeps the path as it is.
+    fireEvent.keyDown(field('Folder'), { key: 'Enter' })
+    expect(field('Folder')).toHaveValue('~/code/')
+    fireEvent.change(field('Folder'), { target: { value: '~/code/a' } })
+    await waitFor(() => expect(rows(dialog)).toHaveLength(2))
+    fireEvent.keyDown(field('Folder'), { key: 'Enter' })
+    expect(field('Folder')).toHaveValue('/home/u/code/app')
   })
 
   it('drops the reason of a failed start once something is changed', async () => {
@@ -128,9 +189,32 @@ describe('LaunchDialog', () => {
 
   it('takes the home folder where the known ones cannot be read', async () => {
     world.choices = () => Promise.reject(new Error('no'))
-    const { field, dialog } = await open()
+    const { field } = await open()
     await waitFor(() => expect(field('Folder')).toHaveValue('/home/u'))
-    expect(within(dialog).queryByLabelText('Known places')).toBeNull()
+  })
+
+  it('preselects no folder that does not answer', async () => {
+    world.snapshot = snapshotOf([], { projects: [{ name: 'shop', folder: '/w/shop' }, { name: 'site', folder: '/w/site' }] })
+    world.choices = () => Promise.resolve([{ path: '/w/shop', unanswered: true }, { path: '/past/work' }])
+    projectChoice.set('shop')
+    const { field } = await open()
+    await waitFor(() => expect(field('Folder')).toHaveValue('/past/work'))
+    projectChoice.set('*')
+  })
+
+  it('takes the folder of the chosen project when the known ones are late, and keeps it when they come', async () => {
+    world.snapshot = snapshotOf([], { projects: [{ name: 'shop', folder: '/w/shop' }, { name: 'site', folder: '/w/site' }] })
+    let come = (_: { path: string }[]) => {}
+    world.choices = () => new Promise((resolve) => (come = resolve))
+    projectChoice.set('shop')
+    const { field, dialog } = await open()
+    await waitFor(() => expect(field('Folder')).toHaveValue('/w/shop'), { timeout: 3000 })
+    expect(within(dialog).getByRole('button', { name: 'Launch' })).toBeEnabled()
+    fireEvent.click(field('Folder'))
+    come([{ path: '/past/work' }])
+    await within(dialog).findByTitle('/past/work')
+    expect(field('Folder')).toHaveValue('/w/shop')
+    projectChoice.set('*')
   })
 
   it('does not launch before the folder is known', async () => {
