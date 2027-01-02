@@ -21,6 +21,7 @@ import { projectNames, useProjectFilter } from '@/hooks/useServerFilter'
 import { AUTOMATIC, groupChoices, groupError, joinOf, NEW_GROUP } from '@/lib/groups'
 import { passFocus } from '@/lib/passFocus'
 import { modeFor, modesOf, modeWords } from '@/lib/permissionModes'
+import { NO_PROJECT } from '@/lib/sessionOrder'
 import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 
@@ -107,9 +108,12 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
   const mode = modeFor(agent?.harness, ownMode ?? agents?.permission_mode ?? 'ask')
   // The folder of the project that the list shows, unless something says which folder it is.
   const { filter: project } = useProjectFilter(projectNames(snapshot?.projects))
-  const projectFolder = snapshot?.projects?.find((one) => one.name === project && (one.server ?? '') === server)?.folder
+  const here = (snapshot?.projects ?? []).filter((one) => (one.server ?? '') === server)
+  const projectFolder = here.find((one) => one.name === project)?.folder
+  // With "No project" shown, only a folder that is in none.
+  const offered = project === NO_PROJECT ? choices?.filter((choice) => !here.some(({ folder }) => choice === folder || choice.startsWith(`${folder}/`))) : choices
   // A ticket's session opens in its project's folder, or in one that the user says.
-  const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : (projectFolder ?? (choices ? (choices[0] ?? (server ? '' : healthz?.default_cwd) ?? '') : '')))
+  const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : (projectFolder ?? (offered ? (offered[0] ?? (server ? '' : healthz?.default_cwd) ?? '') : '')))
   /** The folder to preselect is still being read. */
   const waitingForFolder = !start && choices === null && ownFolder === null && !shell?.cwd && !projectFolder
   const name = ownName ?? filled.answer?.label ?? ''

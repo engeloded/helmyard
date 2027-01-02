@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 import type { SessionListQuery } from '../api/types'
 import { calls, groupOf, historyOf, homeOf, make, resetWorld, snapshotOf, waitOf, world } from './homeWorld'
@@ -100,6 +100,41 @@ describe('CommandPalette', () => {
     expect(screen.getByText('Needs you')).toBeInTheDocument()
     expect(screen.getByText('Finished')).toBeInTheDocument()
     expect(labels().filter((label) => label === 'beta')).toHaveLength(1)
+  })
+
+  it('has each session under how it stands, as the sidebar does, and does not say it twice', async () => {
+    world.snapshot = snapshotOf([
+      { ...make({ id: 'i', label: 'dozes' }), activity: 'idle' },
+      { ...make({ id: 'w', label: 'works' }), activity: 'working' },
+      make({ id: 's', label: 'begins', state: 'pending' }),
+      make({ id: 'd', label: 'gone', state: 'dead' }),
+    ], { groups: [groupOf('g', ['i', 'w'])] })
+    const { open } = await setUp()
+    await open()
+    const under = (name: string) => within(screen.getByRole('group', { name })).getAllByRole('option')
+    expect(under('Live').map((o) => o.querySelector('span')?.textContent).sort()).toEqual(['begins', 'works'])
+    expect(under('Idle').map((o) => o.querySelector('span')?.textContent)).toEqual(['dozes'])
+    expect(screen.queryByRole('option', { name: /gone/ })).toBeNull()
+    const row = (group: string, name: RegExp) => within(screen.getByRole('group', { name: group })).getByRole('option', { name })
+    expect(row('Live', /begins/)).toHaveTextContent('starting')
+    expect(row('Live', /works/)).not.toHaveTextContent('running')
+    expect(row('Idle', /dozes/)).not.toHaveTextContent('idle')
+  })
+
+  it('keeps its rows in place while it is open, and finds a session by a state that only its heading says', async () => {
+    const dozes = { ...make({ id: 'i', label: 'dozes' }), activity: 'idle' as const }
+    const works = { ...make({ id: 'w', label: 'works' }), activity: 'working' as const }
+    world.snapshot = snapshotOf([dozes, works])
+    const { open } = await setUp()
+    const input = await open()
+    type(input, 'running')
+    expect(labels()).toContain('works')
+    expect(labels()).not.toContain('dozes')
+    world.snapshot = snapshotOf([{ ...dozes, activity: 'working' }, { ...works, activity: 'idle' }])
+    type(input, 's')
+    const live = within(screen.getByRole('group', { name: 'Live' }))
+    expect(live.getByRole('option', { name: /works/ })).toHaveTextContent('idle')
+    expect(within(screen.getByRole('group', { name: 'Idle' })).getByRole('option', { name: /dozes/ })).toHaveTextContent('running')
   })
 
   it('begins with what waits, and goes to it on Enter', async () => {
