@@ -8,7 +8,7 @@ const config: Config = {
     ],
     theme: {
         extend: {
-            fontFamily: { mono: ["'JetBrains Mono'", 'monospace'], display: ["'Young Serif'", 'Georgia', 'serif'] },
+            fontFamily: { sans: ["'Geist'", 'system-ui', 'sans-serif'], mono: ["'JetBrains Mono'", 'monospace'], display: ["'Young Serif'", 'Georgia', 'serif'] },
             colors: {
                 background: 'hsl(var(--background))',
                 foreground: 'hsl(var(--foreground))',
