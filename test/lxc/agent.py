@@ -47,6 +47,10 @@ def codex(args):
 
 def main():
     mode, args = sys.argv[1], sys.argv[2:]
+    if args[:1] in (["app-server"], ["--version"]):  # the app asks the agent something, and starts no conversation
+        print("ready", flush=True)
+        sys.stdin.read()
+        return
     conversation, held = {"claude": claude, "codex": codex}[mode](args)
     append(os.path.expanduser("~/starts.jsonl"), {"conversation": conversation, "args": args, "pid": os.getpid()})
     print("ready", flush=True)
