@@ -227,6 +227,8 @@ for (const agent of ['claude', 'codex'] as const) {
         await page.getByRole('button', { name: /^Notifications/ }).filter({ visible: true }).first().click()
         await expect(page.getByRole('list', { name: 'Notification history' }).getByText('Its turn ended')).toBeVisible()
         await page.keyboard.press('Escape')
+        // Closing it steps back in the history, and a step on its way aborts the next page.
+        await expect.poll(() => page.evaluate(() => history.state?.__layer ?? 0)).toBe(0)
       }
       await page.goto(`${sessionURL(talk.id)}?view=chat`)
       await expect(page.getByRole('button', { name: /running command/ })).toHaveText('1 running', { timeout: 30_000 })
