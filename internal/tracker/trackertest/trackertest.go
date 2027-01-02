@@ -63,6 +63,8 @@ type World struct {
 	Drop func()
 	// Silence makes the source take the next write and give no answer, nil if it cannot happen.
 	Silence func()
+	// Extras are what the cases of lists, moves with values and forms need.
+	Extras
 }
 
 type suite struct {
@@ -99,10 +101,11 @@ func Run(t *testing.T, world func(t *testing.T) World) {
 			c.run(s, t)
 		})
 	}
+	runMore(t, world)
 }
 
 // tried are the abilities that have a case here. A new one needs one.
-var tried = []string{"Create", "Comment", "Comments", "History", "Closed", "Search", "Bulk", "Merge", "Split", "Order"}
+var tried = []string{"Create", "Comment", "Comments", "History", "Closed", "Search", "Bulk", "Merge", "Split", "Order", "Own", "Ask"}
 
 func (s *suite) boards(t *testing.T) {
 	about := s.Source.About()
@@ -367,7 +370,7 @@ func (s *suite) each(t *testing.T, run func(t *testing.T, f tracker.Field, sampl
 	}
 }
 
-func isList(f tracker.Field) bool { return f.Kind == tracker.List || f.Kind == tracker.Tickets }
+func isList(f tracker.Field) bool { return f.Kind.Many() }
 
 func (s *suite) history(t *testing.T) {
 	ctx := context.Background()

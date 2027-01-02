@@ -1,0 +1,62 @@
+package trackertest
+
+import (
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+)
+
+// breaks names, for each way in which the fake can break a rule, the case that has to fail then.
+var breaks = map[string]string{
+	"declares more": "refused lists", "frees a list": "refused values",
+	"ignores the limit": "pages", "ignores a filter": "pages", "skips a row": "pages", "puts none first": "sorts", "counts a cut list": "cut",
+	"reads all of a large source": "large", "miscounts": "groups", "takes words for a query": "hostile", "takes a star for all": "hostile",
+	"counts rows for a place": "moving", "does not compare the values": "move with values", "takes a move for done": "move with values",
+	"clears what was not touched": "move with values", "sends twice": "move without an answer", "goes back to another value": "back",
+	"does not compare an own field": "own", "same words": "same names", "has a form without a title": "form", "does not say what it lost": "form",
+	"offers what is outside": "borders", "takes what is outside": "borders", "reads what was moved away": "borders",
+	"puts the reason into its words": "silent", "logs a title": "silent",
+	"writes in a check": "check", "sends the login elsewhere": "check", "sends a refused login again": "refused login",
+}
+
+const breakEnv = "TRACKERTEST_BREAK"
+
+func TestTheFakeKeepsTheRules(t *testing.T) {
+	runMore(t, fakeWorld(""))
+	RunCheck(t, checkWorld(""))
+	// A case that is not run proves nothing.
+	shared := started(t, fakeWorld(""))
+	for _, c := range mores {
+		if !c.when(shared) {
+			t.Errorf("the fake does not try %q", c.name)
+		}
+	}
+}
+
+// TestBroken runs the cases with a rule switched off, in a process of its own: it has to fail.
+func TestBroken(t *testing.T) {
+	broken := os.Getenv(breakEnv)
+	switch breaks[broken] {
+	case "":
+		return
+	case "check", "refused login":
+		RunCheck(t, checkWorld(broken))
+	default:
+		runMore(t, fakeWorld(broken))
+	}
+}
+
+func TestEachCaseFailsWhenItsRuleIsBroken(t *testing.T) {
+	for broken, name := range breaks {
+		t.Run(broken, func(t *testing.T) {
+			t.Parallel()
+			run := exec.Command(os.Args[0], "-test.run=^TestBroken$/^"+strings.ReplaceAll(name, " ", "_")+"$")
+			run.Env = append(os.Environ(), breakEnv+"="+broken)
+			out, err := run.CombinedOutput()
+			if err == nil || !strings.Contains(string(out), "--- FAIL: TestBroken/"+strings.ReplaceAll(name, " ", "_")) {
+				t.Errorf("the case %q does not fail: %v\n%s", name, err, out)
+			}
+		})
+	}
+}
