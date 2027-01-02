@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { checkTaskSettings, getTaskSettings, saveTaskSettings, type BoardAt, type BoardSettings, type SettingsFault } from '@/api/tasks'
+import { checkTaskSettings, getTaskSettings, saveTaskSettings, type BoardRead, type BoardSettings, type SettingsFault } from '@/api/tasks'
 import { APIError } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
 
@@ -17,8 +17,8 @@ const faultOf = (failure: unknown): Fault => ({
 const reasonOf = (failure: unknown) => (failure instanceof APIError ? failure.body.reason : undefined)
 
 /** The settings of one board: what the file has, what was typed, and what is wrong with that. */
-export function useBoardSettings({ project, id }: BoardAt) {
-  const board = useMemo(() => ({ project, id }), [project, id])
+export function useBoardSettings({ project, id, origin }: BoardRead) {
+  const board = useMemo(() => ({ project, id, origin }), [project, id, origin])
   const [file, setFile] = useState<BoardSettings | null>(null)
   const [text, setText] = useState('')
   const [loadError, setLoadError] = useState<string | null>(null)

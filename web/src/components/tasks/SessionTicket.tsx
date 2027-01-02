@@ -11,7 +11,7 @@ import { errorMessage } from '@/lib/errorMessage'
 import { sessionLabel } from '@/lib/sessionName'
 import { LineStore } from '@/lib/tasks/lines'
 import { LinkTicketDialog } from './LinkTicketDialog'
-import { ReadAnew } from './ElsewhereNotes'
+import { OfProject } from './OfProject'
 import { FieldEdit } from './TaskFields'
 import { TaskQuestions } from './TaskQuestions'
 
@@ -29,12 +29,18 @@ interface Props {
 }
 
 /** The ticket that a session works on: its title, its status to change, and the link itself. */
-export function SessionTicket({ session, ticket, project, stamp, onLinked, onLeave }: Props) {
+export const SessionTicket = (props: Props) => (
+  <OfProject name={props.project}>
+    <Linked {...props} />
+  </OfProject>
+)
+
+function Linked({ session, ticket, project, stamp, onLinked, onLeave }: Props) {
   const { told } = useTaskBoards(project, stamp)
-  const board = told?.boards.find((one) => one.id === ticket?.board)
+  const board = told?.boards.find((one) => one.project === ticket?.project && one.id === ticket.board)
   const at = ticket?.project && ticket.board ? { project: ticket.project, id: ticket.board } : undefined
   const { task, error, reread } = useTask(at, ticket?.key, stamp)
-  const { asking, save } = useTaskChanges(at, reread)
+  const { asking, save } = useTaskChanges(board, reread)
   const [lines] = useState(() => new LineStore())
   const [isLinking, setLinking] = useState(false)
   const [failure, setFailure] = useState('')
@@ -99,7 +105,6 @@ export function SessionTicket({ session, ticket, project, stamp, onLinked, onLea
           {failure}
         </p>
       )}
-      {failure && <ReadAnew />}
       {isLinking && (
         <LinkTicketDialog
           boards={usable}

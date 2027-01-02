@@ -40,6 +40,15 @@ export class LineStore {
       return busy || error !== '' || text.trim() !== first.trim() ? [{ project, label: `${ticket}, ${field}`, text }] : []
     })
 
+  /** How often the lines of a project were dropped. */
+  private drops = new Map<string, number>()
+  /** Forgets the lines of a project. One that is still on its way does not come back with its answer. */
+  drop = (project: string) => {
+    this.drops.set(project, (this.drops.get(project) ?? 0) + 1)
+    for (const at of [...this.drafts.keys()]) if ((JSON.parse(at) as string[])[0] === project) this.drafts.delete(at)
+    this.tell()
+  }
+
   private isWriting = false
   /** Whether the open ticket has other text that is not saved, such as a comment. */
   hasText = () => this.isWriting
@@ -78,9 +87,11 @@ export class LineStore {
 
   of({ project, id }: BoardAt, ticket: string): LineKeeper {
     const at = (field: string) => JSON.stringify([project, id, ticket, field])
+    const began = this.drops.get(project)
     return {
       get: (field) => this.drafts.get(at(field)),
       set: (field, draft) => {
+        if (this.drops.get(project) !== began) return
         if (draft) this.drafts.set(at(field), draft)
         else this.drafts.delete(at(field))
         this.tell()

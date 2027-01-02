@@ -15,6 +15,9 @@ import (
 // readTimeout bounds a look at tickets. The page asks again.
 const readTimeout = 50 * time.Second
 
+// originTimeout is how long the list of the projects waits to hear where their tickets come from.
+const originTimeout = 2 * time.Second
+
 // tasksTable are the routes of the tickets. A key can hold a slash and a number sign, so project, board
 // and key are parameters. A page of docs/tasks-contract.md describes the types.
 func (s *Server) tasksTable() map[string]http.HandlerFunc {
@@ -92,19 +95,39 @@ type taskProject struct {
 	Name   string        `json:"name"`
 	Folder string        `json:"folder"`
 	Source tracker.About `json:"source"`
-	// Origin is what a write of one of its tickets sends back.
+	// Origin is what a write of one of its tickets sends back. It is empty where the source did not say in time where its
+	// boards are. Every write is refused until the page has read the boards, which come with it.
 	Origin string `json:"origin"`
 }
 
 // taskProjects are the projects with tickets. No ticket is asked for.
 func (s *Server) taskProjects(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), originTimeout)
 	defer cancel()
-	out := []taskProject{}
-	for _, p := range s.cfg.Tickets.WithTickets() {
-		// A source that cannot say where its boards are gives no origin: reading its boards says why.
-		origin, _ := s.originOf(ctx, p)
-		out = append(out, taskProject{p.Name, p.Folder, p.Source.About(), origin})
+	projects := s.cfg.Tickets.WithTickets()
+	out := make([]taskProject, len(projects))
+	origins := make([]chan string, len(projects))
+	// All at the same time, so that a source that hangs holds up no other one.
+	for i, p := range projects {
+		out[i] = taskProject{Name: p.Name, Folder: p.Folder, Source: p.Source.About()}
+		origins[i] = make(chan string, 1)
+		go func() {
+			// One that cannot say where its boards are gives none: reading its boards says why.
+			origin, _ := s.originOf(ctx, p)
+			origins[i] <- origin
+		}()
+	}
+	for i, origin := range origins {
+		// Also for a source that does not heed the end of its time.
+		select {
+		case out[i].Origin = <-origin:
+		case <-ctx.Done():
+			// Both can be ready, and what was told is not to be lost.
+			select {
+			case out[i].Origin = <-origin:
+			default:
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"projects": out})
 }

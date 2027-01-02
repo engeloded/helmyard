@@ -2,7 +2,7 @@
 // login cookie goes along by itself: no script ever holds a credential.
 
 import { openFrontSignIn } from '@/lib/frontSignIn'
-import { originOf, watched } from '@/lib/tasks/origins'
+import { watched } from '@/lib/tasks/origins'
 import { PAGE_ID } from '@/lib/pageUse'
 import { isAgents, isFolders, isModels, isPlaces, isTexts, isUpdate } from '@/lib/remoteShape'
 import { adoptAbout, adoptBell, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
@@ -11,7 +11,7 @@ import type { EditorSetup } from './editor'
 import type { CloudflareStatus, LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus, TailscaleStatus } from './remote'
 import type { HookStatus, SetupInfo, TasksSetup } from './setup'
 import type { ServerList } from './servers'
-import type { BoardAt } from './tasks'
+import type { BoardRead } from './tasks'
 import type { UpdateStatus } from './update'
 import { APIError } from './types'
 import type {
@@ -574,8 +574,8 @@ export function connectGitHub(on: boolean): Promise<PullList> {
   return change<PullList>('PUT', '/pulls/connection', { on })
 }
 
-export function getActionPrompt(action: string, ticket: { key: string; board: BoardAt }, agent?: string): Promise<ActionPrompt> {
-  return watched(ticket.board.project, change<ActionPrompt>('POST', `/actions/${encodeURIComponent(action)}/prompt`, { ticket_key: ticket.key, ticket_project: ticket.board.project, ticket_board: ticket.board.id, origin: originOf(ticket.board.project), agent }))
+export function getActionPrompt(action: string, ticket: { key: string; board: BoardRead }, agent?: string): Promise<ActionPrompt> {
+  return watched(change<ActionPrompt>('POST', `/actions/${encodeURIComponent(action)}/prompt`, { ticket_key: ticket.key, ticket_project: ticket.board.project, ticket_board: ticket.board.id, origin: ticket.board.origin, agent }))
 }
 
 // --- Terminal ---

@@ -1,4 +1,8 @@
 import type { Task, TaskBoard, TaskChange, TaskDetail, TaskField, TaskRef } from '@/api/tasks'
+import type { Typed } from './origins'
+
+/** What is filled in for a new ticket, as it is put aside. */
+export const typedIn = (draft: Record<string, string[]>): Typed[] => Object.entries(draft).map(([field, values]) => ({ label: `New ticket, ${field}`, text: values.join(', ') }))
 
 /** How many tickets one request can change. */
 export const MAX_CHANGES = 100

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { changeTasks } from '@/api/tasks'
-import type { BoardAt, TaskChange, TaskConflict, TaskOutcome } from '@/api/tasks'
+import type { BoardRead, TaskChange, TaskConflict, TaskOutcome } from '@/api/tasks'
 import { APIError } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
 
@@ -39,9 +39,9 @@ export const outcomeText = (outcome: TaskOutcome): string => {
 }
 
 /** useTaskChanges sends changes, and asks where somebody else was faster or works on the ticket. */
-export function useTaskChanges(board: BoardAt | undefined, onChanged: () => Promise<unknown>) {
+export function useTaskChanges(board: BoardRead | undefined, onChanged: () => Promise<unknown>) {
   // The object is a new one with every answer of the daemon. What was begun goes on with its own board.
-  const { project = '', id = '' } = board ?? {}
+  const { project = '', id = '', origin = '' } = board ?? {}
   // Two fields can be saved at the same time, so there can be a question behind the first.
   const [questions, setQuestions] = useState<Asking[]>([])
   const round = useRef({
@@ -58,7 +58,7 @@ export function useTaskChanges(board: BoardAt | undefined, onChanged: () => Prom
       now.visit++
       for (const drop of [...now.dropped.values()]) drop()
     }
-  }, [project, id])
+  }, [project, id, origin])
   const asked = useRef(0)
   const changed = useRef(onChanged)
   changed.current = onChanged
@@ -89,7 +89,7 @@ export function useTaskChanges(board: BoardAt | undefined, onChanged: () => Prom
       let confirmed: string[] = []
       try {
         for (;;) {
-          const [outcome] = await changeTasks({ project, id }, [change], confirmed)
+          const [outcome] = await changeTasks({ project, id, origin }, [change], confirmed)
           if (outcome.done) {
             await changed.current()
             return { done: true }
@@ -117,7 +117,7 @@ export function useTaskChanges(board: BoardAt | undefined, onChanged: () => Prom
         return { done: false, error: failureText(failure) }
       }
     },
-    [project, id, ask, askActive],
+    [project, id, origin, ask, askActive],
   )
 
   /** Changes many. Those that somebody works on are asked about once, all together. */
@@ -127,7 +127,7 @@ export function useTaskChanges(board: BoardAt | undefined, onChanged: () => Prom
       // Without an answer each of them may have happened. What an earlier answer said stays.
       const send = async (some: TaskChange[], confirmed?: string[]): Promise<TaskOutcome[]> => {
         try {
-          return await (confirmed ? changeTasks({ project, id }, some, confirmed) : changeTasks({ project, id }, some))
+          return await (confirmed ? changeTasks({ project, id, origin }, some, confirmed) : changeTasks({ project, id, origin }, some))
         } catch (failure) {
           if (isRefusal(failure) && !confirmed) throw failure
           const unsure = !isRefusal(failure)
@@ -146,7 +146,7 @@ export function useTaskChanges(board: BoardAt | undefined, onChanged: () => Prom
         await changed.current()
       }
     },
-    [project, id, askActive],
+    [project, id, origin, askActive],
   )
 
   return { asking: questions.at(0) ?? null, save, saveMany }

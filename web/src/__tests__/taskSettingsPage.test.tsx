@@ -6,6 +6,8 @@ import type { BoardSettings, TaskBoards } from '../api/tasks'
 import { APIError } from '../api/types'
 import { hasEdits, PAGE } from '../lib/workspace/edits'
 import { TaskSettingsPage } from '../routes/pages/TaskSettingsPage'
+import { ElsewhereNotes } from '../components/tasks/ElsewhereNotes'
+import { tellOrigin } from '../lib/tasks/origins'
 import { renderInRouter } from './renderInRouter'
 import { boardOf, boardsOf, projectOf } from './tasksWorld'
 
@@ -59,7 +61,7 @@ describe('the settings of a board', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Settings saved' })))
     expect(saved()).toEqual({ ...START, backup: { keep: 3 } })
-    expect(api.save.mock.calls[0].slice(0, 1).concat(api.save.mock.calls[0][2])).toEqual([{ project: 'store', id: 'shop' }, 'r1'])
+    expect(api.save.mock.calls[0].slice(0, 1).concat(api.save.mock.calls[0][2])).toEqual([{ project: 'store', id: 'shop', origin: 'seen' }, 'r1'])
   })
 
   it('shows what is fixed, with the reason, and no field of the other store', async () => {
@@ -166,7 +168,7 @@ describe('the settings of a board', () => {
     expect(within(chooser).queryByRole('option', { name: 'jira' })).toBeNull()
     await userEvent.selectOptions(chooser, 'till')
     await screen.findByRole('textbox', { name: 'Settings as text' })
-    expect(api.read).toHaveBeenCalledWith({ project: 'till', id: 'shop' })
+    expect(api.read).toHaveBeenCalledWith({ project: 'till', id: 'shop', origin: 'seen' })
     await waitFor(() => expect(history.location.search).toBe('?project=till&board=shop'))
     expect(screen.getByRole('link', { name: 'Tasks' })).toHaveAttribute('href', '/tasks?project=till&board=shop')
   })
@@ -179,7 +181,7 @@ describe('the settings of a board', () => {
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Project' }), 'garden')
     await screen.findByRole('textbox', { name: 'Settings as text' })
     expect(history.location.search).toBe('?project=garden&board=trees')
-    expect(api.read.mock.calls).toEqual([[{ project: 'garden', id: 'trees' }]])
+    expect(api.read.mock.calls).toEqual([[{ project: 'garden', id: 'trees', origin: 'seen' }]])
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'store')
     await waitFor(() => expect(history.location.search).toBe('?project=store&board=beds'))
   })
@@ -291,5 +293,21 @@ describe('the settings of a board', () => {
     await open()
     expect(screen.getByRole('textbox', { name: 'Command that knows them' })).toHaveAttribute('readonly')
     expect(screen.getByText(/change the command in the text below/)).toBeInTheDocument()
+  })
+})
+
+describe('settings whose board comes from somewhere else now', () => {
+  it('are shown to copy, also a field that could not be read yet, and the form goes', async () => {
+    tellOrigin('store', 'first')
+    renderInRouter(() => <><TaskSettingsPage /><ElsewhereNotes /></>, '/tasks/settings', '/tasks/settings?project=store&board=shop')
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Daily backups' }), '3')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Report' }), { target: { value: '{"axis": half' } })
+    api.boards.mockResolvedValue(boardsOf(boardOf({ id: 'other', settings: true })))
+    await act(async () => tellOrigin('store', 'second'))
+    const dialog = await screen.findByRole('dialog', { name: 'What you had typed' })
+    expect(dialog).toHaveTextContent('"keep": 3')
+    expect(dialog).toHaveTextContent('{"axis": half')
+    expect(await screen.findByText('There is no board of that name.')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close and drop it' }))
   })
 })

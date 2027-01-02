@@ -41,7 +41,7 @@ export function LinesInput({ value, onSet, ...props }: InputProps) {
 }
 
 /** A program with its arguments, as one line. Nothing is changed while a quote is open. */
-export function CommandInput({ value, onSet, onBroken, ...props }: InputProps & { onBroken: (isBroken: boolean) => void }) {
+export function CommandInput({ value, onSet, onBroken, ...props }: InputProps & { onBroken: (text: string | null) => void }) {
   const words = Array.isArray(value) ? value.map(String) : []
   const [draft, setDraft] = useState<string | null>(null)
   const typed = draft === null ? null : splitCommand(draft)
@@ -49,7 +49,7 @@ export function CommandInput({ value, onSet, onBroken, ...props }: InputProps & 
   // A text field would make another line break of it.
   const hasReturn = words.some((word) => word.includes('\r'))
   const text = draft !== null && (isBroken || same(typed?.words, words)) ? draft : joinCommand(words)
-  useEffect(() => () => onBroken(false), []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onBroken(null), []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="space-y-1">
       <textarea
@@ -60,7 +60,7 @@ export function CommandInput({ value, onSet, onBroken, ...props }: InputProps & 
         onChange={(event) => {
           const next = splitCommand(event.target.value)
           setDraft(event.target.value)
-          onBroken(next.open)
+          onBroken(next.open ? event.target.value : null)
           if (!next.open && !same(next.words, words)) onSet(next.words.length > 0 ? next.words : undefined)
         }}
         {...plainInput}
@@ -86,13 +86,13 @@ function parsed(text: string): { value: Json | undefined } | null {
 }
 
 /** A part of the settings as JSON. Nothing is changed while it cannot be read, and `onBroken` hears of it. */
-export function JsonInput({ value, onSet, onBroken, ...props }: InputProps & { onBroken: (isBroken: boolean) => void }) {
+export function JsonInput({ value, onSet, onBroken, ...props }: InputProps & { onBroken: (text: string | null) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const typed = draft === null ? null : parsed(draft)
   const isBroken = draft !== null && typed === null
   const text = draft !== null && (isBroken || same(typed?.value, value)) ? draft : shown(value)
   // With the page it goes, and then nothing of it is broken any more.
-  useEffect(() => () => onBroken(false), []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onBroken(null), []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="space-y-1">
       <textarea
@@ -103,7 +103,7 @@ export function JsonInput({ value, onSet, onBroken, ...props }: InputProps & { o
         onChange={(event) => {
           const next = parsed(event.target.value)
           setDraft(event.target.value)
-          onBroken(next === null)
+          onBroken(next === null ? event.target.value : null)
           if (next && !same(next.value, value)) onSet(next.value)
         }}
         {...plainInput}

@@ -3,9 +3,8 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ChatText } from '@/components/chat/ChatText'
-import { ReadAnew } from './ElsewhereNotes'
 import { commentTask } from '@/api/tasks'
-import type { BoardAt, TaskBoard, TaskDetail, TaskEvent } from '@/api/tasks'
+import type { BoardAt, BoardRead, TaskBoard, TaskDetail, TaskEvent } from '@/api/tasks'
 import { useTaskHistory } from '@/hooks/useTasks'
 import { failureText, isRefusal } from '@/hooks/useTaskChanges'
 import { formatRelative, formatTime } from '@/lib/relativeTime'
@@ -20,7 +19,7 @@ const When = ({ at }: { at: string }) => (
 )
 
 /** A comment being written and sent. It lives above the tabs, which drop what is in the hidden one. */
-export function useComment(board: BoardAt, key: string, onSent: () => Promise<unknown>) {
+export function useComment(board: BoardRead, key: string, onSent: () => Promise<unknown>) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -83,7 +82,6 @@ function Comments({ task, comment: { text, setText, busy, error, send } }: TalkP
               {error}
             </p>
           )}
-          {error && <ReadAnew />}
           <div className="flex justify-end">
             <Button type="submit" size="sm" className="min-tap-44" disabled={busy || !text.trim()}>
               {busy ? 'Sending…' : 'Comment'}

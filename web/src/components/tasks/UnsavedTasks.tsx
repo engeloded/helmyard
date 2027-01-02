@@ -1,7 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useBlocker } from '@tanstack/react-router'
 import type { LineStore } from '@/lib/tasks/lines'
-import { isReloading, useTyped } from '@/lib/tasks/origins'
 import { useUnsaved } from '@/lib/workspace/edits'
 import type { NewTask } from './NewTaskDialog'
 import { LoseTextDialog } from './TaskQuestions'
@@ -17,15 +16,6 @@ export function UnsavedTasks({ lines, drafts, isAsking }: { lines: LineStore; dr
   const hasDraft = Object.values(drafts).some((draft) => Object.values(draft).some((values) => values.some((value) => value.trim() !== '')))
   const isKept = hasLines || hasDraft
   useUnsaved(isKept, '/tasks?')
-  // A draft is kept by [project, board].
-  useTyped(() => [
-    ...lines.typed(),
-    ...Object.entries(drafts).flatMap(([at, draft]) =>
-      Object.entries(draft)
-        .filter(([, values]) => values.some((value) => value.trim() !== ''))
-        .map(([field, values]) => ({ project: (JSON.parse(at) as string[])[0], label: `New ticket, ${field}`, text: values.join(', ') })),
-    ),
-  ])
   // As it is after the wait, not before.
   const now = useRef({ hasDraft, isAsking })
   now.current = { hasDraft, isAsking }
@@ -38,7 +28,7 @@ export function UnsavedTasks({ lines, drafts, isAsking }: { lines: LineStore; dr
       await lines.settled(SAVE_MS, () => now.current.isAsking)
       return now.current.hasDraft || lines.hasText() || lines.hasUnsaved()
     },
-    enableBeforeUnload: () => isKept && !isReloading(),
+    enableBeforeUnload: () => isKept,
     // One that is there makes each step wait, also where there is nothing to lose.
     disabled: !isKept && !hasText,
     withResolver: true,

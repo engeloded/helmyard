@@ -41,7 +41,7 @@ describe('the sessions of a ticket', () => {
     const choice = within(sessions).getByRole('combobox', { name: 'Link a session' })
     expect(within(choice).getAllByRole('option').map((one) => one.textContent)).toEqual(['Link a session…', 'free one'])
     fireEvent.change(choice, { target: { value: 's2' } })
-    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { project: 'P', board: 'b', key: 'T-2' }))
+    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { project: 'P', board: 'b', origin: 'seen', key: 'T-2' }))
     taskApi.link.mockRejectedValue(new Error('It works elsewhere.'))
     await waitFor(() => expect(within(sessions).getByRole('button', { name: 'Unlink worker' })).toBeEnabled())
     fireEvent.click(within(sessions).getByRole('button', { name: 'Unlink worker' }))
@@ -63,7 +63,7 @@ describe('the sessions of a ticket', () => {
     expect(taskApi.link).not.toHaveBeenCalled()
     arrow()
     fireEvent.keyDown(choice, { key: 'Enter' })
-    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { project: 'P', board: 'b', key: 'T-3' }))
+    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { project: 'P', board: 'b', origin: 'seen', key: 'T-3' }))
   })
 
   it('offers no session of another server, whose tickets are not these', async () => {
@@ -118,7 +118,7 @@ describe('the ticket of a session', () => {
     fireEvent.change(within(dialog).getByRole('searchbox', { name: 'Find a ticket' }), { target: { value: 'twice' } })
     expect(await offered()).toHaveLength(1)
     fireEvent.click(within(dialog).getByRole('button', { name: /Refund twice/ }))
-    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { project: 'P', board: 'b', key: 'T-3' }))
+    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { project: 'P', board: 'b', origin: 'seen', key: 'T-3' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
@@ -129,7 +129,7 @@ describe('the ticket of a session', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'New ticket from this session' }))
     expect(await screen.findByLabelText('Title')).toHaveValue('Stop double refunds')
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
-    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { project: 'P', board: 'b', key: 'T-9' }))
+    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { project: 'P', board: 'b', origin: 'seen', key: 'T-9' }))
   })
 
   const makeOne = async () => {
@@ -166,7 +166,7 @@ describe('the ticket of a session', () => {
     expect(dialog).toHaveTextContent('look whether all is there')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Link again' }))
     await waitFor(() => expect(dialog).toHaveTextContent('The session is linked to it.'))
-    expect(taskApi.link).toHaveBeenLastCalledWith('s2', { project: 'P', board: 'b', key: 'T-9' })
+    expect(taskApi.link).toHaveBeenLastCalledWith('s2', { project: 'P', board: 'b', origin: 'seen', key: 'T-9' })
     expect(taskApi.create).toHaveBeenCalledTimes(1)
   })
 
@@ -267,6 +267,6 @@ describe('a text for a new ticket of a session', () => {
     fireEvent.click(within(asked).getByRole('button', { name: 'Stay' }))
     await choose()
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Leave without saving?' })).getByRole('button', { name: 'Leave' }))
-    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { project: 'P', board: 'b', key: 'T-3' }))
+    await waitFor(() => expect(taskApi.link).toHaveBeenCalledWith('s2', { project: 'P', board: 'b', origin: 'seen', key: 'T-3' }))
   })
 })

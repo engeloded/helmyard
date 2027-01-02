@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
-import { commentTask, createTask, getTaskBoards, getTaskProjects, linkSession } from '../api/tasks'
+import { applyTasks, changeTasks, commentTask, createTask, getTaskBoards, getTaskProjects, linkSession, saveTaskSettings, startedTask } from '../api/tasks'
 import { getActionPrompt } from '../api/client'
-import { keptTyped, originOf, readAnew, useTyped } from '../lib/tasks/origins'
+import { dropKept, useEnds, useKept, useTyped } from '../lib/tasks/origins'
 
-const board = { project: 'P', id: 'b' }
+const board = { project: 'P', id: 'b', origin: 'first' }
 const sent = vi.fn()
 const answers = (body: object, status = 200) => () => Promise.resolve(new Response(JSON.stringify(body), { status }))
 const bodies = () => sent.mock.calls.filter(([, options]) => options?.method).map(([, options]) => JSON.parse(options.body as string))
@@ -16,19 +16,27 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('what a write of a ticket sends', () => {
-  it('names where the tickets came from, and takes a new origin when nothing typed holds the old one', async () => {
-    sent.mockImplementationOnce(answers({ source: {}, boards: [], origin: 'first' }))
-    await getTaskBoards('P')
-    sent.mockImplementationOnce(answers({ source: {}, boards: [], origin: 'second' }))
-    await getTaskBoards('P')
+  it('has the origin of the board that it is for, also once the daemon told another one', async () => {
+    const told = (origin: string) => answers({ source: {}, boards: [{ id: 'b' }], origin })
+    sent.mockImplementationOnce(told('first'))
+    const { boards: [old] } = await getTaskBoards('P')
+    sent.mockImplementationOnce(told('second'))
+    const { boards: [now] } = await getTaskBoards('P')
     sent.mockImplementation(answers({ session: {} }))
-    await commentTask(board, 'A-1', 'hello')
-    await linkSession('s1', { project: 'P', board: 'b', key: 'A-1' })
-    // Also what only reads the ticket for a start.
-    await getActionPrompt('build', { key: 'A-1', board })
-    expect(bodies()[0].origin).toBe('second')
-    expect(bodies()[1].ticket.origin).toBe('second')
-    expect(bodies()[2].origin).toBe('second')
+    for (const at of [old, now]) {
+      sent.mockClear()
+      await commentTask(at, 'A-1', 'hello')
+      await createTask(at, {})
+      await changeTasks(at, [], ['A-1'])
+      await applyTasks(at, {}, 'code')
+      await startedTask(at, 'A-1')
+      await saveTaskSettings(at, '{}', 'r1')
+      // Also what only reads the ticket for a start.
+      await getActionPrompt('build', { key: 'A-1', board: at })
+      await linkSession('s1', { project: 'P', board: 'b', origin: at.origin, key: 'A-1' })
+      const origins = bodies().map((body) => body.origin ?? body.ticket.origin)
+      expect(origins).toEqual(Array(8).fill(at === old ? 'first' : 'second'))
+    }
   })
 
   it('sends a comment and a new ticket with the same id until the daemon has answered', async () => {
@@ -46,24 +54,50 @@ describe('what a write of a ticket sends', () => {
   })
 })
 
-describe('a write that is refused because the tickets come from somewhere else', () => {
-  it('takes the new origin only once nothing typed holds the old one', async () => {
-    const elsewhere = { error: 'No.', reason: 'elsewhere' }
-    const told = (origin: string) => answers({ projects: [{ name: 'Q', origin }] })
+describe('a project whose tickets come from somewhere else', () => {
+  /** Something open for the project, and what was put aside. */
+  const open = (project: string) => renderHook(() => {
+    useTyped(() => [{ project, label: 'x', text: 'typed' }])
+    return { ends: useEnds(project), kept: useKept() }
+  })
+  beforeEach(() => dropKept())
+
+  it('ends what is open once a write was refused for it, and keeps what was typed', async () => {
+    const told = (origin?: string) => answers({ projects: [{ name: 'Q', origin }] })
+    const refused = answers({ error: 'No.', reason: 'elsewhere' }, 409)
+    const comment = () => commentTask({ project: 'Q', id: 'b', origin: 'one' }, 'A-1', 'typed')
     sent.mockImplementationOnce(told('one'))
     await getTaskProjects()
-    const holder = renderHook(({ text }) => useTyped(() => (text ? [{ project: 'Q', label: 'x', text }] : [])), { initialProps: { text: 'typed' } })
-    sent.mockImplementationOnce(answers(elsewhere, 409)).mockImplementationOnce(told('two'))
-    await expect(commentTask({ project: 'Q', id: 'b' }, 'A-1', 'typed')).rejects.toThrow('No.')
-    await waitFor(() => expect(sent).toHaveBeenCalledTimes(3))
-    expect(originOf('Q')).toBe('one')
-    // Reading anew keeps what was typed, and loads the page again.
-    const reload = vi.fn()
-    vi.stubGlobal('location', { ...window.location, reload })
-    readAnew()
-    expect(reload).toHaveBeenCalled()
-    expect(keptTyped()).toEqual([{ project: 'Q', label: 'x', text: 'typed' }])
-    holder.rerender({ text: '' })
-    await waitFor(() => expect(originOf('Q')).toBe('two'))
+    const { result } = open('Q')
+    // Another refusal says nothing about the source, and neither does a source that did not answer in time.
+    sent.mockImplementationOnce(answers({ error: 'No.', reason: 'forbidden' }, 409))
+    await expect(comment()).rejects.toThrow('No.')
+    sent.mockImplementationOnce(refused).mockImplementationOnce(told(''))
+    await expect(comment()).rejects.toThrow('No.')
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(4))
+    expect(result.current).toEqual({ ends: 0, kept: [] })
+    sent.mockImplementationOnce(refused).mockImplementationOnce(told('two'))
+    await expect(comment()).rejects.toThrow('No.')
+    await waitFor(() => expect(result.current).toEqual({ ends: 1, kept: [{ project: 'Q', label: 'x', text: 'typed' }] }))
+  })
+
+  it('ends also when a board or all of its tickets are gone, and nothing of another project does', async () => {
+    const boards = (...all: object[]) => answers({ source: {}, origin: 'same', boards: all })
+    sent.mockImplementationOnce(boards({ id: 'a' }, { id: 'b' }))
+    await getTaskBoards('R')
+    sent.mockImplementationOnce(boards({ id: 'a' }))
+    await getTaskBoards('S')
+    const [r, s] = [open('R'), open('S')]
+    sent.mockImplementationOnce(boards({ id: 'a' }, { id: 'b' }, { id: 'c' }))
+    await getTaskBoards('R')
+    expect(r.result.current.ends).toBe(0)
+    sent.mockImplementationOnce(boards({ id: 'a' }, { id: 'b', problem: 'No.' }, { id: 'c' }))
+    await getTaskBoards('R')
+    await waitFor(() => expect(r.result.current.ends).toBe(1))
+    sent.mockImplementationOnce(answers({ projects: [{ name: 'S', origin: 'same' }] }))
+    await getTaskProjects()
+    await waitFor(() => expect(r.result.current.ends).toBe(2))
+    expect(s.result.current.ends).toBe(0)
+    expect(s.result.current.kept.map(({ project }) => project)).toEqual(['R', 'R'])
   })
 })

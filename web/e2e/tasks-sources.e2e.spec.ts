@@ -8,6 +8,7 @@ import { startDaemon, stopDaemon } from './daemon'
 import { daemonApi } from './helpers'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
+import { inPane, pick } from './tabs'
 
 // The same steps on the Tasks page for each source of tickets: a fake Jira, a fake gh, and the real
 // engine of SessionBay Tasks with a board of its own. The page is told nothing of which one it has.
@@ -582,24 +583,30 @@ test.describe('with a source for each of two projects', () => {
     await daemonApi().post(`/sessions/${id}/kill`)
   })
 
-  test('takes another source after a restart without a reload, and keeps what was typed for the old one', async ({ page }) => {
-    test.setTimeout(120_000)
-    const file = run.state.env.SESSIONBAY_CONFIG
-    const before = fs.readFileSync(file, 'utf8')
-    /** Another owner among the repositories is another source. Only a daemon that starts anew reads it. */
-    const restartWith = async (text: string) => {
-      await stopDaemon(run.state)
-      fs.writeFileSync(file, text)
-      await startDaemon(run.state, new URL(run.state.apiURL).host)
-    }
-    const changed = before.replace(`boards: [${other.board}]`, `boards: [${other.board}, extra/shop]`)
+  /** Another owner among the repositories is another source. Only a daemon that starts anew reads it. */
+  const restartWith = async (text: string) => {
+    await stopDaemon(run.state)
+    fs.writeFileSync(run.state.env.SESSIONBAY_CONFIG, text)
+    await startDaemon(run.state, new URL(run.state.apiURL).host)
+  }
+  /** The configuration as it is, and with other repositories for the shop. */
+  const configs = (boards: string) => {
+    const before = fs.readFileSync(run.state.env.SESSIONBAY_CONFIG, 'utf8')
+    const changed = before.replace(`boards: [${other.board}]`, `boards: [${boards}]`)
     expect(changed).not.toBe(before)
+    return { before, changed }
+  }
+  const keptOn = (page: Page) => page.getByRole('dialog', { name: 'What you had typed' })
+  const addressOfShop = () => `${run.state.baseURL}/tasks?project=shop&board=${encodeURIComponent(other.board)}`
+
+  test('takes another source after a restart without a reload, and shows what was typed for the old one', async ({ page }) => {
+    test.setTimeout(120_000)
+    const { before, changed } = configs(`${other.board}, extra/shop`)
     const panel = page.getByRole('region', { name: `Ticket ${other.first.key}` })
     const comment = panel.getByRole('textbox', { name: 'New comment' })
     const send = panel.getByRole('button', { name: 'Comment', exact: true })
-    const address = `${run.state.baseURL}/tasks?project=shop&board=${encodeURIComponent(other.board)}`
     try {
-      await page.goto(address)
+      await page.goto(addressOfShop())
       await page.locator(`[data-ticket="${other.first.key}"]`).getByRole('link', { name: other.first.title }).click()
       await expect(comment).toBeVisible()
       // A reload would drop this.
@@ -618,24 +625,98 @@ test.describe('with a source for each of two projects', () => {
       await expect(comment).toHaveValue('')
       expect(await loadedOnce()).toBe(true)
 
-      // With something typed the old origin stays: the write is refused, and the way out is beside the error.
+      // With something typed too: all that was open ends, and the text is shown.
       await comment.fill('Half a thought.')
       await restartWith(before)
-      await send.click()
-      await expect(panel.getByRole('alert')).toContainText('now come from somewhere else')
-      await expect(comment).toHaveValue('Half a thought.')
-      expect(await loadedOnce()).toBe(true)
-      await panel.getByRole('button', { name: 'Read the tickets anew' }).click()
-      const kept = page.getByRole('dialog', { name: 'What you had typed' })
-      await expect(kept).toContainText('Half a thought.')
-      expect(await loadedOnce()).toBe(false)
+      const kept = keptOn(page)
+      await expect(kept).toContainText('Half a thought.', { timeout: 30_000 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
       await shot(page, 'kept-typed')
       await kept.getByRole('button', { name: 'Close and drop it' }).click()
+      await expect(comment).toHaveValue('')
+      expect(await loadedOnce()).toBe(true)
       await comment.fill('Typed again.')
       await send.click()
       await expect(panel.getByText('Typed again.')).toBeVisible()
     } finally {
       await restartWith(before)
+    }
+  })
+
+  test('shows a typed comment to copy when the new source has other boards', async ({ page }) => {
+    test.setTimeout(120_000)
+    const { before, changed } = configs('extra/shop')
+    try {
+      await page.goto(`${addressOfShop()}&ticket=${encodeURIComponent(other.first.key)}`)
+      await page.getByRole('textbox', { name: 'New comment' }).fill('Not to be lost.')
+      await restartWith(changed)
+      const kept = keptOn(page)
+      await expect(kept).toContainText('Not to be lost.', { timeout: 30_000 })
+      await expect(page.getByText('There is no board of that name.')).toBeVisible()
+      await shot(page, 'kept-other-boards')
+      await kept.getByRole('button', { name: 'Close and drop it' }).click()
+      await expect(kept).toHaveCount(0)
+      await page.reload()
+      await expect(page.getByText('There is no board of that name.')).toBeVisible()
+      await expect(kept).toHaveCount(0)
+    } finally {
+      await restartWith(before)
+    }
+  })
+
+  test('shows what was typed in a pane over the whole window', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a phone has no such keys')
+    test.setTimeout(120_000)
+    const { before, changed } = configs('extra/shop')
+    try {
+      await page.goto(`${run.state.baseURL}/history`)
+      // Before the page is drawn nothing hears the keys.
+      await expect(page.getByRole('heading', { name: 'History', level: 1 })).toBeVisible()
+      await page.keyboard.press('Alt+Shift+KeyD')
+      await pick(page, 'tasks')
+      const pane = inPane(page, 'Tasks')
+      await pane.getByRole('combobox', { name: 'Project' }).selectOption('shop')
+      await pane.getByRole('combobox', { name: 'Board' }).selectOption(other.board)
+      await pane.locator(`[data-ticket="${other.first.key}"]`).getByRole('link', { name: other.first.title }).click()
+      await pane.getByRole('textbox', { name: 'New comment' }).fill('Typed in a pane.')
+      await restartWith(changed)
+      await expect(keptOn(page)).toContainText('Typed in a pane.', { timeout: 30_000 })
+      await expect(pane.getByRole('dialog')).toHaveCount(0)
+    } finally {
+      await restartWith(before)
+    }
+  })
+
+  test('ends a question on the page of a session, and writes nothing to the new source', async ({ page, isMobile }) => {
+    test.setTimeout(120_000)
+    const { before, changed } = configs(`${other.board}, extra/shop`)
+    await other.reset()
+    await page.goto(addressOfShop())
+    await page.locator(`[data-ticket="${other.first.key}"]`).getByRole('button', { name: 'Chat' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Launch' }).click()
+    await expect(page).toHaveURL(/\/sessions\/[^/]+$/)
+    const id = new URL(page.url()).pathname.split('/').pop()!
+    try {
+      if (isMobile) await page.getByRole('button', { name: 'Session actions' }).click()
+      await page.getByRole('button', { name: isMobile ? 'Files and timeline' : /^Git/ }).click()
+      const ticket = page.getByRole('region', { name: 'Ticket' })
+      const status = ticket.getByRole('combobox', { name: 'Status' })
+      await expect(status).toBeVisible()
+      await other.write!.byOther()
+      await status.selectOption(other.write!.status)
+      const question = page.getByRole('dialog', { name: 'Somebody else changed this' })
+      await expect(question.getByRole('button', { name: 'Write mine' })).toBeVisible()
+      await restartWith(changed)
+      await expect(question).toHaveCount(0, { timeout: 30_000 })
+      await expect(page.getByText('The tickets of shop were read anew', { exact: true })).toBeVisible()
+      await shot(page, 'question-ended')
+      await expect(ticket.getByRole('link', { name: other.first.title, exact: true })).toBeVisible()
+      const world = JSON.parse(fs.readFileSync(path.join(dir, 'world.json'), 'utf8')) as { writes?: number; issues: { closed?: string }[] }
+      expect([world.writes ?? 0, world.issues[0].closed]).toEqual([0, 'NOT_PLANNED'])
+    } finally {
+      await restartWith(before)
+      await other.reset()
+      await daemonApi().post(`/sessions/${id}/kill`)
     }
   })
 })

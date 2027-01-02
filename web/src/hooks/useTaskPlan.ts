@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { applyTasks, lookTasks } from '@/api/tasks'
-import type { BoardAt, TaskLook, TaskPlan } from '@/api/tasks'
+import type { BoardRead, TaskLook, TaskPlan } from '@/api/tasks'
 import { errorMessage } from '@/lib/errorMessage'
 import { failureText, isRefusal } from './useTaskChanges'
 
@@ -16,7 +16,7 @@ interface Seen {
 
 /** useTaskPlan looks at what a plan would do while it is being made, and has it done. Only what
  *  was shown can happen: any other plan, and a board that has changed, need a new look. */
-export function useTaskPlan({ project, id }: BoardAt, plan: TaskPlan | null, onChanged: () => Promise<unknown>) {
+export function useTaskPlan({ project, id, origin }: BoardRead, plan: TaskPlan | null, onChanged: () => Promise<unknown>) {
   const now = plan ? JSON.stringify(plan) : ''
   const [seen, setSeen] = useState<Seen | null>(null)
   const [round, setRound] = useState(0)
@@ -58,7 +58,7 @@ export function useTaskPlan({ project, id }: BoardAt, plan: TaskPlan | null, onC
     setPending(true)
     setLate(false)
     try {
-      const done = await applyTasks({ project, id }, JSON.parse(now) as TaskPlan, look.code, look.active.map(({ key }) => key))
+      const done = await applyTasks({ project, id, origin }, JSON.parse(now) as TaskPlan, look.code, look.active.map(({ key }) => key))
       if (done.done) {
         await changed.current()
         return done
@@ -73,7 +73,7 @@ export function useTaskPlan({ project, id }: BoardAt, plan: TaskPlan | null, onC
       setPending(false)
     }
     return null
-  }, [project, id, now, look])
+  }, [project, id, origin, now, look])
   const again = useCallback(() => {
     setSeen(null)
     setRound((last) => last + 1)

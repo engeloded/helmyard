@@ -1,35 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { dropKept, keptTyped, onTaken, readAnew, useIsRefused } from '@/lib/tasks/origins'
+import { dropKept, onEnd, useKept } from '@/lib/tasks/origins'
 import { useShell } from '@/routes/shellContext'
 
-/** Stands beside the error of a write, and shows only when it was refused because the tickets come from elsewhere
- *  now and something typed keeps the page from reading anew by itself. */
-export function ReadAnew() {
-  const isRefused = useIsRefused()
-  if (!isRefused) return null
-  return (
-    <Button type="button" variant="outline" size="sm" className="min-tap-44 text-foreground" onClick={readAnew}>
-      Read the tickets anew
-    </Button>
-  )
-}
-
-/** What was typed before the page was loaded anew, until the user closes it. Also says that a refused page read
- *  the new tickets by itself. */
+/** Says that the tickets of a project come from somewhere else now, and shows what was typed for the old source until
+ *  the user closes it. */
 export function ElsewhereNotes() {
   const { toast } = useShell()
-  const [kept, setKept] = useState(keptTyped)
+  const kept = useKept()
   useEffect(
-    () => onTaken((project) => toast({ title: `The tickets of ${project} come from somewhere else now`, description: 'Nothing was written. They were read anew.', variant: 'warning' })),
+    () =>
+      onEnd((project, isKept) => {
+        if (!isKept) toast({ title: `The tickets of ${project} were read anew`, description: 'They come from somewhere else now, or a board of them cannot be used. What was open is closed.', variant: 'warning' })
+      }),
     [toast],
   )
   if (kept.length === 0) return null
-  const close = () => {
-    dropKept()
-    setKept([])
-  }
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(kept.map(({ label, text }) => `${label}:\n${text}`).join('\n\n'))
@@ -44,7 +31,7 @@ export function ElsewhereNotes() {
       <DialogContent noClose>
         <DialogHeader>
           <DialogTitle>What you had typed</DialogTitle>
-          <DialogDescription>The tickets come from somewhere else now, and none of this was written. Copy what you want to keep.</DialogDescription>
+          <DialogDescription>The tickets come from somewhere else now, or their board cannot be used. None of this is known to be saved. Copy what you want to keep.</DialogDescription>
         </DialogHeader>
         <dl className="max-h-[50vh] space-y-3 overflow-y-auto text-sm">
           {kept.map(({ label, text }, i) => (
@@ -55,7 +42,7 @@ export function ElsewhereNotes() {
           ))}
         </dl>
         <DialogFooter>
-          <Button variant="outline" className="min-tap-44" onClick={close}>
+          <Button variant="outline" className="min-tap-44" onClick={dropKept}>
             Close and drop it
           </Button>
           <Button autoFocus className="min-tap-44" onClick={() => void copy()}>

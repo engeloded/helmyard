@@ -46,14 +46,20 @@ written. So a script reads it before it writes.
 A start from a ticket sends it too: `POST /api/sessions` and `POST /api/actions/{name}/prompt` with `ticket_project` take an `origin`, and refuse
 another one in the same way. One that has none is accepted there, as scripts start sessions too.
 
-The page takes a new origin only while nothing typed for the project is unsaved, and then reads everything of it anew. While something is, it keeps
-the old one, so that the write is refused, and shows a button that loads the page anew and then shows what was typed, to be copied. So a text that
-was typed for one source never goes to another one before the user saw that source's ticket.
+`GET /api/tasks/projects` asks all sources at the same time and waits at most two seconds. A project whose source has not said by then where its
+boards are is listed with an empty `origin`. That one is refused like any other wrong one, and `GET /api/tasks` of the project gives the real one.
+
+In the page an origin belongs to the board that was read with it, and a write sends the one of its board. No write can take a newer one, so what was
+begun for one source is refused by another, also when the page does not know of the change yet. Once it does, all that is open for the project ends
+together: the ticket, questions, dialogs, selections and drafts (`OfProject`). The same happens when a board that could be used is gone or has a
+problem, and when the project has no tickets any more. What was typed is put aside before, and a dialog shows it to be copied, without a reload.
+It stays in the browser's session until the user closes that dialog or logs out. Whatever shows or writes the tickets of a project belongs inside
+an `OfProject`, and names what is typed in it with `useTyped`.
 
 `create` and `comment` take an `operation`, an id that the caller makes. The same request with the same id gets the first answer and writes nothing,
 also while the first still runs. A refusal that certainly wrote nothing, such as a 4xx or a 429, is not kept, so the same id can be tried
-again. A success and an answer that says `unsure` are kept for ten minutes. They are kept in memory only: after a restart of SessionBay the same
-id can write a second time. The page sends the same id again only while the daemon has not answered, such as after a lost connection.
+again. A success and an answer that says `unsure`, as after a crash in the middle of the write, are kept for
+ten minutes. They are kept in memory only: after a restart of SessionBay the same id can write a second time. The page sends the same id again only while the daemon has not answered, such as after a lost connection.
 
 Three limits stay:
 

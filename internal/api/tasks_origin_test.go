@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/engeloded/sessionbay/internal/tracker"
 )
@@ -161,5 +162,36 @@ func TestTheOriginFollowsTheBoards(t *testing.T) {
 	status, raw := r.call("POST", "/api/tasks/comment", `{"project":"AB","board":"shop","key":"AB-2","text":"x","origin":"`+before+`"}`)
 	if status != 409 || !strings.Contains(raw, `"reason":"elsewhere"`) {
 		t.Errorf("%d %s", status, raw)
+	}
+}
+
+// hanging does not say where its boards are before it is let go, whatever its time is.
+type hanging struct {
+	*oneTicket
+	let chan struct{}
+}
+
+func (h hanging) Places(context.Context) ([]string, error) {
+	<-h.let
+	return nil, nil
+}
+
+// A source that hangs is listed without an origin, and holds up no other project.
+func TestTheProjectsDoNotWaitForASourceThatHangs(t *testing.T) {
+	stuck := hanging{waiting(tracker.Todo), make(chan struct{})}
+	t.Cleanup(func() { close(stuck.let) })
+	r := newRigFrom(t, func(string) string {
+		return testAgents + "projects:\n  AB: {folder: /w/ab, tasks: {mode: builtin}}\n  CD: {folder: /w/cd, tasks: {mode: builtin}}\n  EF: {folder: /w/ef, tasks: {mode: github, boards: [demo/one]}}\n"
+	}, nil, map[string]tracker.Source{"AB": stuck, "CD": stuck, "EF": waiting(tracker.Todo)})
+	var told struct {
+		Projects []struct{ Name, Origin string }
+	}
+	began := time.Now()
+	r.readInto("/api/tasks/projects", &told)
+	if took := time.Since(began); took >= 2*originTimeout {
+		t.Errorf("it took %s", took)
+	}
+	if len(told.Projects) != 3 || told.Projects[0].Origin != "" || told.Projects[1].Origin != "" || told.Projects[2].Origin != r.originOf("EF") {
+		t.Errorf("%+v", told.Projects)
 	}
 }

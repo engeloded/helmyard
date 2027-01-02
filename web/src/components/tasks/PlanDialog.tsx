@@ -2,11 +2,10 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import type { BoardAt, TaskLook, TaskPlan, TaskRef } from '@/api/tasks'
+import type { BoardRead, TaskLook, TaskPlan, TaskRef } from '@/api/tasks'
 import { useTaskPlan } from '@/hooks/useTaskPlan'
 import { useUnsaved } from '@/lib/workspace/edits'
-import { isReloading, useTyped } from '@/lib/tasks/origins'
-import { ReadAnew } from './ElsewhereNotes'
+import { useTyped } from '@/lib/tasks/origins'
 import { LoseTextDialog } from './TaskQuestions'
 
 const Key = ({ of }: { of: string }) => <span className="whitespace-nowrap font-mono text-xs">{of}</span>
@@ -53,7 +52,7 @@ function Steps({ look }: { look: TaskLook }) {
 }
 
 interface Props {
-  board: BoardAt
+  board: BoardRead
   title: string
   description: string
   /** What the choices make, null while they are not complete. */
@@ -79,11 +78,11 @@ export function PlanDialog({ board, title, description, plan, missing, verb, isD
   const [isLeaving, setLeaving] = useState(false)
   const agree = useId()
   useUnsaved(Boolean(isDirty), '/tasks?')
-  useTyped(() => (isDirty ? [{ project: board.project, label: title, text: (typed ?? []).filter(Boolean).join('\n') }] : []))
+  useTyped(() => (isDirty ? [{ label: title, text: (typed ?? []).filter(Boolean).join('\n') }] : []))
   // Back asks by itself, and a reload would not.
   useEffect(() => {
     if (!isDirty) return
-    const hold = (event: BeforeUnloadEvent) => void (isReloading() || event.preventDefault())
+    const hold = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener('beforeunload', hold)
     return () => window.removeEventListener('beforeunload', hold)
   }, [isDirty])
@@ -119,7 +118,6 @@ export function PlanDialog({ board, title, description, plan, missing, verb, isD
                 <Button type="button" size="sm" variant="outline" className="min-tap-44" onClick={again}>
                   Look again
                 </Button>
-                <ReadAnew />
               </div>
             )}
             {look && look.problems.length > 0 && (

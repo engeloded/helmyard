@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/engeloded/sessionbay/internal/tracker"
@@ -43,4 +44,43 @@ func TestOnlyWhatMayHaveWrittenIsKept(t *testing.T) {
 	send(400, 2)
 	send(504, 3)
 	send(504, 3)
+}
+
+// A write that panicked may have written: whoever waits for it hears so, and the same request does not run again.
+func TestAWriteThatPanickedIsUnsure(t *testing.T) {
+	var all operations
+	begun, let := make(chan struct{}), make(chan struct{})
+	runs := 0
+	send := func() (err error) {
+		_, err = all.once(context.Background(), "comment", "one", func() (any, error) {
+			if runs++; runs > 1 {
+				return nil, nil
+			}
+			close(begun)
+			<-let
+			panic("made up")
+		})
+		return err
+	}
+	over := make(chan any)
+	go func() {
+		defer func() { over <- recover() }()
+		_ = send()
+	}()
+	<-begun
+	waiting := make(chan error)
+	go func() { waiting <- send() }()
+	close(let)
+	if <-over == nil {
+		t.Error("the panic was swallowed")
+	}
+	for _, err := range []error{<-waiting, send()} {
+		var e *tracker.Error
+		if !errors.As(err, &e) || !e.Unsure {
+			t.Errorf("%v does not say that it may have happened", err)
+		}
+	}
+	if runs != 1 {
+		t.Errorf("it ran %d times", runs)
+	}
 }

@@ -2,17 +2,16 @@ import { useState } from 'react'
 import { X } from 'lucide-react'
 import { Tip } from '@/components/ui/tip'
 import { linkSession } from '@/api/tasks'
-import type { BoardAt, Task, TicketAt } from '@/api/tasks'
+import type { BoardRead, Task, TicketAt } from '@/api/tasks'
 import { errorMessage } from '@/lib/errorMessage'
 import { serverOf } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { fieldLook } from '@/lib/tasks/look'
-import { ReadAnew } from './ElsewhereNotes'
 import { TaskSessions, type TaskContext } from './TaskRow'
 import { useChoice } from './useChoice'
 
 interface Props extends Pick<TaskContext, 'sessions' | 'snapshot'> {
-  board: BoardAt
+  board: BoardRead
   task: Task
   /** Reads the ticket again. Of two quick changes the snapshot can show only the second. */
   onLinked: () => Promise<unknown>
@@ -38,7 +37,7 @@ export function TaskSessionLinks({ board, task, sessions, snapshot, onLinked }: 
       setBusy(false)
     }
   }
-  const choice = useChoice<string>(busy, (session) => link(session, { project: board.project, board: board.id, key: task.key }))
+  const choice = useChoice<string>(busy, (session) => link(session, { project: board.project, board: board.id, origin: board.origin, key: task.key }))
   if (task.session_ids.length === 0 && free.length === 0) return null
   return (
     <section aria-label="Sessions" className="space-y-1.5">
@@ -83,7 +82,6 @@ export function TaskSessionLinks({ board, task, sessions, snapshot, onLinked }: 
           {error}
         </p>
       )}
-      {error && <ReadAnew />}
     </section>
   )
 }
