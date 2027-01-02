@@ -42,15 +42,16 @@ export function useTasksSetup(isWanted: boolean, stamp = '') {
       if (++failed.current >= MOST_FAILURES) setSetup(null)
     }
   }, [])
+  const forget = useCallback(() => {
+    asked.current++
+    setSetup(null)
+    setFailure(null)
+  }, [])
   useEffect(() => {
     if (!isWanted) return
     void ask(getTasksSetup)
-    return () => {
-      asked.current++
-      setSetup(null)
-      setFailure(null)
-    }
-  }, [isWanted, stamp, ask])
+    return forget
+  }, [isWanted, stamp, ask, forget])
 
   const isWorking = isWanted && setup?.supported === true && setup.job?.running === true
   useEffect(() => {
