@@ -96,26 +96,6 @@ func (t openTranscript) conversation(cwd, current string) (string, error) {
 	return codexIDFromMeta(line, t.path, cwd, current)
 }
 
-// CodexFolder is the folder in which the conversation of a transcript began, "" when it does not say.
-func CodexFolder(path string) string {
-	f, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	line, err := bufio.NewReader(io.LimitReader(f, maxCodexMeta)).ReadBytes('\n')
-	var meta struct {
-		Type    string `json:"type"`
-		Payload struct {
-			Cwd string `json:"cwd"`
-		} `json:"payload"`
-	}
-	if err != nil || json.Unmarshal(line, &meta) != nil || meta.Type != "session_meta" {
-		return ""
-	}
-	return meta.Payload.Cwd
-}
-
 func isTranscriptIn(root, path string) bool {
 	return strings.HasPrefix(path, root+"/") && strings.HasSuffix(path, ".jsonl")
 }
