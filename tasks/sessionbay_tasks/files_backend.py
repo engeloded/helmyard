@@ -189,8 +189,8 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
             raise WrongBranchError(branch, wanted)
 
     def _check_merge(self) -> None:
-        if git.merge_in_progress(self._checkout):
-            raise MergeInProgressError()
+        if step := git.unfinished_step(self._checkout):
+            raise MergeInProgressError(step)
 
     def _check_clean(self) -> None:
         everywhere = self.project.files.clean == CLEAN_REPOSITORY

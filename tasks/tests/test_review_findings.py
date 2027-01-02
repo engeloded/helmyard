@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import json
+import subprocess
+from pathlib import Path
 
 import pytest
 
 from sessionbay_tasks import cli
-from sessionbay_tasks.errors import BoardError, TaskCoreError
+from sessionbay_tasks.errors import BoardError, MergeInProgressError, TaskCoreError
 from sessionbay_tasks.index_file import build_row
 from sessionbay_tasks.model import Priority
+from sessionbay_tasks.settings import FilesSettings
 from sessionbay_tasks.ticket_file import author_text, render
-from tests.support import IDS, PROJECT, files_backend, make_ticket, use_opened, write_ticket_file
+from tests.support import IDS, PROJECT, files_backend, git, make_ticket, use_opened, write_ticket_file
 
 
 def new(title: str = "Mine", body: str = "", *, number: int = 0, **more):
@@ -217,3 +220,49 @@ def test_a_linked_detail_text_is_not_shown(tmp_path, checkout):
     (folder / "_history/001.md").symlink_to(tmp_path / "outside")
     with pytest.raises(TaskCoreError, match="unreadable"):
         files_backend(folder, checkout=checkout).history("1")
+
+
+# ---------------------------------------------------------------------- unfinished work in Git
+
+
+def history_of(repo: Path) -> None:
+    """Two branches that change one file in different ways, checked out is ``trunk``."""
+    for words in ("one", "two"):
+        (repo / "code.txt").write_text(words)
+        git(repo, "add", "code.txt")
+        git(repo, "commit", "--quiet", "-m", words)
+    git(repo, "checkout", "--quiet", "-b", "side", "HEAD~1")
+    (repo / "code.txt").write_text("three")
+    git(repo, "commit", "--quiet", "-am", "three")
+    git(repo, "checkout", "--quiet", "trunk")
+
+
+def resolved(repo: Path, *command: str) -> None:
+    """Stops with a conflict, which is then resolved and staged, so that only the step itself is open."""
+    subprocess.run(["git", "-C", str(repo), *command], check=False, capture_output=True)
+    (repo / "code.txt").write_text("resolved")
+    git(repo, "add", "code.txt")
+
+
+STATES = {
+    "merge": lambda repo: resolved(repo, "merge", "side"),
+    "cherry-pick": lambda repo: resolved(repo, "cherry-pick", "side"),
+    "revert": lambda repo: resolved(repo, "revert", "--no-edit", "HEAD~1"),
+    "rebase": lambda repo: resolved(repo, "rebase", "side"),
+    "bisect": lambda repo: git(repo, "bisect", "start", "HEAD", "HEAD~1"),
+}
+
+
+@pytest.mark.parametrize("state", STATES)
+def test_no_ticket_goes_into_unfinished_work(checkout, state):
+    # Any branch, as a rebase and a bisect are on none.
+    backend = files_backend(checkout / "docs/tasks", checkout=checkout, files=FilesSettings(folder="docs/tasks"))
+    backend.make_board()
+    backend.create_next(new())
+    history_of(checkout)
+    STATES[state](checkout)
+    before = (git(checkout, "rev-parse", "HEAD"), git(checkout, "status", "--porcelain"))
+    for write in (lambda: backend.create_next(new()), lambda: backend.update("1", priority=Priority.P0)):
+        with pytest.raises(MergeInProgressError, match=f"git {state}"):
+            write()
+    assert (git(checkout, "rev-parse", "HEAD"), git(checkout, "status", "--porcelain")) == before
