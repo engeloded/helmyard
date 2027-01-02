@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"debug/macho"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -295,43 +296,66 @@ func keepAccount(t *testing.T) {
 	})
 }
 
-// installFiles are the files of a home that an install would write, each with its size and time.
-func installFiles(home string) map[string]string {
-	seen := map[string]string{}
+// accountFile is a file of the account's own home.
+type accountFile struct {
+	state string // its size and time
+	hooks int    // how many hooks of a SessionBay are in it
+}
+
+// hooksIn counts the hooks in the settings of an agent.
+func hooksIn(path string) int {
+	if filepath.Ext(path) != ".json" {
+		return 0
+	}
+	content, _ := os.ReadFile(path)
+	return bytes.Count(content, []byte("# sessionbay-hook"))
+}
+
+// installFiles are the files of a home that an install would write.
+func installFiles(home string) map[string]accountFile {
+	seen := map[string]accountFile{}
 	for _, name := range []string{".config/systemd/user", ".local/bin", ".claude/settings.json", ".codex/hooks.json"} {
 		path := filepath.Join(home, name)
-		paths := []string{path}
-		if entries, err := os.ReadDir(path); err == nil {
-			paths = nil // the time of a folder says only that one of its files is another
-			for _, e := range entries {
-				paths = append(paths, filepath.Join(path, e.Name()))
+		// The time of a folder says only that one of its files is another.
+		_ = filepath.WalkDir(path, func(p string, e fs.DirEntry, err error) error {
+			if err == nil && !e.IsDir() {
+				if info, err := e.Info(); err == nil {
+					seen[p] = accountFile{strconv.FormatInt(info.Size(), 10) + " " + info.ModTime().String(), hooksIn(p)}
+				}
 			}
-		}
-		for _, p := range paths {
-			if info, err := os.Lstat(p); err == nil {
-				seen[p] = strconv.FormatInt(info.Size(), 10) + " " + info.ModTime().String()
-			}
-		}
+			return nil
+		})
 	}
 	return seen
 }
 
-// leaks are the files that are gone since before, and those that a test wrote: they hold its page or name the
-// folder of a sandbox. The account's own SessionBay and other programs can be updated while the tests run, so
+// leaks are the files that are gone since before or have fewer hooks, and those that a test wrote: they hold its
+// page or name the folder of a sandbox. The account's own SessionBay and other programs can be updated while the tests run, so
 // another time alone says nothing.
-func leaks(home string, before map[string]string) (out []string) {
+func leaks(home string, before map[string]accountFile) (out []string) {
 	now := installFiles(home)
 	for path := range before {
 		if _, there := now[path]; !there {
 			out = append(out, path+" is gone")
 		}
 	}
-	for path, state := range now {
-		if before[path] == state {
+	for path, file := range now {
+		if before[path] == file {
 			continue
 		}
-		content, err := os.ReadFile(path)
-		if err == nil && (bytes.Contains(content, []byte(testPage)) || bytes.Contains(content, []byte(sandboxFolder))) {
+		var content []byte
+		target, err := os.Readlink(path)
+		if err == nil {
+			content = []byte(target)
+		} else {
+			content, err = os.ReadFile(path)
+		}
+		switch {
+		case err != nil:
+			out = append(out, path+" cannot be read")
+		case file.hooks < before[path].hooks:
+			out = append(out, path+" has lost hooks")
+		case bytes.Contains(content, []byte(testPage)) || bytes.Contains(content, []byte(sandboxFolder)):
 			out = append(out, path+" was written")
 		}
 	}
@@ -342,19 +366,28 @@ func leaks(home string, before map[string]string) (out []string) {
 func TestALeakIsToldFromAnUpdate(t *testing.T) {
 	home := t.TempDir()
 	program, unit, hooks := filepath.Join(home, ".local/bin/sessionbay"), filepath.Join(home, ".config/systemd/user/sessionbay.service"), filepath.Join(home, ".codex/hooks.json")
-	for _, file := range []string{program, unit, hooks} {
+	dropIn, claude := filepath.Join(unit+".d", "more.conf"), filepath.Join(home, ".claude/settings.json")
+	for _, file := range []string{program, unit, hooks, dropIn, claude} {
 		check(t, os.MkdirAll(filepath.Dir(file), 0o700))
+	}
+	for _, file := range []string{program, unit, hooks} {
 		write(t, file, "old", 0o600)
 	}
+	write(t, claude, "sessionbay hook claude # sessionbay-hook", 0o600)
 	before := installFiles(home)
 	write(t, program, "an update of the account's own", 0o600)
+	write(t, claude, "another setting, and sessionbay hook claude # sessionbay-hook", 0o600)
 	if got := leaks(home, before); got != nil {
 		t.Errorf("an update is taken for a leak: %q", got)
 	}
 	write(t, program, "a build with "+testPage, 0o600)
 	write(t, unit, "Environment=\"PATH="+filepath.Join(os.TempDir(), sandboxFolder+"1", "stub")+"\"", 0o600)
+	write(t, dropIn, "# "+sandboxFolder, 0o600)
+	write(t, claude, "another setting", 0o600)
 	check(t, os.Remove(hooks))
-	if got, want := leaks(home, before), []string{hooks + " is gone", unit + " was written", program + " was written"}; len(got) != 3 || !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+	want := []string{hooks + " is gone", unit + " was written", dropIn + " was written", program + " was written", claude + " has lost hooks"}
+	slices.Sort(want)
+	if got := leaks(home, before); !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}
 }
