@@ -102,8 +102,9 @@ test('keeps split Browser panes responsive through scrolling, iframe churn, and 
         }
 
         // The first wheel adds 180 child documents in the target renderer. Check the
-        // decoded pixels in the displayed image, including intermediate positions. The page stands still while
-        // it adds them, and what is scrolled meanwhile shows in one step, so the other turns come after that.
+        // decoded pixels in the displayed image, including intermediate positions. The second
+        // wheel comes while the page stands still to add them. What is scrolled then shows in one step, so the
+        // others come after that.
         await scroll(picture(first), 'first', firstTransport)
         await expect.poll(fixture.churned).toBe(true)
         await address(first).fill(fixture.origin + '/slow')
@@ -641,7 +642,7 @@ async function scrollOnScreen(
   image: Locator,
   green: number,
   attachFailure: (bands: { time: number; band: number }[], start: number) => Promise<void>,
-  afterFirst?: () => Promise<void>,
+  afterSecond?: () => Promise<void>,
 ) {
   const start = performance.timeOrigin + performance.now()
   const observer = await image.evaluateHandle((frame: HTMLCanvasElement) => {
@@ -688,7 +689,7 @@ async function scrollOnScreen(
       for (let tick = 0; tick < 4; tick++) {
         await sample()
       }
-      if (step === 1) await afterFirst?.()
+      if (step === 2) await afterSecond?.()
     }
     await expect.poll(sample).toBe(8)
     const bands = await stop()
