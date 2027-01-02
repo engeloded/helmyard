@@ -114,11 +114,13 @@ func TestATurnHasNotEndedWhileClaudeIsBusy(t *testing.T) {
 	r.mark(stop(path, 0))
 	r.says("busy", "", -time.Minute) // another Stop hook runs
 	r.noneAt(time.Second, "while hooks run")
-	// A status that is never written again does not hide the end for good.
+	// What Claude says of itself goes before its notice that it waits.
 	m := stop(path, 0)
 	m.WrittenAt = t0.Add(time.Minute)
 	r.mark(m)
-	r.oneAt(61 * time.Second)
+	r.noneAt(61*time.Second, "after the notice")
+	r.says("idle", "", 90*time.Second)
+	r.oneAt(91 * time.Second)
 	// The next turn shows in the status before it is in the conversation.
 	r.says("busy", "", 2*time.Minute)
 	r.noneAt(121*time.Second, "the next turn")

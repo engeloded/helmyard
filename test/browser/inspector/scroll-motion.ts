@@ -1,9 +1,12 @@
 import { execFile, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { availableParallelism } from 'node:os'
+import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
+import { Worker } from 'node:worker_threads'
 import { expect, type CDPSession, type Locator, type Page } from '../../../web/node_modules/@playwright/test/index.mjs'
 
 type Box = { x: number; y: number; width: number; height: number }
@@ -25,11 +28,13 @@ export async function measureMotion(page: Page, box: Box, screenWidth: number, c
   await page.mouse.move(cursor.x, cursor.y)
   if (canvas) await startCanvasProbe(canvas, box)
   const cdp = await page.context().newCDPSession(page)
+  const gesture = await prepareGesture(page, cdp, cursor, turnAt)
   const displayProbe = process.env.SESSIONBAY_X11_PROBE
   if (displayProbe) {
     try {
-      return await measureDisplayMotion(page, box, screenWidth, canvas, cdp, cursor, turnAt, displayProbe)
+      return await measureDisplayMotion(page, box, screenWidth, canvas, gesture.send, turnAt, displayProbe)
     } finally {
+      await gesture.close()
       await cdp.detach()
     }
   }
@@ -53,7 +58,7 @@ export async function measureMotion(page: Page, box: Box, screenWidth: number, c
       format: 'jpeg', quality: 80, maxWidth: 1100, maxHeight: 850, everyNthFrame: 1,
     })
     await Promise.race([ready, delay(2_000).then(() => { throw new Error('No initial compositor frame') })])
-    const { inputTimes, host } = await observeGesture(cdp, cursor, turnAt, () => cdp.send('Page.stopScreencast'))
+    const { inputTimes, host } = await observeGesture(gesture.send, turnAt, () => cdp.send('Page.stopScreencast'))
     const probe = canvas ? await stopCanvasProbe(canvas) : undefined
     const samples = await readPixels(page, frames, box, screenWidth, probe?.geometry)
     samples.push(initial!)
@@ -63,15 +68,14 @@ export async function measureMotion(page: Page, box: Box, screenWidth: number, c
       host,
     }
   } finally {
+    await gesture.close()
     await cdp.detach()
   }
 }
 
-async function observeGesture(
-  cdp: CDPSession, cursor: { x: number; y: number }, turnAt: number, stopObservation: () => Promise<unknown>,
-) {
+async function observeGesture(send: () => Promise<Gesture>, turnAt: number, stopObservation: () => Promise<unknown>) {
   const pressureBefore = await readCPUPressure()
-  const { inputTimes, inputStart } = await sendGesture(cdp, cursor, turnAt)
+  const { inputTimes, inputStart } = await send()
   // Keep observing through the settling budget after the last input.
   await delay(motionSettleBudgetMs)
   await stopObservation()
@@ -110,8 +114,8 @@ async function displayOrigin(page: Page, executable: string) {
 }
 
 async function measureDisplayMotion(
-  page: Page, box: Box, screenWidth: number, canvas: Locator | undefined, cdp: CDPSession,
-  cursor: { x: number; y: number }, turnAt: number, executable: string,
+  page: Page, box: Box, screenWidth: number, canvas: Locator | undefined,
+  send: () => Promise<Gesture>, turnAt: number, executable: string,
 ) {
   expect(box.width, 'rendered ruler must be at native CSS scale').toBe(screenWidth)
   const [left, top] = await displayOrigin(page, executable)
@@ -145,7 +149,7 @@ async function measureDisplayMotion(
       expect(await canvas.boundingBox(), 'calibrated canvas geometry before wheel input').toEqual(box)
       expect(await canvas.evaluate((frame: HTMLCanvasElement) => frame.width), 'decoded native raster before wheel input').toBe(screenWidth)
     }
-    const { inputTimes, host } = await observeGesture(cdp, cursor, turnAt, stop)
+    const { inputTimes, host } = await observeGesture(send, turnAt, stop)
     const exit = await stop()
     expect.soft(exit, 'X11 sampler alive until the test ended observation').toEqual({
       sentStop: true, code: null, signal: 'SIGTERM',
@@ -242,25 +246,38 @@ function stopCanvasProbe(canvas: Locator) {
   })
 }
 
-async function sendGesture(cdp: CDPSession, cursor: { x: number; y: number }, turnAt: number) {
-  const inputs = Array.from({ length: turnAt * 1.5 }, (_, i) => i < turnAt ? motionWheelDeltaPx : -motionWheelDeltaPx)
-  const times: number[] = []
-  const messages: Promise<{ error: unknown } | undefined>[] = []
-  const start = performance.now()
-  for (const [i, deltaY] of inputs.entries()) {
+type Gesture = { inputTimes: number[]; inputStart: number }
+
+/** prepareGesture connects the thread that turns the wheel. The browser needs a debugging port for it. */
+async function prepareGesture(page: Page, cdp: CDPSession, cursor: { x: number; y: number }, turnAt: number) {
+  const turns = Array.from({ length: turnAt * 1.5 }, (_, i) => ({
     // Allow the turning point to appear on screen before sending opposite input.
-    const offset = inputOffset(i, turnAt)
-    const wait = start + offset - performance.now()
-    if (wait > 0) await delay(wait)
-    const timestamp = performance.timeOrigin + performance.now()
-    times.push(timestamp)
-    messages.push(cdp.send('Input.dispatchMouseEvent', {
-      type: 'mouseWheel', ...cursor, deltaX: 0, deltaY, timestamp: timestamp / 1000,
-    }).then(() => undefined, (error: unknown) => ({ error })))
+    offset: inputOffset(i, turnAt), deltaY: i < turnAt ? motionWheelDeltaPx : -motionWheelDeltaPx,
+  }))
+  const { targetInfo: { targetId } } = await cdp.send('Target.getTargetInfo')
+  const url = `ws://127.0.0.1:${await debuggingPort(page)}/devtools/page/${targetId}`
+  const worker = new Worker(new URL('./paced-wheel.mjs', import.meta.url), { workerData: { url, cursor, turns } })
+  await once(worker, 'message')
+  return {
+    send: async () => {
+      const done = once(worker, 'message')
+      worker.postMessage('go')
+      return (await done)[0] as Gesture
+    },
+    close: () => worker.terminate(),
   }
-  const failure = (await Promise.all(messages)).find((result) => result !== undefined)
-  if (failure) throw failure.error
-  return { inputTimes: times, inputStart: performance.timeOrigin + start }
+}
+
+/** The port that the browser chose itself, which it writes into its profile. */
+async function debuggingPort(page: Page) {
+  const browser = await page.context().browser()!.newBrowserCDPSession()
+  try {
+    const { commandLine } = await browser.send('SystemInfo.getInfo')
+    const [, profile] = commandLine.match(/ --user-data-dir=(\S+)/)!
+    return (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]
+  } finally {
+    await browser.detach()
+  }
 }
 
 export async function readWireRuler(page: Page, frames: Frame[], viewport: { width: number; height: number }) {
