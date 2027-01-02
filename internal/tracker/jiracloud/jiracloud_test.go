@@ -581,3 +581,43 @@ func TestMoreTypesThanAreLookedAt(t *testing.T) {
 		t.Errorf("%d types, %q", len(f.Values), board.WhyNot)
 	}
 }
+
+// Two statuses or priorities that only look the same are two, for the check of a newer change and for
+// what is chosen.
+func TestNamesThatLookTheSame(t *testing.T) {
+	fake := newFake(t)
+	s := newSource(t, fake, true)
+	ctx := context.Background()
+	change := func(field, from, to string) tracker.Outcome {
+		out, err := s.Change(ctx, "SHOP", []tracker.Change{{Key: "SHOP-2", Field: field, From: from, To: to}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out[0]
+	}
+	// The user saw "To Do" and "Medium". By now it has others that read like that.
+	fake.Edit("SHOP-2", func(ticket *jiratest.Ticket) { ticket.Status, ticket.Priority = "To  Do", "Medium\u200b" })
+	for field, c := range map[string][2]string{tracker.FieldStatus: {"To Do", "Done"}, tracker.FieldPriority: {"Medium", "Low"}} {
+		if out := change(field, c[0], c[1]); out.Conflict == nil || fake.Writes() != 0 {
+			t.Errorf("%s: %+v", field, out)
+		}
+	}
+	// With what the page is given now, the change goes through.
+	d, err := s.Read(ctx, "SHOP", "SHOP-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for field, to := range map[string]string{tracker.FieldStatus: "Done", tracker.FieldPriority: "Low"} {
+		if out := change(field, d.Seen[field], to); !out.Done {
+			t.Errorf("%s: %+v", field, out)
+		}
+	}
+	fake.AlsoStatus("In  Progress")
+	fake.AlsoPriority("High\u200b")
+	writes := fake.Writes()
+	for field, c := range map[string][2]string{tracker.FieldStatus: {"Done", "In Progress"}, tracker.FieldPriority: {"Low", "High"}} {
+		if out := change(field, c[0], c[1]); out.Done || !strings.Contains(out.Error, "several") || fake.Writes() != writes {
+			t.Errorf("%s: %+v", field, out)
+		}
+	}
+}

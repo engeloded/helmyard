@@ -130,7 +130,9 @@ type Fake struct {
 	hook       func(http.ResponseWriter) bool
 	without    map[string][]string
 	moreTypes  int
-	reconciled []int64
+
+	moreStatuses, morePriorities []string
+	reconciled                   []int64
 }
 
 // New starts a fake. fail is told of every request that a client should not have made.
@@ -207,6 +209,17 @@ func (f *Fake) readsOnly() (yes bool) {
 
 // number is the one that Jira gives a ticket beside its key.
 func number(key string) int64 { return int64(crc32.ChecksumIEEE([]byte(key)))%1_000_000_000 + 1 }
+
+// named is the id that Jira gives a status or a priority.
+func named(name string) string { return strconv.FormatInt(number(name), 10) }
+
+// AlsoStatus and AlsoPriority add one that the workflow and the ticket's priorities have too.
+func (f *Fake) AlsoStatus(name string) {
+	f.locked(func() { f.moreStatuses = append(f.moreStatuses, name) })
+}
+func (f *Fake) AlsoPriority(name string) {
+	f.locked(func() { f.morePriorities = append(f.morePriorities, name) })
+}
 
 // Lag has the search keep showing what tickets were before a write, as Jira's index does for a moment.
 func (f *Fake) Lag() { f.locked(func() { f.behind = map[string]Ticket{} }) }
@@ -511,7 +524,7 @@ func (f *Fake) wire(keys []string) []any {
 		fields := map[string]any{
 			"summary":   t.Title,
 			"issuetype": map[string]any{"name": t.Type, "hierarchyLevel": t.Level, "iconUrl": f.URL + "/icon"},
-			"status":    map[string]any{"name": t.Status, "statusCategory": map[string]any{"key": t.Category}},
+			"status":    map[string]any{"id": named(t.Status), "name": t.Status, "statusCategory": map[string]any{"key": t.Category}},
 			"labels":    t.Labels,
 			"project":   map[string]any{"key": project},
 			"created":   "2026-01-01T03:04:05.000+0000",

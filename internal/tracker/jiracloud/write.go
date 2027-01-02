@@ -73,14 +73,19 @@ func spaced(label string) bool { return strings.ContainsFunc(label, unicode.IsSp
 
 // change makes one. What Jira itself refuses goes back as Jira's error, which the cache has to see.
 func change(ctx context.Context, client *jira.Client, login jira.Login, c tracker.Change, here func(key string) error) (*tracker.Conflict, error) {
-	// The ways to other statuses are asked first, so that nothing comes between the look at the
-	// ticket and the change.
+	// The ways to other statuses and the priorities are asked first, so that nothing comes between the
+	// look at the ticket and the change.
 	var moves []jira.Move
-	if c.Field == tracker.FieldStatus {
-		var err error
-		if moves, err = client.Moves(ctx, login, c.Key); err != nil {
-			return nil, err
-		}
+	var priorities []jira.Priority
+	var err error
+	switch c.Field {
+	case tracker.FieldStatus:
+		moves, err = client.Moves(ctx, login, c.Key)
+	case tracker.FieldPriority:
+		priorities, err = client.Allowed(ctx, login, c.Key)
+	}
+	if err != nil {
+		return nil, err
 	}
 	full, err := client.Read(ctx, login, c.Key)
 	if err == nil {
@@ -89,15 +94,14 @@ func change(ctx context.Context, client *jira.Client, login jira.Login, c tracke
 	if err != nil {
 		return nil, err
 	}
-	exact, shown := map[string]string{tracker.FieldTitle: full.Summary, tracker.FieldStatus: full.Status, tracker.FieldPriority: full.Priority}[c.Field], ""
-	if shown = exact; c.Field == tracker.FieldTitle {
-		shown = full.Title
-	}
+	exact := map[string]string{tracker.FieldTitle: full.Summary, tracker.FieldStatus: full.StatusName, tracker.FieldPriority: full.PriorityName}[c.Field]
+	shown := map[string]string{tracker.FieldTitle: full.Title, tracker.FieldStatus: full.Status, tracker.FieldPriority: full.Priority}[c.Field]
 	if c.Field != tracker.FieldLabels {
 		if conflict := tracker.Differs(c, exact, shown); conflict != nil || c.To == exact {
 			return conflict, nil
 		}
 	}
+	wanted := ""          // the id of the status or priority that the change leads to
 	client.Wrote(full.ID) // the search is behind for a while
 	switch c.Field {
 	case tracker.FieldTitle:
@@ -106,7 +110,11 @@ func change(ctx context.Context, client *jira.Client, login jira.Login, c tracke
 		}
 		err = client.Edit(ctx, login, c.Key, map[string]any{"summary": c.To}, nil)
 	case tracker.FieldPriority:
-		err = client.Edit(ctx, login, c.Key, map[string]any{"priority": map[string]string{"name": c.To}}, nil)
+		var priority map[string]string
+		if priority, wanted, err = chosen(priorities, c.To); err != nil {
+			return nil, err
+		}
+		err = client.Edit(ctx, login, c.Key, map[string]any{"priority": priority}, nil)
 	case tracker.FieldLabels:
 		if spaced(c.Add) {
 			return nil, tracker.Fail(tracker.Invalid, noSpaces)
@@ -124,6 +132,7 @@ func change(ctx context.Context, client *jira.Client, login jira.Login, c tracke
 		if e != nil {
 			return nil, e
 		}
+		wanted = move.ToID
 		err = client.Take(ctx, login, c.Key, move.ID)
 	default:
 		return nil, tracker.Fail(tracker.Unsupported, "This cannot be changed here.")
@@ -135,7 +144,7 @@ func change(ctx context.Context, client *jira.Client, login jira.Login, c tracke
 	if err != nil {
 		return nil, &written{cause: err, done: true}
 	}
-	if !took(after, c) {
+	if !took(after, c, wanted) {
 		return nil, tracker.NotConfirmed(value(after, c.Field))
 	}
 	return nil, nil
@@ -154,27 +163,60 @@ func value(full jira.Full, field string) string {
 	return full.Status
 }
 
-// took reports that the ticket has what the change wanted.
-func took(full jira.Full, c tracker.Change) bool {
+// chosen is the priority of that name as Jira is to be told it, and its id. A name that Jira does not
+// list is left to Jira to refuse.
+func chosen(priorities []jira.Priority, name string) (map[string]string, string, error) {
+	var found []string
+	for _, p := range priorities {
+		if p.Name == name && p.ID != "" && !slices.Contains(found, p.ID) {
+			found = append(found, p.ID)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return map[string]string{"name": name}, "", nil
+	case 1:
+		return map[string]string{"id": found[0]}, found[0], nil
+	}
+	return nil, "", tracker.Fail(tracker.Invalid, fmt.Sprintf("Jira has several priorities that read %s. Choose on the ticket's page in Jira.", tracker.Clean(name, tracker.MaxWord)))
+}
+
+// took reports that the ticket has what the change wanted. wanted is the id of the status or priority.
+func took(full jira.Full, c tracker.Change, wanted string) bool {
 	switch c.Field {
 	case tracker.FieldTitle:
 		return strings.TrimSpace(full.Summary) == strings.TrimSpace(c.To)
 	case tracker.FieldPriority:
-		return full.Priority == c.To
+		return wanted != "" && full.PriorityID == wanted || wanted == "" && full.Priority == c.To
 	case tracker.FieldLabels:
 		return slices.Contains(full.AllLabels, c.Add+c.Remove) == (c.Add != "")
 	}
-	return full.Status == c.To
+	return full.StatusID == wanted
 }
 
-// way is the transition from one status to another that needs nothing else.
+// way is the transition from one status to another that needs nothing else. Transitions to two statuses
+// that read the same are refused, as nobody knows which was meant.
 func way(moves []jira.Move, from, to string) (jira.Move, error) {
+	var found *jira.Move
 	asks := false
 	for _, move := range moves {
-		if move.To == to && !move.Asks {
-			return move, nil
+		if move.To != to {
+			continue
 		}
-		asks = asks || move.To == to
+		if found != nil && found.ToID != move.ToID {
+			return jira.Move{}, tracker.Fail(tracker.Invalid, fmt.Sprintf("Jira has several statuses that read %s. Move it on the ticket's page in Jira.", tracker.Clean(to, tracker.MaxWord)))
+		}
+		if move.Asks {
+			asks = true
+			if found == nil {
+				found = &jira.Move{ToID: move.ToID, Asks: true}
+			}
+		} else if found == nil || found.Asks {
+			found = &move
+		}
+	}
+	if found != nil && !found.Asks {
+		return *found, nil
 	}
 	to = tracker.Clean(to, tracker.MaxWord)
 	if asks {

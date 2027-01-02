@@ -16,6 +16,10 @@ type Full struct {
 	Issue
 	// ID is Jira's number of the ticket. See Client.Wrote.
 	ID string
+	// StatusName and PriorityName are the names exactly as Jira has them, and the ids say which they are:
+	// two can look the same.
+	StatusName, PriorityName string
+	StatusID, PriorityID     string
 	// Summary is the title exactly as Jira has it, to compare and to write.
 	Summary     string
 	Description json.RawMessage // in Atlassian's document format, or null
@@ -68,7 +72,12 @@ func (c *Client) Read(ctx context.Context, login Login, key string) (Full, error
 	if len(found) == 0 {
 		return Full{}, failed(ReasonBadAnswer)
 	}
-	return Full{Issue: found[0], ID: raw.ID, Summary: more.Summary, Description: more.Description, AllLabels: more.Labels}, nil
+	full := Full{Issue: found[0], ID: raw.ID, Summary: more.Summary, Description: more.Description, AllLabels: more.Labels,
+		StatusName: listed.Status.Name, StatusID: listed.Status.ID}
+	if listed.Priority != nil {
+		full.PriorityName, full.PriorityID = listed.Priority.Name, listed.Priority.ID
+	}
+	return full, nil
 }
 
 // Notes returns the ticket's newest comments, the oldest of them first, and whether there are more.
@@ -102,11 +111,33 @@ func (c *Client) Editable(ctx context.Context, login Login, key string) ([]strin
 	return slices.Sorted(maps.Keys(answer.Fields)), nil
 }
 
+// Priority is one that a ticket can be given.
+type Priority struct{ ID, Name string }
+
+// Allowed are the priorities that the ticket can be given, their names cleaned.
+func (c *Client) Allowed(ctx context.Context, login Login, key string) ([]Priority, error) {
+	var answer struct {
+		Fields struct {
+			Priority struct {
+				Values []wireName `json:"allowedValues"`
+			} `json:"priority"`
+		} `json:"fields"`
+	}
+	if err := c.do(ctx, login, http.MethodGet, issuePath(key, "editmeta"), nil, &answer); err != nil {
+		return nil, err
+	}
+	var out []Priority
+	for _, v := range answer.Fields.Priority.Values {
+		out = append(out, Priority{v.ID, Clean(v.Name, maxText)})
+	}
+	return out, nil
+}
+
 // Move is a transition that the ticket can take now.
 type Move struct {
 	ID string
-	// To is the status that it leads to.
-	To, Category string
+	// To is the status that it leads to, and ToID says which one that is.
+	To, ToID, Category string
 	// Asks says that Jira wants more fields for it.
 	Asks bool
 }
@@ -128,7 +159,7 @@ func (c *Client) Moves(ctx context.Context, login Login, key string) ([]Move, er
 	}
 	var out []Move
 	for _, t := range answer.Transitions {
-		move := Move{ID: t.ID, To: Clean(t.To.Name, maxText), Category: Clean(t.To.Category.Key, maxText)}
+		move := Move{ID: t.ID, To: Clean(t.To.Name, maxText), ToID: t.To.ID, Category: Clean(t.To.Category.Key, maxText)}
 		for _, field := range t.Fields {
 			move.Asks = move.Asks || field.Required && !field.HasDefault
 		}

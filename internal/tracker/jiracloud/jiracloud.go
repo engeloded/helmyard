@@ -376,8 +376,14 @@ func (s *Source) ticket(i jira.Issue) tracker.Ticket {
 	if i.MoreLabels {
 		t.More = append(t.More, tracker.FieldLabels)
 	}
-	if i.Seen != "" {
-		t.Seen = map[string]string{tracker.FieldTitle: i.Seen}
+	for field, seen := range map[string]string{tracker.FieldTitle: i.Seen, tracker.FieldStatus: i.StatusSeen, tracker.FieldPriority: i.PrioritySeen} {
+		if seen == "" {
+			continue
+		}
+		if t.Seen == nil {
+			t.Seen = map[string]string{}
+		}
+		t.Seen[field] = seen
 	}
 	if i.Assignee != "" {
 		t.People = append(t.People, i.Assignee)

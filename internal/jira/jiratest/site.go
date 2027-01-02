@@ -114,7 +114,7 @@ func paragraphs(text string) m {
 // more adds the fields that not every ticket has. The lock is held.
 func (f *Fake) more(t Ticket, fields m) {
 	if t.Priority != "" {
-		fields["priority"] = m{"name": t.Priority}
+		fields["priority"] = m{"id": named(t.Priority), "name": t.Priority}
 	}
 	if t.Assignee != "" {
 		fields["assignee"] = m{"displayName": t.Assignee}
@@ -259,7 +259,11 @@ func (f *Fake) read(name string, parts []string, answer func(int, any)) {
 	case "GET editmeta":
 		fields := m{}
 		if !f.readOnly {
-			fields = m{"summary": m{}, "priority": m{}, "labels": m{}, "description": m{}}
+			allowed := []m{}
+			for _, p := range f.priorities() {
+				allowed = append(allowed, m{"id": named(p), "name": p})
+			}
+			fields = m{"summary": m{}, "priority": m{"allowedValues": allowed}, "labels": m{}, "description": m{}}
 		}
 		answer(http.StatusOK, m{"fields": fields})
 	case "GET transitions":
@@ -288,12 +292,23 @@ func (f *Fake) whole(key string) map[string]any {
 	return one
 }
 
+// statuses and priorities are those of the site, with what a test added. The lock is held.
+func (f *Fake) statuses() [][2]string {
+	out := slices.Clone(Statuses)
+	for _, name := range f.moreStatuses {
+		out = append(out, [2]string{name, "indeterminate"})
+	}
+	return out
+}
+
+func (f *Fake) priorities() []string { return append(slices.Clone(Priorities), f.morePriorities...) }
+
 // moves are the transitions that the login may make, whatever the ticket's status.
 func (f *Fake) moves() []m {
 	out := []m{}
-	for i, s := range Statuses {
+	for i, s := range f.statuses() {
 		if !f.readOnly {
-			out = append(out, m{"id": strconv.Itoa(i), "name": "Go", "to": m{"name": s[0], "statusCategory": m{"key": s[1]}},
+			out = append(out, m{"id": strconv.Itoa(i), "name": "Go", "to": m{"id": named(s[0]), "name": s[0], "statusCategory": m{"key": s[1]}},
 				"fields": m{"resolution": m{"required": s[0] == askingStatus}}})
 		}
 	}
@@ -336,11 +351,12 @@ func (f *Fake) write(w http.ResponseWriter, r *http.Request, name string, parts 
 		}
 	case "POST transitions":
 		i, err := strconv.Atoi(body.Transition.ID)
-		if err != nil || i >= len(Statuses) || Statuses[i][0] == askingStatus {
+		statuses := f.statuses()
+		if err != nil || i >= len(statuses) || statuses[i][0] == askingStatus {
 			answer(http.StatusBadRequest, m{"errorMessages": []string{"no"}})
 			return
 		}
-		f.log(&t, "Ann", func(t *Ticket) { t.Status, t.Category = Statuses[i][0], Statuses[i][1] })
+		f.log(&t, "Ann", func(t *Ticket) { t.Status, t.Category = statuses[i][0], statuses[i][1] })
 	case "POST comment":
 		if doc, ok := body.Body.(map[string]any); !ok || doc["type"] != "doc" {
 			f.fail("jiratest: a comment that is no document")
@@ -435,8 +451,12 @@ func (f *Fake) edit(t *Ticket, set map[string]any, update map[string][]map[strin
 			case "summary":
 				t.Title = value.(string)
 			case "priority":
-				t.Priority = value.(map[string]any)["name"].(string)
-				ok = ok && slices.Contains(Priorities, t.Priority)
+				given := value.(map[string]any)
+				t.Priority, _ = given["name"].(string)
+				if i := slices.IndexFunc(f.priorities(), func(p string) bool { return given["id"] == named(p) }); i >= 0 {
+					t.Priority = f.priorities()[i]
+				}
+				ok = ok && slices.Contains(f.priorities(), t.Priority)
 			default:
 				f.fail("jiratest: an edit of " + field)
 			}
