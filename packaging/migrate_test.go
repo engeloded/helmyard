@@ -318,6 +318,9 @@ func TestMigration(t *testing.T) {
 				}
 				calls, _ := os.ReadFile(filepath.Join(o.state, "calls"))
 				if _, copied, ok := strings.Cut(string(calls), "--user stop sessionbay.service"); ok && strings.Contains(copied, "start sessionbay.service") {
+					// With a project that is made meanwhile. The test writes no more once the board is there.
+					_ = os.MkdirAll(filepath.Join(o.config, "tasks"), 0o700)
+					_ = os.WriteFile(filepath.Join(o.config, "tasks", "late.yaml"), []byte("folder: "+o.data+"/notes\n"), 0o600)
 					_ = os.WriteFile(late, []byte("yes"), 0o600)
 					return
 				}
@@ -357,6 +360,9 @@ func TestMigration(t *testing.T) {
 		if got := read(".local", "share", "sessionbay", "tasks", "boards", "late"); got != "yes" {
 			t.Errorf("a ticket that was changed during the move was left behind: %q", got)
 		}
+		if got, want := read(".config", "sessionbay", "tasks", "late.yaml"), "folder: "+o.path(".local", "share", "sessionbay")+"/notes\n"; got != want {
+			t.Errorf("a project that was made during the move: %q", got)
+		}
 		settings := read(".config", "sessionbay", "config.yaml")
 		for _, want := range []string{o.data[:len(o.data)-len("helmyard")] + "sessionbay/notes", "~/.config/sessionbay,", o.data + "-mine"} {
 			if !strings.Contains(settings, want) {
@@ -379,6 +385,7 @@ func TestMigration(t *testing.T) {
 		if got := read(".claude", "settings.json"); strings.Contains(got, "helmyard") || !strings.Contains(got, "my-own-hook") || !strings.Contains(got, "sessionbay-hook") {
 			t.Errorf("hooks: %s", got)
 		}
+		check(t, os.RemoveAll(filepath.Join(o.config, "tasks")))
 		if now := files(t, o.config); now != config {
 			t.Errorf("the old configuration changed")
 		}

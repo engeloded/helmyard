@@ -570,14 +570,34 @@ close_terminals() {
     done
 }
 
-# late_boards takes the ticket boards once more. The sessions ran on while the data was copied, and an agent can
+# late_projects copies the settings of ticket projects that were written since the first copy.
+late_projects() {
+    [ -d "$old_config/tasks" ] || return 0
+    (cd "$old_config/tasks" && find . -type f -newer "$since") >"$work/late" || return 1
+    path_script
+    while IFS= read -r file; do
+        mkdir -p "$(dirname "$new_config/tasks/$file")" && cp -p "$old_config/tasks/$file" "$new_config/tasks/$file" || return 1
+        printf '%s\n' "$new_config/tasks/$file" | rewrite
+    done <"$work/late"
+}
+
+# late_boards takes the ticket boards once more, and the settings of their projects that changed since. The sessions ran on while the data was copied, and an agent can
 # have changed or published tickets since. Now nobody writes there any more, and SessionBay does not write in its
 # copy before its ticket engine is installed, which is the last step.
 late_boards() {
     boards=$old_data/tasks/boards to=$new_data/tasks/boards
-    if [ ! -d "$boards" ] || [ -n "$(ls "$new_data/tasks/installed" 2>/dev/null)" ]; then return 0; fi
+    # It is as old as the first copy.
+    since=$new_data/.reopen
+    if [ -n "$(ls "$new_data/tasks/installed" 2>/dev/null)" ]; then
+        # Installed by hand after an earlier run was cut off: what is there can be newer.
+        if [ -n "$(find "$boards" "$old_config/tasks" -type f -newer "$since" 2>/dev/null)" ]; then
+            say "warning: tickets that were changed during the move can be missing. They are in the backup, $boards"
+        fi
+        return 0
+    fi
+    [ -d "$boards" ] || return 0
     rm -rf "${to:?}.late"
-    if wait_published && mkdir -p "$new_data/tasks" && cp -Rp "$boards" "$to.late"; then
+    if wait_published && late_projects && mkdir -p "$new_data/tasks" && cp -Rp "$boards" "$to.late"; then
         rm -rf "${to:?}"
         mv "$to.late" "$to"
     else
