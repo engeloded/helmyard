@@ -42,6 +42,21 @@ func (p *pane) cancelInputStillLocked() {
 	}
 }
 
+// keepInputStillLocked ends the waiting still before a command that changes the page, and gives what
+// has the page owe another one after it. Only a page that loads brings its own picture: Back without a
+// history, a step within a page and a download do not, and that of a resize can be left out for a frame
+// that is behind.
+func (c *paneCommand) keepInputStillLocked() func() {
+	p := c.v.p
+	owed := p.inputStill != nil
+	p.cancelInputStillLocked()
+	return func() {
+		if owed && p.child != nil && p.child == c.child && p.targetEpoch == c.epoch {
+			p.armInputStillLocked(p.activeTargetLocked().Session)
+		}
+	}
+}
+
 // Input and frames both restart the quiet period of a waiting still.
 func (p *pane) postponeInputStillLocked() {
 	if p.inputStill != nil {
@@ -74,6 +89,10 @@ func (p *pane) takeInputStill(ctx context.Context, still *inputStill) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.inputStill != still {
+		return
+	}
+	if p.resizing {
+		still.timer.Reset(inputQuiet)
 		return
 	}
 	// A page that keeps sending frames is fresh and needs no still yet.
