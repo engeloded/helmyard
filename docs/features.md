@@ -27,7 +27,7 @@ call a model.
 An optional [skill](command-line.md#the-skill-for-agents) tells Claude Code and Codex what SessionBay is and how to
 use its `sessionbay` command, so that they can find, message and wait for your other sessions, and start or stop sessions, also
 without being asked. They are told to report progress only when you ask. The setup, Settings > Agents and
-`sessionbay skill` add and remove it for each agent. Only you add it, and updates of SessionBay then keep it current. It uses about 90 tokens in every session of that agent, and more when the agent reads it. Each message to another session and each session that it starts uses more.
+`sessionbay skill` add and remove it for each agent. Only you add it, and updates of SessionBay then keep it current. It uses about 90 tokens in every session of that agent, and more when the agent reads it. Each message to another session and each session that it starts uses far more.
 
 ## The states of a session
 

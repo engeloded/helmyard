@@ -13,10 +13,10 @@ Use these without asking, whenever they help. If your work affects another sessi
 - `send`: write to a session. `message`: what became of it
 - `wait`: until a session finished or needs the user
 - `launch`, `resume`: start a session, or bring one back. The user sees it, unlike `claude -p` or `codex exec`. Use `--temporary` for a helper
-- `stop`: end a session, such as a helper that is done
-- `label`, `group`, `keep`: name, group or keep your session
+- `stop`: end a session at once, even mid-work. Only one that nobody needs, such as a helper that is done
+- `label`, `group`, `keep`: name or group your session, or keep a temporary one
 
-Use these only when the user or your instructions ask for it, as they cost many tokens or change settings:
+Use these only when the user or your instructions ask for it:
 - `progress`: report how far you are on the user's home page
 - `recovery`, `doctor`, `servers` and the rest of `sessionbay help`
 

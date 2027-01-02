@@ -91,6 +91,7 @@ func skillFiles(action string, agents []string, dryRun bool, stdout, stderr io.W
 	if action == "install" && len(failed) == 0 {
 		cost := agentskill.CostOf()
 		fmt.Fprintf(stdout, "It adds about %d tokens to every session of these agents, also outside SessionBay, and about %d more when an agent reads it.\n"+
+			"Messages to other sessions, and sessions that an agent starts, use far more.\n"+
 			"To take it out: sessionbay skill uninstall\n", cost.Always, cost.Used)
 	}
 	return errors.Join(failed...)
