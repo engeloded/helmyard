@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import subprocess
 from pathlib import Path
@@ -15,6 +16,7 @@ from sessionbay_tasks.model import Priority
 from sessionbay_tasks.settings import FilesSettings
 from sessionbay_tasks.ticket_file import author_text, render
 from tests.support import IDS, PROJECT, files_backend, git, make_ticket, use_opened, write_ticket_file
+from tests.support_projects import NEW, home, shop  # noqa: F401  (fixtures)
 
 
 def new(title: str = "Mine", body: str = "", *, number: int = 0, **more):
@@ -168,6 +170,39 @@ def test_a_whole_document_is_no_text(board, monkeypatch, capsys):
     assert board.read(made).body == document and len(board.list()) == 1
 
 
+@pytest.mark.parametrize("line, stays", [("# DEMO-099: Another", True), ("# DEMO-002: x", False)])
+def test_every_way_in_has_one_rule_for_the_first_line(board, monkeypatch, capsys, line, stays):
+    """Of this ticket's own heading, which a new one gets anyway, and of every other one."""
+    use_opened(monkeypatch, board)
+    add(board, body="Words")
+    text = f"{line}\n\nMore"
+    fields = {"title": "x", "type": "Task", "priority": "P2", "component": "Testing", "effort": "S", "labels": ["release:v1"]}
+
+    def by_json(given: dict) -> None:
+        monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(given)))
+        assert cli.main(["--json", "create-from", "-"]) == cli.EXIT_OK, capsys.readouterr().out
+
+    def by_plan(operation: dict) -> None:
+        plan = {"operations": [operation]}
+        seen = board.restructure(plan)
+        assert seen["ok"], seen
+        board.restructure(plan, apply=True, expect=seen["expect"])
+
+    by_json({**fields, "body": text})
+    for change in (
+        lambda: None,
+        lambda: board.update("2", body=text),
+        lambda: by_plan({"op": "change", "tickets": ["2"], "set": {"body": text}}),
+    ):
+        change()
+        found = author_text(IDS, board.read("2"))[0]
+        assert found == f"## Description\n\n{text if stays else 'More'}"
+        board.update("2", body="Between")
+    by_plan({"op": "split", "ticket": "1", "original": "keep", "parts": [{"title": "x", "body": text.replace("002", "003")}]})
+    assert author_text(IDS, board.read("3"))[0] == f"## Description\n\n{text if stays else 'More'}"
+    assert board.validate()["errors"] == []
+
+
 def test_bold_fields_at_the_start_of_a_text_are_refused(board, monkeypatch, capsys):
     use_opened(monkeypatch, board)
     made = add(board)
@@ -228,6 +263,26 @@ def test_no_write_goes_through_a_link(tmp_path, checkout, linked):
         with pytest.raises(BoardError, match="is a link"):
             write()
     assert outside.read_text().startswith("## In Progress\n\n| a |") and link.is_symlink()
+
+
+def test_every_link_that_blocks_a_write_is_reported(home, shop, tmp_path):
+    home.data_of("project", "add", "shop", "--root", shop)
+    home.data_of("create", "--title", "x", *NEW, at=shop)
+    folder, outside = shop / "tasks", tmp_path / "outside"
+    outside.write_text((folder / "INDEX.md").read_text())
+    links = [folder / "INDEX.md", folder / "_history/001.md", folder / "chunks/notes/deep"]
+    links[0].unlink()
+    for link in links:
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(outside)
+    git(shop, "add", "-A")
+    git(shop, "commit", "--quiet", "-m", "links")
+    told = home.run("validate", at=shop)[1]["data"]["errors"]
+    code, checked = home.run("project", "check", "shop")
+    assert code == cli.EXIT_ERROR
+    for link in links:
+        assert sum(f"{link} is a link" in error for error in told) == 1
+        assert sum(f"{link} is a link" in error for error in checked["data"]["shop"]) == 1
 
 
 def test_a_linked_detail_text_is_not_shown(tmp_path, checkout):

@@ -15,13 +15,14 @@ import shlex
 import stat
 import tempfile
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 from sessionbay_tasks import database
 from sessionbay_tasks.database import Database
-from sessionbay_tasks.errors import BoardError
+from sessionbay_tasks.errors import BoardError, TaskCoreError
 from sessionbay_tasks.settings import Project
 
 DAILY, MANUAL = "daily", "manual"
@@ -102,9 +103,10 @@ def _write_through(folder: Path) -> None:
         os.close(number)
 
 
-def daily(project: Project, board: str) -> str | None:
+def daily(project: Project, board: str, *, in_use: Callable[[], set[Path] | None]) -> str | None:
     """The backup before the first write of a day. What went wrong is told and never stops the
-    write. Only copies of this same board are counted and deleted. The caller holds the board."""
+    write. Only copies of this same board are counted and deleted, and none that became the database
+    of a project: one that is *in_use*, or has been written to. The caller holds the board."""
     if not project.backup_keep:
         return None
     folder = folder_of(project)
@@ -117,11 +119,24 @@ def daily(project: Project, board: str) -> str | None:
             return None
         _remove_unfinished(folder)
         make(project, folder, DAILY)
-        for old in mine[project.backup_keep - 1:]:
-            old.path.unlink(missing_ok=True)
-    except (BoardError, OSError) as exc:
+        if len(mine) >= project.backup_keep and (used := in_use()) is not None:
+            copies = [one for one in mine if one.path.resolve() not in used]
+            for old in copies[project.backup_keep - 1:]:
+                if _is_as_made(old):
+                    old.path.unlink(missing_ok=True)
+    except (TaskCoreError, OSError) as exc:
         return f"The daily backup in {folder} failed: {exc}"
     return None
+
+
+def _is_as_made(backup: Backup) -> bool:
+    """A database that is written to can have the newest changes in a file beside it."""
+    if any(os.path.lexists(f"{backup.path}{suffix}") for suffix in database.SIDE_SUFFIXES):
+        return False
+    try:
+        return _sum(backup.path) == backup.checksum
+    except FileNotFoundError:
+        return False
 
 
 def _remove_unfinished(folder: Path) -> None:

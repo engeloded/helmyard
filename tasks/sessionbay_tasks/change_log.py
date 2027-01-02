@@ -26,8 +26,14 @@ _VALUES = ("title", "type", "priority", "status", "component", "effort", "relate
 _LISTS = ("depends_on", "labels", "allowed_models", "replaced_by")
 _COLUMNS = ("ticket_id", "revision", "position", "at", "action", "field", "old", "new")
 
+#: The action of the rows that tell which files a board was filled from: what such a file holds in ``field``, and the
+#: digest of its text in ``new``. They are no changes, and come before the first revision.
+_TAKEN_IN = "file"
+
 #: A field with its old and its new value.
 Row = tuple[str, str, str]
+#: The ticket that a file is of, and what it holds of it.
+FileKey = tuple[str, str]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -67,12 +73,16 @@ def _entries(name: str, old: Sequence[str], new: Sequence[str]) -> Iterator[Row]
 def add(
     tx: Transaction, ids: TicketIds, action: str, before: Mapping[str, Stored | None], after: Iterable[Stored]
 ) -> None:
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = _now()
     for one in after:
         old = before.get(one.ticket.id)
         rows = differences(ids, old, one) if old is not None else [(CREATED, "", "")]
         for position, row in enumerate(rows):
             _insert(tx, (one.ticket.id, one.revision, position, now, action, *row))
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _insert(tx: Transaction, values: Sequence[Any]) -> None:
@@ -90,8 +100,9 @@ def read(tx: Transaction, ticket_id: str) -> dict[str, Any]:
     """The changes of a ticket, the newest first. ``since`` is when the board began to note
     them, None if the ticket was made after that."""
     found = tx.execute(
-        "SELECT at, action, field, old, new FROM ticket_changes WHERE ticket_id = ? ORDER BY revision DESC, position",
-        (ticket_id,),
+        "SELECT at, action, field, old, new FROM ticket_changes WHERE ticket_id = ? AND action <> ? "
+        "ORDER BY revision DESC, position",
+        (ticket_id, _TAKEN_IN),
     ).fetchmany(NEWEST + 1)
     whole = tx.execute(
         "SELECT 1 FROM ticket_changes WHERE ticket_id = ? AND field = ?", (ticket_id, CREATED)
@@ -99,6 +110,22 @@ def read(tx: Transaction, ticket_id: str) -> dict[str, Any]:
     return {
         "ticket_id": ticket_id, "since": None if whole else _since(tx), "truncated": len(found) > NEWEST,
         "changes": [dict(zip(("at", "action", "field", "old", "new"), tuple(row))) for row in found[:NEWEST]],
+    }
+
+
+def note_files(tx: Transaction, digests: Mapping[FileKey, str]) -> None:
+    """Keep which files this board and its files had in common last, for the way back to them."""
+    tx.execute("DELETE FROM ticket_changes WHERE action = ?", (_TAKEN_IN,))
+    now = _now()
+    for position, ((ticket_id, what), digest) in enumerate(digests.items()):
+        _insert(tx, (ticket_id, 0, position, now, _TAKEN_IN, what, "", digest))
+
+
+def noted_files(tx: Transaction) -> dict[FileKey, str]:
+    """Empty for a board that came from elsewhere, or was filled before this was noted."""
+    return {
+        (ticket_id, what): digest for ticket_id, what, digest in
+        tx.execute("SELECT ticket_id, field, new FROM ticket_changes WHERE action = ?", (_TAKEN_IN,))
     }
 
 

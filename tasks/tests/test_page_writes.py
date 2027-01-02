@@ -141,7 +141,8 @@ def test_a_bold_status_in_the_text_counts_for_nothing(board, created):
 @pytest.mark.parametrize("given, error", [
     ("[]", "has to be an object"), ({"title": "x"}, "type is missing"), ({**NEW, "color": "red"}, "unknown key 'color'"),
     ({**NEW, "status": "Done"}, "not finished yet"), ({**NEW, "labels": ["a,b"]}, "is not one entry"),
-    ({**NEW, "body": "# DEMO-007: Seven\n\nWords", "labels": ["release:v1"]}, "begins like a whole ticket file"),
+    ({**NEW, "body": "# DEMO-007: Seven\n\n| Field | Value |\n|---|---|\n| Ticket | DEMO-007 |\n\nWords", "labels": ["release:v1"]},
+     "begins like a whole ticket file"),
     ('{"title": "a", "title": "b"}', "a key twice"),
     ({**NEW, "labels": ["release:v1"], "body": "**Depends On:** None\n\n## Description\n\nWords"}, "'**Depends On:**' above its first section"),
 ])

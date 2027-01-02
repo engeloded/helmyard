@@ -12,19 +12,20 @@ deleted: a closed one says in ``Replaced By`` where its work is now.
 from __future__ import annotations
 
 import dataclasses
-from collections import defaultdict
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 
 from sessionbay_tasks import document_edit
 from sessionbay_tasks.export import Stored
-from sessionbay_tasks.graph import canonical_root
+from sessionbay_tasks.graph import canonical_root, meant
 from sessionbay_tasks.ids import TicketIds
 from sessionbay_tasks.model import TERMINAL_STATUSES, VALID_TRANSITIONS, Ticket, TicketStatus, TicketType
 from sessionbay_tasks.restructure_plan import CLOSE, EPIC, KEEP, LISTS, Change, Merge, Move, Operation, Part, Request, Split
 from sessionbay_tasks.restructure_result import ROWS, Board, Result, Stale, loops
 from sessionbay_tasks.settings import Project
+from sessionbay_tasks.text_check import refuse_fields_in_text
 from sessionbay_tasks.ticket_check import ALL_KINDS, as_file, findings
-from sessionbay_tasks.ticket_file import REPLACED_BY, author_text, fields_of, parse_meta, render
+from sessionbay_tasks.ticket_file import REPLACED_BY, author_text, fields_of, parse_meta, render, without_own_heading
 
 
 class _Refused(ValueError):
@@ -266,7 +267,7 @@ def _part(state: _State, original: Ticket, ticket_id: str, part: Part, *, closed
     depends_on = _given_dependencies(state, part.depends_on, ticket_id)
     if closed and original.id in depends_on:
         raise _Refused(f"{part.title!r} cannot depend on {original.id}, which is closed by the split")
-    return _with_labels(state, Ticket(
+    made = Ticket(
         id=ticket_id, title=part.title, status=(
             TicketStatus.FUTURE if original.status is TicketStatus.FUTURE else TicketStatus.TODO
         ),
@@ -278,7 +279,10 @@ def _part(state: _State, original: Ticket, ticket_id: str, part: Part, *, closed
         component=state.project.components.normalize(component), created=state.board.today,
         updated=state.board.today, depends_on=_without(_joined(original.depends_on, depends_on), {ticket_id}),
         related=original.id, body="",
-    ))
+    )
+    if part.body is not None:
+        _refuse_fields(state, made, part.body)
+    return _with_labels(state, made)
 
 
 def _move(state: _State, asked: Move) -> _State:
@@ -315,16 +319,22 @@ def _change(state: _State, asked: Change) -> _State:
     tickets = state.ids_of(asked.tickets)
     texts = {}
     if "body" in asked.set:
-        text = document_edit.without_blank_ends(asked.set["body"])
         if state.texts.get(tickets[0], _Text()).merged:
             raise _Refused(f"{tickets[0]} takes in other tickets before, and a new text would lose what they say. Change it in a plan of its own")
-        if state.ids.heading.match(text):
-            raise _Refused("the body begins with the heading of a ticket. Give only the text below the fields")
+        _refuse_fields(state, state.tickets[tickets[0]], asked.set["body"], own_id=tickets[0])
         texts = {tickets[0]: _Text(asked.set["body"])}
     return state.plus(
         tickets={one: _changed(state, state.tickets[one], asked) for one in tickets}, texts=texts,
         changed=tickets, touched=tickets, stale=_stale(state, tickets, asked),
     )
+
+
+def _refuse_fields(state: _State, ticket: Ticket, text: str, *, own_id: str | None = None) -> None:
+    """The rule of every other command that takes a text."""
+    try:
+        refuse_fields_in_text(state.project, dataclasses.replace(ticket, body=text), own_id=own_id)
+    except ValueError as exc:
+        raise _Refused(str(exc)) from None
 
 
 def _stale(state: _State, tickets: Iterable[str], asked: Change) -> Iterator[Stale]:
@@ -379,8 +389,13 @@ def _changed(state: _State, ticket: Ticket, asked: Change) -> Ticket:
         added, taken = asked.set.get(name, asked.add.get(name, ())), asked.remove.get(name, ())
         if name == "depends_on":
             added = _given_dependencies(state, added, ticket.id, already=own)
-            taken = [one if one in own else _maybe_id(state, one) for one in taken]
+            # One that is given as it is written is that one, and an id is every entry for this ticket.
+            wanted = {_maybe_id(state, one) for one in taken if one not in own}
+            taken = [entry for entry in own if entry in taken or meant(state.ids, entry) in wanted]
         left = () if name in asked.set else tuple(entry for entry in own if entry not in taken)
+        if name == "depends_on":
+            there = {meant(state.ids, entry) for entry in left}
+            added = tuple(entry for entry in added if entry in left or meant(state.ids, entry) not in there)
         values[name] = _joined(left, added)
     after = dataclasses.replace(ticket, **values)
     return _with_labels(state, after) if after.labels != ticket.labels else after
@@ -477,13 +492,14 @@ def _refuse_own_row(ticket: Ticket) -> None:
 
 
 def _maybe_id(state: _State, given: str) -> str:
-    return state.id_of(given) if given.startswith("@") else state.ids.canonical(given)
+    return state.id_of(given) if given.startswith("@") else canonical_root(state.ids, given)
 
 
 def _given_dependencies(
     state: _State, given: Iterable[str], owner: str, *, already: Collection[str] = ()
 ) -> tuple[str, ...]:
-    found = []
+    found: list[str] = []
+    known = Counter(meant(state.ids, entry) for entry in already)
     for entry in given:
         if entry in already:
             found.append(entry)
@@ -493,9 +509,12 @@ def _given_dependencies(
         one = state.id_of(entry)
         if one == owner:
             raise _Refused(f"{owner} cannot depend on itself")
-        if one in state.tickets and (places := state.tickets[one].replaced_by):
+        if one not in known and one in state.tickets and (places := state.tickets[one].replaced_by):
             raise _Refused(f"{one} was replaced: depend on {', '.join(places)} in its place")
         found.append(one)
+    for one, count in Counter(meant(state.ids, entry) for entry in found).items():
+        if count > max(1, known[one]):
+            raise _Refused(f"{owner} would depend on {one} twice")
     return tuple(found)
 
 
@@ -569,9 +588,7 @@ def _finished(state: _State, request: Request, active: Collection[str]) -> Resul
 def _new_document(state: _State, ticket: Ticket, text: _Text) -> Ticket:
     document = render(state.ids, dataclasses.replace(ticket, body=""))
     if text.given is not None:
-        if state.ids.heading.match(document_edit.without_blank_ends(text.given)):
-            raise document_edit.DocumentError("its body begins with the heading of a ticket. Give only the text")
-        document = document_edit.with_text(document, ticket.id, text.given)
+        document = document_edit.with_text(document, ticket.id, without_own_heading(state.ids, ticket, text.given))
     if text.merged:
         document = document_edit.with_merged(document, ticket.id, text.merged)
     return _as_read(state.project, ticket, document, ROWS)
@@ -585,7 +602,7 @@ def _changed_document(state: _State, before: Ticket, after: Ticket, text: _Text 
     if names:
         document = document_edit.with_fields(state.ids, document, after, {ROWS[name] for name in names})
     if text.given is not None:
-        document = document_edit.with_text(document, after.id, text.given)
+        document = document_edit.with_text(document, after.id, without_own_heading(state.ids, after, text.given))
     if text.merged:
         document = document_edit.with_merged(document, after.id, text.merged)
     return _as_read(state.project, after, document, names)

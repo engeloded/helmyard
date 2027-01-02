@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/engeloded/sessionbay/internal/api"
 	"github.com/engeloded/sessionbay/internal/config"
 	"github.com/engeloded/sessionbay/internal/jira"
 	"github.com/engeloded/sessionbay/internal/overview"
@@ -109,7 +110,7 @@ func (d *Daemon) tasks(opts Options) (*tracker.Projects, error) {
 	if err != nil {
 		return nil, fmt.Errorf("daemon: %w", err)
 	}
-	if err := d.renameGroups(out); err != nil {
+	if err := d.renameGroups(out, opts.Config); err != nil {
 		return nil, fmt.Errorf("daemon: %w", err)
 	}
 	return out, nil
@@ -117,14 +118,15 @@ func (d *Daemon) tasks(opts Options) (*tracker.Projects, error) {
 
 // renameGroups moves what was reported of a ticket's group to the key that the group has since each project has its own
 // tickets. One that more than one project could have stays as it is.
-func (d *Daemon) renameGroups(projects *tracker.Projects) error {
+func (d *Daemon) renameGroups(projects *tracker.Projects, c *config.Config) error {
 	rows, err := d.store.ListSessions(store.Filter{}, 0, 0)
 	if err != nil {
 		return err
 	}
 	view := overview.New(rows, d.rules(projects.Finder()))
+	foreign := func(name, key string) bool { return api.ForeignTicket(c, name, key) != "" }
 	return d.store.RenameGroups(func(key string) string {
-		if to := view.Renamed(key, projects.WithTickets()); len(to) == 1 {
+		if to := view.Renamed(key, projects.WithTickets(), foreign); len(to) == 1 {
 			return to[0]
 		}
 		return ""

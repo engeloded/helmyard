@@ -104,6 +104,11 @@ _SWITCHES = tuple(
 )
 #: A setting for one address wins over ours for all, so the user's of this kind are left out.
 _REDIRECTS = re.compile(r"http\.(?:.*\.)?followredirects", re.IGNORECASE | re.DOTALL)
+#: What Git writes into a new repository, and :class:`Repository` for a pass.
+_OWN_SETTINGS = re.compile(
+    r"core\.(?:repositoryformatversion|filemode|bare|ignorecase|precomposeunicode|symlinks)"
+    r"|extensions\.(?:objectformat|refstorage)|remote\.pass-[0-9a-f]+\.url"
+)
 _NO_GC = ("-c", "gc.auto=0")
 #: The environment of a pass says gc.auto=0, with which ``gc --auto`` does nothing: this is Git's own default.
 _GC = ("-c", "gc.autoDetach=false", "-c", "gc.auto=6700")
@@ -172,6 +177,7 @@ class Repository:
         _require_version(path, self._env)
         if not (path / "HEAD").exists():
             self._make()
+        self._keep_own_settings()
         self._forget_others()
         self._local("config", f"remote.{self._name}.url", publish.remote)
         self._env = self._frozen()
@@ -181,6 +187,19 @@ class Repository:
                     self._env)
         if done.returncode != 0:
             raise LocalFailure(judged(done.stderr))
+
+    def _keep_own_settings(self) -> None:
+        """Take out of the configuration of this repository what the program does not write itself. It wins over the
+        user's, and some of it, like ``http.<url>.followRedirects`` or ``url.<base>.insteadOf``, over ours: nobody
+        but the program decides here where the tickets go."""
+        file = self.path / "config"
+        if file.is_symlink() or os.path.lexists(self.path / "commondir"):  # the file of somebody else
+            raise LocalFailure(OTHER)
+        (self.path / "config.worktree").unlink(missing_ok=True)
+        said = self._local("config", f"--file={file}", "--no-includes", "--name-only", "--list", "-z")
+        for key in {*said.decode("utf-8", "surrogateescape").split("\0")[:-1]}:
+            if not _OWN_SETTINGS.fullmatch(key):
+                self._local("config", f"--file={file}", "--unset-all", key)
 
     def _git(self, *args: str, **more) -> subprocess.CompletedProcess[bytes]:
         return _run(self.path, [f"--git-dir={self.path}", *args], self._env, **more)

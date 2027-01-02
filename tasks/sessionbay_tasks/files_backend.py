@@ -419,7 +419,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
     ) -> dict:
         """The general checks, and those of files: a field that is missing or empty, a folder,
         name, heading or detail file that does not fit the ticket, a file that no reader
-        sees, and an index that lists other tickets than there are."""
+        sees, a link, for which every write is refused, and an index that lists other tickets than there are."""
         return self.validate_scanned(
             self._scan_all_with_meta(include_archived=True), enforcement_mode=enforcement_mode
         )
@@ -436,6 +436,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
             )
         errors = [
             *general["errors"],
+            *self.link_errors(),
             *self._physical_corpus_errors(scanned),
             *self._outside_status_ticket_errors(),
             *self._per_ticket_disagreement_errors(scanned),
@@ -550,7 +551,7 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
             path, _dir_name = self._find_path(ticket.id)
             plan.writes[path] = render(self.project.ids, ticket)
             if index is not None:
-                index = index_file.replace_row(self.project.ids, index, ticket.id, ticket, before=ticket)
+                index = index_file.replace_row(self.project.ids, index, ticket.id, ticket, before=ticket, file=self._name(path))
         if index is not None:
             plan.writes[self._index_path] = index
         return plan
@@ -782,7 +783,8 @@ class FilesBackend(ReleaseReports, CorpusMigration, BoardReader):
         plan = Plan({new_path: rendered}, {old_path} - {new_path})
         if self._index_path.exists():
             plan.writes[self._index_path] = index_file.replace_row(
-                self.project.ids, read_own_file(self._index_path), current.id, new, before=current
+                self.project.ids, read_own_file(self._index_path), current.id, new, before=current,
+                file=self._name(old_path),
             )
         message = self._commit_message(verb, new) if commit else None
         self._write_plan(plan, message, undo_failed_commit=undo)

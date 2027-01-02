@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from sessionbay_tasks import projects
+from sessionbay_tasks import change_log, cli, projects
 from sessionbay_tasks.errors import BoardError
 from sessionbay_tasks.projects import Registry
 from tests.support import git, make_ticket
@@ -191,3 +191,116 @@ def test_a_ticket_that_the_database_never_had_stops_the_way_back(moved):
     told = moved.move("--undo", "--write")
     assert told["ok"] and told["removed"] == len(told["removed_files"]) and "_history/README.md" not in told["removed_files"]
     assert moved.move("--undo", "--write", "--apply")["applied"] and readme.read_text() == "About these texts.\n"
+
+
+def refuses(moved, *paths) -> dict:
+    """Both the look and --apply name exactly these files, and nothing changes."""
+    moved.commit(index=False)
+    before = {path: path.read_bytes() for path in paths}
+    for more in ((), ("--apply",)):
+        told = moved.move("--undo", "--write", *more)
+        assert not told["ok"] and not told["applied"] and backend_of(moved) == "sqlite"
+        for path in paths:
+            name = path.relative_to(moved.folder).as_posix()
+            assert sum(one.startswith(f"{name}: holds neither") for one in told["problems"]) == 1, told["problems"]
+        assert sum(": holds neither" in one for one in told["problems"]) == len(paths)
+    assert {path: path.read_bytes() for path in paths} == before
+    return told
+
+
+def test_files_that_were_changed_after_the_move_refuse_it_by_name(moved):
+    """Each kind of them, whether the database has changed the ticket too or not."""
+    written(moved)
+    paths = [
+        moved.folder / "todo/TASK-001-P0-a-ticket.md", moved.folder / "future/TASK-003-P3-a-ticket.md",
+        *sorted((moved.folder / "_history").glob("*.md"))[:1],
+    ]
+    paths = [path for path in paths if path.is_file()]
+    assert len(paths) >= 2
+    for path in paths:
+        path.write_text(path.read_text() + "\nA word of another branch.\n")
+    members = next((moved.folder / "chunks").glob("*.json"))
+    content = json.loads(members.read_text())
+    members.write_text(json.dumps({**content, "members": content["members"][:-1]}))
+    refuses(moved, *paths, members)
+    for path in (*paths, members):
+        git(moved.root, "rm", "--quiet", str(path))
+    git(moved.root, "commit", "--quiet", "-m", "no more")
+    assert moved.move("--undo", "--write", "--apply")["applied"]
+
+
+def test_another_ticket_with_the_same_number_and_day_refuses_it(moved):
+    """Both checkouts gave the number on one day."""
+    made = moved.run("create", "--title", "Ours", *NEW)
+    theirs = moved.ticket(int(made["id"].partition("-")[2]), slug="theirs", Created=made["created"], Title="Theirs")
+    refuses(moved, theirs)
+
+
+def test_a_list_of_members_that_the_database_never_had_refuses_it(moved):
+    """For a ticket that it has."""
+    written(moved)
+    members = moved.members(1, "TASK-003")
+    refuses(moved, members)
+
+
+def test_a_detail_text_that_the_database_never_had_refuses_it(moved):
+    written(moved)
+    moved.detail(1)
+    refuses(moved, moved.folder / "_history/001.md")
+
+
+def test_a_list_that_the_database_emptied_goes(moved):
+    """It was moved into the database, so nothing of anybody else is lost."""
+    members = moved.folder / "chunks/TASK-004.json"
+    assert members.is_file()
+    epic = moved.run("create", "--title", "All", *[{"Task": "Epic"}.get(word, word) for word in NEW])["id"]
+    plan = moved.root.parent / "plan.json"
+    plan.write_text(json.dumps({"operations": [{"op": "merge", "tickets": ["4"], "into": epic}], "active": ["TASK-002"]}))
+    seen = moved.run("restructure", plan)
+    assert seen["ok"], seen
+    moved.run("restructure", plan, "--apply", "--expect", seen["expect"])
+    told = moved.move("--undo", "--write", "--apply")
+    assert told["applied"] and "chunks/TASK-004.json" in told["removed_files"] and not members.exists()
+
+
+def test_the_look_names_the_files_that_get_another_text(moved, capsys):
+    moved.run("update", "3", "--component", "ui")
+    told = moved.move("--undo", "--write")
+    assert told["ok"] and told["replaced_files"] == ["INDEX.md", "future/TASK-003-P3-a-ticket.md"]
+    assert cli.main(["project", "import", "shop", "--undo", "--write"]) == cli.EXIT_OK
+    assert "Files that get another text" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", ["chunks/README.md", "todo/README.md"])
+def test_a_file_that_stays_and_stops_the_readers_refuses_it(moved, name):
+    """The proof is made with every file that stays."""
+    written(moved)
+    moved.write(name, "About this folder.\n")
+    moved.commit(index=False)
+    told = moved.move("--undo", "--write", "--apply")
+    assert not told["applied"] and any(name.rpartition("/")[2] in one for one in told["problems"]), told["problems"]
+
+
+def test_writes_after_a_cut_way_back_do_not_make_its_files_strange(moved, monkeypatch):
+    written(moved)
+
+    def fail(*_args):
+        raise BoardError("no space")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(projects, "replace_settings", fail)
+        moved.home.refusal("project", "import", "shop", "--undo", "--write", "--apply")
+    moved.run("update", "3", "--component", "ui")
+    assert moved.move("--undo", "--write", "--apply")["applied"]
+
+
+def test_a_database_that_was_filled_before_files_were_noted_says_so(moved, monkeypatch):
+    moved.run("update", "3", "--component", "ui")
+    monkeypatch.setattr(change_log, "noted_files", lambda _tx: {})
+    told = moved.move("--undo", "--write")
+    assert not told["ok"] and "does not tell which files" in told["problems"][1]
+    assert told["problems"][0].startswith("future/TASK-003-P3-a-ticket.md: ")
+
+
+def test_the_noted_files_are_no_changes_of_a_ticket(moved):
+    assert moved.run("log", "3")["changes"] == []

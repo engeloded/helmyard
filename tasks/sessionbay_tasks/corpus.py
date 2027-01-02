@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
@@ -47,14 +47,23 @@ class CorpusReader:
 
     def refuse_linked_folders(self) -> None:
         """Behind a link a write would change or remove files of somebody else."""
+        for error in self._linked_folders():
+            raise BoardError(error)
+
+    def _linked_folders(self) -> Iterator[str]:
         for folder in self._folders():
             if folder.is_symlink():
-                raise BoardError(f"every part of the board must be a real folder, and {folder} is a link")
+                yield f"every part of the board must be a real folder, and {folder} is a link"
 
     def refuse_links(self) -> None:
         """The same for the folders and for what is in them, as a linked file would be read and what it holds
         committed. Every write asks first."""
-        self.refuse_linked_folders()
+        for error in self.link_errors():
+            raise BoardError(error)
+
+    def link_errors(self) -> Iterator[str]:
+        """Every link for which a write is refused."""
+        yield from self._linked_folders()
         within = (
             Path(at) / name
             for folder in self._folders()[1:] for at, names, files in os.walk(folder) for name in (*names, *files)
@@ -63,7 +72,7 @@ class CorpusReader:
         )
         for path in (self._index_path, *within):
             if path.is_symlink():
-                raise BoardError(f"every part of the board must be a real file or folder, and {path} is a link")
+                yield f"every part of the board must be a real file or folder, and {path} is a link"
 
     def _folders(self) -> list[Path]:
         return [self._tasks_dir / name for name in ("", *STATUS_DIRS, chunk_sidecar.DIR_NAME, HISTORY_DIR)]
@@ -247,7 +256,12 @@ class CorpusReader:
             text = read_own_file(self._index_path)
         except (OSError, UnicodeError) as exc:
             return [f"INDEX.md cannot be read: {exc}"]
-        return self.index_errors(text, {entry.ticket.id: entry.dir_name for entry in scanned})
+        return [
+            *self.index_errors(text, {entry.ticket.id: entry.dir_name for entry in scanned}),
+            *index_file.unclear_rows(
+                self.project.ids, text, ((entry.ticket, f"{entry.dir_name}/{entry.path.name}") for entry in scanned)
+            ),
+        ]
 
     def index_errors(self, text: str, folders: Mapping[str, str]) -> list[str]:
         """The same for an index that is not written yet. *folders* are by ticket id."""

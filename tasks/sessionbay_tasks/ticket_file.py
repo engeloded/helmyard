@@ -305,6 +305,33 @@ def split_list(raw: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in raw.split(",") if part.strip() and part.strip() != "None")
 
 
+def dependency_parts(text: str) -> list[str]:
+    """What the commas of a list of dependencies separate, empty parts too. A comma in parentheses belongs to the
+    note: "TASK-001 (a, b)" is one. A parenthesis without its other one means nothing, so that it
+    hides none of the entries after it."""
+    opened: list[int] = []
+    pairs: dict[int, int] = {}
+    for at, char in enumerate(text):
+        if char == "(":
+            opened.append(at)
+        elif char == ")" and opened:
+            pairs[opened.pop()] = at
+    parts, start, at = [], 0, 0
+    while at < len(text):
+        if at in pairs:
+            at = pairs[at]
+        elif text[at] == ",":
+            parts.append(text[start:at].strip())
+            start = at + 1
+        at += 1
+    return [*parts, text[start:].strip()]
+
+
+def split_dependency_cell(raw: str) -> tuple[str, ...]:
+    """As :func:`split_list`, for the cell "Depends On"."""
+    return tuple(part for part in dependency_parts(raw) if part and part != "None")
+
+
 def status_cell(raw: str) -> str:
     """The form in which spellings of one status are equal."""
     return raw.lower().replace(" ", "-")
@@ -376,7 +403,7 @@ def _ticket(
         component=project.components.normalize(meta.get("Component", "")),
         created=meta.get("Created", ""),
         updated=meta.get("Updated", ""),
-        depends_on=split_list(meta.get("Depends On", "None")),
+        depends_on=split_dependency_cell(meta.get("Depends On", "None")),
         effort=_member(Effort, meta.get("Effort", "M"), Effort.M),
         related=meta.get("Related", "None"),
         body=body,
@@ -571,6 +598,12 @@ def render(ids: TicketIds, ticket: Ticket, *, body_is_document: bool = True) -> 
     )
 
 
+def without_own_heading(ids: TicketIds, ticket: Ticket, text: str) -> str:
+    """A text that the caller wrote, without a first line that is exactly the ticket's own heading."""
+    line, _newline, rest = _trimmed(text).partition("\n")
+    return rest if _is_own_heading(ids, ticket, line.rstrip(), in_document=False) else text
+
+
 def _is_own_heading(ids: TicketIds, ticket: Ticket, line: str, in_document: bool) -> bool:
     """Whether the line is this ticket's heading, which the new one takes the place of. In a text that the caller wrote
     only the exact one is: every other first line is the author's. The heading of the ticket's own file can be in an
@@ -688,13 +721,15 @@ def _heading_first(ids: TicketIds, ticket: Ticket, heading: str, text: str) -> s
 def split_dependencies(
     ids: TicketIds, raw: Sequence[str], known: Collection[str]
 ) -> tuple[list[str], list[str]]:
-    """The dependencies that are tickets, each once, and the rest."""
+    """The dependencies that are tickets, each once and with its note, and the rest."""
     found: list[str] = []
     rest: list[str] = []
+    seen: set[str] = set()
     for entry in raw:
-        name = entry.strip()
-        if ids.parse(name) is not None and name in known and name not in found:
-            found.append(name)
+        name = entry.partition("(")[0].strip()
+        if ids.parse(name) is not None and name in known and name not in seen:
+            seen.add(name)
+            found.append(entry.strip())
         else:
             rest.append(entry)
     return found, rest
