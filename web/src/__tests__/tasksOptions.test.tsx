@@ -4,6 +4,7 @@ import type { TaskField, TaskLook } from '../api/tasks'
 import { resetWorld } from './homeWorld'
 import { boardOf, detailOf, field, onScreen, serve, taskApi, taskOf } from './tasksWorld'
 import { openPage } from './tasksHarness'
+import { valueOf } from '../lib/tasks/fields'
 
 vi.mock('../api/tasks', async () => (await import('./tasksWorld')).taskClient)
 vi.mock('../api/client', async () => {
@@ -191,8 +192,18 @@ describe('a kind of field that the page does not write', () => {
     taskApi.ticket.mockResolvedValue(detailOf(taken, { editable: ['people'] }))
     openPage('?ticket=A-1')
     const panel = await screen.findByRole('region', { name: 'Ticket A-1' })
+    await within(panel).findByRole('combobox', { name: 'Add to assignees' })
     add(panel, 'assignees', 'Bob')
     await waitFor(() => expect(taskApi.change).toHaveBeenLastCalledWith('b', [{ key: 'A-1', field: 'people', add: 'Bob' }], []))
+  })
+})
+
+describe('the value of a label', () => {
+  it('is that of its option, and of none where two have the label', () => {
+    const area = withOptions('area', 'choice', [['a1', 'web'], ['a2', 'web'], ['a3', 'core']])
+    expect(valueOf(area, 'core')).toBe('a3')
+    expect(valueOf(area, 'web')).toBe('web')
+    expect(valueOf(area, 'new')).toBe('new')
   })
 })
 

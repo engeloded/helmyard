@@ -129,7 +129,9 @@ worked on is changed only after the user said so: the outcome says `confirm`, an
 
 ## Version 2: what a board can declare besides
 
-These are the types, what `Guard` holds to them, and the cases of the suite. **No source declares any of them yet, and no page uses them.**
+These are the types, what `Guard` holds to them, and the cases of the suite. **No source declares any of them yet.**
+Today's page is ready for some: it shows the label of an option and sends its value, takes a type of level 1 to gather tickets under, and
+only shows a field of kind `person`, `people`, `date` or `number`. It does not use the lists, the forms of a move, the setup or the storage.
 There are no new routes. What a caller of today can see: an error or an outcome can have `fields`, which no source gives yet; a change that
 GitHub did not take has a `conflict` beside its `error`, with what is there now; and the words of that error no longer name the value.
 A new JSON field is left out while it is empty.
@@ -137,7 +139,7 @@ A new JSON field is left out while it is empty.
 | Part | Declared by | Types | Not there yet |
 |---|---|---|---|
 | Lists: filters, sorts, groups, pages, tree, order | `Board.Lists`, `Grouper`, `FilterFinder` | `Query`, `Range`, `Listing`, `Lists`, `SortBy`, `Filter`, `Group`, `Place` | any source, the routes, sealed cursors, a helper for a source that holds all its tickets |
-| Types and their levels | `Board.Types` | `Type`, `Ticket.Level` | any source, the page, the setup that chooses the hidden ones |
+| Types and their levels | `Board.Types` | `Type`, `Ticket.Level` | any source, the page's filters, the setup that chooses the hidden ones |
 | Moves that ask for values | `Can.Ask` | `Status.Asks` and `Move`, `Change.Move` and `With`, `Given` | any source, the page |
 | Fields of one ticket | `Can.Own` | `Detail.Own`, ids that begin with `own:` | any source, the page |
 | Values with ids | `Field.Options`, `Free` | `Offer` | any source, the page |

@@ -36,8 +36,12 @@ export const isEdited = (field: TaskField) => EDITED.has(field.kind)
 /** What can be chosen in a field. */
 export const choicesOf = (field: TaskField): TaskOption[] => field.options ?? field.values.map((value) => ({ value, label: value }))
 
-/** What the source takes for the words that somebody picked or typed. */
-export const valueOf = (field: TaskField | undefined, label: string) => field?.options?.find((one) => one.label === label)?.value ?? label
+/** What the source takes for the words that somebody picked or typed: the value of the option with
+ *  that label, if one alone has it. Otherwise the words go as they are, and the source says what is wrong. */
+export const valueOf = (field: TaskField | undefined, label: string) => {
+  const meant = field?.options?.filter((one) => one.label === label) ?? []
+  return meant.length === 1 ? meant[0].value : label
+}
 
 export const labelOf = (field: TaskField | undefined, value: string) => field?.options?.find((one) => one.value === value)?.label ?? value
 
