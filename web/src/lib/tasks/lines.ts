@@ -29,9 +29,34 @@ export class LineStore {
     return () => void this.listeners.delete(told)
   }
 
-  /** Whether something was typed that is not saved. What is on its way is not counted: it arrives
-   *  without the page too. */
-  hasUnsaved = () => [...this.drafts.values()].some(({ text, first, error, busy }) => !busy && (error !== '' || text.trim() !== first.trim()))
+  /** Whether something was typed that is not saved, or is still on its way. */
+  hasUnsaved = () => [...this.drafts.values()].some(({ text, first, error, busy }) => busy || error !== '' || text.trim() !== first.trim())
+
+  private isWriting = false
+  /** Whether the open ticket has other text that is not saved, such as a comment. */
+  hasText = () => this.isWriting
+  setText = (isWriting: boolean) => {
+    this.isWriting = isWriting
+    this.tell()
+  }
+
+  /** Waits until no line is on its way, at most this long. */
+  settled = (limit: number) =>
+    new Promise<void>((resolve) => {
+      const end = () => {
+        clearTimeout(timer)
+        leave()
+        resolve()
+      }
+      const look = () => [...this.drafts.values()].some(({ busy }) => busy) || end()
+      const timer = setTimeout(end, limit)
+      const leave = this.subscribe(look)
+      look()
+    })
+
+  private tell() {
+    this.listeners.forEach((told) => told())
+  }
 
   of(board: string, ticket: string): LineKeeper {
     const at = (field: string) => JSON.stringify([board, ticket, field])
@@ -40,7 +65,7 @@ export class LineStore {
       set: (field, draft) => {
         if (draft) this.drafts.set(at(field), draft)
         else this.drafts.delete(at(field))
-        this.listeners.forEach((told) => told())
+        this.tell()
       },
       subscribe: this.subscribe,
     }

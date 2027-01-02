@@ -5,20 +5,30 @@ import { useUnsaved } from '@/lib/workspace/edits'
 import type { NewTask } from './NewTaskDialog'
 import { LoseTextDialog } from './TaskQuestions'
 
-/** Asks before the page goes with what it keeps beyond one ticket: lines that were not saved, and a
- *  new ticket that is not made. */
-export function UnsavedTasks({ lines, draft }: { lines: LineStore; draft: NewTask }) {
+/** How long leaving waits for a line that is being saved, before it asks. */
+const SAVE_MS = 10_000
+
+/** Asks before the page goes with what was written on it: lines that were not saved, text of the open
+ *  ticket, and new tickets that are not made. A line that is only being left is saved first. */
+export function UnsavedTasks({ lines, drafts }: { lines: LineStore; drafts: Record<string, NewTask> }) {
   const hasLines = useSyncExternalStore(lines.subscribe, lines.hasUnsaved)
-  const hasDraft = Object.values(draft).some((values) => values.some((value) => value.trim() !== ''))
-  const isDirty = hasLines || hasDraft
-  useUnsaved(isDirty, '/tasks?')
+  const hasText = useSyncExternalStore(lines.subscribe, lines.hasText)
+  const hasDraft = Object.values(drafts).some((draft) => Object.values(draft).some((values) => values.some((value) => value.trim() !== '')))
+  const isKept = hasLines || hasDraft
+  useUnsaved(isKept, '/tasks?')
   const leaving = useBlocker({
-    // Asked at that moment: leaving a line saves it, which the page is not drawn for yet.
-    shouldBlockFn: ({ current, next }) => (hasDraft || lines.hasUnsaved()) && next.pathname !== current.pathname && next.pathname !== '/login',
-    enableBeforeUnload: () => isDirty,
+    shouldBlockFn: async ({ current, next }) => {
+      if (next.pathname === current.pathname || next.pathname === '/login') return false
+      // Leaving a line saves it. Done here, as a dialog would take the focus and save it while it asks.
+      if (lines.hasUnsaved() && document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
+      // The page stays meanwhile, so that it can show a question or a failure.
+      await lines.settled(SAVE_MS)
+      return hasDraft || lines.hasText() || lines.hasUnsaved()
+    },
+    enableBeforeUnload: () => isKept,
     // One that is there makes each step wait, also where there is nothing to lose.
-    disabled: !isDirty,
+    disabled: !isKept && !hasText,
     withResolver: true,
   })
-  return leaving.status === 'blocked' ? <LoseTextDialog what="What you typed in Tasks" onLeave={leaving.proceed} onStay={leaving.reset} /> : null
+  return leaving.status === 'blocked' ? <LoseTextDialog what="What you wrote in Tasks" onLeave={leaving.proceed} onStay={leaving.reset} /> : null
 }

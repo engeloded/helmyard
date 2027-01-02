@@ -39,8 +39,9 @@ afterEach(() => vi.unstubAllGlobals())
 const done = (key: string): TaskOutcome => ({ key, done: true })
 const answers = (...outcomes: TaskOutcome[][]) => outcomes.forEach((next) => taskApi.change.mockResolvedValueOnce(next))
 
+let history: ReturnType<typeof openPage>['history']
 async function openTicket(key = 'A-1') {
-  openPage(`?ticket=${key}`)
+  history = openPage(`?ticket=${key}`).history
   const panel = await screen.findByRole('region', { name: `Ticket ${key}` })
   await within(panel).findByRole('combobox', { name: 'Status' })
   return panel
@@ -460,5 +461,85 @@ describe('a new ticket', () => {
     await waitFor(() => expect(taskApi.create).toHaveBeenCalledWith('b', { title: ['Fresh'], type: ['Bug'] }))
     expect(await screen.findByRole('region', { name: 'Ticket A-2' })).toBeInTheDocument()
     expect(world.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'A-2 is created', description: 'Not taken over: Labels.' }))
+  })
+})
+
+describe('leaving Tasks', () => {
+  const typeTitle = (panel: HTMLElement) => {
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit title' }))
+    fireEvent.change(within(panel).getByRole('textbox', { name: 'Title' }), { target: { value: 'Better' } })
+  }
+  const leave = () => act(() => history.push('/elsewhere'))
+  const isGone = () => waitFor(() => expect(screen.queryByRole('region', { name: /^Ticket/ })).toBeNull())
+
+  it('saves the line that is being written, and asks nothing', async () => {
+    const panel = await openTicket()
+    typeTitle(panel)
+    answers([done('A-1')])
+    leave()
+    await isGone()
+    expect(taskApi.change).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('stays for the answer, and asks where the line was refused', async () => {
+    const panel = await openTicket()
+    typeTitle(panel)
+    let arrive: (outcomes: TaskOutcome[]) => void = () => {}
+    taskApi.change.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)))
+    leave()
+    await waitFor(() => expect(taskApi.change).toHaveBeenCalledTimes(1))
+    expect(panel).toBeInTheDocument()
+    await act(async () => arrive([{ key: 'A-1', done: false, error: 'Too long.' }]))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Leave without saving?')
+    fireEvent.click(screen.getByRole('button', { name: 'Stay' }))
+    expect(await within(panel).findByText(/Too long/)).toBeInTheDocument()
+    leave()
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave' }))
+    await isGone()
+    expect(taskApi.change).toHaveBeenCalledTimes(1)
+  })
+
+  it('still asks whether a ticket that somebody works on is changed', async () => {
+    const panel = await openTicket()
+    typeTitle(panel)
+    answers([{ key: 'A-1', done: false, confirm: true }], [done('A-1')])
+    leave()
+    fireEvent.click(await screen.findByRole('button', { name: 'Change it anyway' }))
+    await isGone()
+    expect(taskApi.change).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks once for a line and a comment together', async () => {
+    const panel = await openTicket()
+    typeTitle(panel)
+    answers([{ key: 'A-1', done: false, error: 'Too long.' }])
+    fireEvent.keyDown(within(panel).getByRole('textbox', { name: 'Title' }), { key: 'Enter' })
+    await within(panel).findByText(/Too long/)
+    fireEvent.change(within(panel).getByRole('textbox', { name: 'New comment' }), { target: { value: 'Half a' } })
+    leave()
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave' }))
+    await isGone()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('keeps a new ticket that is not made for its own board', async () => {
+    const other = boardOf({ id: 'c', name: 'Other' })
+    taskApi.boards.mockResolvedValue({ source: { id: 's', name: 'A source', none: '' }, boards: [boardOf(), other] })
+    const title = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'New ticket' }))
+      return within(await screen.findByRole('dialog')).getByLabelText('Title')
+    }
+    history = openPage('?board=b').history
+    fireEvent.change(await title(), { target: { value: 'Half a' } })
+    // Cancel would drop it. This is a slip.
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    act(() => history.push('/tasks?board=c'))
+    await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ board: 'c' }), expect.anything()))
+    expect(await title()).toHaveValue('')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    act(() => history.push('/tasks?board=b'))
+    await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ board: 'b' }), expect.anything()))
+    expect(await title()).toHaveValue('Half a')
   })
 })

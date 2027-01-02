@@ -127,11 +127,16 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
   const leaving = useBlocker({
     shouldBlockFn: ({ current, next }) => {
       const at = (place: { pathname: string; search: object }) => JSON.stringify([place.pathname, 'ticket' in place.search && place.search.ticket, 'board' in place.search && place.search.board])
-      return isDirty && next.pathname !== '/login' && at(current) !== at(next)
+      // UnsavedTasks asks when Tasks itself is left.
+      return isDirty && next.pathname === current.pathname && at(current) !== at(next)
     },
     enableBeforeUnload: () => isDirty,
     withResolver: true,
   })
+  useEffect(() => {
+    allLines.setText(isDirty)
+    return () => allLines.setText(false)
+  }, [allLines, isDirty])
   useUnsaved(isDirty, useRouterState({ select: (s) => withinOf(s.location.href, ['board', 'ticket']) }))
 
   const fields = useRef<HTMLDivElement>(null)

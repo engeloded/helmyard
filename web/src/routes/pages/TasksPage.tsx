@@ -55,13 +55,18 @@ export function TasksPage() {
   const { asking: question, save, saveMany } = useTaskChanges(board?.id, () => Promise.all([reread(), rereadTask()]))
   const openNow = useRef(open)
   openNow.current = open
+  const isGone = useRef(false)
+  useEffect(() => {
+    isGone.current = false
+    return () => void (isGone.current = true)
+  }, [])
   /** The lines that are being written or were not saved. They outlive the panel. */
   const [typed] = useState(() => new LineStore())
   /** Leaving a field saves it, so its ticket can be closed by the time that it fails. */
   const saveOne: typeof save = async (change) => {
     const saved = await save(change)
-    if (!saved.done && !saved.kept && openNow.current !== change.key) {
-      const isKept = board?.fields.some((field) => field.id === change.field && field.kind === 'line')
+    if (!saved.done && !saved.kept && (isGone.current || openNow.current !== change.key)) {
+      const isKept = !isGone.current && board?.fields.some((field) => field.id === change.field && field.kind === 'line')
       toast({ title: `${change.key} was not changed`, description: `${saved.error}${isKept ? ' What you typed is still there when you open it.' : ''}`, variant: 'destructive' })
     }
     return saved
@@ -76,12 +81,13 @@ export function TasksPage() {
   const [start, setStart] = useState<TicketStart | null>(null)
   const [choosing, setChoosing] = useState(false)
   const [dialog, setDialog] = useState<'new' | 'keys' | null>(null)
-  const [draft, setDraft] = useState<NewTask>({})
+  // By board, as each has fields of its own.
+  const [drafts, setDrafts] = useState<Record<string, NewTask>>({})
+  const setDraft = (draft: NewTask) => board && setDrafts((last) => ({ ...last, [board.id]: draft }))
   useEffect(() => {
     setSelected(NONE)
     setCurrent(undefined)
     setFolded(NONE)
-    setDraft({})
   }, [board?.id])
 
   const items = useMemo(() => list?.items ?? [], [list])
@@ -361,8 +367,8 @@ export function TasksPage() {
         />
       )}
       <TaskQuestions asking={question} board={board} />
-      <UnsavedTasks lines={typed} draft={draft} />
-      {board && dialog === 'new' && <NewTaskDialog board={board} tasks={items} draft={draft} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
+      <UnsavedTasks lines={typed} drafts={drafts} />
+      {board && dialog === 'new' && <NewTaskDialog board={board} tasks={items} draft={drafts[board.id] ?? {}} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
       {dialog === 'keys' && <KeysDialog onClose={() => setDialog(null)} />}
       {start && <LaunchDialog start={start} onClose={() => setStart(null)} />}
     </div>
