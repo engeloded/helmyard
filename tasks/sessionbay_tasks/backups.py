@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shlex
 import tempfile
 import time
 from dataclasses import dataclass
@@ -121,7 +122,16 @@ def _sum(path: Path) -> str:
 
 def take(path: Path, into: Path) -> None:
     """Copy a backup to *into*, which is private, so that opening it changes nothing at its
-    place. One that is not as its name says is refused; a renamed one tells nothing."""
+    place. One that is not as its name says is refused; a renamed one tells nothing.
+
+    A copy of the engine is one file. A database that was copied by hand can have what was written last in a ``-wal``
+    file beside it, without which an older state would be restored."""
+    side = Path(f"{path}-wal")
+    if side.is_file() and side.stat().st_size:
+        raise BoardError(
+            f"{side} holds changes that are not in {path}. Write them into it with: sqlite3 {shlex.quote(str(path))} "
+            "'PRAGMA wal_checkpoint(TRUNCATE)', and run this again"
+        )
     try:
         data = path.read_bytes()
     except OSError as exc:

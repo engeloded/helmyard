@@ -240,3 +240,17 @@ def test_a_new_project_does_not_hide_a_restored_board(published):
     published.file.unlink()
     said = published.home.refusal("project", "add", "shop", "--root", published.root, "--prefix", "SHOP", "--database")
     assert "there is a database for a project of this name" in said
+
+
+def test_a_hand_copy_with_changes_in_its_side_file_is_refused(published, tmp_path):
+    filled(published)
+    copy = tmp_path / "copied.db"
+    shutil.copy(published.path, copy)
+    side = Path(f"{copy}-wal")
+    side.write_bytes(b"what is not in the file yet")
+    told = published.home.refusal("project", "restore", "shop", "--backup", str(copy))
+    assert str(side) in told and "wal_checkpoint" in told
+    side.write_bytes(b"")
+    copy.unlink()
+    shutil.copy(published.home.data_of("backup", at=published.root)["file"], copy)
+    assert restore(published, "--backup", str(copy))["ok"]
