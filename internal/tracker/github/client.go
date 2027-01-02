@@ -96,7 +96,7 @@ func (c *Client) look(ctx context.Context, query string, variables map[string]an
 
 // ask also returns the errors that came beside the data.
 func (c *Client) ask(ctx context.Context, query string, variables map[string]any, into any) ([]gqlError, error) {
-	body, err := c.run(ctx, map[string]any{"query": query, "variables": variables})
+	body, header, err := c.run(ctx, map[string]any{"query": query, "variables": variables})
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +109,7 @@ func (c *Client) ask(ctx context.Context, query string, variables map[string]any
 	}
 	for _, e := range answer.Errors {
 		if e.Type == "RATE_LIMITED" {
-			return nil, &tracker.Error{Reason: tracker.Limited, Message: limited(minWait), Wait: minWait}
+			return nil, tooMany(header, time.Now()) // GraphQL says it with 200
 		}
 	}
 	if len(answer.Errors) > 0 && (len(answer.Data) == 0 || string(answer.Data) == "null") {
@@ -229,14 +229,14 @@ func (c *Client) environment() []string {
 
 // run sends one request to GraphQL, for changes too, through gh and returns the body of a successful answer. What is sent goes over its
 // standard input, never into its arguments, and what it prints is never logged.
-func (c *Client) run(ctx context.Context, in any) ([]byte, error) {
+func (c *Client) run(ctx context.Context, in any) ([]byte, http.Header, error) {
 	program, err := c.Program()
 	if err != nil {
-		return nil, tracker.Fail(tracker.NotSetUp, messageNoProgram)
+		return nil, nil, tracker.Fail(tracker.NotSetUp, messageNoProgram)
 	}
 	input, err := json.Marshal(in)
 	if err != nil {
-		return nil, broken()
+		return nil, nil, broken()
 	}
 	timeout := c.Timeout
 	if timeout == 0 {
@@ -253,22 +253,22 @@ func (c *Client) run(ctx context.Context, in any) ([]byte, error) {
 	cmd.Stdout = out
 	ran := cmd.Run()
 	if out.over {
-		return nil, broken()
+		return nil, nil, broken()
 	}
 	// The answer is read first: with an error of GitHub's gh ends with 1 and still prints it.
 	code, header, body, ok := splitAnswer(out.kept.Bytes())
 	var exit *exec.ExitError
 	switch {
 	case ok:
-		return body, c.statusError(code, header, body, time.Now())
+		return body, header, c.statusError(code, header, body, time.Now())
 	case ctx.Err() != nil:
-		return nil, tracker.Fail(tracker.Timeout, messageTimeout)
+		return nil, nil, tracker.Fail(tracker.Timeout, messageTimeout)
 	case errors.As(ran, &exit) && exit.ExitCode() == 4:
-		return nil, tracker.Fail(tracker.Login, c.words(messageLogin, messageLoginToken))
+		return nil, nil, tracker.Fail(tracker.Login, c.words(messageLogin, messageLoginToken))
 	case ran == nil:
-		return nil, broken()
+		return nil, nil, broken()
 	}
-	return nil, tracker.Fail(tracker.Unreachable, messageOffline)
+	return nil, nil, tracker.Fail(tracker.Unreachable, messageOffline)
 }
 
 // splitAnswer reads what "gh api -i" prints: the status line, the headers, an empty line, the body.

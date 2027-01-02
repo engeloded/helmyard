@@ -108,28 +108,30 @@ func lacksScope(header http.Header) bool {
 	return len(wanted) > 0 && len(header.Values("X-Oauth-Scopes")) > 0 && !slices.ContainsFunc(wanted, func(s string) bool { return slices.Contains(has, s) })
 }
 
-func (c *Client) statusError(code int, header http.Header, body []byte, now time.Time) error {
-	tooMany := func() error {
-		wait := minWait
-		if seconds, err := strconv.ParseInt(header.Get("Retry-After"), 10, 32); err == nil {
-			wait = time.Duration(seconds) * time.Second
-		} else if at, err := strconv.ParseInt(header.Get("X-Ratelimit-Reset"), 10, 64); err == nil && header.Get("X-Ratelimit-Remaining") == "0" {
-			wait = time.Unix(at, 0).Sub(now)
-		}
-		wait = min(max(wait, minWait), maxWait)
-		return &tracker.Error{Reason: tracker.Limited, Message: limited(wait), Wait: wait}
+// tooMany is the error for a limit, with the wait that the headers ask for.
+func tooMany(header http.Header, now time.Time) error {
+	wait := minWait
+	if seconds, err := strconv.ParseInt(header.Get("Retry-After"), 10, 32); err == nil {
+		wait = time.Duration(seconds) * time.Second
+	} else if at, err := strconv.ParseInt(header.Get("X-Ratelimit-Reset"), 10, 64); err == nil && header.Get("X-Ratelimit-Remaining") == "0" {
+		wait = time.Unix(at, 0).Sub(now)
 	}
+	wait = min(max(wait, minWait), maxWait)
+	return &tracker.Error{Reason: tracker.Limited, Message: limited(wait), Wait: wait}
+}
+
+func (c *Client) statusError(code int, header http.Header, body []byte, now time.Time) error {
 	switch {
 	case code >= 200 && code < 300:
 		return nil
 	case code == http.StatusUnauthorized:
 		return tracker.Fail(tracker.Login, c.words(messageLogin, messageLoginToken))
 	case code == http.StatusTooManyRequests:
-		return tooMany()
+		return tooMany(header, now)
 	case code == http.StatusForbidden:
 		switch {
 		case header.Get("Retry-After") != "" || header.Get("X-Ratelimit-Remaining") == "0" || strings.Contains(strings.ToLower(string(body)), "secondary rate limit"):
-			return tooMany()
+			return tooMany(header, now)
 		// The header can also say "partial-results", which is no reason for a refusal.
 		case strings.HasPrefix(header.Get("X-Github-Sso"), "required"):
 			return tracker.Fail(tracker.Login, c.words(messageSSO, messageSSOToken))
