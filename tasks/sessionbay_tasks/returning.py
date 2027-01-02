@@ -25,7 +25,7 @@ from sessionbay_tasks.migration import Plan
 from sessionbay_tasks.projects import Places, Registry
 from sessionbay_tasks.settings import FILES, SQLITE, Project
 from sessionbay_tasks.sqlite_backend import SqliteBackend
-from sessionbay_tasks.ticket_file import file_name, parse_ticket
+from sessionbay_tasks.ticket_file import file_name, parse_ticket, read_own_file
 
 
 def write_back(places: Places, name: str, *, apply: bool = False) -> dict[str, Any]:
@@ -176,7 +176,7 @@ def _unknown(files: FilesBackend, target: Project, stored: Sequence[Stored]) -> 
 def _text(path: Path) -> str | None:
     """As a reader sees it, for whom every line end is the same. None if it is no text."""
     try:
-        return path.read_text(encoding="utf-8")
+        return read_own_file(path)
     except UnicodeError:
         return None
 
@@ -185,7 +185,7 @@ def _members(files: FilesBackend, folder: Path, one: Stored) -> str:
     """The file that is there also has a date, which no database keeps."""
     try:
         if chunk_sidecar.read(folder, one.ticket.id) == list(one.members):
-            return chunk_sidecar.path_for(folder, one.ticket.id).read_text(encoding="utf-8")
+            return read_own_file(chunk_sidecar.path_for(folder, one.ticket.id))
     except TaskCoreError:
         pass
     return chunk_sidecar.render(one.ticket.id, one.members, date.today().isoformat())

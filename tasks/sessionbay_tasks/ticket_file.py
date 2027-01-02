@@ -329,7 +329,9 @@ def open_own_file(path: Path, flags: int) -> int:
     return fd
 
 
-def _read_own_file(path: Path) -> str:
+def read_own_file(path: Path) -> str:
+    """The text of such a file. A repository can hold a link where a file of the board is expected, to a file
+    outside of it, whose text would then be shown or committed."""
     fd = open_own_file(path, os.O_RDONLY)
     try:
         stream = os.fdopen(fd, encoding="utf-8")
@@ -397,7 +399,7 @@ def parse_file(
     if not name:
         return None
     try:
-        text = _read_own_file(path)
+        text = read_own_file(path)
     except OSError:
         if require_complete:
             raise
@@ -433,7 +435,7 @@ def parse_legacy_file(
 ) -> tuple[Ticket, dict[str, str]] | None:
     """A ticket whose file has another name, known by its heading."""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = read_own_file(path)
     except OSError:
         return None
     heading = project.ids.heading.search(text)

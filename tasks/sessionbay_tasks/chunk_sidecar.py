@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from sessionbay_tasks.errors import CorruptChunkSidecarError
+from sessionbay_tasks.ticket_file import read_own_file
 
 DIR_NAME = "chunks"
 
@@ -42,7 +43,7 @@ def read(tasks_dir: Path, epic_id: str) -> list[str] | None:
     if not sidecar.is_file():
         return None
     try:
-        payload = json.loads(sidecar.read_text(encoding="utf-8"))
+        payload = json.loads(read_own_file(sidecar))
     except (OSError, ValueError) as exc:
         raise CorruptChunkSidecarError(str(sidecar), f"invalid JSON ({exc})") from exc
     members = payload.get("members") if isinstance(payload, dict) else None

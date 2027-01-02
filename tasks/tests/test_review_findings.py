@@ -7,6 +7,7 @@ import json
 import pytest
 
 from sessionbay_tasks import cli
+from sessionbay_tasks.errors import BoardError, TaskCoreError
 from sessionbay_tasks.index_file import build_row
 from sessionbay_tasks.model import Priority
 from sessionbay_tasks.ticket_file import author_text, render
@@ -183,3 +184,36 @@ def test_only_the_own_row_of_the_index_goes(tmp_path, checkout):
     lines = index.read_text().splitlines()
     assert all(line in lines for line in [*others, *example])
     assert sum(line.startswith("| [DEMO-001](todo/DEMO-001-P0") for line in lines) == 1
+
+
+# ---------------------------------------------------------------------- links
+
+
+@pytest.mark.parametrize("linked", ["INDEX.md", "todo/notes.md", "chunks/DEMO-001.json", "_history/001.md"])
+def test_no_write_goes_through_a_link(tmp_path, checkout, linked):
+    folder = tmp_path / "files"
+    write_ticket_file(folder, make_ticket(1))
+    outside = tmp_path / "outside"
+    outside.write_text("## In Progress\n\n| a |\n|---|\n")
+    link = folder / linked
+    link.parent.mkdir(exist_ok=True)
+    link.symlink_to(outside)
+    backend = files_backend(folder, checkout=checkout)
+    writes = (
+        lambda: backend.create_next(new()), lambda: backend.update("1", priority=Priority.P0),
+        lambda: backend.archive("1"), backend.make_board,
+    )
+    for write in writes:
+        with pytest.raises(BoardError, match="is a link"):
+            write()
+    assert outside.read_text().startswith("## In Progress\n\n| a |") and link.is_symlink()
+
+
+def test_a_linked_detail_text_is_not_shown(tmp_path, checkout):
+    folder = tmp_path / "files"
+    write_ticket_file(folder, make_ticket(1))
+    (tmp_path / "outside").write_text("# DEMO-001: x\n\n| Ticket | DEMO-001 |\n")
+    (folder / "_history").mkdir()
+    (folder / "_history/001.md").symlink_to(tmp_path / "outside")
+    with pytest.raises(TaskCoreError, match="unreadable"):
+        files_backend(folder, checkout=checkout).history("1")
