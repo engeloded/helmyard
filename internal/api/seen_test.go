@@ -1,6 +1,8 @@
 package api
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -80,47 +82,40 @@ func TestTheListSaysHowEachStandsAndCountsQuestions(t *testing.T) {
 	}
 }
 
-func TestUnreadReopensOnlyTheIdleTurnTheMenuShowed(t *testing.T) {
+func TestAnIdleConversationCanBeMarkedUnread(t *testing.T) {
 	r := newRig(t)
-	r.add("a", func(s *store.Session) { s.State = store.StateRunning; s.ConversationID = "conversation-a" })
-	turn := store.SeenTurn{ConversationID: "conversation-a", TurnEndedAt: time.Now()}
-	r.server.cfg.SeenEnds = func() map[string]SeenEnd {
-		return map[string]SeenEnd{"a": {Key: "end", Seen: turn}}
-	}
-	r.check(r.store.SeeTurn("a", turn.ConversationID, turn.TurnEndedAt))
-	call := func(key string, want int) {
+	r.add("a")
+	r.add("unwritten", func(s *store.Session) { s.ConversationID = "" })
+	call := func(id, key string, want int) {
 		t.Helper()
-		if status, raw := r.call("POST", "/api/sessions/a/unread", `{"key":"`+key+`"}`); status != want {
+		if status, raw := r.call("POST", "/api/sessions/"+id+"/unread", `{"key":"`+key+`"}`); status != want {
 			t.Fatalf("%d %s, want %d", status, raw, want)
 		}
 	}
-	call("", 400)
-	call("different", 409)
-	later := turn.TurnEndedAt.Add(time.Second)
-	r.check(r.store.SeeTurn("a", turn.ConversationID, later))
-	call("end", 409)
+	key := notifier.UnreadKey("conversation-a")
+	offered := func(activity watcher.Activity, want bool) {
+		t.Helper()
+		r.activity = map[string]watcher.Activity{"a": activity, "unwritten": activity}
+		r.check(r.server.Refresh(0))
+		for _, live := range r.server.feed.current().Sessions {
+			if got := live.SeenEndKey != ""; got != (want && live.ID == "a") {
+				t.Fatalf("%s while %q: %q", live.ID, activity, live.SeenEndKey)
+			}
+		}
+	}
+	offered(watcher.Idle, false) // no file of the conversation yet
+	call("a", key, 409)
+	r.sup.file = filepath.Join(t.TempDir(), "conversation.jsonl")
+	r.check(os.WriteFile(r.sup.file, []byte("{}\n"), 0o600))
+	offered(watcher.Working, false)
+	call("a", key, 409)
+	offered(watcher.Idle, true)
+	call("a", "", 400)
+	call("a", "different", 409)
+	call("a", key, 204)
 	seen, err := r.store.SeenTurns()
 	r.check(err)
-	if !seen["a"].TurnEndedAt.Equal(later) {
-		t.Fatalf("the later read was lost: %+v", seen)
-	}
-	turn.TurnEndedAt = later
-	call("end", 204)
-	seen, err = r.store.SeenTurns()
-	r.check(err)
-	if !seen["a"].Unread {
-		t.Fatalf("still seen: %+v", seen)
-	}
-	r.check(r.store.SeeTurn("a", turn.ConversationID, later.Add(-time.Second)))
-	seen, err = r.store.SeenTurns()
-	r.check(err)
-	if !seen["a"].Unread {
-		t.Fatalf("an older read cleared the manual unread: %+v", seen)
-	}
-	r.check(r.store.SeeTurn("a", turn.ConversationID, later))
-	seen, err = r.store.SeenTurns()
-	r.check(err)
-	if seen["a"].Unread || !seen["a"].TurnEndedAt.Equal(later) {
-		t.Fatalf("the reopened turn was not read again: %+v", seen)
+	if got := seen["a"]; !got.Unread || got.ConversationID != "conversation-a" {
+		t.Fatalf("%+v", seen)
 	}
 }

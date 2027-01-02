@@ -33,6 +33,8 @@ type Options struct {
 	// Hooks, VSCode, Browser and Service are the answers given as flags; nil is none.
 	Hooks, VSCode, Browser, Service *bool
 	AcceptLicense, DryRun           bool
+	// OtherHome allows the data folder of a SessionBay in another home.
+	OtherHome bool
 	// Login prints how to log a browser in.
 	Login func(dataDir string) error
 	// Listen is the address of this machine at which others may reach it, "" for none that was given.
@@ -139,7 +141,17 @@ func (in *installation) prepare(ctx context.Context) error {
 	if in.m, err = in.earlier(); err != nil {
 		return err
 	}
-	in.service = choose(in.o.Service, in.m.Answers.Service, true)
+	// A stale manifest is that of this home's earlier folder, and not of the chosen one. When this home's
+	// program is listed the user allowed it before, and an update cannot give the flag again.
+	if in.stale == "" && in.m.Files[in.p.program] == "" {
+		if other := in.h.foreign(in.m, in.p); other != "" {
+			if !in.o.OtherHome {
+				return in.h.notYours("install", other, in.p)
+			}
+			in.h.say("warning: the data in %s belongs to the SessionBay at %s too", in.p.data, other)
+		}
+	}
+	in.service = choose(in.o.Service, in.m.service(in.p), true)
 	if in.o.Listen != "" {
 		switch {
 		case !in.service:
@@ -305,7 +317,7 @@ func (in *installation) begin(context.Context) error {
 		return err
 	}
 	in.m.Version, in.m.Commit = in.o.Version, in.o.Commit
-	in.m.Answers.Service = &in.service
+	in.m.answerService(in.p, in.service)
 	if in.h.Editor != nil && in.o.VSCode != nil {
 		in.m.Answers.VSCode = &in.vscode
 	}

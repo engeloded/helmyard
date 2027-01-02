@@ -1,12 +1,54 @@
 ---
 name: run-isolated-app
-description: Starts a build of this repository beside the installed one, with its own data, tmux server and port, to try a change by hand, look at pages at desktop and phone size, or test with the real Claude Code or Codex. Use after a change to a page or to how agents are started, read or typed into, to run, screenshot or verify the app, and for live tests with real agents or a new version of them.
+description: How to run SessionBay for a test without reaching the installed one, which is the user's production system. Use before you try sessionbay or its taskctl by hand or in a script, above all install, uninstall, --purge, update or anything that deletes; after a change to a page or to how agents are started, read or typed into, to run, screenshot or verify the app; and for live tests with real agents or a new version of them.
 ---
 
 # Run the app in isolation
 
-The user works in an installed copy of this program on the same computer. Never start, stop, update or configure that one, and never
-start a build of yours without the isolation below: it would take over their data and sessions.
+The installed SessionBay on this computer is **production**: the user works in it, and you probably run inside one of its sessions.
+Never start, stop, update, configure or uninstall it, and never run a build of yours without the isolation below: it would take over
+their data and sessions. Only what the user or SessionBay itself asked of you as its agent goes to the installed one, such as answering
+a message with `"$SESSIONBAY_BIN" send` or work on a real ticket. That is never a test.
+
+## Test or production
+
+**A private `HOME` is not enough.** A shell in a session inherits `SESSIONBAY_DATA_DIR`, which names the real data and wins over
+`HOME`. It also has `SESSIONBAY_BIN`, `SESSIONBAY_SESSION_ID`, `SESSIONBAY_RUN_ID`, `TMUX` and `XDG_RUNTIME_DIR` (the real tmux socket
+and service manager), and a `PATH` on which `sessionbay` is the installed one, and a `taskctl` is not that of your build. Do not unset them one by one, since
+the next one is forgotten: start from nothing with `env -i`.
+
+| You want to | Do it with |
+|---|---|
+| Try the app or a command | `scripts/instance.py`, below. `FOLDER/app` has a clean environment |
+| Run a script or a command without a daemon | The clean environment below |
+| Try `install`, `uninstall`, `--purge`, `update` or `hooks install` | `go test ./internal/install ./internal/hooks`, which have a made-up host and home, or the throwaway machines of `make e2e-lxc` and `make e2e-vm` (`CONTRIBUTING.md`). Not by hand on this computer, also not with private folders: the service has the same name in every home |
+
+```sh
+# Once, in the worktree, after "make build". It prints the path of a program that runs a command in a clean environment.
+T=$(scripts/dev.sh tmp NAME) && mkdir -m 700 "$T/home" "$T/data" "$T/run" && touch "$T/config.yaml" &&
+cat >"$T/private" <<END && chmod 700 "$T/private" && echo "$T/private"
+#!/bin/sh
+exec env -i HOME='$T/home' PATH='$PWD/bin:/usr/bin:/bin' SHELL=/bin/sh LANG=C.UTF-8 TERM=xterm-256color \\
+    SESSIONBAY_CONFIG='$T/config.yaml' SESSIONBAY_DATA_DIR='$T/data' SESSIONBAY_TMUX_DIR='$T/run' SESSIONBAY_ADDR=127.0.0.1:0 "\$@"
+END
+```
+
+Then, with the printed path, also for a whole script:
+
+```sh
+T/private sh -c 'command -v sessionbay; echo "$HOME"; echo "$SESSIONBAY_DATA_DIR"'   # the check
+T/private sessionbay tasks status                                                    # taskctl is "sessionbay taskctl"
+T/private sh my-test.sh
+```
+
+**Before a command that deletes, stops or overwrites**, run the check with the same `T/private`, as a command of its own, and read it:
+the program has to be in your worktree, and both folders in your `.dev/tmp` folder. If one is not, or you are not sure, do not run
+it. Write out the folder in an `rm`, and give `tmux` its `-S`. That the program asks or refuses is no protection to count on,
+and its flag `--other-home`, which overrides such a refusal, is the user's to ask for and never yours to add.
+
+- `ssh` takes the user's keys and settings whatever `HOME` says, so do not run `servers add` against a real host.
+- Reading counts too: `tasks status` or `sessionbay taskctl` without the isolation opens the real data.
+- If a command did reach production, stop, change nothing more, and tell the user which command and what it touched.
 
 ## Start and stop
 

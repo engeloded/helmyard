@@ -247,12 +247,7 @@ func (o *oldInstall) shortcuts(addr, method, body string) string {
 
 func TestMigration(t *testing.T) {
 	needSystemdStubs(t)
-	before := untouched(t)
-	defer func() {
-		if after := untouched(t); after != before {
-			t.Errorf("the account's own files changed:\n%s\nwere\n%s", after, before)
-		}
-	}()
+	keepAccount(t)
 	source := sourceCopy(t)
 	pages(t, source)
 	key := newKey(t)

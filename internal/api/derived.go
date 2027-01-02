@@ -37,7 +37,7 @@ type Live struct {
 	// ActivityHeld says that Activity is how the session stood a moment ago and nothing tells
 	// how it stands now: what must be sure of the state takes it as unknown.
 	ActivityHeld bool `json:"activity_held,omitempty"`
-	// SeenEndKey identifies the finished turn that can be marked unread.
+	// SeenEndKey is there while the session can be marked unread, and is what marking it names.
 	SeenEndKey string `json:"seen_end_key,omitempty"`
 	// Quota is how much of its usage limits a running Codex last wrote is used.
 	Quota []harness.QuotaWindow `json:"quota,omitempty"`
@@ -177,7 +177,6 @@ func (s *Server) Refresh(unparseable int) error {
 		paused = s.cfg.Paused()
 	}
 	activity := s.activities()
-	seenEnds := s.seenEnds()
 	mail, err := s.waitingMail()
 	if err != nil {
 		return err
@@ -211,7 +210,10 @@ func (s *Server) Refresh(unparseable int) error {
 		if limit, ok := paused[row.ID]; ok {
 			one.Paused = &limit
 		}
-		one.SeenEndKey = seenEnds[row.ID].keyFor(one)
+		// Marking is the user's own reminder: any idle conversation in which something was written takes it.
+		if one.Activity == watcher.Idle && !one.AgentExited && one.Paused == nil && row.ConversationID != "" && one.LastActivity != nil {
+			one.SeenEndKey = notifier.UnreadKey(row.ConversationID)
+		}
 		out.Sessions = append(out.Sessions, one)
 		member := overview.Member{ID: row.ID, Waits: waits[row.ID]}
 		if one.LastActivity != nil {

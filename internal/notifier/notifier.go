@@ -159,6 +159,10 @@ func TurnKey(ask watcher.Ask) string {
 	return ask.Conversation + "|" + ask.TurnEnd.UTC().Format(time.RFC3339Nano)
 }
 
+// UnreadKey is the TurnKey of a conversation that the user marked unread, and what the page names to mark
+// it. It is one for each conversation, so that a page that stays open on it keeps the mark.
+func UnreadKey(conversation string) string { return conversation + "|unread" }
+
 // describe makes the wait and the alert of one ask.
 func describe(ask watcher.Ask, rows map[string]store.Session) (Wait, Event) {
 	row, known := rows[ask.SessionID]
@@ -173,6 +177,9 @@ func describe(ask watcher.Ask, rows map[string]store.Session) (Wait, Event) {
 	}
 	if ask.Asks == marker.Message {
 		w.TurnKey = TurnKey(ask)
+		if ask.ReadAgain {
+			w.TurnKey, w.Message = UnreadKey(ask.Conversation), "Marked unread"
+		}
 		if w.Prompt = ending(ask.Prompt); w.Prompt != "" {
 			w.Message = "Finished"
 		}

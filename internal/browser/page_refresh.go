@@ -16,6 +16,9 @@ func (p *pane) refreshPageLocked(paint bool) {
 	if still := p.inputStill; paint && still != nil && still.capturing {
 		p.armInputStillLocked(still.session)
 	}
+	if refresh := p.resizeRefresh; paint && refresh != nil && refresh.taking {
+		p.scheduleResizeRefreshLocked()
+	}
 	if !p.refreshing {
 		p.refreshing = true
 		go p.refreshPage()

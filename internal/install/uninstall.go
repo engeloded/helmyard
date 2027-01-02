@@ -19,6 +19,8 @@ import (
 // Removal is one uninstall.
 type Removal struct {
 	StopSessions, Purge bool
+	// OtherHome allows the data folder of a SessionBay in another home.
+	OtherHome bool
 	// After is for tests: an error cuts the uninstall off after the named step.
 	After func(step string) error
 }
@@ -28,7 +30,8 @@ type removal struct {
 	h             *Host
 	p             paths
 	m             *manifest
-	installed     bool // there is a manifest
+	installed     bool   // there is a manifest
+	other         string // the program in another home that uses this data too
 	sessions      []string
 	lingerOff     bool
 	purge         *purge // nil without --purge
@@ -65,7 +68,7 @@ func Uninstall(ctx context.Context, h *Host, r Removal) error {
 		name string
 		do   func(context.Context) error
 	}{
-		{"sessions", u.stopSessions}, {"unit", u.removeUnit}, {"remote", u.undoRemote}, {"hooks", func(ctx context.Context) error { return h.removeHooks(ctx, u.m) }},
+		{"sessions", u.stopSessions}, {"unit", u.removeUnit}, {"remote", u.undoRemote}, {"hooks", func(ctx context.Context) error { return h.removeHooks(ctx, u.m, u.p) }},
 		{"tmux", func(ctx context.Context) error { return h.endTmux(ctx, u.p) }}, {"editor", u.removeEditor},
 		{"browser", func(context.Context) error { return browserruntime.New(u.p.data).Remove() }},
 		{"tasks", u.removeTasks},
@@ -89,6 +92,16 @@ func (u *removal) prepare(ctx context.Context, r Removal) error {
 	}
 	if u.m, err = readManifest(u.p.manifest()); err != nil {
 		return err
+	}
+	if u.other = u.h.foreign(u.m, u.p); u.other != "" {
+		if !r.OtherHome {
+			return u.h.notYours("uninstall", u.other, u.p)
+		}
+		u.h.say("warning: the data in %s belongs to the SessionBay at %s too. The sessions, the remote access, "+
+			"VS Code, Chromium and the ticket engine go for both, and its service can be stopped: sessionbay install there starts it again", u.p.data, u.other)
+		if r.Purge {
+			u.h.say("warning: --purge also deletes the record of that install, so its program, service and hooks can then only be removed by hand")
+		}
 	}
 	if u.installed = u.m != nil; !u.installed {
 		u.m = &manifest{}
@@ -139,7 +152,12 @@ func (u *removal) deleteData(context.Context) error {
 }
 
 func (u *removal) finish() error {
-	if err := removeFile(u.p.manifest()); err != nil {
+	if u.other != "" && u.purge == nil {
+		u.m.leaveTo(u.other, u.p)
+		if err := u.m.save(u.p.manifest()); err != nil {
+			return err
+		}
+	} else if err := removeFile(u.p.manifest()); err != nil {
 		return err
 	}
 	if u.purge != nil {
@@ -347,7 +365,7 @@ func (u *removal) removeProgram(context.Context) error {
 
 // askLinger asks whether to turn off what the install turned on. Without an answer it stays.
 func (u *removal) askLinger(ctx context.Context) {
-	if !u.m.Linger || !u.h.Terminal || !u.h.manager().Linger(ctx, u.h.UID) {
+	if u.other != "" || !u.m.Linger || !u.h.Terminal || !u.h.manager().Linger(ctx, u.h.UID) {
 		return
 	}
 	off, err := u.h.ask("The install turned linger on; other services may rely on it by now. Turn it off?", false)
