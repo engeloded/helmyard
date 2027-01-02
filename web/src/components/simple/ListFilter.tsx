@@ -130,7 +130,7 @@ function Counts({ count, waits, offline }: { count: number; waits?: number; offl
   )
 }
 
-const NOTE = 'flex items-center gap-2 py-1 pl-2.5 pr-1 text-[13px] leading-[1.125rem]'
+const NOTE = 'flex items-center gap-2 py-1 pl-2.5 pr-1 text-sm leading-[1.125rem]'
 
 interface NotesProps {
   source: SessionSource
@@ -155,7 +155,7 @@ export function FilterNotes({ source, shown, server, onClear }: NotesProps) {
           <span className="min-w-0 flex-1 truncate">
             {hidden} more {hidden === 1 ? 'needs' : 'need'} you
           </span>
-          <Button variant="ghost" size="sm" className="min-tap-44 h-7 shrink-0 px-2 text-[13px] text-inherit" onClick={onClear}>
+          <Button variant="ghost" size="sm" className="min-tap-44 h-7 shrink-0 px-2 text-sm text-inherit" onClick={onClear}>
             Show all
           </Button>
         </Alert>

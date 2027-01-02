@@ -13,7 +13,7 @@ export function CopyButton({ text, what }: { text: string; what: string }) {
   return (
     <button
       type="button"
-      className="min-tap-44 rounded-sm px-2.5 py-1 text-[13px] hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="min-tap-44 rounded-sm px-2.5 py-1 text-sm hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       aria-label={copying.says ? undefined : `Copy ${what}`}
       onClick={() => void copy(text)}
     >
@@ -62,7 +62,7 @@ export function CopyMessage({ entries, conversation, what, className }: CopyMess
       )}
     >
       <Icon aria-hidden="true" className="h-[15px] w-[15px]" />
-      <span aria-live="polite" className="absolute right-full top-0 whitespace-nowrap bg-inherit pl-2 pr-1 text-[13px] font-normal leading-6 empty:hidden">
+      <span aria-live="polite" className="absolute right-full top-0 whitespace-nowrap bg-inherit pl-2 pr-1 text-xs font-normal leading-6 empty:hidden">
         {copying.says}
       </span>
     </button>

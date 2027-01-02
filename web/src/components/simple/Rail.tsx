@@ -38,7 +38,7 @@ interface RailProps {
   onExpand: () => void
 }
 
-const TILE = 'relative grid h-[2.625rem] w-[2.625rem] shrink-0 place-items-center rounded-[0.8125rem] bg-secondary text-[13px] font-semibold text-secondary-foreground outline-none hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring'
+const TILE = 'relative grid h-[2.625rem] w-[2.625rem] shrink-0 place-items-center rounded-[0.8125rem] bg-secondary text-sm font-semibold text-secondary-foreground outline-none hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring'
 const AMBER_TILE = 'bg-warning-soft text-warning-foreground shadow-[inset_0_0_0_1px_hsl(var(--warning-border))]'
 const keyOf = ({ server, wait }: OutsideWait) => `outside ${server} ${wait.key}`
 
@@ -46,7 +46,7 @@ function TileTip({ name, told, blocked }: { name: string; told: string; blocked:
   return (
     <>
       <span className="block font-medium">{name}</span>
-      <span className={cn('block text-[13px] first-letter:uppercase', blocked ? 'text-warning-foreground' : 'text-muted-foreground')}>{told}</span>
+      <span className={cn('block text-xs first-letter:uppercase', blocked ? 'text-warning-foreground' : 'text-muted-foreground')}>{told}</span>
     </>
   )
 }
@@ -142,7 +142,7 @@ export function Rail({ bell, install, onNew, onExpand, phone }: RailProps) {
     <>
       <div className="flex shrink-0 flex-col items-center gap-1 pb-1.5">
         <Tip label={phone ? undefined : 'Open the sidebar'} side="right">
-          <Button variant="ghost" size="icon" className={cn(button, phone && 'h-12 w-auto flex-col gap-0.5 px-1 text-[10px]')} aria-label={phone ? 'Sessions' : 'Open the sidebar'} data-sidebar-toggle onClick={onExpand}>
+          <Button variant="ghost" size="icon" className={cn(button, phone && 'h-12 w-auto flex-col gap-0.5 px-1 text-xs')} aria-label={phone ? 'Sessions' : 'Open the sidebar'} data-sidebar-toggle onClick={onExpand}>
             <PanelLeftOpen aria-hidden="true" className="h-5 w-5" />
             {phone && 'Sessions'}
           </Button>

@@ -24,7 +24,7 @@ export function ProjectList({ projects, starters, quick }: { projects: Project[]
                     to="/history"
                     search={{ folder: project.folder }}
                     title={`The sessions of ${project.folder}`}
-                    className="relative min-w-0 truncate text-[15px] font-semibold tracking-[-0.01em] underline-offset-2 after:absolute after:-inset-x-2 after:-top-3 after:h-11 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="relative min-w-0 truncate text-base font-semibold tracking-[-0.01em] underline-offset-2 after:absolute after:-inset-x-2 after:-top-3 after:h-11 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {project.name}
                   </Link>

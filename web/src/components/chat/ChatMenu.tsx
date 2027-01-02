@@ -103,7 +103,7 @@ export function ChatMenu({ catalogue, blocked, onUnblock, onRun, onWrite, onWrit
     const row = (c: ChatCommand) => (
       <Row key={c.name} disabled={blocked !== null && goesOut(c)} onChoose={() => choose(c)}>
         <span className="block max-w-full truncate font-medium">{c.name}</span>
-        {c.description && <span className="line-clamp-2 text-[13px] text-muted-foreground">{c.description}</span>}
+        {c.description && <span className="line-clamp-2 text-xs text-muted-foreground">{c.description}</span>}
       </Row>
     )
     if (asking) {
@@ -192,7 +192,7 @@ export function ChatMenu({ catalogue, blocked, onUnblock, onRun, onWrite, onWrit
         {/* The search field would open the keyboard over half of the list. */}
         <SheetContent side="bottom" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={onCloseAutoFocus} className="flex max-h-[85dvh] flex-col gap-0 overflow-y-auto rounded-t-xl px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-4">
           <SheetTitle className="px-2 pr-12 text-base">Commands</SheetTitle>
-          <SheetDescription className="px-2 pb-3 pr-12 text-[13px]">What the agent offers in this session.</SheetDescription>
+          <SheetDescription className="px-2 pb-3 pr-12 text-xs">What the agent offers in this session.</SheetDescription>
           <div className="contents" onKeyDownCapture={onKeyDownCapture}>{list(SheetRow)}</div>
         </SheetContent>
       </Sheet>

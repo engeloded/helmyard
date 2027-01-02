@@ -17,7 +17,7 @@ function Failure({ job }: { job: EditorJob }) {
       {job.steps.length > 0 && (
         <details>
           <summary className="cursor-pointer">Details</summary>
-          <pre className="mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted px-3 py-2 text-[13px] text-foreground">{job.steps.join('\n')}</pre>
+          <pre className="mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted px-3 py-2 font-mono text-[13px] text-foreground">{job.steps.join('\n')}</pre>
         </details>
       )}
     </div>

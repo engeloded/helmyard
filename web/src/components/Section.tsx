@@ -19,7 +19,7 @@ export function Section({ title, aside, badge, className, collapsible = false, o
   return (
     <section aria-label={title} className={cn('min-w-0', className)}>
       <div className={cn('mb-1.5 flex min-h-8 flex-wrap items-center gap-x-2 gap-y-0', !overview && 'gap-x-3 px-1.5 text-muted-foreground')}>
-        <h2 className={overview ? 'text-[19px] font-semibold leading-tight tracking-tight' : 'text-sm font-medium'}>
+        <h2 className={overview ? 'text-lg font-semibold leading-tight tracking-tight' : 'text-sm font-medium'}>
           {collapsible ? (
             <button
               type="button"

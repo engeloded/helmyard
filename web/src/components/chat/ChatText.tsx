@@ -8,11 +8,11 @@ import { showHidden } from './showHidden'
 function CodeBlock({ language, text }: { language: string; text: string }) {
   return (
     <div data-code className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex items-center justify-between pl-3.5 pr-1 pt-1 text-[13px] text-muted-foreground">
+      <div className="flex items-center justify-between pl-3.5 pr-1 pt-1 text-xs text-muted-foreground">
         <span>{language || 'text'}</span>
         <CopyButton text={text} what="this code" />
       </div>
-      <pre dir="ltr" className="overflow-x-auto px-3.5 pb-3 pt-1 text-[12.5px] leading-relaxed md:text-[13px]">
+      <pre dir="ltr" className="overflow-x-auto px-3.5 pb-3 pt-1 font-mono text-[13px] leading-relaxed">
         <code>{showHidden(text)}</code>
       </pre>
     </div>
@@ -51,8 +51,8 @@ const COMPONENTS: Components = {
     ) : (
       <span>{alt}</span>
     ),
-  h1: ({ children }) => <h3 className="pt-1.5 text-lg font-semibold">{children}</h3>,
-  h2: ({ children }) => <h3 className="pt-1.5 text-[17px] font-semibold">{children}</h3>,
+  h1: ({ children }) => <h3 className="pt-1.5 text-xl font-semibold">{children}</h3>,
+  h2: ({ children }) => <h3 className="pt-1.5 text-lg font-semibold">{children}</h3>,
   h3: ({ children }) => <h4 className="pt-1 font-semibold">{children}</h4>,
   h4: ({ children }) => <h5 className="font-semibold">{children}</h5>,
   p: ({ children }) => <p className="max-w-[72ch]">{children}</p>,
@@ -78,7 +78,7 @@ const COMPONENTS: Components = {
 /** ChatText is what the agent wrote. */
 export const ChatText = memo(function ChatText({ text }: { text: string }) {
   return (
-    <div className="space-y-2.5 break-words text-[15px] leading-relaxed">
+    <div className="space-y-2.5 break-words text-base leading-relaxed">
       <Markdown body={text} components={COMPONENTS} />
     </div>
   )

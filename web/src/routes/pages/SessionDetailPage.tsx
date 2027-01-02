@@ -337,7 +337,7 @@ export function SessionDetailPage() {
       >
         <GitLogo aria-hidden="true" className="h-4 w-4" />
         <span className="hidden md:inline">Git</span>
-        {changedFiles > 0 && <span className="text-xs tabular-nums text-muted-foreground max-md:absolute max-md:top-1 max-md:right-0.5 max-md:text-[11px] max-md:leading-none in-data-pane:max-md:top-0">{changedFiles > 999 ? '999+' : changedFiles}</span>}
+        {changedFiles > 0 && <span className="text-xs tabular-nums text-muted-foreground max-md:absolute max-md:top-1 max-md:right-0.5 max-md:text-xs max-md:leading-none in-data-pane:max-md:top-0">{changedFiles > 999 ? '999+' : changedFiles}</span>}
       </Button>
     </Tip>
   )

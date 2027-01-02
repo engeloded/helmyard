@@ -121,7 +121,7 @@ export function PinnedTitle({ pinned, isPhone, onMinimize }: { pinned: Pinned; i
           aria-label={`Minimize ${pinned.title}`}
           onClick={onMinimize}
           style={{ transform: `translateY(${pinned.push}px)`, height: pinned.height }}
-          className={cn('group/pin flex w-full items-center gap-1.5 rounded-lg px-1 text-left font-medium outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', isPhone ? 'text-[13px]' : 'text-xs', pinned.hasMenu && (isPhone ? 'pr-12' : 'pointer-coarse:pr-12'), toneOf(pinned.section))}
+          className={cn('group/pin flex w-full items-center gap-1.5 rounded-lg px-1 text-left font-medium outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', 'text-xs', pinned.hasMenu && (isPhone ? 'pr-12' : 'pointer-coarse:pr-12'), toneOf(pinned.section))}
         >
           {/* Laid out as the title it stands for, so that nothing moves when it takes over. */}
           <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 rotate-90" />

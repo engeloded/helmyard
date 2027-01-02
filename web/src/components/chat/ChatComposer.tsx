@@ -173,7 +173,7 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
         {paused && <p className="text-sm text-warning-foreground">{paused}</p>}
         {box.outgoing?.state === 'unsure' && <Unsure outgoing={box.outgoing} outbox={outbox} onTerminal={onTerminal} />}
         {queueUnknown && waiting.length === 0 && (
-          <p role="status" className="text-[13px] text-muted-foreground">Queued messages can’t be read now.</p>
+          <p role="status" className="text-xs text-muted-foreground">Queued messages can’t be read now.</p>
         )}
         {waiting.length > 0 && <ChatQueue texts={waiting} outbox={outbox} asked={box.pending?.ask} />}
         {box.outgoing?.state === 'sending' && (
@@ -200,12 +200,12 @@ export function ChatComposer({ sessionId, outbox, box, blocked, queued, queueUnk
       </div>
       <div className="glass relative shrink-0 rounded-[1.75rem] border border-input bg-card/80 p-1.5 [@media_(max-height:240px)_and_(pointer:fine)]:p-0.5 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
         {box.editing && (
-          <p className="truncate border-b border-border px-2.5 pb-1 text-[13px] text-muted-foreground [@container_(max-height:320px)]:sr-only">
+          <p className="truncate border-b border-border px-2.5 pb-1 text-xs text-muted-foreground [@container_(max-height:320px)]:sr-only">
             Editing your message{box.editing.at && ` from ${new Date(box.editing.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`}
           </p>
         )}
         {shell && (
-          <p role="status" className="flex items-center gap-2 border-b border-border px-2.5 pb-1.5 pt-0.5 text-[13px] font-medium text-warning-foreground">
+          <p role="status" className="flex items-center gap-2 border-b border-border px-2.5 pb-1.5 pt-0.5 text-sm font-medium text-warning-foreground">
             <SquareTerminal aria-hidden="true" className="h-4 w-4 shrink-0" />
             <span className={cn(!withPhotos && '[@container_(max-height:320px)]:sr-only')}>{withPhotos ? NO_PHOTOS : 'Runs as a command in the session’s folder'}</span>
           </p>
@@ -327,7 +327,7 @@ function Running({ run }: { run: ShellRun }) {
   return (
     <div role="status" aria-label="Your command runs" className="flex items-center gap-2.5 rounded-md border border-dashed border-input bg-card px-3 py-[7px] text-sm">
       <SquareTerminal aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
-      <code dir="ltr" className="min-w-0 flex-1 truncate text-[13px]">{run.text}</code>
+      <code dir="ltr" className="min-w-0 flex-1 truncate font-mono text-[13px]">{run.text}</code>
       <span aria-hidden="true" className="shrink-0 tabular-nums text-muted-foreground">Running {formatDuration(Math.max(1000, now - run.at))}</span>
     </div>
   )
@@ -354,8 +354,8 @@ function Waiting({ line, outbox }: { line: WaitingLine; outbox: Outbox }) {
     <div role="status" aria-label="Your command waits" className="flex items-center gap-2.5 rounded-md border border-dashed border-input bg-card py-1 pl-3 pr-1 text-sm">
       <SquareTerminal aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
-        <code dir="ltr" className="block truncate text-[13px]">{line.text}</code>
-        <p className="text-[13px] text-muted-foreground">Waiting. {(line.why && WAITS_FOR[line.why]) ?? 'Runs when the agent is done.'}</p>
+        <code dir="ltr" className="block truncate font-mono text-[13px]">{line.text}</code>
+        <p className="text-xs text-muted-foreground">Waiting. {(line.why && WAITS_FOR[line.why]) ?? 'Runs when the agent is done.'}</p>
       </div>
       <Button variant="ghost" size="sm" className="min-tap-44 shrink-0" aria-label="Cancel this command" disabled={asked} onClick={() => void cancel()}>
         Cancel

@@ -81,7 +81,7 @@ function Row({ field, settings, fixed, fault, onSet, onBroken }: Omit<Props, 'na
           <Input field={field} fault={wrong} id={id} aria-describedby={wrong ? `${about} ${id}-wrong` : about} aria-invalid={Boolean(wrong)} value={value} onSet={(next) => onSet(field.path, next)} onBroken={(text) => onBroken(field.path, text)} />
         )}
         {wrong && (
-          <p id={`${id}-wrong`} className="break-words text-xs text-destructive-text">
+          <p id={`${id}-wrong`} className="break-words text-sm text-destructive-text">
             {wrong.key !== field.path && <code className="font-mono">{wrong.key}: </code>}
             {wrong.message}
           </p>

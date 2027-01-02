@@ -25,7 +25,7 @@ export const ChatRow = memo(function ChatRow({ entry, conversation }: { entry: C
     case 'plan':
       return (
         <section aria-label="Plan" className="rounded-2xl glass px-4 pb-4 pt-3 md:px-5">
-          <h2 className="mb-2 flex items-center gap-2 text-[13px] font-medium text-muted-foreground">
+          <h2 className="mb-2 flex items-center gap-2 text-xs font-medium text-muted-foreground">
             <FileText className="h-4 w-4 shrink-0" />
             Plan
           </h2>
@@ -33,12 +33,12 @@ export const ChatRow = memo(function ChatRow({ entry, conversation }: { entry: C
         </section>
       )
     case 'finished':
-      return <p className="text-[13px] tabular-nums text-muted-foreground">{entry.ms ? `Finished in ${formatDuration(entry.ms)}` : 'Finished'}</p>
+      return <p className="text-xs tabular-nums text-muted-foreground">{entry.ms ? `Finished in ${formatDuration(entry.ms)}` : 'Finished'}</p>
     case 'interrupted':
-      return <p className="text-[13px] text-muted-foreground">You stopped the agent</p>
+      return <p className="text-xs text-muted-foreground">You stopped the agent</p>
     case 'compacted':
       return (
-        <p className="my-7 flex items-center gap-3.5 text-center text-[13px] text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+        <p className="my-7 flex items-center gap-3.5 text-center text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
           The agent summarised everything before this point
         </p>
       )
@@ -73,7 +73,7 @@ function UserMessage({ entry, conversation }: { entry: ChatEntry; conversation: 
       <div className={BESIDE_TIME}>
         <div className="min-w-0 max-w-full">
           <LongText entry={entry} conversation={conversation}>
-            {(text) => <div data-user-text className={cn('whitespace-pre-wrap break-words', entry.shell && 'font-mono text-[15px]')}>{text}</div>}
+            {(text) => <div data-user-text className={cn('whitespace-pre-wrap break-words', entry.shell && 'font-mono text-sm')}>{text}</div>}
           </LongText>
         </div>
         <div className="ml-auto flex shrink-0 items-center">
@@ -104,7 +104,7 @@ function OthersMessage({ entry, conversation }: { entry: ChatEntry; conversation
   return (
     <div data-others-message className="relative w-fit max-w-[88%] rounded-[1.375rem] rounded-bl-md border border-dashed border-border px-4 py-3 text-base leading-normal md:max-w-[78%] md:px-[1.125rem]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <p className="min-w-0 max-w-full break-words text-[13px] font-medium leading-6 text-muted-foreground">Message from {entry.from}</p>
+        <p className="min-w-0 max-w-full break-words text-xs font-medium leading-6 text-muted-foreground">Message from {entry.from}</p>
         {entry.at && <Clock at={entry.at} />}
       </div>
       <LongText entry={entry} conversation={conversation}>
@@ -119,7 +119,7 @@ export function Clock({ at }: { at: string }) {
   const today = new Date().toDateString() === time.toDateString()
   const text = time.toLocaleString(undefined, today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   return (
-    <time dateTime={at} title={time.toLocaleString()} className="shrink-0 text-[13px] font-normal leading-6 tabular-nums text-muted-foreground">
+    <time dateTime={at} title={time.toLocaleString()} className="shrink-0 text-xs font-normal leading-6 tabular-nums text-muted-foreground">
       {text}
     </time>
   )
@@ -145,11 +145,11 @@ function LongText({ entry, conversation, children }: { entry: ChatEntry; convers
     <>
       {children(whole?.text ?? entry.text ?? '')}
       {entry.cut && !whole && (
-        <button type="button" aria-expanded={false} aria-busy={loading} onClick={() => void load()} className="min-h-9 min-tap-44 text-[13px] font-medium text-primary">
+        <button type="button" aria-expanded={false} aria-busy={loading} onClick={() => void load()} className="min-h-9 min-tap-44 text-sm font-medium text-primary">
           {loading ? 'Loading…' : problem || 'Show the whole message'}
         </button>
       )}
-      {whole?.cut && <p className="text-[13px] font-normal text-muted-foreground">This is the first part. The rest is too long to show here.</p>}
+      {whole?.cut && <p className="text-xs font-normal text-muted-foreground">This is the first part. The rest is too long to show here.</p>}
     </>
   )
 }

@@ -179,7 +179,7 @@ export function DevicesPanel({ toast }: { toast: ToastFn }) {
                     <p className="flex flex-wrap items-center gap-x-2 text-sm font-medium">
                       <bdi className="min-w-0 [overflow-wrap:anywhere]">{nameOf(login)}</bdi>
                       {login.current && (
-                        <span className="shrink-0 rounded-full border border-primary/50 bg-primary/10 px-1.5 text-[11px] leading-[1.125rem]">This device</span>
+                        <span className="shrink-0 rounded-full border border-primary/50 bg-primary/10 px-1.5 text-xs leading-[1.125rem]">This device</span>
                       )}
                     </p>
                   )}

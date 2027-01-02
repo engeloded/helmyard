@@ -29,11 +29,11 @@ export function ChatPlanCard({ sessionId, plan, isAbove, canWrite, onTerminal }:
       {plan.text && (
         <div className="px-4 pt-4 md:px-5">
           <ChatText text={plan.text} />
-          {plan.cut && <p className="pt-2 text-[13px] text-muted-foreground">This is the first part. The rest is too long to show here.</p>}
+          {plan.cut && <p className="pt-2 text-xs text-muted-foreground">This is the first part. The rest is too long to show here.</p>}
         </div>
       )}
       {plan.id && plan.clipped && (
-        <p className="px-4 pt-3 text-[13px] text-warning-foreground md:px-5">
+        <p className="px-4 pt-3 text-sm text-warning-foreground md:px-5">
           The session is open in a small window, which has no room for all the choices. Answer in Terminal, or close it there.
         </p>
       )}
@@ -106,7 +106,7 @@ function Answer({ plan, form, onTerminal }: { plan: ChatPlan; form: PlanForm; on
         {open && (
           <Button data-key="Escape" size="sm" variant="ghost" className="min-tap-44 gap-2 aria-disabled:cursor-default aria-disabled:opacity-45" aria-disabled={!ready} onClick={form.cancel}>
             Cancel
-            <kbd aria-hidden="true" className="hidden rounded-sm border border-current/25 px-1 font-mono text-[11px] font-normal leading-4 opacity-70 pointer-fine:inline">Esc</kbd>
+            <kbd aria-hidden="true" className="hidden rounded-sm border border-current/25 px-1 font-mono text-xs font-normal leading-4 opacity-70 pointer-fine:inline">Esc</kbd>
           </Button>
         )}
         <Button size="sm" variant="ghost" className="min-tap-44" onClick={onTerminal}>Open Terminal</Button>

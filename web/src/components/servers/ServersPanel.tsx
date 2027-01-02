@@ -50,7 +50,7 @@ function ServerItem({ server, onRetry, onRemove }: { server: ServerStatus; onRet
         <div className="min-w-0 flex-1 basis-48">
           <p className="flex min-w-0 items-center gap-2 font-semibold">
             <span className="truncate">{name}</span>
-            <Badge variant={isOnline && !update ? 'success' : 'warning'} className="shrink-0 text-[11px]">
+            <Badge variant={isOnline && !update ? 'success' : 'warning'} className="shrink-0 text-xs">
               {isOnline && update ? 'Look only' : STATES[state]}
             </Badge>
           </p>

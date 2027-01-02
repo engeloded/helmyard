@@ -68,7 +68,7 @@ export function CommandInput({ value, onSet, onBroken, ...props }: InputProps & 
         aria-invalid={isBroken || props['aria-invalid']}
       />
       {hasReturn && <p className="text-xs text-muted-foreground">An argument has a Windows line break, so change the command in the text below.</p>}
-      {isBroken && <p className="text-xs text-destructive-text">A quote is not closed yet.</p>}
+      {isBroken && <p className="text-sm text-destructive-text">A quote is not closed yet.</p>}
     </div>
   )
 }
@@ -110,7 +110,7 @@ export function JsonInput({ value, onSet, onBroken, ...props }: InputProps & { o
         {...props}
         aria-invalid={isBroken || props['aria-invalid']}
       />
-      {isBroken && <p className="text-xs text-destructive-text">This is not valid JSON yet.</p>}
+      {isBroken && <p className="text-sm text-destructive-text">This is not valid JSON yet.</p>}
     </div>
   )
 }

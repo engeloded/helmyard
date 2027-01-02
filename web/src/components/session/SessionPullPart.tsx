@@ -44,7 +44,7 @@ export function SessionPullPart({ sessionId }: { sessionId: string }) {
   return (
     <Part title="Pull request">
       <div className="space-y-1.5 px-2">
-        {pull.error && <p role="alert" className="break-words text-xs text-destructive-text">{pull.error}</p>}
+        {pull.error && <p role="alert" className="break-words text-sm text-destructive-text">{pull.error}</p>}
         {pull.data?.source === 'unavailable' && <p className="text-xs text-muted-foreground">The conversation could not be checked for a pull request.</p>}
         {pull.data?.source === 'checking' && <p role="status" className="text-xs text-muted-foreground">Checking newer conversation entries for pull requests.</p>}
         {pull.data?.ambiguous && <p className="text-xs text-muted-foreground">This conversation created multiple pull requests. Attach the one you want to use.</p>}
@@ -88,7 +88,7 @@ export function SessionPullPart({ sessionId }: { sessionId: string }) {
             </div>
           </form>
         )}
-        {problem && <p role="alert" className="break-words text-xs text-destructive-text">{problem}</p>}
+        {problem && <p role="alert" className="break-words text-sm text-destructive-text">{problem}</p>}
       </div>
     </Part>
   )

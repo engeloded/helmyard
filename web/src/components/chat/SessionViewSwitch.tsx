@@ -7,7 +7,7 @@ const LABELS: Record<SessionView, string> = { chat: 'Chat', terminal: 'Terminal'
 /** SessionViewSwitch changes between the two ways to look at a session. */
 export function SessionViewSwitch({ view, onView }: { view: SessionView | null; onView: (view: SessionView) => void }) {
   return (
-    <div role="group" aria-label="View" className="flex shrink-0 rounded-full border border-input bg-card/80 p-0.5 text-[13px] font-medium md:p-[3px] md:text-sm">
+    <div role="group" aria-label="View" className="flex shrink-0 rounded-full border border-input bg-card/80 p-0.5 text-xs font-medium md:p-[3px] md:text-sm">
       {(['chat', 'terminal'] as const).map((v) => (
         <button
           key={v}

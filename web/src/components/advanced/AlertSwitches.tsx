@@ -12,7 +12,7 @@ export function AlertSwitches({ switches, set, error, github, rowClassName = 'py
   return (
     <div className="space-y-2">
       {error && (
-        <p role="alert" className="break-words px-1.5 text-xs text-destructive-text">
+        <p role="alert" className="break-words px-1.5 text-sm text-destructive-text">
           {error}
         </p>
       )}

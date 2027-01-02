@@ -16,7 +16,7 @@ export function OutsideRow({ wait, from, isPhone, isAmber }: OutsideWait & { fro
           <span className="min-w-0 flex-1 truncate text-sm font-medium leading-5">{wait.name}</span>
           <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatElapsed(wait.since)}</span>
         </p>
-        <p className="truncate text-[13px] leading-5">{wait.message}</p>
+        <p className="truncate text-xs leading-5">{wait.message}</p>
         <p className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{wait.cwd}</span>
           {from && <ServerName server={from} className="max-w-[5.25rem] shrink-0" />}

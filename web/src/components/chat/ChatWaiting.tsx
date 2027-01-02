@@ -174,7 +174,7 @@ function Question({ question, index, draft, form, disabled, canWrite, onEnter }:
     <fieldset disabled={disabled} className="min-w-0 scroll-mt-[calc(var(--chat-pin)+2.75rem)] px-4 pb-1.5 pt-3.5">
       <legend className="float-left mb-2 w-full whitespace-pre-wrap break-words text-base font-medium leading-snug">
         {question.text}
-        {question.multi && <span className="mt-0.5 block text-[13px] font-normal text-muted-foreground">Choose one or more</span>}
+        {question.multi && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">Choose one or more</span>}
       </legend>
       <div className="clear-both space-y-0.5">
         {options.map((o, n) => (
@@ -312,7 +312,7 @@ export function ChatDialog({ wait, menu, screen, canWrite, folder, onTerminal }:
       {!cutOff && !isMenu && screen.dialog?.shortened && <p className="px-4 pt-3 text-sm font-medium leading-snug">The agent shows only part of this, in Terminal too.</p>}
       {screen.timeLeft && !screen.spent && <p className="px-4 pt-2 text-sm font-medium leading-snug">The agent goes on without you in {screen.timeLeft}.</p>}
       {answers && (
-        <p role="status" className={cn('min-h-5 px-4 pt-2 text-[13px]', screen.problem ? 'text-warning-foreground' : 'text-muted-foreground')}>
+        <p role="status" className={cn('min-h-5 px-4 pt-2 text-sm', screen.problem ? 'text-warning-foreground' : 'text-muted-foreground')}>
           {screen.problem ?? (screen.spent ? 'Answered. Waiting for the agent to go on.' : screen.settling && !screen.opening ? 'This is new on the screen. Read it first.' : null)}
         </p>
       )}
@@ -364,8 +364,8 @@ export function ChatSaid({ said, outgoing, onRun, onClose, onTerminal }: { said:
   useBackLayer(true, onClose)
   return (
     <Card title={servers ? serversTitle(servers) : said.command} calm says={servers?.more && (outgoing === 'sending' ? OPENING : '')} icon={servers ? <Server className="h-4 w-4 shrink-0" /> : <ListChecks className="h-4 w-4 shrink-0" />}>
-      {servers ? <ChatServers page={servers} /> : <ScreenText whole text={said.text} aria-label="On the agent's screen" className="agent-screen mx-2 mt-3 rounded-sm px-3 py-2.5 font-mono text-xs leading-relaxed md:mx-4 md:text-[12.5px]" />}
-      {said.cut && <p className="px-4 pt-2 text-[13px] text-muted-foreground">Only the last part is shown. The start is further up in Terminal.</p>}
+      {servers ? <ChatServers page={servers} /> : <ScreenText whole text={said.text} aria-label="On the agent's screen" className="agent-screen mx-2 mt-3 rounded-sm px-3 py-2.5 font-mono text-xs leading-relaxed md:mx-4" />}
+      {said.cut && <p className="px-4 pt-2 text-xs text-muted-foreground">Only the last part is shown. The start is further up in Terminal.</p>}
       <Footer>
         {servers?.more && <Button size="sm" variant="outline" className="min-tap-44" disabled={outgoing !== undefined} onClick={() => onRun(servers.more!)}>Show tools</Button>}
         <Button size="sm" variant="ghost" className="min-tap-44" onClick={onClose}>Close</Button>
@@ -381,7 +381,7 @@ function DialogScreen({ screen: { hold, dialog, isMenu, ready, aim, choose }, ca
   const text = 'whitespace-pre-wrap break-words [overflow-wrap:anywhere]'
   const usable = dialog.whole || isMenu
   return (
-    <div role="group" aria-label="The agent's screen" className="agent-screen mx-2 mt-3 rounded-sm px-3 py-2.5 font-mono text-xs leading-relaxed md:mx-4 md:text-[12.5px]">
+    <div role="group" aria-label="The agent's screen" className="agent-screen mx-2 mt-3 rounded-sm px-3 py-2.5 font-mono text-xs leading-relaxed md:mx-4">
       {dialog.before && <ScreenText whole={hold === 'page'} text={dialog.before} className="font-[inherit]" />}
       {!usable && dialog.options.length > 0 && <pre className={cn('mt-2.5 font-[inherit]', text)}>{dialog.options.map(textOf).join('\n')}</pre>}
       {usable && dialog.options.length > 0 && (
@@ -426,7 +426,7 @@ const ICONS: Partial<Record<ChatKey, ReactNode>> = {
 
 const CONTROL = 'min-tap-44 aria-disabled:cursor-default aria-disabled:opacity-45'
 const Key = ({ children }: { children: string }) => (
-  <kbd aria-hidden="true" className="hidden rounded-sm border border-current/25 px-1 font-mono text-[11px] font-normal leading-4 opacity-70 pointer-fine:inline">{children}</kbd>
+  <kbd aria-hidden="true" className="hidden rounded-sm border border-current/25 px-1 font-mono text-xs font-normal leading-4 opacity-70 pointer-fine:inline">{children}</kbd>
 )
 
 /** DialogControls are what a dialog needs beside its lines: the keys it names itself, and one to leave it. */

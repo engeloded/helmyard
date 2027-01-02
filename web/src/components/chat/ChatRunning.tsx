@@ -51,7 +51,7 @@ export function RunningList({ running: { commands, withOutput }, onClose }: { ru
       {commands.map((c) => (
         <li key={c.id} className="space-y-1.5 border-b border-border px-4 py-2.5 last:border-b-0">
           <p className="line-clamp-3 whitespace-pre-wrap font-mono text-[13px] leading-5 [overflow-wrap:anywhere]">{showHidden(c.command)}{c.name_only && ' …'}</p>
-          {c.name_only && <p className="text-[13px] text-muted-foreground">Its full command isn’t known.</p>}
+          {c.name_only && <p className="text-xs text-muted-foreground">Its full command isn’t known.</p>}
           <Since command={c} />
           {(withOutput || c.output_with) && <Output command={c} />}
         </li>
@@ -65,7 +65,7 @@ function Since({ command }: { command: RunningCommand }) {
   const [started] = useState(() => new Date(command.started_at))
   const isToday = started.toDateString() === new Date(now).toDateString()
   return (
-    <p className="flex flex-wrap items-center gap-x-2 text-[13px] tabular-nums text-muted-foreground">
+    <p className="flex flex-wrap items-center gap-x-2 text-xs tabular-nums text-muted-foreground">
       <StateDot tone={LOOKS.running.tone} label="" />
       <time dateTime={command.started_at}>
         Since {started.toLocaleString([], { ...(!isToday && { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' })}
@@ -86,6 +86,6 @@ function lastLines(output: string): string {
 
 function Output({ command: { output, not_text: notText, output_with: agent } }: { command: RunningCommand }) {
   const text = lastLines(output ?? '')
-  if (text) return <pre className="whitespace-pre-wrap rounded-md bg-muted px-3 py-2 font-mono text-[12px] leading-[18px] [overflow-wrap:anywhere]">{text}</pre>
-  return <p className="text-[13px] text-muted-foreground">{agent ? `${agent} shows its output when the command ends.` : notText ? 'Its output is no text.' : 'No output yet.'}</p>
+  if (text) return <pre className="whitespace-pre-wrap rounded-md bg-muted px-3 py-2 font-mono text-xs leading-[18px] [overflow-wrap:anywhere]">{text}</pre>
+  return <p className="text-xs text-muted-foreground">{agent ? `${agent} shows its output when the command ends.` : notText ? 'Its output is no text.' : 'No output yet.'}</p>
 }

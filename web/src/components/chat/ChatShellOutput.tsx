@@ -17,7 +17,7 @@ export function ChatShellOutput({ entry, conversation }: { entry: ChatEntry; con
   return (
     <section aria-label="Output of your command" className="overflow-hidden rounded-2xl glass">
       {(failed || !result.output) && (
-        <p className="px-3 py-2 text-[13px] text-muted-foreground">
+        <p className="px-3 py-2 text-xs text-muted-foreground">
           {failed && <span className="text-destructive-text">{failed}</span>}
           {failed && !result.output && ' · '}
           {!result.output && 'No output'}

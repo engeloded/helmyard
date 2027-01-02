@@ -47,13 +47,13 @@ export function BrowserClipboard({ trigger, selection, send }: {
         <DialogTitle>Browser clipboard</DialogTitle>
         <label className="grid gap-1 text-sm">
           Selected text
-          <textarea ref={copied} className="rounded-md border bg-background p-2" readOnly value={selection ?? ''} />
+          <textarea ref={copied} className="rounded-md border bg-background p-2 text-base md:text-sm" readOnly value={selection ?? ''} />
         </label>
         <Button type="button" variant="outline" disabled={!selection} onClick={() => { void copy() }}>Copy</Button>
         {status && <p role="status" className="text-sm">{status}</p>}
         <label className="grid gap-1 text-sm">
           Text to paste into the page
-          <textarea className="rounded-md border bg-background p-2" value={paste} onChange={(event) => setPaste(event.target.value)} maxLength={8000} />
+          <textarea className="rounded-md border bg-background p-2 text-base md:text-sm" value={paste} onChange={(event) => setPaste(event.target.value)} maxLength={8000} />
         </label>
         <Button type="button" disabled={!paste} onClick={() => {
           for (const part of paste.match(/.{1,4000}/gsu) ?? []) send({ kind: 'text', text: part })

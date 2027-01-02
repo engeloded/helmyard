@@ -94,7 +94,7 @@ function CallRow({ call, live, conversation, loadEntry }: Omit<ChatCallsProps, '
   const row = (
     <>
       <span className="w-[52px] shrink-0 text-muted-foreground">{VERBS[tool.verb]}</span>
-      <Target dir={Target === 'code' ? 'ltr' : undefined} className={cn('min-w-0 flex-1 truncate', Target === 'code' && 'text-[13px]')}>{showHidden(tool.target)}</Target>
+      <Target dir={Target === 'code' ? 'ltr' : undefined} className={cn('min-w-0 flex-1 truncate', Target === 'code' && 'font-mono text-[13px]')}>{showHidden(tool.target)}</Target>
       <CallEnd call={call} live={live} />
     </>
   )
@@ -147,7 +147,7 @@ function CallEnd({ call, live }: { call: ChatCall; live: boolean }) {
   } else if (ms !== undefined) {
     end = formatDuration(ms)
   }
-  return <span className="flex shrink-0 items-center gap-2.5 text-[13px] tabular-nums text-muted-foreground">{end}</span>
+  return <span className="flex shrink-0 items-center gap-2.5 text-xs tabular-nums text-muted-foreground">{end}</span>
 }
 
 /** CallBody is what a call printed: the end of it, until the user asks for all. */
@@ -177,18 +177,18 @@ export function CallBody({ call, conversation, loadEntry }: { call: ChatCall; co
 
   return (
     <>
-      {input && <pre className="overflow-x-auto border-b border-border px-3 py-2.5 text-[12.5px] leading-relaxed md:text-[13px]">{showHidden(input)}</pre>}
+      {input && <pre className="overflow-x-auto border-b border-border px-3 py-2.5 font-mono text-[13px] leading-relaxed">{showHidden(input)}</pre>}
       {call.photos > 0 && call.resultId && (
         <div className="px-3 pb-3">
           <ChatPhotos conversation={conversation} entry={call.resultId} count={call.photos} />
         </div>
       )}
       {output && (
-        <pre className="max-h-[70vh] overflow-auto px-3 py-2.5 text-[12.5px] leading-relaxed [tab-size:4] md:text-[13px]" tabIndex={0} aria-label="Output">
+        <pre className="max-h-[70vh] overflow-auto px-3 py-2.5 font-mono text-[13px] leading-relaxed [tab-size:4]" tabIndex={0} aria-label="Output">
           {shown}
         </pre>
       )}
-      <div className="flex flex-wrap items-center gap-x-3 px-1 text-[13px] text-muted-foreground empty:hidden">
+      <div className="flex flex-wrap items-center gap-x-3 px-1 text-xs text-muted-foreground empty:hidden">
         {more && (
           <button type="button" aria-expanded={false} aria-busy={state === 'loading'} disabled={state === 'loading'} onClick={() => void showAll()} className={cn('min-h-9 rounded-sm px-2 font-medium text-primary min-tap-44', focusRing)}>
             {state === 'loading' ? 'Loading…' : lines.length > LINES_SHOWN || total > lines.length ? `Show all ${total} lines` : 'Show all'}

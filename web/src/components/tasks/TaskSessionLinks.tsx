@@ -78,7 +78,7 @@ export function TaskSessionLinks({ board, task, sessions, snapshot, onLinked }: 
       )}
       {free.length > 0 && choice.hint}
       {error && (
-        <p role="alert" className="break-words text-xs text-destructive-text">
+        <p role="alert" className="break-words text-sm text-destructive-text">
           {error}
         </p>
       )}

@@ -34,7 +34,7 @@ export function ServersAwayNote({ of, className }: { of: string | null; classNam
   // A server that does not answer is only to be known. One that cannot go on without the user warns.
   const variant = away.some(({ state }) => state === 'attention') ? 'warning' : 'muted'
   return (
-    <Alert role="region" aria-label="Servers that are away" data-servers-away variant={variant} size="compact" className={cn('shrink-0 py-0 pl-2.5 pr-1 text-[13px] leading-[1.125rem]', className)}>
+    <Alert role="region" aria-label="Servers that are away" data-servers-away variant={variant} size="compact" className={cn('shrink-0 py-0 pl-2.5 pr-1 text-sm leading-[1.125rem]', className)}>
       <Rows servers={away} onRetry={retryServer} />
     </Alert>
   )
@@ -102,7 +102,7 @@ function Away({ server, onRetry }: { server: ServerStatus; onRetry: () => void }
       <button type="button" aria-expanded={isWhole} onClick={() => setIsWhole(!isWhole)} className={cn('min-tap-44 min-w-0 flex-1 break-words py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring')}>
         <span className={cn(!isWhole && 'line-clamp-2')}>{serverTrouble(server)}</span>
       </button>
-      <Button variant="ghost" size="sm" className="min-tap-44 h-7 shrink-0 px-2 text-[13px] text-inherit" aria-label={`Try ${server.name} again`} disabled={isTrying} onClick={onRetry}>
+      <Button variant="ghost" size="sm" className="min-tap-44 h-7 shrink-0 px-2 text-sm text-inherit" aria-label={`Try ${server.name} again`} disabled={isTrying} onClick={onRetry}>
         {isTrying ? 'Trying…' : 'Try again'}
       </Button>
     </li>

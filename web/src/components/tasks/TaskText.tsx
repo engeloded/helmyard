@@ -63,7 +63,7 @@ export function TaskText({ task, field, save, draft, onDraft }: Props) {
             onChange={(event) => onDraft({ ...draft, text: event.target.value })}
           />
           {error && (
-            <p role="alert" className="break-words text-xs text-destructive-text">
+            <p role="alert" className="break-words text-sm text-destructive-text">
               {error}
             </p>
           )}

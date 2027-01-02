@@ -78,7 +78,7 @@ function Comments({ task, comment: { text, setText, busy, error, send } }: TalkP
         >
           <textarea ref={field} aria-label="New comment" placeholder="Write a comment" rows={3} className={fieldLook} value={text} readOnly={busy} onChange={(event) => setText(event.target.value)} />
           {error && (
-            <p role="alert" className="break-words text-xs text-destructive-text">
+            <p role="alert" className="break-words text-sm text-destructive-text">
               {error}
             </p>
           )}

@@ -75,7 +75,7 @@ export function ChatContext({ context, room = 'all' }: { context: ChatContextSiz
         ) : short(tokens)}
       </button>
       {open && (
-        <p role="status" className="absolute bottom-full right-3 z-[5] mb-2 w-max max-w-[min(18rem,80vw)] rounded-md border border-border bg-popover px-3 py-2 text-[13px] text-popover-foreground shadow-md">
+        <p role="status" className="absolute bottom-full right-3 z-[5] mb-2 w-max max-w-[min(18rem,80vw)] rounded-md border border-border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md">
           {words}
         </p>
       )}

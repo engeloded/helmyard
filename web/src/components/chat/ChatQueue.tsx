@@ -27,7 +27,7 @@ export function ChatQueue({ texts, outbox, asked }: ChatQueueProps) {
       <div className="flex flex-wrap items-center gap-x-1">
         <Button variant="ghost" size="sm" className="-ml-3 min-tap-44" disabled={asked !== undefined} onClick={() => void outbox.ask('send')}>
           {asked === 'send' ? 'Sending…' : texts.length > 1 ? 'Send all now' : 'Send now'}
-          {sendKeys && <kbd className="ml-2 hidden rounded border border-border px-1 font-mono text-[11px] font-normal text-muted-foreground pointer-fine:inline">{sendKeys}</kbd>}
+          {sendKeys && <kbd className="ml-2 hidden rounded border border-border px-1 font-mono text-xs font-normal text-muted-foreground pointer-fine:inline">{sendKeys}</kbd>}
         </Button>
         <Button variant="ghost" size="sm" className="min-tap-44" disabled={asked !== undefined} onClick={() => void outbox.ask('back')}>
           {asked === 'back' ? 'Taking back…' : texts.length > 1 ? 'Take all back' : 'Take back'}

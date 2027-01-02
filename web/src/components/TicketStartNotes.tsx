@@ -35,7 +35,7 @@ export function PromptNotes({ answer, offerAction, onUseAction }: { answer: Acti
   return (
     <>
       {answer?.uses.includes('title') && (
-        <p role="alert" className="text-xs text-warning-foreground">
+        <p role="alert" className="text-sm text-warning-foreground">
           This prompt holds text from the ticket, which other people can write. Read it before you start.
         </p>
       )}

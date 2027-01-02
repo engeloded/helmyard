@@ -53,12 +53,12 @@ export function ChangeHead({ kind, name, added, removed, counts, note }: ChangeH
   return (
     <>
       <span className="w-[52px] shrink-0 text-muted-foreground">{KINDS[kind ?? 'edit']}</span>
-      <code dir="ltr" title={name} className="flex min-w-0 flex-1 text-[13px]">
+      <code dir="ltr" title={name} className="flex min-w-0 flex-1 font-mono text-[13px]">
         {/* The name says more than the folders, so those give way. */}
         <span className="min-w-0 shrink-[9999] truncate text-muted-foreground">{name.slice(0, at)}</span>
         <span className="min-w-0 truncate">{name.slice(at)}</span>
       </code>
-      <span className="flex shrink-0 items-center gap-2.5 text-[13px] tabular-nums text-muted-foreground">
+      <span className="flex shrink-0 items-center gap-2.5 text-xs tabular-nums text-muted-foreground">
         {counts ? (
           <>
             <span className="text-success">+{added ?? 0}</span>
@@ -120,11 +120,11 @@ export const ChatChangeRow = memo(function ChatChangeRow({ conversation, entry, 
         <div data-code className="border-t border-border bg-background/60">
           <Diff diff={view.whole ?? change.diff ?? ''} limit={view.whole === undefined ? limit : DIFF_LINES_SHOWN} total={total} path={name} />
           {view.whole === undefined && total > Math.min(limit, here) && (
-            <button type="button" aria-expanded={false} aria-busy={loading} disabled={loading} onClick={() => void loadAll()} className={cn('mx-1 min-h-9 rounded-sm px-2 text-[13px] font-medium text-primary min-tap-44', focusRing)}>
+            <button type="button" aria-expanded={false} aria-busy={loading} disabled={loading} onClick={() => void loadAll()} className={cn('mx-1 min-h-9 rounded-sm px-2 text-sm font-medium text-primary min-tap-44', focusRing)}>
               {loading ? 'Loading…' : `Show all ${total.toLocaleString()} lines`}
             </button>
           )}
-          {problem && <span role="alert" className="px-2 text-[13px] text-destructive-text">{problem}</span>}
+          {problem && <span role="alert" className="px-2 text-sm text-destructive-text">{problem}</span>}
         </div>
       )}
     </>
@@ -167,7 +167,7 @@ export function Diff({ diff, path, limit = DIFF_LINES_SHOWN, total }: DiffProps)
   if (rows.length === 0) return null
   return (
     <>
-      <pre tabIndex={0} aria-label={`Changes in ${path}`} className={cn('overflow-x-auto overscroll-x-contain py-2 text-[12.5px] leading-relaxed [tab-size:4] md:text-[13px]', focusRing)}>
+      <pre tabIndex={0} aria-label={`Changes in ${path}`} className={cn('overflow-x-auto overscroll-x-contain py-2 font-mono text-[13px] leading-relaxed [tab-size:4]', focusRing)}>
         <span className="block w-max min-w-full">
           {rows.map((row, n) =>
             isLine(row) ? (
@@ -190,8 +190,8 @@ export function Diff({ diff, path, limit = DIFF_LINES_SHOWN, total }: DiffProps)
           )}
         </span>
       </pre>
-      {ends && <p className="px-3 pb-2 text-[13px] text-muted-foreground">{ends}</p>}
-      {isCut && <p className="px-3 pb-2 text-[13px] text-muted-foreground">{hidden.toLocaleString()} more lines are too many to show here.</p>}
+      {ends && <p className="px-3 pb-2 text-xs text-muted-foreground">{ends}</p>}
+      {isCut && <p className="px-3 pb-2 text-xs text-muted-foreground">{hidden.toLocaleString()} more lines are too many to show here.</p>}
     </>
   )
 }

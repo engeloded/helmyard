@@ -441,13 +441,13 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
         >
           <div ref={content} className={cn(COLUMN, SIZED, 'space-y-3.5 pb-7 pt-3.5 md:pt-5')}>
             {chat.loadingOlder && (
-              <div role="status" className="flex items-center justify-center gap-2.5 pb-2.5 pt-1.5 text-[13px] text-muted-foreground">
+              <div role="status" className="flex items-center justify-center gap-2.5 pb-2.5 pt-1.5 text-xs text-muted-foreground">
                 <Spinner />
                 Loading older messages
               </div>
             )}
             {held?.older && !chat.loadingOlder && (
-              <Button variant="ghost" size="sm" className="mx-auto flex text-[13px] text-muted-foreground" onClick={readOlder}>
+              <Button variant="ghost" size="sm" className="mx-auto flex text-sm text-muted-foreground" onClick={readOlder}>
                 Load older messages
               </Button>
             )}
@@ -469,7 +469,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
               <p className="text-sm text-muted-foreground">{reading ? 'There is nothing to read yet.' : 'There is nothing here that Chat can show yet. Terminal has everything.'}</p>
             )}
             {reading && held && !held.older && blocks.length > 0 && !blocks.some(startsPart) && (
-              <p className="text-[13px] text-muted-foreground">What it was asked to do is not in its conversation.</p>
+              <p className="text-xs text-muted-foreground">What it was asked to do is not in its conversation.</p>
             )}
             <ChatEdit.Provider value={writes && !reading && !awaited && !box.outgoing ? edit : null}>
               {blocks.filter((b) => b.id !== planInCard).map((block) => {
@@ -566,7 +566,7 @@ export function ChatView({ sessionId, state: terminalState, ended, paused, wait:
                 </Button>
               )}
             </div>
-            {reading && <p className="pb-1 text-[13px] text-muted-foreground">You can read along here. Messages go to the main agent.</p>}
+            {reading && <p className="pb-1 text-xs text-muted-foreground">You can read along here. Messages go to the main agent.</p>}
             {ended && !reading && box.text.trim() !== '' && (
               <p className="max-h-32 select-text overflow-y-auto whitespace-pre-wrap break-words pb-2 text-sm">
                 <span className="text-muted-foreground">Not sent: </span>
