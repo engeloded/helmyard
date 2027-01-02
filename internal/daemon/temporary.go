@@ -55,7 +55,7 @@ func temporaryDone(rows []store.Session, snap watcher.Snapshot) []string {
 	}
 	rests := func(row store.Session) bool {
 		_, paused := snap.Paused[row.ID]
-		if asks[row.ID] || paused {
+		if asks[row.ID] || paused || snap.Unknown[row.ID] {
 			return false
 		}
 		// A Claude with a command has no finished turn for the watcher, so this goes first.

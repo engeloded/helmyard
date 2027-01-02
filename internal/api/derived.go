@@ -35,6 +35,9 @@ type Live struct {
 	// ActivityHeld says that Activity is how the session stood a moment ago and nothing tells
 	// how it stands now: what must be sure of the state takes it as unknown.
 	ActivityHeld bool `json:"activity_held,omitempty"`
+	// LeftRunning says that it is "working" only by a subagent or command that it left running: no turn
+	// of its agent runs, so what stops or ends a turn is not meant for it.
+	LeftRunning bool `json:"left_running,omitempty"`
 	// SeenEndKey identifies the finished turn that can be marked unread.
 	SeenEndKey string `json:"seen_end_key,omitempty"`
 	// Quota is how much of its usage limits a running Codex last wrote is used.
@@ -197,9 +200,9 @@ func (s *Server) Refresh(unparseable int) error {
 		live, sessions = append(live, row), append(sessions, session)
 		exited[row.ID] = session.AgentExited
 	}
-	held := s.activitiesHeld()
+	held, left := s.activitiesHeld(), s.leftRunning()
 	for i, row := range live {
-		one := Live{Session: sessions[i], HelperOf: view.HelperOf(row.ID, exited), Mail: mail[row.ID], Activity: activity[row.ID], ActivityHeld: held[row.ID], Project: s.projectOf(row.Cwd)}
+		one := Live{Session: sessions[i], HelperOf: view.HelperOf(row.ID, exited), Mail: mail[row.ID], Activity: activity[row.ID], ActivityHeld: held[row.ID], LeftRunning: left[row.ID], Project: s.projectOf(row.Cwd)}
 		if file := s.readTranscript(row); file.path != "" {
 			seen[transcriptKey(row)] = file
 			one.LastActivity, one.Latest = &file.at, file.latest
@@ -250,6 +253,13 @@ func (s *Server) activitiesHeld() map[string]bool {
 		return nil
 	}
 	return s.cfg.ActivityHeld()
+}
+
+func (s *Server) leftRunning() map[string]bool {
+	if s.cfg.LeftRunning == nil {
+		return nil
+	}
+	return s.cfg.LeftRunning()
 }
 
 func (s *Server) activities() map[string]watcher.Activity {

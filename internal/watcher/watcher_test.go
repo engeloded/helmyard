@@ -2,6 +2,9 @@ package watcher
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/engeloded/sessionbay/internal/procfs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,9 +55,9 @@ func newRig(t *testing.T) *rig {
 			return func(_ store.Harness, _, conv string) (int, error) { return r.open[conv], nil }
 		},
 		Now: func() time.Time { return now },
-		Background: func(s Session) (time.Time, bool) {
+		Background: func(s Session) (time.Time, bool, error) {
 			since, ok := r.left[s.ID]
-			return since, ok
+			return since, ok, nil
 		},
 	})
 	return r
@@ -421,10 +424,47 @@ func TestASessionThatBreaksALookLeavesTheOthers(t *testing.T) {
 func TestAPanicOverBackgroundWorkHidesNoQuestion(t *testing.T) {
 	r := newRig(t)
 	path := r.file("t.jsonl", asked(-time.Second, "q1"))
-	r.w.cfg.Background = func(Session) (time.Time, bool) { panic("made up") }
+	r.w.cfg.Background = func(Session) (time.Time, bool, error) { panic("made up") }
 	r.mark(question(path, "q1"))
 	snap := r.w.Refresh(r.sessions)
 	if len(snap.Asks) != 1 || snap.Asks[0].ID != "q1" || snap.PendingDialogs["conv"] || snap.Unparseable != 1 {
 		t.Errorf("a question: %+v", snap)
+	}
+	// Whether the turn is over is not known then.
+	r.mark(marker.Marker{Transcript: path, Asks: marker.Message, WrittenAt: t0.Add(time.Second)})
+	r.file("t.jsonl", said(-time.Second, "done"))
+	unknown := func(why string, unparseable int) {
+		t.Helper()
+		snap = r.w.Refresh(r.sessions)
+		if len(snap.Asks) != 0 || !snap.PendingDialogs["conv"] || !snap.Unknown["row"] || snap.Unparseable != unparseable {
+			t.Errorf("%s: %+v", why, snap)
+		}
+	}
+	unknown("the end of a turn", 1)
+	r.w.cfg.Background = func(Session) (time.Time, bool, error) { return time.Time{}, false, errors.New("made up") }
+	unknown("a look that fails", 0)
+}
+
+// A Claude that the app did not start says itself that it is not done.
+func TestAClaudeOutsideTheAppThatIsNotDone(t *testing.T) {
+	r := newRig(t)
+	r.sessions, r.open["conv"] = nil, os.Getpid()
+	config := filepath.Join(r.dir, "claude")
+	if err := os.MkdirAll(filepath.Join(config, "sessions"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stat, err := procfs.ReadStat(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.mark(marker.Marker{ConfigDir: config, Transcript: r.file("t.jsonl", said(-time.Second, "done")), Asks: marker.Message})
+	for status, waits := range map[string]int{"idle": 1, "busy": 0, "shell": 0} {
+		body := fmt.Sprintf(`{"sessionId":"conv","procStart":%q,"status":%q}`, harness.ClaudeStart(stat.Process), status)
+		if err := os.WriteFile(filepath.Join(config, "sessions", fmt.Sprintf("%d.json", os.Getpid())), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.asks(); len(got) != waits {
+			t.Errorf("%s: %+v", status, got)
+		}
 	}
 }

@@ -131,16 +131,16 @@ func (s *Supervisor) Running(ctx context.Context, id string, file chat.File, wit
 // Left is what the agent of a session has left running.
 type Left struct {
 	Subagent bool
-	// Command is a command of the agent or of a subagent. It is not looked for beside a subagent.
+	// Command is a command of the agent or of a subagent.
 	Command bool
 	// Since is when the conversation was last written.
 	Since time.Time
 }
 
 // LeftRunning reports what the agent of a session has running, by the same two lists as Chat shows:
-// Subagents and Running. A command counts however short it has run. A Codex turn that is open tells
-// nothing here: the agent works anyway.
-func (s *Supervisor) LeftRunning(ctx context.Context, row store.Session) (Left, error) {
+// Subagents and Running. A command counts however short it has run, and commands says whether to
+// look for them. A Codex turn that is open tells nothing here: the agent works anyway.
+func (s *Supervisor) LeftRunning(ctx context.Context, row store.Session, commands bool) (Left, error) {
 	if row.ConversationID == "" || row.Harness.IsShell() {
 		return Left{}, nil
 	}
@@ -166,22 +166,22 @@ func (s *Supervisor) LeftRunning(ctx context.Context, row store.Session) (Left, 
 		}
 	}
 	file := chat.File{ID: row.ConversationID, Path: path, Format: harness.FormatOf(row.Harness)}
-	left, err := s.leftIn(file, agent.startedAt(run.StartedAt), agent.PID)
+	left, err := s.leftIn(file, agent.startedAt(run.StartedAt), agent.PID, commands)
 	left.Since = info.ModTime()
 	return left, err
 }
 
 // leftIn is LeftRunning for a conversation, with an agent that runs since alive below the pane.
-func (s *Supervisor) leftIn(file chat.File, alive time.Time, pane int) (Left, error) {
+func (s *Supervisor) leftIn(file chat.File, alive time.Time, pane int, commands bool) (left Left, err error) {
 	agents, err := s.subagents.List(file, alive)
 	if err != nil {
 		return Left{}, err
 	}
-	if slices.ContainsFunc(agents, func(a chat.Subagent) bool { return a.State == chat.SubagentRunning }) {
-		return Left{Subagent: true}, nil
+	left.Subagent = slices.ContainsFunc(agents, func(a chat.Subagent) bool { return a.State == chat.SubagentRunning })
+	if commands {
+		left.Command, err = s.running.Left(file, pane)
 	}
-	command, err := s.running.Left(file, pane)
-	return Left{Command: command}, err
+	return left, err
 }
 
 // leftPane is the process of a run's terminal, remembered so that tmux is not asked every second.

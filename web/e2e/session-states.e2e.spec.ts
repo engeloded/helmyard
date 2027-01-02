@@ -216,10 +216,8 @@ for (const agent of ['claude', 'codex'] as const) {
       }
       // Claude is called again when its command ends, Codex is not: its turn is news at once.
       await expect.poll(() => stands(talk.id), { timeout: 20_000 }).toBe(agent === 'claude' ? 'working' : 'working message')
-      if (agent === 'claude') {
-        await expect(row(page, talk.id).getByText('running', { exact: true })).toBeAttached()
-        await expect(group(page, 'Finished')).toHaveCount(0)
-      }
+      await expect(row(page, talk.id).getByText('running', { exact: true })).toBeAttached()
+      await expect(group(page, 'Finished')).toHaveCount(0)
       await page.goto(`${sessionURL(talk.id)}?view=chat`)
       await expect(page.getByRole('button', { name: /running command/ })).toHaveText('1 running', { timeout: 30_000 })
       await expect(row(page, talk.id).getByText('running', { exact: true })).toBeAttached()

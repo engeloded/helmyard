@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"log"
 	"time"
 
@@ -19,17 +20,20 @@ const (
 	leftStands = 5 * time.Second
 )
 
+var errLookBroke = errors.New("the look for what it has running broke")
+
 // leftLook is what was last found running in a session.
 type leftLook struct {
 	conversation string
 	left         supervisor.Left
 	asked, told  time.Time // when it was looked for, and when that last worked
-	failed       bool
+	commands     bool      // whether commands were looked for
+	err          error
 }
 
 // background says which sessions have a live subagent or command. Only the watcher's goroutine uses it.
 type background struct {
-	look   func(context.Context, store.Session) (supervisor.Left, error)
+	look   func(context.Context, store.Session, bool) (supervisor.Left, error)
 	claude func(sessionID, conversation string) harness.ClaudeProcess
 	now    func() time.Time
 
@@ -38,7 +42,7 @@ type background struct {
 	last map[string]leftLook
 }
 
-func newBackground(look func(context.Context, store.Session) (supervisor.Left, error),
+func newBackground(look func(context.Context, store.Session, bool) (supervisor.Left, error),
 	claude func(sessionID, conversation string) harness.ClaudeProcess,
 ) *background {
 	return &background{look: look, claude: claude, now: time.Now, last: map[string]leftLook{}}
@@ -58,53 +62,58 @@ func (b *background) begin(ctx context.Context, rows []store.Session) {
 }
 
 // of is watcher.Config.Background.
-func (b *background) of(session watcher.Session) (since time.Time, running bool) {
+func (b *background) of(session watcher.Session) (since time.Time, running bool, err error) {
 	row, ok := b.rows[session.ID]
 	if !ok || row.State != store.StateRunning || row.Harness.IsShell() {
-		return time.Time{}, false
+		return time.Time{}, false, nil
 	}
-	left := b.left(row)
 	var claude harness.ClaudeProcess
 	if row.Harness == store.HarnessClaude {
 		claude = b.claude(row.ID, session.Conversation)
 	}
+	// A busy Claude shows as running whatever its commands do, and on macOS each look for them costs an lsof.
+	left, err := b.left(row, claude.Status != "busy")
+	// The end of a subagent can stay unrecorded. A Claude says that it is busy while one works.
+	subagent := left.Subagent && claude.Status != "idle"
 	switch {
-	case left.Subagent:
-		return time.Time{}, true
+	case subagent:
+		return time.Time{}, true, nil
 	case !left.Command && claude.Status != "shell":
-		return time.Time{}, false
+		return time.Time{}, false, err
 	case claude.Status == "idle" || claude.Status == "shell":
-		return claude.StatusSince(), true
+		return claude.StatusSince(), true, nil
 	case claude.Status != "": // it works itself, or asks
-		return time.Time{}, true
+		return time.Time{}, true, nil
 	default:
-		return left.Since, true
+		return left.Since, true, nil
 	}
 }
 
-// left is what the session has running, looked for at most every leftEvery.
-func (b *background) left(row store.Session) supervisor.Left {
+// left is what the session has running, looked for at most every leftEvery. The error says that
+// nobody knows: no look has worked for leftStands.
+func (b *background) left(row store.Session, commands bool) (supervisor.Left, error) {
 	now := b.now()
 	was := b.last[row.ID]
 	if was.conversation != row.ConversationID {
 		was = leftLook{conversation: row.ConversationID}
 	}
-	if now.Sub(was.asked) < leftEvery {
-		return was.left
-	}
-	was.asked = now
-	left, err := b.look(b.ctx, row)
-	if err == nil {
-		was.left, was.told, was.failed = left, now, false
-	} else {
-		if !was.failed {
+	if now.Sub(was.asked) >= leftEvery || was.commands != commands {
+		was.asked, was.commands = now, commands
+		// A look that panics leaves this.
+		failed := was.err
+		was.err = errLookBroke
+		b.last[row.ID] = was
+		left, err := b.look(b.ctx, row, commands)
+		if err == nil {
+			was.left, was.told = left, now
+		} else if failed == nil {
 			log.Printf("session %s: what it has running: %v", row.ID, err)
 		}
-		was.failed = true
-		if now.Sub(was.told) >= leftStands {
-			was.left = supervisor.Left{}
-		}
+		was.err = err
+		b.last[row.ID] = was
 	}
-	b.last[row.ID] = was
-	return was.left
+	if was.err != nil && now.Sub(was.told) >= leftStands {
+		return supervisor.Left{}, was.err
+	}
+	return was.left, nil
 }

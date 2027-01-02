@@ -59,7 +59,7 @@ const live = shape({
   project: maybe(text), helper_of: maybe(id), last_activity: maybe(time), mail: maybe(list(message)),
   latest: maybe(shape({ verb: maybe(oneOf(...WORDS.verb)), text })),
   paused: maybe(shape({ rate: maybe(flag), window: maybe(oneOf(...WORDS.window)), until: maybe(time), since: time })),
-  activity: maybe(oneOf(...WORDS.activity)), activity_held: maybe(flag), seen_end_key: maybe(text),
+  activity: maybe(oneOf(...WORDS.activity)), activity_held: maybe(flag), left_running: maybe(flag), seen_end_key: maybe(text),
   quota: maybe(list(shape({ window: maybe(oneOf(...WORDS.window)), used_percent: number, until: maybe(time) }))),
 })
 

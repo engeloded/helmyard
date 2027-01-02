@@ -37,10 +37,10 @@ func TestSinceWhenWorkIsLeftRunning(t *testing.T) {
 		"a command of a Codex":     {codex, command, harness.ClaudeProcess{}, written, true},
 		"nothing of a Codex":       {codex, supervisor.Left{}, harness.ClaudeProcess{}, time.Time{}, false},
 	} {
-		b := newBackground(func(context.Context, store.Session) (supervisor.Left, error) { return c.left, nil },
+		b := newBackground(func(context.Context, store.Session, bool) (supervisor.Left, error) { return c.left, nil },
 			func(string, string) harness.ClaudeProcess { return c.claude })
 		b.begin(context.Background(), []store.Session{c.row})
-		got, running := b.of(watcher.Session{ID: c.row.ID, Conversation: c.row.ConversationID})
+		got, running, _ := b.of(watcher.Session{ID: c.row.ID, Conversation: c.row.ConversationID})
 		if !got.Equal(c.since) || running != c.running {
 			t.Errorf("%s: %v %v, want %v %v", name, got, running, c.since, c.running)
 		}
@@ -51,7 +51,7 @@ func TestSinceWhenWorkIsLeftRunning(t *testing.T) {
 func TestTheLastAnswerAboutWorkStandsAWhile(t *testing.T) {
 	at, looks := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC), 0
 	var failing error
-	b := newBackground(func(context.Context, store.Session) (supervisor.Left, error) {
+	b := newBackground(func(context.Context, store.Session, bool) (supervisor.Left, error) {
 		looks++
 		return supervisor.Left{Command: failing == nil}, failing
 	}, func(string, string) harness.ClaudeProcess { return harness.ClaudeProcess{} })
@@ -60,8 +60,8 @@ func TestTheLastAnswerAboutWorkStandsAWhile(t *testing.T) {
 		t.Helper()
 		at = at.Add(after)
 		b.begin(context.Background(), []store.Session{runningClaude})
-		if _, running := b.of(watcher.Session{ID: runningClaude.ID}); running != want || looks != wantLooks {
-			t.Errorf("running %v after %d looks, want %v after %d", running, looks, want, wantLooks)
+		if _, running, err := b.of(watcher.Session{ID: runningClaude.ID}); running != want || (err != nil) == want || looks != wantLooks {
+			t.Errorf("running %v, %v after %d looks, want %v after %d", running, err, looks, want, wantLooks)
 		}
 	}
 	check(0, true, 1)

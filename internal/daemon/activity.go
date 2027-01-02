@@ -53,6 +53,12 @@ func activityOf(in standing) watcher.Activity {
 	}
 }
 
+// asksAgent says whether to ask the agent: when nothing above what it says settles how the session
+// stands, or to know whether a turn of it runs beside what it left running.
+func asksAgent(in standing) bool {
+	return activityOf(in) == "" || in.background && !in.asked && !in.paused
+}
+
 // claudeSays is what a Claude process says of a session without an open ask, "" when it does not
 // tell. That it asks something is no more than that: without an ask there is no card to answer.
 func claudeSays(p harness.ClaudeProcess) watcher.Activity {
@@ -98,6 +104,14 @@ type activities struct {
 	last     map[string]watcher.Activity // never changed once it is here
 	seenEnds map[string]api.SeenEnd
 	carried  map[string]bool // never changed once it is here
+	resting  map[string]bool // never changed once it is here
+}
+
+// leftNow are the sessions of now that work only by what they left running: no turn of theirs runs.
+func (a *activities) leftNow() map[string]bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.resting
 }
 
 // heldNow are the sessions of now whose standing is the one of before, as nothing tells it.
@@ -136,7 +150,7 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 	now := map[string]watcher.Activity{}
 	codex := map[string]codexFile{}
 	held := map[string]time.Time{}
-	carried := map[string]bool{}
+	carried, resting := map[string]bool{}, map[string]bool{}
 	claude := map[string]map[string]harness.ClaudeProcess{} // by config directory
 	last := a.now()
 	for i, row := range rows {
@@ -144,8 +158,8 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 			seen: !unseen[row.ID]}
 		_, in.background = snap.Background[row.ID]
 		_, in.paused = snap.Paused[row.ID]
-		// The agent is asked only when nothing above what it says settles it.
-		if activityOf(in) == "" && row.State == store.StateRunning && !row.Harness.IsShell() && !in.ended {
+		status := ""
+		if asksAgent(in) && row.State == store.StateRunning && !row.Harness.IsShell() && !in.ended {
 			// After a panic it does not tell.
 			_ = guard.Do("looking at how a session stands", func() error {
 				if row.Harness == store.HarnessCodex {
@@ -155,11 +169,12 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 					if _, ok := claude[dir]; !ok {
 						claude[dir] = a.claudeNow(dir)
 					}
+					status = claude[dir][row.ConversationID].Status
 					in.agent = claudeSays(claude[dir][row.ConversationID])
 				}
 				return nil
 			})
-			if in.agent == "" {
+			if in.agent == "" && !in.background {
 				since, ok := a.held[row.ID]
 				if !ok {
 					since = snap.At
@@ -177,6 +192,7 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 		}
 		if activity := activityOf(in); activity != "" {
 			now[row.ID] = activity
+			resting[row.ID] = activity == watcher.Working && (status == "shell" || in.agent == watcher.Idle)
 		}
 		if now[row.ID] != watcher.Idle || in.paused {
 			delete(readEnds, row.ID)
@@ -185,7 +201,7 @@ func (a *activities) look(rows []store.Session, runs []store.Run, snap watcher.S
 	a.codex, a.held = codex, held
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.seenEnds, a.carried = readEnds, carried
+	a.seenEnds, a.carried, a.resting = readEnds, carried, resting
 	if !maps.Equal(a.last, now) {
 		a.last = now
 	}

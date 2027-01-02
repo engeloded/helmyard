@@ -27,7 +27,7 @@ call a model.
 |---|---|---|
 | needs you | The agent asks a question, a permission or for a plan to be approved | amber diamond |
 | finished | Its turn ended and you have not looked since | orchid square |
-| running | It works, or will be called again by its own work in the background | lit disc |
+| running | It works, or a subagent or background command of it runs | lit disc |
 | idle | None of these | empty ring |
 
 A plain shell, or an agent of which nobody can tell, is shown as open. A question stays "needs you" until it is answered, also
@@ -39,7 +39,8 @@ stays.
 
 A session is running while its agent works, while a subagent of it works and while a command that it or a subagent left in the
 background runs, however long that takes. Claude Code is called again when that ends, so its finished turn is told then. Codex
-is not, so its finished turn is told at once, and the session shows as running all the same.
+is not, so its finished turn is alerted at once. The session shows as running all the same, and as finished once the command ends,
+unless you looked at it meanwhile.
 
 ## Overview and Sessions
 

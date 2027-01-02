@@ -46,6 +46,18 @@ func TestActivityOf(t *testing.T) {
 	}
 }
 
+// Beside what was left running, it is told whether a turn runs.
+func TestWhichSessionsWorkOnlyByWhatTheyLeft(t *testing.T) {
+	for status, want := range map[string]bool{"idle": true, "shell": true, "busy": false} {
+		r := newActivityRig("")
+		r.procs["c"] = harness.ClaudeProcess{Status: status}
+		r.a.look([]store.Session{runningClaude}, []store.Run{{}}, watcher.Snapshot{Background: map[string]time.Time{"s": {}}}, nil)
+		if now, left := r.a.now()["s"], r.a.leftNow()["s"]; now != watcher.Working || left != want {
+			t.Errorf("%s: %q, left running %v", status, now, left)
+		}
+	}
+}
+
 func TestClaudeSays(t *testing.T) {
 	for name, c := range map[string]struct {
 		p    harness.ClaudeProcess
