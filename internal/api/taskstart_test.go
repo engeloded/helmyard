@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -88,7 +89,7 @@ func TestStartingMovesATicket(t *testing.T) {
 				return
 			}
 			want := tracker.Change{Key: "AB-2", Field: tracker.FieldStatus, From: one.from, To: one.to}
-			if len(one.source.changes) != 1 || one.source.changes[0] != want {
+			if len(one.source.changes) != 1 || !reflect.DeepEqual(one.source.changes[0], want) {
 				t.Errorf("changed %+v", one.source.changes)
 			}
 		})

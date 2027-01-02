@@ -31,6 +31,10 @@ type Error struct {
 	Wait time.Duration
 	// Unsure says that a write was sent and no answer came.
 	Unsure bool
+	// Fields are what the source said of the fields that it refused, by field id. These are its own
+	// words, which can repeat a ticket's text, so they are for the reader alone: Error() leaves them
+	// out, and nothing logs or keeps them.
+	Fields map[string]string
 }
 
 func (e *Error) Error() string { return "tracker: " + string(e.Reason) + ": " + e.Message }
