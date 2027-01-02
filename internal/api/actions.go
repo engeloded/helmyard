@@ -97,6 +97,7 @@ func (s *Server) actionPrompt(w http.ResponseWriter, r *http.Request) {
 		TicketKey     string `json:"ticket_key"`
 		TicketProject string `json:"ticket_project"`
 		TicketBoard   string `json:"ticket_board"`
+		Origin        string `json:"origin"`
 		Agent         string `json:"agent"`
 	}
 	if !readBody(w, r, &body) {
@@ -111,6 +112,10 @@ func (s *Server) actionPrompt(w http.ResponseWriter, r *http.Request) {
 	action, key := c.Actions[i], body.TicketKey
 	p, err := s.cfg.Tickets.Named(body.TicketProject)
 	if err != nil {
+		writeTrackerError(w, r, err)
+		return
+	}
+	if err := s.startedFrom(r.Context(), p.Name, body.Origin); err != nil {
 		writeTrackerError(w, r, err)
 		return
 	}

@@ -9,12 +9,21 @@ import (
 	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
+func (r *rig) originOf(project string) string {
+	r.t.Helper()
+	p, err := r.server.cfg.Tickets.Named(project)
+	r.check(err)
+	origin, err := r.server.originOf(context.Background(), p)
+	r.check(err)
+	return origin
+}
+
 // Every write of a ticket says where the page had it from, and nothing reaches a source that is another one now.
 func TestAWriteForAnotherSourceIsRefused(t *testing.T) {
 	source := waiting(tracker.Todo, tracker.Status{Name: "In Progress", State: tracker.Doing})
 	r := newRigOf(t, startMoves, source)
 	r.add("a")
-	origin := r.server.originOf("AB")
+	origin := r.originOf("AB")
 	var told struct {
 		Origin string `json:"origin"`
 	}
@@ -35,7 +44,7 @@ func TestAWriteForAnotherSourceIsRefused(t *testing.T) {
 			{"PATCH", "/api/sessions/a", `{"ticket":` + in + `,"key":"AB-2"}}`},
 		} {
 			status, raw := r.call(w.method, w.path, w.body)
-			if status != 409 || !strings.Contains(raw, "somewhere else. Load the page again") {
+			if status != 409 || !strings.Contains(raw, `"reason":"elsewhere"`) {
 				t.Errorf("%s %s: %d %s", w.path, old, status, raw)
 			}
 		}
@@ -51,7 +60,7 @@ func TestTheOriginFollowsTheSource(t *testing.T) {
 		r := newRigFrom(t, func(string) string {
 			return testAgents + "projects:\n  AB: {folder: /w/ab, tasks: " + tasks + "}\n"
 		}, waiting(tracker.Todo), nil)
-		return r.server.originOf("AB")
+		return r.originOf("AB")
 	}
 	jira := func(site, email string) string {
 		return of("{mode: jira, site: " + site + ", email: " + email + ", token: {env: HY_TEST_KEY}}")
@@ -111,5 +120,46 @@ func TestACommentThatComesAgainIsWrittenOnce(t *testing.T) {
 	send("two", "other words")
 	if source.comments != 3 {
 		t.Errorf("written %d times", source.comments)
+	}
+}
+
+// homed says where a key is, which the prompt of an action asks.
+type homed struct{ *oneTicket }
+
+func (homed) Home(string, string, string) (tracker.Home, bool) { return tracker.Home{}, false }
+
+// A session is not started from a ticket that the page read from another source. A script need not say where from.
+func TestASessionFromAnotherSourceIsRefused(t *testing.T) {
+	r := newRigOf(t, startMoves, homed{waiting(tracker.Todo)})
+	for _, path := range []string{"/api/sessions", "/api/actions/build/prompt"} {
+		body := `{"ticket_project":"AB","ticket_key":"AB-2","origin":"0123456789abcdef01234567"}`
+		if status, raw := r.call("POST", path, body); status != 409 || !strings.Contains(raw, `"reason":"elsewhere"`) {
+			t.Errorf("%s: %d %s", path, status, raw)
+		}
+		for _, origin := range []string{"", `,"origin":"` + r.originOf("AB") + `"`} {
+			status, raw := r.call("POST", path, `{"ticket_project":"AB","ticket_key":"AB-2"`+origin+`}`)
+			if strings.Contains(raw, `"reason":"elsewhere"`) || status >= 500 {
+				t.Errorf("%s%s: %d %s", path, origin, status, raw)
+			}
+		}
+	}
+}
+
+// replaced has boards that another one can take the place of.
+type replaced struct {
+	*oneTicket
+	places []string
+}
+
+func (s *replaced) Places(context.Context) ([]string, error) { return s.places, nil }
+
+func TestTheOriginFollowsTheBoards(t *testing.T) {
+	source := &replaced{oneTicket: waiting(tracker.Todo), places: []string{"shop at a"}}
+	r := newRigOf(t, startMoves, source)
+	before := r.originOf("AB")
+	source.places = []string{"shop at b"}
+	status, raw := r.call("POST", "/api/tasks/comment", `{"project":"AB","board":"shop","key":"AB-2","text":"x","origin":"`+before+`"}`)
+	if status != 409 || !strings.Contains(raw, `"reason":"elsewhere"`) {
+		t.Errorf("%d %s", status, raw)
 	}
 }

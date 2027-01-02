@@ -35,17 +35,31 @@ A source whose boards have settings of their own is also a `SettingsKeeper` (`se
 
 A project, a board and a key can mean another ticket once the configuration gives the project another source. So `GET /api/tasks/projects`
 gives each project an `origin`, and `GET /api/tasks` gives the project's beside its boards. It is a digest of the mode, the site and cloud id,
-the email of the login, the owners of GitHub's repositories and, with SessionBay Tasks, the folder. It shows none of them, and no token goes into
-it. Which account `gh` is logged in with is not part of it.
+the email of the login, the owners of GitHub's repositories and, with SessionBay Tasks, the project's folder and where each of its boards is: the
+database, or the folder of a board in files. A restore makes a new database beside the old one, so the origin changes with it. It shows none of them,
+and no token goes into it. Which account `gh` is logged in with is not part of it.
 
 Every write of a ticket sends it back as `origin`: `create`, `change`, `comment`, `started`, `apply`, both of the settings, and the `ticket` of
-`PATCH /api/sessions/{id}` unless its key is empty. With another one, or with none, it is refused with 409 and no source is asked. So a script reads
-it before it writes. The page keeps the one that it read first until it is loaded again, and keeps what was typed.
+`PATCH /api/sessions/{id}` unless its key is empty. With another one, or with none, it is refused with 409 and the reason `elsewhere`, and nothing is
+written. So a script reads it before it writes.
+
+A start from a ticket sends it too: `POST /api/sessions` and `POST /api/actions/{name}/prompt` with `ticket_project` take an `origin`, and refuse
+another one in the same way. One that has none is accepted there, as scripts start sessions too.
+
+The page takes a new origin only while nothing typed for the project is unsaved, and then reads everything of it anew. While something is, it keeps
+the old one, so that the write is refused, and shows a button that loads the page anew and then shows what was typed, to be copied. So a text that
+was typed for one source never goes to another one before the user saw that source's ticket.
 
 `create` and `comment` take an `operation`, an id that the caller makes. The same request with the same id gets the first answer and writes nothing,
 also while the first still runs. A refusal that certainly wrote nothing, such as a 4xx or a 429, is not kept, so the same id can be tried
 again. A success and an answer that says `unsure` are kept for ten minutes. They are kept in memory only: after a restart of SessionBay the same
 id can write a second time. The page sends the same id again only while the daemon has not answered, such as after a lost connection.
+
+Three limits stay:
+
+- A GitHub repository that is replaced by another one of the same name while a page is open is not noticed.
+- If several Jira transitions lead to the same status, the first one without required fields is taken.
+- After an answer that says `unsure`, sending again is the user's choice, and it can write twice.
 
 ## Changes and conflicts
 
@@ -72,7 +86,8 @@ happened. A comment and a new ticket's text are compared with what was sent, too
 
 Only what was sent can be unsure: a failure before that, such as of the look at the login, says that nothing happened. A list that
 was being read while something was written is read once more. Jira's search stays behind for a moment after a write, so the tickets
-written in the last five minutes, at most 50, are named to it to be looked up again (`reconcileIssues`). Statuses and priorities of
+written in the last five minutes, at most 50, are named to it to be looked up again (`reconcileIssues`). Projects with one login on one site share
+that list. Statuses and priorities of
 Jira that only look the same are told apart, and a change to a name that two of them read like is refused.
 
 Where a list knows the statuses that a ticket can go to (`can_go`, empty if it can go nowhere), a change of many names those that cannot before it is sent. Elsewhere
@@ -117,7 +132,7 @@ A request without a key is refused too, and a key outside `ticket_pattern` is li
 
 - Jira's token is read when it is needed and never written to disk. A login that Jira refuses is not sent again until you ask: Atlassian
   locks accounts. Every request goes through that one rule, and projects with the same site, email and token share what was refused.
-  `sessionbay doctor` sends such a login only with `--fresh`.
+  `sessionbay doctor` sends such a login only with `--fresh`, and then once, however many projects share it.
 - GitHub's login stays with `gh`. Names and texts go to it on standard input, never as arguments, which other users of the machine could
   see.
 - Texts, comments and history are read when a ticket is opened and never written to disk. Titles of your Jira tickets are kept in

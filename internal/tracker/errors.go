@@ -19,7 +19,8 @@ const (
 	Limited     Reason = "rate_limited" // asked too often
 	Unreachable Reason = "unreachable"
 	Timeout     Reason = "timeout"
-	Broken      Reason = "broken" // an error of the source, or an answer that cannot be read
+	Broken      Reason = "broken"    // an error of the source, or an answer that cannot be read
+	Elsewhere   Reason = "elsewhere" // the tickets come from another place than when they were read
 )
 
 // Error is what the user is told. It never holds a login, a command line or a ticket's text.

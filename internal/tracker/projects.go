@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"context"
 	"regexp"
 	"time"
 )
@@ -14,6 +15,12 @@ type Project struct {
 	Pattern *regexp.Regexp
 
 	real string
+}
+
+// Replaceable is a source whose boards can be replaced by others of the same name.
+type Replaceable interface {
+	// Places says where each board is, as far as the source knows it without asking for a write.
+	Places(ctx context.Context) ([]string, error)
 }
 
 // Tickets is the project's source, held to what its boards declare. Source has it as it is, for what only some sources can.

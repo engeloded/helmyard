@@ -20,10 +20,14 @@ func (s *Server) settingsTable() map[string]http.HandlerFunc {
 }
 
 // writerOf is keeperOf for what changes settings, or tries to.
-func (s *Server) writerOf(body settingsBody) (tracker.SettingsKeeper, error) {
+func (s *Server) writerOf(ctx context.Context, body settingsBody) (tracker.SettingsKeeper, error) {
 	keeper, err := s.keeperOf(body.Project)
-	if err == nil && body.Origin != s.originOf(body.Project) {
-		err = errElsewhere
+	if err != nil {
+		return keeper, err
+	}
+	p, err := s.cfg.Tickets.Named(body.Project)
+	if err == nil {
+		err = s.sameSource(ctx, p, body.Origin)
 	}
 	return keeper, err
 }
@@ -108,7 +112,7 @@ func (s *Server) checkTaskSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
 	defer cancel()
-	keeper, err := s.writerOf(body)
+	keeper, err := s.writerOf(ctx, body)
 	if err != nil {
 		writeTrackerError(w, r, err)
 		return
@@ -130,7 +134,7 @@ func (s *Server) saveTaskSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	keeper, err := s.writerOf(body)
+	keeper, err := s.writerOf(ctx, body)
 	if err != nil {
 		writeTrackerError(w, r, err)
 		return

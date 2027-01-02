@@ -472,3 +472,35 @@ func TestWhatCannotBeChanged(t *testing.T) {
 		t.Errorf("a new ticket that waits for none: %v", err)
 	}
 }
+
+// A restore makes a database beside the old one, which the place of the board then tells. Asking again runs nothing.
+func TestARestoredBoardIsAtAnotherPlace(t *testing.T) {
+	t.Parallel()
+	b := newBoards(t)
+	b.add("shop", true)
+	b.create("shop", "One")
+	s := b.source()
+	places := func() string {
+		t.Helper()
+		found, err := s.Places(context.Background())
+		if err != nil || len(found) != 1 {
+			t.Fatalf("%q, %v", found, err)
+		}
+		return found[0]
+	}
+	before := places()
+	runs := b.runs
+	if b.create("shop", "Two"); places() != before || b.runs != runs {
+		t.Fatalf("%q after a write, %d runs", places(), b.runs-runs)
+	}
+	var backup struct {
+		File string `json:"file"`
+	}
+	if err := json.Unmarshal(b.run("--project", "shop", "backup"), &backup); err != nil {
+		t.Fatal(err)
+	}
+	b.run("project", "restore", "shop", "--backup", backup.File, "--apply")
+	if after := places(); after == before {
+		t.Errorf("still %q", after)
+	}
+}
