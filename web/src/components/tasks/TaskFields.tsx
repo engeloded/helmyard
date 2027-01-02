@@ -39,7 +39,7 @@ export function useFieldSave(save: SaveTask) {
 
 const Problem = ({ text }: { text: string }) =>
   text ? (
-    <p role="alert" className="break-words text-xs text-destructive-text">
+    <p role="alert" className="break-words text-sm text-destructive-text">
       {text}
     </p>
   ) : null

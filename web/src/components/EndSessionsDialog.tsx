@@ -128,7 +128,7 @@ export function EndSessionsDialog({ from, title, refs, sessions, serverOf, onClo
                         {LOOKS[view].label}{since && ` · ${formatElapsed(since)}`}
                       </span>
                     </label>
-                    {failed.has(item.ref) && <p className="break-words pb-1 pl-7 text-xs text-destructive-text">{failed.get(item.ref)}</p>}
+                    {failed.has(item.ref) && <p className="break-words pb-1 pl-7 text-sm text-destructive-text">{failed.get(item.ref)}</p>}
                   </li>
                 )
               })}

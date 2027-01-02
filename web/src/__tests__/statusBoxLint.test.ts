@@ -62,10 +62,11 @@ describe('status-box-lint', () => {
 
   it('fails on a text size that is not on the scale', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'size-'))
-    writeFileSync(path.join(dir, 'Bad.tsx'), `<p className="text-[13px]" />\n<p className="md:text-[1.1rem]" />\n<p className="font-mono text-[15px]" />\n<p className="font-mono text-[13px]" />\n<h1 className="font-display text-[2rem]" />\n<p className="text-sm text-[0.5em]" />`)
+    writeFileSync(path.join(dir, 'Bad.tsx'), `<p className="text-[13px]" />\n<p className="md:text-[1.1rem]" />\n<p className="font-mono text-[15px]" />\n<p className="font-mono text-[13px]" />\n<h1 className="font-display text-[2rem]" />\n<p className="text-sm text-[0.5em]" />\n<p className="text-[13px]">a</p><code className="font-mono" />\n<p className="text-[length:13px]" />\n<p className="text-[clamp(13px,2vw,15px)]" />\n<p style={{ fontSize: 13 }} />\n<h1 className="font-display text-[clamp(1rem,2cqw,2rem)]" />`)
+    writeFileSync(path.join(dir, 'bad.css'), 'a { font-size: 13px; }')
     const found = lintStatusBoxes(dir)
     rmSync(dir, { recursive: true })
-    expect(found.map((message) => message.slice(0, 9))).toEqual(['Bad.tsx:1', 'Bad.tsx:2', 'Bad.tsx:3'])
+    expect(found.map((message) => message.slice(0, 9))).toEqual(['Bad.tsx:1', 'Bad.tsx:2', 'Bad.tsx:3', 'Bad.tsx:7', 'Bad.tsx:8', 'Bad.tsx:9', 'Bad.tsx:1', 'bad.css:1'])
   })
 
   it('fails on a state that looks its own way', () => {

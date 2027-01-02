@@ -11,7 +11,7 @@ import { serverOf, splitRef } from '@/lib/serverRef'
 import { sessionLabel } from '@/lib/sessionName'
 import { useShell } from '@/routes/shellContext'
 
-const fieldClass = 'min-tap-44 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
+const fieldClass = 'min-tap-44 w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground md:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 
 interface Props {
   session: Session

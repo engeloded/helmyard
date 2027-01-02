@@ -25,7 +25,7 @@ const PAGE = 30
 const MOST = 100
 
 const selectClass =
-  'min-tap-44 h-9 rounded-full border border-input bg-card/80 px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
+  'min-tap-44 h-9 rounded-full border border-input bg-card/80 px-3 text-base outline-none md:text-sm focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 
 /** ResumePicker finds a past conversation of Claude or Codex on this machine, also one that SessionBay
  *  never started, and goes on with it as a session. */
@@ -155,7 +155,7 @@ export function ResumePicker({ onClose }: { onClose: () => void }) {
           </div>
         )}
         {mode === 'yolo' && (
-          <p role="alert" className="text-xs text-warning-foreground">
+          <p role="alert" className="text-sm text-warning-foreground">
             {modeWords(agent?.harness, mode).about}
           </p>
         )}

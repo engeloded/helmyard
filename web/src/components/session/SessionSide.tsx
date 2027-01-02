@@ -73,7 +73,7 @@ export function SessionSide({ session, stamp, editor, onLeave, onCount, unfolds 
 }
 
 const Problem = ({ children }: { children: string }) => (
-  <p role="alert" className="break-words px-4 py-3 text-xs text-destructive-text">
+  <p role="alert" className="break-words px-4 py-3 text-sm text-destructive-text">
     {children}
   </p>
 )

@@ -120,7 +120,7 @@ function AddServer({ taken, onAdd }: { taken: string[]; onAdd: (change: McpChang
           Add server
         </Button>
       </div>
-      {isTaken && <p className="text-xs text-destructive-text">There is a server of that name.</p>}
+      {isTaken && <p className="text-sm text-destructive-text">There is a server of that name.</p>}
     </form>
   )
 }

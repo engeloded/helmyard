@@ -118,7 +118,7 @@ export function ProgressPanel({ progress, from, ended, apart, compact }: Progres
           {ended && '. Its session has ended.'}
         </p>
       </div>
-      {error && <p role="alert" className="mt-1 text-xs text-destructive-text">{error}</p>}
+      {error && <p role="alert" className="mt-1 text-sm text-destructive-text">{error}</p>}
     </div>
   )
 }

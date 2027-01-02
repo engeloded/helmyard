@@ -106,7 +106,7 @@ function Linked({ linking, onLinking, session, ticket, project, stamp, onLinked,
         </div>
       )}
       {failure && (
-        <p role="alert" className="break-words text-xs text-destructive-text">
+        <p role="alert" className="break-words text-sm text-destructive-text">
           {failure}
         </p>
       )}

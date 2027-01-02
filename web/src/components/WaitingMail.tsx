@@ -98,7 +98,7 @@ function WaitingMessage({ message }: { message: SessionMessage }) {
       <p className="text-xs text-muted-foreground">Given up at {formatTime(message.expires_at)}</p>
       {text !== null && <div className="max-h-72 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-border px-3 py-2 text-sm">{text}</div>}
       {problem && (
-        <p role="alert" className="text-xs text-destructive-text">
+        <p role="alert" className="text-sm text-destructive-text">
           {problem}
         </p>
       )}

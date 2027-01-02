@@ -53,7 +53,7 @@ const isUnder = (problem: ConfigProblem, path: string) => problem.path === path 
 
 function Problems({ list }: { list: ConfigProblem[] }) {
   return list.map((p, i) => (
-    <p key={i} className="text-xs text-destructive-text">
+    <p key={i} className="text-sm text-destructive-text">
       {p.line ? `Line ${p.line}: ` : ''}
       {p.reason}
     </p>
@@ -261,7 +261,7 @@ function Entries({ part, isAlone, ...context }: FormContext & { part: Extract<Pa
         </Button>
       </form>
       {wrong && (
-        <p id={id} className="text-xs text-destructive-text">
+        <p id={id} className="text-sm text-destructive-text">
           {wrong}
         </p>
       )}

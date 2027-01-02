@@ -39,7 +39,7 @@ function SideChoice({ side, onSide }: { side: Where; onSide: (side: Where) => vo
           value={value}
           onSelect={(event) => event.preventDefault()}
           className={cn(
-            'min-tap-44 flex h-7 flex-1 cursor-default items-center justify-center gap-1.5 rounded-full px-2 text-sm font-medium text-muted-foreground outline-none data-[highlighted]:text-foreground data-[highlighted]:ring-2 data-[highlighted]:ring-ring',
+            'min-tap-44 flex h-7 flex-1 cursor-default items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-1.5 text-sm font-medium text-muted-foreground outline-none data-[highlighted]:text-foreground data-[highlighted]:ring-2 data-[highlighted]:ring-ring',
             value === side && 'bg-accent text-foreground',
           )}
         >
@@ -86,7 +86,7 @@ export function SplitMenu({ session, view, editorFolder, className }: SplitMenuP
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="w-60"
+        className="w-64"
         onCloseAutoFocus={(event) => {
           if (!movesToTab.current) return
           // Move once the menu has finished closing, so focus goes to the pane.

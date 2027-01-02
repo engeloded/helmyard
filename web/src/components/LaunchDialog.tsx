@@ -27,7 +27,7 @@ import { cn } from '@/lib/utils'
 import { useShell } from '@/routes/shellContext'
 
 const fieldClass =
-  'min-tap-44 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50'
+  'min-tap-44 w-full rounded-lg border border-input bg-background px-3 py-2 text-base md:text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50'
 
 /** Where a shell opens, and the ticket or the group it belongs to. */
 export interface ShellStart {
@@ -295,7 +295,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
                 )}
               </Field>
               {agents?.default_missing && agent && (
-                <p role="alert" className="text-xs text-warning-foreground">
+                <p role="alert" className="text-sm text-warning-foreground">
                   The default agent is {agents.default_missing}, which cannot be used now. {agent.name} is chosen instead.
                 </p>
               )}
