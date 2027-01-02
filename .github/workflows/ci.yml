@@ -604,8 +604,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The x86 machines of GitHub have processors of very different speed, and those of ARM are alike.
-        # So a reduced run measures on ARM. All others measure on both, as the releases for Linux are x86.
+        # The processors of GitHub's x86 machines differ more in speed than those of ARM, and a slow one
+        # fails this. So a reduced run measures on ARM. All others measure on both, as the releases for
+        # Linux are x86.
         runner: ${{ fromJSON(needs.plan.outputs.full == 'false' && '["ubuntu-22.04-arm"]' || '["ubuntu-22.04-arm", "ubuntu-22.04"]') }}
     env:
       # The iframe burst measures the shared runner as much as Browser: only full runs have it. When
