@@ -107,6 +107,8 @@ func runDaemon(cfg *config.Config, configPath, addr string) error {
 	if err != nil {
 		return err
 	}
+	// An install from the page runs pip, which has no business with the tokens of this process.
+	engine.Run = service.RunWithout(cfg.Withheld())
 	d, err := daemon.Start(ctx, daemon.Options{Config: cfg, DataDir: dataDir, Addr: addr, AddrBy: by, TmuxDir: tmuxDir,
 		Version: version, Commit: commit, ConfigPath: configPath, ConfigNamed: named, Service: service.Run, Tailscale: tailscale.Installed(),
 		Cloudflared: cloudflared.Installed(home), Tunnel: func(folder string) *cloudflared.Service { return cloudflared.ServiceFor(home, folder) }, Updates: updates, Tasks: engine})

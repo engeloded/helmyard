@@ -1,6 +1,6 @@
 // Package service writes what starts the daemon (systemd user units, on macOS a launchd
 // agent) and asks systemd, logind or launchd for what they
-// need. It reads no environment: how commands are run is the caller's.
+// need. How commands are run is the caller's.
 package service
 
 import (
@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -34,6 +35,20 @@ type Runner func(ctx context.Context, name string, args ...string) (string, erro
 func Run(ctx context.Context, name string, args ...string) (string, error) {
 	out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
 	return string(out), err
+}
+
+// RunWithout is Run for the daemon: the program and what it starts get none of the variables with these names,
+// such as the tokens that the configuration names.
+func RunWithout(names []string) Runner {
+	return func(ctx context.Context, name string, args ...string) (string, error) {
+		cmd := exec.CommandContext(ctx, name, args...)
+		cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
+			key, _, _ := strings.Cut(kv, "=")
+			return slices.Contains(names, key)
+		})
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
 }
 
 const daemonUnit = `# Written by sessionbay install, which replaces it. Changes belong in
