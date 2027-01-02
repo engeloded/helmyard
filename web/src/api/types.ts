@@ -62,6 +62,8 @@ export interface LiveSession extends Session {
   seen_end_key?: string
   /** The live session that looks after this one. */
   helper_of?: string
+  /** The nearest live session above this one. An older server has only `helper_of`. */
+  under?: string
   /** The configured project it belongs to, absent for none and from an older server. */
   project?: string
   last_activity?: string
@@ -373,6 +375,8 @@ export interface RelatedSession {
 export interface About {
   timeline: Happening[]
   parent?: RelatedSession
+  /** All that started it, the ended ones too, the outermost first. An older server has only `parent`. */
+  started_by?: RelatedSession[]
   helpers: RelatedSession[]
   /** Other live ones of the same ticket, and then those of the same epic. */
   same_work: RelatedSession[]

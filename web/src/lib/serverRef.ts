@@ -50,6 +50,7 @@ export function adoptSession<T extends Session>(server: string, said: T): T {
 const adoptLive = (server: string, session: LiveSession): LiveSession => ({
   ...adoptSession(server, session),
   helper_of: optional(server, session.helper_of),
+  under: optional(server, session.under),
   mail: session.mail?.map((message) => withRefs(server, message)),
 })
 
@@ -103,6 +104,7 @@ export function adoptAbout(server: string, said: About): About {
   return {
     timeline: about.timeline.map((item) => ({ ...item, session_id: optional(server, item.session_id) })),
     parent: about.parent && related(about.parent),
+    started_by: about.started_by?.map(related),
     helpers: about.helpers.map(related),
     same_work: about.same_work.map(related),
     nearby: about.nearby.map(related),

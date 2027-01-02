@@ -106,7 +106,9 @@ function FolderPart({ session, editor }: { session: Session; editor?: EditorChoi
   )
 }
 
-function AboutParts({ about: { timeline, ticket, parent, helpers, same_work: sameWork, nearby }, onLeave }: { about: About; onLeave?: () => void }) {
+function AboutParts({ about: { timeline, ticket, parent, started_by: startedBy, helpers, same_work: sameWork, nearby }, onLeave }: { about: About; onLeave?: () => void }) {
+  // An older server names only the one right above.
+  const starters = startedBy ?? (parent ? [parent] : [])
   return (
     <>
       {ticket && (
@@ -128,7 +130,7 @@ function AboutParts({ about: { timeline, ticket, parent, helpers, same_work: sam
           <ActivityFeed items={timeline} ofOne />
         </Part>
       )}
-      {parent && <Related title="Started by" sessions={[parent]} onLeave={onLeave} />}
+      {starters.length > 0 && <Related title="Started by" sessions={starters} onLeave={onLeave} />}
       {helpers.length > 0 && <Related title="Helpers" sessions={helpers} onLeave={onLeave} />}
       {sameWork.length > 0 && <Related title="Same ticket or epic" sessions={sameWork} onLeave={onLeave} />}
       {nearby.length > 0 && <Related title="Also in this folder" sessions={nearby} onLeave={onLeave} />}
