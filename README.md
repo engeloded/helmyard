@@ -1,30 +1,70 @@
 # SessionBay
 
-Run your AI coding agents from one web page. SessionBay starts Claude Code and Codex on your own machine, lets you answer
-them from your desk or your phone, and brings them back after a reboot.
+A terminal in your browser, made for AI coding agents. Run Claude Code, Codex and plain shells on your own machine, side by
+side in tabs and split panes, and use them from your desk or your phone. SessionBay shows which agent needs you, lets you answer
+it without going to its terminal, and brings your sessions back after a reboot.
 
 **[Website](https://engeloded.github.io/sessionbay/) · [Guide](https://engeloded.github.io/sessionbay/guide.html) ·
-[On your phone](https://engeloded.github.io/sessionbay/phone.html)**
+[On your phone](https://engeloded.github.io/sessionbay/phone.html) · [All features](docs/features.md)**
 
-https://github.com/user-attachments/assets/943a09eb-5395-4ff4-82e5-e8a75e5d7627
+![The overview: three agents that need an answer, recent work and the projects, with every session in the sidebar](site/img/desk-home.webp)
 
-_Recorded with made-up projects and stand-in agents, without a model. The website has more pictures._
+| Chat and Terminal of one session, side by side | On a phone |
+|---|---|
+| <img src="site/img/desk-workspace.webp" width="640" alt="A window split in two: the Chat of a session on the left, its terminal on the right"> | <img src="site/img/phone-chat.webp" width="205" alt="The Chat of a session on a phone"> |
+
+_Made-up projects and stand-in agents. The [website](https://engeloded.github.io/sessionbay/) has clips and more pictures._
 
 > **A login to SessionBay is a shell on your machine.** Read [Security](#security) before you open it to anything beyond
 > localhost.
 
+## What it does
+
+**Terminals and agents**
+
+- **A real terminal.** Each session is the real Claude Code, Codex or your own shell, in tmux. Scroll back through 50,000 lines,
+  search them, and attach from your own terminal whenever you like.
+- **Chat.** The same agent as a readable page, with diffs. Answer questions and permission requests, approve plans, queue messages,
+  send photos, and change the model, effort or permission mode.
+- **Tabs and split panes.** Put agents, shells, an editor and a browser next to each other. The keyboard shortcuts are yours to
+  change.
+
+**Keeping track**
+
+- **Overview and sidebar.** What needs you is on top. Group sessions, or show those of one project or server.
+- **Alerts** when an agent asks, finishes or hits a usage limit: in the browser, as web push or through [ntfy](https://ntfy.sh).
+- **Recovery and Resume.** After a reboot your sessions open again in the same conversations. You can also continue any past
+  conversation on the machine, even one that SessionBay never started.
+- **Git and pull requests.** See the branch, the diffs and the last commits of a session, and which of your GitHub pull requests
+  failed or can be merged.
+
+**Wherever you work**
+
+- **On your phone.** Every page is made for it, and the terminal has the keys that phones lack. SessionBay can help you set up a
+  private address through Tailscale or Cloudflare.
+- **Several machines.** Connect your other servers over SSH and see all sessions on one page.
+- **VS Code and a browser**, both optional, beside your agents: edit the worktree an agent works in, and preview a local app.
+- **Scripts.** The `sessionbay` command starts sessions, waits for them, sends them messages and reports progress.
+
+[All features](docs/features.md) describes each part, and [What is missing](docs/roadmap.md) says what is not there yet.
+
 ## Install
 
-You need Linux on x86_64 with a systemd user session, or a Mac with an Apple or Intel processor. You also need tmux 3.2 or
-later, bash, curl, and Claude Code, Codex or both, installed and logged in.
+You need:
+
+- Linux on x86_64 with a systemd user session, or a Mac with an Apple or Intel processor
+- tmux 3.2 or later, bash and curl
+- Claude Code, Codex or both, installed and logged in. Plain shells work without them.
+
+<!-- before-release: remove this note with the first release of SessionBay -->
+> **The first release of SessionBay is on its way.** Until then the command below installs version 0.5.5, from before the new
+> name and look. It lacks some of what is described here, and its own command has the old name, which the installer shows.
 
 Run this as yourself, not as root:
 
 ```sh
 curl -fsSL https://github.com/engeloded/sessionbay/releases/latest/download/install.sh | sh
 ```
-
-Coming from Helmyard? Run this once: `curl -fsSL https://github.com/engeloded/sessionbay/releases/latest/download/migrate-from-helmyard.sh | sh`
 
 Then log your browser in, and check that all is well:
 
@@ -41,27 +81,12 @@ they finished or need an answer.
 
 [Install, update and remove](docs/install.md) has the details, also for macOS and for an install by hand.
 
-## What it does
-
-- **Home** starts with what waits for you, then shows what is running.
-- **Chat** is a readable view of an agent, with diffs. Answer its questions and permission requests, approve its plan, queue
-  messages, send photos, and change its model, effort or permission mode.
-- **Terminal** is the agent's own screen, always there underneath, with its history to scroll, select and search, also on a phone.
-- **Git** shows the branch, the diffs, the last commits and the session’s attached pull request.
-- **Pull requests** of yours on GitHub, with what failed and what can be merged, if you turn that on.
-- **Alerts** tell you that an agent needs you: in the browser, as web push or through [ntfy](https://ntfy.sh).
-- **Recovery** opens your sessions again after a reboot, each in the same conversation.
-- **The simple view** keeps your sessions at the side, with those that need you on top. On a phone the list is the first page.
-- **Connected servers** show the sessions of your other machines on the same page, over SSH.
-- **Resume** continues any past conversation on the machine, also one you started in a terminal.
-- **Scripts and agents** can start sessions, wait for them and send them messages.
-
-[All features](docs/features.md)
+Coming from Helmyard? Once SessionBay is released, run this once: `curl -fsSL https://github.com/engeloded/sessionbay/releases/latest/download/migrate-from-helmyard.sh | sh`
 
 ## How it works
 
-SessionBay is one program that runs as a service of your user. Each agent runs in its own tmux session on your machine, with
-your files, your tools and your own Claude or Codex login. Closing the browser, restarting SessionBay or upgrading it
+SessionBay is one program that runs as a service of your user. Each agent or shell runs in its own tmux session on your machine,
+with your files, your tools and your own Claude or Codex login. Closing the browser, restarting SessionBay or upgrading it
 doesn't touch them.
 
 There is no SessionBay server, no SessionBay account and no telemetry. The conversations stay in the files where Claude Code and
@@ -94,11 +119,11 @@ Anyone logged in to SessionBay can run programs as you, so treat a login like an
 
 ## About
 
-The helm is where you steer a ship, and a yard is where ships are kept: SessionBay is where you steer your fleet of agents.
+Your sessions are the boats in the bay. When one of them needs you, the lighthouse lights up.
 
 I've been working on a much bigger project, which I'll show some day. While building it I ended up writing my own
 framework for working with AI agents. I pulled that part out and I'm publishing it, because I wanted to use it at my day
-job too, and because I think others will enjoy it. This is its first part: sessions, chat, alerts and recovery.
+job too, and because I think others will enjoy it. More of it is [still to come](docs/roadmap.md).
 
 ## Contributing
 
