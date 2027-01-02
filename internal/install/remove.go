@@ -36,7 +36,7 @@ func (h *Host) removeHooks(ctx context.Context, m *manifest) error {
 				files = append(files, hookFile{Harness: file.Harness, Path: file.Path})
 			}
 		}
-		for _, file := range agentskill.DefaultFiles(h.Home, getenv) {
+		for _, file := range agentskill.LinksLast(agentskill.DefaultFiles(h.Home, getenv)) {
 			if slices.Contains(looked, file.Path) {
 				continue
 			}

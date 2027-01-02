@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"text/tabwriter"
@@ -45,6 +46,9 @@ func printFlags(out io.Writer, f *flag.FlagSet) {
 	table := tabwriter.NewWriter(out, 0, 8, 2, ' ', 0)
 	f.VisitAll(func(one *flag.Flag) {
 		value, about := flag.UnquoteUsage(one)
+		if !slices.Contains([]string{"", "false", "0", "0s"}, one.DefValue) && !strings.Contains(about, "default") {
+			about += " (default " + one.DefValue + ")"
+		}
 		fmt.Fprintf(table, "  --%s\t%s\n", strings.TrimSpace(one.Name+" "+value), about)
 	})
 	table.Flush()

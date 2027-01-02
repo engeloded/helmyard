@@ -71,7 +71,7 @@ func skillFiles(action string, agents []string, dryRun bool, stdout, stderr io.W
 	here, _ := agentsHere(cfg)
 	var failed []error
 	served := false
-	files := agentskill.DefaultFiles(home, os.Getenv)
+	files := agentskill.LinksLast(agentskill.DefaultFiles(home, os.Getenv))
 	for _, file := range files {
 		// Without a name it is for the agents of this machine. What is there can always be removed.
 		if len(agents) > 0 && !slices.Contains(agents, string(file.Harness)) || len(agents) == 0 && action == "install" && !here(file.Harness) {

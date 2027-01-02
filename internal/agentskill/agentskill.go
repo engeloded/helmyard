@@ -87,6 +87,18 @@ func DefaultFiles(home string, getenv func(string) string) []File {
 	return []File{{store.HarnessClaude, at(claude)}, {store.HarnessCodex, at(filepath.Join(home, ".agents"))}}
 }
 
+// LinksLast is the order for a change of several files: what a link of the user leads to goes first, so
+// that the link is then looked at as it will be.
+func LinksLast(files []File) []File {
+	linked := func(f File) int {
+		if info, err := os.Lstat(filepath.Dir(f.Path)); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+			return 1
+		}
+		return 0
+	}
+	return slices.SortedStableFunc(slices.Values(files), func(a, b File) int { return linked(a) - linked(b) })
+}
+
 // Text is what the file holds.
 func Text() string { return body + markOf([]byte(body)) }
 

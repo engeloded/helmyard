@@ -48,13 +48,19 @@ func TestSkillInstallStatusAndUninstall(t *testing.T) {
 	if there(claude) || there(codex) {
 		t.Error("it stays")
 	}
+	// A link of the user to the other agent's folder, which is not there yet.
+	if err := os.Symlink(filepath.Dir(codex), filepath.Dir(claude)); err != nil {
+		t.Fatal(err)
+	}
+	says(exitOK, claude+": nothing to change: ", "install", "claude", "codex")
+	says(exitOK, codex+": remove the skill", "uninstall")
 	says(exitUsage, "sessionbay skill install", "install", "cursor")
 	says(exitUsage, "sessionbay skill install")
 }
 
 func TestHelpOfOneCommand(t *testing.T) {
 	for name, want := range map[string][]string{
-		"list": {"--all", "--json"}, "label": {"group NAME | label NAME", "--session"}, "wait": {"exit code 4", "--timeout"},
+		"list": {"--all", "--json"}, "label": {"group NAME | label NAME", "--session"}, "wait": {"exit code 4", "(default 30m0s)", "(default finished,needs_you,crashed,stopped)"},
 		"send": {"a message to a session; FILE can be -", "--json", "the same id is not sent twice"}, "skill": {"install|uninstall|status"},
 	} {
 		code, out := command(name, "--help")
