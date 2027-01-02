@@ -26,7 +26,7 @@ func (s *suite) refusedValues(t *testing.T) {
 			one(f.ID+" that is none", tracker.Change{Field: f.ID, To: bad})
 		}
 		if f.Options != nil && !f.Free && f.ID != tracker.FieldStatus {
-			if f.Kind == tracker.List {
+			if f.Kind.Many() {
 				one(f.ID+" outside its options", tracker.Change{Field: f.ID, Add: "nothing of the kind"})
 			} else {
 				one(f.ID+" outside its options", tracker.Change{Field: f.ID, To: "nothing of the kind"})
@@ -140,13 +140,19 @@ func (s *suite) silent(t *testing.T) {
 		s.Set(t, s.Keys.Plain, tracker.FieldText, "Text "+marker)
 		d := s.detail(t, s.Keys.Plain)
 		changed(tracker.Change{Key: s.Keys.Plain, Field: tracker.FieldTitle, From: "not what is there", To: "x"})
-		changed(tracker.Change{Key: s.Keys.Plain, Field: tracker.FieldStatus, From: d.Status, To: "No such status"})
+		changed(tracker.Change{Key: s.Keys.Plain, Field: tracker.FieldStatus, From: s.value(d, tracker.FieldStatus), To: "No such status"})
 		changed(tracker.Change{Key: s.Keys.Plain, Field: "nothing", To: "x"})
 		_, err := s.guard.Read(ctx, s.Board, s.Keys.Missing)
 		note(err)
 		note(s.guard.Comment(ctx, s.Board, s.Keys.Missing, "x"))
 		_, err = s.guard.Look(ctx, s.Board, tracker.Plan{Merge: &tracker.Merge{Keys: []string{s.Keys.Missing}, Into: s.Keys.Plain}})
 		note(err)
+		if s.Drop != nil {
+			s.Drop()
+			if o := changed(tracker.Change{Key: s.Keys.Plain, Field: tracker.FieldTitle, From: s.value(d, tracker.FieldTitle), To: "Mine"}); o.Done {
+				t.Errorf("a write that the source dropped: %+v", o)
+			}
+		}
 		if s.Refuse == nil {
 			return
 		}

@@ -66,3 +66,22 @@ func TestTheReasonForAFieldIsForTheReaderAlone(t *testing.T) {
 		t.Errorf("the log has it: %s", logged.String())
 	}
 }
+
+// dropping makes a ticket and says by id which field it did not take.
+type dropping struct{ *oneTicket }
+
+func (dropping) Create(context.Context, string, tracker.New) (tracker.Made, error) {
+	return tracker.Made{Lost: []string{"title"}}, nil
+}
+
+// The page still looks lost fields up by their names.
+func TestLostFieldsAreAnsweredByName(t *testing.T) {
+	source := dropping{waiting(tracker.Todo)}
+	source.board.Can.Create = true
+	source.board.Fields = append(source.board.Fields, tracker.Field{ID: "title", Name: "Title", Kind: tracker.Line, New: true})
+	r := newRigOf(t, func(c string) string { return c }, source)
+	_, raw := r.call("POST", "/api/tasks/create", `{"origin":"`+r.originOf("AB")+`","project":"AB","board":"shop","fields":{"title":["x"]}}`)
+	if !strings.Contains(raw, `"lost":["Title"]`) {
+		t.Errorf("%s", raw)
+	}
+}

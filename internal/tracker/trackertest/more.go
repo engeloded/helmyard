@@ -17,6 +17,8 @@ type Extras struct {
 	Large *Large
 	// Cut makes the source cut its lists from now on.
 	Cut func(t *testing.T)
+	// Mine are the open tickets of the login, where Lists.Mine is not "".
+	Mine []string
 	// Filtered has, by filter, a value that some open tickets have, where no ticket shows it.
 	Filtered map[string]string
 	// Asking is a move of Plain that asks for values, for a board with Can.Ask.
@@ -49,6 +51,10 @@ type Asking struct {
 	With map[string][]string
 	// Field is one of With that somebody else sets to Other meanwhile.
 	Field, Other string
+	// Withdraw makes the source stop offering the move, after the ticket was read.
+	Withdraw func(t *testing.T)
+	// Lookup is a field of the move with Find, where it has one.
+	Lookup string
 	// Untouched is a field that the move asks for and With leaves out, which has a value.
 	Untouched string
 }
@@ -93,6 +99,13 @@ func asks(s *suite) bool  { return s.board.Can.Ask }
 var mores = []more{
 	{"refused lists", always, never, (*suite).refusedLists},
 	{"refused values", always, never, (*suite).refusedValues},
+	{"declared", lists, never, (*suite).declared},
+	{"every", func(s *suite) bool {
+		return lists(s) && slices.ContainsFunc(s.board.Lists.Filters, func(f tracker.Filter) bool { return f.Every })
+	}, never, (*suite).every},
+	{"mine", func(s *suite) bool { return lists(s) && s.board.Lists.Mine != "" }, never, (*suite).mine},
+	{"tree", func(s *suite) bool { return lists(s) && s.board.Lists.Tree }, never, (*suite).tree},
+	{"order view", func(s *suite) bool { return lists(s) && s.board.Lists.Order }, never, (*suite).orderView},
 	{"pages", lists, never, (*suite).pages},
 	{"sorts", lists, never, (*suite).sorts},
 	{"cut", always, func(s *suite) bool { return s.Cut != nil }, (*suite).cut},
@@ -101,6 +114,7 @@ var mores = []more{
 	{"hostile", always, never, (*suite).hostile},
 	{"moving", lists, always, (*suite).moving},
 	{"move with values", asks, always, (*suite).moveWithValues},
+	{"move beyond what is asked", asks, always, (*suite).beyond},
 	{"move without an answer", func(s *suite) bool { return asks(s) && s.Silence != nil }, always, (*suite).moveUnanswered},
 	{"back", always, always, (*suite).back},
 	{"own", func(s *suite) bool { return s.board.Can.Own }, always, (*suite).own},

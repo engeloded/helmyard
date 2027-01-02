@@ -21,6 +21,8 @@ type record map[string][]string
 
 func (r record) one(field string) string { return strings.Join(r[field], ",") }
 
+// A record holds what a change gives, which is an id where the field has one: the ticket shows the
+// words for it.
 type fake struct {
 	tracker.Source
 	broken             string
@@ -29,18 +31,38 @@ type fake struct {
 	silence, lose, cut bool
 	refuse             string
 	changes            int
+	drop, withdrawn    bool
 }
 
 var (
 	users      = map[string]string{"acc-1": "Ann", "acc-2": "Ann", "acc-3": "Ben"}
 	fakeStates = []tracker.Status{{Name: "Todo", State: tracker.Todo}, {Name: "In Progress", State: tracker.Doing}, {Name: "Done", State: tracker.Done}}
+	statusIDs  = []string{"s1", "s2", "s3"}
 	relations  = []string{tracker.FieldDepends, tracker.FieldParent}
+	// options are the values of the fields that have ids, with their words. Two components have one.
+	options = map[string][]tracker.Offer{
+		"status":     {{Value: "s1", Label: "Todo"}, {Value: "s2", Label: "In Progress"}, {Value: "s3", Label: "Done"}},
+		"type":       {{Value: "t-bug", Label: "Bug"}, {Value: "t-task", Label: "Task"}, {Value: "t-epic", Label: "Epic"}, {Value: "t-incident", Label: "Incident"}, {Value: "t-trip", Label: "Trip"}},
+		"priority":   {{Value: "p1", Label: "High"}, {Value: "p2", Label: "Low"}},
+		"component":  {{Value: "c1", Label: "UI"}, {Value: "c2", Label: "UI"}},
+		"versions":   {{Value: "v1", Label: "1.0"}, {Value: "v2", Label: "2.0"}},
+		"reviewer":   {{Value: "acc-1", Label: "Ann"}, {Value: "acc-2", Label: "Ann"}, {Value: "acc-3", Label: "Ben"}},
+		"resolution": {{Value: "r1", Label: "Fixed"}, {Value: "r2", Label: "Won't"}},
+	}
 )
 
+// word is what the user reads for a value.
+func word(field, value string) string {
+	if i := slices.IndexFunc(options[field], func(o tracker.Offer) bool { return o.Value == value }); i >= 0 {
+		return options[field][i].Label
+	}
+	return value
+}
+
 func newFake(broken string) *fake {
-	f := &fake{broken: broken, tickets: map[string]record{}, outside: map[string]record{"X-1": {"title": {"Elsewhere"}, "status": {"Todo"}}}}
+	f := &fake{broken: broken, tickets: map[string]record{}, outside: map[string]record{"X-1": {"title": {"Elsewhere"}, "status": {"s1"}}}}
 	add := func(key, title, kind, priority, effort string, day int, more record) {
-		r := record{"title": {title}, "type": {kind}, "status": {"Todo"}, "created": {fmt.Sprintf("2030-01-%02d", day)}, "updated": {fmt.Sprintf("2030-02-%02d", 20-day)}}
+		r := record{"title": {title}, "type": {kind}, "status": {"s1"}, "created": {fmt.Sprintf("2030-01-%02d", day)}, "updated": {fmt.Sprintf("2030-02-%02d", 20-day)}}
 		if priority != "" {
 			r["priority"] = []string{priority}
 		}
@@ -50,16 +72,16 @@ func newFake(broken string) *fake {
 		maps.Copy(r, more)
 		f.tickets[key] = r
 	}
-	add("F-1", "Accounts", "Epic", "Low", "L", 5, nil)
-	add("F-2", PlainTitle, "Bug", "High", "M", 2, record{
-		"labels": {"web", "area: ui"}, "people": {"acc-1", "acc-2"}, "parent": {"F-1"}, "component": {"c1"}, "text": {PlainText},
-		"own:team": {"red"}, "note": {"keep"}, "versions": {"v1"}, "due": {"2030-03-01"}, "points": {"3"},
+	add("F-1", "Accounts", "t-epic", "p2", "L", 5, nil)
+	add("F-2", PlainTitle, "t-bug", "p1", "M", 2, record{
+		"labels": {"web", "area: ui"}, "people": {"acc-1", "acc-2"}, "parent": {"F-1"}, "component": {"c1"}, "reviewer": {"acc-2"}, "text": {PlainText},
+		"own:team": {"red"}, "note": {"keep"}, "versions": {"v1"}, "due": {"2030-03-01"}, "mine": {"yes"},
 	})
-	add("F-3", "Another one", "Task", "", "S", 6, nil)
-	add("F-4", "Wait for it", "Task", "High", "", 1, record{"depends_on": {"F-2"}})
-	add("F-5", "Old", "Task", "Low", "S", 3, record{"status": {"Done"}})
-	add("F-6", "Sixth", "Bug", "", "M", 4, record{"component": {"c2"}, "labels": {"web"}})
-	add("F-7", "Seventh", "Task", "Low", "S", 7, record{"people": {"acc-3"}})
+	add("F-3", "Another one", "t-task", "", "S", 6, nil)
+	add("F-4", "Wait for it", "t-task", "p1", "", 1, record{"depends_on": {"F-2"}, "mine": {"yes"}})
+	add("F-5", "Old", "t-task", "p2", "S", 3, record{"status": {"s3"}})
+	add("F-6", "Sixth", "t-bug", "", "M", 4, record{"component": {"c2"}, "labels": {"web"}})
+	add("F-7", "Seventh", "t-task", "p2", "S", 7, record{"people": {"acc-3"}, "parent": {"F-2"}})
 	return f
 }
 
@@ -68,17 +90,20 @@ func (f *fake) is(broken string) bool { return f.broken == broken }
 func (f *fake) Boards(context.Context) ([]tracker.Board, error) {
 	f.boards++
 	later := f.boards > 1
-	field := func(id, name string, kind tracker.Kind, change bool, values ...string) tracker.Field {
-		return tracker.Field{ID: id, Name: name, Kind: kind, Values: append([]string{}, values...), Change: change}
+	field := func(id, name string, kind tracker.Kind, change bool) tracker.Field {
+		out := tracker.Field{ID: id, Name: name, Kind: kind, Values: []string{}, Change: change, Options: options[id]}
+		for _, o := range options[id] {
+			out.Values = append(out.Values, o.Label)
+		}
+		return out
 	}
 	title := field("title", "Title", tracker.Line, true)
 	title.New, title.Required = true, true
-	kind := field("type", "Type", tracker.Choice, false, "Bug", "Task", "Epic", "Incident", "Trip")
+	kind := field("type", "Type", tracker.Choice, false)
 	kind.New = true
 	component := field("component", "Component", tracker.Choice, true)
-	component.Options, component.New = []tracker.Offer{{Value: "c1", Label: "UI"}, {Value: "c2", Label: "UI"}}, true
+	component.New = true
 	versions := field("versions", "Versions", tracker.List, true)
-	versions.Options = []tracker.Offer{{Value: "v1", Label: "1.0"}, {Value: "v2", Label: "2.0"}}
 	versions.Free = later && f.is("frees a list")
 	labels := field("labels", "Labels", tracker.List, true)
 	labels.Find, labels.Free = true, true
@@ -91,21 +116,26 @@ func (f *fake) Boards(context.Context) ([]tracker.Board, error) {
 	text := field("text", "Description", tracker.Text, false)
 	text.New = true
 	lists := &tracker.Lists{
-		Sorts: []string{"urgent", "awaited", "changed", "newest", "oldest", "number", "small"}, Groups: []string{"state", "status", "priority", "labels"},
+		Mine: "choice", Tree: true, TreeFilters: true, Order: true,
+		Sorts: []string{"urgent", "awaited", "changed", "newest", "oldest", "number", "small"}, Groups: []string{"state", "status", "priority", "labels", "step"},
 		Filters: []tracker.Filter{
 			{ID: "state", Name: "State"}, {ID: "status", Name: "Status"}, {ID: "type", Name: "Type"}, {ID: "priority", Name: "Priority", None: true},
 			{ID: "people", Name: "People", None: true}, {ID: "labels", Name: "Labels", None: true, Every: true, Find: true}, {ID: "component", Name: "Component", None: true},
+			{ID: "step", Name: "Step"},
 		},
 	}
 	if later && f.is("declares more") {
-		lists.Mine = "choice"
+		lists.Filters = append(lists.Filters, tracker.Filter{ID: "nothing", Name: "Nothing"})
+	}
+	if f.is("groups by what is no filter") {
+		lists.Groups = append(lists.Groups, "due")
 	}
 	return []tracker.Board{{
 		ID: "F", Name: "Fake", Parent: "Epic", Statuses: fakeStates, Lists: lists,
 		Can: tracker.Can{Create: true, Search: true, Closed: true, Bulk: tracker.Each, Own: true, Ask: true},
 		Fields: []tracker.Field{
-			title, kind, field("status", "Status", tracker.Choice, true, "Todo", "In Progress", "Done"), field("priority", "Priority", tracker.Choice, true, "High", "Low"),
-			labels, people, component, versions, field("due", "Due", tracker.Date, true), field("points", "Points", tracker.Number, true), parent, depends, text,
+			title, kind, field("status", "Status", tracker.Choice, true), field("priority", "Priority", tracker.Choice, true), labels, people, component, versions,
+			field("reviewer", "Reviewer", tracker.Person, true), field("due", "Due", tracker.Date, true), field("points", "Points", tracker.Number, true), parent, depends, text,
 		},
 	}}, nil
 }
@@ -123,51 +153,66 @@ func (f *fake) shown(ids []string) (words []string, names map[string]string) {
 	return words, names
 }
 
-func stateNamed(status string) tracker.State {
-	i := slices.IndexFunc(fakeStates, func(s tracker.Status) bool { return s.Name == status })
-	return fakeStates[max(i, 0)].State
+func stateOf(status string) tracker.State {
+	return fakeStates[max(slices.Index(statusIDs, status), 0)].State
 }
 
 func (f *fake) ticket(key string) tracker.Ticket {
 	r := f.tickets[key]
 	people, names := f.shown(r["people"])
 	t := tracker.Ticket{
-		Key: key, Title: r.one("title"), Type: r.one("type"), IsEpic: r.one("type") == "Epic", Status: r.one("status"), State: stateNamed(r.one("status")),
-		Labels: append([]string{}, r["labels"]...), People: people, Parent: r.one("parent"), BlockedBy: []tracker.Ref{},
+		Key: key, Title: r.one("title"), Type: word("type", r.one("type")), IsEpic: r.one("type") == "t-epic", Status: word("status", r.one("status")),
+		State: stateOf(r.one("status")), Labels: append([]string{}, r["labels"]...), People: people, Parent: r.one("parent"), BlockedBy: []tracker.Ref{},
 		Created: r.one("created"), Updated: r.one("updated"), Names: map[string]map[string]string{"people": names}, Extra: map[string][]string{},
+		Seen: map[string]string{"status": r.one("status"), "type": r.one("type")},
 	}
 	if p := r.one("priority"); p != "" {
-		t.Priority = &tracker.Priority{Name: p, Rank: slices.Index([]string{"High", "Low"}, p)}
+		t.Priority = &tracker.Priority{Name: word("priority", p), Rank: slices.IndexFunc(options["priority"], func(o tracker.Offer) bool { return o.Value == p })}
+		t.Seen["priority"] = p
 	}
-	for _, id := range []string{"component", "effort", "due", "points"} {
+	for _, id := range []string{"component", "reviewer", "effort", "due", "points"} {
 		if r[id] != nil {
-			t.Extra[id] = r[id]
+			t.Extra[id], t.Seen[id] = []string{word(id, r.one(id))}, r.one(id)
 		}
 	}
 	for _, blocker := range r["depends_on"] {
-		if other := f.tickets[blocker]; other != nil && !stateNamed(other.one("status")).Closed() {
+		if other := f.tickets[blocker]; other != nil && !stateOf(other.one("status")).Closed() {
 			t.BlockedBy = append(t.BlockedBy, tracker.Ref{Key: blocker, Title: other.one("title")})
 		}
 	}
 	return t
 }
 
-// of are the values of a ticket for a filter.
-func (f *fake) of(t tracker.Ticket, filter string) []string {
-	values, _ := has(t, filter)
-	return values
+// of are the values of a ticket for a filter, as a query gives them.
+func (f *fake) of(key, filter string) []string {
+	r := f.tickets[key]
+	switch filter {
+	case "state":
+		return []string{string(stateOf(r.one("status")))}
+	case "step":
+		switch {
+		case stateOf(r.one("status")) == tracker.Doing:
+			return []string{"doing"}
+		case len(f.ticket(key).BlockedBy) > 0:
+			return []string{"after"}
+		}
+		return []string{"ready"}
+	}
+	return r[filter]
 }
 
 func (f *fake) matches(key string, q tracker.Query) bool {
-	t := f.ticket(key)
-	if t.State.Closed() && !q.Closed || len(q.Only) > 0 && !slices.Contains(q.Only, key) {
+	if stateOf(f.tickets[key].one("status")).Closed() && !q.Closed || len(q.Only) > 0 && !slices.Contains(q.Only, key) {
+		return false
+	}
+	if q.Mine && f.tickets[key]["mine"] == nil && !f.is("takes mine for everybody's") {
 		return false
 	}
 	if f.is("takes words for a query") && strings.Contains(q.Text, "label:") {
 		return true
 	}
-	for _, word := range strings.Fields(strings.ToLower(q.Text)) {
-		if !strings.Contains(strings.ToLower(t.Title+" "+f.tickets[key].one("text")), word) {
+	for _, text := range strings.Fields(strings.ToLower(q.Text)) {
+		if !strings.Contains(strings.ToLower(f.tickets[key].one("title")+" "+f.tickets[key].one("text")), text) {
 			return false
 		}
 	}
@@ -175,15 +220,50 @@ func (f *fake) matches(key string, q tracker.Query) bool {
 		if f.is("ignores a filter") && filter == "priority" {
 			continue
 		}
-		values := f.of(t, filter)
-		one := slices.ContainsFunc(wanted, func(v string) bool {
+		values := f.of(key, filter)
+		has := func(v string) bool {
 			return v == "" && len(values) == 0 || slices.Contains(values, v) || v == "*" && f.is("takes a star for all")
-		})
-		if !one {
+		}
+		every := slices.Contains(q.Every, filter) && !f.is("ignores every")
+		if every && slices.ContainsFunc(wanted, func(v string) bool { return !has(v) }) || !every && !slices.ContainsFunc(wanted, has) {
 			return false
 		}
 	}
 	return true
+}
+
+// in says whether the ticket or one below it is found.
+func (f *fake) in(key string, q tracker.Query) bool {
+	if f.matches(key, q) {
+		return true
+	}
+	for child, r := range f.tickets {
+		if r.one("parent") == key && f.in(child, q) {
+			return true
+		}
+	}
+	return false
+}
+
+// waiting is how many open tickets wait for this one.
+func (f *fake) waiting(key string) (n int) {
+	for other := range f.tickets {
+		if slices.ContainsFunc(f.ticket(other).BlockedBy, func(r tracker.Ref) bool { return r.Key == key }) && !stateOf(f.tickets[other].one("status")).Closed() {
+			n++
+		}
+	}
+	return n
+}
+
+func (f *fake) spot(key string, q tracker.Query) tracker.Place {
+	out := tracker.Place{Passed: !f.matches(key, q), Frees: f.waiting(key)}
+	for child, r := range f.tickets {
+		out.Holds = out.Holds || r.one("parent") == key && f.in(child, q) && !f.is("says that nothing holds")
+	}
+	if f.is("frees nothing") {
+		out.Frees = 0
+	}
+	return out
 }
 
 // down turns the order of a text round.
@@ -211,13 +291,7 @@ func (f *fake) place(key, sort string) string {
 	case "", "urgent":
 		at = urgent
 	case "awaited":
-		waiting := 0
-		for other := range f.tickets {
-			if slices.ContainsFunc(f.ticket(other).BlockedBy, func(r tracker.Ref) bool { return r.Key == key }) {
-				waiting++
-			}
-		}
-		at = fmt.Sprintf("%04d", 9999-waiting) + urgent
+		at = fmt.Sprintf("%04d", 9999-f.waiting(key)) + urgent
 	case "changed":
 		at = down(t.Updated)
 	case "newest":
@@ -233,7 +307,11 @@ func (f *fake) place(key, sort string) string {
 func (f *fake) found(q tracker.Query) []string {
 	var keys []string
 	for key := range f.tickets {
-		if f.matches(key, q) {
+		ok := f.matches(key, q)
+		if q.Under != nil {
+			ok = f.tickets[key].one("parent") == *q.Under && f.in(key, q)
+		}
+		if ok {
 			keys = append(keys, key)
 		}
 	}
@@ -275,6 +353,12 @@ func (f *fake) List(_ context.Context, _ string, q tracker.Query) (tracker.Listi
 	}
 	for _, key := range keys {
 		out.Items = append(out.Items, f.ticket(key))
+		if q.Under != nil || q.Where["step"] != nil {
+			if out.Places == nil {
+				out.Places = map[string]tracker.Place{}
+			}
+			out.Places[key] = f.spot(key, q)
+		}
 	}
 	return out, nil
 }
@@ -282,7 +366,7 @@ func (f *fake) List(_ context.Context, _ string, q tracker.Query) (tracker.Listi
 func (f *fake) Groups(_ context.Context, _ string, q tracker.Query, by string) ([]tracker.Group, error) {
 	counts := map[string]int{}
 	for _, key := range f.found(q) {
-		values := f.of(f.ticket(key), by)
+		values := f.of(key, by)
 		if len(values) == 0 {
 			values = []string{""}
 		}
@@ -292,7 +376,7 @@ func (f *fake) Groups(_ context.Context, _ string, q tracker.Query, by string) (
 	}
 	var out []tracker.Group
 	for _, v := range slices.Sorted(maps.Keys(counts)) {
-		g := tracker.Group{Value: v, Name: v}
+		g := tracker.Group{Value: v, Name: word(by, v)}
 		if v == "" {
 			g.Name = "None"
 		}
@@ -308,6 +392,9 @@ func (f *fake) Groups(_ context.Context, _ string, q tracker.Query, by string) (
 }
 
 func (f *fake) Find(_ context.Context, _, field, text string, at tracker.At) (out []tracker.Offer, err error) {
+	if at.Move != "" && !slices.ContainsFunc(f.asks(record{}), func(a tracker.Field) bool { return a.ID == field && a.Find }) {
+		return nil, tracker.Fail(tracker.Unsupported, "Nothing can be looked up there.")
+	}
 	offer := func(value, label string) {
 		if strings.Contains(strings.ToLower(label), strings.ToLower(text)) {
 			out = append(out, tracker.Offer{Value: value, Label: label})
@@ -329,12 +416,22 @@ func (f *fake) Find(_ context.Context, _, field, text string, at tracker.At) (ou
 		}
 	default:
 		for key := range f.tickets {
-			for _, v := range f.of(f.ticket(key), field) {
-				offer(v, v)
+			for _, v := range f.of(key, field) {
+				offer(v, word(field, v))
 			}
 		}
 	}
 	return out, nil
+}
+
+// asks are the fields that the move to Done takes, with what the ticket has there.
+func (f *fake) asks(r record) []tracker.Field {
+	ask := func(id, name string, kind tracker.Kind) tracker.Field {
+		return tracker.Field{ID: id, Name: name, Kind: kind, Values: []string{}, Options: options[id], Seen: r.one(id)}
+	}
+	resolution, component := ask("resolution", "Resolution", tracker.Choice), ask("component", "Component", tracker.Choice)
+	resolution.Required, component.Find = true, true
+	return []tracker.Field{resolution, ask("versions", "Versions", tracker.List), ask("note", "Note", tracker.Line), ask("released", "Released", tracker.Date), component}
 }
 
 func (f *fake) Read(_ context.Context, _, key string) (tracker.Detail, error) {
@@ -345,19 +442,20 @@ func (f *fake) Read(_ context.Context, _, key string) (tracker.Detail, error) {
 	d := tracker.Detail{
 		Ticket: f.ticket(key), Text: r.one("text"), Members: []tracker.Ref{}, DependsOn: []tracker.Ref{}, Blocks: []tracker.Ref{}, ReplacedBy: []tracker.Ref{},
 		Moves: []tracker.Status{}, Comments: []tracker.Comment{},
-		Editable: []string{"title", "status", "priority", "labels", "people", "component", "versions", "due", "points", "parent", "depends_on"},
+		Editable: []string{"title", "status", "priority", "labels", "people", "component", "versions", "reviewer", "due", "points", "parent", "depends_on"},
 		Own:      []tracker.Field{{ID: "own:team", Name: "Team", Kind: tracker.Line, Values: []string{}, Change: true, Seen: r.one("own:team")}},
 	}
 	d.Extra["own:team"] = r["own:team"]
-	for _, status := range fakeStates {
-		if status.Name == d.Status {
+	// A relation is removed by an id of its own, which it gets with it.
+	for _, other := range r["depends_on"] {
+		d.DependsOn = append(d.DependsOn, tracker.Ref{Key: other, Entry: "link:" + other})
+	}
+	for i, status := range fakeStates {
+		if statusIDs[i] == r.one("status") {
 			continue
 		}
 		if status.Name == "Done" {
-			resolution := tracker.Field{ID: "resolution", Name: "Resolution", Kind: tracker.Choice, Values: []string{}, Options: []tracker.Offer{{Value: "r1", Label: "Fixed"}, {Value: "r2", Label: "Won't"}}, Seen: r.one("resolution")}
-			versions := tracker.Field{ID: "versions", Name: "Versions", Kind: tracker.List, Values: []string{}, Seen: r.one("versions")}
-			note := tracker.Field{ID: "note", Name: "Note", Kind: tracker.Line, Values: []string{}, Seen: r.one("note")}
-			status.Asks, status.Move = &[]tracker.Field{resolution, versions, note}, "m-Done"
+			status.Asks, status.Move = f.asks(r), "m-Done"
 		}
 		d.Moves = append(d.Moves, status)
 	}
@@ -399,6 +497,15 @@ func (f *fake) Change(ctx context.Context, _ string, changes []tracker.Change, _
 		if r == nil {
 			return nil, tracker.Fail(tracker.NotFound, "There is no such ticket.")
 		}
+		if f.drop {
+			f.drop = false
+			now := r.one(c.Field)
+			e := tracker.NotConfirmed(now)
+			if f.is("says what is there in its words") {
+				e.Message += " There now: " + now
+			}
+			return &tracker.Conflict{Field: c.Field, From: c.From, Now: now, To: c.To}, e
+		}
 		if f.is("logs a title") {
 			log.Printf("changing %s", r.one("title"))
 		}
@@ -421,12 +528,51 @@ func (f *fake) Change(ctx context.Context, _ string, changes []tracker.Change, _
 }
 
 func conflict(field, from, now, to string) *tracker.Conflict {
-	return &tracker.Conflict{Field: field, From: from, Now: now, To: to, Seen: now}
+	return &tracker.Conflict{Field: field, From: from, Now: word(field, now), To: to, Seen: now}
+}
+
+// takes holds a move to what it asks for now.
+func (f *fake) takes(r record, c tracker.Change) error {
+	no := tracker.Fail(tracker.Invalid, "The move does not take that.")
+	if c.Move != "m-Done" && !f.is("takes a made-up move") || c.To != "s3" || f.withdrawn && !f.is("trusts an old look") {
+		return no
+	}
+	asks := f.asks(r)
+	for id, given := range c.With {
+		i := slices.IndexFunc(asks, func(a tracker.Field) bool { return a.ID == id })
+		switch {
+		case i < 0 && !f.is("takes a field that is not asked"):
+			return no
+		case i >= 0 && !f.is("takes any value") && !fit(asks[i], given.To):
+			return no
+		}
+	}
+	for _, ask := range asks {
+		if ask.Required && len(c.With[ask.ID].To) == 0 && !f.is("forgets what is required") {
+			return no
+		}
+	}
+	return nil
+}
+
+func fit(field tracker.Field, values []string) bool {
+	for _, v := range values {
+		if field.Options != nil && !slices.ContainsFunc(field.Options, func(o tracker.Offer) bool { return o.Value == v }) {
+			return false
+		}
+		if _, err := time.Parse(time.DateOnly, v); err != nil && field.Kind == tracker.Date {
+			return false
+		}
+	}
+	return field.Kind.Many() || len(values) <= 1
 }
 
 func (f *fake) move(r record, c tracker.Change) (*tracker.Conflict, error) {
 	if r.one("status") == c.To && f.is("takes a move for done") {
 		return nil, nil
+	}
+	if err := f.takes(r, c); err != nil {
+		return nil, err
 	}
 	for id, given := range c.With {
 		if r.one(id) != given.From && !f.is("does not compare the values") {
@@ -455,10 +601,14 @@ func (f *fake) set(r record, c tracker.Change) (*tracker.Conflict, *tracker.Chan
 				return nil, nil, err
 			}
 		}
+		link := ""
+		if c.Field == tracker.FieldDepends {
+			link = "link:"
+		}
 		if c.Add != "" {
-			r[c.Field], back.Remove = append(slices.Clone(r[c.Field]), c.Add), c.Add
+			r[c.Field], back.Remove = append(slices.Clone(r[c.Field]), c.Add), link+c.Add
 		} else {
-			r[c.Field], back.Add = slices.DeleteFunc(slices.Clone(r[c.Field]), func(v string) bool { return v == c.Remove }), c.Remove
+			r[c.Field], back.Add = slices.DeleteFunc(slices.Clone(r[c.Field]), func(v string) bool { return link+v == c.Remove }), strings.TrimPrefix(c.Remove, link)
 		}
 		f.writes++
 		return nil, back, nil
@@ -479,7 +629,7 @@ func (f *fake) set(r record, c tracker.Change) (*tracker.Conflict, *tracker.Chan
 			return nil, nil, err
 		}
 	}
-	if c.Field == "status" && !slices.ContainsFunc(fakeStates, func(s tracker.Status) bool { return s.Name == c.To }) {
+	if c.Field == "status" && !slices.Contains(statusIDs, c.To) {
 		return nil, nil, tracker.Fail(tracker.Invalid, "It cannot go there.")
 	}
 	r[c.Field] = []string{c.To}
@@ -504,16 +654,16 @@ func (f *fake) Form(_ context.Context, _, kind string) (tracker.Form, error) {
 		return form
 	}
 	switch kind {
-	case "Bug", "Task":
+	case "t-bug", "t-task":
 		if f.is("has a form without a title") {
 			return of("type", "text"), nil
 		}
 		return of("title", "type", "text", "component", "parent", "depends_on"), nil
-	case "Incident":
+	case "t-incident":
 		form := of("title", "type")
 		form.Blocked = []string{"Time"}
 		return form, nil
-	case "Trip":
+	case "t-trip":
 		return tracker.Form{Problem: "Make it there."}, nil
 	}
 	return of("title", "type"), nil
@@ -531,7 +681,7 @@ func (f *fake) Create(_ context.Context, _ string, n tracker.New) (tracker.Made,
 		}
 	}
 	made := tracker.Made{Lost: []string{}}
-	r := record{"status": {"Todo"}}
+	r := record{"status": {"s1"}}
 	maps.Copy(r, n.Fields)
 	if f.lose {
 		f.lose = false
@@ -557,22 +707,26 @@ func fakeWorld(broken string) func(t *testing.T) World {
 		return World{
 			Source: f, Board: "F", Keys: Keys{Plain: "F-2", Nasty: "F-3", Waiting: "F-4", Closed: "F-5", Epic: "F-1", Missing: "F-99"},
 			Samples: map[string]Sample{
-				"title": {To: "Mine", By: "Theirs"}, "status": {To: "Done", By: "In Progress"}, "priority": {To: "Low", By: "High"}, "labels": {Add: "bug"},
+				"title": {To: "Mine", By: "Theirs"}, "status": {To: "s3", By: "s2"}, "priority": {To: "p2", By: "p1"}, "labels": {Add: "bug"}, "reviewer": {To: "acc-3", By: "acc-1"},
 				"people": {Add: "acc-3"}, "component": {To: "c2", By: "c1"}, "versions": {Add: "v2"}, "due": {To: "2030-04-01", By: "2030-05-01"}, "points": {To: "5", By: "8"},
-				"parent": {To: "F-7", By: "F-6"}, "depends_on": {Add: "F-3"},
+				"parent": {To: "F-3", By: "F-6"}, "depends_on": {Add: "F-3"},
 			},
-			New: map[string][]string{"type": {"Bug"}, "component": {"c1"}},
+			New: map[string][]string{"type": {"t-bug"}, "component": {"c1"}},
 			Set: func(_ *testing.T, key, field, value string) {
 				f.tickets[key][field], f.tickets[key]["updated"] = []string{value}, []string{f.now()}
 			},
 			Has:    func(_ *testing.T, key, field string) string { return f.tickets[key].one(field) },
-			Writes: func() int { return f.writes }, Silence: func() { f.silence = true },
+			Writes: func() int { return f.writes }, Silence: func() { f.silence = true }, Drop: func() { f.drop = true },
 			Extras: Extras{
-				Large:  &Large{Source: large, Board: "F", Made: func() int { return large.made }, Asked: func() int { return large.asked }, Change: func() {}},
-				Cut:    func(*testing.T) { f.cut = true },
-				Asking: &Asking{To: "Done", With: map[string][]string{"resolution": {"r1"}, "versions": {}}, Field: "resolution", Other: "r2", Untouched: "note"},
-				Own:    &OwnSample{Field: "own:team", To: "blue", By: "green"},
-				Twins:  &Twins{Key: "F-2", Field: "people", Exact: [2]string{"acc-1", "acc-2"}},
+				Large: &Large{Source: large, Board: "F", Made: func() int { return large.made }, Asked: func() int { return large.asked }, Change: func() {}},
+				Cut:   func(*testing.T) { f.cut = true },
+				Mine:  []string{"F-2", "F-4"}, Filtered: map[string]string{"step": "ready"},
+				Asking: &Asking{
+					To: "Done", With: map[string][]string{"resolution": {"r1"}, "versions": {}}, Field: "resolution", Other: "r2", Untouched: "note",
+					Lookup: "component", Withdraw: func(*testing.T) { f.withdrawn = true },
+				},
+				Own:   &OwnSample{Field: "own:team", To: "blue", By: "green"},
+				Twins: &Twins{Key: "F-2", Field: "people", Exact: [2]string{"acc-1", "acc-2"}},
 				Outside: &Outside{Key: "X-1", Title: "Elsewhere", Moved: func(*testing.T) string {
 					if !f.is("reads what was moved away") {
 						delete(f.tickets, "F-3")

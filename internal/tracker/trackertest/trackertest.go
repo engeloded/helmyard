@@ -267,46 +267,6 @@ func reason(err error) tracker.Reason {
 	return tracker.As(err).Reason
 }
 
-// seen is what a page sends as From.
-func seen(d tracker.Ticket, field, shown string) string {
-	if exact, ok := d.Seen[field]; ok {
-		return exact
-	}
-	return shown
-}
-
-func (s *suite) value(d tracker.Detail, field string) string {
-	switch field {
-	case tracker.FieldTitle:
-		return seen(d.Ticket, field, d.Title)
-	case tracker.FieldStatus:
-		return d.Status
-	case tracker.FieldType:
-		return d.Type
-	case tracker.FieldText:
-		return d.Text
-	case tracker.FieldPriority:
-		if d.Priority == nil {
-			return ""
-		}
-		return d.Priority.Name
-	case tracker.FieldParent:
-		return d.Parent
-	}
-	return seen(d.Ticket, field, strings.Join(d.Extra[field], ", "))
-}
-
-// named are the tickets that a relation of Plain shows, where the field is one.
-func (s *suite) named(t *testing.T, field string) ([]tracker.Ref, bool) {
-	switch field {
-	case tracker.FieldMembers:
-		return s.detail(t, s.Keys.Plain).Members, true
-	case tracker.FieldDepends:
-		return s.detail(t, s.Keys.Plain).DependsOn, true
-	}
-	return nil, false
-}
-
 func (s *suite) do(t *testing.T, changes ...tracker.Change) []tracker.Outcome {
 	t.Helper()
 	out, err := s.guard.Change(context.Background(), s.Board, changes, nil)

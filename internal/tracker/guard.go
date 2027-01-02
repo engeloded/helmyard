@@ -55,12 +55,19 @@ func offered(b Board, can bool) error {
 	return Fail(Unsupported, "This board cannot do that.")
 }
 
+// Boards is Source.Boards.
+func (g Guard) Boards(ctx context.Context) ([]Board, error) {
+	boards, err := g.Source.Boards(ctx)
+	return boards, told(err)
+}
+
 // Read is Source.Read on a board that is there.
 func (g Guard) Read(ctx context.Context, board, key string) (Detail, error) {
 	if _, err := g.board(ctx, board); err != nil {
 		return Detail{}, err
 	}
-	return g.Source.Read(ctx, board, key)
+	out, err := g.Source.Read(ctx, board, key)
+	return out, told(err)
 }
 
 // History is Source.History where the board has one.
@@ -72,7 +79,8 @@ func (g Guard) History(ctx context.Context, board, key string) (History, error) 
 	if err != nil {
 		return History{}, err
 	}
-	return g.Source.History(ctx, board, key)
+	out, err := g.Source.History(ctx, board, key)
+	return out, told(err)
 }
 
 // Comment is Source.Comment where the board takes them.
@@ -191,15 +199,15 @@ func date(value string) bool {
 	return err == nil
 }
 
-// chosen reports that the value is one that the field can have: any, unless it is a Choice or a
-// List with Options, and not Free.
+// chosen reports that the value is one that the field can have: any, unless it is a Choice, a List
+// or one of people with Options, and not Free.
 func chosen(f Field, value string) bool {
 	switch {
 	case f.Free || f.ID == FieldStatus:
 		return true
-	case f.Kind == Choice && value == "":
+	case value == "" && (f.Kind == Choice || f.Kind == Person):
 		return true
-	case (f.Kind == Choice || f.Kind == List) && f.Options != nil:
+	case f.Options != nil && (f.Kind == Choice || f.Kind == List || f.Kind == Person || f.Kind == People):
 		return slices.ContainsFunc(f.Options, func(o Offer) bool { return o.Value == value })
 	}
 	return f.Kind != Choice || slices.Contains(f.Values, value)
@@ -245,8 +253,10 @@ func Editable(exact string) bool {
 }
 
 // NotConfirmed is the error for a write that the source took, after which it has something else.
-func NotConfirmed(now string) *Error {
-	return Fail(Broken, fmt.Sprintf("The change could not be confirmed. There now: %q. Look at the ticket again.", Clean(now, MaxWord)))
+// What is there now can be a ticket's title, so it is not in the words: an adapter gives it in a
+// Conflict beside the error.
+func NotConfirmed(_ string) *Error {
+	return Fail(Broken, "The change could not be confirmed. Look at the ticket again.")
 }
 
 // oneChange is the time that has to be left for one more change.
@@ -272,7 +282,8 @@ func OneByOne(ctx context.Context, changes []Change, change func(context.Context
 			continue
 		}
 		e := As(err)
-		out = append(out, Outcome{Key: c.Key, Error: e.Message, Unsure: e.Unsure, Fields: e.Fields})
+		// A conflict beside an error tells what is there now.
+		out = append(out, Outcome{Key: c.Key, Error: e.Message, Unsure: e.Unsure, Fields: e.Fields, Conflict: conflict})
 		switch e.Reason {
 		case Login, Limited, NotSetUp, Unreachable, Timeout:
 			stopped = e

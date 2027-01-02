@@ -43,7 +43,8 @@ type Place struct {
 type Lists struct {
 	Mine    string   `json:"mine,omitempty"` // "", "choice", or "always" for a board that is only the user's own
 	Filters []Filter `json:"filters"`        // in the page's order
-	// Groups are the ids of the filters whose values can be groups, and "state".
+	// Groups are the ids of the filters whose values can be groups. Each is one of Filters, "state"
+	// too.
 	Groups []string `json:"groups"`
 	Sorts  []string `json:"sorts"` // the first is the default
 	Tree   bool     `json:"tree,omitempty"`
@@ -60,6 +61,9 @@ type Filter struct {
 	Every bool   `json:"every,omitempty"` // can ask for all of the values
 	None  bool   `json:"none,omitempty"`  // can ask for those without a value
 	Find  bool   `json:"find,omitempty"`  // values are looked up: see Finder
+	// Direct says that it finds direct ones only, as "in a parent" does where what is further below
+	// is not found.
+	Direct bool `json:"direct,omitempty"`
 }
 
 // Group is one of the parts of a list, which a further filter gives.

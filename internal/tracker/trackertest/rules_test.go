@@ -17,7 +17,11 @@ var breaks = map[string]string{
 	"does not compare an own field": "own", "same words": "same names", "has a form without a title": "form", "does not say what it lost": "form",
 	"offers what is outside": "borders", "takes what is outside": "borders", "reads what was moved away": "borders",
 	"puts the reason into its words": "silent", "logs a title": "silent",
-	"writes in a check": "check", "sends the login elsewhere": "check", "sends a refused login again": "refused login",
+	"ignores every": "every", "takes mine for everybody's": "mine", "says that nothing holds": "tree", "frees nothing": "order view",
+	"groups by what is no filter": "declared", "takes a made-up move": "move beyond what is asked", "takes a field that is not asked": "move beyond what is asked",
+	"takes any value": "move beyond what is asked", "forgets what is required": "move beyond what is asked", "trusts an old look": "move beyond what is asked",
+	"says what is there in its words": "silent",
+	"writes in a check":               "check", "sends the login elsewhere": "check", "sends a refused login again": "refused login",
 }
 
 const breakEnv = "TRACKERTEST_BREAK"

@@ -121,6 +121,14 @@ describe('changing one ticket', () => {
     await waitFor(() => expect(taskApi.change).toHaveBeenLastCalledWith('b', [{ key: 'A-1', field: 'status', from: 'now-digest', to: 'Doing' }], []))
   })
 
+  it('asks nothing after a write that could not be confirmed, and says what is there', async () => {
+    const panel = await openTicket()
+    answers([{ key: 'A-1', done: false, conflict, error: 'The change could not be confirmed.' }])
+    fireEvent.change(within(panel).getByRole('combobox', { name: 'Status' }), { target: { value: 'Doing' } })
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('The change could not be confirmed. There now: "Shut".')
+    expect(screen.queryByRole('button', { name: 'Keep what is there' })).toBeNull()
+  })
+
   it('keeps what is there, and reads it', async () => {
     const panel = await openTicket()
     answers([{ key: 'A-1', done: false, conflict }])

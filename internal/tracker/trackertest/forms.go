@@ -46,9 +46,7 @@ func (s *suite) sameNames(t *testing.T) {
 	shownOn(t, d.Ticket)
 	offered(t, d.Own)
 	for _, move := range d.Moves {
-		if move.Asks != nil {
-			offered(t, *move.Asks)
-		}
+		offered(t, move.Asks)
 	}
 	twins := s.Twins
 	if twins == nil {

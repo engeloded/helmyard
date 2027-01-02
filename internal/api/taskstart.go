@@ -62,20 +62,22 @@ func moveToDoing(ctx context.Context, tickets tracker.Source, board, key string)
 		switch {
 		case o.Done:
 			return startedMove{Moved: true, Status: to}, nil
+		case o.Error != "": // also with a conflict, which then only says what is there
+			return startedMove{Unsure: o.Unsure, Why: o.Error}, nil
 		case o.Conflict != nil:
 			return startedMove{Why: "Somebody else changed its status meanwhile."}, nil
-		case o.Error != "":
-			return startedMove{Unsure: o.Unsure, Why: o.Error}, nil
 		}
 	}
 	return startedMove{Why: "Its status was not changed."}, nil
 }
 
-// doingMove is the status to move to, "" when none is meant without a doubt.
+// doingMove is the status to move to, "" when none is meant without a doubt. A move that requires
+// a value is the user's to make.
 func doingMove(moves []tracker.Status) string {
 	var doing []string
 	for _, m := range moves {
-		if m.State == tracker.Doing {
+		required := slices.ContainsFunc(m.Asks, func(f tracker.Field) bool { return f.Required })
+		if m.State == tracker.Doing && !required && !slices.Contains(doing, m.Name) {
 			doing = append(doing, m.Name)
 		}
 	}

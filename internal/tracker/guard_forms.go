@@ -158,8 +158,8 @@ func (g Guard) Find(ctx context.Context, board, field, text string, at At) ([]Of
 	return out, nil
 }
 
-// found says whether values can be looked up for the field. One that the board does not list can be
-// of a move, of a ticket or of the form of a type: its adapter knows those.
+// found says whether values can be looked up for the field: one of the board with Find, or one of a
+// move, of a ticket or of the form of a type, where the adapter refuses one without Find.
 func (g Guard) found(b Board, field string, at At) bool {
 	if at.Filter {
 		if b.Lists == nil {
@@ -168,8 +168,10 @@ func (g Guard) found(b Board, field string, at At) bool {
 		f, ok := b.Lists.filter(field)
 		return ok && f.Find
 	}
-	if f, ok := b.Field(field); ok {
-		return f.Find
+	// A move, a ticket or a form can have a field of the same name that is looked up where the
+	// board's is not: theirs decides then, which the adapter knows.
+	if f, ok := b.Field(field); ok && f.Find {
+		return true
 	}
 	_, forms := g.Source.(FormGiver)
 	return at.Move != "" && b.Can.Ask || at.Key != "" && b.Can.Own && strings.HasPrefix(field, OwnPrefix) || at.Type != "" && b.Can.Create && forms

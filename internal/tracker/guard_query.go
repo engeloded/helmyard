@@ -18,7 +18,8 @@ func (g Guard) List(ctx context.Context, board string, q Query) (Listing, error)
 	if err := asked(b, &q); err != nil {
 		return Listing{}, err
 	}
-	return g.Source.List(ctx, board, q)
+	out, err := g.Source.List(ctx, board, q)
+	return out, told(err)
 }
 
 // Groups is Grouper.Groups for what the board can group by.
@@ -32,10 +33,11 @@ func (g Guard) Groups(ctx context.Context, board string, q Query, by string) ([]
 		return nil, err
 	}
 	source, ok := g.Source.(Grouper)
-	if !ok || b.Lists == nil || !slices.Contains(b.Lists.Groups, by) {
+	if !ok || !b.Lists.groups(by) {
 		return nil, Fail(Unsupported, "This board cannot group tickets that way.")
 	}
-	return source.Groups(ctx, board, q, by)
+	out, err := source.Groups(ctx, board, q, by)
+	return out, told(err)
 }
 
 // asked holds a query to what the board can list, and cleans its words.
@@ -113,8 +115,22 @@ func (f Filter) takes(values []string) error {
 	return nil
 }
 
+// groups says whether the list can be grouped by this: each group is a further filter, so it has
+// to be one that is declared.
+func (l *Lists) groups(by string) bool {
+	if l == nil || !slices.Contains(l.Groups, by) {
+		return false
+	}
+	_, ok := l.filter(by)
+	return ok
+}
+
 // filter returns the declared filter of that id. One for labels stands for those of a prefix too.
 func (l *Lists) filter(id string) (Filter, bool) {
+	// The id comes from the request, and a prefix goes on to the source.
+	if id == FieldLabels+":" || utf8.RuneCountInString(id) > MaxWord || !line(id) {
+		return Filter{}, false
+	}
 	for {
 		if i := slices.IndexFunc(l.Filters, func(f Filter) bool { return f.ID == id }); i >= 0 {
 			return l.Filters[i], true

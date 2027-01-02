@@ -170,10 +170,9 @@ type Status struct {
 	Name  string `json:"name"`
 	State State  `json:"state"`
 	// Asks and Move are said of a move of a ticket only. Asks are the fields that can or have to be
-	// given with it, in Change.With, nil where it asks for nothing: a pointer, so that a Status can
-	// still be compared. Move is the source's opaque id of this one way to the status.
-	Asks *[]Field `json:"asks,omitempty"`
-	Move string   `json:"move,omitempty"`
+	// given with it, in Change.With. Move is the source's opaque id of this one way to the status.
+	Asks []Field `json:"asks,omitempty"`
+	Move string  `json:"move,omitempty"`
 }
 
 // Kind says how a field is shown and changed.
@@ -230,7 +229,8 @@ type Field struct {
 	// begins with.
 	Required bool   `json:"required"`
 	Default  string `json:"default,omitempty"`
-	// Options are the values of a Choice or a closed List where each has an id beside its words:
+	// Options are the values of a Choice, a closed List or a field of people where each has an id
+	// beside its words:
 	// a change gives Offer.Value, Default is one, and the page shows Offer.Label, which two can
 	// share. A source without ids leaves them out, and Values count.
 	Options []Offer `json:"options,omitempty"`
@@ -354,8 +354,9 @@ type Change struct {
 	Field string `json:"field"`
 	// A single value goes From what the user saw To a new one. From is the value shown, or what
 	// Ticket.Seen has for the field.
-	From string `json:"from,omitempty"`
-	To   string `json:"to,omitempty"`
+	// Both are always written, as an empty one is a value too: see ChangeIn.
+	From string `json:"from"`
+	To   string `json:"to"`
 	// A List or Tickets field gets one entry or loses one, so that two people's changes do not collide.
 	// What is removed is named exactly: see Ticket.Names.
 	Add    string `json:"add,omitempty"`

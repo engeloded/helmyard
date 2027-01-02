@@ -83,18 +83,30 @@ func (s *Source) change(ctx context.Context, board string, c tracker.Change) (*t
 	if err != nil {
 		return nil, err
 	}
-	return nil, proven(after, c)
+	return proven(after, c)
 }
 
 // proven is nil if the issue has what the change wanted.
-func proven(after *issue, c tracker.Change) error {
+func proven(after *issue, c tracker.Change) (*tracker.Conflict, error) {
 	switch {
 	case unread(after, c.Field):
-		return unconfirmed()
+		return nil, unconfirmed()
 	case !took(after, c):
-		return tracker.NotConfirmed(value(after, c.Field))
+		return notTaken(c, value(after, c.Field))
 	}
-	return nil
+	return nil, nil
+}
+
+// notTaken is the error for a write after which GitHub has now, with what is there.
+func notTaken(c tracker.Change, now string) (*tracker.Conflict, error) {
+	shown := tracker.Clean(now, tracker.MaxWord)
+	there := &tracker.Conflict{Field: c.Field, From: c.From, Now: shown, To: c.To}
+	if c.Add == "" && c.Remove == "" {
+		there.Seen = tracker.Seen(now, shown)
+	} else {
+		there.To = c.Add + c.Remove
+	}
+	return there, tracker.NotConfirmed(now)
 }
 
 // setEntry adds a label or a person, or takes one away. It does nothing where the label is not there.

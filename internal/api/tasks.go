@@ -241,38 +241,17 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// changeIn is a change as it comes in. A single value has to say both From and To: one that is left
-// out is not an empty one, which would clear a text.
-type changeIn struct {
-	tracker.Change
-	From *string `json:"from"`
-	To   *string `json:"to"`
-}
-
-func (c changeIn) change() (tracker.Change, error) {
-	if c.Add == "" && c.Remove == "" && (c.From == nil || c.To == nil) {
-		return c.Change, tracker.Fail(tracker.Invalid, "A change needs from and to, or add or remove.")
-	}
-	if c.From != nil {
-		c.Change.From = *c.From
-	}
-	if c.To != nil {
-		c.Change.To = *c.To
-	}
-	return c.Change, nil
-}
-
 type changeBody struct {
 	inProject
-	Changes   []changeIn `json:"changes"`
-	Confirmed []string   `json:"confirmed"`
+	Changes   []tracker.ChangeIn `json:"changes"`
+	Confirmed []string           `json:"confirmed"`
 }
 
 func (s *Server) taskChange(w http.ResponseWriter, r *http.Request) {
 	changeTickets(s, w, r, func(ctx context.Context, p tracker.Project, b changeBody) (any, error) {
 		changes := make([]tracker.Change, 0, len(b.Changes))
 		for _, in := range b.Changes {
-			c, err := in.change()
+			c, err := in.Whole()
 			if err != nil {
 				return nil, err
 			}

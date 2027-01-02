@@ -60,6 +60,11 @@ func (s *suite) refusedLists(t *testing.T) {
 	queries["another filter"] = tracker.Query{Where: map[string][]string{"nothing": {"x"}}}
 	queries["another sort"] = tracker.Query{Sort: "nothing"}
 	queries["all values of another filter"] = tracker.Query{Every: []string{"nothing"}}
+	for name, id := range map[string]string{
+		"a filter of two lines": "labels:x\nis:closed", "no prefix": "labels:", "a filter without end": "labels:" + strings.Repeat("x", 100_000),
+	} {
+		queries[name] = tracker.Query{Where: map[string][]string{id: {"x"}}}
+	}
 	if l.Mine == "" {
 		queries["mine"] = tracker.Query{Mine: true}
 	}
@@ -136,45 +141,6 @@ func sorted(keys []string) []string {
 	return keys
 }
 
-// has are the values that the ticket shows for a filter. known is false where it does not show
-// what the filter asks.
-func has(one tracker.Ticket, filter string) (values []string, known bool) {
-	single := func(v string) ([]string, bool) {
-		if v == "" {
-			return nil, true
-		}
-		return []string{v}, true
-	}
-	switch {
-	case filter == "state":
-		return single(string(one.State))
-	case filter == "status":
-		return single(one.Status)
-	case filter == "type":
-		return single(one.Type)
-	case filter == "priority" && one.Priority != nil:
-		return single(one.Priority.Name)
-	case filter == "priority":
-		return nil, true
-	case filter == "people":
-		return one.People, true
-	case filter == tracker.FieldLabels:
-		return one.Labels, true
-	case strings.HasPrefix(filter, tracker.FieldLabels+":"):
-		prefix := strings.TrimPrefix(filter, tracker.FieldLabels+":") + ":"
-		return slices.DeleteFunc(slices.Clone(one.Labels), func(l string) bool { return !strings.HasPrefix(l, prefix) }), true
-	case filter == "is":
-		var is []string
-		if len(one.BlockedBy) > 0 {
-			is = append(is, "blocked")
-		}
-		return is, false
-	case filter == "parent" || filter == "session" || filter == "chain" || filter == "step":
-		return nil, false
-	}
-	return one.Extra[filter], true
-}
-
 func (s *suite) pages(t *testing.T) {
 	var all []tracker.Ticket
 	for _, sort := range s.board.Lists.Sorts {
@@ -201,7 +167,7 @@ func (s *suite) filtered(t *testing.T, f tracker.Filter, all []tracker.Ticket) {
 	t.Helper()
 	value := s.Filtered[f.ID]
 	for _, one := range all {
-		if values, _ := has(one, f.ID); value == "" && len(values) > 0 {
+		if values, _ := s.values(one, f.ID); value == "" && len(values) > 0 {
 			value = values[0]
 		}
 	}
@@ -218,7 +184,7 @@ func (s *suite) filtered(t *testing.T, f tracker.Filter, all []tracker.Ticket) {
 		var want []string
 		sure := true
 		for _, one := range all {
-			values, known := has(one, f.ID)
+			values, known := s.values(one, f.ID)
 			sure = sure && known
 			if v == "" && len(values) == 0 || v != "" && slices.Contains(values, v) {
 				want = append(want, one.Key)
