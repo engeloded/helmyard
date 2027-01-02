@@ -74,7 +74,6 @@ export function FolderField({ value, choices, server, project = null, showProjec
   const [moved, setMoved] = useState<number | null>(null)
   const [browsing, setBrowsing] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
-  const listRef = useRef<HTMLDivElement>(null)
 
   const completion = useCompletion(open ? typed : null, server)
   const home = choices?.find((one) => one.home)?.path ?? ''
@@ -97,8 +96,8 @@ export function FolderField({ value, choices, server, project = null, showProjec
 
   const usual = () => {
     if (completion) return completion.part && rows.length ? 0 : -1
-    if (words) return rows.length ? 0 : -1
-    return rows.findIndex((row) => row.path === value)
+    // Before anything is typed none is marked: the list opens at its top, and Enter keeps the folder.
+    return words && rows.length ? 0 : -1
   }
   const active = open ? Math.min(moved ?? usual(), browseAt) : -1
   const optionId = (at: number) => `${id}option${at}`
@@ -106,6 +105,11 @@ export function FolderField({ value, choices, server, project = null, showProjec
   useEffect(() => {
     if (active >= 0) document.getElementById(`${id}option${active}`)?.scrollIntoView?.({ block: 'nearest' })
   }, [active, id])
+  // Near the foot of a dialog the list would be below what is seen.
+  const popupRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (open) popupRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [open])
 
   const show = () => {
     setOpen(true)
@@ -164,10 +168,9 @@ export function FolderField({ value, choices, server, project = null, showProjec
 
   const list = (
     <div
-      ref={listRef}
       id={listId}
       role="listbox"
-      aria-label="Folders"
+      aria-label="Known places"
       aria-busy={completion?.loading || choices === null}
       // The field keeps the focus.
       onMouseDown={(event) => event.preventDefault()}
@@ -220,14 +223,15 @@ export function FolderField({ value, choices, server, project = null, showProjec
             className={cn(className, 'w-full pr-11')}
             // A typed path is the value already: only a word is the field's own.
             value={phone || typed === null || typed === '' || isPath(typed) ? value : typed}
-            readOnly={phone}
+            // A tap on a phone opens the list and not the keyboard, which is for the search in there.
+            inputMode={phone ? 'none' : undefined}
             role="combobox"
             aria-expanded={open}
             aria-controls={open ? listId : undefined}
             aria-activedescendant={!phone && active >= 0 ? optionId(active) : undefined}
             aria-autocomplete="list"
             aria-haspopup={phone ? 'dialog' : 'listbox'}
-            onChange={(e) => type(e.target.value)}
+            onChange={(e) => (phone ? onPick(e.target.value) : type(e.target.value))}
             onClick={(event) => {
               if (open) return
               show()
@@ -239,7 +243,7 @@ export function FolderField({ value, choices, server, project = null, showProjec
           <button
             type="button"
             tabIndex={-1}
-            aria-label="Show folders"
+            aria-label="Show the list"
             className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-muted-foreground hover:text-foreground"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
@@ -250,7 +254,7 @@ export function FolderField({ value, choices, server, project = null, showProjec
           >
             <ChevronDown aria-hidden="true" className="h-4 w-4" />
           </button>
-          {open && !phone && <div className="absolute inset-x-0 top-full z-20 mt-1 rounded-lg border border-border bg-card shadow-lg">{list}</div>}
+          {open && !phone && <div ref={popupRef} className="absolute inset-x-0 top-full z-20 mt-1 rounded-lg border border-border bg-card shadow-lg">{list}</div>}
         </div>
         <BrowseFolder value={value} server={server} onPick={onPick} open={browsing} onOpenChange={setBrowsing} />
       </div>

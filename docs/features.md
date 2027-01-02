@@ -57,6 +57,10 @@ A wide window keeps the full session list in the sidebar beside the page:
 - A session belongs to the project whose folder holds its folder, the deepest such one, also from a git worktree of it
   elsewhere. A group is where its lead is, and without a lead where its oldest session is. One of no project is only under
   **All projects**. Projects of one name on several servers count as one. **New session** starts in the chosen project's folder.
+- The folder field of **New session** is one list: the folders of the chosen project by last use, its git repositories that
+  have no session yet (found up to three levels below its folder), other recent folders and home. Only folders that are there
+  are listed, and a worktree is marked. Type words to search, or `/` or `~/` to complete a path with Tab. Any path can be typed,
+  and **Browse folders…** walks the machine. On a phone the list fills the screen.
 - With connected servers, each row names its server.
 - A server that is offline has an icon on that button and in its menu, and in the collapsed sidebar. **Try again** is
   below it in the menu. Choose the server to see why it is away. The page of one of its sessions says the same. Overview and

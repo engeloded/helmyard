@@ -104,6 +104,7 @@ describe('LaunchDialog', () => {
     fireEvent.click(field('Folder'))
     expect(rows(dialog)).toEqual(['/w/app', '/past/work', 'Browse folders…'])
     fireEvent.keyDown(field('Folder'), { key: 'ArrowDown' })
+    fireEvent.keyDown(field('Folder'), { key: 'ArrowDown' })
     fireEvent.keyDown(field('Folder'), { key: 'Enter' })
     expect(field('Folder')).toHaveValue('/past/work')
     expect(field('Folder')).toHaveAttribute('aria-expanded', 'false')
