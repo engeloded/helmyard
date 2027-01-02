@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // markerAge is how long the marker of a session that is gone is kept.
@@ -30,21 +30,35 @@ type Ask struct {
 	SessionID    string // the app's session, "" for one outside it
 	Cwd          string
 	// ID tells one wait of the conversation from the next.
-	ID     string
-	Asks   marker.Kind
-	Prompt string
-	Since  time.Time
+	ID          string
+	Asks        marker.Kind
+	Prompt      string
+	PlanPreview string
+	Since       time.Time
 	// InTerminal marks what the agent asks before it takes anything from the app. Its hooks do
 	// not tell of it, so nothing but the user in the terminal may answer.
 	InTerminal bool
+	// TurnEnd is when the turn ended whose end it is, for a Message. It does not change when the
+	// marker is written again.
+	TurnEnd time.Time
+	// Stopped marks the end of a turn that the user interrupted: no news to them.
+	Stopped bool
+	// ReadAgain marks a turn the user deliberately put back in Finished.
+	ReadAgain bool
 }
 
 // Snapshot is what waits at one time, the longest wait first.
 type Snapshot struct {
-	Asks        []Ask
-	Unparseable int // markers and transcripts that could not be understood
+	Asks []Ask
+	// PendingDialogs are Codex permission markers that may be automatic reviews. They still
+	// hold delivery, but are not user-facing waits. The map is keyed by conversation.
+	PendingDialogs map[string]bool
+	Unparseable    int // markers and transcripts that could not be understood
 	// Ended holds the app's sessions whose agent has ended, though their pane may run on.
 	Ended map[string]bool
+	// Background holds the app's sessions whose turn is over while work that it started runs on. Claude
+	// is called again when that ends, so nothing waits for the user.
+	Background map[string]bool
 	// Paused holds the app's sessions that a usage limit stopped. The daemon fills it in.
 	Paused map[string]harness.Limit
 	At     time.Time
@@ -88,7 +102,7 @@ func New(cfg Config) *Watcher {
 // not ended.
 func (w *Watcher) Refresh(sessions []Session) Snapshot {
 	w.lookup = nil
-	snap := Snapshot{At: w.cfg.Now(), Ended: map[string]bool{}}
+	snap := Snapshot{At: w.cfg.Now(), Ended: map[string]bool{}, Background: map[string]bool{}}
 	w.seen = map[string]dialogSight{}
 	markers, unparseable := marker.List(w.cfg.Markers)
 	snap.Unparseable = unparseable
@@ -112,22 +126,7 @@ func (w *Watcher) Refresh(sessions []Session) Snapshot {
 		if own && (session.Ended || m.WrittenAt.Before(session.RunStarted)) || !own && m.SessionID != "" {
 			continue
 		}
-		ask, waits := w.judge(m, snap.At)
-		if !waits {
-			continue
-		}
-		if ask.SessionID = session.ID; !own && !w.open(m) {
-			continue
-		}
-		if ask.SessionID != "" && ask.Asks != marker.Message && w.dialogGone(ask, m.WrittenAt, snap.At) {
-			if ask.Asks != marker.Plan || m.Asks != marker.Message {
-				continue
-			}
-			// Once Codex's dialog about a plan is gone, its turn has just ended.
-			_, f := w.transcript(m)
-			ask.Asks, ask.Prompt = marker.Message, f.last
-		}
-		snap.Asks = append(snap.Asks, ask)
+		w.recordWait(&snap, m, session, own)
 	}
 	w.dialogs = w.seen
 	for _, f := range w.used {
@@ -140,6 +139,36 @@ func (w *Watcher) Refresh(sessions []Session) Snapshot {
 		return cmp.Or(a.Since.Compare(b.Since), strings.Compare(a.Conversation, b.Conversation))
 	})
 	return snap
+}
+
+// recordWait adds what a single marker says to the snapshot under construction.
+func (w *Watcher) recordWait(snap *Snapshot, m marker.Marker, session Session, own bool) {
+	ask, waits, busy := w.judge(m, snap.At)
+	if busy && own {
+		snap.Background[session.ID] = true
+	}
+	if !waits {
+		return
+	}
+	if ask.SessionID = session.ID; !own && !w.open(m) {
+		return
+	}
+	if ask.SessionID != "" && ask.Asks != marker.Message && w.dialogGone(ask, m.WrittenAt, snap.At) {
+		if ask.Asks != marker.Plan || m.Asks != marker.Message {
+			return
+		}
+		// Once Codex's dialog about a plan is gone, its turn has just ended.
+		_, f := w.transcript(m)
+		ask.Asks, ask.Prompt, ask.TurnEnd = marker.Message, f.last, m.WrittenAt
+	}
+	if m.Harness == store.HarnessCodex && ask.Asks == marker.Dialog && w.permissionPending(m, snap.At) {
+		if snap.PendingDialogs == nil {
+			snap.PendingDialogs = map[string]bool{}
+		}
+		snap.PendingDialogs[m.Conversation] = true
+		return
+	}
+	snap.Asks = append(snap.Asks, ask)
 }
 
 func (w *Watcher) open(m marker.Marker) bool {
@@ -168,41 +197,52 @@ func (w *Watcher) transcript(m marker.Marker) (string, *facts) {
 }
 
 // judge reads the marker's wait: an explicit question until its answer is in the transcript,
-// else a dialog that holds the agent or the end of its turn, until the session goes on.
-func (w *Watcher) judge(m marker.Marker, now time.Time) (Ask, bool) {
+// else a dialog that holds the agent or the end of its turn, until the session goes on. The third
+// result says that the turn is over and nothing waits yet, since work that it started still runs.
+func (w *Watcher) judge(m marker.Marker, now time.Time) (Ask, bool, bool) {
 	ask := Ask{Conversation: m.Conversation, Cwd: m.Cwd, Asks: m.Asks, Since: m.WrittenAt}
 	path, f := w.transcript(m)
 	if q, ok := m.Explicit(); ok && !f.answered(q) {
 		ask.Asks, ask.Prompt, ask.Since = marker.Question, q.Prompt, q.At
 		ask.ID = cmp.Or(q.ID, q.At.UTC().Format(time.RFC3339Nano))
-		return ask, true
+		return ask, true, false
 	}
 	ask.ID, ask.Prompt = m.WrittenAt.UTC().Format(time.RFC3339Nano), m.Prompt
 	if m.Asks != marker.Dialog && m.Asks != marker.Message {
-		return ask, false
+		return ask, false, false
 	}
 	if m.Harness == store.HarnessCodex {
 		m.Transcript = path
 		if !codexWaits(m) {
-			return ask, false
+			return ask, false, false
 		}
-		if m.Asks == marker.Message && endsWithPlan(m) {
-			ask.Asks, ask.Prompt = marker.Plan, ""
-			return ask, true
+		if m.Asks == marker.Message {
+			if plan := codexPlan(m); plan.ID != "" {
+				ask.Asks, ask.Prompt, ask.PlanPreview = marker.Plan, "", previewOf(plan)
+				return ask, true, false
+			}
 		}
 	} else if f.activity.After(m.WrittenAt) {
-		return ask, false
+		return ask, false, false
 	} else if m.Asks == marker.Dialog && strings.Contains(m.Prompt, claudePlanNotice) {
 		ask.Asks, ask.Prompt = marker.Plan, ""
+		ask.PlanPreview = f.claudePlanPreview(m, path, now)
 	}
 	if m.Asks == marker.Message {
 		ask.Prompt = f.last
 		// Claude is called again when its own background work ends; Codex is not.
 		if m.Harness == store.HarnessClaude && f.work.busy(now) {
-			return ask, false
+			return ask, false, true
+		}
+		ask.TurnEnd, ask.Stopped = m.WrittenAt, false
+		if m.Harness == store.HarnessClaude {
+			ask.Stopped = f.stopped
+			if !f.spoke.IsZero() {
+				ask.TurnEnd = f.spoke
+			}
 		}
 	}
-	return ask, true
+	return ask, true, false
 }
 
 // Prune removes old markers of conversations that are neither a session's nor open.

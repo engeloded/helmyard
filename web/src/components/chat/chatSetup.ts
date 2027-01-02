@@ -9,15 +9,18 @@ const EFFORTS: Record<string, string> = { xhigh: 'extra high' }
 export const effortName = (effort: string) => EFFORTS[effort] ?? effort
 
 /** setupLine says what a session runs with: the agent, its model, the effort and what it may do. */
-export const setupLine = (setup: AgentSetup | null, harness?: SessionHarness) =>
-  [harness && AGENTS[harness], setup?.model, setup?.effort && effortName(setup.effort), setup?.mode && nameShown(setup.mode)].filter(Boolean).join(' · ')
+export const setupLine = (setup: AgentSetup | null, harness?: SessionHarness, agent?: string) =>
+  [harness && (ownName(harness, agent) ?? AGENTS[harness]), setup?.model, setup?.effort && effortName(setup.effort), setup?.mode && nameShown(setup.mode)].filter(Boolean).join(' · ')
 
 /** setupParts are for a narrow line, the most important first. The agent stands in while nothing
  *  else is known. */
-export const setupParts = (setup: AgentSetup | null, harness: SessionHarness) => {
+export const setupParts = (setup: AgentSetup | null, harness: SessionHarness, agent?: string) => {
   const known = [setup?.model, setup?.effort && effortName(setup.effort), setup?.mode && nameShown(setup.mode)].filter((part): part is string => Boolean(part))
-  return setup?.model ? known : [AGENTS[harness], ...known]
+  return setup?.model ? known : [ownName(harness, agent) ?? AGENTS[harness], ...known]
 }
+
+/** The name of an agent that the user configured. The built-in ones are named as their programs. */
+const ownName = (harness: SessionHarness, agent?: string) => (agent && agent !== harness ? agent : undefined)
 
 /** addSetup is what the conversation tells after a page that follows it. An agent that was started
  *  again can run with something else, in a conversation that is as long as it was. */
@@ -59,6 +62,18 @@ export function currentSetup(told: AgentSetup | undefined, { now, began }: OnScr
   return { model: last.model, model_id: last.model_id, window, effort, mode }
 }
 
+const words = (value: unknown) => (typeof value === 'string' ? value : undefined)
+
+/** wordsOnly drops what is not text. The page draws the setup outside what guards Chat, and an
+ *  answer of a newer server can have anything in it. */
+const wordsOnly = ({ model, model_id, window, effort, mode }: AgentSetup): AgentSetup => ({
+  model: words(model),
+  model_id: words(model_id),
+  window: words(window) as AgentSetup['window'],
+  effort: words(effort),
+  mode: words(mode),
+})
+
 const limits = new Map<string, Promise<ContextLimit>>()
 
 /** Each model is asked for only once, unless its limit is not known: the daemon can know it later. */
@@ -82,6 +97,30 @@ interface AgentSetupUse {
   turn: string | undefined
 }
 
+interface ChosenModel {
+  model: string
+  effort?: string
+  turn?: string
+  previous: AgentSetup
+  transcript: AgentSetup
+}
+
+/** A live selection can be newer than the model on the in-flight request and its transcript. */
+function withChosenModel(setup: AgentSetup, chosen: ChosenModel | null, turn: string | undefined): AgentSetup {
+  if (!chosen || chosen.turn !== turn) return setup
+  const alreadyShown = setup.model === chosen.model && setup.effort === chosen.effort
+  const stillPrevious = [chosen.previous, chosen.transcript].some((before) => setup.model === before.model && setup.effort === before.effort)
+  const missingEffort = setup.model === chosen.model && !setup.effort
+  if (alreadyShown || (setup.model && !stillPrevious && !missingEffort)) return setup
+  return {
+    model: chosen.model,
+    model_id: setup.model === chosen.model ? setup.model_id : undefined,
+    window: setup.model === chosen.model ? setup.window : undefined,
+    effort: chosen.effort,
+    mode: setup.mode,
+  }
+}
+
 /** useAgentSetup is what the agent of a session runs with now, and how full its conversation is. */
 export function useAgentSetup(sessionId: string, { state, canWrite, told, turn }: AgentSetupUse) {
   const [screen, setScreen] = useState<OnScreen>(NOTHING)
@@ -92,11 +131,22 @@ export function useAgentSetup(sessionId: string, { state, canWrite, told, turn }
   }, [])
   // Started again, the agent has another screen.
   const [chosen, setChosen] = useState<ChosenMode | null>(null)
+  const [chosenModel, setChosenModel] = useState<ChosenModel | null>(null)
   useEffect(() => () => {
     setScreen(NOTHING)
     setChosen(null)
-  }, [state])
-  const setup = useMemo(() => currentSetup(told, screen, chosen, turn), [told, screen, chosen, turn])
+    setChosenModel(null)
+  }, [sessionId, state])
+  const observed = useMemo(() => wordsOnly(currentSetup(told, screen, chosen, turn)), [told, screen, chosen, turn])
+  const setup = useMemo(() => withChosenModel(observed, chosenModel, turn), [observed, chosenModel, turn])
+  // The chooser retains this callback from the moment the request begins.
+  // A transient confirmation can arrive before the API responds.
+  const onModel = useCallback((model: string, effort?: string) => {
+    setChosenModel({
+      model, effort, turn, previous: observed,
+      transcript: wordsOnly(currentSetup(told, { began: screen.began })),
+    })
+  }, [observed, screen.began, told, turn])
   const latest = useRef({ told: told?.mode, turn })
   latest.current = { told: told?.mode, turn }
   const onMode = useCallback((mode: string) => setChosen({ mode, ...latest.current }), [])
@@ -126,10 +176,10 @@ export function useAgentSetup(sessionId: string, { state, canWrite, told, turn }
     if (wrong > 0) addWrongLimit(sessionId, wrong)
   }, [sessionId, wrong])
   const context = useMemo(() => contextOf(size, model, found, wrongLimitsOf(sessionId)), [sessionId, size, model, found])
-  return { setup, context, onScreen, onMode }
+  return { setup, context, onScreen, onMode, onModel }
 }
 
-const WRONG_LIMITS = 'helmyard-chat-wrong-limits'
+const WRONG_LIMITS = 'sessionbay-chat-wrong-limits'
 const MAX_WRONG_LIMITS = 50
 
 /** The agent can go a little beyond the limit before it sums up. This far, it has another one. */

@@ -9,8 +9,8 @@ import (
 // user chooses.
 type Field struct {
 	Path string `json:"path"`
-	// Type is text, choice, flag, list, folder, folders, command, pattern, secret, prompt,
-	// servers, or group, which only holds others.
+	// Type is text, number, choice, flag, list, folder, folders, command, pattern, secret or prompt.
+	// A group holds other fields.
 	Type    string   `json:"type"`
 	Choices []string `json:"choices,omitempty"`
 	// Default is what holds without the key; it is left out where that depends on others, and
@@ -33,14 +33,14 @@ var fields = []Field{
 	{Path: "projects", Type: "group", Description: "Folders to start in, each under a short name."},
 	{Path: "projects.*.folder", Type: "folder", Description: "Where its sessions open."},
 	{Path: "projects.*.tasks", Type: "group", Description: "Where the tickets of this project come from. Without it the project has none. It needs the folder, which says which sessions are of the project."},
-	{Path: "projects.*.tasks.mode", Type: "choice", Choices: []string{TasksOff, TasksJira, TasksGitHub, TasksBuiltin}, Default: json.RawMessage(`"off"`), Description: "Jira Cloud, GitHub Issues with the login of gh on this machine, or the boards of Helmyard Tasks in the folder of the project."},
+	{Path: "projects.*.tasks.mode", Type: "choice", Choices: []string{TasksOff, TasksJira, TasksGitHub, TasksBuiltin}, Default: json.RawMessage(`"off"`), Description: "Jira Cloud, GitHub Issues with the login of gh on this machine, or the boards of SessionBay Tasks in the folder of the project."},
 	{Path: "projects.*.tasks.site", Type: "text", Description: "Such as https://company.atlassian.net."},
 	{Path: "projects.*.tasks.cloud_id", Type: "text", Description: "Only a token with scopes needs it."},
 	{Path: "projects.*.tasks.email", Type: "text", Description: "The account that the token is of."},
 	{Path: "projects.*.tasks.token", Type: "secret", Description: "Where the token is, never the token itself. A file needs chmod 600."},
 	{Path: "projects.*.tasks.my_tickets", Type: "text", Description: "The JQL query that finds them. By default those assigned to you that are not done, in the boards named here if there are any."},
 	{Path: "projects.*.tasks.boards", Type: "list", Description: "What the page offers beside your own tickets: keys of Jira projects, such as AB, or repositories, such as owner/repo. GitHub needs at least one."},
-	{Path: "projects.*.tasks.write", Type: "flag", Description: "Lets you change tickets, write comments and make new ones in Jira or on GitHub. Off, they are only read. Helmyard Tasks does not need it."},
+	{Path: "projects.*.tasks.write", Type: "flag", Description: "Lets you change tickets, write comments and make new ones in Jira or on GitHub. Off, they are only read. SessionBay Tasks does not need it."},
 	{Path: "projects.*.tasks.start_moves_ticket", Type: "flag", Description: "Moves a ticket to In Progress when you start a session from it. In Jira it needs write too. GitHub issues have no such status."},
 	{Path: "projects.*.tasks.ticket_pattern", Type: "pattern", Description: "A regular expression that finds a key of this project's tickets. By default owner/repo#12 for GitHub, else the ticket_pattern of the whole file."},
 	{Path: "actions", Type: "group", Description: "The buttons of a ticket, each under a name of your choice. The first that matches is the main one."},
@@ -62,10 +62,11 @@ var fields = []Field{
 	{Path: "recovery.default", Type: "choice", Choices: recoveryChoices, Description: "Resume reopens each session and waits for you. Resume and go on reopens it and tells the agent to carry on, which costs a model turn per session. Ask only offers to reopen it. Off leaves it closed. A shell opens anew in its folder, and is told nothing."},
 	{Path: "recovery.prompt", Type: "text", Description: "What an agent that is to go on is asked to do, after the note that the host rebooted. One line; empty means the default."},
 	{Path: "recovery.helpers", Type: "choice", Choices: []string{"with_parent", "resume"}, Description: "Helpers are sessions that an agent started. They come back with that session, or each by itself."},
-	{Path: "alerts", Type: "group", Description: "How you are told that a session needs you."},
-	{Path: "alerts.browser", Type: "flag", Description: "While Helmyard is open in a tab."},
-	{Path: "alerts.phone", Type: "flag", Description: "To each device that turns it on, also while the page is closed. It needs an https address among the other addresses of Network."},
-	{Path: "alerts.hide_titles", Type: "flag", Description: "Web push then says only that a session needs you, without its name, question or folder."},
+	{Path: "alerts", Type: "group", Description: "How you are told that a session needs you, has finished or is paused."},
+	{Path: "alerts.browser", Type: "flag", Description: "While SessionBay is open in a tab."},
+	{Path: "alerts.phone", Type: "flag", Description: "To each device that turns it on, also while the page is closed. It needs an https address: one among the other addresses of Network, or that of Settings > Remote access."},
+	{Path: "alerts.hide_titles", Type: "flag", Description: "Web push then says only that a session needs you, has finished or has stopped, what happened to a pull request, or that a device logged in, without names, questions, titles or folders."},
+	{Path: "alerts.seen_within_minutes", Type: "number", Description: "A finished turn counts as seen when its page is visible and you have typed, clicked, touched or scrolled there within this many minutes. With 0, a visible page is enough."},
 	{Path: "alerts.ntfy", Type: "group", Description: "Alerts through ntfy, to the ntfy app on your phone. Off unless you turn it on."},
 	{Path: "alerts.ntfy.enabled", Type: "flag", Description: "Sends each alert to the ntfy app on your phone, with the session's name and a link."},
 	{Path: "alerts.ntfy.include_text", Type: "flag", Description: "What it asked or said, shortened. This text goes to the ntfy server."},
@@ -73,20 +74,19 @@ var fields = []Field{
 	{Path: "alerts.ntfy.topic", Type: "text", Description: "Subscribe to it in the app. On a public server anyone who knows it can read it, so keep it long and random."},
 	{Path: "alerts.ntfy.token_env", Type: "text", Description: "The name of the variable that holds the access token, never the token itself. Only a protected topic needs it."},
 	{Path: "alerts.ntfy.priority", Type: "group", Description: "ntfy's priority of each kind of alert."},
-	{Path: "alerts.ntfy.priority.needs_you", Type: "choice", Choices: NtfyPriorities, Description: "When an agent asks you something."},
+	{Path: "alerts.ntfy.priority.needs_you", Type: "choice", Choices: NtfyPriorities, Description: "When an agent asks you something, or a device logs in."},
 	{Path: "alerts.ntfy.priority.finished", Type: "choice", Choices: NtfyPriorities, Description: "When an agent has finished its turn."},
-	{Path: "alerts.ntfy.priority.limit", Type: "choice", Choices: NtfyPriorities, Description: "When a usage limit pauses a session."},
+	{Path: "alerts.ntfy.priority.limit", Type: "choice", Choices: NtfyPriorities, Description: "When a usage or rate limit stops a session."},
 	{Path: "theme", Type: "group", Description: "How the pages look."},
-	{Path: "theme.palette", Type: "choice", Choices: Palettes, Description: "The colours, by day and by night."},
+	{Path: "theme.palette", Type: "choice", Choices: PaletteChoices, Description: "The colours, by day and by night."},
 	{Path: "theme.clock", Type: "flag", Description: "Shows the time and the date at the top of the home page."},
 	{Path: "updates", Type: "group", Description: "New releases."},
 	{Path: "updates.check", Type: "flag", Description: "Asks GitHub every few hours for a new release and tells you. It sends nothing about you or this machine, and installs nothing until you say so."},
-	{Path: "updates.codex", Type: "flag", Description: "Lets Codex check for its own new version at its start. Off by default, since accepting that update inside a session closes it: update with codex update. Only for sessions that Helmyard starts; nothing is written into Codex's config."},
+	{Path: "updates.codex", Type: "flag", Description: "Lets Codex check for its own new version at its start. Off by default, since accepting that update inside a session closes it: update with codex update. Only for sessions that SessionBay starts; nothing is written into Codex's config."},
 	{Path: "hook_folders", Type: "folders", Description: "Sessions that you start outside the app are reported when they are in one of these."},
 	{Path: "listen", Type: "text", Description: "The IP address and port that the app is served at."},
-	{Path: "public_url", Type: "text", Description: "What links in alerts open. Without it: the first of the other addresses, else the one Helmyard is served at."},
-	{Path: "allowed_origins", Type: "list", Description: "Other web addresses that you open this app at, besides the one it is served at, such as https://helmyard.example.com from a tunnel or a proxy. Whoever logs in there can start programs as you."},
-	{Path: "servers", Type: "servers", Description: "Other Helmyards that you use. The top bar and the command palette then link to them. Each keeps its own login, and nothing is sent to them from here."},
+	{Path: "public_url", Type: "text", Description: "What links in alerts open. Without it: the first of the other addresses of Network, else the address of Settings > Remote access, else the one SessionBay is served at."},
+	{Path: "allowed_origins", Type: "list", Description: "Other web addresses that you open this app at, besides the one it is served at, such as https://sessionbay.example.com from a tunnel or a proxy. Whoever logs in there can start programs as you."},
 }
 
 // Fields describes every key of the file, in the order a page shows them.

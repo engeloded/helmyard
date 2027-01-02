@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/tracker"
-	"github.com/engeloded/helmyard/internal/tracker/github/ghtest"
+	"github.com/engeloded/sessionbay/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker/github/ghtest"
 )
 
 func one(t *testing.T, s *Source, c tracker.Change) tracker.Outcome {

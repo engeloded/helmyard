@@ -10,9 +10,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/envelope"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/envelope"
+	"github.com/engeloded/sessionbay/internal/guard"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 // Reconcile brings the ledger in line with what really runs, and finishes what an earlier
@@ -38,7 +39,7 @@ func (s *Supervisor) tryLocked(id string, do func() error) error {
 		return nil
 	}
 	defer release()
-	return do()
+	return guard.Do("looking after a session", do) // one that breaks it does not keep it from the others
 }
 
 // settle returns the session after making its state true: it runs, or it does not. The

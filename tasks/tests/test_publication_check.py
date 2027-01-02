@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from helmyard_tasks import publication_check
+from sessionbay_tasks import publication_check
 from tests.support_publish import home, published, run_git, shop  # noqa: F401  (fixtures)
 
 
@@ -211,4 +211,4 @@ def uses_what_it_judges(source: str) -> set[str]:
 def test_the_check_uses_nothing_that_it_judges():
     source = Path(publication_check.__file__).read_text(encoding="utf-8")
     assert uses_what_it_judges(source) == set()
-    assert uses_what_it_judges(f"{source}\nfrom helmyard_tasks import export\n") == {"export"}
+    assert uses_what_it_judges(f"{source}\nfrom sessionbay_tasks import export\n") == {"export"}

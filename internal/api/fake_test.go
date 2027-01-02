@@ -14,14 +14,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/mail"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
-	"github.com/engeloded/helmyard/internal/tracker"
-	"github.com/engeloded/helmyard/internal/tracker/jiracloud"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/mail"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker/jiracloud"
+	"github.com/engeloded/sessionbay/internal/watcher"
 )
 
 const (
@@ -115,16 +116,34 @@ func (f *fakeSupervisor) Kill(_ context.Context, id string, _ supervisor.KillOpt
 	return supervisor.KillResult{Session: f.row(id), Reason: "busy elsewhere"}, f.fail()
 }
 
+func (f *fakeSupervisor) Restart(_ context.Context, id, runID string) (store.Session, error) {
+	run, err := f.store.LatestRun(id)
+	if err != nil {
+		return store.Session{}, err
+	}
+	if runID != run.ID {
+		return store.Session{}, store.ErrRunChanged
+	}
+	return f.row(id), f.fail()
+}
+
 func (f *fakeSupervisor) Delete(context.Context, string) error { return f.fail() }
 
 func (f *fakeSupervisor) SetLabel(_ context.Context, id, label string) (store.Session, error) {
 	if err := f.fail(); err != nil {
 		return store.Session{}, err
 	}
-	return f.store.SetLabel(id, label)
+	return f.store.Rename(id, label, nil)
 }
 
-func (f *fakeSupervisor) AgentEnded(id string) (bool, error)     { return f.exited[id], nil }
+func (f *fakeSupervisor) AgentEnded(id string) (bool, error) { return f.exited[id], nil }
+func (f *fakeSupervisor) AgentRun(id string) (string, bool, error) {
+	if f.exited[id] {
+		return "", true, nil
+	}
+	run, err := f.store.LatestRun(id)
+	return run.ID, false, err
+}
 func (f *fakeSupervisor) AttachCommand(row store.Session) string { return "tmux attach " + row.ID }
 func (f *fakeSupervisor) TranscriptPath(store.Session) (string, error) {
 	f.looked.Add(1)
@@ -210,35 +229,50 @@ type fakeRecovery []recovery.Entry
 func (f *fakeRecovery) List(context.Context) ([]recovery.Entry, error) { return *f, nil }
 
 // testHost is the private name that browsers use.
-const testHost = "0123456789abcdef0123456789abcdef.helmyard.localhost"
+const testHost = "0123456789abcdef0123456789abcdef.sessionbay.localhost"
 
 type rig struct {
-	t       *testing.T
-	dir     string
-	store   *store.Store
-	sup     *fakeSupervisor
-	rec     *fakeRecovery
-	waits   []notifier.Wait
-	bell    *notifier.InApp
-	mail    *mail.Room
-	server  *Server
-	http    *httptest.Server
-	page    string       // the origin of the app's own page
-	later   atomic.Int64 // how far the clock was moved
-	jira    *fakeJira
-	service *fakeService
-	tickets tracker.Source            // instead of that Jira
-	sources map[string]tracker.Source // by the project
+	t        *testing.T
+	dir      string
+	store    *store.Store
+	sup      *fakeSupervisor
+	rec      *fakeRecovery
+	waits    []notifier.Wait
+	activity map[string]watcher.Activity
+	bell     *notifier.InApp
+	mail     *mail.Room
+	server   *Server
+	http     *httptest.Server
+	page     string       // the origin of the app's own page
+	later    atomic.Int64 // how far the clock was moved
+	jira     *fakeJira
+	service  *fakeService
+	tickets  tracker.Source            // instead of that Jira
+	sources  map[string]tracker.Source // by the project
 }
 
 // fakeService stands in for systemd.
 type fakeService struct {
 	absent    error
 	restarted int
+	asked     func()                      // runs while a change asks for the service
+	broken    error                       // of a restart
+	during    func(context.Context) error // runs in a restart
 }
 
-func (f *fakeService) Supervised(context.Context) error { return f.absent }
-func (f *fakeService) Restart(context.Context) error    { f.restarted++; return nil }
+func (f *fakeService) Supervised(context.Context) error {
+	if f.asked != nil {
+		f.asked()
+	}
+	return f.absent
+}
+func (f *fakeService) Restart(ctx context.Context) error {
+	f.restarted++
+	if f.during != nil {
+		return f.during(ctx)
+	}
+	return f.broken
+}
 
 func (r *rig) now() time.Time {
 	return time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC).Add(time.Duration(r.later.Load()))
@@ -303,6 +337,8 @@ func newRigFrom(t *testing.T, change func(string) string, other tracker.Source, 
 	t.Cleanup(func() { r.check(r.store.Close()) })
 	r.bell, err = notifier.NewInApp(0, r.store)
 	r.check(err)
+	switches, err := notifier.NewSwitches(r.store)
+	r.check(err)
 	r.sup = &fakeSupervisor{store: r.store, exited: map[string]bool{}}
 	r.mail = mail.New(mail.Config{Store: r.store, Ended: r.sup.AgentEnded, Alert: func(mail.Failure) {}, Now: r.now})
 	r.jira = newTracker(t, r)
@@ -324,7 +360,8 @@ func newRigFrom(t *testing.T, change func(string) string, other tracker.Source, 
 	r.server, err = New(Config{
 		Tickets: tracker.NewProjects(projects),
 		Token:   testToken, DraftKey: testDraftKey, Config: cfg, Store: r.store, Supervisor: r.sup, Recovery: r.rec,
-		Waits: func() []notifier.Wait { return r.waits }, Bell: r.bell, Mail: r.mail, Home: "/home/user",
+		Activity: func() map[string]watcher.Activity { return r.activity },
+		Waits:    func() []notifier.Wait { return r.waits }, Bell: r.bell, AlertSwitches: switches, Mail: r.mail, Home: "/home/user",
 		Hooks:      func() map[string]bool { return map[string]bool{"claude": true, "codex": false} },
 		ConfigPath: path, Service: r.service,
 		Port: testPort, BrowserHost: testHost, DataDir: dir,
@@ -350,12 +387,12 @@ func (r *rig) check(err error) {
 func (r *rig) add(id string, change ...func(*store.Session)) store.Session {
 	r.t.Helper()
 	in := store.Session{ID: id, Agent: "main", Harness: store.HarnessClaude, PermissionMode: store.PermissionAsk, Cwd: r.dir,
-		TmuxSession: "helmyard-" + id, ConversationID: "conversation-" + id}
+		TmuxSession: "sessionbay-" + id, ConversationID: "conversation-" + id}
 	for _, c := range change {
 		c(&in)
 	}
 	run := store.Run{ID: "run-" + id, SessionID: id, Kind: store.RunLaunch, Argv: []string{"claude", "the prompt"}, ConversationID: in.ConversationID}
-	_, err := r.store.CreateLaunch(in, run)
+	_, err := r.store.CreateLaunch(in, run, nil)
 	r.check(err)
 	row, err := r.store.FinishStart(id, run.ID)
 	r.check(err)

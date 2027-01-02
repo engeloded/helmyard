@@ -98,7 +98,7 @@ function Published({ name, settings, onSet }: Pick<Props, 'name' | 'settings' | 
     return (
       <p className="py-4 text-sm text-muted-foreground">
         Not published. To send every change to a private Git repository, run on the machine:{' '}
-        <code className="break-all font-mono text-[13px] text-foreground">helmyard taskctl project publish {name} --remote ADDRESS</code>
+        <code className="break-all font-mono text-[13px] text-foreground">sessionbay taskctl project publish {name} --remote ADDRESS</code>
       </p>
     )
   }

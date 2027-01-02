@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/tasks"
-	"github.com/engeloded/helmyard/internal/tracker"
-	"github.com/engeloded/helmyard/internal/tracker/trackertest"
+	"github.com/engeloded/sessionbay/internal/tasks"
+	"github.com/engeloded/sessionbay/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker/trackertest"
 )
 
 // boards is the real engine of this repository, with its settings and boards in a folder of the test.
@@ -49,8 +49,8 @@ func (b *boards) start(_ context.Context, args, _ []string) (tasks.Start, error)
 	}
 	script, err := filepath.Abs("../../../tasks/taskctl.py")
 	return tasks.Start{Program: python, Args: append([]string{python, "-I", "-B", script}, args...), Env: []string{
-		"PATH=" + os.Getenv("PATH"), "HOME=" + b.folder, "HELMYARD_TASKS_SETTINGS=" + b.settings, "HELMYARD_TASKS_OWN_FOLDERS=" + b.settings,
-		"HELMYARD_TASKS_BOARDS=" + filepath.Join(b.folder, "boards"), "GIT_CONFIG_GLOBAL=/dev/null",
+		"PATH=" + os.Getenv("PATH"), "HOME=" + b.folder, "SESSIONBAY_TASKS_SETTINGS=" + b.settings, "SESSIONBAY_TASKS_OWN_FOLDERS=" + b.settings,
+		"SESSIONBAY_TASKS_BOARDS=" + filepath.Join(b.folder, "boards"), "GIT_CONFIG_GLOBAL=/dev/null",
 	}}, err
 }
 

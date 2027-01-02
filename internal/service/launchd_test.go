@@ -13,7 +13,7 @@ import (
 )
 
 func agent(env map[string]string) Agent {
-	return Agent{Shell: "/bin/zsh", Program: "/Users/a b/.local/bin/helmyard", Log: "/Users/a b/data/daemon.log", Env: env}
+	return Agent{Shell: "/bin/zsh", Program: "/Users/a b/.local/bin/sessionbay", Log: "/Users/a b/data/daemon.log", Env: env}
 }
 
 func TestLaunchAgent(t *testing.T) {
@@ -32,8 +32,8 @@ func TestLaunchAgent(t *testing.T) {
 	}
 	text := strings.Join(strings.Fields(string(plist)), "")
 	for _, part := range []string{
-		"<key>Label</key><string>local.helmyard</string>",
-		"<string>/bin/zsh</string><string>-lc</string><string>exec&#34;$0&#34;serve--launchd</string><string>/Users/ab/.local/bin/helmyard</string>",
+		"<key>Label</key><string>local.sessionbay</string>",
+		"<string>/bin/zsh</string><string>-lc</string><string>exec&#34;$0&#34;serve--launchd</string><string>/Users/ab/.local/bin/sessionbay</string>",
 		"<key>RunAtLoad</key><true/>",
 		"<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>",
 		"<key>AbandonProcessGroup</key><true/>",
@@ -80,7 +80,7 @@ func (j *job) run(ctx context.Context, name string, args ...string) (string, err
 		if !j.loaded {
 			j.lingering--
 		}
-		return "local.helmyard = {\n\tstate = running\n\tpid = 77\n}\n", nil
+		return "local.sessionbay = {\n\tstate = running\n\tpid = 77\n}\n", nil
 	case "bootstrap":
 		if j.refuses > 0 {
 			j.refuses--
@@ -102,7 +102,7 @@ func TestLoadReplacesALoadedJob(t *testing.T) {
 	}
 	calls := slices.DeleteFunc(slices.Clone(j.calls), func(c string) bool { return strings.HasPrefix(c, "launchctl print") })
 	want := []string{
-		"launchctl bootout gui/501/local.helmyard", "launchctl enable gui/501/local.helmyard",
+		"launchctl bootout gui/501/local.sessionbay", "launchctl enable gui/501/local.sessionbay",
 		"launchctl bootstrap gui/501 /p.plist", "launchctl bootstrap gui/501 /p.plist", "launchctl bootstrap gui/501 /p.plist",
 	}
 	if !slices.Equal(calls, want) || !j.loaded {
@@ -124,7 +124,7 @@ func TestUnloadAndStatus(t *testing.T) {
 	if err := l.Unload(ctx); err != nil || l.PID(ctx) != 0 {
 		t.Errorf("nothing loaded: %v", err)
 	}
-	if slices.Contains(j.calls, "launchctl bootout gui/501/local.helmyard") {
+	if slices.Contains(j.calls, "launchctl bootout gui/501/local.sessionbay") {
 		t.Error("boots out what is not there")
 	}
 	j.loaded = true
@@ -153,5 +153,32 @@ func TestTail(t *testing.T) {
 	}
 	if got := Tail(path+"x", 2); !strings.Contains(got, "no such file") {
 		t.Errorf("missing: %q", got)
+	}
+}
+
+func TestReloadDoesNotChangeLaunchdEnablement(t *testing.T) {
+	j := &job{loaded: true}
+	if err := launchd(j).Reload(t.Context(), "/p.plist"); err != nil {
+		t.Fatal(err)
+	}
+	calls := slices.DeleteFunc(slices.Clone(j.calls), func(c string) bool { return strings.HasPrefix(c, "launchctl print") })
+	want := []string{"launchctl bootout gui/501/local.sessionbay", "launchctl bootstrap gui/501 /p.plist"}
+	if !slices.Equal(calls, want) || !j.loaded {
+		t.Fatalf("reload changed enablement: %v", calls)
+	}
+}
+
+func TestLaunchdExplicitDisablement(t *testing.T) {
+	for _, state := range []string{"disabled", "true", "enabled", "false"} {
+		run := func(_ context.Context, name string, args ...string) (string, error) {
+			if name != "launchctl" || !slices.Equal(args, []string{"print-disabled", "gui/501"}) {
+				t.Fatalf("unexpected launchctl call: %s %v", name, args)
+			}
+			return "disabled services = {\n\t\"local.sessionbay.other\" => disabled\n\t\"local.sessionbay.editor\" => " + state + "\n}", nil
+		}
+		l := Launchd{Run: run, UID: 501, Label: "local.sessionbay.editor"}
+		if disabled, err := l.Disabled(t.Context()); err != nil || disabled != (state == "disabled" || state == "true") {
+			t.Errorf("%s: disabled=%t, error=%v", state, disabled, err)
+		}
 	}
 }

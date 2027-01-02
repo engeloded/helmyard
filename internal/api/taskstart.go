@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // inProgress is the status that is meant where a source has several for work that is under way.

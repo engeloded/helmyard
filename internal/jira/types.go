@@ -6,7 +6,7 @@ package jira
 import (
 	"regexp"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // Lengths that longer texts of Jira are cut to, in characters.

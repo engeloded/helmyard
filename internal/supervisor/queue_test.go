@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/letter"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/letter"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // boxWith is a message box with that text.
@@ -381,6 +381,45 @@ func TestSendSeveralQueuedLooksBeforeTheEnter(t *testing.T) {
 	want := QueueResult{Outcome: QueueUnconfirmed, Returned: Returned{Messages: []UserMessage{{Text: "!a"}, {Text: "b"}}}}
 	if err != nil || !reflect.DeepEqual(got, want) || len(k.submitted)+len(agent.ran) > 0 || harness.ReadComposer(k.view) != harness.ComposerEmpty {
 		t.Errorf("%+v, %v; entered %q, ran %q, box %q", got, err, k.submitted, agent.ran, agent.box)
+	}
+}
+
+// In a low window Codex shows only the end of a long text, with its mark in the first row that is in sight.
+// That is enough to send what is queued, one message or several, but not another text.
+func TestSendALongQueueInALowWindow(t *testing.T) {
+	long := strings.TrimSuffix(strings.Repeat("a made up row\n", 30), "\n") + "\nthe last one"
+	const end = "a made up row\na made up row\nthe last one"
+	for _, tc := range []struct {
+		name   string
+		queued []string
+		shown  string
+		sent   []string
+	}{
+		{name: "one", queued: []string{long}, shown: end, sent: []string{long}},
+		{name: "one, but another is in the box", queued: []string{long}, shown: end + " but one"},
+		{name: "several", queued: []string{"a", long}, shown: end, sent: []string{"a\n" + long}},
+		{name: "several, but another text is in the box", queued: []string{"a", long}, shown: end + " but one"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			k, to, agent := working(t, true, tc.queued...)
+			k.pasted = boxWith("", "›", tc.shown)
+			press := k.onKey
+			k.onKey = func(key string) error {
+				err := press(key)
+				if agent.box == long {
+					k.view = k.pasted
+				}
+				return err
+			}
+			got, err := k.sendQueued(ctx, to, []UserMessage{{Text: long}})
+			want := QueueResult{Outcome: QueueDone}
+			if tc.sent == nil {
+				want = QueueResult{Outcome: QueueUnconfirmed, Returned: Returned{Left: true}}
+			}
+			if err != nil || !reflect.DeepEqual(got, want) || !reflect.DeepEqual(agent.sent, tc.sent) || k.lendAsked+k.roomAsked > 0 {
+				t.Errorf("%+v, %v; want %+v; read %d messages, asked for room %d times", got, err, want, len(agent.sent), k.lendAsked+k.roomAsked)
+			}
+		})
 	}
 }
 

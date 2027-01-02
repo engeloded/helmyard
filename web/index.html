@@ -1,14 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-palette="bay">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/icons/icon-192.png" />
     <!-- theme-color is the dark background; the theme toggle keeps it in step (pwaConfig.ts). -->
     <!-- With credentials, so that a proxy that asks for a client certificate gets one. -->
     <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
-    <meta name="theme-color" content="#07130b" />
+    <meta name="theme-color" content="#10192d" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Helmyard</title>
+    <title>SessionBay</title>
+    <!-- Async scripts are there before the page's load event, and hold up nothing. -->
+    <script async src="/start-again.js"></script>
   </head>
   <body>
     <div id="root"></div>

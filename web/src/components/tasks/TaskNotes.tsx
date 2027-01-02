@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import type { TaskListing } from '@/api/tasks'
 import { formatRelative } from '@/lib/relativeTime'
@@ -26,7 +27,7 @@ export function TaskNotes({ list, asking, onTryAgain }: { list: TaskListing; ask
   return (
     <>
       {problem && (
-        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-destructive/50 bg-destructive/10 px-3.5 py-2 text-sm text-destructive-text">
+        <Alert size="compact" className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1 break-words">
             {problem.message.replace(/\.$/, '')}.{fetched && ` Showing tickets from ${formatRelative(fetched)}.`}
@@ -37,7 +38,7 @@ export function TaskNotes({ list, asking, onTryAgain }: { list: TaskListing; ask
               {busy ? 'Trying…' : 'Try again'}
             </Button>
           )}
-        </div>
+        </Alert>
       )}
       {list.truncated && <p className="text-sm text-muted-foreground">The list is cut short: not all tickets are shown.</p>}
     </>

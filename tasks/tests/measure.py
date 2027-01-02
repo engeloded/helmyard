@@ -2,7 +2,7 @@
 
 Run by hand on Linux with bwrap, strace and systemd, it is no part of the test suite::
 
-    python tests/measure.py PART --board REPOSITORY --commit COMMIT --settings FILE --old TASKCTL --helmyard PROGRAM --out FILE.json
+    python tests/measure.py PART --board REPOSITORY --commit COMMIT --settings FILE --old TASKCTL --sessionbay PROGRAM --out FILE.json
 
 PART is ``commands``, ``publishing`` (needs a quiet computer and waits for one), ``backup``, ``cpu``,
 ``processes``, ``mcp`` or ``idle`` (13 minutes). ``--settings`` is the project's settings, whose root is replaced.
@@ -64,18 +64,18 @@ def said(*args: object, cwd: Path, env: dict[str, str]) -> str:
 
 
 class Home:
-    """A private home with Helmyard Tasks, and the projects that it gets in the sandbox."""
+    """A private home with SessionBay Tasks, and the projects that it gets in the sandbox."""
 
     def __init__(self, folder: Path, plan: dict) -> None:
         self.folder, self._plan = folder, plan
         self.env = {"HOME": str(folder), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "GIT_CONFIG_NOSYSTEM": "1", **BRANCH_NAME}
 
     def install(self, *options: str, on: bool = True) -> None:
-        (self.folder / ".config/helmyard/tasks").mkdir(parents=True)
-        (self.folder / ".config/helmyard/config.yaml").write_text(f"experimental: {{ tasks: {str(on).lower()} }}\n")
+        (self.folder / ".config/sessionbay/tasks").mkdir(parents=True)
+        (self.folder / ".config/sessionbay/config.yaml").write_text(f"experimental: {{ tasks: {str(on).lower()} }}\n")
         if not on:
             return
-        said(self._plan["helmyard"], "tasks", "install", *options, cwd=self.folder, env=self.env)
+        said(self._plan["sessionbay"], "tasks", "install", *options, cwd=self.folder, env=self.env)
 
     def clone(self, name: str) -> Path:
         """A whole checkout of the board's commit, on the branch that the settings name."""
@@ -92,11 +92,11 @@ class Home:
     def project(self, name: str) -> Path:
         raw = {key: value for key, value in self._plan["settings"].items() if key not in ("sqlite", "publish")}
         clone = self.clone(name)
-        file = self.folder / f".config/helmyard/tasks/{name}.json"
+        file = self.folder / f".config/sessionbay/tasks/{name}.json"
         file.write_text(json.dumps({**raw, "root": str(clone), "backend": "files"}))
 
         def ctl(*args: object) -> None:
-            said(self._plan["helmyard"], "taskctl", "--json", *args, cwd=self.folder, env=self.env)
+            said(self._plan["sessionbay"], "taskctl", "--json", *args, cwd=self.folder, env=self.env)
 
         ctl("project", "init", name)
         if name != FILES:
@@ -133,14 +133,14 @@ def outside(args: argparse.Namespace) -> int:
     for tool in ("bwrap", "strace", "systemd-run", "git"):
         if shutil.which(tool) is None:
             raise SystemExit(f"{tool} is needed")
-    for name in ("board", "settings", "old", "helmyard", "out"):
+    for name in ("board", "settings", "old", "sessionbay", "out"):
         setattr(args, name, getattr(args, name).absolute())
     clean = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "GIT_CONFIG_NOSYSTEM": "1"}
     args.commit = said("git", "-C", args.board, "rev-parse", args.commit, cwd=Path("/"), env=clean).strip()
     with tempfile.TemporaryDirectory(prefix="measure-", dir=args.scratch) as name:
         scratch = Path(name).resolve()
         plan = {
-            "part": args.part, "old": str(args.old), "helmyard": str(args.helmyard), "patience": args.patience,
+            "part": args.part, "old": str(args.old), "sessionbay": str(args.sessionbay), "patience": args.patience,
             "settings": json.loads(args.settings.read_text()), "board": str(args.board.resolve()), "commit": args.commit,
             "scratch": str(scratch), **{name: str(scratch / name) for name in ("home", "traced", "off")},
         }
@@ -181,7 +181,7 @@ class Bench:
         clone, env = self.home / side, self.env
         if side == OLD:
             return [self.plan["old"], *args], env | self.old_places(), str(clone)
-        return [self.plan["helmyard"], "taskctl", "--project", side, *args], env, str(clone)
+        return [self.plan["sessionbay"], "taskctl", "--project", side, *args], env, str(clone)
 
     def old_places(self) -> dict[str, str]:
         clone = self.home / OLD
@@ -344,7 +344,7 @@ def publishing(bench: Bench) -> dict:
 def backup(bench: Bench) -> dict:
     """The first write of a day beside one that is not."""
     bench.work(DATABASE, "create")  # which makes the folder
-    folder = bench.home / f".local/share/helmyard/tasks/boards/{DATABASE}.backups"
+    folder = bench.home / f".local/share/sessionbay/tasks/boards/{DATABASE}.backups"
     first, later = [], []
     for turn in range(5):
         folder.rename(folder.with_name(f"moved-{turn}"))
@@ -483,8 +483,8 @@ def idle(bench: Bench) -> dict:
         folder = bench.scratch / f"tmux-{number}"
         folder.mkdir(mode=0o700)
         started[name] = subprocess.Popen(
-            [*before, bench.plan["helmyard"], "serve", "--addr", f"127.0.0.1:{18100 + number}"], cwd=env["HOME"],
-            env=env | {"HELMYARD_TMUX_DIR": str(folder)}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            [*before, bench.plan["sessionbay"], "serve", "--addr", f"127.0.0.1:{18100 + number}"], cwd=env["HOME"],
+            env=env | {"SESSIONBAY_TMUX_DIR": str(folder)}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=(bench.scratch / f"{name}.log").open("w"),
         )
 
@@ -504,7 +504,7 @@ def idle(bench: Bench) -> dict:
     # The proof that a start would have been seen: a change that waits for the daemon.
     remote, away = traced / "remote.git", traced / "away.git"
     remote.rename(away)
-    said(bench.plan["helmyard"], "taskctl", "--project", PUBLISHED, *bench.arguments("create"), cwd=traced,
+    said(bench.plan["sessionbay"], "taskctl", "--project", PUBLISHED, *bench.arguments("create"), cwd=traced,
          env=Home(traced, bench.plan).env)
     bench.settle()
     due, end = engines(), time.monotonic() + TICK
@@ -537,7 +537,7 @@ def inside(plan: dict) -> int:
         return 1
     about = {
         "part": plan["part"], "load": {"before": load, "after": os.getloadavg()}, "python": sys.version.split()[0],
-        "helmyard": said(plan["helmyard"], "version", cwd=bench.scratch, env=bench.env).strip(), "processors": os.cpu_count(),
+        "sessionbay": said(plan["sessionbay"], "version", cwd=bench.scratch, env=bench.env).strip(), "processors": os.cpu_count(),
     }
     print(f"load {load[0]:.0f} before and {about['load']['after'][0]:.0f} after, on {about['processors']} processors")
     (bench.scratch / "found.json").write_text(json.dumps(about | {"found": found}, indent=1))
@@ -547,7 +547,7 @@ def inside(plan: dict) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("part", choices=[*PARTS, "inside"])
-    for name in ("--board", "--settings", "--old", "--helmyard", "--out", "--plan"):
+    for name in ("--board", "--settings", "--old", "--sessionbay", "--out", "--plan"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--commit", default="HEAD")
     parser.add_argument("--scratch", type=Path, help="where the scratch folder is made")
@@ -555,7 +555,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.part == "inside":
         return inside(json.loads(args.plan.read_text()))
-    if missing := [n for n in ("board", "settings", "old", "helmyard", "out") if getattr(args, n) is None]:
+    if missing := [n for n in ("board", "settings", "old", "sessionbay", "out") if getattr(args, n) is None]:
         parser.error(f"also needed: {', '.join('--' + n for n in missing)}")
     return outside(args)
 

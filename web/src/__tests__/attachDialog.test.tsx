@@ -11,7 +11,7 @@ import { make } from './sessionFixture'
 const toastMock = vi.fn()
 
 const makeSession = (more: Partial<Session> = {}): Session =>
-  make({ attach_command: "tmux -S '/run/user/1000/helmyard/tmux.sock' attach -t 'helmyard-s1'", ...more })
+  make({ attach_command: "tmux -S '/run/user/1000/sessionbay/tmux.sock' attach -t 'sessionbay-s1'", ...more })
 
 describe('AttachDialog', () => {
   beforeEach(() => {
@@ -20,7 +20,7 @@ describe('AttachDialog', () => {
 
   it('shows the tmux attach command for a launched session', () => {
     render(<AttachDialog session={makeSession()} open onClose={() => {}} onToast={toastMock} />)
-    expect(screen.getByText('tmux -S \'/run/user/1000/helmyard/tmux.sock\' attach -t \'helmyard-s1\'')).toBeInTheDocument()
+    expect(screen.getByText('tmux -S \'/run/user/1000/sessionbay/tmux.sock\' attach -t \'sessionbay-s1\'')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Copy/ })).toBeInTheDocument()
   })
 

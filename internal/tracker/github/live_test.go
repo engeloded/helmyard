@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // liveEnv names a repository that is there for this test only. See CONTRIBUTING.md.
-const liveEnv = "HELMYARD_LIVE_GITHUB_REPO"
+const liveEnv = "SESSIONBAY_LIVE_GITHUB_REPO"
 
 // live is real GitHub, asked with the user's gh past the adapter.
 type live struct {

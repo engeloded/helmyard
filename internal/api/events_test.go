@@ -2,12 +2,13 @@ package api
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 type eventAnswer struct {
@@ -174,6 +175,28 @@ func TestAPausedSessionSaysSo(t *testing.T) {
 	r.check(r.server.Refresh(0))
 	_, raw := r.call("GET", "/api/sessions/derived", "")
 	if strings.Count(raw, `"paused":{"window":"five_hour","until":"2030-01-02T04:04:05Z","since":"2030-01-02T03:04:05Z"}`) != 1 || strings.Count(raw, `"paused"`) != 1 {
+		t.Error(raw)
+	}
+}
+
+func TestACodexSessionSaysHowMuchOfItsQuotaIsUsed(t *testing.T) {
+	r := newRig(t)
+	r.add("a", func(s *store.Session) { s.Harness = store.HarnessCodex })
+	r.add("b")
+	r.sup.file = filepath.Join(r.dir, "rollout.jsonl")
+	writeFile(t, r.sup.file, `{"type":"event_msg","timestamp":"2030-01-02T03:00:00Z","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":42,"window_minutes":300,"resets_at":1893560000}}}}`+"\n")
+	shown := func() string {
+		r.check(r.server.Refresh(0))
+		_, raw := r.call("GET", "/api/sessions/derived", "")
+		return raw
+	}
+	raw := shown()
+	if strings.Count(raw, `"quota":[{"window":"five_hour","used_percent":42,"until":"2030-01-02T04:53:20Z"}]`) != 1 || strings.Count(raw, `"quota"`) != 1 {
+		t.Error(raw)
+	}
+	// An agent that ended uses no more of it, and what it last heard grows old.
+	r.sup.exited["a"] = true
+	if raw := shown(); strings.Contains(raw, `"quota"`) {
 		t.Error(raw)
 	}
 }

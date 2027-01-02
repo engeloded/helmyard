@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // readTimeout bounds a look at tickets. The page asks again.
@@ -52,7 +52,7 @@ type opened struct {
 }
 
 // writeTrackerError answers with the source's own words, which are made for the user. A refused
-// login of the source is not one of Helmyard, so it is never 401.
+// login of the source is not one of SessionBay, so it is never 401.
 func writeTrackerError(w http.ResponseWriter, r *http.Request, err error) {
 	var known *tracker.Error
 	if !errors.As(err, &known) {

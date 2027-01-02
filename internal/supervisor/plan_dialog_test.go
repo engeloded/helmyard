@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // claudePlan behaves as Claude's dialog about a plan does. No more than two rows of it show.

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // Pattern finds the key of an issue, such as owner/repo#12, in a text.

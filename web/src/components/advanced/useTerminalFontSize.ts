@@ -4,7 +4,7 @@ export const DEFAULT_TERMINAL_FONT_SIZE = 13;
 export const MIN_TERMINAL_FONT_SIZE = 8;
 export const MAX_TERMINAL_FONT_SIZE = 32;
 
-const STORAGE_KEY = "helmyard-terminal-font-size";
+const STORAGE_KEY = "sessionbay-terminal-font-size";
 
 const clamp = (size: number) => Math.max(MIN_TERMINAL_FONT_SIZE, Math.min(MAX_TERMINAL_FONT_SIZE, size));
 

@@ -6,7 +6,8 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/engeloded/helmyard/internal/update"
+	"github.com/engeloded/sessionbay/internal/editor"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 // Updates looks for newer releases and starts the update that the user approved.
@@ -59,6 +60,15 @@ func (s *Server) startUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
+	s.updateMu.Lock()
+	defer s.updateMu.Unlock()
+	if s.refuseBusyEditor(w) {
+		return
+	}
+	if s.cfg.DataDir != "" && editor.Switching(s.cfg.DataDir) {
+		writeJSON(w, http.StatusConflict, apiError{Error: "VS Code has an interrupted update: retry it or repair VS Code first", Reason: "editor_busy"})
+		return
+	}
 	err := s.cfg.Updates.Start(ctx, body.Version)
 	for known, reason := range map[error]string{
 		update.ErrBusy: "update_busy", update.ErrNotOffered: "update_changed", update.ErrByHand: "update_by_hand",
@@ -74,4 +84,12 @@ func (s *Server) startUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("api: an update to %s was approved", body.Version)
 	writeJSON(w, http.StatusAccepted, s.cfg.Updates.Status())
+}
+
+func (s *Server) appUpdateRunning() bool {
+	if s.cfg.Updates == nil {
+		return false
+	}
+	job := s.cfg.Updates.Status().Job
+	return job != nil && job.Running
 }

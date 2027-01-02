@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent } from 'react'
 import { ArrowUp, ChevronDown, Folder, FolderGit2, FolderOpen } from 'lucide-react'
-import { getFolders, getHome } from '@/api/client'
+import { getFolders, getPlaces } from '@/api/client'
 import type { Folders } from '@/api/types'
 import { inputClass } from '@/components/settings/inputClass'
 import { Button } from '@/components/ui/button'
@@ -19,12 +19,14 @@ const chip = 'min-tap-44 rounded-md px-1.5 py-1 font-mono text-xs hover:bg-accen
 type FolderFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & {
   value: string
   choices: string[] | null
+  /** The server whose folders these are, '' or none for this one. */
+  server?: string
   onPick: (folder: string) => void
 }
 
 /** A folder to type, to take from the known ones, or to browse to. The list is the platform's own,
  *  so it always shows all of them, also on a phone and by keyboard. */
-export function FolderField({ value, choices, onPick, className, ...input }: FolderFieldProps) {
+export function FolderField({ value, choices, server, onPick, className, ...input }: FolderFieldProps) {
   return (
     <div className="flex min-w-0 flex-1 gap-2">
       <div className="relative min-w-0 flex-1">
@@ -53,13 +55,13 @@ export function FolderField({ value, choices, onPick, className, ...input }: Fol
           </span>
         )}
       </div>
-      <BrowseFolder value={value} onPick={onPick} />
+      <BrowseFolder value={value} server={server} onPick={onPick} />
     </div>
   )
 }
 
 /** The button beside a folder's input, and the picker that it opens. The input stays for typing. */
-export function BrowseFolder({ value, onPick }: { value: string; onPick: (folder: string) => void }) {
+export function BrowseFolder({ value, server = '', onPick }: { value: string; server?: string; onPick: (folder: string) => void }) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -71,6 +73,7 @@ export function BrowseFolder({ value, onPick }: { value: string; onPick: (folder
       </Tip>
       {open && (
         <FolderPicker
+          server={server}
           start={isPath(value.trim()) ? value.trim() : ''}
           onClose={() => setOpen(false)}
           onPick={(folder) => {
@@ -84,7 +87,7 @@ export function BrowseFolder({ value, onPick }: { value: string; onPick: (folder
 }
 
 /** Walks the folders of the machine. It has no form of its own: it may stand inside another one. */
-function FolderPicker({ start, onPick, onClose }: { start: string; onPick: (folder: string) => void; onClose: () => void }) {
+function FolderPicker({ server, start, onPick, onClose }: { server: string; start: string; onPick: (folder: string) => void; onClose: () => void }) {
   const [path, setPath] = useState(start)
   const [hidden, setHidden] = useState(false)
   const [filter, setFilter] = useState('')
@@ -97,25 +100,25 @@ function FolderPicker({ start, onPick, onClose }: { start: string; onPick: (fold
 
   useEffect(() => {
     let left = false
-    getFolders(path, hidden).then(
+    getFolders(path, hidden, server).then(
       (data) => !left && setAnswer({ of: asked, data }),
       (failure: unknown) => !left && setAnswer({ of: asked, error: errorMessage(failure) }),
     )
     return () => {
       left = true
     }
-  }, [asked, path, hidden])
+  }, [asked, path, hidden, server])
 
   useEffect(() => {
     let left = false
-    getHome().then(
-      (home) => !left && setPlaces(home.projects.map((p) => p.folder)),
+    getPlaces(server).then(
+      (folders) => !left && setPlaces(folders),
       () => {}, // only shortcuts
     )
     return () => {
       left = true
     }
-  }, [])
+  }, [server])
 
   const loading = answer?.of !== asked
   const data = loading ? undefined : answer.data

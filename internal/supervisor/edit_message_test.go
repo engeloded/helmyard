@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/google/uuid"
 )
 
@@ -241,7 +241,9 @@ func (g *goingBack) back(t *testing.T, sup *Supervisor, tap *tap, row store.Sess
 		r.leave(ctx)
 		return err, false
 	}
-	return nil, r.awaitText(ctx, messages[0])
+	room := sup.roomForBox(to)
+	defer room.close()
+	return nil, r.awaitText(ctx, room, messages[0])
 }
 
 func TestGoBackToTheVeryMessage(t *testing.T) {

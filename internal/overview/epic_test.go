@@ -3,8 +3,8 @@ package overview
 import (
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 func TestEpicGroups(t *testing.T) {

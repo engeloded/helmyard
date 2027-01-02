@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/service"
 )
 
 const lookupTimeout = 5 * time.Second
@@ -24,7 +24,7 @@ func (h *Host) restart() string {
 	if h != nil && h.mac() || h == nil && runtime.GOOS == "darwin" {
 		return service.LaunchdRestart
 	}
-	return "systemctl --user restart helmyard"
+	return "systemctl --user restart sessionbay"
 }
 
 // start is the command that starts it. h can be nil.
@@ -32,7 +32,7 @@ func (h *Host) start() string {
 	if h != nil && h.mac() || h == nil && runtime.GOOS == "darwin" {
 		return service.LaunchdRestart
 	}
-	return "systemctl --user start helmyard"
+	return service.SystemdStart
 }
 
 func (h *Host) getTmux(linux, mac string) string {
@@ -55,7 +55,7 @@ func (h *Host) launchd(ctx context.Context) []Check {
 func (h *Host) agentService(ctx context.Context, running *Running) []Check {
 	out := h.otherBuild(running)
 	if _, err := os.Stat(h.UnitFile); err != nil {
-		return append(out, Check{"service", Warn, "the service is not installed: nothing starts at login", "helmyard install"})
+		return append(out, Check{"service", Warn, "the service is not installed: nothing starts at login", "sessionbay install"})
 	}
 	job := h.job()
 	switch {
@@ -90,7 +90,7 @@ func (h *Host) browserName(ctx context.Context) []Check {
 	local := func(addr string) bool { ip := net.ParseIP(addr); return ip != nil && ip.IsLoopback() }
 	if err != nil || len(found) == 0 || slices.ContainsFunc(found, func(addr string) bool { return !local(addr) }) {
 		return []Check{{"browser", Warn, "the system does not find the private name of the login link, so Safari before macOS 26 may not open it",
-			"use Chrome or Firefox, or add the line that helmyard login prints to /etc/hosts"}}
+			"use Chrome or Firefox, or add the line that sessionbay login prints to /etc/hosts"}}
 	}
 	return []Check{{Area: "browser", Level: OK, Message: "the system finds the private name of the login link"}}
 }

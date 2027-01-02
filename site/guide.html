@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <title>Helmyard guide: Claude Code and Codex in your browser</title>
-<meta name="claude:search" content="An illustrated tutorial for Helmyard: install, log in, first setup, start a Claude Code or Codex session, answer it, see changes, resume, update and fix problems. Screenshots with copyable commands and a list of parts at the side. A getting started guide or manual.">
+<meta name="claude:search" content="Install Helmyard, manage Claude Code and Codex sessions, and set up Progress reports, GitHub pull requests, VS Code and the Chromium Browser.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Install Helmyard, log in, start Claude Code or Codex in the browser, answer its questions and plans, see diffs, resume conversations and fix problems.">
+<meta name="description" content="Install Helmyard, manage Claude Code and Codex sessions, and set up Progress reports, GitHub pull requests, VS Code and the Chromium Browser.">
 <link rel="canonical" href="https://engeloded.github.io/helmyard/guide.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Helmyard">
 <meta property="og:title" content="Helmyard guide: Claude Code and Codex in your browser">
-<meta property="og:description" content="Install Helmyard, log in, start Claude Code or Codex in the browser, answer its questions and plans, see diffs, resume conversations and fix problems.">
+<meta property="og:description" content="Install Helmyard, manage Claude Code and Codex sessions, and set up Progress reports, GitHub pull requests, VS Code and the Chromium Browser.">
 <meta property="og:url" content="https://engeloded.github.io/helmyard/guide.html">
 <meta property="og:image" content="https://engeloded.github.io/helmyard/img/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Helmyard on a computer and a phone, with a session that waits for an answer">
+<meta property="og:image:alt" content="Helmyard showing Chat and a local browser preview on desktop, with Progress on a phone">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#dcf3e4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#07130b" media="(prefers-color-scheme: dark)">
@@ -31,7 +31,7 @@
   {
    "@type": "TechArticle",
    "headline": "Get started with Helmyard",
-   "description": "Install Helmyard, log in, start Claude Code or Codex in the browser, answer its questions and plans, see diffs, resume conversations and fix problems.",
+   "description": "Install Helmyard, manage Claude Code and Codex sessions, and set up Progress reports, GitHub pull requests, VS Code and the Chromium Browser.",
    "url": "https://engeloded.github.io/helmyard/guide.html",
    "image": "https://engeloded.github.io/helmyard/img/share.png",
    "inLanguage": "en",
@@ -53,7 +53,7 @@
 <main id="main">
 <section class="opening light"><svg class="leaves" viewBox="0 0 1200 800" preserveAspectRatio="xMaxYMin slice" aria-hidden="true"><g transform="translate(1230 -30) rotate(-118) scale(1.25)" opacity="0.8"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1250 60) rotate(-88) scale(1.35)" opacity="0.6"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1150 -60) rotate(-150) scale(1.1)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-40 860) rotate(38) scale(1.3)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-60 800) rotate(70) scale(1.1)" opacity="0.55"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g></svg><div class="wrap"><h1>Get started with Helmyard</h1>
 <p class="lead">From the install to the first agent that works for you, then the daily things. To reach it from a phone, go on to <a href="phone.html">the phone guide</a> afterwards.</p></div></section>
-<div class="wrap guide"><nav class="toc" aria-label="On this page"><ol><li><a href="#install">Install</a></li><li><a href="#login">Log in</a></li><li><a href="#setup">First setup</a></li><li><a href="#session">Start a session</a></li><li><a href="#answer">Answer the agent</a></li><li><a href="#chat">Work in Chat</a></li><li><a href="#changes">See what changed</a></li><li><a href="#terminal">Use the terminal</a></li><li><a href="#resume">Find and resume</a></li><li><a href="#alerts">Get alerts</a></li><li><a href="#reboot">After a reboot</a></li><li><a href="#scripts">Use it from scripts</a></li><li><a href="#update">Update or remove</a></li><li><a href="#trouble">Fix a problem</a></li></ol></nav><article>
+<div class="wrap guide"><nav class="toc" aria-label="On this page"><ol><li><a href="#install">Install</a></li><li><a href="#login">Log in</a></li><li><a href="#setup">First setup</a></li><li><a href="#session">Start a session</a></li><li><a href="#answer">Answer the agent</a></li><li><a href="#chat">Work in Chat</a></li><li><a href="#changes">See what changed</a></li><li><a href="#terminal">Use the terminal</a></li><li><a href="#resume">Find and resume</a></li><li><a href="#sessions">Switch between sessions</a></li><li><a href="#workspace">Tabs and split panes</a></li><li><a href="#editor">Use the editor</a></li><li><a href="#browser">Preview in Browser</a></li><li><a href="#progress">Report progress</a></li><li><a href="#pulls">Track pull requests</a></li><li><a href="#alerts">Get alerts</a></li><li><a href="#servers">Connect another server</a></li><li><a href="#reboot">After a reboot</a></li><li><a href="#scripts">Use it from scripts</a></li><li><a href="#update">Update or remove</a></li><li><a href="#trouble">Fix a problem</a></li></ol></nav><article>
 <section id="install"><h2>Install</h2>
 <p>You need Linux on x86_64 with a systemd user session, or a Mac. You also need tmux 3.2 or later, bash and curl, and Claude Code, Codex or both, installed and logged in. With git, Helmyard can show what the agents changed.</p>
 <p>Run this as yourself. It refuses to run as root.</p>
@@ -84,7 +84,7 @@
 </section>
 
 <section id="session"><h2>Start a session</h2>
-<p>Press <strong>New</strong>. Choose the agent and a folder, write the first message and press Launch.</p>
+<p>Choose <strong>New session</strong> in the sidebar, or open <strong>Sessions</strong> on a phone and tap <strong>New session</strong>. Choose the agent and a folder, write the first message and press Launch.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-new.webp" width="780" height="1520"><img class="shot" src="img/desk-new.webp" width="1600" height="1000" alt="The form for a new session, with agent, model, permission mode, folder, name and prompt" loading="lazy"></picture><figcaption>Model and effort can stay as they are. Then the agent’s own settings count.</figcaption></figure>
 <p>The permission mode says what the agent may do without asking. Manual asks before it changes a file or runs most commands. Bypass permissions, called <code>yolo</code> in the configuration, never asks.</p>
 <p>From a terminal it is one line:</p>
@@ -92,7 +92,7 @@
 </section>
 
 <section id="answer"><h2>Answer the agent</h2>
-<p>A session that waits for you turns amber and moves to the top of the home page. Open it, and Chat shows what the agent wants.</p>
+<p>Look under <strong>Needs you now</strong> in Overview for sessions waiting on you. They move to the top of the session list, too. Open one to see its request in Chat.</p>
 <h3>A permission request</h3>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-permission.webp" width="780" height="1520"><img class="shot" src="img/desk-permission.webp" width="1600" height="1000" alt="A permission request in Chat with a command and three choices" loading="lazy"></picture><figcaption>Read the command, then choose. The choices are the agent’s own.</figcaption></figure>
 <h3>A question</h3>
@@ -105,19 +105,21 @@
 <section id="chat"><h2>Work in Chat</h2>
 <ul>
 <li><strong>Write while it works.</strong> Your message is queued until the agent can take it. Stop interrupts the agent.</li>
-<li><strong>Attach photos</strong> with the button beside the message.</li>
+<li><strong>Attach photos</strong> with the button beside the message. Codex images included in the conversation open with a tap or click.</li>
 <li><strong>Run a shell command</strong> by starting the line with <code>!</code>, as in the agent’s own terminal. Claude then answers it, which costs a turn.</li>
 <li><strong>Use the agent’s commands,</strong> skills and MCP server menu from the button for commands.</li>
 <li><strong>Go back</strong> by editing an earlier message. The agent goes on from there.</li>
 <li><strong>Follow the subagents</strong> and the commands that are running.</li>
+<li><strong>See startup questions</strong> such as folder trust in Chat when the agent presents a supported dialog. You can also answer in Terminal.</li>
 </ul>
 <h3>Change the model</h3>
-<figure><picture><source media="(max-width:560px)" srcset="img/phone-model.webp" width="780" height="1520"><img class="shot" src="img/desk-model.webp" width="1600" height="1000" alt="The menu for the model, with effort and permission mode below the list" loading="lazy"></picture><figcaption>The model, the effort and the permission mode of a running session are in one menu.</figcaption></figure>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-model.webp" width="780" height="1520"><img class="shot" src="img/desk-model.webp" width="1600" height="1000" alt="The menu for the model, with effort and permission mode below the list" loading="lazy"></picture><figcaption>The model, effort and permission mode are in one menu.</figcaption></figure>
+<p>In the development build, changes that require an agent restart are offered after the turn. A running Codex session shows quota usage in its header, based on the latest values Codex has written.</p>
 </section>
 
 <section id="changes"><h2>See what changed</h2>
-<p>The panel at the side shows the branch, the changed files and the last commits. Press a file to see its diff. Branch compares with the point where the branch left the main one.</p>
-<figure><picture><source media="(max-width:560px)" srcset="img/phone-diff.webp" width="780" height="1520"><img class="shot" src="img/desk-diff.webp" width="1600" height="1000" alt="Chat on the left and the diff of a changed file on the right" loading="lazy"></picture><figcaption>Helmyard only reads git here. It commits nothing.</figcaption></figure>
+<p>Open <strong>Git</strong> to see the branch, the changed files and the last commits. On a phone this opens over the session. Press a file to see its diff. Branch compares with the point where the branch left the main one.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-diff.webp" width="780" height="1520"><img class="shot" src="img/desk-diff.webp" width="1600" height="1000" alt="The diff of a file changed during the conversation" loading="lazy"></picture><figcaption>Helmyard only reads git here. It commits nothing.</figcaption></figure>
 </section>
 
 <section id="terminal"><h2>Use the terminal</h2>
@@ -129,14 +131,78 @@
 <section id="resume"><h2>Find and resume</h2>
 <p>Ctrl+K, or Cmd+K on a Mac, finds sessions, projects, settings and actions.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-search.webp" width="780" height="1520"><img class="shot" src="img/desk-search.webp" width="1600" height="1000" alt="The search finds a live session and offers to start an agent in its project" loading="lazy"></picture><figcaption>It also starts an agent in a project.</figcaption></figure>
-<p>Resume lists the past conversations that Claude Code and Codex have on this machine, including the ones you never started from Helmyard.</p>
+<p>Choose <strong>Resume a conversation</strong> from the sidebar or search. It lists past Claude Code and Codex conversations on this machine, including ones you started in a terminal.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-resume.webp" width="780" height="1520"><img class="shot" src="img/desk-resume.webp" width="1600" height="1000" alt="The list of past conversations, with a search" loading="lazy"></picture><figcaption>Search by words, folder or branch, then pick one to continue it.</figcaption></figure>
 </section>
 
+<section id="sessions"><h2 id="simple">Switch between sessions</h2>
+<p>On a wide screen the sidebar keeps your sessions beside the page. Collapse it to a column of initials if you need the space. On a phone, tap <strong>Sessions</strong> from Overview to open the drawer. Use <strong>Session list</strong> from Overview or <strong>All sessions</strong> in Chat or Terminal to see the full list.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-sessions.webp" width="780" height="1520"><img class="shot" src="img/desk-sessions.webp" width="1600" height="1000" alt="Session list with waiting agents at the top" loading="lazy"></picture><figcaption>Waiting sessions rise to the top. Finished turns are marked until you look.</figcaption></figure>
+<p>F6 goes from the page to the sidebar and back. In a terminal the key goes to the program running there. Use the arrows in the list, or type the beginning of a name.</p>
+<h3>Manage a session</h3>
+<p>Open the session’s menu to rename it, copy its tmux command with <strong>Attach</strong>, or end it. In the development build, press and hold a session on a phone to open its actions. Choose <strong>Mark unread</strong> on a finished turn you’ve already seen to bring it back to your attention list. <strong>Restart</strong> starts an idle agent again in the same conversation, once the conversation exists. <strong>End session</strong> stops the agent and closes the terminal. You can resume the conversation later.</p>
+</section>
+
+<section id="workspace"><h2>Tabs and split panes</h2>
+<p>On a wide screen, choose <strong>New tab</strong> to open another view of Helmyard. Double-click a tab or press <kbd>F2</kbd> to name it. Use <strong>Split</strong> to work side by side or stack panes. A session can put its own Chat and Terminal next to each other. Its menu also offers <strong>Open in new window</strong>.</p>
+<figure><img class="shot" src="img/desk-workspace.webp" width="1600" height="1000" alt="The desktop workspace showing several tabs and side-by-side panes" loading="lazy"><figcaption>Keep a pair of views open together and use tabs for other work.</figcaption></figure>
+<p>Drag the divider to resize the panes, or double-click the divider to make them equal. Closing a pane or tab leaves the session running. Reloading brings the tabs and panes back.</p>
+<p>See the <a href="https://github.com/engeloded/helmyard/blob/develop/docs/features.md#tabs-and-split-panes">workspace shortcuts</a> to switch tabs and panes from the keyboard, including in the terminal.</p>
+</section>
+
+<section id="editor"><h2>Open a session in VS Code</h2>
+<p>In <strong>Settings → General → VS Code in the browser</strong>, install the optional editor and accept Microsoft’s license. Open <strong>Editor</strong> from navigation or open a local session in the editor. On desktop, use <strong>Split</strong> to put the editor beside the session.</p>
+<p>The editor opens the Git worktree Helmyard detects from the agent’s recent activity, or falls back to the session folder. Use the arrow beside the editor controls to pick a worktree yourself, or select <strong>Automatic</strong> to restore detection.</p>
+<p>In the <a href="https://github.com/engeloded/helmyard/tree/develop">development build</a>, <strong>Check for updates</strong> in the editor settings looks for a stable VS Code release. Confirm the version and license to install it. Updating restarts VS Code and ends its editor terminals. Your project files, editor settings, extensions and agent sessions are kept.</p>
+</section>
+
+<section id="browser"><h2>Preview an app in Browser</h2>
+<p>Browser is available on desktop in the <a href="https://github.com/engeloded/helmyard/tree/develop">development build</a>. Install the optional Chromium runtime during setup or in <strong>Settings → General → Browser</strong>. Then open <strong>Browser</strong> from navigation, Search or the workspace picker.</p>
+<ol>
+<li>Enter an address such as <code>localhost:3000</code> and press Enter or <strong>Go</strong>. Confirm the local development origin when asked.</li>
+<li>Use <strong>DevTools</strong> to inspect the page from the pane.</li>
+</ol>
+<p>Chromium runs on the Helmyard host, so <code>localhost</code> points to that host even beside a connected server’s session. Each pane keeps its own page and history. Public browsing and local development use separate profiles and network scopes. Switching scope starts a new history in that pane.</p>
+<p><a href="https://github.com/engeloded/helmyard/blob/develop/docs/install.md#chromium-for-browser">Chromium setup and host requirements</a></p>
+</section>
+
+<section id="progress"><h2>Report progress to Overview</h2>
+<p>A report can show ordered steps, the current step, a short status, a blocker and links. For a task you want to track, give the agent this instruction in your prompt or add it to your project’s agent instructions.</p>
+<div class="command"><pre tabindex="0" aria-label="Example prompt"><code>Report progress in Helmyard with helmyard progress. At the start, set a title and ordered steps. Update the current step and status at major milestones, report blockers when they appear, and leave a final status when done. Run helmyard progress --help for the options.</code></pre><button class="copy" type="button">Copy</button></div>
+<p>The agent needs to be told to report. Its instructions and reporting tool calls use extra model tokens. Reading a report or running the CLI directly from a script does not call a model.</p>
+<p>From inside a Helmyard session, these commands create a report and advance it to step two. <code>--current</code> starts at 1.</p>
+<div class="command"><pre tabindex="0" aria-label="Progress command examples"><code>helmyard progress --title 'Add saved searches' \
+  --step 'Implement' --step 'Verify' --current 1 --status 'Working'
+helmyard progress --current 2 --status 'Running checks'</code></pre><button class="copy" type="button">Copy</button></div>
+<p>Use <code>--blocker</code> to say what’s holding up the work and <code>--link LABEL=URL</code> to add a link. Use <code>--clear</code> or the report’s remove button to clear it. From outside a session, pass <code>--session ID</code> or <code>--group KEY</code>.</p>
+</section>
+
+<section id="pulls"><h2>Track pull requests</h2>
+<p>Install the <a href="https://cli.github.com/">GitHub CLI</a> on the machine running Helmyard and sign in with <code>gh auth login</code>. Open <strong>Settings → General</strong> and turn on <strong>GitHub pull requests</strong>. You can then open <strong>Pull requests</strong> from the sidebar or search.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-pulls.webp" width="780" height="1520"><img class="shot" src="img/desk-pulls.webp" width="1600" height="1000" alt="The Pull requests page with GitHub check and review status" loading="lazy"></picture><figcaption>See what failed, what is still running and what’s ready for review or merge.</figcaption></figure>
+<p>The page groups your open pull requests by status, including <strong>Failed</strong>, <strong>Running</strong>, <strong>Ready to merge</strong>, and <strong>Waiting</strong>. <strong>For your review</strong> shows requests from other people.</p>
+<p>In the <a href="https://github.com/engeloded/helmyard/tree/develop">development build</a>, select a row or an alert to open the PR’s details and checks in Helmyard. Open <strong>Git</strong> in a session header and look under <strong>Pull request</strong> for <strong>Open in Helmyard</strong> and <strong>Open on GitHub</strong>. Helmyard can link a PR automatically when the conversation records one confirmed creation URL. Use <strong>Attach PR</strong> to link one manually, or <strong>Replace PR</strong> to change the link.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-pull-detail.webp" width="780" height="1520"><img class="shot" src="img/desk-pull-detail.webp" width="1600" height="1000" alt="Pull request details with check results and a link to GitHub" loading="lazy"></picture><figcaption>See a PR’s check results in Helmyard and follow the links to GitHub or your CI provider.</figcaption></figure>
+<p>The PR view uses the GitHub CLI on the machine you’re logged into. To see a connected server’s PR list, open Helmyard on that server. Use GitHub to approve, rerun checks or merge.</p>
+<p>Under <strong>Settings → Notifications</strong>, choose whether failed checks, pull requests ready to merge, or review requests should ring the bell. The first check is silent.</p>
+</section>
+
 <section id="alerts"><h2>Get alerts</h2>
-<p>Helmyard can tell you when an agent asks something, when it has finished and when a usage limit has paused it. Choose how under Settings, Notifications, and send a test from there.</p>
+<p>Helmyard can tell you when an agent asks something, when it has finished and when a usage limit has paused it. Choose which events you hear about under Settings, Notifications, and send a test from there.</p>
 <figure><picture><source media="(max-width:560px)" srcset="img/phone-settings-notifications.webp" width="780" height="1520"><img class="shot" src="img/desk-settings-notifications.webp" width="1600" height="1000" alt="The settings for notifications: in the open page, web push and ntfy" loading="lazy"></picture><figcaption>Alerts in the open page are on from the start. Web push is off until you turn it on, and needs HTTPS, or localhost on the machine itself.</figcaption></figure>
 <p>For your phone, see <a href="phone.html#alerts">alerts on the phone</a>.</p>
+</section>
+
+<section id="servers"><h2>Connect another server</h2>
+<p>Install Helmyard on both machines. Your browser connects to the hub, and the hub connects to the other machine over SSH. Set up <a href="phone.html#choose">access from your phone or laptop</a> to the hub if you use it away from your desk.</p>
+<p>Under <strong>Settings → Servers</strong>, choose <strong>Add server</strong>. Enter an SSH alias, <code>user@host</code>, or an SSH URL for a custom port. Press <strong>Connect over SSH</strong>. Use HTTPS or open Helmyard on the hub itself to answer SSH prompts. Verify an unfamiliar host’s fingerprint before trusting it.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-add-server.webp" width="780" height="1520"><img class="shot" src="img/desk-add-server.webp" width="1600" height="1000" alt="Add server form with an SSH address and a Connect over SSH button" loading="lazy"></picture><figcaption>Enter the SSH address as you would use it on the hub.</figcaption></figure>
+<p>Review the restricted key before choosing <strong>Install key and add server</strong>. If you choose <strong>Use existing SSH setup</strong>, the hub must be able to reconnect without prompts.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-servers.webp" width="780" height="1520"><img class="shot" src="img/desk-servers.webp" width="1600" height="1000" alt="Sessions from two servers, with server names and a filter" loading="lazy"></picture><figcaption>Each session names its server, and the filter shows those of one. You can also start new ones there.</figcaption></figure>
+<div class="note"><p><strong>Whoever is logged in to the first Helmyard can run programs on the connected machines too.</strong></p></div>
+<p>Questions of a connected server come to the same bell. While the first machine sleeps or is off, it sends nothing.</p>
+<p>Settings, Servers shows how each connection stands. Press Remove there to end a connection.</p>
+<p><a href="https://github.com/engeloded/helmyard/blob/develop/docs/configuration.md#connected-servers">Connected servers</a> has the details, such as jump hosts and your own SSH keys.</p>
 </section>
 
 <section id="reboot"><h2>After a reboot</h2>
@@ -155,6 +221,7 @@
 helmyard wait "$id"
 helmyard send "$id" next-task.md</code></pre><button class="copy" type="button">Copy</button></div>
 <p>A message is typed only when the other agent is idle, and it says that it came from a session and not from you. Run <code>helmyard</code> alone to see every option.</p>
+<p>Helmyard also includes <a href="https://github.com/engeloded/helmyard/blob/develop/docs/tasks-design.md">experimental ticket tooling</a> for the command line and MCP. It’s off by default.</p>
 </section>
 
 <section id="update"><h2>Update or remove</h2>
@@ -167,6 +234,8 @@ helmyard send "$id" next-task.md</code></pre><button class="copy" type="button">
 </section>
 
 <section id="trouble"><h2>Fix a problem</h2>
+<h3>The app offers to reload</h3>
+<p>Choose <strong>Reload</strong> to apply a web app update. Your agent sessions keep running.</p>
 <h3>Something does not work</h3>
 <p>Start with <code>helmyard doctor</code>. It checks tmux, the service, the agents and the configuration.</p>
 <h3>Chat looks wrong</h3>
@@ -174,7 +243,7 @@ helmyard send "$id" next-task.md</code></pre><button class="copy" type="button">
 <h3>The login link does not work</h3>
 <p>The code is good for one browser and 10 minutes. Run <code>helmyard login</code> again.</p>
 <h3>No session ever says that it needs me</h3>
-<p>Open Settings, Hooks, and check that the hooks are installed.</p>
+<p>Open Settings, then Agents, and check the Agent hooks section.</p>
 <h3>Restart the service</h3>
 <p>Your sessions keep running. On Linux:</p>
 <div class="command"><pre tabindex="0" aria-label="Command"><code>systemctl --user restart helmyard</code></pre><button class="copy" type="button">Copy</button></div>

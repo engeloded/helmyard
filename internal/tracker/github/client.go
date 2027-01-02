@@ -1,5 +1,5 @@
 // Package github is the adapter for GitHub Issues. It asks through the program gh, which has the
-// user's login, so that Helmyard holds none.
+// user's login, so that SessionBay holds none.
 package github
 
 import (
@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 const (

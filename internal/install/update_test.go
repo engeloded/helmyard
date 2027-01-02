@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/service"
-	"github.com/engeloded/helmyard/internal/update"
+	"github.com/engeloded/sessionbay/internal/service"
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 // updating is an installed 1.0.0 whose installers are played by the installer of this program.
@@ -31,7 +31,7 @@ func newUpdating(t *testing.T, r *rig) *updating {
 	t.Helper()
 	r.check(r.install())
 	r.active = true
-	u := &updating{rig: r, says: "helmyard 1.1.0 (commit new)\n"}
+	u := &updating{rig: r, says: "sessionbay 1.1.0 (commit new)\n"}
 	u.o = Upgrade{Program: r.paths().program, Version: "1.0.0", Commit: "abc", To: "1.1.0",
 		Fetch: func(_ context.Context, path string) error { return os.WriteFile(path, []byte("program two"), 0o700) }}
 	base := r.host.Run
@@ -48,10 +48,10 @@ func newUpdating(t *testing.T, r *rig) *updating {
 			u.during()
 		}
 		if program == "previous" && u.stuck {
-			return "helmyard: the disk is full\n", errors.New("exit status 1")
+			return "sessionbay: the disk is full\n", errors.New("exit status 1")
 		}
 		if program == "next" && u.early {
-			return "helmyard: no room\n", errors.New("exit status 1")
+			return "sessionbay: no room\n", errors.New("exit status 1")
 		}
 		inner := *r.host
 		inner.Run = base
@@ -64,7 +64,7 @@ func newUpdating(t *testing.T, r *rig) *updating {
 			}
 		}
 		if err := Install(ctx, &inner, o); err != nil {
-			return "journal\nhelmyard: " + err.Error() + "\n", err
+			return "journal\nsessionbay: " + err.Error() + "\n", err
 		}
 		return "installed\n", nil
 	}
@@ -103,7 +103,7 @@ func TestAnUpdateThatDoesNotWorkGoesBack(t *testing.T) {
 		r    func(*testing.T) *rig
 		stop string
 	}{
-		"linux": {newRig, "systemctl --user stop helmyard.service"},
+		"linux": {newRig, "systemctl --user stop sessionbay.service"},
 		"mac":   {newMac, "launchctl bootout gui/1000/" + service.Label},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -158,7 +158,7 @@ func TestAWayBackThatFailsStillStartsTheDaemon(t *testing.T) {
 		r     func(*testing.T) *rig
 		start string
 	}{
-		"linux": {newRig, "systemctl --user restart helmyard.service"},
+		"linux": {newRig, "systemctl --user restart sessionbay.service"},
 		"mac":   {newMac, "launchctl bootstrap gui/1000"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -172,7 +172,7 @@ func TestAWayBackThatFailsStillStartsTheDaemon(t *testing.T) {
 			if back < 0 || !slices.ContainsFunc(u.calls[back:], func(call string) bool { return strings.HasPrefix(call, c.start) }) {
 				t.Errorf("the daemon was not started again: %q", u.calls)
 			}
-			kept := filepath.Join(u.paths().data, "update", "helmyard-1.0.0")
+			kept := filepath.Join(u.paths().data, "update", "sessionbay-1.0.0")
 			if !strings.Contains(job.Error, "'"+kept+"' install --no-vscode") || u.read(kept) != "program one" {
 				t.Errorf("no command that puts it back: %s", job.Error)
 			}
@@ -196,7 +196,7 @@ func TestAnUpdateThatIsRefusedChangesNothing(t *testing.T) {
 		phase update.Phase // "" where none was begun
 	}{
 		"no download":        {func(u *updating) { u.o.Fetch = func(context.Context, string) error { return errors.New("offline") } }, "offline", update.Failed},
-		"another program":    {func(u *updating) { u.says = "helmyard 0.9.0 (commit x)\n" }, "is not Helmyard 1.1.0", update.Failed},
+		"another program":    {func(u *updating) { u.says = "sessionbay 0.9.0 (commit x)\n" }, "is not SessionBay 1.1.0", update.Failed},
 		"the installer":      {func(u *updating) { u.early, u.health = true, "1.0.0" }, "nothing was changed: no room", update.Failed},
 		"an older version":   {func(u *updating) { u.o.To = "0.9.0" }, "is not newer", ""},
 		"the same version":   {func(u *updating) { u.o.To = "1.0.0" }, "is not newer", ""},
@@ -213,7 +213,7 @@ func TestAnUpdateThatIsRefusedChangesNothing(t *testing.T) {
 			}
 			after := u.tree()
 			for path := range after {
-				if strings.Contains(path, "/helmyard/update") {
+				if strings.Contains(path, "/sessionbay/update") {
 					delete(after, path)
 				}
 			}

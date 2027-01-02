@@ -7,9 +7,9 @@ import json
 
 import pytest
 
-import helmyard_tasks.cli as cli
-from helmyard_tasks import restructure_plan
-from helmyard_tasks.model import TicketStatus
+import sessionbay_tasks.cli as cli
+from sessionbay_tasks import restructure_plan
+from sessionbay_tasks.model import TicketStatus
 from tests.support import use_opened
 from tests.support_restructure import merge, ACTIVE, DONE, REJECTED, add, change, do, everything, ident, look, plan, refused
 

@@ -1,7 +1,8 @@
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useBlocker } from '@tanstack/react-router'
+import { Link, useBlocker, useRouterState } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, ExternalLink, Lock, MoreHorizontal, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
@@ -12,6 +13,7 @@ import type { LineStore } from '@/lib/tasks/lines'
 import { isClosed } from '@/lib/tasks/groups'
 import { holdersOf, isBlocked, type Relations } from '@/lib/tasks/relations'
 import { cn } from '@/lib/utils'
+import { useUnsaved, withinOf } from '@/lib/workspace/edits'
 import { EpicOrder } from './EpicOrder'
 import type { PlanWish } from './PlanDialogs'
 import { FieldEdit, LineEdit, ListField } from './TaskFields'
@@ -125,16 +127,25 @@ const dayOf = (at: string) => at.slice(0, 10)
 function Body({ board, task, tasks, relations, alone, wish, lines: allLines, save, onReread, onPlan, ...context }: Omit<Props, 'task' | 'error' | 'taskKey' | 'onClose' | 'onCopyLink'> & { task: TaskDetail }) {
   const [draft, setDraft] = useState<TextDraft | null>(null)
   const comment = useComment(board, task.key, onReread)
-  const lines = useMemo(() => allLines.of(board, task.key), [allLines, board, task.key])
+  // By the names alone: each reading brings the board as another object, and a line that is open but
+  // not written in yet would be taken for one of a ticket that was left.
+  const { project, id } = board
+  const lines = useMemo(() => allLines.of({ project, id }, task.key), [allLines, project, id, task.key])
   const isDirty = (draft !== null && draft.text !== draft.first) || comment.text.trim() !== ''
   const leaving = useBlocker({
     shouldBlockFn: ({ current, next }) => {
       const at = (place: { pathname: string; search: object }) => JSON.stringify([place.pathname, 'ticket' in place.search && place.search.ticket, 'project' in place.search && place.search.project, 'board' in place.search && place.search.board])
-      return isDirty && next.pathname !== '/login' && at(current) !== at(next)
+      // UnsavedTasks asks when Tasks itself is left.
+      return isDirty && next.pathname === current.pathname && at(current) !== at(next)
     },
     enableBeforeUnload: () => isDirty,
     withResolver: true,
   })
+  useEffect(() => {
+    allLines.setText(isDirty)
+    return () => allLines.setText(false)
+  }, [allLines, isDirty])
+  useUnsaved(isDirty, useRouterState({ select: (s) => withinOf(s.location.href, ['project', 'board', 'ticket']) }))
 
   const fields = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -186,7 +197,7 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
           )}
           <TaskActions task={task} onStart={context.onStart} />
         </div>
-        <TaskSessionLinks board={board} task={task} sessions={context.sessions} waiting={context.waiting} onLinked={onReread} />
+        <TaskSessionLinks board={board} task={task} sessions={context.sessions} snapshot={context.snapshot} onLinked={onReread} />
         <Refs title="Replaced by" refs={task.replaced_by} />
         <div ref={fields} className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
           {board.fields
@@ -315,14 +326,14 @@ export function TaskPanel({ task, taskKey, error, alone, onCopyLink, onClose, ..
         )}
       </div>
       {error && (
-        <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 text-sm text-destructive-text">
+        <Alert size="compact" className="mb-3 flex flex-wrap items-center gap-3">
           <span className="min-w-0 flex-1 break-words">{error}</span>
           <Button size="sm" variant="outline" className="min-tap-44" onClick={() => void rest.onReread()}>
             Try again
           </Button>
-        </div>
+        </Alert>
       )}
-      {task ? <Body key={`${rest.board.project} ${rest.board.id} ${task.key}`} task={task} alone={alone} {...rest} /> : !error && <p className="animate-pulse py-6 text-sm text-muted-foreground">Loading the ticket…</p>}
+      {task ? <Body key={`${rest.board.project} ${rest.board.id} ${task.key}`} task={task} alone={alone} {...rest} /> : !error && <p className="py-6 text-sm text-muted-foreground">Loading the ticket…</p>}
     </section>
   )
 }

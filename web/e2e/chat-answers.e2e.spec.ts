@@ -105,6 +105,26 @@ for (const [device, options] of DEVICES) {
       await expect(page.locator('.xterm')).toHaveCount(0)
     })
 
+    test('a tap chooses its line also while the cursor is in a field for text', async ({ page }) => {
+      const talk = await claudeTalk()
+      talk.user('Clean up')
+      const answered = await asksOnScreen(talk, { permission: 'make clean' })
+      needsPermission(talk)
+      await open(page, talk)
+      const card = page.getByRole('region', { name: 'Permission request' })
+      await expect(card.getByLabel("The agent's screen")).toContainText('make clean', { timeout: 15_000 })
+      tmux('send-keys', '-t', talk.tmux, 'Down')
+      const screen = () => tmux('capture-pane', '-p', '-t', talk.tmux)
+      await expect.poll(screen).toContain("❯ 2. Yes, and don't ask again for: make *")
+      // A digit is text there.
+      tmux('send-keys', '-t', talk.tmux, '7')
+      const no = card.getByRole('button', { name: '3. No' })
+      await expect(card.getByRole('button', { name: /make \*7/ })).toBeVisible()
+      await expect(no).toHaveAttribute('aria-disabled', 'false')
+      await no.click()
+      await expect.poll(answered).toBe(3)
+    })
+
     test('the message box is back once the dialog has left the screen', async ({ page }) => {
       const talk = await claudeTalk()
       talk.user('Clean up')
@@ -200,7 +220,7 @@ for (const engine of ['webkit', 'chromium'] as const) {
       const context = await browser.newContext({ ...PHONE, storageState: process.env[STORAGE_ENV], serviceWorkers: 'block' })
       context.setDefaultTimeout(15_000)
       const page = await context.newPage()
-      await page.addInitScript((id) => localStorage.setItem('helmyard-session-views', JSON.stringify([[id, 'terminal']])), talk.id)
+      await page.addInitScript((id) => localStorage.setItem('sessionbay-session-views', JSON.stringify([[id, 'terminal']])), talk.id)
       // As from an alert.
       await page.goto(`${sessionURL(talk.id)}?view=chat`)
       const asks = page.locator('[data-asks]')

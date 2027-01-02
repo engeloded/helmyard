@@ -4,8 +4,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Session is a session as the API gives it. The command line of its agent is left out: it
@@ -29,25 +29,31 @@ type Session struct {
 	State       store.State `json:"state"`
 	AgentExited bool        `json:"agent_exited"`
 	// ExitCode is the status that agent ended with, absent where it is not known.
-	ExitCode  *int           `json:"exit_code,omitempty"`
-	Resumable bool           `json:"resumable"`
-	TicketKey string         `json:"ticket_key,omitempty"`
-	GroupName string         `json:"group_name,omitempty"`
-	GroupKey  string         `json:"group_key"`
-	ParentID  string         `json:"parent_id,omitempty"`
-	Action    string         `json:"action,omitempty"`
-	Recovery  store.Recovery `json:"recovery,omitempty"`
-	CreatedAt time.Time      `json:"created_at"`
-	UpdatedAt time.Time      `json:"updated_at"`
+	ExitCode  *int `json:"exit_code,omitempty"`
+	Resumable bool `json:"resumable"`
+	// RestartRunID is the running agent's run, when its conversation can be restarted.
+	RestartRunID string         `json:"restart_run_id,omitempty"`
+	TicketKey    string         `json:"ticket_key,omitempty"`
+	GroupName    string         `json:"group_name,omitempty"`
+	GroupKey     string         `json:"group_key"`
+	ParentID     string         `json:"parent_id,omitempty"`
+	Action       string         `json:"action,omitempty"`
+	Recovery     store.Recovery `json:"recovery,omitempty"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
 }
 
 func (s *Server) toSession(row store.Session, view *overview.View) Session {
-	exited := false
+	var exited bool
+	var restartRunID string
 	if row.State == store.StateRunning {
 		var err error
-		if exited, err = s.cfg.Supervisor.AgentEnded(row.ID); err != nil {
+		if restartRunID, exited, err = s.cfg.Supervisor.AgentRun(row.ID); err != nil {
 			log.Printf("api: session %s: %v", row.ID, err)
 		}
+	}
+	if row.Harness.IsShell() || row.ConversationID == "" || row.TmuxSession == "" {
+		restartRunID = ""
 	}
 	var code *int
 	if exited {
@@ -63,7 +69,8 @@ func (s *Server) toSession(row store.Session, view *overview.View) Session {
 		PermissionMode: row.PermissionMode, Cwd: row.Cwd, TmuxSession: row.TmuxSession,
 		AttachCommand: s.cfg.Supervisor.AttachCommand(row), SessionID: row.ConversationID, State: row.State,
 		AgentExited: exited, ExitCode: code, Resumable: (row.ConversationID != "" || row.Harness.IsShell()) && (row.State == store.StateDead || exited),
-		TicketKey: view.Ticket(row), GroupName: row.GroupName, GroupKey: view.GroupOf(row.ID).Key,
+		RestartRunID: restartRunID,
+		TicketKey:    view.Ticket(row), GroupName: row.GroupName, GroupKey: view.GroupOf(row.ID).Key,
 		ParentID: row.ParentSessionID, Action: row.Action, Recovery: row.Recovery,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}

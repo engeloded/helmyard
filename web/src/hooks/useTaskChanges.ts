@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { changeTasks } from '@/api/client'
+import { changeTasks } from '@/api/tasks'
 import type { BoardAt, TaskChange, TaskConflict, TaskOutcome } from '@/api/tasks'
 import { APIError } from '@/api/types'
 import { errorMessage } from '@/lib/errorMessage'
@@ -44,15 +44,19 @@ export function useTaskChanges(board: BoardAt | undefined, onChanged: () => Prom
   const { project = '', id = '' } = board ?? {}
   // Two fields can be saved at the same time, so there can be a question behind the first.
   const [questions, setQuestions] = useState<Asking[]>([])
-  /** What each open question comes to when the page goes on to another board: nothing is decided. */
-  const dropped = useRef(new Map<number, () => void>())
-  /** Counts how often the page came to a board: coming back to it is another visit. */
-  const visit = useRef(0)
+  const round = useRef({
+    /** Counts how often the page came to a board or left one: coming back to it is another visit. */
+    visit: 0,
+    /** What each open question comes to when the page goes on to another board: nothing is decided. */
+    dropped: new Map<number, () => void>(),
+  })
   useEffect(() => {
-    visit.current++
-    const open = dropped.current
+    const now = round.current
+    now.visit++
     return () => {
-      for (const drop of [...open.values()]) drop()
+      // Also when the whole page goes: a question that comes after it could never be answered.
+      now.visit++
+      for (const drop of [...now.dropped.values()]) drop()
     }
   }, [project, id])
   const asked = useRef(0)
@@ -62,15 +66,15 @@ export function useTaskChanges(board: BoardAt | undefined, onChanged: () => Prom
   /** Puts a question behind those that are open, and takes it away with its answer. */
   const ask = useCallback(<A,>(began: number, none: A, question: (n: number, answer: (what: A) => void) => Asking) => {
     // The answer came after the page went on: it would be asked about another board.
-    if (visit.current !== began) return Promise.resolve(none)
+    if (round.current.visit !== began) return Promise.resolve(none)
     const n = ++asked.current
     return new Promise<A>((resolve) => {
       const answer = (what: A) => {
-        dropped.current.delete(n)
+        round.current.dropped.delete(n)
         setQuestions((open) => open.filter((one) => one.n !== n))
         resolve(what)
       }
-      dropped.current.set(n, () => answer(none))
+      round.current.dropped.set(n, () => answer(none))
       const next = question(n, answer)
       setQuestions((open) => [...open, next])
     })
@@ -80,7 +84,7 @@ export function useTaskChanges(board: BoardAt | undefined, onChanged: () => Prom
   /** Changes one ticket. The promise settles when the page shows how it is now. */
   const save = useCallback(
     async (first: TaskChange): Promise<Saved> => {
-      const began = visit.current
+      const began = round.current.visit
       let change = first
       let confirmed: string[] = []
       try {
@@ -119,7 +123,7 @@ export function useTaskChanges(board: BoardAt | undefined, onChanged: () => Prom
   /** Changes many. Those that somebody works on are asked about once, all together. */
   const saveMany = useCallback(
     async (changes: TaskChange[], together: boolean): Promise<TaskOutcome[]> => {
-      const began = visit.current
+      const began = round.current.visit
       // Without an answer each of them may have happened. What an earlier answer said stays.
       const send = async (some: TaskChange[], confirmed?: string[]): Promise<TaskOutcome[]> => {
         try {

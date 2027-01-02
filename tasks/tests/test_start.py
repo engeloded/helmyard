@@ -1,4 +1,4 @@
-"""The engine as Helmyard starts it: a process of its own, from any folder."""
+"""The engine as SessionBay starts it: a process of its own, from any folder."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ PLANTED = "raise SystemExit('planted code ran')\n"
 def planted(home, shop):
     """A project whose folder holds files named as modules that the engine imports."""
     home.data_of("project", "add", "shop", "--root", shop)
-    for name in ("json.py", "argparse.py", "helmyard_tasks.py", "mcp.py", "sitecustomize.py"):
+    for name in ("json.py", "argparse.py", "sessionbay_tasks.py", "mcp.py", "sitecustomize.py"):
         (shop / name).write_text(PLANTED)
     return shop
 
@@ -38,7 +38,7 @@ def test_only_the_standard_library_is_needed(home, planted):
     assert (done.returncode, done.stderr) == (0, "")
 
     done = home.process("mcp", at=planted, python=(sys.executable, "-I", "-S", "-B"))
-    assert done.returncode == 1 and "helmyard tasks install --mcp" in done.stderr
+    assert done.returncode == 1 and "sessionbay tasks install --mcp" in done.stderr
 
 
 def test_exit_codes_and_streams(home, planted, tmp_path):
@@ -49,12 +49,12 @@ def test_exit_codes_and_streams(home, planted, tmp_path):
     assert home.process("--help", at=tmp_path).returncode == 0
 
 
-def test_not_started_by_helmyard(home, planted, monkeypatch):
-    monkeypatch.delenv("HELMYARD_TASKS_SETTINGS")
+def test_not_started_by_sessionbay(home, planted, monkeypatch):
+    monkeypatch.delenv("SESSIONBAY_TASKS_SETTINGS")
 
     done = home.process("list", at=planted)
 
-    assert done.returncode == 1 and "helmyard taskctl" in done.stderr
+    assert done.returncode == 1 and "sessionbay taskctl" in done.stderr
 
 
 def test_the_mcp_server_answers_a_real_client(home, planted):
@@ -66,9 +66,9 @@ def test_the_mcp_server_answers_a_real_client(home, planted):
         import os
 
         env = {k: os.environ[k] for k in (
-            "PATH", "HELMYARD_TASKS_SETTINGS", "HELMYARD_TASKS_OWN_FOLDERS", "HELMYARD_TASKS_BOARDS",
+            "PATH", "SESSIONBAY_TASKS_SETTINGS", "SESSIONBAY_TASKS_OWN_FOLDERS", "SESSIONBAY_TASKS_BOARDS",
             "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM",
-        )} | {"HELMYARD_TASKS_SERVER": "1"}
+        )} | {"SESSIONBAY_TASKS_SERVER": "1"}
         server = mcp.StdioServerParameters(
             command=sys.executable, args=["-I", "-B", str(START), "mcp"], cwd=str(planted), env=env,
         )
@@ -84,7 +84,7 @@ def test_the_mcp_server_answers_a_real_client(home, planted):
 
     hello, tools, made, found, missing = asyncio.run(asyncio.wait_for(talk(), 30))
 
-    assert hello.serverInfo.name == "helmyard-tasks"
+    assert hello.serverInfo.name == "sessionbay-tasks"
     assert {"task_create", "task_read", "task_list", "task_board"} <= tools
     assert "task_release_rollup" not in tools
     assert made["data"]["id"] == "TASK-001"
@@ -93,7 +93,7 @@ def test_the_mcp_server_answers_a_real_client(home, planted):
     assert commits(planted)[0] == "tasks: file TASK-001 Over MCP" or commits(planted)[0].startswith("tasks: ")
 
 
-def test_the_server_needs_the_environment_that_helmyard_made(home, planted):
+def test_the_server_needs_the_environment_that_sessionbay_made(home, planted):
     pytest.importorskip("mcp")
     done = home.process("mcp", at=planted, stdin=subprocess.DEVNULL)
-    assert done.returncode == 1 and "helmyard tasks install --mcp" in done.stderr
+    assert done.returncode == 1 and "sessionbay tasks install --mcp" in done.stderr

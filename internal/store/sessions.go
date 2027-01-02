@@ -199,9 +199,6 @@ func (s *Store) setField(id, column string, value any) (Session, error) {
 	return out, nil
 }
 
-// SetLabel sets the name shown to the user.
-func (s *Store) SetLabel(id, label string) (Session, error) { return s.setField(id, "label", label) }
-
 // SetModel sets the model and the effort that the next run starts with, "" for the agent's own.
 func (s *Store) SetModel(id, model, effort string) (Session, error) {
 	var out Session

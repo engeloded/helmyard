@@ -11,12 +11,12 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 const (
@@ -291,84 +291,6 @@ func (s *Server) liveParent(id string) (store.Session, error) {
 	return parent, nil
 }
 
-// project is the part of a ticket's key before its number, as in AB-12 and owner/repo#12.
-func project(key string) string {
-	if i := strings.LastIndexAny(key, "-#"); i >= 0 {
-		return key[:i]
-	}
-	return ""
-}
-
-// launchFolder is where the session about a ticket opens if the caller names no folder, "" when nothing says it.
-func (s *Server) launchFolder(ctx context.Context, body launchBody) (string, error) {
-	if body.TicketProject == "" {
-		return s.cfg.Config.Projects[project(body.TicketKey)].Folder, nil
-	}
-	p, err := s.cfg.Tickets.Named(body.TicketProject)
-	if err != nil {
-		return "", invalidRequest(tracker.As(err).Message)
-	}
-	return ticketFolder(ctx, p, body.TicketBoard, body.TicketKey), nil
-}
-
-// projectOfTicket is the project of the ticket that is asked for, "" for none. It refuses a ticket that the session could not be about: the folder says which
-// project and which board its key is looked up on.
-func (s *Server) projectOfTicket(ctx context.Context, body launchBody, cwd string) (string, error) {
-	of, ok := s.cfg.Tickets.Of(cwd)
-	if body.TicketKey == "" {
-		return "", nil
-	}
-	if body.TicketProject != "" {
-		if _, err := s.cfg.Tickets.Named(body.TicketProject); err != nil {
-			return "", invalidRequest(tracker.As(err).Message)
-		}
-		if !ok || of.Name != body.TicketProject {
-			return "", invalidRequest("the folder is not one of the ticket's project")
-		}
-	} else if body.TicketBoard != "" {
-		return "", invalidRequest("ticket_board needs ticket_project")
-	}
-	if !ok { // the key is then no more than a word
-		of.Name, of.Pattern = "", s.cfg.Config.TicketPattern
-	}
-	if !of.IsKey(body.TicketKey) {
-		return "", invalidRequest("ticket_key is not a ticket's key")
-	}
-	if body.TicketBoard == "" {
-		return of.Name, nil
-	}
-	if !sameSpace(ctx, of, body.TicketBoard, body.TicketKey, cwd) {
-		return "", invalidRequest("the folder is one of another board, so this ticket is not one of its own")
-	}
-	return of.Name, nil
-}
-
-// known is Home of a board, which right after a start the source may not know yet.
-func known(ctx context.Context, p tracker.Project, board, key string) tracker.Home {
-	home, _ := p.Home(board, key, "")
-	if home.Board == "" {
-		if _, err := p.Tickets().Boards(ctx); err == nil {
-			home, _ = p.Home(board, key, "")
-		}
-	}
-	return home
-}
-
-// sameSpace reports that the key on the board is what it is for a session in the folder.
-func sameSpace(ctx context.Context, p tracker.Project, board, key, folder string) bool {
-	on := known(ctx, p, board, key)
-	here, _ := p.Home("", key, folder)
-	return on.Board != "" && on.Space == here.Space
-}
-
-// ticketFolder is where a session about the ticket opens, "" when its board is not known.
-func ticketFolder(ctx context.Context, p tracker.Project, board, key string) string {
-	if board == "" {
-		return p.Folder
-	}
-	return known(ctx, p, board, key).Folder
-}
-
 func cleanGroup(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if len([]rune(name)) > maxGroup || strings.ContainsFunc(name, unicode.IsControl) {
@@ -392,46 +314,6 @@ type ticketLink struct {
 	Project string  `json:"project"`
 	Board   string  `json:"board"`
 	Key     *string `json:"key"`
-}
-
-// linkable refuses a link that would not hold: where keys are unique only in a project, the folder
-// of the session says which project is meant.
-func (s *Server) linkable(ctx context.Context, row store.Session, to ticketLink) error {
-	switch {
-	case to.Key == nil:
-		return invalidRequest("ticket needs a key; an empty one links the session to none")
-	case *to.Key == "":
-		return nil
-	}
-	p, err := s.cfg.Tickets.Named(to.Project)
-	if err != nil {
-		return invalidRequest(tracker.As(err).Message)
-	}
-	if of, ok := s.cfg.Tickets.Of(row.Cwd); !ok || of.Name != p.Name {
-		return invalidRequest("the session works in the folder of another project, so this ticket is not one of its own")
-	}
-	// Asked first, so that the source knows its boards and can say where a key belongs.
-	boards, err := p.Tickets().Boards(ctx)
-	if err != nil {
-		return err
-	}
-	if !slices.ContainsFunc(boards, func(b tracker.Board) bool { return b.ID == to.Board }) {
-		return invalidRequest("there is no such board")
-	}
-	// A source can have keys that nobody would find in the name of a session. Then it has to know this one.
-	if !p.IsKey(*to.Key) {
-		if _, err := p.Tickets().Read(ctx, to.Board, *to.Key); err != nil {
-			return err
-		}
-	}
-	on, _ := p.Home(to.Board, *to.Key, "")
-	if on.Board == "" || on.Missing {
-		return invalidRequest("there is no such ticket on that board")
-	}
-	if here, _ := p.Home("", *to.Key, row.Cwd); on.Space != here.Space {
-		return invalidRequest("the session works in the folder of another board, so this ticket is not one of its own")
-	}
-	return nil
 }
 
 // patchSession changes what is given; an empty text clears it.

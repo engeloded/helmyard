@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { APIError, type Session } from '../api/types'
+import { killSession } from '../api/client'
 import { make, renderDetail, resetWorld, world } from './detailHarness'
 
 const renameMock = vi.fn()
@@ -19,7 +20,7 @@ vi.mock('../api/client', () => ({
     return world.read ? world.read(id) : Promise.resolve(world.session)
   },
   terminalSubprotocol: 'terminal',
-  resolveWsBase: () => 'ws://localhost:7171/api',
+  terminalUrl: (id: string) => `ws://localhost:7171/api/sessions/${id}/terminal`,
   checkTerminal: () => Promise.resolve(),
   resumeSession: vi.fn(async () => ({ session: { id: 's1' }, attach_command: 'tmux attach' })),
   killSession: vi.fn(async () => ({ session: { name: 's1', state: 'dead' }, outcome: 'completed' })),
@@ -46,12 +47,12 @@ describe('renaming a session', () => {
     world.session = make({ name: 'raw-launch-name', label: '' })
     renderDetail()
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toBeInTheDocument()
+      expect(screen.getByTitle(/^Click to edit label/)).toBeInTheDocument()
     })
     // No label set → precedence falls back to name.
-    expect(screen.getByTitle('Click to edit label')).toHaveTextContent('raw-launch-name')
+    expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('raw-launch-name')
 
-    fireEvent.click(screen.getByTitle('Click to edit label'))
+    fireEvent.click(screen.getByTitle(/^Click to edit label/))
     const input = screen.getByLabelText('Edit session label') as HTMLInputElement
     expect(input).toBeInTheDocument()
     expect(input.value).toBe('')
@@ -61,7 +62,7 @@ describe('renaming a session', () => {
     world.session = make({ name: 'raw-launch-name', label: 'my nice label' })
     renderDetail()
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('my nice label')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('my nice label')
     })
   })
 
@@ -70,11 +71,11 @@ describe('renaming a session', () => {
     renameMock.mockResolvedValue({ ...world.session, label: 'shiny new label' })
     renderDetail()
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toBeInTheDocument()
+      expect(screen.getByTitle(/^Click to edit label/)).toBeInTheDocument()
     })
     expect(world.reads).toBe(1)
 
-    fireEvent.click(screen.getByTitle('Click to edit label'))
+    fireEvent.click(screen.getByTitle(/^Click to edit label/))
     const input = screen.getByLabelText('Edit session label')
     fireEvent.change(input, { target: { value: 'shiny new label' } })
     // A real server's post-save GET reflects the write it just accepted;
@@ -90,7 +91,7 @@ describe('renaming a session', () => {
     // Optimistic value renders immediately, and the display swaps back from
     // the Input to the button (edit mode closes).
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('shiny new label')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('shiny new label')
     })
     expect(screen.queryByLabelText('Edit session label')).not.toBeInTheDocument()
     // The save reconciles via the same refreshKey idiom Resume/Kill use.
@@ -120,21 +121,21 @@ describe('renaming a session', () => {
     }
     renderDetail()
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('old label')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('old label')
     })
 
-    fireEvent.click(screen.getByTitle('Click to edit label'))
+    fireEvent.click(screen.getByTitle(/^Click to edit label/))
     let input = screen.getByLabelText('Edit session label') as HTMLInputElement
     fireEvent.change(input, { target: { value: 'new label' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('new label')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('new label')
     })
 
     // Reopen immediately: the refetch triggered by the save above is still
     // pending (it never resolves in this test), so `session.label` is
     // still 'old label'. The draft must reflect the just-saved value.
-    fireEvent.click(screen.getByTitle('Click to edit label'))
+    fireEvent.click(screen.getByTitle(/^Click to edit label/))
     input = screen.getByLabelText('Edit session label') as HTMLInputElement
     expect(input.value).toBe('new label')
   })
@@ -153,10 +154,10 @@ describe('renaming a session', () => {
     renameMock.mockResolvedValue({ ...world.session, label: 'new label' })
     renderDetail()
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('old label')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('old label')
     })
 
-    fireEvent.click(screen.getByTitle('Click to edit label'))
+    fireEvent.click(screen.getByTitle(/^Click to edit label/))
     const input = screen.getByLabelText('Edit session label') as HTMLInputElement
     fireEvent.change(input, { target: { value: 'new label' } })
     // The server-side value the save is about to persist — set before the
@@ -167,7 +168,7 @@ describe('renaming a session', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
 
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('new label')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('new label')
     })
     await waitFor(() => {
       expect(world.reads).toBe(2)
@@ -179,16 +180,18 @@ describe('renaming a session', () => {
     // shadowing session.label (the bug), this would stay stuck on 'new
     // label' forever; with reconciliation, it must show the fresh value.
     world.session = { ...world.session, label: 'externally changed label' }
-    fireEvent.click(screen.getByTitle('Kill session'))
+    // Still pending, so that the page stays and reads the session again.
+    vi.mocked(killSession).mockResolvedValueOnce({ session: make({ state: 'stopping' }), outcome: 'accepted-pending', attach_command: '' })
+    fireEvent.click(screen.getByTitle('End session'))
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Kill' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'End session' })).toBeInTheDocument()
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Kill' }))
+    fireEvent.click(screen.getByRole('button', { name: 'End session' }))
     await waitFor(() => {
       expect(world.reads).toBe(3)
     })
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('externally changed label')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('externally changed label')
     })
   })
 
@@ -219,16 +222,16 @@ describe('renaming a session', () => {
     }
     renderDetail()
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('old label')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('old label')
     })
 
-    fireEvent.click(screen.getByTitle('Click to edit label'))
+    fireEvent.click(screen.getByTitle(/^Click to edit label/))
     const input = screen.getByLabelText('Edit session label') as HTMLInputElement
     fireEvent.change(input, { target: { value: 'new label' } })
     fireEvent.keyDown(input, { key: 'Enter' })
 
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('new label')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('new label')
     })
     // The post-save refetch (triggered by onUpdated) lands here — with the
     // OTHER client's value, not this save's.
@@ -241,7 +244,7 @@ describe('renaming a session', () => {
     // landed fetch newer than the save's baseline clears the override, so
     // the concurrent write is honestly reflected immediately.
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('concurrent label from another client')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('concurrent label from another client')
     })
   })
 
@@ -250,10 +253,10 @@ describe('renaming a session', () => {
     renameMock.mockResolvedValue({ ...world.session, label: '' })
     renderDetail()
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('old label')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('old label')
     })
 
-    fireEvent.click(screen.getByTitle('Click to edit label'))
+    fireEvent.click(screen.getByTitle(/^Click to edit label/))
     const input = screen.getByLabelText('Edit session label') as HTMLInputElement
     expect(input.value).toBe('old label')
     fireEvent.change(input, { target: { value: '' } })
@@ -268,7 +271,7 @@ describe('renaming a session', () => {
     })
     // Cleared → precedence falls back to name.
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('raw-launch-name')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('raw-launch-name')
     })
   })
 
@@ -276,17 +279,17 @@ describe('renaming a session', () => {
     world.session = make({ name: 'raw-launch-name', label: 'kept label' })
     renderDetail()
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('kept label')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('kept label')
     })
 
-    fireEvent.click(screen.getByTitle('Click to edit label'))
+    fireEvent.click(screen.getByTitle(/^Click to edit label/))
     const input = screen.getByLabelText('Edit session label')
     fireEvent.change(input, { target: { value: 'discarded draft' } })
     fireEvent.keyDown(input, { key: 'Escape' })
 
     expect(renameMock).not.toHaveBeenCalled()
     expect(screen.queryByLabelText('Edit session label')).not.toBeInTheDocument()
-    expect(screen.getByTitle('Click to edit label')).toHaveTextContent('kept label')
+    expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('kept label')
   })
 
   it('shows a destructive toast and stays in edit mode when the PATCH fails', async () => {
@@ -306,10 +309,10 @@ describe('renaming a session', () => {
     )
     renderDetail()
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toBeInTheDocument()
+      expect(screen.getByTitle(/^Click to edit label/)).toBeInTheDocument()
     })
 
-    fireEvent.click(screen.getByTitle('Click to edit label'))
+    fireEvent.click(screen.getByTitle(/^Click to edit label/))
     const input = screen.getByLabelText('Edit session label') as HTMLInputElement
     fireEvent.change(input, { target: { value: 'x'.repeat(90) } })
     fireEvent.keyDown(input, { key: 'Enter' })
@@ -343,17 +346,28 @@ describe('renaming a session', () => {
     world.session = make({ name: 'raw-launch-name', label: 'kept label' })
     renderDetail()
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toBeInTheDocument()
+      expect(screen.getByTitle(/^Click to edit label/)).toBeInTheDocument()
     })
 
-    fireEvent.click(screen.getByTitle('Click to edit label'))
+    fireEvent.click(screen.getByTitle(/^Click to edit label/))
     const input = screen.getByLabelText('Edit session label')
     fireEvent.change(input, { target: { value: 'discarded draft' } })
     fireEvent.blur(input)
 
     expect(renameMock).not.toHaveBeenCalled()
     expect(screen.queryByLabelText('Edit session label')).not.toBeInTheDocument()
-    expect(screen.getByTitle('Click to edit label')).toHaveTextContent('kept label')
+    expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('kept label')
+  })
+
+  it.each([
+    ['claude', 'Click to edit label: the agent gets the name too'],
+    ['shell', 'Click to edit label'],
+  ] as const)('says whether an agent gets the name too (%s)', async (harness, title) => {
+    world.session = make({ name: 'n', label: 'kept label', harness })
+    renderDetail()
+    await waitFor(() => {
+      expect(screen.getByText('kept label').closest('button')).toHaveAttribute('title', title)
+    })
   })
 
   it('gates the header/editor during a same-route navigation, never leaking session A editable under session B\'s URL', async () => {
@@ -370,7 +384,7 @@ describe('renaming a session', () => {
     }
     const { router } = renderDetail()
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('label-a')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('label-a')
     })
 
     await router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 's2' } })
@@ -384,14 +398,14 @@ describe('renaming a session', () => {
     // re-render (setLoading(true) for the new fetch) commits on a later
     // tick than the `navigate()` promise's own resolution.
     await waitFor(() => {
-      expect(screen.queryByTitle('Click to edit label')).not.toBeInTheDocument()
+      expect(screen.queryByTitle(/^Click to edit label/)).not.toBeInTheDocument()
     })
     expect(screen.queryByText('label-a')).not.toBeInTheDocument()
     expect(screen.getByText('Loading session…')).toBeInTheDocument()
 
     resolveB(sessionB)
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('session-b')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('session-b')
     })
   })
 
@@ -422,7 +436,7 @@ describe('renaming a session', () => {
     }
     const { router } = renderDetail()
     await waitFor(() => {
-      expect(screen.getByTitle('Click to edit label')).toHaveTextContent('label-a')
+      expect(screen.getByTitle(/^Click to edit label/)).toHaveTextContent('label-a')
     })
 
     await router.navigate({ to: '/sessions/$sessionId', params: { sessionId: 's2' } })

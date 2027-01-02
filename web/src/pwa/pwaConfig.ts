@@ -1,15 +1,15 @@
 import type { ManifestOptions, VitePWAOptions } from 'vite-plugin-pwa'
-import { PALETTES } from '../lib/palette'
+import { DEFAULT_PALETTE, PALETTES } from '../lib/palette'
 
 // The PWA's manifest and build settings. src/sw.ts is the service worker.
 
 // The installed app starts at night in the usual palette; the page then paints its own
 // (src/lib/palette.ts).
-export const DARK_BG = PALETTES.fern.dark
+export const DARK_BG = PALETTES[DEFAULT_PALETTE].dark
 
 export const pwaManifest: Partial<ManifestOptions> = {
-  name: 'Helmyard',
-  short_name: 'Helmyard',
+  name: 'SessionBay',
+  short_name: 'SessionBay',
   description: 'Start, watch and answer the AI coding sessions on your own machine.',
   start_url: '/',
   scope: '/',

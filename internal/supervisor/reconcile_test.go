@@ -8,11 +8,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/envelope"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/envelope"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 // halfStarted puts a session in the ledger as a daemon leaves it that dies while starting.
@@ -24,7 +24,7 @@ func (r *rig) halfStarted(withPane bool) (store.Session, store.Run) {
 	}
 	run := store.Run{ID: uuid.NewString(), SessionID: row.ID, Kind: store.RunLaunch, ConversationID: row.ConversationID,
 		Argv: []string{filepath.Join(r.dir, "bin", "claude"), "--session-id", row.ConversationID}}
-	if row, err = r.store.CreateLaunch(row, run); err != nil {
+	if row, err = r.store.CreateLaunch(row, run, nil); err != nil {
 		r.t.Fatal(err)
 	}
 	command, err := envelope.Write(r.launch, envelope.Launch{RunID: run.ID, Argv: run.Argv, Cwd: row.Cwd, Env: agentEnv(r, row, run.ID)})

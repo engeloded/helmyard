@@ -3,15 +3,15 @@ import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { DEVICES, capturePane, launch, log, sessionURL, typeIn } from './chat-talk'
-import { authenticate, kill, loadState, tmux } from './helpers'
+import { openSessionList, authenticate, kill, loadState, tmux } from './helpers'
 
 // Messages between sessions, sent with the command line and typed into an agent's input box
 // (fake-talk.py's box). A session gets none in its first 15 seconds, and is looked at every 3.
 const DELIVERY = { timeout: 40_000 }
 
-const helmyard = (session: string, ...args: string[]) => {
+const sessionbay = (session: string, ...args: string[]) => {
   const { bin, env } = loadState()
-  return cp.execFileSync(bin, args, { env: { ...env, HELMYARD_SESSION_ID: session } }).toString().trim()
+  return cp.execFileSync(bin, args, { env: { ...env, SESSIONBAY_SESSION_ID: session } }).toString().trim()
 }
 
 function file(name: string, text: string) {
@@ -28,15 +28,16 @@ for (const [device, options] of DEVICES) {
     test('waits while there is a draft, and then arrives as what it is', async ({ page }) => {
       const [from, to] = [await launch('claude'), await launch('claude')]
       try {
-        helmyard(from.id, 'label', 'The planner')
+        sessionbay(from.id, 'label', 'The planner')
         for (const s of [from, to]) typeIn(s.tmux_session, 'box')
         await expect.poll(() => capturePane(to.tmux_session)).toContain('? for shortcuts')
         tmux('send-keys', '-t', to.tmux_session, '-l', 'my draft')
 
-        const id = helmyard(from.id, 'send', to.id, file('letter', 'please look\nat two lines'))
+        const id = sessionbay(from.id, 'send', to.id, file('letter', 'please look\nat two lines'))
         await authenticate(page)
-        await expect(page.locator(`[data-session="${to.id}"]`)).toContainText('1 message waits')
-        await expect.poll(() => helmyard(from.id, 'message', 'status', id), DELIVERY).toContain('something is typed in its input box')
+        await openSessionList(page)
+        await expect(page.getByRole('main').locator(`[data-session="${to.id}"]`)).toContainText('1 message waits')
+        await expect.poll(() => sessionbay(from.id, 'message', 'status', id), DELIVERY).toContain('something is typed in its input box')
 
         await page.goto(sessionURL(to.id))
         await page.getByRole('button', { name: 'Chat', exact: true }).click()
@@ -49,7 +50,7 @@ for (const [device, options] of DEVICES) {
         expect(capturePane(to.tmux_session)).not.toContain('please look')
 
         tmux('send-keys', '-t', to.tmux_session, 'C-u')
-        expect(helmyard(from.id, 'message', 'wait', id)).toContain('delivered')
+        expect(sessionbay(from.id, 'message', 'wait', id)).toContain('delivered')
         const row = log(page).locator('[data-others-message]')
         await expect(row).toContainText('Message from The planner', DELIVERY)
         await expect(row).toContainText('please look')
@@ -59,7 +60,7 @@ for (const [device, options] of DEVICES) {
         // The sender is told by a message, and nobody is told of that one.
         await page.goto(sessionURL(from.id))
         await page.getByRole('button', { name: 'Chat', exact: true }).click()
-        await expect(log(page).locator('[data-others-message]')).toContainText('Message from Helmyard', DELIVERY)
+        await expect(log(page).locator('[data-others-message]')).toContainText('Message from SessionBay', DELIVERY)
         await expect(log(page).locator('[data-others-message]')).toContainText(id)
       } finally {
         await kill(from.id)
@@ -67,16 +68,21 @@ for (const [device, options] of DEVICES) {
       }
     })
 
-    test('can be taken back by the user', async ({ page }) => {
+    test('can be taken back by the user from Terminal', async ({ page }) => {
       const to = await launch('claude')
       try {
         typeIn(to.tmux_session, 'box')
-        const id = helmyard('', 'send', to.id, file('letter', 'never mind'))
-        await page.goto(sessionURL(to.id))
-        await page.getByRole('button', { name: 'Chat', exact: true }).click()
+        await expect.poll(() => capturePane(to.tmux_session)).toContain('? for shortcuts')
+        tmux('send-keys', '-t', to.tmux_session, '-l', 'my draft')
+        const id = sessionbay('', 'send', to.id, file('letter', 'never mind'))
+        await page.goto(`${sessionURL(to.id)}?view=terminal`)
+        await expect(page.locator('.xterm')).toBeVisible()
+        if (device !== 'desktop') await page.getByRole('button', { name: 'Session actions' }).click()
         await page.getByRole('button', { name: '1 message waits' }).click()
         await page.getByRole('button', { name: 'Cancel message' }).click()
-        await expect.poll(() => helmyard('', 'message', 'status', id)).toContain('cancelled')
+        await expect.poll(() => sessionbay('', 'message', 'status', id)).toContain('cancelled')
+        const mail = page.getByRole('dialog', { name: 'Messages from other sessions' })
+        await expect(mail.getByText('Nothing waits any more.')).toBeVisible()
         expect(capturePane(to.tmux_session)).not.toContain('never mind')
       } finally {
         await kill(to.id)
@@ -97,15 +103,17 @@ for (const [device, options] of DEVICES) {
         const answers = path.join(loadState().home, 'held-answers')
         fs.rmSync(answers, { force: true })
         try {
-          helmyard(session.id, 'label', 'Holds one')
+          sessionbay(session.id, 'label', 'Holds one')
           typeIn(session.tmux_session, 'box')
           await expect.poll(() => capturePane(session.tmux_session)).toContain('? for shortcuts')
           if (written) typeIn(session.tmux_session, 'hello')
           await page.waitForTimeout(12_000) // its start is over
           tmux('send-keys', '-t', session.tmux_session, 'F12') // the dialog takes the place of the box
           await authenticate(page)
-          const wait = page.getByRole('region', { name: 'Needs you' }).getByRole('link', { name: 'Holds one' })
-          await expect(wait).toContainText('message from another Claude session', { timeout: 15_000 })
+          const needs = page.getByRole('main').getByRole('region', { name: 'Needs you now' })
+          const wait = needs.getByRole('link', { name: 'Holds one' })
+          await expect(wait).toHaveAccessibleDescription(/message from another Claude session/, { timeout: 15_000 })
+          await expect(needs.locator(`[data-session="${session.id}"]`).getByText('Response needed', { exact: true })).toBeVisible()
           await expect(wait).toHaveAttribute('href', /view=chat/)
           await wait.click()
           const card = page.getByRole('region', { name: 'Message from another session' })

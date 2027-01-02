@@ -8,7 +8,7 @@ from contextlib import closing
 
 import pytest
 
-from helmyard_tasks import backups, cli
+from sessionbay_tasks import backups, cli
 from tests.support_projects import NEW, home, shop  # noqa: F401  (fixtures)
 
 

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // goes are the steps that the engine takes, as its model.py has them, and with them opening a done

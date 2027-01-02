@@ -10,10 +10,20 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/gitview"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/gitview"
+	"github.com/engeloded/sessionbay/internal/store"
 )
+
+func (s *Server) sessionGitTable() map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{
+		"GET /api/sessions/{id}/git":         s.repository,
+		"GET /api/sessions/{id}/git/diff":    s.fileDiff,
+		"GET /api/sessions/{id}/git/pull":    s.getSessionPull,
+		"PUT /api/sessions/{id}/git/pull":    s.setSessionPull,
+		"DELETE /api/sessions/{id}/git/pull": s.setSessionPull,
+	}
+}
 
 // foldersStand is how long the folders of a session are not looked for again: that reads its whole
 // conversation, up to a limit. One that is not longer by then is not read again either.
@@ -23,6 +33,8 @@ const foldersStand = time.Minute
 type workFolders struct {
 	mu   sync.Mutex
 	kept map[string]foundFolders
+	// looking has a channel for each session that is being looked at, closed when that is done.
+	looking map[string]chan struct{}
 }
 
 type foundFolders struct {
@@ -32,20 +44,47 @@ type foundFolders struct {
 	// conversation is what they were read from, and size how long that was.
 	conversation string
 	size         int64
+	// edited and ran are the folders that the editor's is chosen from. subagents are the files of
+	// subagents that were read, and beside and besideSize how many there were and how long.
+	edited, ran, subagents []string
+	beside                 int
+	besideSize             int64
 }
 
-// of returns what is known, or finds it. Two that ask at once may both look.
+// of returns what is known, or finds it. Whoever asks while another looks waits for that.
 func (w *workFolders) of(id string, now time.Time, find func(last foundFolders) foundFolders) foundFolders {
 	w.mu.Lock()
-	found, ok := w.kept[id]
-	w.mu.Unlock()
-	if ok && now.Sub(found.at) < foldersStand {
-		return found
+	for {
+		found, ok := w.kept[id]
+		if ok && now.Sub(found.at) < foldersStand {
+			w.mu.Unlock()
+			return found
+		}
+		other := w.looking[id]
+		if other == nil {
+			break
+		}
+		w.mu.Unlock()
+		<-other
+		w.mu.Lock()
 	}
+	if w.looking == nil {
+		w.looking = map[string]chan struct{}{}
+	}
+	done := make(chan struct{})
+	w.looking[id] = done
+	found := w.kept[id]
+	w.mu.Unlock()
+	defer func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		delete(w.looking, id)
+		close(done)
+	}()
 	found = find(found)
 	found.at = now
 	w.mu.Lock()
-	defer w.mu.Unlock()
+	defer w.mu.Unlock() // before the one above: what is found is kept when the others wake
 	kept := map[string]foundFolders{id: found}
 	for other, one := range w.kept {
 		if other != id && now.Sub(one.at) < foldersStand {
@@ -73,26 +112,32 @@ func (s *Server) foldersOf(ctx context.Context, row store.Session) foundFolders 
 		var places chat.Places
 		var none chat.NoConversation
 		var from string
-		var size int64
+		var size, besideSize int64
+		var beside int
 		if !row.Harness.IsShell() {
-			file, err := s.cfg.Supervisor.Conversation(ctx, row.ID)
+			// Others wait for what is found: it does not end with the request of the first.
+			file, err := s.cfg.Supervisor.Conversation(context.WithoutCancel(ctx), row.ID)
 			if err == nil {
 				from = file.Path
 				if info, statErr := os.Stat(from); statErr == nil {
 					size = info.Size()
 				}
-				if size > 0 && last.conversation == from && last.size == size {
+				beside, besideSize = chat.Beside(file, last.subagents)
+				if size > 0 && last.conversation == from && last.size == size && last.beside == beside && last.besideSize == besideSize {
 					last.folders = gitview.Folders(last.folders) // without those that are gone
 					return last
 				}
 				places, err = chat.ReadPlaces(file)
+				// Counted before the reading would miss what Codex's subagents wrote: they are only now known.
+				beside, besideSize = chat.Beside(file, places.Subagents)
 			}
 			if err != nil && !errors.As(err, &none) && !errors.Is(err, store.ErrNotFound) {
 				size = 0 // to be read again
 				log.Printf("session %s: only its own folder is offered: %v", row.ID, err)
 			}
 		}
-		return foundFolders{folders: gitview.Folders(slices.Concat(places.Edited, []string{row.Cwd}, places.Visited)), partial: places.Cut, conversation: from, size: size}
+		return foundFolders{folders: gitview.Folders(slices.Concat(places.Edited, []string{row.Cwd}, places.Visited)), partial: places.Cut, conversation: from, size: size,
+			edited: places.Edited, ran: places.Ran, subagents: places.Subagents, beside: beside, besideSize: besideSize}
 	})
 }
 

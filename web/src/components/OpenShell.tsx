@@ -10,7 +10,7 @@ import { useShell } from '@/routes/shellContext'
 
 /** OpenShell opens a shell with one click where the folder is known. With several folders to choose
  *  from, it asks. */
-export function OpenShell({ folders, place, ...where }: { folders: string[]; place: string } & Omit<ShellStart, 'cwd'>) {
+export function OpenShell({ folders, place, server = '', ...where }: { folders: string[]; place: string; server?: string } & Omit<ShellStart, 'cwd' | 'server'>) {
   const navigate = useNavigate()
   const { toast } = useShell()
   const [starting, setStarting] = useState(false)
@@ -21,7 +21,7 @@ export function OpenShell({ folders, place, ...where }: { folders: string[]; pla
     if (several) return setAsking(true)
     setStarting(true)
     try {
-      const { session } = await launchSession({ shell: true, cwd: folders[0], ...where })
+      const { session } = await launchSession({ shell: true, cwd: folders[0], ...where }, server)
       void navigate({ to: '/sessions/$sessionId', params: { sessionId: session.id } })
     } catch (error) {
       toast({ title: 'The shell did not start', description: errorMessage(error), variant: 'destructive' })
@@ -46,7 +46,7 @@ export function OpenShell({ folders, place, ...where }: { folders: string[]; pla
         <SquareTerminal aria-hidden="true" className="h-4 w-4" />
         Shell
       </Button>
-      {asking && <LaunchDialog shell={{ cwd: folders[0], ...where }} onClose={() => setAsking(false)} />}
+      {asking && <LaunchDialog shell={{ cwd: folders[0], server, ...where }} onClose={() => setAsking(false)} />}
     </>
   )
 }

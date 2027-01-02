@@ -16,18 +16,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/client"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/envelope"
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
-	"github.com/engeloded/helmyard/internal/tracker/github/ghtest"
+	"github.com/engeloded/sessionbay/internal/agentname"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/client"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/envelope"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/tracker/github/ghtest"
 )
 
 const (
-	rigEnv  = "HELMYARD_TEST_RIG" // marks every process of a rig
+	rigEnv  = "SESSIONBAY_TEST_RIG" // marks every process of a rig
 	logEnv  = "FAKE_LOG"
 	planted = "0123456789-planted"
 )
@@ -37,6 +39,11 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == envelope.ExecCommand {
 		fmt.Fprintln(os.Stderr, envelope.Exec(os.Args[2:]))
 		os.Exit(75)
+	}
+	// A real Claude of a test calls the test program as its hook for names.
+	if len(os.Args) > 1 && os.Args[1] == harness.NameHookCommand {
+		agentname.Hook(os.Stdin, os.Stdout)
+		os.Exit(0)
 	}
 	switch filepath.Base(os.Args[0]) {
 	case "gh":
@@ -49,6 +56,10 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	case "router":
 		cmd := exec.Command(os.Args[1], os.Args[2:]...)
+		if cmd.Err == nil && slices.Equal(cmd.Args[1:], []string{"--version"}) {
+			fmt.Fprintln(os.Stderr, syscall.Exec(cmd.Path, cmd.Args, os.Environ()))
+			os.Exit(1)
+		}
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		if cmd.Run() != nil {
 			os.Exit(1)

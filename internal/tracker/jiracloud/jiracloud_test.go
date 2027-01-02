@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/jira"
-	"github.com/engeloded/helmyard/internal/jira/jiratest"
-	"github.com/engeloded/helmyard/internal/tracker"
-	"github.com/engeloded/helmyard/internal/tracker/trackertest"
+	"github.com/engeloded/sessionbay/internal/jira"
+	"github.com/engeloded/sessionbay/internal/jira/jiratest"
+	"github.com/engeloded/sessionbay/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker/trackertest"
 )
 
 func newFake(t *testing.T) *jiratest.Fake {

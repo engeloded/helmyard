@@ -11,10 +11,10 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 const attachQuery = "/api/sessions/a/terminal?cols=80&rows=24&viewer=0123456789abcdef&idle_ms=1500"
@@ -28,6 +28,19 @@ func (r *rig) dial(path, protocol string) *websocket.Conn {
 	if conn.Subprotocol() != protocol || strings.Contains(res.Header.Get("Sec-WebSocket-Protocol"), testToken) {
 		r.t.Fatalf("answered with %q", conn.Subprotocol())
 	}
+	r.t.Cleanup(func() { _ = conn.Close() })
+	r.check(conn.SetReadDeadline(time.Now().Add(10 * time.Second)))
+	return conn
+}
+
+// dialAs opens a WebSocket with the credential that change sets.
+func (r *rig) dialAs(change func(*http.Request), path string) *websocket.Conn {
+	r.t.Helper()
+	req, err := http.NewRequest("GET", r.http.URL, nil)
+	r.check(err)
+	change(req)
+	conn, _, err := (&websocket.Dialer{Subprotocols: []string{feedProtocol}}).Dial("ws"+strings.TrimPrefix(r.http.URL, "http")+path, req.Header)
+	r.check(err)
 	r.t.Cleanup(func() { _ = conn.Close() })
 	r.check(conn.SetReadDeadline(time.Now().Add(10 * time.Second)))
 	return conn

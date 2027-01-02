@@ -5,6 +5,8 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startDaemon, stopDaemon } from './daemon'
+import { withFakeCloudflared } from './fake-cloudflared'
+import { withFakeTailscale } from './fake-tailscale'
 import { STATE_ENV, STORAGE_ENV, saveState, type E2EState } from './state'
 
 // One daemon for the whole run, in a folder of its own: its own HOME, data, configuration and tmux
@@ -26,6 +28,11 @@ export function config(): string {
       agent(`${kind}-talk`, kind, kind, 'fake-talk.py'),
       agent(`${kind}-asks`, kind, `${kind}, asks`, 'fake-talk.py'),
     ]),
+    agent('claude-asks-repository', 'claude', 'claude, asks, repository', 'fake-talk.py'),
+    agent('codex-asks-limit', 'codex', 'codex, asks, limit', 'fake-talk.py'),
+    agent('claude-asks-framed', 'claude', 'claude, asks, framed', 'fake-talk.py'),
+    agent('claude-asks-inline', 'claude', 'claude, asks, inline', 'fake-talk.py'),
+    agent('claude-asks-account-switch', 'claude', 'claude, asks, account-switch', 'fake-talk.py'),
     'default_agent: shell',
     '',
   ].join('\n')
@@ -45,6 +52,9 @@ function fakePrograms(root: string, data: string): string {
     const { size, mtimeNs } = fs.statSync(file, { bigint: true })
     return [name, { program: `${file} ${size} ${mtimeNs}`, commands: Object.entries(commands).map(([command, description]) => ({ name: command, description })) }]
   })
+  // It answers from a file in the run's folder, which a spec writes. Nothing is asked unless one turns GitHub on.
+  const gh = `#!/bin/sh\nexec python3 ${JSON.stringify(path.join(E2E_DIR, 'fake-gh.py'))} ${JSON.stringify(path.join(root, 'github.json'))}\n`
+  fs.writeFileSync(path.join(bin, 'gh'), gh, { mode: 0o755 })
   fs.writeFileSync(path.join(data, 'builtin-commands.json'), JSON.stringify(Object.fromEntries(remembered)), { mode: 0o600 })
   return bin
 }
@@ -83,12 +93,11 @@ async function login(state: E2EState) {
  *  and returns the configuration; `extraEnv` is added to the daemon's short environment, and `programs` is a folder of
  *  further fakes. */
 export async function makeRun(configure: (root: string) => string, extraEnv: Record<string, string> = {}, programs = '') {
-  const bin = process.env.HELMYARD_E2E_BIN ?? path.resolve(E2E_DIR, '../../bin/helmyard')
+  const bin = process.env.SESSIONBAY_E2E_BIN ?? path.resolve(E2E_DIR, '../../bin/sessionbay')
   if (!fs.existsSync(bin)) throw new Error(`no program at ${bin}: run "make build" first`)
 
-  // A tmux socket's path may not be long.
-  const tmp = os.tmpdir().length > 40 ? '/tmp' : os.tmpdir()
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'helmyard-e2e-')))
+  // Keep the prefix short to leave room for the tmux socket under TMPDIR.
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hy-e2e-')))
   const dir = (name: string) => {
     const made = path.join(root, name)
     fs.mkdirSync(made, { mode: 0o700 })
@@ -98,20 +107,24 @@ export async function makeRun(configure: (root: string) => string, extraEnv: Rec
   const configFile = path.join(root, 'config.yaml')
   fs.writeFileSync(configFile, configure(root))
   const data = dir('data')
-  const env = {
+  const wanted = {
     PATH: PATH_OF_RUN,
     HOME: home,
     SHELL: '/bin/bash',
     LANG: 'C.UTF-8',
     TERM: 'xterm-256color',
     HISTFILE: '/dev/null',
-    HELMYARD_DATA_DIR: data,
-    HELMYARD_CONFIG: configFile,
-    HELMYARD_TMUX_DIR: dir('tmux'),
-    HELMYARD_SESSION_PATH: [programs, fakePrograms(root, data), PATH_OF_RUN].filter(Boolean).join(':'),
+    TMPDIR: root,
+    SESSIONBAY_DATA_DIR: data,
+    SESSIONBAY_CONFIG: configFile,
+    SESSIONBAY_TMUX_DIR: dir('tmux'),
+    SESSIONBAY_SESSION_PATH: [programs, fakePrograms(root, data), PATH_OF_RUN].filter(Boolean).join(':'),
     ...extraEnv,
   }
-  const state: E2EState = { root, bin, env, home, work: dir('work'), baseURL: '', apiURL: '', socket: path.join(env.HELMYARD_TMUX_DIR, 'tmux.sock') }
+  // Also in front of a PATH that a spec gives itself.
+  const paths: ('PATH' | 'SESSIONBAY_SESSION_PATH')[] = ['PATH', 'SESSIONBAY_SESSION_PATH']
+  const env = withFakeCloudflared(root, withFakeTailscale(root, wanted, paths), paths)
+  const state: E2EState = { root, bin, env, home, work: dir('work'), baseURL: '', apiURL: '', socket: path.join(env.SESSIONBAY_TMUX_DIR, 'tmux.sock') }
   const stateFile = path.join(root, 'state.json')
   const before = process.env[STATE_ENV]
   process.env[STATE_ENV] = stateFile

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 func with(recovery store.Recovery, action, parent string) func(*store.Session) {
@@ -423,5 +423,23 @@ func TestShells(t *testing.T) {
 	h.want(map[string]store.RecoveryState{"default": "back", "continue": "back", "ask": "listed", "off": "closed"})
 	if got := h.prompts["continue"]; len(got) != 1 || got[0] != "" {
 		t.Errorf("told %q", got)
+	}
+}
+
+func TestASessionThatBreaksTheRecoveryKeepsNoOther(t *testing.T) {
+	h := newHost(t)
+	h.noted()
+	h.add("bad", nil)
+	h.add("good", nil)
+	h.reopen = func(id string) {
+		if id == "bad" {
+			panic("the words of a file")
+		}
+	}
+	r := h.reboot()
+	h.check(r.Run(ctx))
+	h.want(map[string]store.RecoveryState{"bad": "listed", "good": "back"})
+	if reason := listed(t, r)["bad"].Reason; reason != "reopening a session crashed (string)" {
+		t.Errorf("the user is told %q", reason)
 	}
 }

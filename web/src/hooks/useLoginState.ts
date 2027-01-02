@@ -4,6 +4,8 @@ import { AUTH_INVALID_EVENT, checkLogin } from '@/api/client'
 import { APIError } from '@/api/types'
 import { clearDrafts } from '@/components/advanced/commandDraft'
 import { rememberPage } from '@/lib/afterLogin'
+import { askWindow } from '@/lib/workspace/ask'
+import { IN_PANE } from '@/lib/workspace/pane'
 
 /** Whether this browser is logged in. When it is not, the login page takes over. A daemon that
  *  does not answer says nothing about the login: the app then opens and shows that it is down. */
@@ -16,8 +18,12 @@ export function useLoginState(): 'checking' | 'in' {
     const toLogin = () => {
       if (left) return
       left = true
+      // The login is the window's own page.
+      if (IN_PANE) return askWindow('login')
       clearDrafts()
-      rememberPage(router.state.location.pathname)
+      const { pathname, href } = router.state.location
+      // The selection is part of the pull request address.
+      rememberPage(pathname === '/pulls' || pathname === '/pulls/' ? href : pathname)
       void router.navigate({ to: '/login', replace: true })
     }
     window.addEventListener(AUTH_INVALID_EVENT, toLogin)

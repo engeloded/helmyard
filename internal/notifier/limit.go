@@ -1,20 +1,24 @@
 package notifier
 
 import (
-	"cmp"
 	"maps"
-	"path/filepath"
 	"strconv"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/watcher"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/watcher"
 )
 
-// Limited is what an alert says of a session that a usage limit stopped. No hook tells of it.
+// Limited is what an alert says of a session that a usage or rate limit stopped. No hook tells of it.
 const Limited marker.Kind = "limit"
+
+// LimitLasts reports whether the limit is worth telling of now.
+func LimitLasts(limit harness.Limit, now time.Time) bool {
+	return !limit.Rate || now.Sub(limit.Since) >= harness.RateSettle
+}
 
 // LimitKey tells one pause of a session from the next. The same limit, hit again by a try before
 // its reset, is the same pause.
@@ -28,20 +32,22 @@ func LimitKey(sessionID string, limit harness.Limit) string {
 
 // paused is the alert of a pause. For a helper it says nothing new when its parent has the same.
 func paused(row store.Session, limit harness.Limit, snap watcher.Snapshot, rows map[string]store.Session) item {
-	name := cmp.Or(row.Label, "session in "+filepath.Base(row.Cwd))
-	message := what(Limited)
-	switch limit.Window {
-	case harness.LimitFiveHour:
+	name := overview.Name(row)
+	title, message := name+" is paused", "Paused by a usage limit"
+	switch {
+	case limit.Rate:
+		title, message = name+" has stopped", "Stopped by a rate limit"
+	case limit.Window == harness.LimitFiveHour:
 		message = "Paused by its 5-hour usage limit"
-	case harness.LimitWeekly:
+	case limit.Window == harness.LimitWeekly:
 		message = "Paused by its weekly usage limit"
 	}
 	if limit.Until != nil {
 		message += " until " + clock(limit.Until.Local(), snap.At.Local())
 	}
 	_, parentToo := snap.Paused[row.ParentSessionID]
-	return item{alerts: !parentToo, event: Event{
-		Key: LimitKey(row.ID, limit), Title: name + " is paused", Name: name, Message: message, Cwd: row.Cwd,
+	return item{alerts: !parentToo && LimitLasts(limit, snap.At), event: Event{
+		Key: LimitKey(row.ID, limit), Title: title, Name: name, Message: message, Cwd: row.Cwd,
 		LedgerID: row.ID, SessionID: row.ConversationID, TicketKey: row.TicketKey, Asks: Limited,
 	}}
 }
@@ -54,7 +60,7 @@ func clock(t, now time.Time) string {
 	return t.Format("Mon 2 Jan 15:04 MST")
 }
 
-// Paused are the sessions that a usage limit stopped, as of the last snapshot.
+// Paused are the sessions that a usage or rate limit stopped, as of the last snapshot.
 func (n *Notifier) Paused() map[string]harness.Limit {
 	n.mu.Lock()
 	defer n.mu.Unlock()

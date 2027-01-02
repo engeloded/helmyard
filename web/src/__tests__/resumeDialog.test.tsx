@@ -21,7 +21,16 @@ describe('ResumeDialog', () => {
 
     resumeSessionMock.mockResolvedValueOnce({ attach_command: 'tmux attach' })
     fireEvent.click(screen.getByRole('button', { name: 'Resume' }))
-    await waitFor(() => expect(screen.getByText('tmux attach')).toBeInTheDocument())
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    // It goes away: the command to attach is behind Attach.
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it('says after a resume that it worked, without the command of tmux', async () => {
+    resumeSessionMock.mockResolvedValueOnce({ attach_command: 'tmux attach' })
+    const onToast = vi.fn()
+    render(<ResumeDialog session={dead} open onClose={vi.fn()} onToast={onToast} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }))
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith({ title: 'Session resumed' }))
+    expect(screen.queryByText('tmux attach')).toBeNull()
   })
 })

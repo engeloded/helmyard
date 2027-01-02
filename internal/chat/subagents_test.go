@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 var dayOne = time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)

@@ -7,21 +7,18 @@
 package conversations
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Conversation is one that an agent can go on with.
@@ -40,17 +37,15 @@ type Found struct {
 	Unread int
 }
 
-const (
-	// listFor is how long a listing of the folders stands.
-	listFor = time.Second
-	// maxNames bounds how much of Codex's list of names is read.
-	maxNames = 8 << 20
-)
+// listFor is how long a listing of the folders stands.
+const listFor = time.Second
 
 // Index remembers what it read. It is safe for concurrent use, and reads for one caller at a time.
 type Index struct {
 	mu     sync.Mutex
 	places map[place]*shelf
+	// indexes are Codex's lists of names by folder.
+	indexes map[string]index
 	// readFor and maxReads bound the reading of one search.
 	readFor  time.Duration
 	maxReads int
@@ -61,12 +56,19 @@ type place struct {
 	dir     string
 }
 
+// index is Codex's list of names as it was read.
+type index struct {
+	size    int64
+	written time.Time
+	names   map[string]harness.Name
+}
+
 // shelf is what is known of one agent's folder.
 type shelf struct {
 	listed time.Time
 	files  []harness.TranscriptFile
 	read   map[string]known // by path
-	names  map[string]string
+	names  map[string]harness.Name
 }
 
 type known struct {
@@ -78,7 +80,8 @@ type known struct {
 
 // New returns an empty Index.
 func New() *Index {
-	return &Index{places: map[place]*shelf{}, readFor: time.Second, maxReads: 1000}
+	return &Index{places: map[place]*shelf{}, indexes: map[string]index{},
+		readFor: time.Second, maxReads: 1000}
 }
 
 // Find returns the conversations that hold each word of the query in their name, folder, branch or
@@ -158,7 +161,7 @@ func (x *Index) shelf(at place, anew bool) (*shelf, error) {
 		}
 	}
 	if at.harness == store.HarnessCodex {
-		if next.names, err = codexNames(harness.CodexIndex(at.dir)); err != nil {
+		if next.names, err = x.codexNames(at.dir); err != nil {
 			return nil, err
 		}
 	}
@@ -184,7 +187,7 @@ func (s *shelf) look(h store.Harness, f harness.TranscriptFile) {
 
 func (s *shelf) conversation(f harness.TranscriptFile) (Conversation, bool) {
 	k := s.read[f.Path]
-	k.outline.Title = cmp.Or(s.names[f.ID], k.outline.Title)
+	k.outline.Title = cmp.Or(chat.OneLine(s.names[f.ID].Text), k.outline.Title)
 	return Conversation{ID: f.ID, Outline: k.outline, UpdatedAt: f.Written}, k.ok
 }
 
@@ -201,33 +204,22 @@ func matches(c Conversation, words []string) bool {
 	return true
 }
 
-// codexNames reads the names that Codex gave its conversations. A later line renames one.
-func codexNames(path string) (names map[string]string, err error) {
-	f, err := os.Open(path)
+// codexNames is Codex's list of names, read again when the file changed.
+func (x *Index) codexNames(dir string) (map[string]harness.Name, error) {
+	info, err := os.Stat(harness.CodexIndex(dir))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	defer func() { err = errors.Join(err, f.Close()) }()
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return nil, err
+	if last, ok := x.indexes[dir]; ok && last.size == info.Size() && last.written.Equal(info.ModTime()) {
+		return last.names, nil
 	}
-	raw, err := io.ReadAll(io.NewSectionReader(f, max(0, info.Size()-maxNames), maxNames))
+	names, err := harness.CodexNames(dir)
 	if err != nil {
 		return nil, err
 	}
-	names = map[string]string{}
-	for line := range bytes.Lines(raw) {
-		var entry struct {
-			ID   string `json:"id"`
-			Name string `json:"thread_name"`
-		}
-		if json.Unmarshal(line, &entry) == nil && entry.ID != "" {
-			names[entry.ID] = chat.OneLine(entry.Name)
-		}
-	}
+	x.indexes[dir] = index{info.Size(), info.ModTime(), names}
 	return names, nil
 }

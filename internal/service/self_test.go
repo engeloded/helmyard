@@ -25,14 +25,14 @@ func TestOnlyTheServiceRestartsItself(t *testing.T) {
 		if err := self.Restart(context.Background()); (err == nil) != c.ok {
 			t.Errorf("%s: %v", name, err)
 		}
-		if got := slices.Contains(asked, "systemctl --user restart --no-block helmyard.service"); got != c.ok {
+		if got := slices.Contains(asked, "systemctl --user restart --no-block --job-mode=fail sessionbay.service"); got != c.ok {
 			t.Errorf("%s: asked %q", name, asked)
 		}
 	}
 }
 
 func TestLaunchdRestartsOnlyItsOwnDaemon(t *testing.T) {
-	const restart = "launchctl kickstart -k gui/501/local.helmyard"
+	const restart = "launchctl kickstart -k gui/501/local.sessionbay"
 	for name, c := range map[string]struct {
 		pid           int
 		loaded, fails bool

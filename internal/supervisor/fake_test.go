@@ -18,10 +18,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/envelope"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/agentname"
+	"github.com/engeloded/sessionbay/internal/envelope"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // The test program plays every other program too: the daemon's launch-exec, the agents and
@@ -31,10 +32,22 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, envelope.Exec(os.Args[2:]))
 		os.Exit(75)
 	}
+	// A real Claude of a test calls the test program as its hook for names.
+	if len(os.Args) > 1 && os.Args[1] == harness.NameHookCommand {
+		agentname.Hook(os.Stdin, os.Stdout)
+		os.Exit(0)
+	}
 	switch filepath.Base(os.Args[0]) {
 	case "claude":
+		if slices.Equal(os.Args[1:], []string{"--version"}) {
+			// A version probe has no agent work to finish during the race runtime's exit delay.
+			must(syscall.Exec("/bin/sh", []string{"sh", "-c", `printf '%s\n' "$1"`, "sh", "2.1.358 (Claude Code)"}, os.Environ()))
+		}
 		fakeAgent(fakeClaude)
 	case "codex":
+		if len(os.Args) > 1 && os.Args[1] == "app-server" {
+			fakeAppServer()
+		}
 		fakeAgent(fakeCodex)
 	case "router":
 		fakeRouter()
@@ -76,7 +89,7 @@ func fakeAgent(converse func(args []string) string) {
 	cwd, err := syscall.Getwd() // os.Getwd would believe $PWD, which can hold a link
 	must(err)
 	start := agentStart{
-		PID: os.Getpid(), Args: os.Args[1:], Cwd: cwd, Session: os.Getenv("HELMYARD_SESSION_ID"), Run: os.Getenv("HELMYARD_RUN_ID"),
+		PID: os.Getpid(), Args: os.Args[1:], Cwd: cwd, Session: os.Getenv("SESSIONBAY_SESSION_ID"), Run: os.Getenv("SESSIONBAY_RUN_ID"),
 		Secret: os.Getenv(secretEnv), Path: os.Getenv("PATH"), Conversation: converse(os.Args[1:]),
 		ConfigDir: os.Getenv("CLAUDE_CONFIG_DIR") + os.Getenv("CODEX_HOME"),
 	}
@@ -134,9 +147,82 @@ func fakeClaude(args []string) string {
 	must(err)
 	dir := filepath.Join(fakeDir(store.HarnessClaude), "sessions")
 	must(os.MkdirAll(dir, 0o700))
-	must(os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.json", os.Getpid())),
-		fmt.Appendf(nil, `{"sessionId":%q,"procStart":%q}`, id, harness.ClaudeStart(stat.Process)), 0o600))
+	// Claude keeps the name of a conversation that it resumes, unless it is given another.
+	name := ""
+	if raw, err := os.ReadFile(path); err == nil {
+		for _, m := range fakeTitle.FindAllStringSubmatch(string(raw), -1) {
+			name = m[1]
+		}
+	}
+	for _, arg := range args {
+		if given, ok := strings.CutPrefix(arg, "--name="); ok {
+			name = given
+			if _, err := os.Stat(path); err == nil {
+				sayTitle(path, name)
+			}
+		}
+	}
+	process := map[string]string{"sessionId": id, "procStart": harness.ClaudeStart(stat.Process)}
+	if name != "" {
+		process["name"], process["nameSource"] = name, "user"
+	}
+	raw, err := json.Marshal(process)
+	must(err)
+	must(os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.json", os.Getpid())), raw, 0o600))
 	return id
+}
+
+var fakeTitle = regexp.MustCompile(`"customTitle":"([^"]*)"`)
+
+// sayTitle writes a title as Claude does. It is no message. The folder, which every real transcript
+// has in its messages, stands in it here.
+func sayTitle(path, name string) {
+	cwd, err := os.Getwd()
+	must(err)
+	titleIn(path, cwd, name)
+}
+
+func titleIn(path, cwd, name string) {
+	must(os.MkdirAll(filepath.Dir(path), 0o700))
+	title, err := json.Marshal(map[string]string{"type": "custom-title", "customTitle": name, "cwd": cwd})
+	must(err)
+	sayTo(path, string(title))
+}
+
+// failNames is a file in the folder of the fake Codex with which it refuses every new name.
+const failNames = "fail-names"
+
+// fakeAppServer answers a request to rename a conversation as Codex does.
+func fakeAppServer() {
+	dir := fakeDir(store.HarnessCodex)
+	for in := bufio.NewScanner(os.Stdin); in.Scan(); {
+		var request struct {
+			ID     int    `json:"id"`
+			Method string `json:"method"`
+			Params struct {
+				ThreadID string `json:"threadId"`
+				Name     string `json:"name"`
+			} `json:"params"`
+		}
+		must(json.Unmarshal(in.Bytes(), &request))
+		if request.Method != "thread/name/set" {
+			continue
+		}
+		sayTo(filepath.Join(dir, "asked"), string(in.Bytes()))
+		if _, err := os.Stat(filepath.Join(dir, failNames)); err == nil {
+			fmt.Printf(`{"id":%d,"error":{"code":-32600,"message":"no"}}`+"\n", request.ID)
+			continue
+		}
+		indexCodex(dir, request.Params.ThreadID, request.Params.Name)
+		fmt.Printf(`{"id":%d,"result":{}}`+"\n", request.ID)
+	}
+	os.Exit(0)
+}
+
+func indexCodex(dir, id, name string) {
+	line, err := json.Marshal(map[string]string{"id": id, "thread_name": name, "updated_at": time.Now().UTC().Format(time.RFC3339Nano)})
+	must(err)
+	sayTo(filepath.Join(dir, "session_index.jsonl"), string(line))
 }
 
 const turnEnded = `{"type":"assistant","timestamp":"2026-01-02T03:04:05Z","message":{"stop_reason":"end_turn"}}`
@@ -182,6 +268,9 @@ func fakeCodex(args []string) string {
 // fakeRouter runs the rest of its command line as a child, as a wrapper does that stays.
 func fakeRouter() {
 	cmd := exec.Command(os.Args[2], os.Args[3:]...)
+	if cmd.Err == nil && slices.Equal(cmd.Args[1:], []string{"--version"}) {
+		must(syscall.Exec(cmd.Path, cmd.Args, os.Environ()))
+	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		os.Exit(1)

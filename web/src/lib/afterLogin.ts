@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'helmyard-after-login'
+const STORAGE_KEY = 'sessionbay-after-login'
 
 /** Only a page of this app: a whole address, or one that begins with //, would lead elsewhere. */
 const isOwnPage = (path: string) => path.startsWith('/') && !path.startsWith('//') && path !== '/login'

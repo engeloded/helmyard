@@ -4,10 +4,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/notifier"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/watcher"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/notifier"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/watcher"
 )
 
 // keepSignals is how long an event can be read that no longer says how its session stands.
@@ -27,7 +27,14 @@ func waitingNow(snap watcher.Snapshot) []store.Waiting {
 		out = append(out, one)
 	}
 	for id, limit := range snap.Paused {
-		out = append(out, store.Waiting{SessionID: id, Key: notifier.LimitKey(id, limit), Kind: store.SignalNeedsYou, Reason: "usage_limit"})
+		if !notifier.LimitLasts(limit, snap.At) {
+			continue
+		}
+		reason := "usage_limit"
+		if limit.Rate {
+			reason = "rate_limit"
+		}
+		out = append(out, store.Waiting{SessionID: id, Key: notifier.LimitKey(id, limit), Kind: store.SignalNeedsYou, Reason: reason})
 	}
 	return out
 }

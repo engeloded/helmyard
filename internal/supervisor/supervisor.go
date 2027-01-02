@@ -13,6 +13,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,12 +22,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/conversations"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/conversations"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 var (
@@ -62,6 +63,9 @@ type invalid struct{ cause error }
 
 func (e invalid) Error() string   { return e.cause.Error() }
 func (e invalid) Unwrap() []error { return []error{ErrInvalid, e.cause} }
+
+// ConfigDir is the folder that the session's agent keeps its own files in.
+func (s *Supervisor) ConfigDir(row store.Session) string { return s.configDir(row) }
 
 // TranscriptPath is the file of the session's conversation, "" while there is none. It looks
 // in the folder the session's agent was started with.
@@ -131,6 +135,7 @@ type Supervisor struct {
 	sending sessionLocks
 	// answered keeps a second key from a dialog that has its answer.
 	answered answeredDialogs
+	steps    dialogSteps
 	// ready holds the runs whose agent has been seen to have started.
 	ready    sync.Map
 	viewers  viewers
@@ -161,8 +166,10 @@ type Supervisor struct {
 	// plansRead has, for each session, the borrowedPlan that was last read in borrowed room.
 	plansRead sync.Map
 	// kin knows the processes of the runs that their environment does not tell.
-	kin  *procfs.Kin
-	past *conversations.Index
+	kin      *procfs.Kin
+	past     *conversations.Index
+	names    sessionNames
+	versions harness.Versions
 	// liveLog is findLiveLog, but for a test.
 	liveLog func(h store.Harness, dir string, panePID int, path string) (*chat.LiveLog, error)
 }
@@ -196,10 +203,11 @@ func New(cfg Config) (*Supervisor, error) {
 			return AgentSpec{Name: string(store.HarnessShell), Harness: store.HarnessShell, Command: []string{"bash"}}
 		}
 	}
-	login := loginEnv()
-	if cfg.SessionPath == "" {
-		cfg.SessionPath = cmp.Or(strings.TrimSpace(os.Getenv(sessionPathEnv)), login[pathName])
+	login, err := LoginEnv()
+	if err != nil {
+		log.Printf("supervisor: the login shell did not answer, using the daemon's environment: %v", err)
 	}
+	cfg.SessionPath = cmp.Or(cfg.SessionPath, login[pathName])
 	s := &Supervisor{liveLog: findLiveLog, markKey: []byte(rand.Text()),
 		cfg:     cfg,
 		login:   login,
@@ -209,7 +217,9 @@ func New(cfg Config) (*Supervisor, error) {
 		screens: tmuxTerminals{cfg.Tmux},
 		input:   cfg.Tmux,
 		past:    conversations.New(),
+		names:   sessionNames{wake: make(chan struct{}, 1), sent: map[string]string{}, retries: map[string]nameRetry{}},
 	}
+	s.versions.Env = s.ProgramEnv
 	if err := os.MkdirAll(s.exits, 0o700); err != nil {
 		return nil, fmt.Errorf("supervisor: %w", err)
 	}

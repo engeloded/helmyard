@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useBlocker, useNavigate, useRouter, useSearch } from '@tanstack/react-router'
-import { waitingIn } from '@/components/GroupList'
+import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { LaunchDialog } from '@/components/LaunchDialog'
 import { BulkBar } from '@/components/tasks/BulkBar'
 import { KeysDialog } from '@/components/tasks/KeysDialog'
@@ -11,6 +10,7 @@ import { TaskHead } from '@/components/tasks/TaskHead'
 import { TaskNotes } from '@/components/tasks/TaskNotes'
 import { TaskPanel, type PanelWish } from '@/components/tasks/TaskPanel'
 import { LoseTextDialog, TaskQuestions } from '@/components/tasks/TaskQuestions'
+import { UnsavedTasks } from '@/components/tasks/UnsavedTasks'
 import type { Task, TaskMade } from '@/api/tasks'
 import type { TicketStart } from '@/hooks/useActionPrompt'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -27,13 +27,17 @@ import { keepProject, lastProject } from '@/lib/tasks/lastProject'
 import { LineStore } from '@/lib/tasks/lines'
 import { parseTasksSearch, type TasksSearch } from '@/lib/tasks/search'
 import { useMediaQuery } from '@/lib/useMediaQuery'
+import { errorMessage } from '@/lib/errorMessage'
 import { cn } from '@/lib/utils'
 import { useShell } from '../shellContext'
+import { Alert } from '@/components/ui/alert'
 
 const note = 'py-10 text-center text-sm text-muted-foreground'
 const NONE: ReadonlySet<string> = new Set()
 /** How long after the last key the filter goes into the address. */
 const FILTER_MS = 300
+/** Where the draft of an epic for selected tickets is among those of the boards, which all have a name. */
+const GATHERED = ''
 
 /** The rows as they are drawn, without those of a closed group. */
 const rowsIn = (list: HTMLElement | null) => [...(list?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
@@ -64,27 +68,34 @@ export function TasksPage() {
   const ticketAt = (key?: string) => JSON.stringify([board?.project, board?.id, key])
   const openNow = useRef('')
   openNow.current = ticketAt(open)
+  const isGone = useRef(false)
+  useEffect(() => {
+    isGone.current = false
+    return () => void (isGone.current = true)
+  }, [])
   /** The lines that are being written or were not saved. They outlive the panel. */
   const [typed] = useState(() => new LineStore())
-  const unsaved = useSyncExternalStore(typed.subscribe, typed.open)
-  // A line is saved as it is left, and that can still ask something or fail on this page.
-  const leaving = useBlocker({
-    shouldBlockFn: ({ next }) => typed.open() !== null && next.pathname !== '/tasks' && next.pathname !== '/login',
-    enableBeforeUnload: () => typed.open() !== null,
-    // While it is there, no step in the history happens at once, and the filter needs that.
-    disabled: unsaved === null,
-    withResolver: true,
-  })
-  const goOn = leaving.status === 'blocked' && unsaved === null ? leaving.proceed : undefined
-  useEffect(() => goOn?.(), [goOn])
+  const isLeaving = useSyncExternalStore(typed.subscribe, typed.isLeaving)
   /** Leaving a field saves it, so its ticket can be closed by the time that it fails. */
   const saveOne: typeof save = async (change) => {
     const saved = await save(change)
-    if (!saved.done && !saved.kept && openNow.current !== ticketAt(change.key)) {
-      const isKept = board?.fields.some((field) => field.id === change.field && field.kind === 'line')
+    if (!saved.done && !saved.kept && (isGone.current || openNow.current !== ticketAt(change.key))) {
+      const isKept = !isGone.current && board?.fields.some((field) => field.id === change.field && field.kind === 'line')
       toast({ title: `${change.key} was not changed`, description: `${saved.error}${isKept ? ' What you typed is still there when you open it.' : ''}`, variant: 'destructive' })
     }
     return saved
+  }
+  /** The dialog that shows what became of each can be gone with the page by then. */
+  const saveAll: typeof saveMany = async (changes, together) => {
+    const outcomes = await saveMany(changes, together).catch((failure: unknown) => {
+      if (isGone.current) toast({ title: `${changes.length} tickets were not changed`, description: errorMessage(failure), variant: 'destructive' })
+      throw failure
+    })
+    const failed = outcomes.filter((outcome) => !outcome.done)
+    if (isGone.current && failed.length > 0) {
+      toast({ title: `${failed.length} of ${outcomes.length} tickets were not changed`, description: failed.map(({ key }) => key).join(', '), variant: 'destructive' })
+    }
+    return outcomes
   }
   usePageTitle(open ? `${open} · Tasks` : 'Tasks')
 
@@ -96,7 +107,10 @@ export function TasksPage() {
   const [start, setStart] = useState<TicketStart | null>(null)
   const [choosing, setChoosing] = useState(false)
   const [dialog, setDialog] = useState<'new' | 'keys' | null>(null)
-  const [draft, setDraft] = useState<NewTask>({})
+  // By project and board, as each board has fields of its own and two projects can have one of that name.
+  const [drafts, setDrafts] = useState<Record<string, NewTask>>({})
+  const draftAt = board ? JSON.stringify([board.project, board.id]) : ''
+  const setDraft = (draft: NewTask) => board && setDrafts((last) => ({ ...last, [draftAt]: draft }))
   const [plan, setPlan] = useState<PlanWish | null>(null)
   /** What a new epic is made for, and what is filled in for it. */
   const [gather, setGather] = useState<{ tasks: Task[]; draft: NewTask; isLeaving?: boolean } | null>(null)
@@ -107,7 +121,6 @@ export function TasksPage() {
     setSelected(NONE)
     setCurrent(undefined)
     setFolded(NONE)
-    setDraft({})
     setPlan(null)
     setGather(null)
   }, [board?.project, board?.id])
@@ -230,7 +243,7 @@ export function TasksPage() {
     status: () => wishFor('status'),
     edit: () => wishFor('edit'),
     help: () => setDialog('keys'),
-  })
+  }, isLeaving)
 
   const made = ({ ticket, lost, unread }: TaskMade) => {
     setDialog(null)
@@ -261,13 +274,13 @@ export function TasksPage() {
 
   const context = {
     sessions: new Map(snapshot?.sessions.map((s) => [s.id, s])),
-    waiting: waitingIn(snapshot),
+    snapshot,
     onStart: (ticket: TicketStart['ticket'], action: TicketStart['action']) => board && setStart({ board, ticket, action }),
   }
   const isFirstLoad = list ? list.loading && !list.fetched_at && !list.problem && items.length === 0 : !error
   return (
     // What is written while the page waits to be left would be lost. The questions are outside of it.
-    <div className="space-y-5" inert={leaving.status === 'blocked' && unsaved === 'busy'}>
+    <div className="space-y-5" inert={isLeaving}>
       <div hidden={alone} className="space-y-5">
         <TaskHead
           projects={projects ?? []}
@@ -289,20 +302,20 @@ export function TasksPage() {
           onKeys={() => setDialog('keys')}
         />
         {boardsError && (
-          <p role="alert" className="text-sm text-destructive-text">
+          <Alert>
             The boards could not be read: {boardsError}{' '}
             <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => void again()}>
               Try again
             </button>
-          </p>
+          </Alert>
         )}
         {projectsError && (
-          <p role="alert" className="text-sm text-destructive-text">
+          <Alert>
             The projects could not be read: {projectsError}{' '}
             <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => void againProjects()}>
               Try again
             </button>
-          </p>
+          </Alert>
         )}
         {projects && isVague && (
           <p className={note}>
@@ -324,7 +337,7 @@ export function TasksPage() {
             )}
           </p>
         )}
-        {(project ? !told && !boardsError : !projects && !projectsError) && <p className={`animate-pulse ${note}`}>Loading…</p>}
+        {(project ? !told && !boardsError : !projects && !projectsError) && <p className={note}>Loading…</p>}
         {told && boards.length === 0 && <p className={note}>There is no board yet. {told.source.none}</p>}
         {told && boards.length > 0 && !board && (
           <p className={note}>
@@ -335,12 +348,12 @@ export function TasksPage() {
           </p>
         )}
         {board?.problem && (
-          <p role="alert" className="text-sm text-destructive-text">
+          <Alert>
             {board.problem}{' '}
             <button type="button" className="min-tap-44 underline underline-offset-2" onClick={() => void again()}>
               Try again
             </button>
-          </p>
+          </Alert>
         )}
         {board && !board.problem && board.why_not && <p className="text-sm text-muted-foreground">{board.why_not}</p>}
       </div>
@@ -351,11 +364,11 @@ export function TasksPage() {
               keepFilter()
             }}>
             {error && (
-              <p role="alert" className="text-sm text-destructive-text">
+              <Alert>
                 The tickets could not be read: {error}
-              </p>
+              </Alert>
             )}
-            {isFirstLoad && <p className={`animate-pulse ${note}`}>Loading tickets…</p>}
+            {isFirstLoad && <p className={note}>Loading tickets…</p>}
             {list && <TaskNotes list={list} asking={asking} onTryAgain={() => void refresh()} />}
             {list && !isFirstLoad && !list.problem && items.length === 0 && (
               <p className={note}>
@@ -431,7 +444,7 @@ export function TasksPage() {
           board={board}
           tasks={chosen}
           all={shown}
-          saveMany={saveMany}
+          saveMany={saveAll}
           onAll={() => setSelected(new Set(shown.map((one) => one.key)))}
           onNone={() => setSelected(NONE)}
           onDone={(failed) => setSelected(new Set(failed))}
@@ -439,9 +452,9 @@ export function TasksPage() {
           onGather={canGather ? gatherThem : undefined}
         />
       )}
-      {leaving.status === 'blocked' && unsaved === 'unsaved' && <LoseTextDialog onLeave={leaving.proceed} onStay={leaving.reset} />}
-      <TaskQuestions asking={question} board={board} />
-      {board && dialog === 'new' && <NewTaskDialog board={board} tasks={items} draft={draft} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
+      <TaskQuestions asking={question} board={board} isLeaving={isLeaving} />
+      <UnsavedTasks lines={typed} drafts={gather ? { ...drafts, [GATHERED]: { ...gather.draft, type: [] } } : drafts} isAsking={question !== null} />
+      {board && dialog === 'new' && <NewTaskDialog board={board} tasks={items} draft={drafts[draftAt] ?? {}} onDraft={setDraft} onMade={made} onClose={() => setDialog(null)} />}
       {board && gather && (
         <NewTaskDialog
           // It has to be able to hold them.

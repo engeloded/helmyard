@@ -12,6 +12,7 @@ import { titleOf } from '@/lib/config/sections'
 import { plural } from '@/lib/plural'
 import { cn } from '@/lib/utils'
 import { YamlEditor } from './YamlEditor'
+import { Alert } from '@/components/ui/alert'
 
 const Pane = ({ children, className, ...props }: { children: ReactNode; className?: string; role?: string }) => (
   <div {...props} className={cn('glass space-y-3 rounded-[1.375rem] p-4 text-sm', className)}>
@@ -22,20 +23,20 @@ const Pane = ({ children, className, ...props }: { children: ReactNode; classNam
 /** What the user has to know where commands are set. */
 export function CommandWarning() {
   return (
-    <div role="note" className="flex gap-2.5 rounded-2xl border border-warning/60 px-4 py-2.5 text-xs">
+    <Alert role="note" variant="warning" className="flex gap-2.5 text-xs text-foreground">
       <TerminalSquare aria-hidden="true" className="h-4 w-4 shrink-0 text-warning-foreground" />
       <p>
         <strong className="font-semibold">These settings decide which commands run on this machine, as you.</strong>{' '}
         <span className="text-muted-foreground">Enter only what you trust, and never a key or a password itself.</span>
       </p>
-    </div>
+    </Alert>
   )
 }
 
 /** Each problem leads to its line of the file, and to its place in the form where it has one. */
 export function ProblemList({ problems, fields, onLine }: { problems: ConfigProblem[]; fields: ConfigField[]; onLine: (line?: number) => void }) {
   return (
-    <div role="alert" className="rounded-2xl border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">
+    <Alert>
       <p className="font-medium">{plural(problems.length, 'problem')} to solve before this can be saved</p>
       <ul className="mt-1 space-y-0.5">
         {problems.map((p, i) => {
@@ -58,7 +59,7 @@ export function ProblemList({ problems, fields, onLine }: { problems: ConfigProb
           )
         })}
       </ul>
-    </div>
+    </Alert>
   )
 }
 
@@ -106,7 +107,7 @@ export function RestartNote({ file, restart, onApply }: { file: ConfigFile; rest
       <Pane role="status">
         <p data-restarting className="flex items-center gap-2 font-medium">
           <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" />
-          Helmyard restarts. This page goes on by itself. The sessions keep running.
+          SessionBay restarts. This page goes on by itself. The sessions keep running.
         </p>
       </Pane>
     )
@@ -114,9 +115,9 @@ export function RestartNote({ file, restart, onApply }: { file: ConfigFile; rest
   if (restart === 'late') {
     return (
       <Pane role="alert">
-        <p className="font-semibold">Helmyard has not come back with the new settings.</p>
+        <p className="font-semibold">SessionBay has not come back with the new settings.</p>
         <p className="text-muted-foreground">
-          Look at it on the machine itself: <code className="break-all font-mono text-foreground">{file.restart.look ?? 'helmyard doctor'}</code>. The sessions keep running, and the old file is kept beside the new one.
+          Look at it on the machine itself: <code className="break-all font-mono text-foreground">{file.restart.look ?? 'sessionbay doctor'}</code>. The sessions keep running, and the old file is kept beside the new one.
         </p>
         <Button variant="outline" onClick={() => window.location.reload()}>
           Load the page again
@@ -129,7 +130,7 @@ export function RestartNote({ file, restart, onApply }: { file: ConfigFile; rest
     <Pane role="status" className="sticky top-0 z-20 border border-primary/50">
       <div className="flex flex-wrap items-center gap-3">
         <p className="min-w-0 flex-1 basis-64">
-          <strong className="font-semibold">Saved, not applied yet.</strong> Helmyard still runs with other settings for{' '}
+          <strong className="font-semibold">Saved, not applied yet.</strong> SessionBay still runs with other settings for{' '}
           <span className="font-mono text-[13px]">{file.changed.join(', ')}</span>.
           {file.restart.available ? ' A restart takes a few seconds, and the sessions keep running.' : ''}
         </p>
@@ -141,7 +142,7 @@ export function RestartNote({ file, restart, onApply }: { file: ConfigFile; rest
 }
 
 /** Before a save that changes what may run, it says what that is. */
-export function PowerDialog({ powers, about = 'This changes what Helmyard runs as you, or who can reach it. After the next restart:', saveLabel, saving, onSave, onClose }: { powers: Power[]; about?: string; saveLabel: string; saving: boolean; onSave: () => void; onClose: () => void }) {
+export function PowerDialog({ powers, about = 'This changes what SessionBay runs as you, or who can reach it. After the next restart:', saveLabel, saving, onSave, onClose }: { powers: Power[]; about?: string; saveLabel: string; saving: boolean; onSave: () => void; onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
       <DialogContent>

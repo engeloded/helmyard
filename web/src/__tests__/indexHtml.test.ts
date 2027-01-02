@@ -16,7 +16,7 @@ describe('index.html PWA wiring', () => {
   })
 
   it('declares the dark theme-color so the Android splash blends into the app shell', () => {
-    expect(indexHtml).toContain('<meta name="theme-color" content="#07130b"')
+    expect(indexHtml).toContain('<meta name="theme-color" content="#10192d"')
   })
 
   it('uses viewport-fit=cover so the installable shell fills the device safe area', () => {

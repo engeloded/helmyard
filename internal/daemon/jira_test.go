@@ -13,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/jira/jiratest"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/jira/jiratest"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 // tasks adds a tasks section to the rig's configuration.
@@ -36,7 +36,7 @@ func (r *rig) get(d *Daemon, path string) (int, string) {
 	r.check(err)
 	req, err := http.NewRequest("GET", "http://"+d.Addr()+path, nil)
 	r.check(err)
-	req.Header.Set("X-Helmyard-Token", token)
+	req.Header.Set("X-SessionBay-Token", token)
 	res, err := http.DefaultClient.Do(req)
 	r.check(err)
 	defer res.Body.Close()

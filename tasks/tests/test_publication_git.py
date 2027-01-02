@@ -10,7 +10,7 @@ import threading
 
 import pytest
 
-from helmyard_tasks import cli, publication_address, publication_git, publication_words, publishing
+from sessionbay_tasks import cli, publication_address, publication_git, publication_words, publishing
 from tests.support_fake_git import fake_git
 from tests.support_publish import home, make_remote, published, run_git, shop  # noqa: F401  (fixtures)
 

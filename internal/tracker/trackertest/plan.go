@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // plan looks at p, sees that this changed nothing, and applies it. ok is false where the board

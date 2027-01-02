@@ -1,18 +1,19 @@
 import { Link } from '@tanstack/react-router'
-import { Bell, Bot, ChevronRight, FileCode, FolderKanban, Globe, SlidersHorizontal, Webhook, type LucideIcon } from 'lucide-react'
+import { Bell, Bot, ChevronRight, FileCode, FolderKanban, Globe, MonitorSmartphone, Server, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import { SECTIONS, type SectionId } from '@/lib/config/sections'
 import { cn } from '@/lib/utils'
+import { Badge, type BadgeProps } from '@/components/ui/badge'
 
 const ICONS: Record<SectionId, LucideIcon> = {
-  general: SlidersHorizontal, agents: Bot, projects: FolderKanban, notifications: Bell, hooks: Webhook, network: Globe, file: FileCode,
+  general: SlidersHorizontal, agents: Bot, projects: FolderKanban, notifications: Bell, servers: Server, network: Globe, remote: MonitorSmartphone, file: FileCode,
 }
 
 export type Mark = 'error' | 'edited' | 'todo'
 
-const MARKS: Record<Mark, { text: string; className: string }> = {
-  error: { text: 'Error', className: 'border-destructive/50 bg-destructive/10 text-destructive-text' },
-  edited: { text: 'Edited', className: 'border-primary/50 bg-primary/10 text-foreground' },
-  todo: { text: 'To do', className: 'border-warning bg-warning-soft text-warning-foreground' },
+const MARKS: Record<Mark, { text: string; variant: BadgeProps['variant']; className?: string }> = {
+  error: { text: 'Error', variant: 'error' },
+  edited: { text: 'Edited', variant: 'outline', className: 'border-primary/50 bg-primary/10' },
+  todo: { text: 'To do', variant: 'warning' },
 }
 
 /** The sections: a panel at the left, and on a phone a list that leads into each. */
@@ -37,7 +38,7 @@ export function SettingsNav({ section, marks, className }: { section: SectionId;
                   {title}
                   <span className="block text-xs font-normal text-muted-foreground md:hidden">{about}</span>
                 </span>
-                {mark && <span className={cn('shrink-0 rounded-full border px-1.5 text-[11px] font-medium leading-[1.125rem]', mark.className)}>{mark.text}</span>}
+                {mark && <Badge variant={mark.variant} className={cn('shrink-0 px-1.5 py-0 text-[11px] leading-[1.125rem]', mark.className)}>{mark.text}</Badge>}
                 <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground md:hidden" />
               </Link>
             </li>

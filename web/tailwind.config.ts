@@ -8,7 +8,7 @@ const config: Config = {
     ],
     theme: {
         extend: {
-            fontFamily: { mono: ["'JetBrains Mono'", 'monospace'] },
+            fontFamily: { mono: ["'JetBrains Mono'", 'monospace'], display: ["'Young Serif'", 'Georgia', 'serif'] },
             colors: {
                 background: 'hsl(var(--background))',
                 foreground: 'hsl(var(--foreground))',
@@ -44,7 +44,10 @@ const config: Config = {
                     // fill meant to carry `foreground` on top of it, sub-AA as text
                     // itself) and from `foreground` (near-white, tuned for that fill,
                     // not for the app's light surfaces). See index.css.
-                    text: 'hsl(var(--destructive-text))'
+                    text: 'hsl(var(--destructive-text))',
+                    // The tint and edge of an error banner.
+                    soft: 'hsl(var(--destructive-soft))',
+                    border: 'hsl(var(--destructive-border))'
                 },
                 // What the agent does, in the palette's own colour.
                 telemetry: {
@@ -60,6 +63,13 @@ const config: Config = {
                     foreground: 'hsl(var(--warning-foreground))',
                     soft: 'hsl(var(--warning-soft))',
                     border: 'hsl(var(--warning-border))'
+                },
+                // A finished turn that the user has not seen.
+                news: {
+                    DEFAULT: 'hsl(var(--news))',
+                    text: 'hsl(var(--news-text))',
+                    soft: 'hsl(var(--news-soft))',
+                    border: 'hsl(var(--news-border))'
                 },
                 // The amber light on what needs the user, and the light of a live session. Never text.
                 signal: 'hsl(var(--signal))',

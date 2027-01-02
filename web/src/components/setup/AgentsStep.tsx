@@ -1,11 +1,14 @@
+import { Fragment, useEffect, useState } from 'react'
+import { getAgentVersions } from '@/api/client'
 import { Check, Plus, X } from 'lucide-react'
 import type { SetupInfo, SetupSettings } from '@/api/setup'
-import type { ConfigField, Harness } from '@/api/types'
+import type { AgentVersion, ConfigField, Harness } from '@/api/types'
 import { Control } from '@/components/settings/controls'
 import { inputClass } from '@/components/settings/inputClass'
 import { Button } from '@/components/ui/button'
 import { agentName } from '@/lib/agentNames'
 import { wordOf } from '@/lib/config/words'
+import { newerText } from '@/lib/versionText'
 import { isWrapperEmpty, type Draft } from '@/lib/setupText'
 import { CodexUpdates } from './CodexUpdates'
 import { SetupField } from './SetupField'
@@ -27,6 +30,19 @@ export function AgentsStep({ info, settings, fields, draft, onChange }: Props) {
     if (wrapper && name === wrapper.name && !settings.agents.some((agent) => agent.name === name)) setWrapper({ isDefault: true })
     else onChange({ ...draft, defaultAgent: name, wrapper: wrapper && { ...wrapper, isDefault: false } })
   }
+  const [versions, setVersions] = useState<AgentVersion[]>([])
+  useEffect(() => {
+    let left = false
+    void Promise.resolve()
+      .then(() => getAgentVersions())
+      .then(
+        (all) => !left && setVersions(all),
+        () => {}, // only a note
+      )
+    return () => {
+      left = true
+    }
+  }, [])
   const names = [...settings.agents.map((agent) => agent.name), ...(wrapper?.name ? [wrapper.name] : [])]
   return (
     <div className="space-y-5">
@@ -35,8 +51,11 @@ export function AgentsStep({ info, settings, fields, draft, onChange }: Props) {
           <li key={harness} className="flex items-start gap-2">
             {program ? <Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> : <X aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
             <span className="min-w-0">
-              <span className="font-medium">{agentName(harness)}</span>{' '}
-              <span className="break-all text-muted-foreground">{program ? program : 'is not found. Install it, then open this page again.'}</span>
+              <span className="font-medium max-md:block">{agentName(harness)}</span>{' '}
+              <span className="break-words text-muted-foreground">{program ? <Path path={program} /> : 'is not found. Install it, then open this page again.'}</span>
+              {versions.filter((v) => v.newer && v.harness === harness).slice(0, 1).map((v) => (
+                <span key={v.program} className="block text-warning-foreground">{newerText(v)}</span>
+              ))}
             </span>
           </li>
         ))}
@@ -66,7 +85,7 @@ export function AgentsStep({ info, settings, fields, draft, onChange }: Props) {
               describedBy="setup-wrapper-about"
               field={{ path: 'agents.*.command', type: 'command', description: '' }}
               value={wrapper.command}
-              onSet={(next) => setWrapper({ command: Array.isArray(next) ? next.map(String) : [] })}
+              onSet={(next) => setWrapper({ command: typeof next === 'string' ? next : Array.isArray(next) ? next.map(String) : [] })}
             />
           </div>
           {isWrapperEmpty(draft) && <p className="text-muted-foreground">Fill in the name and the command to go on, or leave the wrapper out.</p>}
@@ -89,4 +108,14 @@ export function AgentsStep({ info, settings, fields, draft, onChange }: Props) {
       )}
     </div>
   )
+}
+
+/** A long path goes to the next line after a slash, so that its names stay whole. */
+function Path({ path }: { path: string }) {
+  return path.split('/').map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && <>/<wbr /></>}
+      {part}
+    </Fragment>
+  ))
 }

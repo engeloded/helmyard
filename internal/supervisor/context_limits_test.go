@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 func TestContextLimitIsAskedOnceForABuildAModelAndItsSettings(t *testing.T) {

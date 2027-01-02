@@ -7,15 +7,18 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
 	// runOption is on the tmux session and names the run it was started for.
-	runOption = "@helmyard_run_id"
+	runOption = "@sessionbay_run_id"
 	// agentOption is on the pane of the agent. A pane the user splits off does not have it.
-	agentOption = "@helmyard_agent"
+	agentOption = "@sessionbay_agent"
 	// textHistory bounds the lines Text reads from above the screen.
 	textHistory = 5000
+	// A server that runs but is silent is asked this often, with this pause between.
+	silentLooks, silentPause = 3, 50 * time.Millisecond
 )
 
 // ErrExists means a tmux session of that name is there already.
@@ -123,14 +126,27 @@ func (s *Server) Session(ctx context.Context, name string) (session Session, fou
 }
 
 func (s *Server) sessions(ctx context.Context, which ...string) ([]Session, error) {
-	out, err := s.ask(ctx, append(append([]string{"list-panes"}, which...), "-F", paneFormat)...)
-	if err != nil {
-		if gone, err := s.gone(err); !gone {
+	args := append(append([]string{"list-panes"}, which...), "-F", paneFormat)
+	for looks := 1; ; looks++ {
+		out, err := s.ask(ctx, args...)
+		if err == nil {
+			return parsePanes(out)
+		}
+		gone, err := s.gone(err)
+		if gone {
+			return nil, nil
+		}
+		// A server that another call started just after the question looks as if it had lost its
+		// socket file. It answers when it is asked again.
+		if !errors.Is(err, errSilent) || looks == silentLooks {
 			return nil, err
 		}
-		return nil, nil
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("%w: %w", err, ctx.Err())
+		case <-s.pause(silentPause):
+		}
 	}
-	return parsePanes(out)
 }
 
 func parsePanes(out string) ([]Session, error) {

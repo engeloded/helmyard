@@ -23,12 +23,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // tag ends every command of the app. It is how they are found again.
-const tag = "# helmyard-hook"
+const tag = "# sessionbay-hook"
 
 // timeoutSeconds is how long an agent waits for a hook.
 const timeoutSeconds = 5
@@ -70,7 +70,7 @@ func registrations(h store.Harness) []registration {
 // command is what the agent runs. Codex takes exit code 2 of a Stop hook as "go on
 // working", so its command never fails and never prints, also when the program is gone.
 func command(h store.Harness, program string) string {
-	quoted := "'" + strings.ReplaceAll(program, "'", `'\''`) + "'"
+	quoted := harness.QuoteProgram(program)
 	if h == store.HarnessCodex {
 		return quoted + " hook codex >/dev/null 2>&1 || true " + tag
 	}
@@ -90,7 +90,7 @@ func Install(f File, program string, dryRun bool) (Result, error) {
 		}
 		if result.Changed && f.Harness == store.HarnessCodex {
 			result.Warnings = append(result.Warnings, "Codex runs new hooks only after you approve them: each new Codex session "+
-				`stops until you do. Run "helmyard hooks approve", or start "codex" and type /hooks.`)
+				`stops until you do. Run "sessionbay hooks approve", or start "codex" and type /hooks.`)
 		}
 		return nil
 	})

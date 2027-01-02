@@ -1,3 +1,4 @@
+import { isServerKey } from './serverRef'
 import { SEARCH_MAX_LENGTH } from './sessionsSearch'
 
 export const HISTORY_SHOWS = ['all', 'live', 'ended'] as const
@@ -11,6 +12,8 @@ export interface HistorySearch {
   show?: Exclude<HistoryShow, 'all'>
   agent?: string
   folder?: string
+  /** The chosen server. Empty means this one explicitly. */
+  server?: string
 }
 
 const text = (value: unknown, max: number) => (typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, max) : '')
@@ -20,6 +23,7 @@ export function parseHistorySearch(raw: Record<string, unknown>): HistorySearch 
   const q = text(raw.q, SEARCH_MAX_LENGTH)
   const agent = text(raw.agent, 100)
   const folder = text(raw.folder, 4096)
+  const server = text(raw.server, 100)
   const page = Number(raw.page)
   return {
     ...(q && { q }),
@@ -27,5 +31,6 @@ export function parseHistorySearch(raw: Record<string, unknown>): HistorySearch 
     ...((raw.show === 'live' || raw.show === 'ended') && { show: raw.show }),
     ...(agent && { agent }),
     ...(folder.startsWith('/') && { folder }),
+    ...((raw.server === '' || isServerKey(server)) && { server }),
   }
 }

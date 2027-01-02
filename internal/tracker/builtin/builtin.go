@@ -9,13 +9,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // lookEvery is how often the names of sessions look for changes.
 const lookEvery = time.Minute
 
-// Source is the boards of Helmyard Tasks on this machine.
+// Source is the boards of SessionBay Tasks on this machine.
 type Source struct {
 	Engine *Engine
 	// Settings is the folder with a settings file for each project.
@@ -44,8 +44,8 @@ type kept struct {
 
 // About names the source.
 func (s *Source) About() tracker.About {
-	return tracker.About{ID: "builtin", Name: "Helmyard Tasks", Note: "Boards on this machine, in the folder of the project.",
-		None: "Make one with: helmyard taskctl project add NAME --root FOLDER --prefix KEY, where FOLDER is the project's folder or one in it."}
+	return tracker.About{ID: "builtin", Name: "SessionBay Tasks", Note: "Boards on this machine, in the folder of the project.",
+		None: "Make one with: sessionbay taskctl project add NAME --root FOLDER --prefix KEY, where FOLDER is the project's folder or one in it."}
 }
 
 // Changed moves whenever a list may have changed.
@@ -284,7 +284,7 @@ func edited(d *tracker.Detail, w *full) {
 
 // Comment is nothing that these boards have.
 func (s *Source) Comment(context.Context, string, string, string) error {
-	return tracker.Fail(tracker.Unsupported, "Tickets of Helmyard Tasks have no comments.")
+	return tracker.Fail(tracker.Unsupported, "Tickets of SessionBay Tasks have no comments.")
 }
 
 // Home finds the project by its board, or as the one whose folder holds the session's, the

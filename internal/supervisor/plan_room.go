@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/chat"
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 // In a low window, such as that of a phone with its keyboard open, Claude leaves out choices of its plan
@@ -152,6 +152,12 @@ func (s *Supervisor) borrowRoom(ctx context.Context, id string, to recipient, sh
 			log.Printf("tmux takes the rows of session %s back by itself: %v", id, err)
 		}
 	})
+	returned := false
+	defer func() { // after a panic nobody else would
+		if !returned {
+			giveBack()
+		}
+	}()
 	before := ""
 	deadline := time.Now().Add(borrowWait)
 	// A busy host can stand still until the deadline, so the clock alone does not end it before a second look.
@@ -161,13 +167,16 @@ func (s *Supervisor) borrowRoom(ctx context.Context, id string, to recipient, sh
 		}
 		v, err := s.input.View(ctx, to.pane)
 		if err != nil {
+			returned = true
 			return shown, giveBack, err
 		}
 		// Twice the same, so that it is no half of a drawing.
 		if v.Styled == before && fullPlan(v, plan) {
+			returned = true
 			return v, giveBack, nil
 		}
 		before = v.Styled
 	}
+	returned = true
 	return shown, giveBack, nil
 }

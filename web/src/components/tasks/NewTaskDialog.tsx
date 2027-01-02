@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { createTask } from '@/api/client'
+import { createTask } from '@/api/tasks'
 import type { Task, TaskBoard, TaskField, TaskMade } from '@/api/tasks'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { failureText } from '@/hooks/useTaskChanges'

@@ -3,7 +3,7 @@ import { render } from '@testing-library/react'
 import { ThemeProvider } from '@/components/ui/theme-provider'
 import { PALETTES } from '@/lib/palette'
 
-const { dark: DARK_BG, light: LIGHT_BG } = PALETTES.fern
+const { dark: DARK_BG, light: LIGHT_BG } = PALETTES.bay
 
 // Regression: the live <meta name="theme-color"> sync used to live inside
 // ModeToggle, which only mounts AFTER RootLayout's token gate passes

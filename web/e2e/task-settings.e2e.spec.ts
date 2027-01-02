@@ -4,27 +4,28 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
+import { inPane, panes, pick, sidebar } from './tabs'
 
-// The settings of a board of Helmyard Tasks, with the real engine and a board of this test's own.
+// The settings of a board of SessionBay Tasks, with the real engine and a board of this test's own.
 
-const shot = (page: Page, name: string) => (process.env.HELMYARD_SHOTS ? page.screenshot({ fullPage: true, path: `${process.env.HELMYARD_SHOTS}/${name}-${test.info().project.name}.png` }) : undefined)
+const shot = (page: Page, name: string) => (process.env.SESSIONBAY_SHOTS ? page.screenshot({ fullPage: true, path: `${process.env.SESSIONBAY_SHOTS}/${name}-${test.info().project.name}.png` }) : undefined)
 
 test.describe('the settings of a board', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 
   let run: Awaited<ReturnType<typeof makeRun>>
   let shared: string | undefined
-  const helmyard = (...args: string[]) => cp.execFileSync(run.state.bin, args, { env: run.state.env, cwd: run.state.work, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })
-  const told = () => JSON.parse(helmyard('taskctl', '--json', 'project', 'settings', 'shop')).data as { file: string; text: string }
-  const tickets = () => (JSON.parse(helmyard('taskctl', '--json', '--project', 'shop', 'list')).data as { id: string }[]).map(({ id }) => id)
+  const sessionbay = (...args: string[]) => cp.execFileSync(run.state.bin, args, { env: run.state.env, cwd: run.state.work, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })
+  const told = () => JSON.parse(sessionbay('taskctl', '--json', 'project', 'settings', 'shop')).data as { file: string; text: string }
+  const tickets = () => (JSON.parse(sessionbay('taskctl', '--json', '--project', 'shop', 'list')).data as { id: string }[]).map(({ id }) => id)
 
   test.beforeAll(async () => {
     test.setTimeout(180_000)
     shared = process.env[STATE_ENV]
     run = await makeRun((root) => [config(), 'experimental: { tasks: true }', `projects: { store: { folder: ${JSON.stringify(path.join(root, 'work'))}, tasks: { mode: builtin } } }`, ''].join('\n'), { GIT_CONFIG_GLOBAL: '/dev/null' })
-    helmyard('tasks', 'install')
-    helmyard('taskctl', 'project', 'add', 'shop', '--root', run.state.work, '--prefix', 'SHOP', '--database')
-    helmyard('taskctl', '--project', 'shop', 'create', '--title', 'The total is wrong', '--type', 'Task', '--priority', 'P1', '--component', 'web', '--effort', 'S')
+    sessionbay('tasks', 'install')
+    sessionbay('taskctl', 'project', 'add', 'shop', '--root', run.state.work, '--prefix', 'SHOP', '--database')
+    sessionbay('taskctl', '--project', 'shop', 'create', '--title', 'The total is wrong', '--type', 'Task', '--priority', 'P1', '--component', 'web', '--effort', 'S')
   })
   test.afterAll(async () => {
     try {
@@ -60,7 +61,7 @@ test.describe('the settings of a board', () => {
     expect(JSON.parse(told().text)).toMatchObject({ components: { acronyms: ['pos'] }, labels: { axes: [{ name: 'area', values: ['web', 'till'] }] } })
     expect(tickets()).toEqual(['SHOP-001'])
     // The same page in light, which the app keeps in the browser.
-    await page.evaluate((key) => localStorage.setItem(key, 'light'), 'helmyard-theme')
+    await page.evaluate((key) => localStorage.setItem(key, 'light'), 'sessionbay-theme')
     await page.reload()
     await expect(page.locator('html')).toHaveClass(/light/)
     await expect(field(page, 'Name')).toHaveValue('area')
@@ -96,6 +97,26 @@ test.describe('the settings of a board', () => {
     await page.getByRole('button', { name: 'Take the file, drop my changes' }).click()
     await expect(field(page, 'Daily backups')).toHaveValue('5')
     await expect(save(page)).toHaveCount(0)
+  })
+
+  test('changes are asked about before their pane goes', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a phone has no such keys')
+    await page.goto(`${run.state.baseURL}/history`)
+    await page.keyboard.press('Alt+Shift+KeyD')
+    await pick(page, 'tasks')
+    await inPane(page, 'Tasks').getByRole('link', { name: 'Board settings' }).click()
+    const acronyms = inPane(page, 'Tasks').getByRole('textbox', { name: 'Acronyms', exact: true })
+    await acronyms.fill('unsaved')
+    const dialog = page.getByRole('dialog', { name: 'Leave without saving?' })
+    await page.keyboard.press('Alt+Shift+KeyW')
+    await dialog.getByRole('button', { name: 'Stay' }).click()
+    await expect(panes(page)).toHaveCount(2)
+    await sidebar(page).getByRole('link', { name: 'Tasks', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Stay' }).click()
+    await expect(acronyms).toHaveValue('unsaved')
+    await sidebar(page).getByRole('link', { name: 'Tasks', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Leave' }).click()
+    await expect(inPane(page, 'Tasks').locator('[data-ticket="SHOP-001"]')).toBeVisible()
   })
 
   test('works by keyboard alone', async ({ page, isMobile }) => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getTask, getTaskBoards, getTaskHistory, getTaskProjects, getTasks } from '@/api/client'
+import { getTask, getTaskBoards, getTaskHistory, getTaskProjects, getTasks } from '@/api/tasks'
 import type { BoardAt, TaskBoards, TaskDetail, TaskHistory, TaskListing, TaskProject, TaskQuery } from '@/api/tasks'
 import { errorMessage } from '@/lib/errorMessage'
 

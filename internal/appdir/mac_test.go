@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/service"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/service"
 )
 
 func TestPlacesOnAMac(t *testing.T) {
@@ -18,16 +18,16 @@ func TestPlacesOnAMac(t *testing.T) {
 		t.Fatal(err)
 	}
 	// There is no runtime folder, and one that only a shell names would split it from the daemon.
-	if want := filepath.Join(home, ".local", "share", "helmyard", "run"); p.TmuxDir != want || len(p.Set) != 0 {
+	if want := filepath.Join(home, ".local", "share", "sessionbay", "run"); p.TmuxDir != want || len(p.Set) != 0 {
 		t.Errorf("tmux folder %q, set %v", p.TmuxDir, p.Set)
 	}
 	unit := appdir.UnitFileOn("darwin", home)
-	if want := filepath.Join(home, "Library", "LaunchAgents", "local.helmyard.plist"); unit != want {
+	if want := filepath.Join(home, "Library", "LaunchAgents", "local.sessionbay.plist"); unit != want {
 		t.Errorf("unit file %q", unit)
 	}
 	// A shell without the variables of the install finds them in the property list.
 	plist, err := service.LaunchAgent(service.Agent{Shell: "/bin/zsh", Program: "/p", Log: "/l",
-		Env: map[string]string{"HELMYARD_DATA_DIR": "/elsewhere/data", "PATH": "/bin"}})
+		Env: map[string]string{"SESSIONBAY_DATA_DIR": "/elsewhere/data", "PATH": "/bin"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestPlacesOnAMac(t *testing.T) {
 	}
 	// Linux reads its own unit and knows nothing of that list.
 	p, err = appdir.FindOn("linux", home, get)
-	if err != nil || p.TmuxDir != "/run/elsewhere/helmyard" || p.Data == "/elsewhere/data" {
+	if err != nil || p.TmuxDir != "/run/elsewhere/sessionbay" || p.Data == "/elsewhere/data" {
 		t.Errorf("%+v %v", p, err)
 	}
 }

@@ -13,14 +13,15 @@ function fromKeyboard(element: Element) {
 
 type TipProps = React.HTMLAttributes<HTMLElement> & {
   /** What the control does; none where it says so in words. */
-  label?: string
+  label?: React.ReactNode
+  side?: 'top' | 'right' | 'bottom' | 'left'
   children: React.ReactElement
 }
 
 /** Tip names a control that shows only an icon, to a pointer that rests on it and to the keyboard
  *  focus. The control keeps its own accessible name. A touch screen has no hover, so it shows none
  *  there: it would stay after the tap. Put it inside a `*Trigger asChild`, around the control. */
-export const Tip = React.forwardRef<HTMLButtonElement, TipProps>(({ label, children, onFocus, ...props }, ref) => {
+export const Tip = React.forwardRef<HTMLButtonElement, TipProps>(({ label, side, children, onFocus, ...props }, ref) => {
   const touch = useMediaQuery('(hover: none)')
   const [open, setOpen] = React.useState(false)
   return (
@@ -40,7 +41,7 @@ export const Tip = React.forwardRef<HTMLButtonElement, TipProps>(({ label, child
         >
           {children}
         </TooltipTrigger>
-        <TooltipContent className="z-[400] max-w-[min(20rem,calc(100vw-1rem))]" collisionPadding={8}>
+        <TooltipContent side={side} className="z-[400] max-w-[min(20rem,calc(100vw-1rem))]" collisionPadding={8}>
           {label}
         </TooltipContent>
       </Tooltip>

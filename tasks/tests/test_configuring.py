@@ -9,9 +9,9 @@ import stat
 
 import pytest
 
-from helmyard_tasks import git as git_module
-from helmyard_tasks import publish_process, publishing
-from helmyard_tasks.configuring import MAX_BYTES, holds_login
+from sessionbay_tasks import git as git_module
+from sessionbay_tasks import publish_process, publishing
+from sessionbay_tasks.configuring import MAX_BYTES, holds_login
 from tests.support import git, make_checkout
 from tests.support_projects import NEW, home, shop  # noqa: F401  (fixtures)
 from tests.support_publish import published  # noqa: F401  (fixture)

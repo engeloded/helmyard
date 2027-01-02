@@ -4,13 +4,14 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BoardSettings, TaskBoards } from '../api/tasks'
 import { APIError } from '../api/types'
+import { hasEdits, PAGE } from '../lib/workspace/edits'
 import { TaskSettingsPage } from '../routes/pages/TaskSettingsPage'
 import { renderInRouter } from './renderInRouter'
 import { boardOf, boardsOf, projectOf } from './tasksWorld'
 
 const api = vi.hoisted(() => ({ projects: vi.fn(), boards: vi.fn(), read: vi.fn(), check: vi.fn(), save: vi.fn() }))
 const toast = vi.hoisted(() => vi.fn())
-vi.mock('../api/client', () => ({
+vi.mock('../api/tasks', () => ({
   getTaskProjects: () => api.projects(),
   getTaskBoards: async (project: string) => {
     const told = (await api.boards(project)) as TaskBoards
@@ -29,7 +30,7 @@ const fileOf = (settings: object | string, more: Partial<BoardSettings> = {}): B
 })
 const refusal = (reason: string, key: string, message: string) => new APIError(message, 422, { reason, key })
 
-const ofBoards = (name: string) => ({ ...projectOf(name), source: { id: 'builtin', name: 'Helmyard Tasks' } })
+const ofBoards = (name: string) => ({ ...projectOf(name), source: { id: 'builtin', name: 'SessionBay Tasks' } })
 
 beforeEach(() => {
   Object.values(api).forEach((call) => call.mockReset())
@@ -259,6 +260,15 @@ describe('the settings of a board', () => {
     expect(screen.getByRole('textbox', { name: 'Report' })).toBeDisabled()
     fireEvent.change(text(), { target: { value: before } })
     expect(screen.getByRole('textbox', { name: 'Report' })).toHaveValue('{"axis":')
+  })
+
+  it('has the window know of changes, which closes tabs and panes', async () => {
+    await open()
+    expect(hasEdits(PAGE)).toBe(false)
+    fireEvent.change(text(), { target: { value: '{' } })
+    expect(hasEdits(PAGE)).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(hasEdits(PAGE)).toBe(false)
   })
 
   it('stays with its board when another comes first in the list', async () => {

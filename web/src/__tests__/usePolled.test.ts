@@ -24,3 +24,12 @@ it('asks again only after the last answer came, but at once for a change', async
   await act(() => vi.advanceTimersByTimeAsync(60_000))
   expect(load).toHaveBeenCalledTimes(4)
 })
+
+it('keeps a saved value when a read requested before the save arrives late', async () => {
+  let resolveRead = (_: string) => {}
+  const load = () => new Promise<string>((resolve) => { resolveRead = resolve })
+  const { result } = renderHook(() => usePolled('a', '1', 1000, load))
+  act(() => result.current.setData('saved'))
+  await act(async () => resolveRead('old'))
+  expect(result.current.data).toBe('saved')
+})

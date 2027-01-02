@@ -6,8 +6,8 @@ import sqlite3
 
 import pytest
 
-from helmyard_tasks import change_log, schema
-from helmyard_tasks.model import Priority, TicketStatus
+from sessionbay_tasks import change_log, schema
+from sessionbay_tasks.model import Priority, TicketStatus
 from tests.support import make_ticket, sqlite_backend
 from tests.support_restructure import add, change, do, ident, merge, move, split
 from tests.support_projects import home, shop  # noqa: F401  (fixtures)

@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/watcher"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/watcher"
 )
 
 var t0 = time.Date(2026, 12, 23, 15, 0, 0, 0, time.UTC)
@@ -112,7 +112,7 @@ func TestATurnEndGetsTwoMinutes(t *testing.T) {
 	r2 := newRig(t)
 	r2.see(3*time.Minute, ask(marker.Message, "w1", ""))
 	r2.see(0, ask(marker.Message, "w1", ""))
-	if got := r2.want(1, "without words")[0]; got.Message != "Finished its turn and waits for you" {
+	if got := r2.want(1, "without words")[0]; got.Message != "Finished its turn" {
 		t.Fatal(got.Message)
 	}
 }
@@ -160,7 +160,7 @@ func TestADamagedStateStartsOver(t *testing.T) {
 func TestAHelperWithALiveParentDoesNotAlertForATurnEnd(t *testing.T) {
 	r := newRig(t)
 	r.sessions = []store.Session{{ID: "top", State: store.StateRunning}, {ID: "row", ParentSessionID: "top", State: store.StateRunning}}
-	if waits := r.see(time.Hour, ask(marker.Message, "w", "")); len(waits) != 1 || waits[0].Name != "session in repo" {
+	if waits := r.see(time.Hour, ask(marker.Message, "w", "")); len(waits) != 1 || waits[0].Name != "session in repo #row" {
 		t.Fatal(waits)
 	}
 	r.see(0, ask(marker.Message, "w", ""))
@@ -270,4 +270,85 @@ func TestAHelperOfAnEndedParentAlerts(t *testing.T) {
 	for r.n.deliver(context.Background()) {
 	}
 	r.want(1, "the parent's agent has ended")
+}
+
+func TestAKindThatIsOffDoesNotAlert(t *testing.T) {
+	r := newRig(t)
+	switches := switchesOf(t, &keptPreferences{})
+	r.cfg.Switches = switches
+	r.n = New(r.cfg)
+	set := func(kind marker.Kind, on bool) {
+		t.Helper()
+		if err := switches.Set(kind, on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(marker.Question, false)
+	old := ask(marker.Question, "q1", "Merge?")
+	if waits := r.see(0, old); len(waits) != 1 || len(r.n.Waits()) != 1 {
+		t.Fatal("it waits all the same", waits)
+	}
+	r.want(0, "off")
+	set(marker.Question, true)
+	r.see(time.Hour, old)
+	r.want(0, "on again, and the old one stays quiet")
+	r.n = New(r.cfg)
+	r.see(time.Hour, old)
+	r.want(0, "after a restart")
+	r.see(0, old, ask(marker.Question, "q2", "Again?"))
+	r.want(1, "the next one")
+}
+
+func TestASwitchIsAskedWhenTheAlertIsDue(t *testing.T) {
+	r := newRig(t)
+	switches := switchesOf(t, &keptPreferences{})
+	r.cfg.Switches = switches
+	r.n = New(r.cfg)
+	end := ask(marker.Message, "w1", "Done.")
+	r.see(time.Minute, end)
+	if err := switches.Set(marker.Message, false); err != nil {
+		t.Fatal(err)
+	}
+	r.see(time.Minute, end)
+	r.want(0, "turned off within the two minutes")
+
+	// An alert that is being retried stops.
+	r.to.refuse = 1
+	q := ask(marker.Question, "q", "?")
+	r.see(0, end, q)
+	if err := switches.Set(marker.Question, false); err != nil {
+		t.Fatal(err)
+	}
+	r.see(time.Hour, end, q)
+	r.see(0, end, q)
+	r.want(0, "turned off before the retry")
+}
+
+// Off and on again before the retry is due: the alert that failed is not sent after all.
+func TestTurningAKindOffDropsItsRetries(t *testing.T) {
+	for name, restart := range map[string]bool{"running": false, "over a restart": true} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			switches := switchesOf(t, &keptPreferences{})
+			r.cfg.Switches = switches
+			r.n = New(r.cfg)
+			r.to.refuse = 1
+			q, plan := ask(marker.Question, "q", "?"), ask(marker.Plan, "p", "!")
+			r.see(0, q)
+			r.want(0, "refused")
+			for _, on := range []bool{false, true} {
+				if restart && on {
+					r.n = New(r.cfg)
+				}
+				if err := switches.Set(marker.Question, on); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r.see(time.Hour, q)
+			r.see(0, q)
+			r.want(0, "dropped")
+			r.see(0, q, plan)
+			r.want(1, "another kind goes on")
+		})
+	}
 }

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // operation is one of the engine's. docs/tasks-design.md describes them.

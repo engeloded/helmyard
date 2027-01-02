@@ -341,12 +341,12 @@
 [38;5;248m   esc to cancel[39m
 === codex-approval-80x24 1 22
 [38;5;255m[48;5;238m  sandbox), giving the justification "May I create a file outside?": touch /
-  var/tmp/helmyard-probe-x . Nothing else.
+  var/tmp/sessionbay-probe-x . Nothing else.
 
 [39m[49m
 [2m• [0mI’ll request escalation for that exact command.
 
-[2m    ▸ Running touch /var/tmp/helmyard-probe-x
+[2m    ▸ Running touch /var/tmp/sessionbay-probe-x
 [0m
 
   [1mWould you like to run the following command?[0m
@@ -355,12 +355,12 @@
 [0m
   Reason: [3mMay I create a file outside?[0m
 
-  $ [38;2;137;180;250mtouch[38;2;205;214;244m /var/tmp/helmyard-probe-x[39m
+  $ [38;2;137;180;250mtouch[38;2;205;214;244m /var/tmp/sessionbay-probe-x[39m
 
 
 [1;7m› 1. Yes, proceed (y)
 [0m  2. Yes, and don't ask again for commands that start with `touch /var/tmp/
-     helmyard-probe-x` ([1mp[0m)
+     sessionbay-probe-x` ([1mp[0m)
   3. No, and tell Codex what to do differently ([1mesc[0m)
 
   [2mPress [0;1menter[0;2m to confirm or [0;1mesc[0;2m to cancel
@@ -372,11 +372,11 @@
 
   Reason: [3mMay I create a file outside?[0m
 
-  $ [38;2;137;180;250mtouch[38;2;205;214;244m /var/tmp/helmyard-probe-x[39m
+  $ [38;2;137;180;250mtouch[38;2;205;214;244m /var/tmp/sessionbay-probe-x[39m
 
 
 [1;7m› 1. Yes, proceed (y)
-[0m  2. Yes, and don't ask again for commands that start with `touch /var/tmp/helmyard-probe-x` ([1mp[0m)
+[0m  2. Yes, and don't ask again for commands that start with `touch /var/tmp/sessionbay-probe-x` ([1mp[0m)
   3. No, and tell Codex what to do differently ([1mesc[0m)
 
   [2mPress [0;1menter[0;2m to confirm or [0;1mesc[0;2m to cancel
@@ -389,7 +389,7 @@
 
   Reason: [3mMay I create a file outside?[0m
 
-  $ [38;2;137;180;250mtouch[38;2;205;214;244m /var/tmp/helmyard-probe-x[39m
+  $ [38;2;137;180;250mtouch[38;2;205;214;244m /var/tmp/sessionbay-probe-x[39m
 
 [1;7m› 1. Yes, proceed (y)
 [0m  2. Yes, and don't ask again for commands
@@ -429,13 +429,13 @@
 [38;5;255m[48;5;238m
 [1;2m› [0m[38;5;255m[48;5;238mRun exactly this shell command with escalated permissions (outside the
   sandbox), giving the justification "May I create a file outside?": touch /
-  var/tmp/helmyard-probe-x . Nothing else.
+  var/tmp/sessionbay-probe-x . Nothing else.
 
 [39m[49m
 [2m• [0mI’ll request escalation for that exact command.
 
-[38;5;1m✗ [39mYou [1mcanceled[0m the request to run [2mtouch /var/tmp/helmyard-probe-x[0m
-[2m    ▸ Ran touch /var/tmp/helmyard-probe-x (exit 1)
+[38;5;1m✗ [39mYou [1mcanceled[0m the request to run [2mtouch /var/tmp/sessionbay-probe-x[0m
+[2m    ▸ Ran touch /var/tmp/sessionbay-probe-x (exit 1)
 [0m
 ■ Conversation interrupted - use /feedback if something went wrong
 

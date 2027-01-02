@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"path/filepath"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 // chatMessage is a message as a page has it: its text and the names of its photos.
@@ -37,9 +37,7 @@ const (
 // readKnown reads the body of a request about messages that were sent. One with a photo that is
 // no longer stored is left out.
 func (s *Server) readKnown(w http.ResponseWriter, r *http.Request) (in ChatQueueInput, known []supervisor.UserMessage, ok bool) {
-	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxKnownBody)).Decode(&in)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, apiError{Error: "invalid request body: " + err.Error()})
+	if !readJSON(w, json.NewDecoder(http.MaxBytesReader(w, r.Body, maxKnownBody)), &in) {
 		return in, nil, false
 	}
 	if !chatMessageID.MatchString(in.ID) {

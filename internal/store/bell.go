@@ -1,6 +1,9 @@
 package store
 
-import "fmt"
+import (
+	"database/sql"
+	"fmt"
+)
 
 // LastBellID is the highest bell id ever saved, kept even when its event is gone.
 func (s *Store) LastBellID() (uint64, error) {
@@ -48,13 +51,20 @@ func (s *Store) AddBell(id uint64, body []byte, keep int) error {
 		return fmt.Errorf("store: add bell: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	if err := addBell(tx, id, body, keep); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func addBell(tx *sql.Tx, id uint64, body []byte, keep int) error {
 	if _, err := tx.Exec(`INSERT INTO bell_events(id,body) VALUES(?,?)`, id, body); err != nil {
 		return fmt.Errorf("store: add bell: %w", err)
 	}
 	if _, err := tx.Exec(`DELETE FROM bell_events WHERE id NOT IN (SELECT id FROM bell_events ORDER BY id DESC LIMIT ?)`, keep); err != nil {
 		return fmt.Errorf("store: trim bell: %w", err)
 	}
-	return tx.Commit()
+	return nil
 }
 
 // DeleteBell removes one bell event.

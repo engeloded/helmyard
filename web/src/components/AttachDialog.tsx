@@ -1,3 +1,4 @@
+import { useState, type RefObject } from 'react'
 import { Terminal } from 'lucide-react'
 import {
   Dialog,
@@ -13,15 +14,19 @@ import type { Session } from '../api/types'
 
 interface Props {
   session: Session
+  /** The other server that it runs on. */
+  serverName?: string
   open: boolean
   onClose: () => void
+  returnFocus?: RefObject<HTMLElement | null>
   onToast: (msg: { title: string; description?: string; variant?: 'default' | 'destructive' | 'warning' }) => void
 }
 
 // AttachDialog gives the command that attaches the user's own terminal to a running session. The
 // command is the daemon's; a session that does not run gets none, since an empty target would
 // attach to whatever tmux picks.
-export function AttachDialog({ session, open, onClose, onToast }: Props) {
+export function AttachDialog({ session, serverName, open, onClose, onToast, returnFocus }: Props) {
+  const [opener] = useState(() => document.activeElement)
   const attachable = session.tmux_session !== '' && session.state === 'running'
   // The API's target-derived command is authoritative. Presentation never
   // reconstructs a tmux command from a name, source, or target.
@@ -33,14 +38,22 @@ export function AttachDialog({ session, open, onClose, onToast }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="md:max-w-2xl">
+      <DialogContent
+        className="md:max-w-2xl"
+        onCloseAutoFocus={(event) => {
+          const target = opener !== document.body && opener?.isConnected ? opener : returnFocus?.current
+          if (!(target instanceof HTMLElement)) return
+          event.preventDefault()
+          target.focus()
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Attach to Session</DialogTitle>
         </DialogHeader>
         {attachable ? (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Run this command to attach to the tmux session:
+              {serverName ? `Run this command on ${serverName} to attach to the tmux session:` : 'Run this command to attach to the tmux session:'}
             </p>
             <CommandBox command={attachCmd} />
             <div className="text-xs text-muted-foreground">

@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // keyDigits is how long the numbers of the keys are that the pattern is tried with.

@@ -1,32 +1,90 @@
 # Command line
 
-Run `helmyard` alone to see every option. These are the commands you are likely to need:
+Run `sessionbay` alone to see every option. These are the commands you are likely to need:
 
 | Command | What it does |
 |---|---|
-| `helmyard login`, `logout` | Log a browser in, or log all of them out |
-| `helmyard launch -- "Fix the failing test"` | Start a session with the default agent. `--agent`, `--model`, `--effort`, `--cwd` and `--permissions` choose the rest, and `helmyard launch --help` lists what there is |
-| `helmyard launch --shell` | Start a session that is only a shell |
-| `helmyard list`, `show ID` | See the sessions |
-| `helmyard stop ID`, `resume ID` | Stop a session, or bring it back |
-| `helmyard resume` | Pick one of your past conversations |
-| `helmyard wait ID`, `events` | Wait for a session, or read what happened |
-| `helmyard send ID FILE` | Send a message to a session |
-| `helmyard progress` | Report how far some work is |
-| `helmyard doctor` | Find what is wrong and how to fix it |
-| `helmyard update` | Install the newest release |
-| `helmyard hooks`, `editor` | Install, remove or check the optional parts |
+| `sessionbay login`, `logout` | Log a browser in, or log all of them out. Over SSH, `login` also says how to open it from your computer |
+| `sessionbay network` | Say how SessionBay is reached, and [choose how](install.md#on-a-server-without-a-screen): directly at one address of this machine, over plain HTTP, or through SSH. `--listen ADDRESS` does it without asking, with `--public` for an address that may be reached from the internet, and `--listen 127.0.0.1` closes the network again |
+| `sessionbay remote` | [Set up an https address](#from-your-other-devices) for your other devices |
+| `sessionbay remote devices` | See which browsers are logged in, and log one out with `remove ID` |
+| `sessionbay launch -- "Fix the failing test"` | Start a session with the default agent. `--agent`, `--model`, `--effort`, `--cwd` and `--permissions` choose the rest, and `sessionbay launch --help` lists what there is |
+| `sessionbay launch --shell` | Start a session that is only a shell |
+| `sessionbay list`, `show ID` | See the sessions |
+| `sessionbay stop ID`, `resume ID` | Stop a session, or bring it back |
+| `sessionbay resume` | Pick one of your past conversations |
+| `sessionbay wait ID`, `events` | Wait for a session, or read what happened |
+| `sessionbay send ID FILE` | Send a message to a session |
+| [`sessionbay progress`](#reporting-progress) | Report how far some work is |
+| `sessionbay doctor` | Find what is wrong and how to fix it |
+| `sessionbay update` | Install the newest release |
+| `sessionbay servers`, `peers` | [Connect SessionBays](configuration.md#connected-servers) on several machines. `servers add ADDRESS` takes what you give to ssh, or `ssh://me@my-server:2222` for another port |
+| `sessionbay hooks`, `editor` | Install, remove or check the optional parts |
 
-Session commands take `--json` for scripts. `helmyard wait` exits with 4 when the time is up.
+Session commands take `--json` for scripts. `sessionbay wait` exits with 4 when the time is up.
+
+## From your other devices
+
+You can give SessionBay an https address at which your phone or another computer reaches it, through
+[Tailscale](remote-access.md#tailscale), through Cloudflare or from a proxy or a tunnel that you run. Whoever logs in there can
+run programs on this computer as you, and on the servers that you connected. On a computer of an employer, you need its
+permission first.
+
+| Command | What it does |
+|---|---|
+| `sessionbay remote` | Asks for the way and what it needs, checks the address, saves it and restarts SessionBay. Needs a terminal |
+| `sessionbay remote status` | What is set up, whether it is in force and what to do next. `--json` for scripts |
+| `sessionbay remote qr [ADDRESS]` | A QR code, a code in letters and a link that log one more device in. The picture is drawn only in a terminal that is wide enough |
+| `sessionbay remote off` | Removes the address after asking; `--yes` does not ask. It takes away what SessionBay had Tailscale serve, or the tunnel that it made at Cloudflare, or tries again when that was left. Your own proxy or tunnel stays as it is |
+
+Addresses in [`allowed_origins`](configuration.md) stay as they are, and `remote qr` works for those with `https://` too.
+
+### Through Cloudflare
+
+Your phone needs no app. You need a domain at Cloudflare and a Zero Trust team. Cloudflare ends the encryption, so it can read
+what passes.
+
+1. Install `cloudflared` and sign it in with `cloudflared tunnel login`, where you pick the domain.
+2. Run `sessionbay remote` and choose Cloudflare. It asks for the address, such as `https://sessionbay.example.com`, and then shows
+   the Access application to make for it: who may come in is your own e-mail address only.
+3. Give it the team name, the Application Audience (AUD) Tag and that e-mail address. SessionBay makes the tunnel, runs it as a
+   service of your user, has the name lead there and checks that Cloudflare's sign-in stands before it.
+
+On the phone you meet Cloudflare's sign-in first. If the link of `remote qr` loses what stands behind its `#`, type the code in
+letters. To change who may come in, run `sessionbay remote` again with the same address.
+
+`remote off` and `sessionbay uninstall` delete the tunnel. Delete the DNS record of the name and the Access application yourself
+on Cloudflare's dashboard: SessionBay names them until you say that this is done. `~/.cloudflared/cert.pem` stays: whoever has it can change tunnels and DNS names of your domain, so
+delete it if nothing else uses it.
+
+A `cloudflared` that you set up yourself to lead to SessionBay's port is your own: SessionBay does not check who comes through it,
+and `sessionbay doctor` does not look for it.
 
 ## Sessions that work together
 
-Agents and scripts can use the `helmyard` command too. A session can start another one, wait until it finishes, send it a
+Agents and scripts can use the `sessionbay` command too. A session can start another one, wait until it finishes, send it a
 message and report progress that you see on the home page. A message is typed only when the other agent is idle, and it says
 that it came from a session and not from you.
 
 ```sh
-id=$(helmyard launch -- "Run the tests and list what fails" | head -n 1)
-helmyard wait "$id"
-helmyard send "$id" next-task.md
+id=$(sessionbay launch -- "Run the tests and list what fails" | head -n 1)
+sessionbay wait "$id"
+sessionbay send "$id" next-task.md
 ```
+
+## Reporting progress
+
+`sessionbay progress` posts a report to Overview. A report can include steps, the current step, a status, a blocker and links.
+Ask the agent to call the command at milestones on tasks you want to track. The agent's instructions and tool calls use
+extra model tokens. Calling the CLI directly from a script does not call a model.
+
+From inside a SessionBay session:
+
+```sh
+sessionbay progress --title 'Add saved searches' \
+  --step 'Implement' --step 'Verify' --current 1 --status 'Working'
+sessionbay progress --current 2 --status 'Running checks'
+```
+
+The first step is 1. Calling the command with no updates shows the current report. Use `--blocker` or `--link LABEL=URL`
+to add detail and `--clear` to remove the report. Outside a session, pass `--session ID` or `--group KEY`.

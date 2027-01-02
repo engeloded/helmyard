@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // logged is a Codex terminal log beside the conversations of its process.
@@ -306,14 +306,14 @@ func TestLastCodexTurn(t *testing.T) {
 		want  lastTurn
 		known bool
 	}{
-		"runs":              {at + `"task_started"}}` + "\n" + quoted + long, lastTurn{}, true},
-		"plans":             {at + `"task_started","collaboration_mode_kind":"plan"}}` + "\n" + long, lastTurn{plans: true}, true},
+		"runs":              {at + `"task_started"}}` + "\n" + quoted + long, lastTurn{began: ended}, true},
+		"plans":             {at + `"task_started","collaboration_mode_kind":"plan"}}` + "\n" + long, lastTurn{plans: true, began: ended}, true},
 		"ended":             {at + `"task_started"}}` + "\n" + at + `"task_complete","last_agent_message":"` + strings.Repeat("x", 1<<17) + `"}}` + "\n", lastTurn{ended: ended}, true},
 		"stopped":           {at + `"turn_aborted"}}` + "\n" + quoted, lastTurn{ended: ended}, true},
 		"nothing":           {quoted, lastTurn{}, false},
 		"empty":             {"", lastTurn{}, false},
 		"no time":           {`{"payload":{"type":"task_started"}}` + "\n", lastTurn{}, false},
-		"between two steps": {strings.Repeat("y", 100) + "\n" + at + `"task_started"}}` + "\n" + strings.Repeat("z", turnReadStep-20), lastTurn{}, true},
+		"between two steps": {strings.Repeat("y", 100) + "\n" + at + `"task_started"}}` + "\n" + strings.Repeat("z", turnReadStep-20), lastTurn{began: ended}, true},
 	} {
 		path := filepath.Join(t.TempDir(), "a.jsonl")
 		if err := os.WriteFile(path, []byte(c.text), 0o600); err != nil {
@@ -324,6 +324,36 @@ func TestLastCodexTurn(t *testing.T) {
 		}
 	}
 	if _, known := lastCodexTurn(filepath.Join(t.TempDir(), "none")); known {
+		t.Error("a file that is not there")
+	}
+}
+
+func TestCodexTurn(t *testing.T) {
+	const at = `{"timestamp":"2026-01-01T12:00:00.5Z","type":"event_msg","payload":{"type":`
+	when := time.Date(2026, 1, 1, 12, 0, 0, 5e8, time.UTC)
+	for name, c := range map[string]struct {
+		text        string
+		runs, known bool
+		began       time.Time
+	}{
+		"started":      {at + `"task_started"}}` + "\n", true, true, when},
+		"complete":     {at + `"task_started"}}` + "\n" + at + `"task_complete"}}` + "\n", false, true, time.Time{}},
+		"aborted":      {at + `"turn_aborted"}}` + "\n", false, true, time.Time{}},
+		"no turn":      {`{"type":"session_meta"}` + "\n", false, true, time.Time{}},
+		"empty":        {"", false, true, time.Time{}},
+		"no time":      {`{"payload":{"type":"task_started"}}` + "\n", false, false, time.Time{}},
+		"out of reach": {at + `"task_started"}}` + "\n" + strings.Repeat("z", maxTurnRead+turnReadStep), false, false, time.Time{}},
+	} {
+		path := filepath.Join(t.TempDir(), "a.jsonl")
+		if err := os.WriteFile(path, []byte(c.text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runs, began, known := CodexTurn(path)
+		if runs != c.runs || known != c.known || !began.Equal(c.began) {
+			t.Errorf("%s: %v %v %v", name, runs, began, known)
+		}
+	}
+	if _, _, known := CodexTurn(filepath.Join(t.TempDir(), "none")); known {
 		t.Error("a file that is not there")
 	}
 }

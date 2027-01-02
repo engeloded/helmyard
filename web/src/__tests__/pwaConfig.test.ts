@@ -16,7 +16,7 @@ describe('pwaConfig', () => {
 
   it('starts in the dark background of the default palette', () => {
     // editorTheme.test.ts holds the palettes to index.css.
-    expect(DARK_BG).toBe('#07130b')
+    expect(DARK_BG).toBe('#10192d')
     expect(pwaManifest.theme_color).toBe(DARK_BG)
     expect(pwaManifest.background_color).toBe(DARK_BG)
   })
@@ -36,12 +36,14 @@ describe('pwaConfig', () => {
   })
 
   it('declares a standalone installable manifest with the dark theme color', () => {
+    expect(pwaManifest.name).toBe('SessionBay')
+    expect(pwaManifest.short_name).toBe('SessionBay')
     expect(pwaManifest.display).toBe('standalone')
     expect(pwaManifest.start_url).toBe('/')
     expect(pwaManifest.scope).toBe('/')
-    // The dark background token (#07130b ≈ hsl(220 26% 7%) from src/index.css).
-    expect(pwaManifest.theme_color).toBe('#07130b')
-    expect(pwaManifest.background_color).toBe('#07130b')
+    // The page background at night (#10192d ≈ --background, hsl(221 48% 12%), from src/index.css).
+    expect(pwaManifest.theme_color).toBe('#10192d')
+    expect(pwaManifest.background_color).toBe('#10192d')
   })
 
   it('declares 192 + 512 icons in regular and maskable variants', () => {

@@ -29,11 +29,43 @@ export class LineStore {
     return () => void this.listeners.delete(told)
   }
 
-  /** What would be lost by leaving the page: a line on its way, or one that is not saved. */
-  open = (): 'busy' | 'unsaved' | null => {
-    const all = [...this.drafts.values()]
-    if (all.some((draft) => draft.busy)) return 'busy'
-    return all.some((draft) => draft.error || draft.text.trim() !== draft.first.trim()) ? 'unsaved' : null
+  /** Whether something was typed that is not saved, or is still on its way. */
+  hasUnsaved = () => [...this.drafts.values()].some(({ text, first, error, busy }) => busy || error !== '' || text.trim() !== first.trim())
+
+  private isWriting = false
+  /** Whether the open ticket has other text that is not saved, such as a comment. */
+  hasText = () => this.isWriting
+  setText = (isWriting: boolean) => {
+    this.isWriting = isWriting
+    this.tell()
+  }
+
+  private leavings = 0
+  /** Whether the page waits for the lines before it is left. */
+  isLeaving = () => this.leavings > 0
+  /** Waits until no line is on its way. It gives up after *limit* in which no question *isAsking*. */
+  settled = (limit: number, isAsking: () => boolean) =>
+    new Promise<void>((resolve) => {
+      let timer: ReturnType<typeof setTimeout>
+      const end = () => {
+        clearTimeout(timer)
+        stop()
+        this.leavings--
+        this.tell()
+        resolve()
+      }
+      const wait = () => void (timer = setTimeout(() => (isAsking() ? wait() : end()), limit))
+      this.leavings++
+      this.tell()
+      const stop = this.subscribe(() => this.isBusy() || end())
+      wait()
+      if (!this.isBusy()) end()
+    })
+
+  private isBusy = () => [...this.drafts.values()].some(({ busy }) => busy)
+
+  private tell() {
+    this.listeners.forEach((told) => told())
   }
 
   of({ project, id }: BoardAt, ticket: string): LineKeeper {
@@ -43,7 +75,7 @@ export class LineStore {
       set: (field, draft) => {
         if (draft) this.drafts.set(at(field), draft)
         else this.drafts.delete(at(field))
-        this.listeners.forEach((told) => told())
+        this.tell()
       },
       subscribe: this.subscribe,
     }

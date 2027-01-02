@@ -27,9 +27,8 @@ const LABELS: Record<string, string> = {
   'actions.*.for.project': 'For projects',
   'actions.*.for.label': 'For labels',
   'actions.*.for.status': 'For statuses',
-  listen: 'Who can open Helmyard',
+  listen: 'Who can open SessionBay',
   allowed_origins: 'Other addresses',
-  servers: 'Servers to link to',
   hook_folders: 'Folders outside the app',
   group_by: 'Group sessions by',
   'recovery.default': 'After a reboot',
@@ -38,6 +37,7 @@ const LABELS: Record<string, string> = {
   'alerts.browser': 'Alerts in the open page',
   'alerts.phone': 'Web push',
   'alerts.hide_titles': 'Hide details in pop-ups',
+  'alerts.seen_within_minutes': 'Seen needs input within (minutes)',
   'alerts.ntfy.enabled': 'Alerts through ntfy',
   'alerts.ntfy.server': 'Server',
   'alerts.ntfy.topic': 'Topic',
@@ -82,7 +82,7 @@ export function planOf(fields: ConfigField[]): Record<SectionId, Card[]> {
   const isNew = (field: ConfigField) => !known.some((key) => isIn(field, key))
   const cardsOf = ({ id, groups }: (typeof SECTIONS)[number]): Card[] =>
     [
-      ...groups.map(({ title, keys }) => ({ title, parts: partsOf(keys.flatMap((key) => fields.filter((f) => isIn(f, key)))) })),
+      ...groups.map(({ title, keys }) => ({ title, parts: partsOf(keys.flatMap((key) => fields.filter((f) => isIn(f, key) && sectionOfKey(f.path) === id))) })),
       { title: 'More', parts: partsOf(fields.filter((field) => isNew(field) && sectionOfKey(field.path) === id)) },
     ].filter(({ parts }) => parts.length > 0)
   return Object.fromEntries(SECTIONS.map((section) => [section.id, cardsOf(section)])) as Record<SectionId, Card[]>

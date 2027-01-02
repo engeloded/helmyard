@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { checkTerminal } from '../api/client'
 
 /**
@@ -21,4 +21,19 @@ export function useTerminalReturn(sessionId: string, hasEnded: boolean, viewedAt
         askingRef.current = false
       })
   }, [sessionId, hasEnded, viewedAt])
+}
+
+/** Replace the terminal when a known run changes. First learning its ID leaves the terminal alone. */
+export function useTerminalGeneration(sessionId: string, runID: string | undefined): number {
+  const previousRun = useRef<{ sessionId: string; runID: string } | null>(null)
+  const [generation, setGeneration] = useState(0)
+  useEffect(() => {
+    if (!runID) return
+    const previous = previousRun.current
+    previousRun.current = { sessionId, runID }
+    if (previous?.sessionId === sessionId && previous.runID !== runID) {
+      setGeneration((current) => current + 1)
+    }
+  }, [sessionId, runID])
+  return generation
 }

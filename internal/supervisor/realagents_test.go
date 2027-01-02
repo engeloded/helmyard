@@ -1,13 +1,15 @@
 //go:build realagents && linux
 
 // These tests run the real claude and codex programs and so cost model turns: two for each
-// of the four cases of TestRealAgents, and one for each agent in TestRealAgentsFolders. They never run by default. Run them with a clean environment, so that no
-// agent reports to anything that variables of the calling shell point at:
+// of the four cases of TestRealAgents, one for each agent in TestRealAgentsFolders, one in
+// TestRealAgentsNumberedChoice, four in TestRealAgentsLongMessageInALowWindow and two in
+// TestRealAgentsEditALongMessageInALowWindow. They never run by default. Run them with a clean
+// environment, so that no agent reports to anything that variables of the calling shell point at:
 //
 //	go test -c -tags realagents -o /tmp/hy-real.test ./internal/supervisor
 //	env -i HOME="$HOME" PATH="$PATH" TERM=xterm-256color /tmp/hy-real.test -test.v -test.run TestRealAgents
 //
-// HELMYARD_REAL_CODEX_MODEL sets the Codex model; without it Codex uses its default. The
+// SESSIONBAY_REAL_CODEX_MODEL sets the Codex model; without it Codex uses its default. The
 // agents keep their conversations in the user's home, as they always do.
 package supervisor
 
@@ -16,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,10 +28,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/procfs"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tmux"
+	"github.com/google/uuid"
+
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 const (
@@ -43,7 +49,7 @@ const wrapperScript = "#!/bin/sh\n\"$@\"\nstatus=$?\nexit $status\n"
 func cleanEnvironment(t *testing.T) {
 	t.Helper()
 	// Only these may be set: anything else could point an agent at a system that is in use.
-	allowed := []string{"HOME", "PATH", "TERM", "LANG", "USER", "SHELL", "HELMYARD_REAL_CODEX_MODEL"}
+	allowed := []string{"HOME", "PATH", "TERM", "LANG", "USER", "SHELL", "SESSIONBAY_REAL_CODEX_MODEL"}
 	for _, kv := range os.Environ() {
 		if key, _, _ := strings.Cut(kv, "="); !slices.Contains(allowed, key) {
 			t.Fatalf("%s is set: run this with a clean environment, as the file's comment says", key)
@@ -94,7 +100,7 @@ func newRealRig(t *testing.T, kind store.Harness, wrapped bool) (*realRig, strin
 		command = []string{"codex", "--disable", "hooks", "--disable", "memories",
 			"-c", "check_for_update_on_startup=false", "-c", `model_reasoning_effort="low"`,
 			"-c", fmt.Sprintf(`projects={%q={trust_level="trusted"}}`, r.work)}
-		model = os.Getenv("HELMYARD_REAL_CODEX_MODEL")
+		model = os.Getenv("SESSIONBAY_REAL_CODEX_MODEL")
 	}
 	if wrapped {
 		script := filepath.Join(dir, "wrapper")
@@ -200,7 +206,7 @@ func (r *realRig) await(row store.Session, what string, ok func() bool) {
 			r.tmux("send-keys", "-t", "="+row.TmuxSession+":", "Enter")
 			answered = true
 		}
-		if time.Now().After(deadline) || strings.Contains(shown, "[helmyard] The agent ended") {
+		if time.Now().After(deadline) || strings.Contains(shown, "[sessionbay] The agent ended") {
 			r.t.Fatalf("gave up: %s\nscreen:\n%s", what, shown)
 		}
 	}
@@ -461,4 +467,141 @@ func TestRealAgentsFolders(t *testing.T) {
 			return err == nil && pid == 0
 		})
 	})
+}
+
+// One turn: a permission request of Claude has a line that takes text, where a digit is text too. A
+// tap on another line is still an answer.
+func TestRealAgentsNumberedChoice(t *testing.T) {
+	cleanEnvironment(t)
+	r, model := newRealRig(t, store.HarnessClaude, false)
+	r.spec.Command = append(slices.Clone(r.spec.Command), "--permission-mode", "default")
+	r.agents["real"] = r.spec
+	req := r.request("real")
+	req.Model, req.Prompt = model, "Run exactly this one Bash command and nothing else: gh pr view 1 --json state"
+	row := r.launched(req)
+	var got AgentScreen
+	asks := func(line string) {
+		t.Helper()
+		r.await(row, line, func() bool {
+			r.reconcile()
+			var err error
+			if got, err = r.AgentScreen(ctx, row.ID); err != nil {
+				t.Fatal(err)
+			}
+			return strings.Contains(got.Text, line)
+		})
+	}
+	press := func(key string) {
+		t.Helper()
+		if why, err := r.PressDialogKey(ctx, row.ID, key, Seen{Text: got.Text, Reading: got.Reading}); why != "" || err != nil {
+			t.Fatalf("%s: %q, %v\n%s", key, why, err, r.screen(row))
+		}
+	}
+	asks("❯ 1. Yes")
+	press("Down")
+	asks("❯ 2. Yes, and don’t ask again for: gh pr")
+	press("1")
+	if shown := r.screen(row); strings.Contains(shown, "Do you want to proceed?") {
+		t.Fatalf("it still asks:\n%s", shown)
+	}
+	raw, err := os.ReadFile(r.transcript(r.row(row.ID)))
+	if err != nil || strings.Contains(string(raw), "doesn't want to proceed") {
+		t.Fatalf("it was not approved: %v", err)
+	}
+}
+
+// Two turns for each way in which Claude draws: messages that are higher than its message box, while a small
+// terminal has the session open and right after that was closed, which leaves the window small.
+func TestRealAgentsLongMessageInALowWindow(t *testing.T) {
+	cleanEnvironment(t)
+	for name, full := range map[string]string{"full screen": "1", "inline": "0"} {
+		t.Run(name, func(t *testing.T) { longMessages(t, full) })
+	}
+}
+
+func longMessages(t *testing.T, full string) {
+	r, model := newRealRig(t, store.HarnessClaude, false)
+	r.spec.Env = map[string]string{"CLAUDE_CODE_NO_FLICKER": full}
+	r.agents["real"] = r.spec
+	r.cfg.Questions = func(string, time.Time) (bool, error) { return false, nil }
+	req := r.request("real")
+	req.Model, req.Prompt = model, ""
+	row := r.launched(req)
+	r.ready(row)
+	const cols, rows = 45, 20
+	terminal, err := r.cfg.Tmux.Attach(row.TmuxSession, cols, rows, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer terminal.Close()
+	go func() { _, _ = io.Copy(io.Discard, terminal) }()
+	ask := func(format string) string {
+		out, err := exec.Command("tmux", "-S", r.cfg.Tmux.Socket(), "display-message", "-p", "-t", "="+row.TmuxSession+":", format).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	size := func() string { return ask("#{window_width}x#{window_height}") }
+	if got := ask("#{alternate_on}"); got != full {
+		t.Fatalf("Claude draws a full screen: %s, want %s", got, full)
+	}
+	low := fmt.Sprintf("%dx%d", cols, rows-1) // tmux has a line of its own
+	r.await(row, "the size of the terminal", func() bool { return size() == low })
+	text := firstPrompt + " and take no notice of these made up words: " + words(620)
+	send := func(what string) {
+		t.Helper()
+		sent, err := r.SendFromChat(ctx, row.ID, uuid.NewString(), UserMessage{Text: text})
+		if err != nil || sent.Outcome != store.MessageDelivered {
+			t.Fatalf("%s: %q %q, %v\n%s", what, sent.Outcome, sent.Reason, err, r.screen(row))
+		}
+	}
+	send("with a terminal")
+	r.await(row, "the size of the terminal again", func() bool { return size() == low })
+	r.awaitOK(row)
+	r.ready(row)
+	if err := terminal.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := size(); got != low {
+		t.Fatalf("the window has %s without its terminal", got)
+	}
+	send("after the terminal was closed")
+	r.awaitOK(row)
+}
+
+// Two turns: a long message and the one that takes its place, while a small terminal has the session open.
+func TestRealAgentsEditALongMessageInALowWindow(t *testing.T) {
+	cleanEnvironment(t)
+	r, model := newRealRig(t, store.HarnessClaude, false)
+	r.cfg.Questions = func(string, time.Time) (bool, error) { return false, nil }
+	req := r.request("real")
+	req.Model, req.Prompt = model, ""
+	row := r.launched(req)
+	r.ready(row)
+	terminal, err := r.cfg.Tmux.Attach(row.TmuxSession, 45, 20, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer terminal.Close()
+	go func() { _, _ = io.Copy(io.Discard, terminal) }()
+	long := firstPrompt + " and take no notice of these made up words: " + words(620)
+	if sent, err := r.SendFromChat(ctx, row.ID, uuid.NewString(), UserMessage{Text: long}); err != nil || sent.Outcome != store.MessageDelivered {
+		t.Fatalf("%q %q, %v\n%s", sent.Outcome, sent.Reason, err, r.screen(row))
+	}
+	row = r.awaitOK(row)
+	r.ready(row)
+	page, err := chat.Latest(chat.File{ID: row.ConversationID, Path: r.transcript(row), Format: harness.TranscriptFormatClaude})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := slices.IndexFunc(page.Entries, func(e chat.Entry) bool { return e.Kind == chat.KindUser && e.Text == long })
+	if at < 0 {
+		t.Fatal("the message is not in the conversation")
+	}
+	got, err := r.EditFromChat(ctx, row.ID, uuid.NewString(), MessageRef{page.Conversation, page.Entries[at].ID}, UserMessage{Text: firstPrompt})
+	if err != nil || !got.WentBack || got.Outcome != store.MessageDelivered {
+		t.Fatalf("%+v, %v\n%s", got, err, r.screen(row))
+	}
+	r.awaitOK(row)
 }

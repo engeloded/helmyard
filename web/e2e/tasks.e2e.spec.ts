@@ -4,7 +4,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import * as readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { authenticate, daemonApi, loadState } from './helpers'
+import { authenticate, daemonApi, loadState, openSessionList } from './helpers'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
 
@@ -48,7 +48,7 @@ test.describe('with Jira', () => {
 
   test.beforeAll(async () => {
     test.setTimeout(180_000)
-    dir = fs.mkdtempSync('/tmp/helmyard-jira-')
+    dir = fs.mkdtempSync('/tmp/sessionbay-jira-')
     const program = path.join(dir, 'fakejira')
     cp.execFileSync('go', ['build', '-p', '2', '-o', program, './web/e2e/fakejira'], { cwd: REPO, stdio: 'inherit' })
     const cert = path.join(dir, 'cert.pem')
@@ -171,7 +171,7 @@ test.describe('with Jira', () => {
     expect(violations).toEqual([])
   })
 
-  test('starts by the main button with the edited prompt, under its ticket and epic', async ({ page }) => {
+  test('starts by the main button with the edited prompt, under its ticket and epic', async ({ page, isMobile }) => {
     await openTasks(page)
     await row(page, 'AB-2').getByRole('button', { name: 'Build' }).click()
     const prompt = dialog(page).getByLabel('Prompt')
@@ -182,8 +182,15 @@ test.describe('with Jira', () => {
     await agentGot(EDITED)
 
     await page.goto(run.state.baseURL + '/')
-    const group = page.getByRole('main').getByRole('region', { name: 'Checkout' })
+    await openSessionList(page)
+    // The compact roster groups by status, with the ticket's epic still recorded by the daemon.
+    const main = page.getByRole('main')
+    const group = isMobile ? main.getByRole('navigation', { name: 'Sessions' }) : main.getByRole('region', { name: 'Checkout' })
     await expect(group.locator(`[data-session="${id}"]`)).toBeVisible()
+    if (isMobile) {
+      const snapshot = await daemonApi().get<{ groups: { title: string; session_ids: string[] }[] }>('/sessions/derived')
+      expect(snapshot.groups).toEqual(expect.arrayContaining([expect.objectContaining({ title: 'Checkout', session_ids: [id] })]))
+    }
     await openTasks(page)
     await expect(row(page, 'AB-2').locator(`[data-session="${id}"]`)).toBeVisible()
     await row(page, 'AB-2').getByRole('button', { name: 'Build' }).click()
@@ -198,10 +205,8 @@ test.describe('with Jira', () => {
     await row(page, 'AB-3').getByRole('button', { name: 'Build' }).click()
     const id = await launched(page)
     const panel = isMobile ? page.getByRole('dialog', { name: 'Files and timeline' }) : page.getByRole('complementary', { name: 'Files and timeline' })
-    if (isMobile) {
-      await page.getByRole('button', { name: 'Session actions' }).click()
-      await page.getByRole('button', { name: 'Files and timeline' }).click()
-    }
+    if (isMobile) await page.getByRole('button', { name: 'Session actions' }).click()
+    await page.getByRole('button', { name: 'Files and timeline' }).click()
     const ticket = panel.getByRole('region', { name: 'Ticket' })
     await expect(ticket.getByRole('link', { name: 'The total is wrong', exact: true })).toBeVisible()
     await ticket.getByRole('button', { name: 'Unlink' }).click()

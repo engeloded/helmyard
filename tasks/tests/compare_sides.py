@@ -61,8 +61,8 @@ class Side:
         tasks = str(self.clone / settings["files"]["folder"])
         self.env |= (
             {"TASK_CORE_DEVELOP_CHECKOUT": str(self.clone), "TASK_CORE_TASKS_DIR": tasks} if old else
-            {"HELMYARD_TASKS_SETTINGS": str(config), "HELMYARD_TASKS_OWN_FOLDERS": str(self.home),
-             "HELMYARD_TASKS_BOARDS": str(self.home / "boards"), "HELMYARD_TASKS_SERVER": "1"}
+            {"SESSIONBAY_TASKS_SETTINGS": str(config), "SESSIONBAY_TASKS_OWN_FOLDERS": str(self.home),
+             "SESSIONBAY_TASKS_BOARDS": str(self.home / "boards"), "SESSIONBAY_TASKS_SERVER": "1"}
         )
         self.base = ""
 

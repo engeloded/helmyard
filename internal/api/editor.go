@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -13,15 +14,16 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/sessionbay/internal/editor"
 )
 
 const (
 	// editorHint is how the user looks after an editor that does not run.
-	editorHint = "helmyard editor status"
+	editorHint = "sessionbay editor status"
 
 	editorLogin = `<!DOCTYPE html>
-<html lang="en"><meta charset="utf-8"><title>Helmyard</title>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SessionBay</title>
+` + pageStyle + `
 <p>Not logged in. <a href="/login" target="_top">Log in</a>, then open this page again.</p>
 </html>
 `
@@ -45,7 +47,7 @@ func (s *Server) editorState() editor.State {
 
 func (s *Server) editorHealth() map[string]bool {
 	state := s.editorState()
-	return map[string]bool{"installed": state.Installed, "running": state.Running()}
+	return map[string]bool{"installed": state.Installed, "running": state.Running() && !editor.Switching(s.cfg.DataDir)}
 }
 
 // refuseEditor answers a browser without a login. What asks is often a frame of the app.
@@ -67,7 +69,11 @@ func (s *Server) editorHandler() http.Handler {
 	proxy := s.editorProxy()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.editorState().Installed {
-			http.Error(w, "VS Code is not installed. To install it: Settings, or helmyard editor install", http.StatusNotFound)
+			http.Error(w, "VS Code is not installed. To install it: Settings, or sessionbay editor install", http.StatusNotFound)
+			return
+		}
+		if editor.Switching(s.cfg.DataDir) {
+			http.Error(w, "VS Code is restarting for an update", http.StatusServiceUnavailable)
 			return
 		}
 		done, ok := s.gate.begin()
@@ -94,12 +100,15 @@ func (s *Server) editorProxy() http.Handler {
 		},
 		Transport: &http.Transport{
 			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+				if editor.Switching(s.cfg.DataDir) {
+					return nil, errors.New("VS Code is restarting")
+				}
 				return editor.Dialer(s.editorState().Socket)(ctx, network, address)
 			},
 		},
 		ModifyResponse: s.cleanEditorAnswer,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			if r.Context().Err() != nil { // the browser left, or was logged out
+			if r.Context().Err() != nil || errors.Is(err, errLoginEnded) { // the browser left, or was logged out
 				w.WriteHeader(http.StatusServiceUnavailable)
 				return
 			}

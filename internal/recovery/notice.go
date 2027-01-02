@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // maxNamed keeps the notice short. It is passed as one argument of the agent's program.

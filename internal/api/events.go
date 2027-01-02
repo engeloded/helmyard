@@ -11,8 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/overview"
-	"github.com/engeloded/helmyard/internal/store"
+	contain "github.com/engeloded/sessionbay/internal/guard" // guard is who may ask, here
+	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const (
@@ -77,7 +78,9 @@ func (s *Server) eventQuery(query url.Values) (q eventQuery, err error) {
 	if err != nil {
 		return q, err
 	}
-	q.filter.Limit = max(1, int(limit))
+	if limit <= maxEventPage { // positive refused more; said again where the number gets smaller
+		q.filter.Limit = max(1, int(limit))
+	}
 	q.filter.Standing = query.Get("standing") == "true"
 	for kind := range strings.SplitSeq(query.Get("kind"), ",") {
 		if kind == "" {
@@ -207,7 +210,7 @@ func (s *Server) eventStream(w http.ResponseWriter, r *http.Request) {
 		events := make(chan Event)
 		go func() {
 			defer close(events)
-			s.followEvents(ctx, query, events)
+			_ = contain.Do("following events", func() error { s.followEvents(ctx, query, events); return nil })
 		}()
 		return events, cancel
 	}

@@ -10,12 +10,12 @@ import sys
 
 import pytest
 
-from helmyard_tasks import cli, release_report
-from helmyard_tasks.catalog import TestLabelRule
-from helmyard_tasks.errors import CatalogError, TaskCoreError
-from helmyard_tasks.files_backend import LOCK_NAME, FilesBackend
-from helmyard_tasks.history import history_path, render_history_reference
-from helmyard_tasks.model import Priority, TicketStatus
+from sessionbay_tasks import cli, release_report
+from sessionbay_tasks.catalog import TestLabelRule
+from sessionbay_tasks.errors import CatalogError, TaskCoreError
+from sessionbay_tasks.files_backend import LOCK_NAME, FilesBackend
+from sessionbay_tasks.history import history_path, render_history_reference
+from sessionbay_tasks.model import Priority, TicketStatus
 from tests.stores import new
 from tests.support import CONTRACT, IDS, git, make_ticket, render_ticket, use_opened, write_ticket_file
 

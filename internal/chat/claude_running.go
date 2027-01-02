@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/procfs"
 )
 
 // claudeOutputFile is where Claude Code has a command write, named after the task.

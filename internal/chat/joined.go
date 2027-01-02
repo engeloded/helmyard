@@ -8,7 +8,7 @@ import (
 	"os"
 	"strconv"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // joined reads the parts of files that a conversation is made of as one. What the user took back
@@ -112,6 +112,19 @@ func (j *joined) ReadAt(p []byte, offset int64) (n int, err error) {
 		offset = 0
 	}
 	return n, io.EOF
+}
+
+// partStart is the first logical byte of the same transcript part as offset.
+func (j *joined) partStart(offset int64) int64 {
+	var start int64
+	for _, part := range j.parts {
+		end := start + part.end - part.start
+		if offset < end {
+			return start
+		}
+		start = end
+	}
+	return start
 }
 
 func (j *joined) Close() error {

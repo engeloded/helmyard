@@ -6,7 +6,7 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // settingsTable are the routes of the settings of a board, where the project's source keeps some. The text

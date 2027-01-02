@@ -8,9 +8,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/engeloded/sessionbay/internal/agentname"
+	"github.com/engeloded/sessionbay/internal/remote"
 )
 
-const tagged = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"'/old/helmyard' hook claude # helmyard-hook"}]}]}}`
+const tagged = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"'/old/sessionbay' hook claude # sessionbay-hook"}]}]}}`
 
 func (r *rig) purge(words string) error {
 	r.host.In, r.host.lines = strings.NewReader(words), nil
@@ -23,7 +26,7 @@ func (r *rig) exists(path string) bool {
 	return err == nil
 }
 
-func TestPurgeLeavesWhatIsNotHelmyards(t *testing.T) {
+func TestPurgeLeavesWhatIsNotSessionBays(t *testing.T) {
 	r := newRig(t)
 	r.check(r.install())
 	p := r.paths()
@@ -76,12 +79,77 @@ func TestPurgeFollowsLinkedFolders(t *testing.T) {
 	}
 }
 
+// What the daemon keeps of sessions and of Browser is data too, logins of websites among it.
+func TestPurgeDeletesWhatTheDaemonKeeps(t *testing.T) {
+	r := newRig(t)
+	data := filepath.Join(r.home, ".local", "share", "sessionbay")
+	r.check(agentname.Write(data, "one", agentname.Handover{Name: "a name"}))
+	for _, name := range []string{
+		"names/.name-1", "browser/profiles/1.2.3/work/Cookies", "browser/runtime/lock", "context-limits.json", "builtin-commands.json",
+		"builtin-commands.json.home/.claude/a", "pulls-cache.json", ".pulls-cache-1", ".context-limits.json-1", ".builtin-commands.json-1",
+	} {
+		r.write(filepath.Join(data, filepath.FromSlash(name)), "x")
+	}
+	r.check(r.install())
+	r.check(r.purge("delete\n"))
+	if r.exists(data) {
+		t.Errorf("left %q", names(r.tree()))
+	}
+}
+
+// The data folder can be one that the user has other things in, also under the same plain words.
+func TestPurgeInASharedFolder(t *testing.T) {
+	r := newRig(t)
+	data, away := filepath.Join(r.home, "project"), filepath.Join(r.home, "away")
+	r.host.Env["SESSIONBAY_DATA_DIR"] = data
+	mine := []string{
+		"project/browser/src/main.ts", "project/names/girls.json", "project/names/list.txt", "project/names.txt", "project/browser-old/a",
+		"project/.pulls-cache", "project/context-limits.json.bak", "away/profiles/a",
+	}
+	for _, name := range mine {
+		r.write(filepath.Join(r.home, filepath.FromSlash(name)), `{"name": 1, "mine": true}`)
+	}
+	r.write(filepath.Join(data, "names", "alice.json"), `{"name": "Alice"}`)
+	r.check(agentname.Write(data, "one", agentname.Handover{Name: "a name"}))
+	r.write(filepath.Join(data, "browser", "profiles", "1.2.3", "work", "Cookies"), "x")
+	r.check(os.Symlink(away, filepath.Join(data, "browser", "profiles", "1.2.3", "linked")))
+	r.check(r.install())
+	r.check(r.purge("delete\n"))
+	for _, name := range mine {
+		if !r.exists(filepath.Join(r.home, filepath.FromSlash(name))) {
+			t.Errorf("%s is gone", name)
+		}
+	}
+	for _, name := range []string{"browser/profiles", "names/one.json"} {
+		if r.exists(filepath.Join(data, filepath.FromSlash(name))) {
+			t.Errorf("%s is left", name)
+		}
+	}
+	if !strings.Contains(r.out.String(), "in "+filepath.Join(data, "browser")+": profiles") || !strings.Contains(r.out.String(), "stays: alice.json, girls.json, list.txt") {
+		t.Errorf("%s", r.out)
+	}
+}
+
+// A link can lead to anybody's folder, and a file is no folder of SessionBay's.
+func TestPurgeLeavesALinkInPlaceOfAFolder(t *testing.T) {
+	r := newRig(t)
+	data, away := r.paths().data, filepath.Join(r.home, "away")
+	r.write(filepath.Join(away, "profiles", "a"), "mine")
+	r.write(filepath.Join(data, "names"), "mine")
+	r.check(os.Symlink(away, filepath.Join(data, "browser")))
+	r.check(r.install())
+	r.check(r.purge("delete\n"))
+	if !r.exists(filepath.Join(away, "profiles", "a")) || !r.exists(filepath.Join(data, "names")) || !strings.Contains(r.out.String(), "stays: browser, names") || !strings.Contains(r.out.String(), "left: "+away+", which was linked to") {
+		t.Errorf("%s", r.out)
+	}
+}
+
 // The token stands in the usual folder also when the configuration does not.
 func TestPurgeWithAConfigurationElsewhere(t *testing.T) {
 	r := newRig(t)
 	config := filepath.Join(r.home, "etc", "work.yaml")
-	r.host.Env["HELMYARD_CONFIG"] = config
-	token, mine := filepath.Join(r.home, ".config", "helmyard", "jira-token"), filepath.Join(r.home, "etc", "other")
+	r.host.Env["SESSIONBAY_CONFIG"] = config
+	token, mine := filepath.Join(r.home, ".config", "sessionbay", "jira-token"), filepath.Join(r.home, "etc", "other")
 	backup := config + ".backup-20260102T030405.000000001Z"
 	for _, path := range []string{config, token, mine, backup} {
 		r.write(path, "x")
@@ -121,14 +189,14 @@ func TestHooksThatNoManifestListsGoToo(t *testing.T) {
 	r.write(chosen, tagged)
 	r.check(r.uninstall(Removal{}))
 	for _, path := range []string{usual, chosen} {
-		if strings.Contains(r.read(path), "helmyard-hook") {
+		if strings.Contains(r.read(path), "sessionbay-hook") {
 			t.Errorf("%s has our hook", path)
 		}
 	}
 	// Also when nothing is installed any more.
 	r.write(usual, tagged)
 	r.check(r.uninstall(Removal{}))
-	if strings.Contains(r.read(usual), "helmyard-hook") {
+	if strings.Contains(r.read(usual), "sessionbay-hook") {
 		t.Error("the hook stays without a manifest")
 	}
 }
@@ -157,7 +225,7 @@ func TestLingerIsAskedFirstAndNeverStopsTheUninstall(t *testing.T) {
 			if !strings.Contains(r.out.String(), "warning") || !r.linger {
 				t.Errorf("%s", r.out)
 			}
-			if got := names(r.tree()); !slices.Equal(got, []string{".", ".local", ".local/share", ".local/share/helmyard"}) {
+			if got := names(r.tree()); !slices.Equal(got, []string{".", ".local", ".local/share", ".local/share/sessionbay"}) {
 				t.Errorf("left %q", got)
 			}
 		})
@@ -186,9 +254,9 @@ func TestUninstallInsideASessionIsRefused(t *testing.T) {
 	r := newRig(t)
 	r.check(r.install())
 	before := r.tree()
-	r.host.Env["HELMYARD_SESSION_ID"] = "abc"
+	r.host.Env["SESSIONBAY_SESSION_ID"] = "abc"
 	err := r.uninstall(Removal{StopSessions: true})
-	if err == nil || !strings.Contains(err.Error(), "inside a Helmyard session") || len(r.calls) != 0 || !maps.Equal(before, r.tree()) {
+	if err == nil || !strings.Contains(err.Error(), "inside a SessionBay session") || len(r.calls) != 0 || !maps.Equal(before, r.tree()) {
 		t.Errorf("%v %q", err, r.calls)
 	}
 }
@@ -200,10 +268,10 @@ func TestACustomDataFolderIsStillFoundAfterTheUninstall(t *testing.T) {
 			r := newRig(t)
 			r.options.Service = &service
 			custom := filepath.Join(r.home, "my data")
-			r.host.Env["HELMYARD_DATA_DIR"] = custom
+			r.host.Env["SESSIONBAY_DATA_DIR"] = custom
 			r.check(r.install())
 			r.write(filepath.Join(custom, "token"), "x")
-			delete(r.host.Env, "HELMYARD_DATA_DIR")
+			delete(r.host.Env, "SESSIONBAY_DATA_DIR")
 			if dir, err := DataDir(r.home, r.host.Env); err != nil || dir != custom {
 				t.Fatalf("installed: %q %v", dir, err)
 			}
@@ -212,7 +280,7 @@ func TestACustomDataFolderIsStillFoundAfterTheUninstall(t *testing.T) {
 				t.Fatalf("uninstalled: %q %v", dir, err)
 			}
 			r.check(r.purge("delete\n"))
-			if r.exists(custom) || r.exists(filepath.Join(r.home, ".local", "share", "helmyard")) {
+			if r.exists(custom) || r.exists(filepath.Join(r.home, ".local", "share", "sessionbay")) {
 				t.Errorf("left %q", names(r.tree()))
 			}
 			if dir, _ := DataDir(r.home, r.host.Env); dir == custom {
@@ -289,5 +357,55 @@ func TestPurgeDeletesChatResults(t *testing.T) {
 	r.check(r.purge("delete\n"))
 	if r.exists(filepath.Join(p.data, "chat-results")) {
 		t.Error("message text is left")
+	}
+}
+
+func TestPurgeDeletesTheServerID(t *testing.T) {
+	r := newRig(t)
+	p := r.paths()
+	r.check(r.install())
+	r.write(filepath.Join(p.data, "server-id"), "made up")
+	r.check(r.purge("delete\n"))
+	if r.exists(p.data) {
+		t.Error("the data folder is left")
+	}
+}
+
+func TestPurgeDeletesTheKeysToOtherServers(t *testing.T) {
+	r := newRig(t)
+	p := r.paths()
+	r.check(r.install())
+	r.write(filepath.Join(p.data, "servers", "abcdef", "key"), "made up")
+	r.check(r.purge("delete\n"))
+	if r.exists(p.data) {
+		t.Error("the data folder is left")
+	}
+}
+
+func TestPurgeDeletesTheRecordOfTheRemoteAccess(t *testing.T) {
+	r := newRig(t)
+	p := r.paths()
+	r.check(r.install())
+	r.write(filepath.Join(p.data, remote.RecordFile), "made up")
+	r.write(filepath.Join(p.data, remote.TemporaryPrefix+"123"), "cut off")
+	r.check(r.purge("delete\n"))
+	if r.exists(p.data) {
+		t.Error("the data folder is left")
+	}
+}
+
+// What the user set up outside still leads here, and only they can remove it.
+func TestUninstallSaysThatTheProxyStays(t *testing.T) {
+	const said = "proxy or tunnel is not changed"
+	for _, has := range []bool{false, true} {
+		r := newRig(t)
+		r.check(r.install())
+		if has {
+			r.write(filepath.Join(r.paths().data, remote.RecordFile), "made up")
+		}
+		r.check(r.uninstall(Removal{}))
+		if got := r.out.String(); strings.Contains(got, said) != has {
+			t.Errorf("record %v: %s", has, got)
+		}
 	}
 }

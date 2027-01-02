@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 const codexTrust = " Folder access\n /work/new\n\n Trust this folder? Codex can read, edit, and run files here.\n\n › 1. Trust and continue\n   2. Back\n\n enter continue · esc back\n"
@@ -60,6 +60,7 @@ func TestStartQuestionIsAnsweredInChat(t *testing.T) {
 	k.fresh(t)
 	k.in(t, "", "", time.Time{})
 	k.view = harness.Screen{Styled: codexTrust, CursorX: 1, CursorY: 5}
+	k.closesOnEnter()
 	got = read(t)
 	changed := Seen{Text: strings.Replace(seen(k.view), "Back", "Quit", 1), Reading: got.Reading}
 	if refusal, err := k.PressDialogKey(ctx, k.row.ID, "1", changed); err != nil || refusal != store.RefusedQuestion || len(k.keys) > 0 {
@@ -67,6 +68,57 @@ func TestStartQuestionIsAnsweredInChat(t *testing.T) {
 	}
 	if refusal, err := k.PressDialogKey(ctx, k.row.ID, "1", Seen{Text: seen(k.view), Reading: got.Reading}); refusal != "" || err != nil || strings.Join(k.keys, " ") != "Enter" {
 		t.Fatalf("%q, %v; pressed %q", refusal, err, k.keys)
+	}
+}
+
+func TestGenericStartupChoiceUsesEntireScreen(t *testing.T) {
+	k := newTalk(t)
+	k.in(t, "", "", time.Time{})
+	const question = "Trust this repository?\n\n /work/new\n\n Files here can run code without asking. Learn more\n\n ❯ No, exit\n   Yes, I trust this repository\n\n enter to confirm · esc to cancel"
+	k.view = harness.Screen{Styled: question + "\n\n", CursorX: 1, CursorY: 6}
+	got, err := k.AgentScreen(ctx, k.row.ID)
+	if err != nil || !got.Start || got.Cut || !strings.Contains(got.Text, "Trust this repository?") {
+		t.Fatalf("question in Chat: %+v, %v", got, err)
+	}
+	seen := Seen{got.Text, got.Reading}
+	k.view.Styled = " Another checkout is affected.\n" + k.view.Styled
+	if why, err := k.ChooseDialogLine(ctx, k.row.ID, "Yes, I trust this repository", seen); why != store.RefusedQuestion || err != nil || len(k.keys) != 0 {
+		t.Fatalf("changed scope: %q, %v; pressed %q", why, err, k.keys)
+	}
+	k.view.Styled = question + "\n\n"
+	k.view.Roomy = true
+	k.view.Styled = strings.Replace(question, "Files here can run code without asking. Learn more", "More details…", 1) + "\n\n"
+	if screen, err := k.AgentScreen(ctx, k.row.ID); err != nil || screen.Start {
+		t.Fatalf("truncated question is actionable: %+v, %v", screen, err)
+	}
+	if why, err := k.PressDialogKey(ctx, k.row.ID, "Enter", seenNow(k.Supervisor, k.view.Styled)); why != store.RefusedQuestion || err != nil || len(k.keys) != 0 {
+		t.Fatalf("truncated prompt: %q, %v; pressed %q", why, err, k.keys)
+	}
+	k.view.Styled = question + "\n\n"
+	k.view.CursorY = 11
+	if why, err := k.PressDialogKey(ctx, k.row.ID, "Enter", seen); why != store.RefusedQuestion || err != nil || len(k.keys) != 0 {
+		t.Fatalf("printed output: %q, %v; pressed %q", why, err, k.keys)
+	}
+	k.view.CursorY = 6
+	if why, err := k.ChooseDialogLine(ctx, k.row.ID, "/work/new", seen); why != store.RefusedQuestion || err != nil || len(k.keys) != 0 {
+		t.Fatalf("non-option: %q, %v; pressed %q", why, err, k.keys)
+	}
+	if why, err := k.PressDialogKey(ctx, k.row.ID, "y", seen); why != store.RefusedQuestion || err != nil || len(k.keys) != 0 {
+		t.Fatalf("unadvertised key: %q, %v; pressed %q", why, err, k.keys)
+	}
+	k.onKey = func(key string) error {
+		if key == "Down" {
+			k.view.Styled = strings.NewReplacer("❯ No", "  No", "  Yes", "❯ Yes").Replace(k.view.Styled)
+			k.view.CursorY = 7
+		}
+		return nil
+	}
+	if why, err := k.ChooseDialogLine(ctx, k.row.ID, "Yes, I trust this repository", seen); why != "" || err != nil || strings.Join(k.keys, " ") != "Down Enter" {
+		t.Fatalf("choose: %q, %v; pressed %q", why, err, k.keys)
+	}
+	after := Seen{k.view.Styled, got.Reading}
+	if why, err := k.PressDialogKey(ctx, k.row.ID, "Enter", after); why != store.RefusedAnswered || err != nil || len(k.keys) != 2 {
+		t.Fatalf("repeated answer: %q, %v; pressed %q", why, err, k.keys)
 	}
 }
 
@@ -213,6 +265,10 @@ func TestAnotherDialogInANewSession(t *testing.T) {
 		k := newSession(t)
 		opensMenu(t, k.Supervisor, k.row.ID, screens[name])
 		k.view = harness.Screen{Styled: now, CursorX: 1, CursorY: 3}
+		start, known, err := k.StartScreen(ctx, k.row.ID)
+		if err != nil || !known || start.Wait.Kind == harness.StartupChoiceKind {
+			t.Fatalf("a later menu must not become a startup wait: %+v, %v, %v", start, known, err)
+		}
 		got, err := k.AgentScreen(ctx, k.row.ID)
 		if err != nil || got.Hold != HoldNone || got.Text != "" {
 			t.Fatalf("%s: %+v, %v", name, got, err)
@@ -235,6 +291,7 @@ func TestNumberInHooksReview(t *testing.T) {
 		}
 		return nil
 	}
+	k.closesOnEnter()
 	got, err := k.AgentScreen(ctx, k.row.ID)
 	if err != nil || !got.Start {
 		t.Fatalf("%+v, %v", got, err)
@@ -333,6 +390,7 @@ func TestHooksReviewWithAConversation(t *testing.T) {
 		}
 		return nil
 	}
+	k.closesOnEnter()
 	got, err := k.AgentScreen(ctx, k.row.ID)
 	if err != nil || !got.Start || got.Cut {
 		t.Fatalf("%+v, %v", got, err)
@@ -369,6 +427,7 @@ func TestTrustOfCodex(t *testing.T) {
 			}
 			return nil
 		}
+		k.closesOnEnter()
 		got, err := k.AgentScreen(ctx, k.row.ID)
 		if err != nil || !got.Start || got.Cut {
 			t.Fatalf("%s: %+v, %v", name, got, err)

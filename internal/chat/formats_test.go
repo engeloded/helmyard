@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/letter"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/letter"
 )
 
 // show is what a line gives, without its time.
@@ -116,7 +116,7 @@ func TestClaudeLines(t *testing.T) {
 		{"news of it while working", `{"type":"attachment","attachment":{"type":"queued_command","prompt":"` + news + `"}}`, `{"id":"","kind":"tool","result":{"for":"t1","task":"a7","status":"done"}}`, ""},
 		{"known bookkeeping", `{"type":"file-history-snapshot"}`, "", ""},
 		{"a new type", `{"type":"hologram"}`, "", ""},
-		{"a list", `[1]`, "", ""},
+		{"a list", `[1]`, `{"id":"","kind":"unknown","why":"shape"}`, ""},
 	})
 }
 

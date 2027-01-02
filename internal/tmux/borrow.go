@@ -2,7 +2,6 @@ package tmux
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"strconv"
@@ -16,7 +15,7 @@ const (
 	// user had scrolled to.
 	LowRows = 24
 	// borrowedOption is on a window while it is borrowed, and names the loan.
-	borrowedOption = "@helmyard_borrowed"
+	borrowedOption = "@sessionbay_borrowed"
 	giveBackTries  = 3
 	giveBackPause  = 100 * time.Millisecond
 )
@@ -40,20 +39,31 @@ func (s *Server) CanBorrowRows(ctx context.Context, pane Pane) (bool, error) {
 	if !validPane.MatchString(pane.ID) {
 		return false, fmt.Errorf("tmux: %q is not an exact pane", pane.ID)
 	}
-	out, err := s.ask(ctx, "display-message", "-p", "-t", pane.ID, isLow, ";", "list-clients", "-t", pane.ID, "-F", "#{client_activity}")
+	low, err := s.ask(ctx, "display-message", "-p", "-t", pane.ID, isLow)
 	if err != nil {
 		return false, fmt.Errorf("tmux: borrow rows: %w", err)
 	}
-	low, used, _ := strings.Cut(out, "\n")
-	if low != "1" {
+	if strings.TrimSpace(low) != "1" {
 		return false, nil
+	}
+	if err := s.quiet(ctx, pane); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// quiet is ErrInUse while somebody types in a terminal of the pane's session.
+func (s *Server) quiet(ctx context.Context, pane Pane) error {
+	used, err := s.ask(ctx, "list-clients", "-t", pane.ID, "-F", "#{client_activity}")
+	if err != nil {
+		return fmt.Errorf("tmux: borrow rows: %w", err)
 	}
 	for _, at := range strings.Fields(used) {
 		if n, err := strconv.ParseInt(at, 10, 64); err != nil || time.Since(time.Unix(n, 0)) < terminalQuiet {
-			return false, ErrInUse
+			return ErrInUse
 		}
 	}
-	return true, nil
+	return nil
 }
 
 // BorrowRows makes a lower window that somebody has open in a terminal LowRows high, at its own width,
@@ -63,35 +73,30 @@ func (s *Server) BorrowRows(ctx context.Context, pane Pane) (giveBack func() err
 		return nil, err
 	}
 	ctx = context.WithoutCancel(ctx)
-	// The name keeps the timer of an earlier loan from ending this one.
-	name := rand.Text()
-	back := fmt.Sprintf("set-option -w -u -t %[1]s window-size ; set-option -w -u -t %[1]s %[2]s", pane.ID, borrowedOption)
-	// The timer comes first, so that nothing is borrowed without it. tmux reads its command twice, hence
-	// the doubled marks.
-	borrow := fmt.Sprintf(`set-option -w -t %[1]s %[2]s %[3]s ; run-shell -b -d %[4]d -C 'if-shell -F -t %[1]s "##{==:##{%[2]s},%[3]s}" "%[5]s"' ; resize-window -t %[1]s -y %[6]d ; display-message -p borrowed`,
-		pane.ID, borrowedOption, name, int(borrowedFor.Seconds()), back, LowRows)
-	giveBack = func() error {
-		var err error
-		for try := range giveBackTries {
-			if try > 0 {
-				time.Sleep(giveBackPause)
-			}
-			if _, err = s.ask(ctx, "if-shell", "-F", "-t", pane.ID, "1", back); err == nil {
-				return nil
-			}
-			if gone, _ := s.gone(err); gone {
-				return nil
-			}
+	out, err := s.borrow(ctx, pane, isLow, LowRows)
+	if err != nil || out == "" {
+		return nil, err
+	}
+	return func() error { return s.giveBack(ctx, pane) }, nil
+}
+
+func backCommand(pane Pane) string {
+	return fmt.Sprintf("set-option -w -u -t %[1]s window-size ; set-option -w -u -t %[1]s %[2]s", pane.ID, borrowedOption)
+}
+
+// giveBack gives the window the size of its terminal again.
+func (s *Server) giveBack(ctx context.Context, pane Pane) error {
+	var err error
+	for try := range giveBackTries {
+		if try > 0 {
+			time.Sleep(giveBackPause)
 		}
-		return fmt.Errorf("tmux: give rows back: %w", err)
+		if _, err = s.ask(ctx, "if-shell", "-F", "-t", pane.ID, "1", backCommand(pane)); err == nil {
+			return nil
+		}
+		if gone, _ := s.gone(err); gone {
+			return nil
+		}
 	}
-	out, err := s.ask(ctx, "if-shell", "-F", "-t", pane.ID, isLow, borrow)
-	if err != nil {
-		// tmux may have done it all the same.
-		return nil, errors.Join(fmt.Errorf("tmux: borrow rows: %w", err), giveBack())
-	}
-	if out == "" {
-		return nil, nil
-	}
-	return giveBack, nil
+	return fmt.Errorf("tmux: give rows back: %w", err)
 }

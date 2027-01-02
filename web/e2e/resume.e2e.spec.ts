@@ -76,7 +76,7 @@ test('the New dialog and the palette lead there too', async ({ page }) => {
   await expect(dialog).toBeVisible()
 })
 
-const shot = (page: Page, name: string) => (process.env.HELMYARD_SHOTS ? page.screenshot({ path: `${process.env.HELMYARD_SHOTS}/${name}-${test.info().project.name}.png` }) : undefined)
+const shot = (page: Page, name: string) => (process.env.SESSIONBAY_SHOTS ? page.screenshot({ path: `${process.env.SESSIONBAY_SHOTS}/${name}-${test.info().project.name}.png` }) : undefined)
 
 test('a model is chosen for a new session, and another for going on with it', async ({ page }) => {
   test.slow()

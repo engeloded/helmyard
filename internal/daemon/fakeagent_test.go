@@ -10,16 +10,17 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/google/uuid"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/procfs"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/procfs"
 )
 
 // cliEnv names the built program, which a fake agent runs as a real one would.
-const cliEnv = "HELMYARD_TEST_CLI"
+const cliEnv = "SESSIONBAY_TEST_CLI"
 
 // startQuestion is a file in the home with what a fake agent asks when it starts.
 const startQuestion = "start-question"
@@ -31,6 +32,9 @@ type agentStart struct {
 }
 
 type agent struct {
+	args []string
+	// name is what Claude calls the conversation, and named who said so.
+	name, named                       string
 	harness, conversation, transcript string
 	rollout                           *os.File // Codex keeps its transcript open
 }
@@ -38,13 +42,25 @@ type agent struct {
 // fakeAgent claims its conversation the way the real program does, logs its start and then
 // does what is typed into its terminal.
 func fakeAgent(harness string, args []string) error {
+	if harness == "claude" && slices.Equal(args, []string{"--version"}) {
+		// A version response need not wait for the racing fixture's exit delay.
+		return syscall.Exec("/bin/sh", []string{"sh", "-c", `printf '%s\n' "$1"`, "sh", "2.1.358 (Claude Code)"}, os.Environ())
+	}
+	if harness == "codex" && slices.Equal(args, []string{"app-server"}) {
+		return fakeAppServer()
+	}
 	after := func(option string) string {
 		if i := slices.Index(args, option); i >= 0 && i+1 < len(args) {
 			return args[i+1]
 		}
 		return ""
 	}
-	a := &agent{harness: harness, conversation: after("--resume") + after("--session-id")}
+	a := &agent{harness: harness, conversation: after("--resume") + after("--session-id"), args: args}
+	for _, arg := range args {
+		if name, ok := strings.CutPrefix(arg, "--name="); ok {
+			a.name, a.named = name, "user"
+		}
+	}
 	if harness == "codex" {
 		if a.conversation = after("resume"); a.conversation == "" {
 			a.conversation = uuid.NewString()
@@ -68,7 +84,7 @@ func fakeAgent(harness string, args []string) error {
 	}
 	line, err := json.Marshal(agentStart{
 		PID: os.Getpid(), Args: args, Conversation: a.conversation,
-		Key: os.Getenv("ANTHROPIC_API_KEY"), DataDir: os.Getenv("HELMYARD_DATA_DIR"), Bin: os.Getenv("HELMYARD_BIN"),
+		Key: os.Getenv("ANTHROPIC_API_KEY"), DataDir: os.Getenv("SESSIONBAY_DATA_DIR"), Bin: os.Getenv("SESSIONBAY_BIN"),
 	})
 	if err != nil {
 		return err
@@ -89,6 +105,11 @@ func fakeAgent(harness string, args []string) error {
 			err = a.answer()
 		case "exit":
 			return nil
+		case "rename": // the user's /rename
+			a.name, a.named = strings.Join(words[1:], " "), "user"
+			err = a.writeProcess()
+		case "message": // one of the user, before which the hooks of the launch run
+			err = a.message()
 		case "cli":
 			out, failed := exec.Command(os.Getenv(cliEnv), words[1:]...).CombinedOutput()
 			err = appendTo(filepath.Join(os.Getenv("HOME"), "cli.out"), fmt.Sprintf("%s: %v %s", input.Text(), failed, out))
@@ -121,7 +142,7 @@ func (a *agent) open() error {
 		return err
 	}
 	if a.harness == "codex" {
-		// In the folder of a day, as Codex does: Helmyard looks through the days beside it, which
+		// In the folder of a day, as Codex does: SessionBay looks through the days beside it, which
 		// in a flat folder would be the whole shared temporary folder.
 		a.transcript = filepath.Join(os.Getenv("HOME"), ".codex", "sessions", "2026", "01", "02", "rollout-x-"+a.conversation+".jsonl")
 		if _, err := os.Stat(a.transcript); err != nil {
@@ -139,12 +160,64 @@ func (a *agent) open() error {
 	if err := appendTo(a.transcript, "{}"); err != nil {
 		return err
 	}
+	return a.writeProcess()
+}
+
+// writeProcess writes what Claude says of its process, in one step.
+func (a *agent) writeProcess() error {
 	stat, err := procfs.ReadStat(os.Getpid())
 	if err != nil {
 		return err
 	}
-	return appendTo(filepath.Join(dir, "sessions", fmt.Sprintf("%d.json", os.Getpid())),
-		fmt.Sprintf(`{"sessionId":%q,"procStart":%q}`, a.conversation, harness.ClaudeStart(stat.Process)))
+	raw, err := json.Marshal(map[string]string{"sessionId": a.conversation, "procStart": harness.ClaudeStart(stat.Process),
+		"name": a.name, "nameSource": a.named})
+	if err != nil {
+		return err
+	}
+	file := filepath.Join(os.Getenv("HOME"), ".claude", "sessions", fmt.Sprintf("%d.json", os.Getpid()))
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(file+".new", raw, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(file+".new", file)
+}
+
+// message runs the hook of --settings for a message and takes the title that it answers.
+func (a *agent) message() error {
+	var settings struct {
+		Hooks map[string][]struct {
+			Hooks []struct{ Command string }
+		}
+	}
+	at := slices.Index(a.args, "--settings")
+	if at < 0 {
+		return errors.New("no settings")
+	}
+	if err := json.Unmarshal([]byte(a.args[at+1]), &settings); err != nil {
+		return err
+	}
+	input, err := json.Marshal(map[string]string{"session_id": a.conversation, "session_title": a.name, "prompt": "hi"})
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command("sh", "-c", settings.Hooks["UserPromptSubmit"][0].Hooks[0].Command)
+	cmd.Stdin = strings.NewReader(string(input))
+	out, err := cmd.Output()
+	if err != nil || len(out) == 0 {
+		return err
+	}
+	var answer struct {
+		Hook struct {
+			Title string `json:"sessionTitle"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(out, &answer); err != nil {
+		return err
+	}
+	a.name, a.named = answer.Hook.Title, "hook"
+	return a.writeProcess()
 }
 
 func (a *agent) say(kind, block string) error {
@@ -204,4 +277,34 @@ func (a *agent) answer() error {
 		return err
 	}
 	return a.say("user", `{"type":"tool_result","tool_use_id":"toolu_1"}`)
+}
+
+// fakeAppServer answers a request to rename a conversation as Codex does.
+func fakeAppServer() error {
+	for in := bufio.NewScanner(os.Stdin); in.Scan(); {
+		var request struct {
+			ID     int    `json:"id"`
+			Method string `json:"method"`
+			Params struct {
+				ThreadID string `json:"threadId"`
+				Name     string `json:"name"`
+			} `json:"params"`
+		}
+		if err := json.Unmarshal(in.Bytes(), &request); err != nil {
+			return err
+		}
+		if request.Method != "thread/name/set" {
+			continue
+		}
+		line, err := json.Marshal(map[string]string{"id": request.Params.ThreadID, "thread_name": request.Params.Name,
+			"updated_at": time.Now().UTC().Format(time.RFC3339Nano)})
+		if err != nil {
+			return err
+		}
+		if err := appendTo(filepath.Join(os.Getenv("HOME"), ".codex", "session_index.jsonl"), string(line)); err != nil {
+			return err
+		}
+		fmt.Printf(`{"id":%d,"result":{}}`+"\n", request.ID)
+	}
+	return nil
 }

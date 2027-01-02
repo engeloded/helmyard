@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/tasks"
-	engine "github.com/engeloded/helmyard/tasks"
+	"github.com/engeloded/sessionbay/internal/tasks"
+	engine "github.com/engeloded/sessionbay/tasks"
 )
 
 // waitingBoard installs an engine whose Python only notes that it was started, and a published

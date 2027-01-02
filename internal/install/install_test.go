@@ -9,23 +9,25 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/engeloded/sessionbay/internal/update"
 )
 
 func TestInstallAgainAndUpgrade(t *testing.T) {
 	r := newRig(t)
-	r.host.Env["HELMYARD_DATA_DIR"] = filepath.Join(r.home, "my data")
+	r.host.Env["SESSIONBAY_DATA_DIR"] = filepath.Join(r.home, "my data")
 	logins := ""
 	r.options.Login = func(dir string) error { logins = dir; return nil }
 	r.check(r.install())
 	p := r.paths()
-	if r.read(p.program) != "program one" || !strings.Contains(r.read(p.unit), `HELMYARD_DATA_DIR=`+p.data+`"`) {
+	if r.read(p.program) != "program one" || !strings.Contains(r.read(p.unit), `SESSIONBAY_DATA_DIR=`+p.data+`"`) {
 		t.Error("program or unit")
 	}
-	if !r.linger || logins != p.data || !strings.Contains(r.out.String(), "helmyard doctor") {
+	if !r.linger || logins != p.data || !strings.Contains(r.out.String(), "sessionbay doctor") {
 		t.Error("linger, login or the last word")
 	}
 	want := []string{"systemctl --user daemon-reload", "loginctl show-user", "loginctl enable-linger",
-		"systemctl --user enable helmyard.service", "systemctl --user restart helmyard.service", "GET /api/healthz"}
+		"systemctl --user enable sessionbay.service", "systemctl --user restart sessionbay.service", "GET /api/healthz"}
 	at := 0
 	for _, call := range r.calls {
 		if at < len(want) && strings.HasPrefix(call, want[at]) {
@@ -43,7 +45,7 @@ func TestInstallAgainAndUpgrade(t *testing.T) {
 	}
 
 	// Another shell that lacks the variable, and no terminal: the earlier answers and folders.
-	delete(r.host.Env, "HELMYARD_DATA_DIR")
+	delete(r.host.Env, "SESSIONBAY_DATA_DIR")
 	r.write(r.source, "program two")
 	r.options.Version, r.options.Hooks = "1.1.0", nil
 	r.active = true
@@ -57,6 +59,29 @@ func TestInstallAgainAndUpgrade(t *testing.T) {
 	r.check(r.install())
 	if r.read(p.previous) != "program two" {
 		t.Error("previous is not the one before")
+	}
+}
+
+func TestPackagedInstallerWaitsForEditorAndCanRunInsideAnAppUpgrade(t *testing.T) {
+	r := newRig(t)
+	data := r.paths().data
+	editorLock, err := update.Lock(data)
+	r.check(err)
+	before := r.tree()
+	if err := r.install(); !errors.Is(err, update.ErrBusy) {
+		t.Errorf("packaged install during Editor update: %v", err)
+	}
+	if !maps.Equal(before, r.tree()) || r.called("systemctl --user restart") != 0 {
+		t.Error("the app installer changed files or restarted the daemon during an Editor update")
+	}
+	r.check(editorLock.Close())
+
+	app, err := update.Begin(data, "1.0.0", "1.1.0")
+	r.check(err)
+	defer func() { r.check(app.End(update.Done, nil)) }()
+	r.check(r.install())
+	if r.called("systemctl --user restart") != 1 {
+		t.Errorf("nested app installer did not restart the daemon: %v", r.calls)
 	}
 }
 
@@ -75,7 +100,7 @@ func TestDryRunWritesNothing(t *testing.T) {
 
 func TestEachFailedCheckWritesNothing(t *testing.T) {
 	listen := func(r *rig, host string) {
-		_, port, _ := net.SplitHostPort(r.host.Env["HELMYARD_ADDR"])
+		_, port, _ := net.SplitHostPort(r.host.Env["SESSIONBAY_ADDR"])
 		l, err := net.Listen("tcp", net.JoinHostPort(host, port))
 		if err != nil {
 			r.t.Skip(err)
@@ -103,7 +128,7 @@ func TestEachFailedCheckWritesNothing(t *testing.T) {
 		"foreign unit":   {func(r *rig) { r.write(r.paths().unit, "[Service]\n") }, "not of this installer"},
 		"bad hooks file": {func(r *rig) { r.write(filepath.Join(r.home, ".claude", "settings.json"), "{") }, "leave out --hooks"},
 		"manual daemon":  {func(r *rig) { r.daemonRuns() }, "stop it first"},
-		"line break":     {func(r *rig) { r.host.Env["HELMYARD_CONFIG"] = "/a\nb" }, "line break"},
+		"line break":     {func(r *rig) { r.host.Env["SESSIONBAY_CONFIG"] = "/a\nb" }, "line break"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t)
@@ -169,10 +194,10 @@ func TestTheHooksStayAsTheyAreWithoutTheFlag(t *testing.T) {
 
 func TestTheAddressOfTheConfiguration(t *testing.T) {
 	r := newRig(t)
-	delete(r.host.Env, "HELMYARD_ADDR")
-	r.write(filepath.Join(r.home, ".config", "helmyard", "config.yaml"), "listen: 0.0.0.0:7272\n")
+	delete(r.host.Env, "SESSIONBAY_ADDR")
+	r.write(filepath.Join(r.home, ".config", "sessionbay", "config.yaml"), "listen: 0.0.0.0:7272\n")
 	p := r.paths()
-	if p.addr != "0.0.0.0:7272" || p.unitEnv["HELMYARD_ADDR"] != "" {
+	if p.addr != "0.0.0.0:7272" || p.unitEnv["SESSIONBAY_ADDR"] != "" {
 		t.Errorf("%q, unit %q", p.addr, p.unitEnv)
 	}
 }
@@ -181,7 +206,7 @@ func TestTheAddressOfTheConfiguration(t *testing.T) {
 // unit the service would listen at the file's.
 func TestTheVariableIsKeptWhereTheFileSaysOtherwise(t *testing.T) {
 	r := newRig(t)
-	file := filepath.Join(r.home, ".config", "helmyard", "config.yaml")
+	file := filepath.Join(r.home, ".config", "sessionbay", "config.yaml")
 	for _, c := range []struct{ file, env, unit string }{
 		{"listen: 0.0.0.0:7272\n", defaultAddr, defaultAddr},
 		{"listen: 0.0.0.0:7272\n", "0.0.0.0:7272", ""},
@@ -189,8 +214,8 @@ func TestTheVariableIsKeptWhereTheFileSaysOtherwise(t *testing.T) {
 		{"", defaultAddr, ""},
 	} {
 		r.write(file, c.file)
-		r.host.Env["HELMYARD_ADDR"] = c.env
-		if p := r.paths(); p.addr != c.env || p.unitEnv["HELMYARD_ADDR"] != c.unit {
+		r.host.Env["SESSIONBAY_ADDR"] = c.env
+		if p := r.paths(); p.addr != c.env || p.unitEnv["SESSIONBAY_ADDR"] != c.unit {
 			t.Errorf("%+v: %q, unit %q", c, p.addr, p.unitEnv)
 		}
 	}
@@ -200,7 +225,91 @@ func TestARefusedLingerIsAWarning(t *testing.T) {
 	r := newRig(t)
 	r.fails["loginctl enable-linger"] = true
 	r.check(r.install())
-	if !strings.Contains(r.out.String(), "sudo loginctl enable-linger someone") || strings.Contains(r.read(r.paths().manifest()), `"linger": true`) {
+	out := r.out.String()
+	if at := strings.Index(out, "stop when you log out"); at < strings.Index(out, "sessionbay doctor") || !strings.HasSuffix(out, "\n  sudo loginctl enable-linger someone\n") {
+		t.Error("not said at the end")
+	}
+	if strings.Contains(r.read(r.paths().manifest()), `"linger": true`) {
+		t.Error(out)
+	}
+}
+
+func TestAgentsThatTheInstallerWarnsOf(t *testing.T) {
+	const none = "warning: neither claude nor codex is in the PATH"
+	for name, c := range map[string]struct {
+		config  string
+		missing []string
+		want    []string
+	}{
+		"both there": {"", nil, nil}, "only claude": {"", []string{"codex"}, nil}, "only codex": {"", []string{"claude"}, nil},
+		"none":             {"", []string{"claude", "codex"}, []string{none}},
+		"a refused file":   {"nope: 1\n", []string{"claude", "codex"}, []string{none}},
+		"a chosen default": {"default_agent: codex\n", []string{"codex"}, []string{"warning: codex is not"}},
+		"a wrapper": {"agents: {work: {harness: claude, command: [my-wrapper]}, codex: {harness: codex}}\n", []string{"my-wrapper", "claude"},
+			[]string{"warning: my-wrapper is not"}},
+	} {
+		r := newRig(t)
+		if c.config != "" {
+			r.write(filepath.Join(r.home, ".config", "sessionbay", "config.yaml"), c.config)
+		}
+		for _, program := range c.missing {
+			r.fails["bash -lc command -v '"+program+"'"] = true
+		}
+		r.check(r.install())
+		out := r.out.String()
+		if strings.Count(out, "PATH of the login shell") != len(c.want) {
+			t.Errorf("%s: %s", name, out)
+		}
+		for _, text := range c.want {
+			if !strings.Contains(out, text) {
+				t.Errorf("%s: no %q in %s", name, text, out)
+			}
+		}
+	}
+}
+
+// The way into the PATH is said once, last, and what is to be typed works before it was gone.
+func TestAnInstallOutsideThePATH(t *testing.T) {
+	const command = "~/.local/bin/sessionbay"
+	for _, c := range []struct{ shell, profile string }{{"/usr/bin/zsh", "~/.zshrc"}, {"/bin/bash", "~/.profile"}, {"", "~/.profile"}} {
+		r := newRig(t)
+		r.host.Env["PATH"], r.host.Env["SHELL"] = "/usr/bin:/bin", c.shell
+		r.options.Login = func(string) error { r.host.say("LOGIN"); return nil }
+		r.fails["loginctl enable-linger"], r.answers["loginctl enable-linger"] = true, "Access denied\n"
+		r.check(r.install())
+		_, end, _ := strings.Cut(r.out.String(), "SessionBay 1.0.0")
+		want := ` is installed.
+
+LOGIN
+
+Check the setup with: ~/.local/bin/sessionbay doctor
+
+warning: linger could not be turned on: loginctl enable-linger: exit status 1: Access denied
+Without it SessionBay AND its sessions stop when you log out of this machine, and nothing starts at boot. Run once:
+  sudo loginctl enable-linger someone
+
+Your shell does not find sessionbay by its name yet, since ~/.local/bin is not in your PATH. Run this once:
+  echo 'export PATH="$HOME/.local/bin:$PATH"' >> ` + c.profile + `
+It counts from your next login on. Until then, type ~/.local/bin/sessionbay
+`
+		if end != want {
+			t.Errorf("%s\nwant\n%s", end, want)
+		}
+		if out := r.out.String(); strings.Contains(out, "not in your PATH\n") || strings.Contains(out, `"sessionbay hooks`) || !strings.Contains(out, `"`+command+` hooks approve"`) {
+			t.Error(out)
+		}
+		if got := Command(r.home, "/bin:"+filepath.Join(r.home, ".local", "bin")+"/"); got != "sessionbay" {
+			t.Errorf("%q", got)
+		}
+		if got := Command(t.TempDir(), "/bin"); got != "sessionbay" {
+			t.Errorf("without an install: %q", got)
+		}
+	}
+	// An update has nobody to tell.
+	r := newRig(t)
+	r.host.Env["PATH"] = "/usr/bin"
+	r.check(r.install())
+	if strings.Contains(r.out.String(), "export PATH") {
 		t.Error(r.out.String())
 	}
 }
@@ -208,7 +317,7 @@ func TestARefusedLingerIsAWarning(t *testing.T) {
 func TestAServiceThatDoesNotStartShowsItsJournal(t *testing.T) {
 	r := newRig(t)
 	r.health = "0.9"
-	r.answers["journalctl --user --unit helmyard.service --lines 20 --no-pager"] = "the reason\n"
+	r.answers["journalctl --user --unit sessionbay.service --lines 20 --no-pager"] = "the reason\n"
 	if err := r.install(); err == nil || !strings.Contains(r.out.String(), "the reason") {
 		t.Errorf("%v\n%s", err, r.out)
 	}
@@ -236,7 +345,7 @@ func TestCutOffAfterEachStepAndRunAgain(t *testing.T) {
 				r.options.After = nil
 				if then == "uninstall" {
 					r.check(r.uninstall(Removal{}))
-					got := slices.Sorted(maps.Keys(r.tree(".local/share/helmyard")))
+					got := slices.Sorted(maps.Keys(r.tree(".local/share/sessionbay")))
 					// Linger stays without a terminal to ask.
 					if !r.linger && !slices.Equal(got, []string{".", ".local", ".local/share"}) {
 						t.Errorf("left: %q", got)

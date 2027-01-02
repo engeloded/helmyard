@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/engeloded/helmyard/internal/appdir"
-	"github.com/engeloded/helmyard/internal/doctor"
-	"github.com/engeloded/helmyard/internal/editor"
+	"github.com/engeloded/sessionbay/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/doctor"
+	"github.com/engeloded/sessionbay/internal/editor"
 )
 
-const job = "launchctl print gui/1000/local.helmyard"
+const job = "launchctl print gui/1000/local.sessionbay"
 
 func healthyMac(t *testing.T) *machine {
 	m := healthy(t)
@@ -25,14 +25,14 @@ func healthyMac(t *testing.T) *machine {
 		}
 	}
 	m.answers["launchctl print gui/1000"] = "gui/1000 = {}"
-	m.answers[job] = "local.helmyard = {\n\tstate = running\n\tpid = 100\n}"
+	m.answers[job] = "local.sessionbay = {\n\tstate = running\n\tpid = 100\n}"
 	m.answers["ps -o pgid= -p 4321"] = " 4321"
 	m.answers["ps -o pgid= -p 100"] = " 100"
 	if _, err := appdir.BrowserHost(m.DataDir); err != nil {
 		t.Fatal(err)
 	}
 	m.Lookup = func(_ context.Context, host string) ([]string, error) {
-		if !strings.HasSuffix(host, ".helmyard.localhost") {
+		if !strings.HasSuffix(host, ".sessionbay.localhost") {
 			t.Errorf("looked for %q", host)
 		}
 		return []string{"::1", "127.0.0.1"}, nil
@@ -64,7 +64,7 @@ func TestVSCodeOnAMacIsChecked(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(editor.Dir(m.DataDir), "installed.json"), []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if c := m.checks(t, true)["vs code"]; c.Level != doctor.Fail || c.Fix != "launchctl kickstart -k gui/$(id -u)/local.helmyard.editor" {
+	if c := m.checks(t, true)["vs code"]; c.Level != doctor.Fail || c.Fix != "launchctl kickstart -k gui/$(id -u)/local.sessionbay.editor" {
 		t.Errorf("%+v", c)
 	}
 	m.answers[job+".editor"] = "pid = 101"

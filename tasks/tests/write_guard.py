@@ -24,7 +24,7 @@ _GIT_PATH_ENV = (
     "GIT_SHALLOW_FILE", "GIT_WORK_TREE",
 )
 #: Variables that tell another engine where to write. A caller may add its own.
-CHILD_PATH_ENV = ["HELMYARD_TASKS_SETTINGS"]
+CHILD_PATH_ENV = ["SESSIONBAY_TASKS_SETTINGS"]
 _GIT_READS = frozenset({
     "cat-file", "check-ignore", "diff", "for-each-ref", "log", "ls-files", "ls-tree", "merge-base",
     "rev-list", "rev-parse", "show", "status", "symbolic-ref", "version", "--version",

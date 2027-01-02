@@ -6,8 +6,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/engeloded/helmyard/internal/harness"
-	"github.com/engeloded/helmyard/internal/marker"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/marker"
 )
 
 // codexWaits reports that a Codex session still waits for what its marker says, by what

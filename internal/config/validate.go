@@ -17,11 +17,11 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/engeloded/helmyard/internal/recovery"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/tracker"
-	"github.com/engeloded/helmyard/internal/tracker/github"
-	"github.com/engeloded/helmyard/internal/tracker/jiracloud"
+	"github.com/engeloded/sessionbay/internal/recovery"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker/github"
+	"github.com/engeloded/sessionbay/internal/tracker/jiracloud"
 )
 
 var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
@@ -57,10 +57,11 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 		},
 		"alerts": func(n *yaml.Node, f field) {
 			r.mapping(n, f, keys{"browser": r.flag(&c.Alerts.Browser), "phone": r.flag(&c.Alerts.Phone), "hide_titles": r.flag(&c.Alerts.HideTitles),
-				"ntfy": func(n *yaml.Node, f field) { r.ntfy(n, f, &c.Alerts.Ntfy) }})
+				"seen_within_minutes": r.minutes(&c.Alerts.SeenWithinMinutes),
+				"ntfy":                func(n *yaml.Node, f field) { r.ntfy(n, f, &c.Alerts.Ntfy) }})
 		},
 		"theme": func(n *yaml.Node, f field) {
-			r.mapping(n, f, keys{"palette": oneOf(r, &c.Theme.Palette, Palettes...), "clock": r.flag(&c.Theme.Clock)})
+			r.mapping(n, f, keys{"palette": oneOf(r, &c.Theme.Palette, PaletteChoices...), "clock": r.flag(&c.Theme.Clock)})
 		},
 		"updates": func(n *yaml.Node, f field) {
 			r.mapping(n, f, keys{"check": r.flag(&c.Updates.Check), "codex": r.flag(&c.Updates.Codex)})
@@ -91,7 +92,8 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 				c.AllowedOrigins = append(c.AllowedOrigins, value)
 			})
 		},
-		"servers": func(n *yaml.Node, f field) { c.Servers = r.servers(n, f) },
+		// Old files may still list browser shortcuts. They have no effect.
+		"servers": func(_ *yaml.Node, f field) { delete(r.at, f.path) },
 	})
 }
 
@@ -350,7 +352,7 @@ func (r *reader) checkSource(c *Config, project field, t *Tasks) {
 	switch t.Mode {
 	case TasksBuiltin:
 		if len(t.Boards) > 0 {
-			r.warnings = append(r.warnings, r.file+": "+f.path+": with builtin, the boards are those of helmyard taskctl in the project's folder, so this does nothing")
+			r.warnings = append(r.warnings, r.file+": "+f.path+": with builtin, the boards are those of sessionbay taskctl in the project's folder, so this does nothing")
 		}
 		valid = nil
 	case TasksJira:

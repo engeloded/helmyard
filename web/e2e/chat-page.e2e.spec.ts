@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { DEVICES, asksOnScreen, chatOfEachTest, claudeTalk, log, setTheme } from './chat-talk'
+import { tabBar } from './tabs'
 import { PALETTES } from '../src/lib/palette'
 
 // Chat as a page: one thing scrolls, its header has an edge, nothing is drawn behind the words, its
@@ -81,15 +82,14 @@ for (const [device, options] of DEVICES) {
           await page.waitForTimeout(400) // the colours fade
           const seen = await page.evaluate(() => {
             const header = getComputedStyle(document.querySelector('[data-chat-header]')!)
-            const drawn = (el: Element | null, part?: string) => !!el && getComputedStyle(el, part).display !== 'none' && getComputedStyle(el, part).content !== 'none'
+            const drawn = (el: Element | null) => !!el && getComputedStyle(el).display !== 'none'
             return {
               solid: header.backgroundColor === getComputedStyle(document.documentElement).backgroundColor && !header.backgroundColor.startsWith('rgba'),
               edge: header.borderBottomWidth,
-              leaves: [...document.querySelectorAll('.canopy-leaves')].some((el) => drawn(el)),
-              light: drawn(document.querySelector('.atmosphere'), '::before'),
+              scene: drawn(document.querySelector('.cove')),
             }
           })
-          expect(seen, `${palette} ${theme}`).toEqual({ solid: true, edge: '1px', leaves: false, light: false })
+          expect(seen, `${palette} ${theme}`).toEqual({ solid: true, edge: '1px', scene: false })
           await page.screenshot({ path: info.outputPath(`chat-${palette}-${theme}.png`) })
         }
       }
@@ -156,8 +156,9 @@ for (const [device, options] of DEVICES) {
     test('the list of commands stays on a low screen, with larger text too', async ({ page }, info) => {
       const talk = await longTalk()
       await page.setViewportSize({ width: touch ? 390 : 1280, height: 300 })
-      await page.addInitScript(() => localStorage.setItem('helmyard-chat-text-size', '130'))
+      await page.addInitScript(() => localStorage.setItem('sessionbay-chat-text-size', '130'))
       await open(page, talk)
+      if (!touch) await expect(tabBar(page).getByRole('button', { name: 'New tab', exact: true })).toBeVisible()
       const box = page.getByRole('textbox', { name: 'Message' })
       await box.fill('/')
       const list = page.getByRole('listbox', { name: 'Commands' })
@@ -189,6 +190,7 @@ for (const [device, options] of DEVICES) {
           await reached('box', page.getByRole('textbox', { name: 'Message' }))
           await reached('send', page.getByRole('button', { name: 'Send', exact: true }))
           await reached('terminal', page.getByRole('button', { name: 'Terminal', exact: true }))
+          await reached('back', page.getByRole('button', { name: 'Back', exact: true }))
           expect(await log(page).evaluate((el) => el.clientHeight)).toBeGreaterThan(40)
           await page.screenshot({ path: info.outputPath('small.png') })
           await page.goto(new URL('/settings', page.url()).href)

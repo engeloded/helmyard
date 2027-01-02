@@ -1,0 +1,165 @@
+package daemon
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/watcher"
+)
+
+var runningClaude = store.Session{ID: "s", Harness: store.HarnessClaude, State: store.StateRunning, ConversationID: "c"}
+
+func TestActivityOf(t *testing.T) {
+	shell := store.Session{Harness: store.HarnessShell, State: store.StateRunning}
+	stopping := runningClaude
+	stopping.State = store.StateStopping
+	for name, c := range map[string]struct {
+		in   standing
+		want watcher.Activity
+	}{
+		"not running":             {standing{row: stopping, asked: true}, ""},
+		"a shell":                 {standing{row: shell, agent: watcher.Working}, ""},
+		"agent ended":             {standing{row: runningClaude, ended: true, finished: true}, ""},
+		"a question":              {standing{row: runningClaude, asked: true, finished: true, agent: watcher.Working}, watcher.NeedsYou},
+		"a question while paused": {standing{row: runningClaude, asked: true, paused: true}, watcher.NeedsYou},
+		"paused":                  {standing{row: runningClaude, paused: true, agent: watcher.Working}, watcher.Idle},
+		"finished":                {standing{row: runningClaude, finished: true, background: true}, watcher.Finished},
+		"finished and seen":       {standing{row: runningClaude, finished: true, seen: true, agent: watcher.Working}, watcher.Idle},
+		"work in the background":  {standing{row: runningClaude, background: true, agent: watcher.Idle}, watcher.Working},
+		"what the agent says":     {standing{row: runningClaude, agent: watcher.Idle}, watcher.Idle},
+		"nobody can tell":         {standing{row: runningClaude}, ""},
+	} {
+		if got := activityOf(c.in); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestClaudeSays(t *testing.T) {
+	for name, c := range map[string]struct {
+		p    harness.ClaudeProcess
+		want watcher.Activity
+	}{
+		"busy":       {harness.ClaudeProcess{Status: "busy"}, watcher.Working},
+		"idle":       {harness.ClaudeProcess{Status: "idle"}, watcher.Idle},
+		"shell":      {harness.ClaudeProcess{Status: "shell"}, watcher.Idle},
+		"a menu":     {harness.ClaudeProcess{Status: "waiting", WaitingFor: "dialog open"}, watcher.Idle},
+		"permission": {harness.ClaudeProcess{Status: "waiting", WaitingFor: "permission prompt"}, ""},
+		"input":      {harness.ClaudeProcess{Status: "waiting", WaitingFor: "input needed"}, ""},
+		"new":        {harness.ClaudeProcess{Status: "later"}, ""},
+		"none":       {harness.ClaudeProcess{}, ""},
+	} {
+		if got := claudeSays(c.p); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+type activityRig struct {
+	a     *activities
+	procs map[string]harness.ClaudeProcess
+	reads int
+	at    time.Time
+}
+
+func newActivityRig(path string) *activityRig {
+	r := &activityRig{at: time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC), procs: map[string]harness.ClaudeProcess{}}
+	r.a = newActivities(func(store.Session) string { return "dir" }, func(store.Session) (string, error) { return path, nil })
+	r.a.claudeNow = func(string) map[string]harness.ClaudeProcess { return r.procs }
+	r.a.codexTurn = func(p string) (bool, time.Time, bool) { r.reads++; return chat.CodexTurn(p) }
+	return r
+}
+
+func (r *activityRig) look(row store.Session, run store.Run, asks []watcher.Ask, seen map[string]store.SeenTurn) (watcher.Snapshot, watcher.Activity) {
+	snap := r.a.look([]store.Session{row}, []store.Run{run}, watcher.Snapshot{At: r.at, Asks: asks}, seen)
+	return snap, r.a.now()[row.ID]
+}
+
+func TestWhatNothingTellsIsHeldForAWhile(t *testing.T) {
+	r := newActivityRig("")
+	says := func(status string, after time.Duration, want watcher.Activity) {
+		t.Helper()
+		r.at = r.at.Add(after)
+		r.procs["c"] = harness.ClaudeProcess{Status: status}
+		if _, got := r.look(runningClaude, store.Run{}, nil, nil); got != want {
+			t.Fatalf("%q after %s: %q, want %q", status, after, got, want)
+		}
+	}
+	says("later", 0, watcher.Working) // nothing before it
+	says("later", holdActivity, "")
+	says("later", time.Minute, "")
+	says("idle", time.Second, watcher.Idle)
+	says("waiting", time.Second, watcher.Idle)
+	says("waiting", holdActivity-time.Second, watcher.Idle)
+	says("waiting", time.Second, "")
+	says("busy", time.Second, watcher.Working)
+	// After a question nothing is left to answer, so it is not held as one.
+	r.look(runningClaude, store.Run{}, []watcher.Ask{{SessionID: "s", Asks: marker.Dialog}}, nil)
+	says("waiting", time.Second, watcher.Working)
+}
+
+func TestWhatWasSeenIsDroppedAndIdle(t *testing.T) {
+	r := newActivityRig("")
+	ended := r.at.Add(-time.Minute)
+	finished := watcher.Ask{SessionID: "s", Conversation: "c", Asks: marker.Message, TurnEnd: ended}
+	outside := watcher.Ask{Conversation: "x", Asks: marker.Message, TurnEnd: ended}
+	seen := func(conversation string, at time.Time) map[string]store.SeenTurn {
+		return map[string]store.SeenTurn{"s": {ConversationID: conversation, TurnEndedAt: at}}
+	}
+	for name, c := range map[string]struct {
+		ask  watcher.Ask
+		seen map[string]store.SeenTurn
+		left int
+		want watcher.Activity
+	}{
+		"not seen":             {finished, nil, 2, watcher.Finished},
+		"seen":                 {finished, seen("c", ended), 1, watcher.Idle},
+		"an earlier turn seen": {finished, seen("c", ended.Add(-time.Second)), 2, watcher.Finished},
+		"another conversation": {finished, seen("old", ended), 2, watcher.Finished},
+		"interrupted":          {watcher.Ask{SessionID: "s", Conversation: "c", Asks: marker.Message, Stopped: true}, nil, 1, watcher.Idle},
+	} {
+		asks := []watcher.Ask{c.ask, outside}
+		snap, got := r.look(runningClaude, store.Run{}, asks, c.seen)
+		if len(snap.Asks) != c.left || got != c.want || len(asks) != 2 {
+			t.Errorf("%s: %+v, %q", name, snap.Asks, got)
+		}
+	}
+}
+
+func TestACodexTurnRunsOnlyInThisRun(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rollout.jsonl")
+	write := func(kind string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(`{"timestamp":"2030-01-02T03:00:00Z","type":"event_msg","payload":{"type":"`+kind+`"}}`+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	row := runningClaude
+	row.Harness = store.HarnessCodex
+	began := time.Date(2030, 1, 2, 3, 0, 0, 0, time.UTC)
+	r := newActivityRig(path)
+	write("task_started")
+	if _, got := r.look(row, store.Run{StartedAt: began.Add(-time.Second)}, nil, nil); got != watcher.Working {
+		t.Fatalf("started in this run: %q", got)
+	}
+	if _, got := r.look(row, store.Run{StartedAt: began.Add(time.Second)}, nil, nil); got != watcher.Idle {
+		t.Fatalf("killed in a turn and resumed: %q", got)
+	}
+	if r.reads != 1 {
+		t.Fatalf("an unchanged file was read %d times", r.reads)
+	}
+	write("task_complete")
+	if _, got := r.look(row, store.Run{StartedAt: began}, nil, nil); got != watcher.Idle || r.reads != 2 {
+		t.Fatalf("complete: %q after %d reads", got, r.reads)
+	}
+	row.ConversationID = ""
+	if _, got := r.look(row, store.Run{}, nil, nil); got != watcher.Idle {
+		t.Fatalf("no conversation yet: %q", got)
+	}
+}

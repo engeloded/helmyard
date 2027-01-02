@@ -9,6 +9,8 @@ import (
 	"os"
 	"syscall"
 	"time"
+
+	"github.com/engeloded/sessionbay/internal/harness"
 )
 
 // facts is what the watcher needs from one transcript. Transcripts grow to many megabytes
@@ -21,8 +23,11 @@ type facts struct {
 	inode  uint64
 
 	activity time.Time // of the last message of the user or the agent
+	spoke    time.Time // of the last line of the agent
+	stopped  bool      // the user stopped it, and the agent has not answered since
 	asks     []askCall
 	last     string // the last text the agent wrote to the user
+	plan     planLook
 	work     backgroundWork
 	corrupt  bool // a whole line was not JSON
 }
@@ -69,9 +74,23 @@ func (f *facts) apply(raw []byte) {
 	if (l.Type == "user" || l.Type == "assistant") && at.After(f.activity) {
 		f.activity = at
 	}
+	switch l.Type {
+	case "assistant":
+		f.spoke, f.stopped = latest(f.spoke, at), false
+	case "user":
+		// A command such as /model writes such lines too, and only an answer shows a new turn.
+		f.stopped = f.stopped || harness.ClaudeStopped(raw)
+	}
 	f.applyQuestions(l, at)
 	f.applyMessage(l)
 	f.work.apply(l, at)
+}
+
+func latest(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 // read brings the facts of a transcript up to date. old can be nil. A file that was replaced

@@ -187,16 +187,16 @@ afterEach(() => {
 })
 
 describe('G11 WebTerminal WS wiring', () => {
-  it('opens the WS with the terminal + Helmyard-token.<value> subprotocols', () => {
+  it('opens the WS with the terminal + SessionBay-token.<value> subprotocols', () => {
     render(
       <WebTerminal loadText={noText} checkTerminal={noRefusal} onNoTerminal={noNotice} sendPhoto={noPhoto} onLateNotice={noNotice}
         connectUrl="ws://localhost:7171/sessions/s1/terminal"
-        subprotocols={['terminal', 'Helmyard-token.tok-123']}
+        subprotocols={['terminal', 'SessionBay-token.tok-123']}
       />,
     )
     expect(wsConstructor).toHaveBeenCalledWith(
       expect.stringMatching(/^ws:\/\/localhost:7171\/sessions\/s1\/terminal\?cols=80&rows=24&viewer=[0-9a-f]{32}&idle_ms=\d+$/),
-      ['terminal', 'Helmyard-token.tok-123'],
+      ['terminal', 'SessionBay-token.tok-123'],
     )
   })
 
@@ -599,11 +599,11 @@ describe('WebTerminal — day and night', () => {
   it('recolours the open terminal when the mode changes, and does not open another', () => {
     open()
     const term = lastTerm.current!
-    expect(term.options).toMatchObject({ theme: { background: '#070b09' }, minimumContrastRatio: 1 })
+    expect(term.options).toMatchObject({ theme: { background: '#0c1526' }, minimumContrastRatio: 1 })
     fireEvent.click(screen.getByRole('button', { name: 'mode' }))
     expect(term.options).toMatchObject({ theme: { background: '#ffffff' }, minimumContrastRatio: 4.5 })
     fireEvent.click(screen.getByRole('button', { name: 'mode' }))
-    expect(term.options).toMatchObject({ theme: { background: '#070b09' }, minimumContrastRatio: 1 })
+    expect(term.options).toMatchObject({ theme: { background: '#0c1526' }, minimumContrastRatio: 1 })
     expect(lastTerm.current).toBe(term)
   })
 })

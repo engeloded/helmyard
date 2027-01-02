@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 const outlineID = "11111111-2222-4333-8444-555555555555"
@@ -41,13 +41,13 @@ func TestOutlineOfClaude(t *testing.T) {
 	}{
 		{"empty", "", Outline{}, false},
 		{"first and last", claudeSaid("/w/app", "fix\nthe \x1b[31mbuild") + result + claudeSaid("/w/app", "now ship it"),
-			Outline{First: "fix the [31mbuild", Last: "now ship it", Cwd: "/w/app", Branch: "main"}, true},
-		{"one message", claudeSaid("/w/app", "fix it"), Outline{First: "fix it", Cwd: "/w/app", Branch: "main"}, true},
+			Outline{NameKnown: true, First: "fix the [31mbuild", Last: "now ship it", Cwd: "/w/app", Branch: "main"}, true},
+		{"one message", claudeSaid("/w/app", "fix it"), Outline{NameKnown: true, First: "fix it", Cwd: "/w/app", Branch: "main"}, true},
 		{"a bare command says little", claudeSaid("/w/app", "/model") + claudeSaid("/w/app", "fix it") + claudeSaid("/w/app", "/exit"),
-			Outline{First: "fix it", Cwd: "/w/app", Branch: "main"}, true},
-		{"the folder that names the project", claudeSaid("/elsewhere", "a") + claudeSaid("/w/app", "b"), Outline{First: "a", Last: "b", Cwd: "/w/app", Branch: "main"}, true},
+			Outline{NameKnown: true, First: "fix it", Cwd: "/w/app", Branch: "main"}, true},
+		{"the folder that names the project", claudeSaid("/elsewhere", "a") + claudeSaid("/w/app", "b"), Outline{NameKnown: true, First: "a", Last: "b", Cwd: "/w/app", Branch: "main"}, true},
 		{"the user's title before Claude's", claudeSaid("/w/app", "a") + `{"type":"custom-title","customTitle":"mine"}` + "\n" + `{"type":"ai-title","aiTitle":"its"}` + "\n",
-			Outline{Title: "mine", First: "a", Cwd: "/w/app", Branch: "main"}, true},
+			Outline{Title: "mine", Named: "mine", NameKnown: true, First: "a", Cwd: "/w/app", Branch: "main"}, true},
 		{"a long one", claudeSaid("/w/app", "a") + filler + claudeSaid("/w/app", "z"), Outline{First: "a", Last: "z", Cwd: "/w/app", Branch: "main"}, true},
 		{"the last one far from the end", claudeSaid("/w/app", "a") + claudeSaid("/w/app", "z") + filler, Outline{First: "a", Last: "z", Cwd: "/w/app", Branch: "main"}, true},
 		{"a script's", strings.ReplaceAll(claudeSaid("/w/app", "a"), `"cli"`, `"sdk-cli"`), Outline{}, false},

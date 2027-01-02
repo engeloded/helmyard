@@ -1,9 +1,9 @@
 #!/usr/bin/python3
 """The part of Claude Code that the agents' settings need, for tests, as version 2.1.358 answers:
-its models, and "claude mcp add-json" and "remove" for the user. It works in $HOME only."""
+its models, and "claude mcp add-json" and "remove" for the user. It works in $CLAUDE_CONFIG_DIR or $HOME only."""
 import json, os, sys
 
-STATE = os.path.join(os.environ["HOME"], ".claude.json")
+STATE = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.environ["HOME"], ".claude.json")
 LEVELS = ["low", "medium", "high", "xhigh", "max"]
 MODELS = [
     {"value": "default", "resolvedModel": "claude-opus-5-6", "displayName": "Default", "description": "The default.", "supportedEffortLevels": LEVELS},

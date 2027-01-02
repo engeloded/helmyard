@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/appdir"
+	"github.com/engeloded/sessionbay/internal/appdir"
 )
 
 // rig is a home with spaces in its name and a recording fake of the host.
@@ -63,6 +63,10 @@ func (e *fakeEditor) Uninstall(_ context.Context, purge bool) error {
 	return e.fails
 }
 
+func (e *fakeEditor) BeginUninstall(context.Context) (func(context.Context, bool) error, func(), error) {
+	return e.Uninstall, func() {}, nil
+}
+
 func (r *rig) withEditor() *fakeEditor {
 	r.editor = &fakeEditor{r: r}
 	r.host.Editor = r.editor
@@ -72,7 +76,7 @@ func (r *rig) withEditor() *fakeEditor {
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	root := t.TempDir()
-	r := &rig{t: t, home: filepath.Join(root, "a home"), source: filepath.Join(root, "helmyard"),
+	r := &rig{t: t, home: filepath.Join(root, "a home"), source: filepath.Join(root, "sessionbay"),
 		out: &strings.Builder{}, answers: map[string]string{"tmux -V": "tmux 3.3a\n",
 			"systemctl --user is-system-running": "running\n"}, fails: map[string]bool{}}
 	r.check(os.MkdirAll(r.home, 0o700))
@@ -84,7 +88,7 @@ func newRig(t *testing.T) *rig {
 	r.host = &Host{
 		OS:   "linux", // the tests of macOS set theirs
 		Home: r.home, User: "someone", UID: 1000, Run: r.run, Out: r.out, In: strings.NewReader(""),
-		Env: map[string]string{"HELMYARD_ADDR": addr, "XDG_RUNTIME_DIR": filepath.Join(root, "run"),
+		Env: map[string]string{"SESSIONBAY_ADDR": addr, "XDG_RUNTIME_DIR": filepath.Join(root, "run"),
 			"PATH": filepath.Join(r.home, ".local", "bin")},
 		LookPath: func(name string) (string, error) { return "/usr/bin/" + name, nil },
 		Open:     func(string) (API, error) { return r, nil },

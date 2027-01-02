@@ -6,7 +6,7 @@ import dataclasses
 
 import pytest
 
-from helmyard_tasks.model import TicketStatus
+from sessionbay_tasks.model import TicketStatus
 from tests.stores import STORES, TODAY, filled_from
 from tests.support import make_ticket, sqlite_backend
 from tests.support_restructure import (

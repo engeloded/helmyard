@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // fieldMilestone is the one field that only this source has.
@@ -140,48 +140,17 @@ func (s *Source) hold(ctx context.Context, i, parent *issue, c tracker.Change) (
 // entry adds one to the issue's sub-issues or to what it waits for, or takes one away.
 func (s *Source) entry(ctx context.Context, i, other *issue, c tracker.Change) error {
 	before := listed(i, c.Field)
-	call := map[bool]string{true: "addBlockedBy", false: "removeBlockedBy"}[c.Add != ""]
-	kind := map[bool]string{true: "AddBlockedByInput", false: "RemoveBlockedByInput"}[c.Add != ""]
-	id := "blockingIssueId"
-	if c.Field == tracker.FieldMembers {
-		call = map[bool]string{true: "addSubIssue", false: "removeSubIssue"}[c.Add != ""]
-		kind = map[bool]string{true: "AddSubIssueInput", false: "RemoveSubIssueInput"}[c.Add != ""]
-		id = "subIssueId"
-	}
 	var target *reference
+	var err error
 	if other != nil {
-		target = &other.reference
-		if before.find(target.key()) != nil {
-			return nil // somebody did the same
-		}
-		if c.Field == tracker.FieldMembers {
-			if unread(other, tracker.FieldParent) {
-				return broken()
-			}
-			if other.Parent.value != nil {
-				return tracker.Fail(tracker.Invalid, heldAlready(other))
-			}
-		}
+		target, err = added(before, other, c.Field)
 	} else {
-		k, err := related(i.Repository.Name, c.Remove)
-		if err != nil {
-			return err
-		}
-		if target = before.find(k.key()); target == nil {
-			if before.whole() {
-				return nil
-			}
-			if s.near(i.Repository.Name, k) {
-				// It can be gone already, which the list does not say.
-				if gone, err := s.parted(ctx, k, i.key(), c.Field); gone || stops(err) {
-					return err
-				}
-			}
-		}
+		target, err = s.taken(ctx, i, before, c)
 	}
-	if target == nil {
-		return tracker.Fail(tracker.NotFound, "Your login may not see all that is there, and not this one. Look at the issue on GitHub.")
+	if target == nil || err != nil {
+		return err
 	}
+	call, kind, id := entryCall(c)
 	after, err := s.Client.mutate(ctx, call, kind, "issue", map[string]any{"issueId": i.ID, id: target.ID})
 	if err != nil {
 		return refusedRelation(err)
@@ -194,23 +163,74 @@ func (s *Source) entry(ctx context.Context, i, other *issue, c tracker.Change) e
 	case there == (c.Add != "") && (there || now.whole()):
 		return nil
 	case !there && !now.whole():
-		// It can be among those that are not shown: what it says itself counts.
-		k, err := parseKey(target.key())
-		if err != nil || c.Remove == "" {
-			return unconfirmed()
-		}
-		switch gone, err := s.parted(ctx, k, i.key(), c.Field); {
-		case gone:
-			return nil
-		case stops(err):
-			// The reason is told, and the change may have happened all the same.
-			out := *tracker.As(err)
-			out.Unsure = true
-			return &out
-		}
-		return unconfirmed()
+		return s.confirm(ctx, i, target, c)
 	}
 	return tracker.NotConfirmed(value(after, c.Field))
+}
+
+// entryCall is what GitHub calls the change, and the issue at its other end.
+func entryCall(c tracker.Change) (call, kind, id string) {
+	call, kind, id = "BlockedBy", "BlockedByInput", "blockingIssueId"
+	if c.Field == tracker.FieldMembers {
+		call, kind, id = "SubIssue", "SubIssueInput", "subIssueId"
+	}
+	if c.Add != "" {
+		return "add" + call, "Add" + kind, id
+	}
+	return "remove" + call, "Remove" + kind, id
+}
+
+// added is the issue to add, nil where somebody did the same.
+func added(before references, other *issue, field string) (*reference, error) {
+	if before.find(other.key()) != nil {
+		return nil, nil
+	}
+	if field == tracker.FieldMembers {
+		if unread(other, tracker.FieldParent) {
+			return nil, broken()
+		}
+		if other.Parent.value != nil {
+			return nil, tracker.Fail(tracker.Invalid, heldAlready(other))
+		}
+	}
+	return &other.reference, nil
+}
+
+// taken is the issue to take away, nil where it is gone already.
+func (s *Source) taken(ctx context.Context, i *issue, before references, c tracker.Change) (*reference, error) {
+	k, err := related(i.Repository.Name, c.Remove)
+	if err != nil {
+		return nil, err
+	}
+	if target := before.find(k.key()); target != nil || before.whole() {
+		return target, nil
+	}
+	if s.near(i.Repository.Name, k) {
+		// It can be gone already, which the list does not say.
+		if gone, err := s.parted(ctx, k, i.key(), c.Field); gone || stops(err) {
+			return nil, err
+		}
+	}
+	return nil, tracker.Fail(tracker.NotFound, "Your login may not see all that is there, and not this one. Look at the issue on GitHub.")
+}
+
+// confirm looks at the other issue after a change whose outcome the list does not show, as it is not
+// whole: what the other issue says itself counts.
+func (s *Source) confirm(ctx context.Context, i *issue, target *reference, c tracker.Change) error {
+	k, err := parseKey(target.key())
+	if err != nil || c.Remove == "" {
+		return unconfirmed()
+	}
+	switch gone, err := s.parted(ctx, k, i.key(), c.Field); {
+	case gone:
+		return nil
+	case stops(err):
+		// The reason is told, and the change may have happened all the same.
+		out := *tracker.As(err)
+		out.Unsure = true
+		return &out
+	}
+	return unconfirmed()
 }
 
 // stops says whether the error is one that the next request would meet too.

@@ -128,6 +128,47 @@ func TestASilentServerIsNotAMissingSession(t *testing.T) {
 	}
 }
 
+// Two sessions that are resumed at once: one looks for the server just before the other starts it.
+func TestAServerThatStartsDuringTheQuestionIsFound(t *testing.T) {
+	r := newRig(t)
+	if err := r.start("a", "run-1"); err != nil {
+		t.Fatal(err)
+	}
+	hidden := r.Socket() + ".hidden"
+	if err := os.Rename(r.Socket(), hidden); err != nil {
+		t.Fatal(err)
+	}
+	// The socket file is there as soon as the first question has failed.
+	late := filepath.Join(t.TempDir(), "tmux")
+	script := "#!/bin/sh\n" + quote(r.bin) + " \"$@\"\nstatus=$?\n" +
+		"[ ! -e " + quote(hidden) + " ] || mv " + quote(hidden) + " " + quote(r.Socket()) + "\nexit $status\n"
+	if err := os.WriteFile(late, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r.bin = late
+	if _, found := r.session("a"); !found {
+		t.Fatal("the session of a server that just started was not found")
+	}
+}
+
+// Cancelled in the pause before the server is asked again.
+func TestACancelledWaitForASilentServerSaysSo(t *testing.T) {
+	r := newRig(t)
+	if err := r.start("a", "run-1"); err != nil {
+		t.Fatal(err)
+	}
+	hidden := r.Socket() + ".hidden"
+	if err := os.Rename(r.Socket(), hidden); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Rename(hidden, r.Socket()) })
+	waiting, cancel := context.WithCancel(ctx)
+	r.pause = func(time.Duration) <-chan time.Time { cancel(); return nil }
+	if _, _, err := r.Session(waiting, "a"); !errors.Is(err, context.Canceled) || !errors.Is(err, ErrUnreachable) {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestACancelledQuestionProvesNothing(t *testing.T) {
 	r := newRig(t)
 	cancelled, cancel := context.WithCancel(ctx)
@@ -219,7 +260,7 @@ func TestTheServerDoesNotInheritASession(t *testing.T) {
 	r := newRig(t)
 	t.Setenv(RunEnv, "outer")
 	t.Setenv("TMUX", "/elsewhere,1,0")
-	if err := r.start("a", "run-1", "/bin/sh", "-c", `echo "run=$HELMYARD_RUN_ID."; cat`); err != nil {
+	if err := r.start("a", "run-1", "/bin/sh", "-c", `echo "run=$SESSIONBAY_RUN_ID."; cat`); err != nil {
 		t.Fatal(err)
 	}
 	r.shows("a", "run=.")
@@ -269,7 +310,7 @@ func TestNewRefusesABadFolder(t *testing.T) {
 // What systemd logs about the scope must not depend on any session.
 func TestScopeArgs(t *testing.T) {
 	args := scopeArgs([]string{"/usr/bin/tmux", "start-server"})
-	if !slices.Contains(args, "--description=helmyard terminal server") || !slices.Contains(args, "--slice=helmyard-sessions.slice") ||
+	if !slices.Contains(args, "--description=sessionbay terminal server") || !slices.Contains(args, "--slice=sessionbay-sessions.slice") ||
 		!slices.Equal(args[len(args)-3:], []string{"--", "/usr/bin/tmux", "start-server"}) {
 		t.Fatalf("%q", args)
 	}

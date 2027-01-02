@@ -8,18 +8,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // The app's own texts, each with what to do next: nothing of what gh or GitHub say is passed on.
 // Those that end in Token are for a login that gh takes from a variable, with its name.
 const (
 	messageNoProgram  = "The program gh is not on this machine. Install it from cli.github.com, and log in with \"gh auth login\"."
-	messageLogin      = "gh is not logged in, or GitHub refused the login. Run \"gh auth login\" on the machine that runs Helmyard."
-	messageLoginToken = "GitHub refused the token in %[1]s. Put a valid one there and start Helmyard again, or take the variable away and run \"gh auth login\"."
-	messageScope      = "The login of gh lacks the scope \"repo\". Run \"gh auth refresh -s repo\" on the machine that runs Helmyard."
+	messageLogin      = "gh is not logged in, or GitHub refused the login. Run \"gh auth login\" on the machine that runs SessionBay."
+	messageLoginToken = "GitHub refused the token in %[1]s. Put a valid one there and start SessionBay again, or take the variable away and run \"gh auth login\"."
+	messageScope      = "The login of gh lacks the scope \"repo\". Run \"gh auth refresh -s repo\" on the machine that runs SessionBay."
 	messageScopeToken = "The token in %[1]s lacks a right. Give it the scope \"repo\", or reading and writing of issues, in GitHub's settings."
-	messageSSO        = "This organization wants single sign-on. Run \"gh auth refresh\" on the machine that runs Helmyard, and authorize the organization in the browser."
+	messageSSO        = "This organization wants single sign-on. Run \"gh auth refresh\" on the machine that runs SessionBay, and authorize the organization in the browser."
 	messageSSOToken   = "This organization wants single sign-on. Authorize the token in %[1]s for it, in GitHub's settings for tokens."
 	messageForbidden  = "GitHub does not allow your login to do this. Ask the owners of the repository for the right to triage issues."
 	messageLimited    = "GitHub asks to wait: too many requests. Try again in %s."
@@ -29,7 +29,7 @@ const (
 	messageBroken     = "GitHub's answer cannot be read. Try again, and update gh if that does not help."
 	messageOwn        = "GitHub has an error of its own. Try again in a few minutes, or look at githubstatus.com."
 	messageTimeout    = "GitHub did not answer in time. Try again in a few minutes."
-	messageOffline    = "GitHub cannot be reached. Look at the connection of the machine that runs Helmyard, and try again."
+	messageOffline    = "GitHub cannot be reached. Look at the connection of the machine that runs SessionBay, and try again."
 )
 
 func broken() *tracker.Error { return tracker.Fail(tracker.Broken, messageBroken) }

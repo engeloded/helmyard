@@ -6,8 +6,8 @@ import { errorMessage } from '@/lib/errorMessage'
 import { linkBase, randomTopic } from '@/lib/ntfy'
 
 /** Says which address the links in alerts open. */
-export function LinkNote({ publicUrl, origins, listen }: { publicUrl: string; origins: string[]; listen: string }) {
-  const { base, from } = linkBase(publicUrl, origins, listen)
+export function LinkNote({ publicUrl, origins, remote = '', listen }: { publicUrl: string; origins: string[]; remote?: string; listen: string }) {
+  const { base, from } = linkBase(publicUrl, origins, remote, listen)
   return (
     <p className="break-words text-muted-foreground">
       Links in alerts open <code className="break-all font-mono text-foreground">{base}</code>, from {from}. A phone has to be able to reach it.
@@ -46,7 +46,7 @@ export function NtfyTest({ text }: { text: () => string }) {
 }
 
 /** Under the alerts of the Settings, while ntfy is on. */
-export function NtfySettings({ text, root, edit }: { text: string; root: Group; edit: (make: (text: string) => string) => void }) {
+export function NtfySettings({ text, root, remote, edit }: { text: string; root: Group; remote?: string; edit: (make: (text: string) => string) => void }) {
   if (valueAt(root, ['alerts', 'ntfy', 'enabled']) !== true) return null
   const origins = valueAt(root, ['allowed_origins'])
   const word = (path: string[]) => {
@@ -58,7 +58,7 @@ export function NtfySettings({ text, root, edit }: { text: string; root: Group; 
       <Button variant="outline" size="sm" onClick={() => edit((now) => setValue(now, ['alerts', 'ntfy', 'topic'], randomTopic()))}>
         Use a random topic
       </Button>
-      <LinkNote publicUrl={word(['public_url'])} origins={Array.isArray(origins) ? origins.map(String) : []} listen={word(['listen']) || '127.0.0.1:7171'} />
+      <LinkNote publicUrl={word(['public_url'])} origins={Array.isArray(origins) ? origins.map(String) : []} remote={remote} listen={word(['listen']) || '127.0.0.1:7171'} />
       <NtfyTest text={() => text} />
     </div>
   )

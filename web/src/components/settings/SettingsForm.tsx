@@ -240,7 +240,11 @@ function Kept({ paths }: { paths: string[] }) {
   return <p className="py-3 text-xs text-muted-foreground">Not in use now, but kept in the config file: {paths.map(labelOf).join(', ')}.</p>
 }
 
-type Given = Omit<FormContext, 'installed'> & { fields: ConfigField[]; cards: Card[]; extras?: Record<string, ReactNode> }
+type Given = Omit<FormContext, 'installed'> & {
+  fields: ConfigField[]
+  cards: Card[]
+  extras?: Record<string, ReactNode>
+}
 
 /** SettingsForm shows the keys of one section that count as things are chosen, and changes the text
  *  of the file. One that does not count is shown all the same while it is wrong. */

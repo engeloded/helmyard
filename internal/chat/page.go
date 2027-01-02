@@ -13,18 +13,30 @@ import (
 	"strings"
 	"time"
 
-	runtime "github.com/engeloded/helmyard/internal/harness"
+	"github.com/engeloded/sessionbay/internal/guard"
+	runtime "github.com/engeloded/sessionbay/internal/harness"
 )
 
 // limits bound one page. Tests shorten them.
 type limits struct {
-	entries int   // how many entries a page has, about
-	read    int64 // how much of the file it reads
-	send    int   // how many bytes of text it has, about
-	chunk   int64 // how much is read at a time
+	entries     int   // how many entries a page has, about
+	read        int64 // how much of the file it reads
+	send        int   // how many bytes of text it has, about
+	chunk       int64 // how much is read at a time
+	localPhotos bool  // whether to read Codex photo records alongside display events
 }
 
-var pageLimits = limits{entries: 60, read: 8 << 20, send: 256 << 10, chunk: 256 << 10}
+var pageLimits = limits{entries: 60, read: 8 << 20, send: 256 << 10, chunk: 256 << 10, localPhotos: true}
+
+func chatPageLimits(file File) limits {
+	lim := pageLimits
+	if file.Format == runtime.TranscriptFormatCodex {
+		// Room for all four maximum-size photos in a tool output line,
+		// their base64 encoding and the record envelope.
+		lim.read = 32 << 20
+	}
+	return lim
+}
 
 // maxEntryText is the most of one text that ReadEntry gives.
 const maxEntryText = 1 << 20
@@ -68,6 +80,22 @@ type File struct {
 
 // parser is the reader of the file's lines, nil for a format that nobody knows.
 func (f File) parser() parser {
+	parse := f.rawParser()
+	if parse == nil {
+		return nil
+	}
+	return func(line []byte) parsed { return contained(parse, line) }
+}
+
+// contained is what a line holds. One that a parser panics on is something that Chat cannot show.
+func contained(parse parser, line []byte) (out parsed) {
+	if guard.Do("reading a line of a conversation", func() error { out = parse(line); return nil }) != nil {
+		return parsed{entries: []Entry{unknownEntry(UnknownReader)}}
+	}
+	return out
+}
+
+func (f File) rawParser() parser {
 	switch {
 	case f.subagent && f.Format == runtime.TranscriptFormatClaude:
 		return parseClaudeSubagent
@@ -184,8 +212,14 @@ func (r *reading) find(s string) (cursor, error) {
 	return c, nil
 }
 
+// maxOneRead is more than any page or search may read, so no one read is longer.
+const maxOneRead = 256 << 20
+
 // readAt reads length bytes and counts them.
 func (r *reading) readAt(offset, length int64) ([]byte, error) {
+	if length < 0 || length > maxOneRead {
+		return nil, fmt.Errorf("chat: cannot read %d bytes at once", length)
+	}
 	buf := make([]byte, length)
 	n, err := r.f.ReadAt(buf, offset)
 	r.left -= int64(n)
@@ -199,16 +233,16 @@ func (r *reading) readAt(offset, length int64) ([]byte, error) {
 }
 
 // Latest is the end of the conversation.
-func Latest(file File) (Page, error) { return read(file, pageLimits, (*reading).latest) }
+func Latest(file File) (Page, error) { return read(file, chatPageLimits(file), (*reading).latest) }
 
 // Before is the page that ends at the cursor, the Older one of a page.
 func Before(file File, older string) (Page, error) {
-	return read(file, pageLimits, func(r *reading) (Page, error) { return r.before(older) })
+	return read(file, chatPageLimits(file), func(r *reading) (Page, error) { return r.before(older) })
 }
 
 // After is what was added since the cursor, the Newer one of a page.
 func After(file File, newer string) (Page, error) {
-	return read(file, pageLimits, func(r *reading) (Page, error) { return r.after(newer) })
+	return read(file, chatPageLimits(file), func(r *reading) (Page, error) { return r.after(newer) })
 }
 
 func read(file File, lim limits, page func(*reading) (Page, error)) (Page, error) {
@@ -255,13 +289,12 @@ func (r *reading) before(older string) (Page, error) {
 // whole line: the last one of a file can be half written.
 func (r *reading) back(end int64, cut bool) (Page, error) {
 	var (
-		p       = Page{Setup: &Setup{}}
-		buf     []byte // the bytes from start on that no line was made of yet
-		start   = end
-		newest  = int64(-1) // where the lines of the page end
-		fromEnd []Entry     // the last entry first
-		sent    int
-		shown   int
+		p           = Page{Setup: &Setup{}}
+		buf         []byte // the bytes from start on that no line was made of yet
+		start       = end
+		newest      = int64(-1) // where the lines of the page end
+		fromEnd     []Entry     // the last entry first
+		sent, shown int
 	)
 	for {
 		nl := bytes.LastIndexByte(buf, '\n')
@@ -282,9 +315,11 @@ func (r *reading) back(end int64, cut bool) (Page, error) {
 			newest = end
 		}
 		if !cut && len(buf) > 0 {
-			// A line is whole once the end of the one before it is seen.
-			from := bytes.LastIndexByte(buf[:len(buf)-1], '\n') + 1
-			if from > 0 || start == 0 {
+			from, err := r.backLineStart(start, buf)
+			if err != nil {
+				return Page{}, err
+			}
+			if from >= 0 {
 				offset := start + int64(from)
 				line := r.line(offset, buf[from:])
 				if p.Turn == "" {
@@ -311,25 +346,25 @@ func (r *reading) back(end int64, cut bool) (Page, error) {
 		if r.left <= 0 {
 			if !cut && int64(len(buf)) >= r.lim.read {
 				// The line alone is more than one page may read. The next page looks for its start.
-				fromEnd = append(fromEnd, Entry{ID: entryID(end, 0), Kind: KindSkipped})
+				fromEnd = append(fromEnd, Entry{ID: entryID(start, 0), Kind: KindSkipped, Older: r.at(start, true), Newer: r.at(end, false)})
 				end, cut = start, true
 			} else if cut {
 				end = start
 			}
 			break
 		}
-		size := min(r.lim.chunk, start, r.left)
+		// Grow reads while assembling a long line so that prepending chunks
+		// copies a bounded multiple of the line's length.
+		size := min(max(r.lim.chunk, int64(len(buf))), start, r.left)
 		chunk, err := r.readAt(start-size, size)
 		if err != nil {
 			return Page{}, err
 		}
 		start -= size
 		if cut {
-			// Of a line that is not whole, nothing is needed.
-			buf = chunk
-		} else {
-			buf = append(chunk, buf...)
+			buf = nil // Discard the incomplete line.
 		}
+		buf = append(chunk, buf...)
 	}
 	slices.Reverse(fromEnd)
 	p.Entries = fromEnd
@@ -342,6 +377,23 @@ func (r *reading) back(end int64, cut bool) (Page, error) {
 		p.Newer = r.at(r.size, true)
 	}
 	return p, nil
+}
+
+// backLineStart locates the last whole line of buf, or returns -1 while its start is missing.
+func (r *reading) backLineStart(start int64, buf []byte) (int, error) {
+	from := bytes.LastIndexByte(buf[:len(buf)-1], '\n') + 1
+	if from > 0 || start == 0 {
+		return from, nil
+	}
+	if int64(len(buf)) < r.lim.read {
+		return -1, nil
+	}
+	// A record at the limit fits if the preceding byte is its delimiter.
+	delimiter, err := r.readAt(start-1, 1)
+	if err != nil || delimiter[0] != '\n' {
+		return -1, err
+	}
+	return 0, nil
 }
 
 func (r *reading) after(newer string) (Page, error) {
@@ -399,7 +451,7 @@ func (r *reading) after(newer string) (Page, error) {
 			}
 			break
 		}
-		chunk, err := r.readAt(read, min(r.lim.chunk, r.size-read, r.left))
+		chunk, err := r.readAt(read, min(max(r.lim.chunk, int64(len(buf))), r.size-read, r.left))
 		if err != nil {
 			return Page{}, err
 		}
@@ -419,7 +471,7 @@ func (r *reading) line(offset int64, raw []byte) parsed {
 	if len(raw) == 0 {
 		return parsed{}
 	}
-	out := r.parse(raw)
+	out := r.parseAt(offset, raw, nil)
 	entries := make([]Entry, len(out.entries))
 	for i, e := range out.entries {
 		e.ID, e.Photos, e.photos = entryID(offset, i), len(e.photos), nil
@@ -432,8 +484,8 @@ func (r *reading) line(offset int64, raw []byte) parsed {
 var entryPattern = regexp.MustCompile(`^([0-9]{1,18})\.([0-9]{1,4})$`)
 
 // whole reads one entry again, with all of its texts.
-func whole(file File, conversation, id string) (Entry, error) {
-	r, err := open(file, pageLimits)
+func whole(file File, conversation, id string, photoIndex *int) (Entry, error) {
+	r, err := open(file, chatPageLimits(file))
 	if err != nil {
 		return Entry{}, err
 	}
@@ -451,7 +503,7 @@ func whole(file File, conversation, id string) (Entry, error) {
 		return Entry{}, ErrNoEntry
 	}
 	var buf []byte
-	for bytes.IndexByte(buf, '\n') < 0 {
+	for {
 		from := c.offset + int64(len(buf))
 		size := min(r.lim.chunk, r.size-from, r.left)
 		if size <= 0 {
@@ -461,9 +513,13 @@ func whole(file File, conversation, id string) (Entry, error) {
 		if err != nil {
 			return Entry{}, err
 		}
+		if end := bytes.IndexByte(chunk, '\n'); end >= 0 {
+			buf = append(buf, chunk[:end]...)
+			break
+		}
 		buf = append(buf, chunk...)
 	}
-	entries := r.parse(buf[:bytes.IndexByte(buf, '\n')]).entries
+	entries := r.parseAt(c.offset, buf, photoIndex).entries
 	if n >= len(entries) {
 		return Entry{}, ErrNoEntry
 	}
@@ -474,7 +530,7 @@ func whole(file File, conversation, id string) (Entry, error) {
 
 // ReadEntry is one entry with the whole of its texts, up to a limit.
 func ReadEntry(file File, conversation, id string) (Entry, error) {
-	e, err := whole(file, conversation, id)
+	e, err := whole(file, conversation, id, nil)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -553,7 +609,7 @@ func ReadAsked(file File, conversation, id string) (Asked, error) {
 // MessagesFrom are the messages of the user from an entry on, which is the first of them, with the
 // whole of their texts. Among those after it can be some of other sessions, as the agent got them.
 func MessagesFrom(file File, conversation, id string) ([]Entry, error) {
-	first, err := whole(file, conversation, id)
+	first, err := whole(file, conversation, id, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -583,6 +639,11 @@ func MessagesFrom(file File, conversation, id string) ([]Entry, error) {
 		if entries := r.parse(bytes.TrimSpace(line)).entries; len(entries) > 0 && entries[0].Kind == KindUser {
 			e := entries[0]
 			e.Photos, e.photos = len(e.photos), nil
+			if len(messages) == 0 {
+				// Editing checks whether the target has photos. The entry lookup
+				// already checked its companion record, so keep that count.
+				e.Photos = max(e.Photos, first.Photos)
+			}
 			if e.raw != "" { // the agent shows it as it got it
 				e.Text = e.raw
 			}
@@ -596,7 +657,7 @@ var photoTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
 
 // ReadPhoto is one photo of an entry.
 func ReadPhoto(file File, conversation, id string, n int) (mediaType string, data []byte, err error) {
-	e, err := whole(file, conversation, id)
+	e, err := whole(file, conversation, id, &n)
 	if err != nil {
 		return "", nil, err
 	}

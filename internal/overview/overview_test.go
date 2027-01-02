@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 var pattern = regexp.MustCompile(`[A-Z][A-Z0-9]+-[0-9]+`)

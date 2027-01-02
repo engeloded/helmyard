@@ -12,12 +12,12 @@ import { STORAGE_ENV } from './state'
 function writes(talk: { id: string; file: string }) {
   const message = { hook_event_name: 'MessageDisplay', session_id: path.basename(talk.file, '.jsonl'), message_id: randomUUID() }
   const { apiURL, env } = loadState()
-  const key = Buffer.from(fs.readFileSync(path.join(env.HELMYARD_DATA_DIR, 'draft-key'), 'utf8'), 'hex')
+  const key = Buffer.from(fs.readFileSync(path.join(env.SESSIONBAY_DATA_DIR, 'draft-key'), 'utf8'), 'hex')
   const secret = createHmac('sha256', key).update(talk.id).digest('hex')
   let index = 0
   return async (delta: string, final = false) => {
     const body = JSON.stringify({ ...message, index: index++, final, delta })
-    const res = await fetch(`${apiURL}/api/sessions/${talk.id}/chat/draft`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Helmyard-Draft': secret }, body })
+    const res = await fetch(`${apiURL}/api/sessions/${talk.id}/chat/draft`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-SessionBay-Draft': secret }, body })
     expect(res.status).toBe(204)
   }
 }

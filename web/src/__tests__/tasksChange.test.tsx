@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, fireEvent, within, waitFor, act } from '@testing-library/react'
+import { createBrowserHistory } from '@tanstack/react-router'
 import type { TaskOutcome } from '../api/tasks'
 import { APIError } from '../api/types'
-import { resetWorld, world } from './homeWorld'
+import { hasEdits, PAGE } from '../lib/workspace/edits'
+import { resetWorld, snapshotOf, world } from './homeWorld'
 import { boardOf, detailOf, field, onScreen, projectOf, serve, taskApi, taskOf } from './tasksWorld'
-import { openPage } from './tasksHarness'
-import { createBrowserHistory, createMemoryHistory } from '@tanstack/react-router'
-import { TasksPage } from '../routes/pages/TasksPage'
-import { renderInRouter } from './renderInRouter'
+import { openPage, openPageIn } from './tasksHarness'
 
+vi.mock('../api/tasks', async () => (await import('./tasksWorld')).taskClient)
 vi.mock('../api/client', async () => {
   const { world, calls } = await import('./homeWorld')
   const { taskClient } = await import('./tasksWorld')
@@ -40,8 +40,9 @@ afterEach(() => vi.unstubAllGlobals())
 const done = (key: string): TaskOutcome => ({ key, done: true })
 const answers = (...outcomes: TaskOutcome[][]) => outcomes.forEach((next) => taskApi.change.mockResolvedValueOnce(next))
 
+let history: ReturnType<typeof openPage>['history']
 async function openTicket(key = 'A-1') {
-  openPage(`?ticket=${key}`)
+  history = openPage(`?ticket=${key}`).history
   const panel = await screen.findByRole('region', { name: `Ticket ${key}` })
   await within(panel).findByRole('combobox', { name: 'Status' })
   return panel
@@ -63,6 +64,18 @@ describe('changing one ticket', () => {
     expect(within(within(panel).getByRole('combobox', { name: 'Status' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['Open', 'Doing'])
     for (const name of [/Edit/, /Remove/]) expect(within(panel).queryByRole('button', { name })).toBeNull()
     expect(within(panel).queryByRole('textbox')).toBeNull()
+  })
+
+  it('keeps a line open that is not written in yet, when the boards are read again', async () => {
+    const panel = await openTicket()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit title' }))
+    const read = taskApi.boards.mock.calls.length
+    world.snapshot = snapshotOf([], { tickets_updated_at: '2026-01-02T03:04:05Z' })
+    // The page draws itself anew, as it does for each message of the daemon.
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter tickets' }), { target: { value: 'F' } })
+    await waitFor(() => expect(taskApi.boards.mock.calls.length).toBeGreaterThan(read))
+    await act(async () => {})
+    expect(within(panel).getByRole('textbox', { name: 'Title' })).toHaveValue('First')
   })
 
   it('takes a title back with Escape and saves it once on Enter', async () => {
@@ -293,6 +306,36 @@ describe('the text and the comments', () => {
     await waitFor(() => expect(within(panel).queryByRole('textbox', { name: 'Text' })).toBeNull())
   })
 
+  it('has the window know of it, which closes tabs and panes', async () => {
+    const panel = await openTicket()
+    const box = within(panel).getByRole('textbox', { name: 'New comment' })
+    fireEvent.change(box, { target: { value: 'Half a' } })
+    expect(hasEdits(PAGE)).toBe(true)
+    fireEvent.change(box, { target: { value: '' } })
+    expect(hasEdits(PAGE)).toBe(false)
+  })
+
+  it('has the window know of a line that was not saved, and of a new ticket that is not made', async () => {
+    const panel = await openTicket()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit title' }))
+    expect(hasEdits(PAGE)).toBe(false)
+    const title = within(panel).getByRole('textbox', { name: 'Title' })
+    fireEvent.change(title, { target: { value: 'Better' } })
+    expect(hasEdits(PAGE)).toBe(true)
+    answers([{ key: 'A-1', done: false, error: 'No answer.' }])
+    fireEvent.keyDown(title, { key: 'Enter' })
+    expect(await within(panel).findByText(/No answer/)).toBeInTheDocument()
+    expect(hasEdits(PAGE)).toBe(true)
+    fireEvent.keyDown(within(panel).getByRole('textbox', { name: 'Title' }), { key: 'Escape' })
+    expect(hasEdits(PAGE)).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'New ticket' }))
+    fireEvent.change(within(await screen.findByRole('dialog')).getByLabelText('Title'), { target: { value: 'Half a' } })
+    expect(hasEdits(PAGE)).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(hasEdits(PAGE)).toBe(false)
+  })
+
   it('leaves it when told to', async () => {
     const panel = await openTicket()
     fireEvent.change(within(panel).getByRole('textbox', { name: 'New comment' }), { target: { value: 'Half a' } })
@@ -463,10 +506,158 @@ describe('a new ticket', () => {
   })
 })
 
+describe('leaving Tasks', () => {
+  const typeTitle = (panel: HTMLElement) => {
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit title' }))
+    fireEvent.change(within(panel).getByRole('textbox', { name: 'Title' }), { target: { value: 'Better' } })
+  }
+  const leave = () => act(() => history.push('/elsewhere'))
+  const isGone = () => waitFor(() => expect(screen.queryByRole('region', { name: /^Ticket/ })).toBeNull())
+
+  it('saves the line that is being written, and asks nothing', async () => {
+    const panel = await openTicket()
+    typeTitle(panel)
+    answers([done('A-1')])
+    leave()
+    await isGone()
+    expect(taskApi.change).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('stays for the answer, and asks where the line was refused', async () => {
+    const panel = await openTicket()
+    typeTitle(panel)
+    let arrive: (outcomes: TaskOutcome[]) => void = () => {}
+    taskApi.change.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)))
+    leave()
+    await waitFor(() => expect(taskApi.change).toHaveBeenCalledTimes(1))
+    expect(panel).toBeInTheDocument()
+    // What a shortcut opened now would go with the page.
+    fireEvent.keyDown(document.body, { key: 'c' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await act(async () => arrive([{ key: 'A-1', done: false, error: 'Too long.' }]))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Leave without saving?')
+    fireEvent.click(screen.getByRole('button', { name: 'Stay' }))
+    expect(await within(panel).findByText(/Too long/)).toBeInTheDocument()
+    leave()
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave' }))
+    await isGone()
+    expect(taskApi.change).toHaveBeenCalledTimes(1)
+  })
+
+  it('still asks whether a ticket that somebody works on is changed', async () => {
+    const panel = await openTicket()
+    typeTitle(panel)
+    answers([{ key: 'A-1', done: false, confirm: true }], [done('A-1')])
+    leave()
+    fireEvent.click(await screen.findByRole('button', { name: 'Change it anyway' }))
+    await isGone()
+    expect(taskApi.change).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the address and the page together when a question comes up during Back', async () => {
+    // Only the history of a browser asks before Back.
+    const start = window.location.href
+    window.history.pushState(null, '', '/elsewhere')
+    const browser = createBrowserHistory()
+    browser.push('/tasks?board=b&ticket=A-1')
+    browser.flush()
+    openPageIn(browser)
+    const again = await screen.findByRole('region', { name: 'Ticket A-1' })
+    await within(again).findByRole('combobox', { name: 'Status' })
+    typeTitle(again)
+    answers([{ key: 'A-1', done: false, confirm: true }])
+    act(() => window.history.back())
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave it as it is' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Stay' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(again).toBeInTheDocument()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)))
+    expect(window.location.pathname).toBe('/tasks')
+    browser.destroy()
+    window.history.pushState(null, '', start)
+  })
+
+  it('goes on by itself once the slow save came through after all', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const panel = await openTicket()
+      typeTitle(panel)
+      let arrive: (outcomes: TaskOutcome[]) => void = () => {}
+      taskApi.change.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)))
+      leave()
+      await act(() => vi.advanceTimersByTimeAsync(11_000))
+      expect(await screen.findByRole('dialog')).toHaveTextContent('Leave without saving?')
+      await act(async () => arrive([done('A-1')]))
+      await isGone()
+      expect(screen.queryByRole('dialog')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says so when a question comes too late to be answered', async () => {
+    const panel = await openTicket()
+    let arrive: (outcomes: TaskOutcome[]) => void = () => {}
+    taskApi.change.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)))
+    fireEvent.change(within(panel).getByRole('combobox', { name: 'Status' }), { target: { value: 'Doing' } })
+    leave()
+    await isGone()
+    await act(async () => arrive([{ key: 'A-1', done: false, confirm: true }]))
+    await waitFor(() => expect(world.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'A-1 was not changed', description: 'Not changed: it is being worked on.' })))
+  })
+
+  it('asks for a new ticket that is begun while a line is saved', async () => {
+    const panel = await openTicket()
+    typeTitle(panel)
+    let arrive: (outcomes: TaskOutcome[]) => void = () => {}
+    taskApi.change.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)))
+    leave()
+    await waitFor(() => expect(taskApi.change).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'New ticket' }))
+    fireEvent.change(within(await screen.findByRole('dialog')).getByLabelText('Title'), { target: { value: 'Half a' } })
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    await act(async () => arrive([done('A-1')]))
+    expect(await screen.findByRole('button', { name: 'Leave' })).toBeInTheDocument()
+  })
+
+  it('asks once for a line and a comment together', async () => {
+    const panel = await openTicket()
+    typeTitle(panel)
+    answers([{ key: 'A-1', done: false, error: 'Too long.' }])
+    fireEvent.keyDown(within(panel).getByRole('textbox', { name: 'Title' }), { key: 'Enter' })
+    await within(panel).findByText(/Too long/)
+    fireEvent.change(within(panel).getByRole('textbox', { name: 'New comment' }), { target: { value: 'Half a' } })
+    leave()
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave' }))
+    await isGone()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('keeps a new ticket that is not made for its own board', async () => {
+    const other = boardOf({ id: 'c', name: 'Other' })
+    taskApi.boards.mockResolvedValue({ source: { id: 's', name: 'A source', none: '' }, boards: [boardOf(), other] })
+    const title = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'New ticket' }))
+      return within(await screen.findByRole('dialog')).getByLabelText('Title')
+    }
+    history = openPage('?board=b').history
+    fireEvent.change(await title(), { target: { value: 'Half a' } })
+    // Cancel would drop it. This is a slip.
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    act(() => history.push('/tasks?board=c'))
+    await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ board: 'c' }), expect.anything()))
+    expect(await title()).toHaveValue('')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    act(() => history.push('/tasks?board=b'))
+    await waitFor(() => expect(taskApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ board: 'b' }), expect.anything()))
+    expect(await title()).toHaveValue('Half a')
+  })
+})
+
 describe('leaving the page while a title is on its way', () => {
   async function leave() {
-    const history = createMemoryHistory({ initialEntries: ['/tasks?ticket=A-1'] })
-    renderInRouter(TasksPage, '/tasks', undefined, history)
+    const history = openPage('?ticket=A-1').history
     const panel = await screen.findByRole('region', { name: 'Ticket A-1' })
     fireEvent.click(await within(panel).findByRole('button', { name: 'Edit title' }))
     const input = within(panel).getByRole('textbox', { name: 'Title' })
@@ -500,7 +691,7 @@ describe('leaving the page while a title is on its way', () => {
     answers([{ key: 'A-1', done: false, error: 'No.' }])
     window.history.replaceState(null, '', '/tasks?ticket=A-1')
     const history = createBrowserHistory()
-    renderInRouter(TasksPage, '/tasks', undefined, history)
+    openPageIn(history)
     const panel = await screen.findByRole('region', { name: 'Ticket A-1' })
     fireEvent.click(await within(panel).findByRole('button', { name: 'Edit title' }))
     const input = within(panel).getByRole('textbox', { name: 'Title' })

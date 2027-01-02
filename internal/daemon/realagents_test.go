@@ -1,8 +1,8 @@
 //go:build realagents
 
 // TestRealHooks runs the real claude and codex programs with the installer's hook commands,
-// and so costs model turns: two for Claude and one for Codex. It never runs by default. Run
-// it with a clean environment, so that no agent reports to anything that variables of the
+// and so costs model turns: two for Claude and one for Codex. TestRealQuestions costs seven of
+// Claude. They never run by default. Run them with a clean environment, so that no agent reports to anything that variables of the
 // calling shell point at:
 //
 //	go test -c -tags realagents -o /tmp/hy-hooks.test ./internal/daemon
@@ -10,7 +10,7 @@
 //
 // The hooks are given for the run only (Claude: --settings; Codex: -c), so no settings file
 // of the user is changed. The agents keep their conversations in the user's home, as they
-// always do. HELMYARD_REAL_CODEX_MODEL sets the Codex model.
+// always do. SESSIONBAY_REAL_CODEX_MODEL sets the Codex model.
 package daemon
 
 import (
@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,12 +28,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/engeloded/helmyard/internal/client"
-	"github.com/engeloded/helmyard/internal/config"
-	"github.com/engeloded/helmyard/internal/hooks"
-	"github.com/engeloded/helmyard/internal/marker"
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/google/uuid"
+
+	"github.com/engeloded/sessionbay/internal/chat"
+	"github.com/engeloded/sessionbay/internal/client"
+	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/hooks"
+	"github.com/engeloded/sessionbay/internal/marker"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 const realWait = 2 * time.Minute
@@ -48,7 +53,7 @@ type realHooks struct {
 
 func realSetup(t *testing.T, kind store.Harness, prompt string) *realHooks {
 	t.Helper()
-	allowed := []string{"HOME", "PATH", "TERM", "LANG", "USER", "SHELL", "HELMYARD_REAL_CODEX_MODEL", rigEnv}
+	allowed := []string{"HOME", "PATH", "TERM", "LANG", "USER", "SHELL", "SESSIONBAY_REAL_CODEX_MODEL", rigEnv}
 	for _, kv := range os.Environ() {
 		if key, _, _ := strings.Cut(kv, "="); !slices.Contains(allowed, key) {
 			t.Fatalf("%s is set: run this with a clean environment, as the file's comment says", key)
@@ -80,7 +85,7 @@ func realSetup(t *testing.T, kind store.Harness, prompt string) *realHooks {
 	}
 	r.check(json.Unmarshal(raw, &settings))
 	// Only the names of the app's variables are recorded, never a value of the environment.
-	record := fmt.Sprintf("{ cat; echo; env | grep -o '^HELMYARD_[A-Z_]*' | tr '\\n' ' '; echo; } >> '%s'", r.payloads)
+	record := fmt.Sprintf("{ cat; echo; env | grep -o '^SESSIONBAY_[A-Z_]*' | tr '\\n' ' '; echo; } >> '%s'", r.payloads)
 	for event := range settings.Hooks {
 		settings.Hooks[event] = append(settings.Hooks[event], map[string]any{
 			"matcher": settings.Hooks[event][0]["matcher"], "hooks": []any{map[string]any{"type": "command", "command": record}},
@@ -90,7 +95,7 @@ func realSetup(t *testing.T, kind store.Harness, prompt string) *realHooks {
 	model := "haiku"
 	command := []string{"claude", "--setting-sources", "project,local", "--strict-mcp-config", "--settings", file.Path}
 	if kind == store.HarnessCodex {
-		model = cmp.Or(os.Getenv("HELMYARD_REAL_CODEX_MODEL"), "gpt-6.2-sol")
+		model = cmp.Or(os.Getenv("SESSIONBAY_REAL_CODEX_MODEL"), "gpt-6.2-sol")
 		command = []string{"codex", "--dangerously-bypass-hook-trust", "--disable", "memories",
 			"-c", "check_for_update_on_startup=false", "-c", `model_reasoning_effort="low"`,
 			"-c", fmt.Sprintf(`projects={%q={trust_level="trusted"}}`, work)}
@@ -115,7 +120,7 @@ func realSetup(t *testing.T, kind store.Harness, prompt string) *realHooks {
 	cfg, err := config.Load(filepath.Join(dir, "config.yaml"), dir)
 	r.check(err)
 	r.opts = Options{
-		Config: cfg, DataDir: filepath.Join(dir, "data"), Addr: "127.0.0.1:0", TmuxDir: filepath.Join(dir, "run"),
+		Config: cfg, ConfigPath: filepath.Join(dir, "config.yaml"), DataDir: filepath.Join(dir, "data"), Addr: "127.0.0.1:0", TmuxDir: filepath.Join(dir, "run"),
 		Executable: program, NoSystemd: true, SessionPath: os.Getenv("PATH"),
 		HostStopping: func(context.Context) (bool, error) { return false, nil },
 	}
@@ -150,7 +155,7 @@ func (r *realHooks) await(what string, ok func() bool) {
 			r.keys("Enter")
 			answered = true
 		}
-		if time.Now().After(deadline) || strings.Contains(shown, "[helmyard] The agent ended") {
+		if time.Now().After(deadline) || strings.Contains(shown, "[sessionbay] The agent ended") {
 			r.t.Fatalf("gave up: %s\nwaits: %+v\nhooks: %s\nscreen:\n%s", what, r.d.Waits(), r.seen(), shown)
 		}
 	}
@@ -193,8 +198,8 @@ func (r *realHooks) seen() string {
 func (r *realHooks) reached(event string) {
 	r.t.Helper()
 	for line := range strings.Lines(r.seen()) {
-		if strings.HasPrefix(line, event) && strings.Contains(line, "HELMYARD_SESSION_ID") &&
-			strings.Contains(line, "HELMYARD_DATA_DIR") {
+		if strings.HasPrefix(line, event) && strings.Contains(line, "SESSIONBAY_SESSION_ID") &&
+			strings.Contains(line, "SESSIONBAY_DATA_DIR") {
 			return
 		}
 	}
@@ -250,4 +255,107 @@ func TestRealHooks(t *testing.T) {
 		r.reached("Stop")
 		t.Log(r.seen())
 	})
+}
+
+// One turn for each case: Claude cuts off a dialog that is higher than the terminal in which it is open.
+// Long answers from Chat arrive all the same, and the terminal has its size again after it.
+func TestRealQuestions(t *testing.T) {
+	const longest = 2000
+	r := realSetup(t, store.HarnessClaude, "Reply with only: ok")
+	sup, session := r.d.Supervisor(), "="+r.row.TmuxSession+":"
+	server, err := tmux.New(tmux.Options{Dir: filepath.Join(r.dir, "run"), NoSystemd: true})
+	r.check(err)
+	r.await("the first turn", func() bool { return r.asks(marker.Message) })
+	size := func() string {
+		return r.tmux("display-message", "-p", "-t", session, "#{window_width}x#{window_height}")
+	}
+	screen := func() string { return r.tmux("capture-pane", "-p", "-t", session) }
+	for i, tc := range []struct {
+		name       string
+		cols, rows uint16 // 0 for no terminal
+		letters    int
+		decline    bool
+	}{
+		{name: "desktop, 600 letters", cols: 80, rows: 24, letters: 600},
+		{name: "desktop, 2000 letters", cols: 80, rows: 24, letters: longest},
+		{name: "phone, 150 letters", cols: 45, rows: 20, letters: 150},
+		{name: "phone, 600 letters", cols: 45, rows: 20, letters: 600},
+		{name: "no terminal, 2000 letters", letters: longest},
+		{name: "phone, declined", cols: 45, rows: 12, decline: true},
+	} {
+		ok := t.Run(tc.name, func(t *testing.T) {
+			whole := r.t
+			r.t = t
+			defer func() { r.t = whole }()
+			ctx := context.Background()
+			prompt := fmt.Sprintf(`Call the AskUserQuestion tool once, with exactly these 3 questions: `+
+				`1. question "Which colour should the window of shop %[1]d have?", header "Colour", multiSelect false, options "Red" (description "As a fire engine") and "Blue" (description "As the sea"). `+
+				`2. question "Which sizes should shop %[1]d offer?", header "Sizes", multiSelect true, options "Small" (description "For children"), "Medium" (description "For most") and "Large" (description "For the tall"). `+
+				`3. question "Which name should shop %[1]d have?", header "Name", multiSelect false, options "Sun" (description "Short") and "Moon" (description "Round"). `+
+				`After the answers reply with only: ok`, i+1)
+			r.await("the message to go", func() bool {
+				// Chat looks at the screen first, and so gives it room. A small box holds only a part of the message.
+				if _, err := sup.AgentScreen(ctx, r.row.ID); err != nil || size() != "80x400" {
+					return false
+				}
+				sent, err := sup.SendFromChat(ctx, r.row.ID, uuid.NewString(), supervisor.UserMessage{Text: prompt})
+				r.check(err)
+				return sent.Outcome != store.MessageRefused
+			})
+			var ref supervisor.QuestionRef
+			var asked chat.Asked
+			r.await("the questions", func() bool {
+				file, err := sup.Conversation(ctx, r.row.ID)
+				if err != nil {
+					return false
+				}
+				page, err := chat.Latest(file)
+				r.check(err)
+				for _, entry := range slices.Backward(page.Entries) {
+					ref = supervisor.QuestionRef{Conversation: page.Conversation, Entry: entry.ID}
+					if asked, err = chat.ReadAsked(file, ref.Conversation, ref.Entry); err == nil {
+						return asked.Open() && len(asked.Questions) == 3 && r.asks(marker.Question)
+					}
+				}
+				return false
+			})
+			var before string
+			if tc.cols > 0 {
+				client, err := server.Attach(r.row.TmuxSession, tc.cols, tc.rows, false)
+				r.check(err)
+				defer client.Close()
+				go func() { _, _ = io.Copy(io.Discard, client) }()
+				time.Sleep(3 * time.Second) // Claude draws, and the terminal is quiet
+				before = size()
+			}
+			var answers []supervisor.QuestionAnswer
+			for n := range asked.Questions {
+				own := strings.Repeat(fmt.Sprintf("made up words %d, ", n), tc.letters)[:tc.letters]
+				answers = append(answers, supervisor.QuestionAnswer{Own: own})
+			}
+			start := time.Now()
+			var m store.SessionMessage
+			if tc.decline {
+				m, err = sup.DeclineFromChat(ctx, r.row.ID, ref)
+			} else {
+				answers[1].Choices = []int{0, 2}
+				m, err = sup.AnswerFromChat(ctx, r.row.ID, uuid.NewString(), ref, answers)
+			}
+			if err != nil || m.Outcome != store.MessageDelivered {
+				t.Fatalf("outcome %q %q, %v; size %s\n%s", m.Outcome, m.Reason, err, size(), screen())
+			}
+			t.Logf("%s after %.1fs", m.Outcome, time.Since(start).Seconds())
+			time.Sleep(time.Second)
+			if now := size(); before != "" && now != before {
+				t.Errorf("the window was %s, is %s", before, now)
+			}
+			if !tc.decline {
+				r.await("the end of the turn", func() bool { return r.asks(marker.Message) })
+			}
+			t.Logf("the screen after it:\n%s", screen())
+		})
+		if !ok {
+			break // the question is still there
+		}
+	}
 }

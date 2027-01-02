@@ -1,8 +1,8 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 interface Props {
-  options: { value: string; label: string }[]
+  options: { value: string; label: ReactNode }[]
   /** One that is not among the options leaves all unselected. */
   value: string
   onChange: (value: string) => void

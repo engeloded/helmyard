@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getEditorSetup, installEditor, uninstallEditor } from '@/api/client'
-import type { EditorSetup } from '@/api/editor'
+import type { EditorOffer, EditorSetup } from '@/api/editor'
+import { checkEditorUpdate, repairEditor, startEditorUpdate } from '@/api/editorUpdates'
 import { errorMessage } from '@/lib/errorMessage'
 
 const ASK_EVERY_MS = 1500
 
 /** VS Code on the daemon's machine, and its install or removal while one goes on there. */
-export function useEditorSetup() {
+export function useEditorSetup(refresh = '') {
   const [setup, setSetup] = useState<EditorSetup | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
@@ -19,7 +20,7 @@ export function useEditorSetup() {
       setFailure(errorMessage(error))
     }
   }, [])
-  useEffect(() => void load(), [load])
+  useEffect(() => void load(), [load, refresh])
 
   const isWorking = setup?.supported === true && setup.job?.running === true
   useEffect(() => {
@@ -34,7 +35,7 @@ export function useEditorSetup() {
       setSetup(await ask())
       setFailure(null)
     } catch (error) {
-      // What the page shows can be old: another page began something, or Helmyard was updated.
+      // What the page shows can be old: another page began something, or SessionBay was updated.
       await load()
       setFailure(errorMessage(error))
     } finally {
@@ -45,6 +46,9 @@ export function useEditorSetup() {
   return {
     setup, failure, busy: asking || isWorking,
     install: (version: string) => change(() => installEditor(version)),
+    repair: (version: string) => change(() => repairEditor(version)),
     uninstall: () => change(uninstallEditor),
+    check: () => change(checkEditorUpdate),
+    update: (offer: EditorOffer) => change(() => startEditorUpdate(offer)),
   }
 }

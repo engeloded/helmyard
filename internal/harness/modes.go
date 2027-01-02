@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/engeloded/helmyard/internal/store"
+	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // Modes is how an agent's program changes what it may do without asking, in one session only. It
@@ -16,6 +16,8 @@ type Modes struct {
 	Offered []store.PermissionMode
 	// Key goes on to the next mode.
 	Key string
+	// Cycle is the order of the native mode key, including any optional modes it could visit.
+	Cycle []store.PermissionMode
 	// Now is the mode that the screen tells while the message box is there. With a menu that is only
 	// what the agent was last asked for, and "" when that is not in sight.
 	Now func(rows []string) store.PermissionMode
@@ -40,7 +42,12 @@ func ModesOf(h store.Harness, argv []string) Modes {
 		if claudeCanBypass(argv) {
 			offered = append(offered, store.PermissionYolo)
 		}
-		return Modes{Offered: offered, Key: "BTab", Now: claudeModeNow}
+		cycle := []store.PermissionMode{store.PermissionAsk, store.PermissionAcceptEdits, store.PermissionPlan}
+		if claudeCanBypass(argv) {
+			cycle = append(cycle, store.PermissionYolo)
+		}
+		cycle = append(cycle, store.PermissionAuto)
+		return Modes{Offered: offered, Key: "BTab", Cycle: cycle, Now: claudeModeNow}
 	case store.HarnessCodex:
 		return Modes{
 			Offered: []store.PermissionMode{store.PermissionAsk, store.PermissionAcceptEdits, store.PermissionAuto, store.PermissionYolo},
@@ -49,6 +56,25 @@ func ModesOf(h store.Harness, argv []string) Modes {
 	default:
 		return Modes{}
 	}
+}
+
+// CanCycleWhileWorking checks the whole route before pressing a key. Optional modes the agent
+// skips still count in the check. No intermediate mode may grant more than either endpoint.
+func (m Modes) CanCycleWhileWorking(start, now, want store.PermissionMode) bool {
+	at := slices.Index(m.Cycle, now)
+	if at < 0 || !slices.Contains(m.Cycle, want) {
+		return false
+	}
+	for step := 1; step <= len(m.Cycle); step++ {
+		next := m.Cycle[(at+step)%len(m.Cycle)]
+		if next == want {
+			return true
+		}
+		if AsksLess(start, next) && AsksLess(want, next) {
+			return false
+		}
+	}
+	return false
 }
 
 // AsksLess reports that an agent does more without asking after the change. From a mode that is not

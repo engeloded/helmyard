@@ -15,7 +15,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	engine "github.com/engeloded/helmyard/tasks"
+	engine "github.com/engeloded/sessionbay/tasks"
 )
 
 // rig is a home with a space in its name and a fake Python.
@@ -32,7 +32,7 @@ type rig struct {
 func files(content string) fstest.MapFS {
 	return fstest.MapFS{
 		startFile: {Data: []byte("start " + content)}, packageList: {Data: []byte("list")},
-		"helmyard_tasks/cli.py": {Data: []byte("cli")},
+		"sessionbay_tasks/cli.py": {Data: []byte("cli")},
 	}
 }
 
@@ -131,7 +131,7 @@ func (r *rig) stages() []string {
 func TestInstallStartAndUninstall(t *testing.T) {
 	r := newRig(t)
 	_, err := r.start("list")
-	r.refused(err, "helmyard tasks install")
+	r.refused(err, "sessionbay tasks install")
 	if _, err := os.Stat(r.DataDir); err == nil {
 		t.Error("asking made a folder")
 	}
@@ -189,7 +189,7 @@ func TestAnUpgradeUnpacksItselfAndTheOldProgramFindsItsOwn(t *testing.T) {
 	if status, err := r.Status(); err != nil || !status.Installed || !status.MCP {
 		t.Errorf("%+v %v", status, err)
 	}
-	r.check(os.Remove(filepath.Join(r.path(engineDir), filepath.Base(filepath.Dir(old.Args[2])), "helmyard_tasks", "cli.py")))
+	r.check(os.Remove(filepath.Join(r.path(engineDir), filepath.Base(filepath.Dir(old.Args[2])), "sessionbay_tasks", "cli.py")))
 	upgraded, err := r.start()
 	r.check(err)
 	if r.called("pip") || upgraded.Args[2] == old.Args[2] || upgraded.Program != old.Program {
@@ -215,7 +215,7 @@ func TestAnUpgradeUnpacksItselfAndTheOldProgramFindsItsOwn(t *testing.T) {
 	}
 	delete(r.fails, "-c")
 	r.check(r.install(false)) // a folder that lacks a file is made again
-	if _, err := os.Stat(filepath.Join(filepath.Dir(old.Args[2]), "helmyard_tasks", "cli.py")); err != nil {
+	if _, err := os.Stat(filepath.Join(filepath.Dir(old.Args[2]), "sessionbay_tasks", "cli.py")); err != nil {
 		t.Error(err)
 	}
 }
@@ -243,7 +243,7 @@ func TestPython(t *testing.T) {
 	}
 	r.Engine = files("two")
 	_, err = r.start()
-	r.refused(err, "helmyard tasks install")
+	r.refused(err, "sessionbay tasks install")
 }
 
 func TestServerPackages(t *testing.T) {
@@ -393,7 +393,7 @@ func TestSettingsFiles(t *testing.T) {
 // What is written down on both sides has to be the same.
 func TestTheEngineAgrees(t *testing.T) {
 	read := func(name string) string {
-		raw, err := fs.ReadFile(engine.Files, "helmyard_tasks/"+name)
+		raw, err := fs.ReadFile(engine.Files, "sessionbay_tasks/"+name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -415,7 +415,7 @@ func TestTheEngineAgrees(t *testing.T) {
 	if list, err := fs.ReadFile(engine.Files, packageList); err != nil || strings.Count(string(list), "==") < 5 {
 		t.Errorf("%v: %s", err, list)
 	}
-	if _, err := fs.Stat(engine.Files, "helmyard_tasks/__init__.py"); err != nil {
+	if _, err := fs.Stat(engine.Files, "sessionbay_tasks/__init__.py"); err != nil {
 		t.Error(err)
 	}
 }

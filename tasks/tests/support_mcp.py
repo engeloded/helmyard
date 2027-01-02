@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from helmyard_tasks.mcp_server import TaskTools
+from sessionbay_tasks.mcp_server import TaskTools
 from tests.support import files_backend
 
 _tools: list[TaskTools] = []

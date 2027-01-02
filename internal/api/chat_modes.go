@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/engeloded/helmyard/internal/store"
-	"github.com/engeloded/helmyard/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
 // chatModes answers GET /sessions/{id}/chat/modes with the permission modes that the session can
