@@ -24,11 +24,19 @@ type standing struct {
 // NewRefusals remembers nothing yet.
 func NewRefusals() *Refusals { return &Refusals{logins: map[[32]byte]*standing{}} }
 
-// Share has the caches remember the refused logins together. It is called before any of them runs.
+// Share has the caches remember the refused logins together, and those with one login on one site what was written
+// lately: a ticket that one of them changed can be in the search of another. It is called before any of them runs.
 func Share(caches []*Cache) *Refusals {
 	r := NewRefusals()
+	wrote := map[[32]byte]*recent{}
 	for _, c := range caches {
 		c.refusals = r
+		// The token is read later: one site and email are one account.
+		account := sha256.Sum256([]byte(c.client.base + "\x00" + c.login("").header()))
+		if wrote[account] == nil {
+			wrote[account] = c.client.recent
+		}
+		c.client.recent = wrote[account]
 	}
 	return r
 }

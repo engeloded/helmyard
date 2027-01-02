@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -408,5 +410,36 @@ func TestARefusedLoginIsSharedBetweenCaches(t *testing.T) {
 	second.Step(t.Context())
 	if reason(w.c.State()) != "" || reason(second.State()) != "" {
 		t.Errorf("%+v, %+v", w.c.State().Problem, second.State().Problem)
+	}
+}
+
+// Projects with one login on one site name to Jira's search what any of them wrote lately, at most 50 together.
+func TestTheLatestWritesAreSharedBetweenCaches(t *testing.T) {
+	w := newWorld(t)
+	other := w.o
+	other.File = filepath.Join(t.TempDir(), "other.json")
+	second := NewCache(other)
+	other.Email, other.File = "someone@else.example", filepath.Join(t.TempDir(), "third.json")
+	third := NewCache(other)
+	Share([]*Cache{w.c, second, third})
+	var both sync.WaitGroup
+	for _, c := range []*Cache{w.c, second} {
+		both.Add(1)
+		go func() {
+			defer both.Done()
+			for i := range 40 {
+				c.client.Wrote(strconv.Itoa(1000 + i))
+				c.client.reconcile()
+			}
+		}()
+	}
+	both.Wait()
+	w.c.client.Wrote("7")
+	second.Step(t.Context())
+	if got := w.f.Reconciled(); len(got) == 0 || len(got) > maxReconcile || !slices.Contains(got, 7) {
+		t.Errorf("the other cache named %v", got)
+	}
+	if got := third.client.reconcile(); got != nil {
+		t.Errorf("another login names %v", got)
 	}
 }
