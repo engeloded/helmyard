@@ -4,12 +4,13 @@
 import { openFrontSignIn } from '@/lib/frontSignIn'
 import { watched } from '@/lib/tasks/origins'
 import { PAGE_ID } from '@/lib/pageUse'
-import { isAgents, isFolders, isModels, isPlaces, isTexts, isUpdate } from '@/lib/remoteShape'
+import { isAgents, isFolderChoices, isFolders, isModels, isPlaces, isUpdate } from '@/lib/remoteShape'
 import { adoptAbout, adoptBell, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
+import type { FolderChoice } from './folderChoice'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { CloudflareStatus, LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus, TailscaleStatus } from './remote'
-import type { HookStatus, SetupInfo, TasksSetup } from './setup'
+import type { HookStatus, SetupInfo } from './setup'
 import type { ServerList } from './servers'
 import type { BoardRead } from './tasks'
 import type { UpdateStatus } from './update'
@@ -274,14 +275,16 @@ async function ask<T>(server: string, path: string, fits: (value: unknown) => bo
   return server ? checked(answer, fits) : answer
 }
 
-export function getFolders(path: string, hidden: boolean, server = ''): Promise<Folders> {
-  return ask(server, `/folders?${new URLSearchParams({ path, ...(hidden && { hidden: '1' }) })}`, isFolders)
+/** With `prefix` only the folders whose names start so, in any case. An older server gives all of them. */
+export function getFolders(path: string, hidden: boolean, server = '', prefix = '', signal?: AbortSignal): Promise<Folders> {
+  return ask(server, `/folders?${new URLSearchParams({ path, ...(hidden && { hidden: '1' }), ...(prefix && { prefix }) })}`, isFolders, { signal })
 }
 
 /** The folders to offer where one is asked for, the one to take first at the front. */
-export async function getFolderChoices(server = ''): Promise<string[]> {
-  const { folders } = await get<{ folders: string[] }>(serverPath(server, '/folders/choices'))
-  return server ? checked(folders, isTexts) : folders
+export async function getFolderChoices(server = ''): Promise<FolderChoice[]> {
+  const answer = await ask<{ folders: string[]; details?: FolderChoice[] }>(server, '/folders/choices', isFolderChoices)
+  // An older server sends only the paths.
+  return answer.details ?? answer.folders.map((path) => ({ path, bare: true }))
 }
 
 /** Where the projects of a server are. */
@@ -492,20 +495,7 @@ export async function finishSetup(): Promise<void> {
   await call('/setup/done', { method: 'POST' })
 }
 
-/** Asks a Python on the daemon's machine, so only for who chose SessionBay Tasks. */
-export function getTasksSetup(): Promise<TasksSetup> {
-  return get('/setup/tasks')
-}
-
-/** Removes the ticket engine. Boards and tickets stay. */
-export function uninstallTasks(): Promise<TasksSetup> {
-  return change('POST', '/setup/tasks/uninstall')
-}
-
-/** Installs the ticket engine. It answers at once, and the install goes on. */
-export function installTasks(): Promise<TasksSetup> {
-  return change('POST', '/setup/tasks/install')
-}
+export { getTasksSetup, installTasks, uninstallTasks } from './tasksSetup'
 
 export async function getHooks(): Promise<HookStatus[]> {
   return (await get<{ items: HookStatus[] }>('/hooks')).items

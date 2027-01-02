@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent } from 'react'
-import { ArrowUp, ChevronDown, Folder, FolderGit2, FolderOpen } from 'lucide-react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { ArrowUp, Folder, FolderGit2, FolderOpen } from 'lucide-react'
 import { getFolders, getPlaces } from '@/api/client'
 import type { Folders } from '@/api/types'
 import { inputClass } from '@/components/settings/inputClass'
@@ -7,62 +7,19 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { errorMessage } from '@/lib/errorMessage'
 import { folderName } from '@/lib/folderName'
+import { isPath } from '@/lib/folderRows'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
-import { cn } from '@/lib/utils'
 import { Tip } from '@/components/ui/tip'
 
-const isPath = (text: string) => text.startsWith('/') || text === '~' || text.startsWith('~/')
 const parentOf = (path: string) => path.replace(/\/+[^/]*\/*$/, '') || '/'
 const join = (path: string, name: string) => `${path === '/' ? '' : path}/${name}`
 const chip = 'min-tap-44 rounded-md px-1.5 py-1 font-mono text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
-type FolderFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & {
-  value: string
-  choices: string[] | null
-  /** The server whose folders these are, '' or none for this one. */
-  server?: string
-  onPick: (folder: string) => void
-}
-
-/** A folder to type, to take from the known ones, or to browse to. The list is the platform's own,
- *  so it always shows all of them, also on a phone and by keyboard. */
-export function FolderField({ value, choices, server, onPick, className, ...input }: FolderFieldProps) {
-  return (
-    <div className="flex min-w-0 flex-1 gap-2">
-      <div className="relative min-w-0 flex-1">
-        <input
-          {...input}
-          className={cn(className, 'w-full', choices?.length && 'pr-11')}
-          value={value}
-          onChange={(e) => onPick(e.target.value)}
-          spellCheck={false}
-          autoCapitalize="none"
-          autoCorrect="off"
-          autoComplete="off"
-        />
-        {Boolean(choices?.length) && (
-          <span className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-muted-foreground focus-within:ring-2 focus-within:ring-ring">
-            <ChevronDown aria-hidden="true" className="h-4 w-4" />
-            {/* Nothing stays chosen, so that the folder in the input can be taken again after typing. */}
-            <select aria-label="Known places" className="absolute inset-0 w-full cursor-pointer text-base opacity-0" value="" onChange={(e) => onPick(e.target.value)}>
-              <option value="" disabled hidden />
-              {choices!.map((folder) => (
-                <option key={folder} value={folder} className="bg-background text-foreground">
-                  {folder}
-                </option>
-              ))}
-            </select>
-          </span>
-        )}
-      </div>
-      <BrowseFolder value={value} server={server} onPick={onPick} />
-    </div>
-  )
-}
-
 /** The button beside a folder's input, and the picker that it opens. The input stays for typing. */
-export function BrowseFolder({ value, server = '', onPick }: { value: string; server?: string; onPick: (folder: string) => void }) {
-  const [open, setOpen] = useState(false)
+export function BrowseFolder({ value, server = '', onPick, open: asked, onOpenChange }: { value: string; server?: string; onPick: (folder: string) => void; open?: boolean; onOpenChange?: (open: boolean) => void }) {
+  const [own, setOwn] = useState(false)
+  const open = asked ?? own
+  const setOpen = onOpenChange ?? setOwn
   return (
     <>
       <Tip label="Browse folders">
