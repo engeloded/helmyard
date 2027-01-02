@@ -1,24 +1,26 @@
-# Helmyard
+# SessionBay
 
-> Helmyard runs the coding agents Claude Code and Codex on your own machine and puts them on one web page, for a computer or a phone. Free and open source (AGPL-3.0-only), for Linux and macOS. Independent of Anthropic and OpenAI.
+> SessionBay runs the coding agents Claude Code and Codex on your own machine and puts them on one web page, for a computer or a phone. Free and open source (AGPL-3.0-only), for Linux and macOS. Independent of Anthropic and OpenAI.
 
-Each agent runs in tmux as your own user, with your own Claude or Codex login. There is no Helmyard server, account or telemetry. Whoever is logged in to Helmyard has a shell on the machine, so it must not be put on the public internet with only its own login in front.
+Each agent runs in tmux as your own user, with your own Claude or Codex login. There is no SessionBay server, account or telemetry. Whoever is logged in to SessionBay has a shell on the machine, so it must not be put on the public internet with only its own login in front.
 
 ## Pages
 
-- [Guide](https://engeloded.github.io/helmyard/guide.html): install, log in, first session, answers, diffs, resume, Overview, the Sessions sidebar and drawer, tabs and split panes, optional VS Code and worktree selection, desktop Chromium Browser, opt-in Progress reports and token costs, GitHub pull requests and check alerts, connected servers, updates, problems
-- [On your phone](https://engeloded.github.io/helmyard/phone.html): guided remote setup, Tailscale, Cloudflare Access, SSH tunneling, app, alerts and the Sessions drawer
+- [Guide](https://engeloded.github.io/sessionbay/guide.html): install, log in, first session, answers, diffs, resume, Overview, the Sessions sidebar and drawer, tabs and split panes, session groups, keyboard shortcuts, themes, the terminal, optional VS Code and worktree selection, desktop Chromium Browser, opt-in Progress reports and token costs, GitHub pull requests and check alerts, connected servers, updates, problems
+- [On your phone](https://engeloded.github.io/sessionbay/phone.html): guided remote setup, Tailscale, Cloudflare Access, SSH tunneling, app, alerts and the Sessions drawer
 
-Progress reports appear in Overview when an agent or script calls `helmyard progress`. Agents need explicit instructions to report, and their reporting uses additional model tokens. A script can post updates without calling a model.
+Progress reports appear in Overview when an agent or script calls `sessionbay progress`. Agents need explicit instructions to report, and their reporting uses additional model tokens. A script can post updates without calling a model.
 
-The stable installer serves v0.5.5, which includes Chromium Browser, native pull request details and session links, and VS Code update offers.
+The look is a cove with a lighthouse: each boat is an open session, up to eight, and the lamp is lit while something needs the user. Themes: Bay (default), Fern (spring), Lagoon (summer), Lichen (autumn), Iris (winter), and the plain Paper and Graphite, each by day and by night. SessionBay can follow the seasons.
+
+Also there: SessionBay's own terminal with searchable history, session groups, a resizable sidebar, changeable keyboard shortcuts, and temporary sessions that stop by themselves.
 
 ## Reference
 
-- [Features](https://raw.githubusercontent.com/engeloded/helmyard/develop/docs/features.md): each part in detail
-- [Install](https://raw.githubusercontent.com/engeloded/helmyard/develop/docs/install.md): options, updates, macOS
-- [Configuration](https://raw.githubusercontent.com/engeloded/helmyard/develop/docs/configuration.md): the file, with an example, and connected servers
-- [Remote access](https://raw.githubusercontent.com/engeloded/helmyard/develop/docs/remote-access.md): SSH, an HTTPS proxy, the network
-- [Command line](https://raw.githubusercontent.com/engeloded/helmyard/develop/docs/command-line.md): the commands, for scripts and agents
-- [Security](https://raw.githubusercontent.com/engeloded/helmyard/develop/SECURITY.md): what a login gives, and what is not protected
-- [Releases](https://github.com/engeloded/helmyard/releases)
+- [Features](https://raw.githubusercontent.com/engeloded/sessionbay/develop/docs/features.md): each part in detail
+- [Install](https://raw.githubusercontent.com/engeloded/sessionbay/develop/docs/install.md): options, updates, macOS
+- [Configuration](https://raw.githubusercontent.com/engeloded/sessionbay/develop/docs/configuration.md): the file, with an example, and connected servers
+- [Remote access](https://raw.githubusercontent.com/engeloded/sessionbay/develop/docs/remote-access.md): SSH, an HTTPS proxy, the network
+- [Command line](https://raw.githubusercontent.com/engeloded/sessionbay/develop/docs/command-line.md): the commands, for scripts and agents
+- [Security](https://raw.githubusercontent.com/engeloded/sessionbay/develop/SECURITY.md): what a login gives, and what is not protected
+- [Releases](https://github.com/engeloded/sessionbay/releases)

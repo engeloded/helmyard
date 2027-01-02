@@ -76,8 +76,8 @@ warns, and you have to type `unchecked`. Your signature then says no more than t
 
 [`site/`](../site) is <https://engeloded.github.io/sessionbay/>. A merge to `develop` that changes it publishes it.
 
-- **At each release** put the new version in `site/index.html`, in two places: `softwareVersion` in the structured data, and the
-  line under the install command.
+- The website names no version: its install command takes the newest release.
+- **With the first release of SessionBay**, remove what `data-before-release` marks in `site/index.html` and `site/guide.html`.
 - **When the release changes what the site describes** (install, login, setup, commands, Chat, alerts, remote access), update the
   text too and redo the pictures it affects. Take pictures only from the demo sandbox, `web/demo/make-media.sh`, never from a
   real SessionBay.

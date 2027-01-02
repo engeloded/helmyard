@@ -46,9 +46,15 @@ for png in "$work/out"/*.png; do
   [ -e "$png" ] || continue
   name=$(basename "${png%.png}")
   webp=$img/$name.webp
-  reference=$webp
-  if [ ! -e "$reference" ]; then reference=$img/${name%%-*}-home.webp; fi
-  size=$(ffprobe -v error -show_entries stream=width,height -of csv=p=0:s=x "$reference")
+  case $name in
+    look-phone-*) size=780x1520 ;;
+    look-*) size=1000x640 ;;
+    *)
+      reference=$webp
+      if [ ! -e "$reference" ]; then reference=$img/${name%%-*}-home.webp; fi
+      size=$(ffprobe -v error -show_entries stream=width,height -of csv=p=0:s=x "$reference")
+      ;;
+  esac
   ffmpeg -v error -y -i "$png" -vf "scale=$size:flags=lanczos" -c:v libwebp -quality 82 "$webp"
 done
 
