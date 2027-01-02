@@ -2,6 +2,7 @@ package install
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -262,38 +263,62 @@ func TestUninstallInsideASessionIsRefused(t *testing.T) {
 }
 
 // A test with a HOME of its own can still have the data folder of the session that it runs in.
-func TestUninstallFromAnotherHomeIsRefused(t *testing.T) {
-	for name, purge := range map[string]bool{"purge": true, "no purge": false} {
+func TestTheDataOfAnotherHomeIsRefused(t *testing.T) {
+	for name, do := range map[string]func(*rig) error{
+		"install":   (*rig).install,
+		"uninstall": func(r *rig) error { return r.uninstall(Removal{}) },
+		"purge":     func(r *rig) error { return r.uninstall(Removal{Purge: true}) },
+		// As when an older version was installed from the private home before.
+		"purge, and both are listed": func(r *rig) error {
+			m, err := readManifest(r.paths().manifest())
+			r.check(err)
+			m.Files[r.paths().program] = "x"
+			r.check(m.save(r.paths().manifest()))
+			r.write(r.paths().program, "program one")
+			return r.uninstall(Removal{Purge: true})
+		},
+	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t)
 			r.check(r.install())
-			r.write(filepath.Join(r.paths().data, "token"), "x")
+			token := filepath.Join(r.paths().data, "token")
+			r.write(token, "x")
 			r.host.Env["SESSIONBAY_DATA_DIR"] = r.paths().data
 			installed := r.home
 			r.host.Home = filepath.Join(filepath.Dir(r.home), "private")
 			r.check(os.MkdirAll(r.host.Home, 0o700))
-			before := r.tree()
-			r.calls = nil
+			before := r.tree(filepath.Join(".local", "share"))
 			r.host.In = strings.NewReader("delete\n")
-			err := r.uninstall(Removal{Purge: purge})
-			if err == nil || !strings.Contains(err.Error(), "belongs to the SessionBay at "+installed) || len(r.calls) != 0 || !maps.Equal(before, r.tree()) {
+			err := do(r)
+			if err == nil || !strings.Contains(err.Error(), "belongs to the SessionBay at "+installed) || len(r.calls) != 0 ||
+				!r.exists(token) || !maps.Equal(before, r.tree(filepath.Join(".local", "share"))) {
 				t.Errorf("%v %q", err, r.calls)
 			}
 		})
 	}
 }
 
-// The same home by another name, or one that was moved, can be uninstalled.
-func TestUninstallFromTheSameHomeByAnotherName(t *testing.T) {
-	for name, rename := range map[string]func(from, to string) error{"link": os.Symlink, "moved": os.Rename} {
-		t.Run(name, func(t *testing.T) {
-			r := newRig(t)
-			r.check(r.install())
-			to := filepath.Join(filepath.Dir(r.home), "new home")
-			r.check(rename(r.home, to))
-			r.host.Home = to
-			r.check(r.uninstall(Removal{}))
-		})
+// The same home by another name, one that was moved, and a copy with data of its own are no other home.
+func TestUninstallFromAHomeThatWasLinkedMovedOrCopied(t *testing.T) {
+	for name, change := range map[string]func(from, to string) error{
+		"link": os.Symlink, "moved": os.Rename, "copied": func(from, to string) error { return os.CopyFS(to, os.DirFS(from)) },
+	} {
+		for _, custom := range []bool{false, true} {
+			if custom && name == "copied" {
+				continue // both would use the one folder
+			}
+			t.Run(fmt.Sprintf("%s, custom %v", name, custom), func(t *testing.T) {
+				r := newRig(t)
+				if custom {
+					r.host.Env["SESSIONBAY_DATA_DIR"] = filepath.Join(filepath.Dir(r.home), "data")
+				}
+				r.check(r.install())
+				to := filepath.Join(filepath.Dir(r.home), "new home")
+				r.check(change(r.home, to))
+				r.host.Home = to
+				r.check(r.uninstall(Removal{}))
+			})
+		}
 	}
 }
 

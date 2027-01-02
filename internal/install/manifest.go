@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/engeloded/sessionbay/internal/appdir"
 	"github.com/engeloded/sessionbay/internal/store"
 )
 
@@ -116,26 +117,27 @@ func (m *manifest) owns(path, sum string) bool {
 	return m != nil && sum != "" && (m.Files[path] == sum || m.Before[path] == sum)
 }
 
-// otherProgram is the program of this install when that is still there and is not the one at path. Then
-// the data folder is that of another home, as for a test with a HOME of its own in a shell that has the
-// SESSIONBAY_DATA_DIR of a session. A home that was moved or is reached through a link is no other one.
-func (m *manifest) otherProgram(path string) string {
-	if m == nil || m.Files[path] != "" {
-		return ""
+// foreign refuses the data folder of a SessionBay that is installed in another home, as a test gets it that
+// has a HOME of its own in a shell with the SESSIONBAY_DATA_DIR of a session. The usual folder of this home
+// is its own in any case, also in a copy of a home. So is one whose other program is gone, as after a move.
+func (m *manifest) foreign(p paths, home string) error {
+	if m == nil || p.data == filepath.Join(home, ".local", "share", appName) {
+		return nil
 	}
 	for file := range m.Files {
-		if !strings.HasSuffix(file, filepath.Join("/.local", "bin", appName)) {
+		if file == p.program || !strings.HasSuffix(file, filepath.Join("/.local", "bin", appName)) {
 			continue
 		}
 		there, err := os.Stat(file)
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		if here, err := os.Stat(path); err != nil || !os.SameFile(here, there) {
-			return file
+		if here, hereErr := os.Stat(p.program); err != nil || hereErr != nil || !os.SameFile(here, there) {
+			return fmt.Errorf("the data in %s belongs to the SessionBay at %s, and your home is %s, so nothing was changed. "+
+				"Check HOME and %s. If that SessionBay is not used any more, delete its program first", p.data, file, home, appdir.DataEnv)
 		}
 	}
-	return ""
+	return nil
 }
 
 // free refuses a file at path that is neither the installer's nor already what it would be.

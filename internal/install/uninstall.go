@@ -90,9 +90,8 @@ func (u *removal) prepare(ctx context.Context, r Removal) error {
 	if u.m, err = readManifest(u.p.manifest()); err != nil {
 		return err
 	}
-	if other := u.m.otherProgram(u.p.program); other != "" {
-		return fmt.Errorf("the data in %s belongs to the SessionBay at %s, and this home is %s: "+
-			"SESSIONBAY_DATA_DIR or HOME is set wrong. Nothing was changed", u.p.data, other, u.h.Home)
+	if err := u.m.foreign(u.p, u.h.Home); err != nil {
+		return err
 	}
 	if u.installed = u.m != nil; !u.installed {
 		u.m = &manifest{}

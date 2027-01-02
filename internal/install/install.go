@@ -139,6 +139,9 @@ func (in *installation) prepare(ctx context.Context) error {
 	if in.m, err = in.earlier(); err != nil {
 		return err
 	}
+	if err := in.m.foreign(in.p, in.h.Home); err != nil {
+		return err
+	}
 	in.service = choose(in.o.Service, in.m.Answers.Service, true)
 	if in.o.Listen != "" {
 		switch {

@@ -167,7 +167,7 @@ sessionbay uninstall
 
 This stops all open sessions, so it asks first. It keeps your configuration and data unless you add `--purge`. It takes
 away what SessionBay had [Tailscale serve](remote-access.md#tailscale), and names what it could not. It refuses inside a SessionBay
-session, and when the data folder belongs to a SessionBay that is installed in another home.
+session. Both `install` and `uninstall` refuse a data folder that belongs to a SessionBay in another home.
 
 If other SessionBays use this one, their lines in `~/.ssh/authorized_keys` go with `--purge`. Only lines go that are as this SessionBay
 made them and that run its program; it names every other line with its mark, and says why it stays. Without `--purge` all of them
