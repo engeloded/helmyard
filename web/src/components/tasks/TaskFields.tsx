@@ -65,7 +65,7 @@ function ChoiceField({ task, field, canEdit, save, options }: EditProps & { opti
   if (!canEdit) return <Row label={field.name}><p className="py-1 text-sm">{value}</p></Row>
   return (
     <Row label={field.name} id={id}>
-      <select id={id} data-task-field={field.id} className={fieldLook} value={now} disabled={busy} onChange={(event) => void run(setTo(task, field.id, event.target.value))}>
+      <select id={id} data-task-field={field.id} className={fieldLook} value={now} aria-disabled={busy} onChange={(event) => !busy && void run(setTo(task, field.id, event.target.value))}>
         {(isCleaned || !options.includes(value)) && <option value={now}>{value || 'None'}</option>}
         {!field.required && value !== '' && !options.includes('') && field.id !== 'status' && <option value="">None</option>}
         {options.map((option) => (
@@ -100,6 +100,15 @@ export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0, 
     if (!lines.get(field.id)) lines.set(field.id, { change: setTo(task, field.id, ''), text: editedValue(task, field.id), first: editedValue(task, field.id), error: '' })
   }
   const end = () => lines.set(field.id, null)
+  // After Enter or Escape the focus stays here: on the page the next letters would be shortcuts.
+  const editButton = useRef<HTMLButtonElement>(null)
+  const isReturning = useRef(false)
+  useEffect(() => {
+    if (draft || !isReturning.current) return
+    isReturning.current = false
+    // Not if the user has gone elsewhere meanwhile.
+    if (document.activeElement === document.body) editButton.current?.focus()
+  }, [draft])
   const isSame = (text: string) => text.trim() === editedValue(task, field.id).trim()
   const now = useRef({ begin, isSame })
   now.current = { begin, isSame }
@@ -129,7 +138,7 @@ export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0, 
         <div className="min-w-0 flex-1">{shown(shownValue(task, field.id))}</div>
         {canEdit && (
           <Tip label={`Edit ${field.name.toLowerCase()}`}>
-            <Button variant="ghost" size="sm" className="min-tap-44 h-8 w-8 shrink-0 p-0" aria-label={`Edit ${field.name.toLowerCase()}`} onClick={begin}>
+            <Button ref={editButton} variant="ghost" size="sm" className="min-tap-44 h-8 w-8 shrink-0 p-0" aria-label={`Edit ${field.name.toLowerCase()}`} onClick={begin}>
               <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
             </Button>
           </Tip>
@@ -146,11 +155,18 @@ export function LineEdit({ task, field, canEdit, save, lines, shown, asked = 0, 
         list={offers.length > 0 ? values : undefined}
         value={draft.text}
         readOnly={draft.busy}
-        onChange={(event) => lines.set(field.id, { ...draft, text: event.target.value })}
+        onChange={(event) => {
+          isReturning.current = false
+          lines.set(field.id, { ...draft, text: event.target.value })
+        }}
         onBlur={() => void finish(false)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) void finish(true)
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+            isReturning.current = true
+            void finish(true)
+          }
           if (event.key === 'Escape' && !draft.busy) {
+            isReturning.current = true
             event.preventDefault()
             end()
           }
@@ -189,9 +205,11 @@ interface EntriesProps {
 export function Entries({ name, entries, offers, canEdit, busy, stacked, onAdd, onRemove, draw }: EntriesProps) {
   const [text, setText] = useState('')
   const id = useId()
+  const input = useRef<HTMLInputElement>(null)
+  // Nothing here is disabled while it saves: the focus would drop to the page, where letters are shortcuts.
   const add = async () => {
     const value = text.trim()
-    if (value && (await onAdd(value))) setText('')
+    if (!busy && value && (await onAdd(value))) setText('')
   }
   return (
     <div className="space-y-1.5">
@@ -204,10 +222,15 @@ export function Entries({ name, entries, offers, canEdit, busy, stacked, onAdd, 
                 <Tip label="Remove">
                   <button
                     type="button"
-                    disabled={busy}
+                    aria-disabled={busy}
                     aria-label={`Remove ${label} from ${name.toLowerCase()}`}
-                    className="min-tap-44 inline-flex items-center justify-center rounded-full p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                    onClick={() => onRemove(entry)}
+                    className="min-tap-44 inline-flex items-center justify-center rounded-full p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-50"
+                    onClick={(event) => {
+                      if (busy) return
+                      // By a key: the button goes with its entry. A tap would call up the keyboard.
+                      if (event.detail === 0) input.current?.focus()
+                      onRemove(entry)
+                    }}
                   >
                     <X aria-hidden="true" className="h-3 w-3" />
                   </button>
@@ -220,11 +243,12 @@ export function Entries({ name, entries, offers, canEdit, busy, stacked, onAdd, 
       {canEdit && (
         <div className="flex gap-1.5">
           <input
+            ref={input}
             aria-label={`Add to ${name.toLowerCase()}`}
             className={fieldLook}
             list={id}
             value={text}
-            disabled={busy}
+            readOnly={busy}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
@@ -235,7 +259,7 @@ export function Entries({ name, entries, offers, canEdit, busy, stacked, onAdd, 
           />
           <Offers id={id} values={offers.filter((offer) => !entries.some(({ entry }) => entry === (typeof offer === 'string' ? offer : offer.value)))} />
           <Tip label="Add">
-            <Button type="button" variant="outline" className="min-tap-44 h-auto shrink-0 px-3" disabled={busy || !text.trim()} aria-label={`Add to ${name.toLowerCase()} now`} onClick={() => void add()}>
+            <Button type="button" variant="outline" className="min-tap-44 h-auto shrink-0 px-3 aria-disabled:opacity-50" aria-disabled={busy || !text.trim()} aria-label={`Add to ${name.toLowerCase()} now`} onClick={() => void add()}>
               <Plus aria-hidden="true" className="h-4 w-4" />
             </Button>
           </Tip>

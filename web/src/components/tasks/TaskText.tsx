@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { ChatText } from '@/components/chat/ChatText'
 import type { TaskChange, TaskDetail, TaskField } from '@/api/tasks'
@@ -26,8 +27,17 @@ interface Props {
 export function TaskText({ task, field, save, draft, onDraft }: Props) {
   const { busy, error, run, clear } = useFieldSave(save)
   const canEdit = task.editable.includes('text')
+  // After Save or Cancel the focus goes back to Edit, not to the page.
+  const editButton = useRef<HTMLButtonElement>(null)
+  const isReturning = useRef(false)
+  useEffect(() => {
+    if (draft || !isReturning.current) return
+    isReturning.current = false
+    if (document.activeElement === document.body) editButton.current?.focus()
+  }, [draft])
   if (!field && !task.text) return null
   const end = () => {
+    isReturning.current = true
     clear()
     onDraft(null)
   }
@@ -36,7 +46,7 @@ export function TaskText({ task, field, save, draft, onDraft }: Props) {
       <div className="flex min-h-8 items-center justify-between">
         <h3 className="text-sm font-semibold">{field?.name ?? 'Text'}</h3>
         {canEdit && !draft && (
-          <Button variant="ghost" size="sm" className="min-tap-44 h-8" onClick={() => onDraft({ text: task.text, first: task.text, change: setTo(task, 'text', '') })}>
+          <Button ref={editButton} variant="ghost" size="sm" className="min-tap-44 h-8" onClick={() => onDraft({ text: task.text, first: task.text, change: setTo(task, 'text', '') })}>
             Edit
           </Button>
         )}
@@ -58,14 +68,15 @@ export function TaskText({ task, field, save, draft, onDraft }: Props) {
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" className="min-tap-44" disabled={busy} onClick={end}>
+            <Button variant="outline" size="sm" className="min-tap-44 aria-disabled:opacity-50" aria-disabled={busy} onClick={() => !busy && end()}>
               Cancel
             </Button>
             <Button
               size="sm"
-              className="min-tap-44"
-              disabled={busy || draft.text === draft.first}
+              className="min-tap-44 aria-disabled:opacity-50"
+              aria-disabled={busy || draft.text === draft.first}
               onClick={async () => {
+                if (busy || draft.text === draft.first) return
                 if (await run({ ...draft.change, to: draft.text })) end()
               }}
             >

@@ -24,6 +24,7 @@ export function TaskSessionLinks({ board, task, sessions, snapshot, onLinked }: 
   // of a project that the session is not in.
   const free = [...sessions.values()].filter((session) => !serverOf(session.id) && session.board_project === board.project && !session.ticket_key && !session.helper_of)
   const link = async (session: string, ticket: TicketAt | null) => {
+    if (busy) return
     setBusy(true)
     setError('')
     try {
@@ -50,9 +51,9 @@ export function TaskSessionLinks({ board, task, sessions, snapshot, onLinked }: 
                 <Tip label="Unlink">
                   <button
                     type="button"
-                    disabled={busy}
+                    aria-disabled={busy}
                     aria-label={`Unlink ${name}`}
-                    className="min-tap-44 ml-auto inline-flex shrink-0 items-center justify-center rounded-full p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                    className="min-tap-44 ml-auto inline-flex shrink-0 items-center justify-center rounded-full p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-50"
                     onClick={() => void link(id, null)}
                   >
                     <X aria-hidden="true" className="h-3.5 w-3.5" />
@@ -64,7 +65,7 @@ export function TaskSessionLinks({ board, task, sessions, snapshot, onLinked }: 
         </ul>
       )}
       {free.length > 0 && (
-        <select aria-label="Link a session" className={fieldLook} value="" disabled={busy} onChange={(event) => void link(event.target.value, { project: board.project, board: board.id, key: task.key })}>
+        <select aria-label="Link a session" className={fieldLook} value="" aria-disabled={busy} onChange={(event) => void link(event.target.value, { project: board.project, board: board.id, key: task.key })}>
           <option value="">Link a session…</option>
           {free.map((session) => (
             <option key={session.id} value={session.id}>
