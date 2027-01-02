@@ -284,9 +284,16 @@ file again, and a new index. The files are made in a private folder first, where
 what the database holds; with `--apply` they then replace the board's files in one commit, the database is marked as left, and the settings
 name the files. A file whose ticket is as it was keeps its name and stays untouched. It needs what every write to files needs (branch, no
 unfinished merge or other step, nothing uncommitted), and is refused while changes wait to be published. The look names each file that
-goes (`removed_files`). A ticket, list of members or detail text that the database never had, as one that came with another branch,
-refuses the way back: keep what you need of it, remove the file and commit. A ticket of the same number made on another day counts as
-such. Files with other names, such as a README among the detail texts, are left alone.
+gets another text (`replaced_files`) and each that goes (`removed_files`).
+
+Nothing is overwritten or removed that the database did not take in or has. An import notes the SHA-256 of each file of a ticket, a list of
+members and a detail text, among the rows of `ticket_changes`, so a backup has it too. A file that is neither as noted nor what the
+database has now refuses the way back, by name: one that was changed after the move, or one from another branch, also if its number and
+date are those of a ticket here. Keep what you need of it, remove the file and commit. A database without these notes, filled
+before they were made or restored from a repository, names every file that differs from it.
+
+Files with other names stay, and the proof is made with them: a README among the lists of members or the tickets refuses the way back, as
+the readers of files refuse such a board. One among the detail texts stops no command and is left alone, but the next import names it.
 
 - A hook of the repository that itself calls `sessionbay taskctl` waits for the lock that the way back holds, and fails.
 - A Git filter that changes texts is not noticed here.

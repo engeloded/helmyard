@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sessionbay_tasks import database, projects
+from sessionbay_tasks import change_log, database, projects
 from sessionbay_tasks.board_reader import WholeBoard
 from sessionbay_tasks.database import Database, Transaction
 from sessionbay_tasks.errors import BoardError
@@ -145,6 +145,8 @@ def _make(path: Path, target: Project, whole: WholeBoard, files: FilesBackend) -
 
     def complete(unnamed: Path) -> None:
         whole.copy_to(SqliteBackend(unnamed, target))
+        with Database(unnamed, target).write() as tx:
+            change_log.note_files(tx, files.digests())
         with Database(unnamed, target).read() as tx:
             found.append(_proven(tx, target, whole, files))
 
@@ -161,6 +163,7 @@ def _use(path: Path, target: Project, whole: WholeBoard, files: FilesBackend) ->
             found = _proven(tx, target, whole, files)
             if found.fingerprint != fresh.fingerprint:
                 raise _NotProven(["it holds other values than a new one would, as after a change of the settings"])
+            change_log.note_files(tx, files.digests())
             return found
     except (_NotProven, BoardError) as exc:
         raise BoardError(

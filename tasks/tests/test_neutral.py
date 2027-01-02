@@ -124,12 +124,13 @@ def opens_a_write(source: str) -> list[str]:
 
 
 def test_every_write_to_a_database_goes_through_the_check_of_the_settings():
-    """Leaving a database is no write to the board, and holds the settings itself."""
+    """Leaving a database is no write to the board, and holds the settings itself. So do an import, whose new database
+    nobody knows yet, and the way back."""
     found = {path.name: opens_a_write(path.read_text(encoding="utf-8")) for path in SOURCES}
 
     assert {name: names for name, names in found.items() if names} == {
-        "sqlite_backend.py": ["_write", "publication_write", "publication_settle"], "importing.py": ["_go_back"],
-        "restoring.py": ["_leave"], "returning.py": ["write_back"],
+        "sqlite_backend.py": ["_write", "publication_write", "publication_settle"], "importing.py": ["_make", "_go_back", "complete"],
+        "restoring.py": ["_leave"], "returning.py": ["write_back", "write_back"],
     }
     source = (PACKAGE / "sqlite_backend.py").read_text(encoding="utf-8")
     planted = "def late(self):\n    with self._database.write() as tx:\n        pass\n"
