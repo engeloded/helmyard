@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -95,7 +96,7 @@ func TestEveryModeGivesItsReason(t *testing.T) {
 	for mode, want := range map[jiratest.Mode]Reason{
 		jiratest.Down: ReasonUnreachable, jiratest.Slow: ReasonTimeout, jiratest.Limited: ReasonRateLimited,
 		jiratest.Denied: ReasonAuth, jiratest.Header: ReasonAuth, jiratest.Silent: ReasonAuth, jiratest.Refused: ReasonForbidden,
-		jiratest.Broken: ReasonServerError, jiratest.Busy: ReasonServerError, jiratest.Redirect: ReasonBadAnswer,
+		jiratest.Scopeless: ReasonScope, jiratest.Broken: ReasonServerError, jiratest.Busy: ReasonServerError, jiratest.Redirect: ReasonBadAnswer,
 		jiratest.HTML: ReasonBadAnswer, jiratest.BadJSON: ReasonBadAnswer, jiratest.Huge: ReasonBadAnswer,
 	} {
 		f.Set(mode)
@@ -174,13 +175,16 @@ func TestCleanAndCut(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 	var w []wireIssue
-	raw := `[{"key":"AB-1","fields":{"summary":"` + strings.Repeat("é", 600) + `","labels":["` +
-		strings.Repeat(`l","`, 60) + `l"],"parent":{"key":"bad key"}}},{"key":"../x","fields":{}}]`
+	labels := `"l"`
+	for i := range 60 {
+		labels += fmt.Sprintf(`,"l%d"`, i)
+	}
+	raw := `[{"key":"AB-1","fields":{"summary":"` + strings.Repeat("é", 600) + `","labels":[` + labels + `],"parent":{"key":"bad key"}}},{"key":"../x","fields":{}}]`
 	if err := json.Unmarshal([]byte(raw), &w); err != nil {
 		t.Fatal(err)
 	}
 	got := issues(w)
-	if len(got) != 1 || len([]rune(got[0].Title)) != 500 || len(got[0].Labels) != 50 || got[0].Parent != "" {
+	if len(got) != 1 || len([]rune(got[0].Title)) != 500 || len(got[0].Labels) != 50 || !got[0].MoreLabels || got[0].Parent != "" {
 		t.Fatal(got)
 	}
 }
@@ -192,5 +196,23 @@ func TestALoginPrintsNothingOfItself(t *testing.T) {
 		if strings.Contains(text, "marker") || strings.Contains(text, "who@") || strings.Contains(text, "Basic") {
 			t.Error(text)
 		}
+	}
+}
+
+func TestTheLatestWritesAreReconciled(t *testing.T) {
+	c := NewClient("https://site.example", "", nil, 0)
+	now := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	c.recent.now = func() time.Time { return now }
+	for i := range 60 {
+		c.Wrote(strconv.Itoa(i + 1))
+	}
+	c.Wrote("no number")
+	c.Wrote("11") // written again, so it counts as new
+	if got := c.reconcile(); len(got) != 50 || got[0] != 12 || got[49] != 11 {
+		t.Errorf("%d: %v", len(got), got)
+	}
+	now = now.Add(writtenFor)
+	if got := c.reconcile(); got != nil {
+		t.Errorf("%v", got)
 	}
 }

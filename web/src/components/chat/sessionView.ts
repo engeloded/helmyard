@@ -6,6 +6,9 @@ import { IN_PANE } from '@/lib/workspace/pane'
 
 export type SessionView = 'chat' | 'terminal'
 
+/** The view that an address asks for. Other pages have a `view` of their own there. */
+export const sessionViewIn = (asked?: string): SessionView | undefined => (asked === 'chat' || asked === 'terminal' ? asked : undefined)
+
 const KEY = 'sessionbay-session-views'
 const MAX_REMEMBERED = 200
 

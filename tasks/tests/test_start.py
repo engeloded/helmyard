@@ -72,7 +72,8 @@ def test_the_mcp_server_answers_a_real_client(home, planted):
         server = mcp.StdioServerParameters(
             command=sys.executable, args=["-I", "-B", str(START), "mcp"], cwd=str(planted), env=env,
         )
-        async with stdio_client(server) as (read, write), mcp.ClientSession(read, write) as client:
+        # Its own default is the stderr of when it was imported, which can be one of pytest without a file.
+        async with stdio_client(server, errlog=sys.__stderr__) as (read, write), mcp.ClientSession(read, write) as client:
             hello = await client.initialize()
             tools = {tool.name for tool in (await client.list_tools()).tools}
             made = await client.call_tool("task_create", {

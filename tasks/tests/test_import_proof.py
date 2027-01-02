@@ -100,7 +100,7 @@ def test_a_board_of_another_owner(full, tmp_path):
 @pytest.mark.parametrize("name,fault,where", [
     ("unescape_cell", lambda real: lambda value: value.replace("\\", ""), "Title is"),
     ("split_list", lambda real: lambda raw: tuple(dict.fromkeys(real(raw))), "Labels is"),
-    ("_read_own_file", lambda real: lambda path: real(path).replace("Text.", "Text"), "its text differs"),
+    ("read_own_file", lambda real: lambda path: real(path).replace("Text.", "Text"), "its text differs"),
 ])
 def test_a_fault_in_the_reader_that_all_share(full, monkeypatch, name, fault, where):
     """What the import and the store both get wrong, only another reader can find."""

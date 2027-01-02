@@ -13,7 +13,6 @@ import { useBrowserStream } from '@/hooks/useBrowserStream'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { usePanePlace } from '@/hooks/usePane'
 import { useCoarsePointer } from '@/lib/useCoarsePointer'
-import { cn } from '@/lib/utils'
 import { useSidebarLayout } from '@/lib/view'
 import { enteredWebAddress, webAddress } from '@/lib/workspace/browser'
 import { IN_PANE } from '@/lib/workspace/pane'
@@ -93,34 +92,30 @@ function BrowserViewer({ back }: { back: ReactNode }) {
             <RotateCw aria-hidden="true" className="size-4" />
           </Button>
         </Tip>
-        <div className="@container relative min-w-0 flex-1">
-          <Input
-            ref={address}
-            aria-label="URL"
-            aria-invalid={error !== ''}
-            aria-describedby={error ? errorId : undefined}
-            placeholder="https://example.com"
-            inputMode="url"
-            enterKeyHint="go"
-            autoCapitalize="none"
-            autoComplete="off"
-            spellCheck={false}
-            readOnly={!control}
-            className={cn('w-full', state?.loading && '@min-[12rem]:pr-20')}
-            value={control ? draft ?? currentUrl : currentUrl}
-            onChange={(event) => {
-              setError('')
-              setDraft(event.target.value)
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape') return
-              setDraft(null)
-              setError('')
-            }}
-          />
-          {/* A row above the page would resize the page twice at every load. In a narrow pane there is no room to see it. */}
-          {state?.loading && <p role="status" className="sr-only text-sm text-muted-foreground @min-[12rem]:not-sr-only @min-[12rem]:pointer-events-none @min-[12rem]:absolute @min-[12rem]:inset-y-0 @min-[12rem]:right-3 @min-[12rem]:flex @min-[12rem]:items-center">Loading…</p>}
-        </div>
+        <Input
+          ref={address}
+          aria-label="URL"
+          aria-invalid={error !== ''}
+          aria-describedby={error ? errorId : undefined}
+          placeholder="https://example.com"
+          inputMode="url"
+          enterKeyHint="go"
+          autoCapitalize="none"
+          autoComplete="off"
+          spellCheck={false}
+          readOnly={!control}
+          className="min-w-0 flex-1"
+          value={control ? draft ?? currentUrl : currentUrl}
+          onChange={(event) => {
+            setError('')
+            setDraft(event.target.value)
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return
+            setDraft(null)
+            setError('')
+          }}
+        />
         <Button type="submit" size="sm" className="shrink-0" disabled={!control || !(draft ?? currentUrl).trim()}>Go</Button>
         {control && <BrowserClipboard trigger={clipboard} selection={stream.selection} send={send} />}
         <Tip label="DevTools" side="bottom">
@@ -145,6 +140,12 @@ function BrowserViewer({ back }: { back: ReactNode }) {
         {error && control && <p id={errorId} role="alert" className="px-3 py-2 text-sm text-destructive-text">{error}</p>}
         {state?.error && <p role="alert" className="break-words px-3 py-2 text-sm text-destructive-text">{state.error}</p>}
         <p id={description} className="sr-only">{state?.title && `${state.title}. `}Press F6 to move focus out of the webpage.</p>
+        {/* Over the picture: a row of its own would resize the webpage at the start and end of each load. */}
+        {state?.loading && (
+          <div className="pointer-events-none relative z-10 h-0">
+            <p role="status" className="absolute left-3 top-2 rounded-md border border-border bg-background px-2 py-0.5 text-sm text-muted-foreground">Loading…</p>
+          </div>
+        )}
         <BrowserScreen control={control} target={state?.target} image={image} imageHost={imageHost} send={send} focusAddress={focusAddress} copySelection={() => clipboard.current?.click()} description={description} />
         {toolsOpen && (
           <iframe

@@ -74,6 +74,18 @@ describe('SessionSide', () => {
     expect(within(screen.getByRole('region', { name: 'Same ticket or epic' })).getByRole('link', { name: /its sibling/ })).toHaveAttribute('href', '/sessions/w')
   })
 
+  it('names all that started it, the outermost first, and the one that an older server names', async () => {
+    const above = (id: string) => ({ id, name: `the ${id}`, agent: 'claude', harness: 'claude' as const, state: 'running' as const, agent_exited: false, created_at: at })
+    mocks.about.mockResolvedValue({ ...about, parent: above('worker'), started_by: [above('orchestrator'), above('worker')] })
+    const first = show()
+    const links = async () => within(await screen.findByRole('region', { name: 'Started by' })).getAllByRole('link').map((link) => link.getAttribute('href'))
+    expect(await links()).toEqual(['/sessions/orchestrator', '/sessions/worker'])
+    first.unmount()
+    mocks.about.mockResolvedValue({ ...about, parent: above('worker') })
+    show()
+    expect(await links()).toEqual(['/sessions/worker'])
+  })
+
   it('shows how a file changed, and goes on to the next', async () => {
     mocks.diff.mockImplementation((_: string, path: string) =>
       Promise.resolve(path === 'photo.png' ? { path, text: '', why: 'binary' } : { path, text: '@@ -1 +1 @@\n-old\n+new\n' }),

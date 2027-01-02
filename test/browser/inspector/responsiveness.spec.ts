@@ -162,7 +162,7 @@ test('compares sustained visible scrolling through SessionBay with direct Chromi
         throw new Error('Run the external display probe with test/browser/inspector/run-display.sh on Linux')
       }
       const launch = (args: string[] = []) => chromium.launch({
-        executablePath, headless: !externalDisplay, args: ['--window-size=1520,964', ...args], env: {
+        executablePath, headless: !externalDisplay, args: ['--window-size=1520,964', '--remote-debugging-port=0', ...args], env: {
           HOME: env.HOME, TMPDIR: env.TMPDIR, PATH: env.PATH, LANG: env.LANG, ...displayEnv,
         },
       })

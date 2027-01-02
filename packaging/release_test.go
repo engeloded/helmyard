@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"debug/macho"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -199,6 +200,9 @@ func needSystemdStubs(t *testing.T) {
 	}
 }
 
+// sandboxFolder begins the name of the folder of each sandbox. It is short, for the socket's path.
+const sandboxFolder = "sb-pkg-"
+
 // sandbox is a home, its folders and the stubs, with an environment made from nothing.
 type sandbox struct {
 	t                *testing.T
@@ -209,7 +213,7 @@ type sandbox struct {
 
 func newSandbox(t *testing.T) *sandbox {
 	t.Helper()
-	root, err := os.MkdirTemp("", "hy") // short, for the socket's path
+	root, err := os.MkdirTemp("", sandboxFolder)
 	check(t, err)
 	s := &sandbox{t: t, root: root, home: filepath.Join(root, "a home"), stub: filepath.Join(root, "stub")}
 	account, err := user.Current()
@@ -276,45 +280,128 @@ func (s *sandbox) answer(input, program string, args ...string) string {
 	return string(out)
 }
 
-// untouched describes what of the account's own home an install would write.
-func untouched(t *testing.T) string {
+// testPage is in every program that these tests build.
+const testPage = "<title>test page</title>"
+
+// keepAccount fails the test if it wrote into the account's own home what an install would.
+func keepAccount(t *testing.T) {
 	t.Helper()
 	account, err := user.Current()
 	check(t, err)
-	var seen strings.Builder
-	for _, name := range []string{".config/systemd/user", ".local/bin", ".claude/settings.json", ".codex/hooks.json"} {
-		path := filepath.Join(account.HomeDir, name)
-		entries, err := os.ReadDir(path)
-		paths := []string{path}
-		if err == nil {
-			for _, e := range entries {
-				paths = append(paths, filepath.Join(path, e.Name()))
-			}
+	before := installFiles(account.HomeDir)
+	t.Cleanup(func() {
+		for _, file := range leaks(account.HomeDir, before) {
+			t.Errorf("the test reached the account's own home: %s", file)
 		}
-		for _, p := range paths {
-			if info, err := os.Lstat(p); err == nil {
-				seen.WriteString(p + " " + strconv.FormatInt(info.Size(), 10) + " " + info.ModTime().String() + "\n")
+	})
+}
+
+// accountFile is a file of the account's own home.
+type accountFile struct {
+	state string // its size and time
+	hooks int    // how many hooks of a SessionBay are in it
+}
+
+// hooksIn counts the hooks in the settings of an agent.
+func hooksIn(path string) int {
+	if filepath.Ext(path) != ".json" {
+		return 0
+	}
+	content, _ := os.ReadFile(path)
+	return bytes.Count(content, []byte("# sessionbay-hook"))
+}
+
+// installFiles are the files of a home that an install would write.
+func installFiles(home string) map[string]accountFile {
+	seen := map[string]accountFile{}
+	for _, name := range []string{".config/systemd/user", ".local/bin", ".claude/settings.json", ".codex/hooks.json"} {
+		path := filepath.Join(home, name)
+		// The time of a folder says only that one of its files is another.
+		_ = filepath.WalkDir(path, func(p string, e fs.DirEntry, err error) error {
+			if err == nil && !e.IsDir() {
+				if info, err := e.Info(); err == nil {
+					seen[p] = accountFile{strconv.FormatInt(info.Size(), 10) + " " + info.ModTime().String(), hooksIn(p)}
+				}
 			}
+			return nil
+		})
+	}
+	return seen
+}
+
+// leaks are the files that are gone since before or have fewer hooks, and those that a test wrote: they hold its
+// page or name the folder of a sandbox. The account's own SessionBay and other programs can be updated while the tests run, so
+// another time alone says nothing.
+func leaks(home string, before map[string]accountFile) (out []string) {
+	now := installFiles(home)
+	for path := range before {
+		if _, there := now[path]; !there {
+			out = append(out, path+" is gone")
 		}
 	}
-	return seen.String()
+	for path, file := range now {
+		if before[path] == file {
+			continue
+		}
+		var content []byte
+		target, err := os.Readlink(path)
+		if err == nil {
+			content = []byte(target)
+		} else {
+			content, err = os.ReadFile(path)
+		}
+		switch {
+		case err != nil:
+			out = append(out, path+" cannot be read")
+		case file.hooks < before[path].hooks:
+			out = append(out, path+" has lost hooks")
+		case bytes.Contains(content, []byte(testPage)) || bytes.Contains(content, []byte(sandboxFolder)):
+			out = append(out, path+" was written")
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestALeakIsToldFromAnUpdate(t *testing.T) {
+	home := t.TempDir()
+	program, unit, hooks := filepath.Join(home, ".local/bin/sessionbay"), filepath.Join(home, ".config/systemd/user/sessionbay.service"), filepath.Join(home, ".codex/hooks.json")
+	dropIn, claude := filepath.Join(unit+".d", "more.conf"), filepath.Join(home, ".claude/settings.json")
+	for _, file := range []string{program, unit, hooks, dropIn, claude} {
+		check(t, os.MkdirAll(filepath.Dir(file), 0o700))
+	}
+	for _, file := range []string{program, unit, hooks} {
+		write(t, file, "old", 0o600)
+	}
+	write(t, claude, "sessionbay hook claude # sessionbay-hook", 0o600)
+	before := installFiles(home)
+	write(t, program, "an update of the account's own", 0o600)
+	write(t, claude, "another setting, and sessionbay hook claude # sessionbay-hook", 0o600)
+	if got := leaks(home, before); got != nil {
+		t.Errorf("an update is taken for a leak: %q", got)
+	}
+	write(t, program, "a build with "+testPage, 0o600)
+	write(t, unit, "Environment=\"PATH="+filepath.Join(os.TempDir(), sandboxFolder+"1", "stub")+"\"", 0o600)
+	write(t, dropIn, "# "+sandboxFolder, 0o600)
+	write(t, claude, "another setting", 0o600)
+	check(t, os.Remove(hooks))
+	want := []string{hooks + " is gone", unit + " was written", dropIn + " was written", program + " was written", claude + " has lost hooks"}
+	slices.Sort(want)
+	if got := leaks(home, before); !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
 }
 
 // pages stand in for the built ones.
 func pages(t *testing.T, source string) {
 	t.Helper()
-	write(t, filepath.Join(source, "internal/webui/dist/index.html"), "<title>test page</title>", 0o600)
+	write(t, filepath.Join(source, "internal/webui/dist/index.html"), testPage, 0o600)
 	write(t, filepath.Join(source, "internal/webui/dist/licences/npm-packages.txt"), "some-npm-package 1.0.0 (MIT)\n", 0o600)
 }
 
 func TestReleaseInstallUpgradeAndUninstall(t *testing.T) {
 	needSystemdStubs(t)
-	before := untouched(t)
-	defer func() {
-		if after := untouched(t); after != before {
-			t.Errorf("the account's own files changed:\n%s\nwere\n%s", after, before)
-		}
-	}()
+	keepAccount(t)
 	source := sourceCopy(t)
 	pages(t, source)
 	first := build(t, source, "1.0.0")

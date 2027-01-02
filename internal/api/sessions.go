@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"github.com/engeloded/sessionbay/internal/overview"
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/supervisor"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 const (
@@ -90,7 +92,7 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		items = append(items, s.toSession(row, view))
 		if group := view.GroupOf(row.ID); group.Key != "" {
-			groups[group.Key] = groupHead{group.Title, group.Kind, group.TicketKey, group.URL}
+			groups[group.Key] = groupHead{group.Title, group.Kind, group.TicketKey, group.Project, group.Board, group.URL}
 		}
 	}
 	body := map[string]any{"items": items, "page": page, "limit": limit, "total": total, "groups": groups}
@@ -108,6 +110,8 @@ type groupHead struct {
 	Title     string        `json:"title"`
 	Kind      overview.Kind `json:"kind"`
 	TicketKey string        `json:"ticket_key,omitempty"`
+	Project   string        `json:"project,omitempty"`
+	Board     string        `json:"board,omitempty"`
 	URL       string        `json:"url,omitempty"`
 }
 
@@ -124,6 +128,12 @@ type launchBody struct {
 	Label          string               `json:"label"`
 	TicketKey      string               `json:"ticket_key"`
 	Group          string               `json:"group"`
+	// TicketProject and TicketBoard are where the ticket is, which decides the folder if none is
+	// given. Without them the project is the one of the folder.
+	TicketProject string `json:"ticket_project"`
+	TicketBoard   string `json:"ticket_board"`
+	// Origin is what the project had when the page read the ticket. A page sends it, a script need not.
+	Origin string `json:"origin"`
 	// Join is the key of the group to start in, see joinGroup. Not with Group.
 	Join     *string        `json:"join"`
 	Action   string         `json:"action"`
@@ -145,6 +155,10 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
+	if err := s.startedFrom(ctx, body.TicketProject, body.TicketBoard, body.Origin); err != nil {
+		writeTrackerError(w, r, err)
+		return
+	}
 	request, err := s.launchRequest(ctx, body)
 	if err != nil {
 		writeError(w, r, err)
@@ -198,18 +212,6 @@ func (s *Server) liveParent(id string) (store.Session, error) {
 	return parent, nil
 }
 
-// project is the part of a ticket's key before its number.
-func project(key string) string {
-	if i := strings.LastIndexByte(key, '-'); i >= 0 {
-		return key[:i]
-	}
-	return ""
-}
-
-func (s *Server) projectFolder(key string) string {
-	return s.cfg.Config.Projects[project(key)].Folder
-}
-
 func cleanGroup(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if len([]rune(name)) > maxGroup || strings.ContainsFunc(name, unicode.IsControl) {
@@ -222,7 +224,7 @@ func cleanGroup(name string) (string, error) {
 // key: "" to leave it to group_by, "none" for no group, name:NAME for a name, old or new, else the
 // key of a group as a session's group_key says it. It is a field of its own beside group, so that an
 // older server refuses it and does not take a key for a name.
-func joinGroup(view *overview.View, self, key string) (string, error) {
+func joinGroup(view *overview.View, self, folder, key string) (string, error) {
 	kind, rest, _ := strings.Cut(key, ":")
 	switch {
 	case key == "":
@@ -235,8 +237,10 @@ func joinGroup(view *overview.View, self, key string) (string, error) {
 			err = invalidRequest("a group needs a name")
 		}
 		return name, err
-	case (kind == "ticket" || kind == "epic") && view.IsTicket(rest):
-		return rest, nil
+	case kind == "ticket" || kind == "epic":
+		if group, ok := view.Join(self, folder, key); ok {
+			return group, nil
+		}
 	case kind == "parent_session" && rest == self:
 		return "", nil
 	case kind == "parent_session" && view.GroupOf(rest).Key == key:
@@ -254,6 +258,16 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 	s.answerSession(w, r, http.StatusOK, row, nil)
 }
 
+// ticketLink names a ticket. Two boards can have the same key. A request without a key is a mistake,
+// and not the wish to unlink: that is an empty one.
+type ticketLink struct {
+	Project string `json:"project"`
+	// Origin is what the project had when the ticket was read.
+	Origin string  `json:"origin"`
+	Board  string  `json:"board"`
+	Key    *string `json:"key"`
+}
+
 // patchBody is what PATCH /sessions/{id} can change.
 type patchBody struct {
 	Label     *string         `json:"label"`
@@ -261,6 +275,8 @@ type patchBody struct {
 	Join      *string         `json:"join"`
 	Recovery  *store.Recovery `json:"recovery"`
 	Temporary *bool           `json:"temporary"`
+	// Ticket links the session to one; an empty key says that it is about none.
+	Ticket *ticketLink `json:"ticket"`
 }
 
 // patchSession changes what is given; an empty text clears it.
@@ -279,10 +295,16 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	// All that can be refused is looked at before anything is changed.
 	var group *string
 	if err == nil {
-		group, err = s.patchedGroup(id, body)
+		group, err = s.patchedGroup(row, body)
 	}
 	if err == nil && body.Recovery != nil && !body.Recovery.Valid() {
 		err = invalidRequest("unknown recovery setting")
+	}
+	if err == nil && body.Ticket != nil {
+		if err = s.linkable(ctx, row, *body.Ticket); errors.As(err, new(*tracker.Error)) {
+			writeTrackerError(w, r, err)
+			return
+		}
 	}
 	if err == nil && body.Temporary != nil && *body.Temporary && row.Harness.IsShell() {
 		err = invalidRequest("a shell cannot be temporary")
@@ -296,6 +318,9 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 	if err == nil && body.Recovery != nil {
 		row, err = s.cfg.Store.SetRecovery(id, *body.Recovery)
 	}
+	if err == nil && body.Ticket != nil {
+		row, err = s.cfg.Store.SetTicket(id, body.Ticket.Project, *body.Ticket.Key)
+	}
 	if err == nil && body.Temporary != nil {
 		row, err = s.cfg.Store.SetTemporary(id, *body.Temporary)
 	}
@@ -307,7 +332,7 @@ func (s *Server) patchSession(w http.ResponseWriter, r *http.Request) {
 }
 
 // patchedGroup is the group that a change puts a session into, nil where it stays as it is.
-func (s *Server) patchedGroup(id string, body patchBody) (*string, error) {
+func (s *Server) patchedGroup(row store.Session, body patchBody) (*string, error) {
 	var group string
 	if body.Group != nil {
 		var err error
@@ -326,10 +351,10 @@ func (s *Server) patchedGroup(id string, body patchBody) (*string, error) {
 	}
 	_, view, err := s.view()
 	// A session that is in the group already stays there as it did.
-	if err != nil || (*body.Join != "" && view.GroupOf(id).Key == *body.Join) {
+	if err != nil || (*body.Join != "" && view.GroupOf(row.ID).Key == *body.Join) {
 		return nil, err
 	}
-	if group, err = joinGroup(view, id, *body.Join); err != nil {
+	if group, err = joinGroup(view, row.ID, row.Cwd, *body.Join); err != nil {
 		return nil, err
 	}
 	return &group, nil

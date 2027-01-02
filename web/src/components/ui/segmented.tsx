@@ -2,7 +2,7 @@ import { useId, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 interface Props {
-  options: { value: string; label: ReactNode }[]
+  options: { value: string; label: ReactNode; disabled?: boolean }[]
   /** One that is not among the options leaves all unselected. */
   value: string
   onChange: (value: string) => void
@@ -25,7 +25,7 @@ export function Segmented({ options, value, onChange, ...props }: Props) {
             'has-[:checked]:bg-accent has-[:checked]:text-foreground has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
           )}
         >
-          <input type="radio" name={name} value={option.value} checked={option.value === value} onChange={() => onChange(option.value)} className="absolute inset-0 cursor-pointer opacity-0" />
+          <input type="radio" name={name} value={option.value} checked={option.value === value} disabled={option.disabled} onChange={() => onChange(option.value)} className="absolute inset-0 cursor-pointer opacity-0" />
           {option.label}
         </label>
       ))}

@@ -30,7 +30,7 @@ vi.mock('../hooks/useSessionSource', async (original) => {
 import { SessionList } from '../components/simple/SessionList'
 import { foldChoice } from '../hooks/useFolds'
 import { filterChoice, projectChoice } from '../hooks/useServerFilter'
-import { STILL_MS } from '../hooks/useStill'
+import { STILL_MS, TAP_MS } from '../hooks/useStill'
 import { listedOf } from '../hooks/useSessionSource'
 import { told } from './told'
 
@@ -299,7 +299,7 @@ describe('folding', () => {
     expect(names(list)).toEqual([['Live', 'lead', 'h1', 'h2']])
     const dimmed = [...list.querySelectorAll('[data-dimmed]')].map((el) => el.getAttribute('data-session'))
     expect(dimmed).toEqual(['lead', 'h1'])
-    expect(row(list, 'h1').closest('[data-row]')).toHaveClass('ml-5')
+    expect(row(list, 'h1').closest('[data-row]')).toHaveClass('ml-9')
     act(() => chevron('lead').focus())
     fireEvent.click(chevron('lead'))
     expect(row(list, 'h1')).toBeNull()
@@ -335,6 +335,33 @@ describe('folding', () => {
     expect(row(list, 'lead')).toHaveFocus()
     key('ArrowDown')
     expect(row(list, 'h1')).toHaveFocus()
+  })
+
+  it('indents two levels, and says the level of what is deeper', async () => {
+    const below = (id: string, minute: number, under: string) => session(id, minute, { under, parent_id: under })
+    const chain = [session('lead', 1), below('worker', 2, 'lead'), below('deep', 3, 'worker'), below('deeper', 4, 'deep')]
+    world.snapshot = snapshotOf(chain, { groups: [groupOf('parent_session:lead', ['lead', 'worker', 'deep', 'deeper'], { kind: 'parent_session', title: 'lead' })] })
+    const { list } = await show()
+    const indent = (id: string) => row(list, id).closest('[data-row]')!.className.match(/\bml-\S+/)?.[0]
+    expect(['lead', 'worker', 'deep', 'deeper'].map(indent)).toEqual([undefined, 'ml-9', 'ml-[3.125rem]', 'ml-[3.125rem]'])
+    expect(list.querySelectorAll('[data-depth]')).toHaveLength(1)
+    const mark = row(list, 'deeper').querySelector('[data-depth="3"]')!
+    expect(mark).toHaveTextContent('↳3level 3, started by deep,')
+    expect(mark).toHaveAttribute('title', 'lead › worker › deep › deeper')
+    expect(row(list, 'deeper')).toHaveAccessibleName(/level 3, started by deep/)
+  })
+
+  it('hangs one whose starter is not of the group below the lead, and names only who started it', async () => {
+    const below = (id: string, minute: number, under?: string, parent_id = under) => session(id, minute, { under, parent_id })
+    // `other` is of no group, and `own` was started by one that has ended: the nearest live one above it is `deep`.
+    const chain = [below('lead', 1), below('other', 2, 'lead'), below('deep', 3, 'other'), below('low', 4, 'deep'), below('own', 5, 'low', 'ended')]
+    world.snapshot = snapshotOf(chain, { groups: [groupOf('parent_session:lead', ['lead', 'deep', 'low', 'own'], { kind: 'parent_session', title: 'lead' })] })
+    const { list } = await show()
+    const indent = (id: string) => row(list, id).closest('[data-row]')!.className.match(/\bml-\S+/)?.[0]
+    expect(['deep', 'low', 'own'].map(indent)).toEqual(['ml-9', 'ml-[3.125rem]', 'ml-[3.125rem]'])
+    const mark = row(list, 'own').querySelector('[data-depth="3"]')!
+    expect(mark).toHaveAttribute('title', 'lead › other › deep › low › own')
+    expect(mark).toHaveTextContent(/level 3,$/)
   })
 
   it('has a heading for the others of a lead that has ended', async () => {
@@ -528,7 +555,7 @@ describe('the order while the pointer is in the list', () => {
     expect(within(list).getByRole('region', { name: 'Live' })).toContainElement(working)
     expect(working).toHaveFocus()
     expect(row(list, 'recent')).toBeInTheDocument()
-    fireEvent.pointerLeave(list)
+    fireEvent.pointerLeave(list, { pointerType: 'mouse' })
     expect(names(list)).toEqual([['Live', 'recent'], ['Idle', 'working']])
   })
 
@@ -552,7 +579,30 @@ describe('the order while the pointer is in the list', () => {
     snapshotNow(usual())
     expect(names(list)).toEqual(moved)
     expect(row(list, 'beta')).toHaveTextContent('Edit queue.py')
-    fireEvent.pointerLeave(list)
+    fireEvent.pointerLeave(list, { pointerType: 'mouse' })
+    expect(names(list)).toEqual(before)
+  })
+
+  it.each(['touch', 'pen'])('waits with a move until a tap by %s is over', async (pointerType) => {
+    world.snapshot = after()
+    const { list } = await show()
+    vi.useFakeTimers()
+    fireEvent.pointerDown(row(list, 'beta'), { pointerType })
+    snapshotNow(usual())
+    expect(names(list)).toEqual(moved)
+    fireEvent.pointerLeave(list, { pointerType })
+    expect(names(list)).toEqual(moved) // the click is still to come
+    act(() => void vi.advanceTimersByTime(TAP_MS))
+    expect(names(list)).toEqual(before)
+  })
+
+  it('moves at once when the finger scrolls instead', async () => {
+    world.snapshot = after()
+    const { list } = await show()
+    fireEvent.pointerDown(row(list, 'beta'), { pointerType: 'touch' })
+    snapshotNow(usual())
+    expect(names(list)).toEqual(moved)
+    fireEvent.pointerCancel(list, { pointerType: 'touch' })
     expect(names(list)).toEqual(before)
   })
 
@@ -606,6 +656,38 @@ describe('the order while the pointer is in the list', () => {
     snapshotNow(usual())
     expect(names(list)).toEqual(moved)
     act(() => void vi.advanceTimersByTime(STILL_MS))
+    expect(names(list)).toEqual(before)
+  })
+
+  it('a tap finds the row where the finger came down, also when the order is due to change', async () => {
+    const start = Date.now()
+    // What happened within the last minute is in the order of the start, and all else has the last active first.
+    const young = (id: string, seconds: number) => make({ id, name: id, created_at: new Date(start - seconds * 1000).toISOString() })
+    world.snapshot = snapshotOf([young('first', 50), young('second', 40)])
+    const { list } = await show()
+    vi.useFakeTimers({ now: start })
+    expect(names(list)).toEqual([['Idle', 'first', 'second']])
+    fireEvent.pointerDown(row(list, 'first'), { pointerType: 'touch', isPrimary: true })
+    vi.setSystemTime(start + 30_000)
+    fireEvent.pointerUp(row(list, 'first'), { pointerType: 'touch', isPrimary: true })
+    fireEvent.pointerLeave(list, { pointerType: 'touch' })
+    act(() => row(list, 'first').focus())
+    expect(names(list)).toEqual([['Idle', 'first', 'second']])
+    act(() => void vi.advanceTimersByTime(TAP_MS))
+    expect(names(list)).toEqual([['Idle', 'second', 'first']])
+  })
+
+  it('a tap that takes the focus away does not let the rows move before its click', async () => {
+    world.snapshot = after()
+    const { list } = await show()
+    vi.useFakeTimers()
+    act(() => row(list, 'delta').focus())
+    fireEvent.pointerDown(row(list, 'beta'), { pointerType: 'touch', isPrimary: true })
+    act(() => row(list, 'delta').blur())
+    snapshotNow(usual())
+    expect(names(list)).toEqual(moved)
+    fireEvent.pointerLeave(list, { pointerType: 'touch' })
+    act(() => void vi.advanceTimersByTime(TAP_MS))
     expect(names(list)).toEqual(before)
   })
 })

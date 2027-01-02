@@ -20,7 +20,7 @@ func bridgeCommand(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	name := flags.String("peer", "", "who may use it, as in authorized_keys")
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
-		fmt.Fprint(stderr, usage())
+		fmt.Fprint(stderr, usageText)
 		return exitUsage
 	}
 	if isTerminal(os.Stdin.Fd()) {

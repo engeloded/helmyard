@@ -1,4 +1,4 @@
-export { FEW_PAGES, NAV_ITEMS, isActive, navItems, type NavItem } from '@/lib/navigation'
+export { FEW_PAGES, NAV_ITEMS, hasTasks, isActive, navItems, type NavItem } from '@/lib/navigation'
 
 /** The name of the app, in the header. */
 export function Brand() {

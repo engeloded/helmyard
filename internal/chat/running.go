@@ -144,32 +144,10 @@ func (r *Running) List(root File, pane int, withOutput bool) ([]RunningCommand, 
 	if r.now != nil {
 		now = r.now
 	}
-	var processes []commandProcess
-	callOf, err := reader.callOf(pane)
+	processes, err := r.below(reader, pane, now, longRunning)
 	if err != nil {
-		return nil, fmt.Errorf("chat: running commands: %w", err)
+		return nil, err
 	}
-	err = procfs.Walk(pane, func(pid int) bool {
-		call, ok := callOf(pid)
-		if !ok {
-			return true
-		}
-		stat, err := procfs.ReadStat(pid)
-		if err != nil {
-			return false // it has ended
-		}
-		started, err := stat.StartedAt()
-		if err == nil && now().Sub(started) >= longRunning {
-			// The clock is read anew each time, so no start is known better than this.
-			started = started.Round(startPrecision).UTC()
-			processes = append(processes, commandProcess{commandCall: call, pid: pid, ticks: stat.Start, started: started})
-		}
-		return false // whatever is below is of the same command
-	})
-	if err != nil {
-		return nil, fmt.Errorf("chat: running commands: %w", err)
-	}
-	slices.SortFunc(processes, inOrder)
 	var list []RunningCommand
 	for _, p := range processes {
 		if len(list) == maxRunning {
@@ -192,6 +170,59 @@ func (r *Running) List(root File, pane int, withOutput bool) ([]RunningCommand, 
 		list = append(list, command)
 	}
 	return list, nil
+}
+
+// Left reports that any command runs that List would show, however short it has run.
+func (r *Running) Left(root File, pane int) (bool, error) {
+	reader, ok := commandReaders[root.Format]
+	if !ok {
+		return false, nil
+	}
+	processes, err := r.below(reader, pane, time.Now, 0)
+	if err != nil {
+		return false, err
+	}
+	for _, p := range processes {
+		if _, ok, err := reader.find(r, root, p); err != nil {
+			return false, fmt.Errorf("chat: running commands: %w", err)
+		} else if ok {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// below are the processes under the pane that were started for a command and have run for at least
+// that long, the oldest first.
+func (r *Running) below(reader commandReader, pane int, now func() time.Time, atLeast time.Duration) ([]commandProcess, error) {
+	var processes []commandProcess
+	callOf, err := reader.callOf(pane)
+	if err != nil {
+		return nil, fmt.Errorf("chat: running commands: %w", err)
+	}
+	err = procfs.Walk(pane, func(pid int) bool {
+		call, ok := callOf(pid)
+		if !ok {
+			return true
+		}
+		stat, err := procfs.ReadStat(pid)
+		if err != nil || stat.Ended {
+			return false // it has ended
+		}
+		started, err := stat.StartedAt()
+		// A start is not known to the moment, so one just now can seem to be ahead of the clock.
+		if err == nil && (atLeast == 0 || now().Sub(started) >= atLeast) {
+			// The clock is read anew each time, so no start is known better than this.
+			started = started.Round(startPrecision).UTC()
+			processes = append(processes, commandProcess{commandCall: call, pid: pid, ticks: stat.Start, started: started})
+		}
+		return false // whatever is below is of the same command
+	})
+	if err != nil {
+		return nil, fmt.Errorf("chat: running commands: %w", err)
+	}
+	slices.SortFunc(processes, inOrder)
+	return processes, nil
 }
 
 // log shows what a conversation says by now. All that was written counts: a command goes on when

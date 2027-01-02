@@ -5,7 +5,12 @@ set -eu
 # What passes today, rounded down. Raise it as the number grows, never lower it.
 floor=83
 
-total=$(go tool cover -func="$1" | awk '$1 == "total:" { sub("%", "", $3); print $3 }')
+# Fakes and shared cases run only inside the tests of other packages, where nothing counts them.
+product=$(mktemp)
+trap 'rm -f "$product"' EXIT
+grep -vE '/(ghtest|ghtest/fakegh|jiratest|trackertest|fakejira)/[^/]+\.go:' "$1" >"$product"
+
+total=$(go tool cover -func="$product" | awk '$1 == "total:" { sub("%", "", $3); print $3 }')
 echo "Go statements covered: $total% (floor $floor%)"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     echo "Go statements covered: **$total%** (floor $floor%)" >>"$GITHUB_STEP_SUMMARY"

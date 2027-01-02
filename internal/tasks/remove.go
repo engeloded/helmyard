@@ -1,11 +1,13 @@
 package tasks
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -51,12 +53,13 @@ func (t *Tasks) Uninstall(ctx context.Context) error {
 
 var (
 	settingsName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*\.json$`)
-	// cutName is what "project add" leaves when it is cut off.
-	cutName = regexp.MustCompile(`^\.[a-z0-9][a-z0-9_-]*\.json\.tmp-[0-9]+$`)
+	// cutName is what the engine leaves when it is cut off, both in its projects.py: ".NAME.json.tmp-PID" of
+	// "project add", and ".NAME.json.XXXXXXXX.tmp" of a change of the settings.
+	cutName = regexp.MustCompile(`^\.[a-z0-9][a-z0-9_-]*\.json\.(tmp-[0-9]+|[a-z0-9_]{8}\.tmp)$`)
 	// settingsKeys are the engine's, in its settings.py.
 	settingsKeys = map[string]bool{
 		"version": true, "root": true, "ids": true, "backend": true, "files": true, "sqlite": true,
-		"components": true, "labels": true, "release": true, "test_labels": true,
+		"components": true, "labels": true, "release": true, "test_labels": true, "publish": true, "backup": true,
 	}
 )
 
@@ -93,4 +96,70 @@ func isSettings(path string) bool {
 		}
 	}
 	return true
+}
+
+// Place is where the board of one project is, as its settings say.
+type Place struct {
+	Project string
+	// Board is the database or the folder of the tickets, Publish the address that the board is sent to,
+	// without a login, or "".
+	Board, Publish string
+	Database       bool
+}
+
+// Places reads where the boards are from the settings that SettingsFiles names. After those are gone nothing
+// else says it.
+func Places(folder string) ([]Place, error) {
+	names, err := SettingsFiles(folder)
+	if err != nil {
+		return nil, err
+	}
+	var out []Place
+	for _, name := range names {
+		project, ok := strings.CutSuffix(name, ".json")
+		if !ok || strings.HasPrefix(name, ".") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(folder, name))
+		if err != nil {
+			return nil, err
+		}
+		var s struct {
+			Root, Backend string
+			Files         struct{ Folder string }
+			SQLite        struct{ Path string }
+			Publish       struct{ Remote string }
+		}
+		// A value of the wrong kind leaves the others, which are still worth saying.
+		_ = json.Unmarshal(raw, &s)
+		place := Place{Project: project, Board: filepath.Join(s.Root, cmp.Or(s.Files.Folder, "tasks"))}
+		if s.Backend == "sqlite" {
+			place.Board, place.Database, place.Publish = s.SQLite.Path, true, withoutLogin(s.Publish.Remote)
+		}
+		out = append(out, place)
+	}
+	return out, nil
+}
+
+// withoutLogin is an address as it may be shown. The engine refuses a password in one, but a file can be edited.
+func withoutLogin(address string) string {
+	if !strings.Contains(address, "://") {
+		// A path, or user@host:path, where a ":" before the "@" can only be before a password.
+		if login, rest, found := strings.Cut(address, "@"); found && !strings.HasPrefix(address, "/") && strings.Contains(login, ":") {
+			return rest
+		}
+		return address
+	}
+	u, err := url.Parse(address)
+	if err != nil {
+		return "(an address that cannot be read)"
+	}
+	// An SSH user such as git is no secret and is part of the address.
+	if u.User != nil {
+		if _, has := u.User.Password(); has || u.Scheme != "ssh" {
+			u.User = nil
+		}
+	}
+	u.RawQuery, u.Fragment = "", ""
+	return u.String()
 }

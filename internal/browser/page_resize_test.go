@@ -5,8 +5,11 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/jpeg"
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -79,7 +82,8 @@ func TestResizeRefreshesStaticPaneWithoutTouchingPeer(t *testing.T) {
 }
 
 func TestResizeRefreshKeepsNewerContext(t *testing.T) {
-	for _, interrupt := range []string{"newer frame", "old-sized frame", "navigation", "new document", "viewport override"} {
+	for _, interrupt := range []string{"newer frame", "old-sized frame", "navigation", "new document",
+		"navigation with an old-sized frame", "new document with an old-sized frame", "viewport override"} {
 		t.Run(interrupt, func(t *testing.T) {
 			testResizeRefreshKeepsNewerContext(t, interrupt)
 		})
@@ -112,12 +116,14 @@ func testResizeRefreshKeepsNewerContext(t *testing.T, interrupt string) {
 	switch interrupt {
 	case "newer frame":
 		view.p.captureRevision++
-	case "old-sized frame":
+	case "old-sized frame", "navigation with an old-sized frame", "new document with an old-sized frame":
 		view.p.captureRevision++
 		width, height = 1000, 492
-	case "navigation":
+	}
+	if strings.HasPrefix(interrupt, "navigation") {
 		view.p.navigationEpoch++
-	case "new document":
+	}
+	if strings.HasPrefix(interrupt, "new document") {
 		view.p.documentEpoch++
 	}
 	view.p.keepImageLocked(newer, int(width), int(height), width, height)
@@ -134,7 +140,8 @@ func testResizeRefreshKeepsNewerContext(t *testing.T, interrupt string) {
 		metrics = json.RawMessage(`{"cssVisualViewport":{"clientWidth":375,"clientHeight":667}}`)
 	}
 	pipe.deliver(cdpMessage{ID: verified.ID, Result: metrics})
-	if interrupt == "old-sized frame" {
+	oldSize := strings.HasSuffix(interrupt, "old-sized frame")
+	if oldSize {
 		retryLayout := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
 		pipe.deliver(cdpMessage{ID: retryLayout.ID, Result: metrics})
 		retryCapture := readManagerCommand(t, reader, "Page.captureScreenshot", view.ID)
@@ -142,14 +149,9 @@ func testResizeRefreshKeepsNewerContext(t *testing.T, interrupt string) {
 		retryVerified := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
 		pipe.deliver(cdpMessage{ID: retryVerified.ID, Result: metrics})
 	}
-	if interrupt == "navigation" || interrupt == "new document" {
-		// What loaded is looked at again, and here it has its picture already.
-		again := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
-		pipe.deliver(cdpMessage{ID: again.ID, Result: metrics})
-	}
 	waitResizeRefresh(t, view)
 	_, frame, _, _ := view.Snapshot()
-	if interrupt == "old-sized frame" {
+	if oldSize {
 		if !bytes.Equal(frame, still) {
 			t.Fatal("late old-sized frame prevented the viewport refresh")
 		}
@@ -158,6 +160,79 @@ func testResizeRefreshKeepsNewerContext(t *testing.T, interrupt string) {
 	if !bytes.Equal(frame, newer) {
 		t.Fatal("resize screenshot replaced the displayed frame despite a newer context")
 	}
+}
+
+// A page can load between the resize and its refresh. The old-sized frame that arrives meanwhile stops
+// the still of the load, so the refresh is all that gives the page its new size.
+func TestResizeRefreshOutlivesALoad(t *testing.T) {
+	s := newStillTest(t)
+	s.view.p.keepImageLocked(frameTestImage(t, 0), 2, 2, 1000, 492)
+	s.m.mu.Lock()
+	s.view.p.scheduleResizeRefreshLocked()
+	s.view.p.navigationEpoch++
+	s.view.p.documentEpoch++
+	s.view.p.captureRevision++
+	s.m.mu.Unlock()
+	still := s.capture(200, nil)
+	waitResizeRefresh(t, s.view)
+	s.shows(still)
+}
+
+// The picture that the refresh is taking when the page completes is of the unfinished page. It must not stand
+// for the finished one.
+func TestALoadDuringTheResizeRefreshIsShown(t *testing.T) {
+	s := newStillTest(t)
+	p := s.view.p
+	p.keepImageLocked(frameTestImage(t, 0), 2, 2, 1000, 492)
+	s.m.mu.Lock()
+	p.scheduleResizeRefreshLocked()
+	s.m.mu.Unlock()
+	s.answer("Page.getLayoutMetrics", stillTestMetrics)
+	early := s.read("Page.captureScreenshot")
+	s.m.mu.Lock()
+	p.refreshPageLocked(true)
+	s.m.mu.Unlock()
+	picture := func(data []byte) json.RawMessage {
+		result, err := json.Marshal(map[string][]byte{"data": data})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	s.child.pipe.deliver(cdpMessage{ID: early.ID, Result: picture(frameTestImage(t, 100))})
+	finished := frameTestImage(t, 200)
+	// The load takes its own picture after the history, so that waits for the end of the refresh that is under way.
+	var history *cdpMessage
+	for {
+		s.m.mu.Lock()
+		done := p.resizeRefresh == nil && !p.refreshing
+		taking := p.resizeRefresh != nil && p.resizeRefresh.taking
+		s.m.mu.Unlock()
+		if done {
+			break
+		}
+		if history != nil && !taking {
+			s.child.pipe.deliver(cdpMessage{ID: history.ID, Result: json.RawMessage(`{"currentIndex":0,"entries":[]}`)})
+			history = nil
+		}
+		command, err := s.next(50 * time.Millisecond)
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := json.RawMessage(stillTestMetrics)
+		switch command.Method {
+		case "Page.captureScreenshot":
+			result = picture(finished)
+		case "Page.getNavigationHistory":
+			history = &command
+			continue
+		}
+		s.child.pipe.deliver(cdpMessage{ID: command.ID, Result: result})
+	}
+	s.shows(finished)
 }
 
 func TestResizeRefreshSkipsScreenshotForMatchingScreencast(t *testing.T) {
@@ -179,56 +254,6 @@ func TestResizeRefreshSkipsScreenshotForMatchingScreencast(t *testing.T) {
 	layout := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
 	pipe.deliver(cdpMessage{ID: layout.ID, Result: json.RawMessage(`{"cssVisualViewport":{"clientWidth":1200,"clientHeight":590}}`)})
 	waitResizeRefresh(t, view)
-}
-
-// The page is loaded while the still of the resize is taken, which shows it before that.
-func TestResizeRefreshStartsAgainWhenThePageIsLoaded(t *testing.T) {
-	manager := New(t.TempDir())
-	t.Cleanup(manager.cancel)
-	p := managerFixtureView(manager, "resized", &chromium{}).p
-	manager.mu.Lock()
-	defer manager.mu.Unlock()
-	defer p.cancelResizeRefreshLocked()
-	p.refreshing = true // no worker of its own here
-	p.refreshPageLocked(true)
-	if p.resizeRefresh != nil {
-		t.Fatal("a load without a resize owes no still of one")
-	}
-	p.scheduleResizeRefreshLocked()
-	before := p.resizeRefresh
-	p.refreshPageLocked(false)
-	if p.resizeRefresh != before {
-		t.Fatal("only a load shows something new")
-	}
-	p.refreshPageLocked(true)
-	if p.resizeRefresh == nil || p.resizeRefresh == before {
-		t.Fatal("the still from before the load counts for the loaded page")
-	}
-}
-
-func TestResizeRefreshEndsForAPageThatKeepsChangingItsAddress(t *testing.T) {
-	manager := New(t.TempDir())
-	t.Cleanup(manager.cancel)
-	p := managerFixtureView(manager, "resized", &chromium{}).p
-	manager.mu.Lock()
-	p.scheduleResizeRefreshLocked()
-	manager.mu.Unlock()
-	for range maxResizeRefreshes {
-		manager.mu.Lock()
-		refresh := p.resizeRefresh
-		if refresh == nil {
-			t.Fatal("given up too early")
-		}
-		refresh.timer.Stop()
-		p.documentEpoch++
-		manager.mu.Unlock()
-		p.refreshResizedPage(t.Context(), refresh, "resized")
-	}
-	manager.mu.Lock()
-	defer manager.mu.Unlock()
-	if p.resizeRefresh != nil {
-		t.Fatal("the refresh goes on without an end")
-	}
 }
 
 func TestFrameMatchesViewport(t *testing.T) {

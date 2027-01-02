@@ -205,6 +205,10 @@ func (c *control) marked(said string) (event, bool) {
 			rows, _ := strconv.Atoi(fields[2])
 			return event{kind: eventLook, pane: fields[0], cols: cols, rows: rows, alternate: fields[3] == "1"}, true
 		}
+		if rest == strings.Repeat(" ", 3) {
+			return event{}, false // whole, but without a pane: the session has another name now
+		}
+		return event{kind: eventSnapshotFailed}, true // cut, as a head can be
 	}
 	if c.parts == nil {
 		return event{}, false
@@ -223,6 +227,9 @@ func (c *control) marked(said string) (event, bool) {
 	case "end":
 		parts := c.parts
 		c.parts, c.part = nil, nil
+		if cutHead(parts.head) {
+			return event{kind: eventSnapshotFailed}, true
+		}
 		// From here on the pane's output is what the snapshot does not have.
 		c.pane, _, _ = strings.Cut(parts.head, " ")
 		return event{kind: eventSnapshot, parts: parts}, true

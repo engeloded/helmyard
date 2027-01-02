@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from sessionbay_tasks.cli import EXIT_ERROR, EXIT_OK, main
-from sessionbay_tasks.corpus import EXPECTED_STATUS_BY_DIR
+from sessionbay_tasks.ticket_check import EXPECTED_STATUS_BY_DIR
 from sessionbay_tasks.files_backend import FilesBackend
 from sessionbay_tasks.model import TICKET_TEMPLATE_PLACEHOLDERS, Ticket, TicketStatus
 from sessionbay_tasks.release_evidence import extract_release_evidence_section

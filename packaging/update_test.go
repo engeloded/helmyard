@@ -131,12 +131,7 @@ func (s *sandbox) update(version string) updateHealth {
 // the app makes, one that does not work and has to go back, and one that does.
 func TestInstallFromTheWebUpdateAndGoBack(t *testing.T) {
 	needSystemdStubs(t)
-	before := untouched(t)
-	defer func() {
-		if after := untouched(t); after != before {
-			t.Errorf("the account's own files changed:\n%s\nwere\n%s", after, before)
-		}
-	}()
+	keepAccount(t)
 	web, address := threeReleases(t)
 	s := newSandbox(t)
 	for _, name := range []string{"curl", "mktemp", "grep", "head", "cut", "tar", "gzip", "sha256sum", "rm", "ssh-keygen", "sed", "sort", "tail"} {

@@ -126,6 +126,40 @@ test('a tab is a fresh view of the app, with a name of its own', async ({ page }
   await expect(tabs(page).first().getByRole('button', { name: 'Tab 2', exact: true })).toBeVisible()
 })
 
+test('New window, beside New session, opens a fresh SessionBay, and the collapsed sidebar has none', async ({ page, context }) => {
+  await home(page)
+  // In the narrowest sidebar too.
+  await page.evaluate(() => localStorage.setItem('sessionbay-sidebar-width', '232'))
+  await page.reload()
+  const button = sidebar(page).getByRole('button', { name: 'New window', exact: true })
+  await expect(button).toBeVisible()
+  const [other] = await Promise.all([context.waitForEvent('page'), button.click()])
+  await expect(other).toHaveURL(`${loadState().baseURL}/`)
+  await other.close()
+  await sidebar(page).getByRole('button', { name: 'Collapse the sidebar' }).click()
+  await expect(sidebar(page).getByRole('button', { name: 'Open the sidebar' })).toBeVisible()
+  await expect(button).toHaveCount(0)
+})
+
+for (const touch of [false, true]) {
+  test.describe(`the row of New session, ${touch ? 'on a touch tablet' : 'with a mouse'}`, () => {
+    test.use(touch ? { viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true } : {})
+
+    test('keeps its words whole and its round buttons together at every narrow width', async ({ page }) => {
+      await home(page)
+      const button = (name: string) => sidebar(page).getByRole('button', { name, exact: true })
+      for (const width of ['232', '256', '264', '288']) {
+        await page.evaluate((kept) => localStorage.setItem('sessionbay-sidebar-width', kept), width)
+        await page.reload()
+        await expect(button('Split this view')).toBeVisible()
+        expect(await button('New session').evaluate((el) => el.scrollWidth <= el.clientWidth), width).toBe(true)
+        const rows = await Promise.all(['Resume a conversation', 'New window', 'Split this view'].map(async (name) => Math.round((await button(name).boundingBox())!.y)))
+        expect(new Set(rows).size, width).toBe(1)
+      }
+    })
+  })
+}
+
 test('the menu of a session opens it here, in a split, a tab or a window', async ({ page, context }) => {
   await home(page)
   const actions = page.getByRole('button', { name: `Actions for ${LANTERN}` })

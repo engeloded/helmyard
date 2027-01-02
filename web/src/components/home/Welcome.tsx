@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import type { Agents, Healthz, Project } from '@/api/types'
 import type { Starter, useQuickStart } from '@/hooks/useQuickStart'
 import type { SectionId } from '@/lib/config/sections'
+import { hasTasks } from '@/lib/navigation'
 import { ProjectList } from './ProjectList'
 import { QuickStarts } from './QuickStarts'
 
@@ -79,9 +80,9 @@ export function Welcome({ healthz, agents, projects, starters, quick, onLaunch }
               </PageLink>
             )}
           </Step>
-          {healthz?.jira && (
-            <Step done={healthz?.tasks === 'jira'} title="Start from your tickets">
-              {healthz?.tasks === 'jira' ? 'Your tickets are under Tasks.' : <PageLink section="projects">Connect Jira in the settings</PageLink>}
+          {hasTasks(healthz) && (
+            <Step done title="Start from your tickets">
+              Your tickets are under Tasks.
             </Step>
           )}
           <Step done={Boolean(healthz?.editor?.installed)} title="VS Code in the browser">

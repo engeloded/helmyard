@@ -45,7 +45,7 @@ the link is a random one that belongs to your install, so plain `localhost` will
 says why.
 
 A new install opens a short setup. It shows the agents it found, and you can add one that runs through a wrapper. Then it asks
-about permissions, your project folders, alerts, what happens to sessions after a reboot, the address to listen on, the shell
+about permissions, your project folders, where the tickets of each project come from, alerts, what happens to sessions after a reboot, the address to listen on, the shell
 and the colours, and whether a phone or another computer is to reach it ([Remote access](remote-access.md)). You can pass each step by. It offers VS Code in the browser, whose license you accept there, and the optional Chromium runtime for Browser. It also offers to
 install the hooks. Please take the hooks: they are how Claude Code and Codex tell
 SessionBay that they finished or need an answer. You see every line before it is written, and hooks of other tools are left
@@ -163,6 +163,31 @@ Accepting Codex's update question inside a session closes that session, so Sessi
 check off (`-c check_for_update_on_startup=false`). This applies only to the sessions SessionBay starts, and nothing is
 written into Codex's config. Update Codex with its own command, `codex update`. To keep the check, choose so in the
 setup or the Settings, or set `updates: { codex: true }`.
+
+## SessionBay Tasks
+
+Ticket boards on this machine are optional. Nothing of them is installed until you ask for it. It needs Python
+3.11 or later.
+
+- **In the browser:** the install is in the Tasks step of the setup, and later under Settings > Projects. A project can get its
+  tickets from SessionBay Tasks only once it is installed and can start. To remove it, choose something else for the projects
+  that use it, apply that, and press Remove in the same place.
+- **In a terminal:** run `sessionbay tasks install --mcp`. Without
+  `--mcp` nothing is downloaded, and agents cannot use the boards as a tool. `sessionbay tasks status` says what is there, and
+  `sessionbay tasks uninstall` removes it.
+
+Boards and tickets stay when it is removed. `uninstall --purge` of SessionBay deletes its settings files, and names before and
+after where each board is. [Tickets](configuration.md#tickets) says how a project uses it.
+
+To let an agent use the boards as tools, connect it once to the MCP server. SessionBay registers nothing by itself. The setup and
+Settings, Projects show these commands with the path of your program:
+
+```sh
+claude mcp add --scope user sessionbay-tasks -- ~/.local/bin/sessionbay taskctl mcp
+codex mcp add sessionbay-tasks -- ~/.local/bin/sessionbay taskctl mcp
+```
+
+The server serves the board of the project whose folder the agent runs in.
 
 ## Uninstall
 

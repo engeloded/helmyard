@@ -1,11 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
-import type { ActionPrompt, Ticket } from '@/api/types'
+import type { ActionPrompt } from '@/api/types'
+import type { TicketStart } from '@/hooks/useActionPrompt'
 import { sessionLabel } from '@/lib/sessionName'
 import { useShell } from '@/routes/shellContext'
 
 /** Says that the ticket has sessions already, with the way to them. Another can still start. */
-export function RunningNote({ ticket, onFollow }: { ticket: Ticket; onFollow: () => void }) {
+export function RunningNote({ ticket, onFollow }: { ticket: TicketStart['ticket']; onFollow: () => void }) {
   const { snapshot } = useShell()
   if (ticket.session_ids.length === 0) return null
   return (

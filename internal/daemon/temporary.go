@@ -17,6 +17,9 @@ var (
 	// temporaryIdle is how long a temporary session stays after its work, so that whoever started it
 	// can read the result and go on with it.
 	temporaryIdle = 10 * time.Minute
+	// temporaryKeeps is how long a command alone keeps a temporary session after its turn, so that a
+	// forgotten dev server does not keep it for ever. It shows as running all that time and after.
+	temporaryKeeps = time.Hour
 )
 
 // temporaries are the temporary sessions that look done, as of the last look at all sessions.
@@ -39,8 +42,8 @@ func (t *temporaries) get() []string {
 }
 
 // temporaryDone picks the temporary sessions whose turn finished, with nothing open: no question, no
-// usage limit, no work in the background and no session of theirs that still works. rows are all that
-// have not ended.
+// usage limit, no subagent, no command for less than temporaryKeeps and no session of theirs that
+// still works. rows are all that have not ended.
 func temporaryDone(rows []store.Session, snap watcher.Snapshot) []string {
 	finished, asks := map[string]bool{}, map[string]bool{}
 	for _, ask := range snap.Asks {
@@ -52,7 +55,15 @@ func temporaryDone(rows []store.Session, snap watcher.Snapshot) []string {
 	}
 	rests := func(row store.Session) bool {
 		_, paused := snap.Paused[row.ID]
-		return finished[row.ID] && !asks[row.ID] && !paused && !snap.Background[row.ID]
+		if asks[row.ID] || paused {
+			return false
+		}
+		since, running := snap.Background[row.ID]
+		if running && (since.IsZero() || snap.At.Sub(since) < temporaryKeeps) {
+			return false
+		}
+		// A Claude with a command has no finished turn for the watcher.
+		return finished[row.ID] || running && row.Harness == store.HarnessClaude
 	}
 	needed := map[string]bool{}
 	for _, row := range rows {

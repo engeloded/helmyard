@@ -13,6 +13,8 @@ from sessionbay_tasks.model import Effort, Priority, Ticket, TicketStatus, Ticke
 from sessionbay_tasks.settings import Project
 from tests.compare_sides import Answer, Difference, Pair, Server
 
+#: Tools that an engine from before them does not have. Everything else has to be the same.
+NEW_TOOLS = frozenset({"task_publication", "task_restructure"})
 CHANGED, REFUSED, ANSWERED = "changed", "refused", "answered"
 
 
@@ -127,6 +129,8 @@ class Tools:
                 return {k: shape(v) for k, v in value.items() if not (k == "description" and isinstance(v, str))}
             return [shape(v) for v in value] if isinstance(value, list) else value
 
+        before = {tool["name"] for tool in old}
+        new = [tool for tool in new if tool["name"] in before or tool["name"] not in NEW_TOOLS]
         for one, other in zip(sorted(old, key=lambda t: t["name"]), sorted(new, key=lambda t: t["name"]), strict=True):
             if shape(one) != shape(other):
                 raise Difference(f"tool {one['name']}\n--- old\n{shape(one)}\n--- new\n{shape(other)}")

@@ -7,9 +7,10 @@ import { SessionDetailPage } from '../routes/pages/SessionDetailPage'
 import { PageProblem, SessionProblem } from '../routes/pages/SessionProblem'
 import { HistoryPage } from '../routes/pages/HistoryPage'
 import { parseHistorySearch } from '../lib/historySearch'
+import { parseTasksSearch } from '../lib/tasks/search'
 import { movedToHistory } from '../lib/sessionsSearch'
 import { NotFound } from '../routes/pages/NotFound'
-import { TasksRoute } from '../routes/pages/TasksRoute'
+import { TaskSettingsRoute, TasksRoute } from '../routes/pages/TasksRoute'
 import { BrowserPage } from '../routes/pages/BrowserPage'
 import { EditorPage } from '../routes/pages/EditorPage'
 import { PullsRoute } from '../routes/pages/PullsRoute'
@@ -44,7 +45,17 @@ const historyRoute = createRoute({ getParentRoute: () => rootRoute, path: '/hist
 
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/login', component: LoginPage })
 
-const tasksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/tasks', component: TasksRoute })
+const tasksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/tasks', component: TasksRoute, validateSearch: parseTasksSearch })
+
+const taskSettingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/tasks/settings',
+  component: TaskSettingsRoute,
+  validateSearch: (raw: Record<string, unknown>): { project?: string; board?: string } => {
+    const { project, board } = parseTasksSearch(raw)
+    return { ...(project && { project }), ...(board && { board }) }
+  },
+})
 
 // Alerts and direct links can select a pull request.
 const pullsRoute = createRoute({
@@ -123,7 +134,7 @@ const sessionDetailRoute = createRoute({
   errorComponent: SessionProblem,
 })
 
-const routeTree = rootRoute.addChildren([homeRoute, historyRoute, loginRoute, tasksRoute, pullsRoute, editorRoute, browserRoute, settingsRoute.addChildren([settingsIndexRoute, settingsSectionRoute]), setupRoute, sessionsRoute.addChildren([sessionsIndexRoute, sessionDetailRoute])])
+const routeTree = rootRoute.addChildren([homeRoute, historyRoute, loginRoute, tasksRoute, taskSettingsRoute, pullsRoute, editorRoute, browserRoute, settingsRoute.addChildren([settingsIndexRoute, settingsSectionRoute]), setupRoute, sessionsRoute.addChildren([sessionsIndexRoute, sessionDetailRoute])])
 
 export const router = createRouter({ routeTree, defaultPreload: 'intent', defaultNotFoundComponent: NotFound, defaultErrorComponent: PageProblem })
 

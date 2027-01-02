@@ -1,9 +1,13 @@
 package overview
 
 import (
+	"path/filepath"
+	"regexp"
+	"slices"
 	"testing"
 
 	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 func keys(t *testing.T, v *View, want map[string]string) {
@@ -16,13 +20,13 @@ func keys(t *testing.T, v *View, want map[string]string) {
 }
 
 func TestAChosenGroupWins(t *testing.T) {
-	describe := func(key string) (string, string, string) {
+	describe := func(key, _, _ string) (home tracker.Home) {
 		if key == "AB-2" {
-			return "a story", "AB-1", "the epic"
+			home.Ticket.Title, home.Epic = "a story", tracker.Ref{Key: "AB-1", Title: "the epic"}
 		}
-		return "", "", ""
+		return home
 	}
-	rules := Rules{GroupBy: all, Pattern: pattern, Ticket: describe}
+	rules := Rules{GroupBy: all, Pattern: everywhere, Ticket: describe}
 	v := New([]store.Session{
 		row("story", ticket("AB-2")),
 		row("name", ticket("AB-2"), named("release")),
@@ -67,5 +71,70 @@ func TestJoiningInACircleEnds(t *testing.T) {
 	v := view(all, row("p", named(Joined("child"))), row("child", parent("p")))
 	if a, b := v.GroupOf("p").Key, v.GroupOf("child").Key; a == "" || a != b {
 		t.Errorf("%q and %q", a, b)
+	}
+}
+
+// A lead cannot join a group in which only its own helpers are: they follow it there, so that would be a circle.
+func TestALeadCannotJoinItsOwnHelpers(t *testing.T) {
+	// Where the lead works the key is no ticket's, so the only way into the group is to join somebody in it.
+	rules := Rules{GroupBy: all, Pattern: func(folder string) *regexp.Regexp {
+		if folder == "/w/lead" {
+			return nil
+		}
+		return pattern
+	}}
+	rows := []store.Session{row("lead"), row("helper", parent("lead"), label("AB-1")), row("further", parent("helper"), label("AB-1"))}
+	if got, ok := New(rows, rules).Join("lead", "/w/lead", "ticket:AB-1"); ok {
+		t.Errorf("joined %q", got)
+	}
+	// Somebody who is there by themselves can be joined, although younger than the helpers.
+	rows = append(rows, row("somebody-else", label("AB-1")))
+	if got, ok := New(rows, rules).Join("lead", "/w/lead", "ticket:AB-1"); !ok || got != Joined("somebody-else") {
+		t.Errorf("joined %q %v", got, ok)
+	}
+}
+
+// The same key is another ticket in another project, and a word where there are none.
+func TestJoiningTheGroupOfATicket(t *testing.T) {
+	rules := Rules{GroupBy: all, Pattern: func(folder string) *regexp.Regexp {
+		if folder == "/w/none" {
+			return nil
+		}
+		return pattern
+	}, Ticket: func(key, folder, _ string) (home tracker.Home) {
+		home.Space = filepath.Base(folder)
+		if key == "AB-2" {
+			home.Epic.Key = "AB-1"
+		}
+		return home
+	}}
+	in := func(folder string) func(*store.Session) { return func(s *store.Session) { s.Cwd = "/w/" + folder } }
+	rows := []store.Session{
+		row("a", ticket("AB-3"), in("shop")), row("b", parent("a"), in("office")),
+		row("story", ticket("AB-2"), in("shop")),
+	}
+	v := New(rows, rules)
+	for _, c := range []struct{ folder, key, want string }{
+		{"shop", "ticket:shop/AB-3", "AB-3"},
+		{"shop", "epic:shop/AB-1", "AB-1"},
+		{"office", "ticket:shop/AB-3", Joined("a")},
+		{"none", "epic:shop/AB-1", Joined("story")},
+		{"shop", "ticket:shop/AB-9", "AB-9"}, // nobody is in it yet
+		{"office", "ticket:shop/AB-9", ""},
+		{"shop", "ticket:AB-3", ""}, // as an older version named it
+		{"shop", "ticket:shop/nonsense", ""},
+	} {
+		got, ok := v.Join("", "/w/"+c.folder, c.key)
+		if got != c.want || ok != (c.want != "") {
+			t.Errorf("%s from %s: %q %v, want %q", c.key, c.folder, got, ok, c.want)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		with := New(append(slices.Clone(rows), row("new", named(got), in(c.folder))), rules)
+		if key := with.GroupOf("new").Key; key != c.key {
+			t.Errorf("%s from %s: it is in %q", c.key, c.folder, key)
+		}
 	}
 }

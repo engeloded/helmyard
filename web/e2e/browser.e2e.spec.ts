@@ -71,13 +71,41 @@ test('controls the desktop pixel viewer through the Browser stream', async ({ pa
   await page.getByRole('button', { name: 'DevTools' }).click()
   await expect(page.getByTitle('Chromium DevTools')).toHaveAttribute('src', /devtools_app\.html\?[^#]*[?&]?ws=.*view%3De2e$/)
   await expect(page).toHaveURL(/\/browser$/)
-  await page.locator('[data-browser-bar]').getByRole('button', { name: 'Back', exact: true }).click()
+  await input.locator('..').getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page).toHaveURL(loadState().baseURL + '/')
 
   await page.goto(loadState().baseURL + '/BROWSER/')
   const back = page.getByRole('button', { name: 'Back', exact: true })
   await expect(back).toHaveCount(1)
-  await expect(page.locator('[data-browser-bar]').getByRole('button', { name: 'Back', exact: true })).toBeVisible()
+  await expect(input.locator('..').getByRole('button', { name: 'Back', exact: true })).toBeVisible()
+})
+
+test('a page that loads keeps its size', async ({ page }) => {
+  await interceptRuntime(page)
+  const commands: { kind: string }[] = []
+  let tell = (_state: object) => {}
+  await page.routeWebSocket(/\/api\/browser\/stream\?pane=/, (stream) => {
+    tell = (state) => stream.send(JSON.stringify({ kind: 'state', control: true, url: 'https://example.test/', view: 'e2e', ...state }))
+    stream.onMessage((message) => { commands.push(JSON.parse(String(message))) })
+    tell({ loading: false })
+  })
+  await authenticate(page)
+  await sidebar(page).getByRole('link', { name: 'Browser', exact: true }).click()
+  const sizes = () => commands.filter(({ kind }) => kind === 'resize')
+  await expect.poll(sizes).toHaveLength(1)
+  // A click is handled after the frame in which a changed layout would have sent its resize.
+  const reload = async (times: number) => {
+    await page.getByRole('button', { name: 'Reload' }).click()
+    await expect.poll(() => commands.filter(({ kind }) => kind === 'reload').length).toBe(times)
+  }
+  const loading = page.getByRole('status').filter({ hasText: 'Loading…' })
+  tell({ loading: true })
+  await expect(loading).toBeInViewport({ ratio: 1 })
+  await reload(1)
+  tell({ loading: false })
+  await expect(loading).toHaveCount(0)
+  await reload(2)
+  expect(sizes()).toHaveLength(1)
 })
 
 test('the bar wears each palette, with no scene behind it and an address that can be read', async ({ page }) => {

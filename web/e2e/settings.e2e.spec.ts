@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { startDaemon, stopDaemon } from './daemon'
-import { daemonApi, launch, loadState } from './helpers'
+import { daemonApi, launch, loadState, restartAsked } from './helpers'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
 
@@ -24,7 +24,7 @@ test.use({ storageState: { cookies: [], origins: [] } })
 let run: Awaited<ReturnType<typeof makeRun>>
 let shared: string | undefined
 let bin: string
-const first = () => `# My own words\n${config()}experimental: { jira: true }\npermissions: ask   # careful\n`
+const first = () => `# My own words\n${config()}permissions: ask   # careful\n`
 const file = () => path.join(run.state.root, 'config.yaml')
 
 test.beforeAll(async () => {
@@ -71,10 +71,8 @@ const saveButton = (page: Page) => page.getByRole('button', { name: 'Save only',
 
 /** Plays the service: what `ask` wishes for is done, the daemon stops and starts again. */
 async function restarted(page: Page, ask: () => Promise<void>) {
-  const wanted = path.join(run.state.root, 'restart-wanted')
-  fs.rmSync(wanted, { force: true })
   await ask()
-  await expect.poll(() => fs.existsSync(wanted)).toBe(true)
+  await restartAsked(page, run.state.root)
   await stopDaemon(run.state)
   await expect(page.locator('[data-restarting]')).toBeVisible()
   await startDaemon(run.state, new URL(run.state.apiURL).host)
@@ -156,13 +154,13 @@ test('a change that is only saved stays marked, also after a reload, until it is
 })
 
 test('a feature that is off shows none of its settings, and keeps what it had', async ({ page }) => {
-  const own = first() + 'tasks:\n  mode: jira # mine\n  site: https://a.example\n  email: me@a.example\n  token: { env: A_TOKEN }\n'
+  const own = first() + 'projects:\n  AB:\n    folder: ~/\n    tasks:\n      mode: jira # mine\n      site: https://a.example\n      email: me@a.example\n      token: { env: A_TOKEN }\n'
   fs.writeFileSync(file(), own)
   await page.goto(loadState().baseURL + '/settings/projects')
+  await page.getByRole('button', { name: /^AB/ }).click()
   await expect(page.getByLabel('Jira site')).toHaveValue('https://a.example')
   await shot(page, 'jira-on')
-  const from = page.getByRole('radiogroup', { name: 'Tickets from' })
-  await from.getByRole('radio', { name: 'Off' }).check()
+  await page.getByRole('combobox', { name: 'Tickets from' }).selectOption({ label: 'Off (default)' })
   await expect(page.getByLabel('Jira site')).toHaveCount(0)
   await expect(page.getByText(/kept in the config file: Jira site, Jira email, Jira token/)).toBeVisible()
   await shot(page, 'jira-off')
@@ -177,7 +175,7 @@ test('a feature that is off shows none of its settings, and keeps what it had', 
   await expect(page.getByLabel('Address to listen at')).toHaveCount(0)
   await shot(page, 'listen')
   await go(page, 'Config file')
-  await expect(text(page)).toHaveValue(new RegExp('mode: off # mine\\n  site: https://a.example\\n'))
+  await expect(text(page)).toHaveValue(new RegExp('mode: off # mine\\n {6}site: https://a.example\\n'))
   await page.getByRole('button', { name: 'Discard' }).click()
   await expect(text(page)).toHaveValue(own)
 })
@@ -186,7 +184,7 @@ test('an address leads to a section, a former one too, and a problem to its fiel
   fs.writeFileSync(file(), first())
   await page.goto(loadState().baseURL + '/settings#ticket-buttons')
   await expect(page).toHaveURL(/\/settings\/projects#actions$/)
-  await expect(page.getByRole('radiogroup', { name: 'Tickets from' })).toBeInViewport()
+  await expect(page.getByRole('region', { name: 'Projects' })).toBeInViewport()
   await page.goto(loadState().baseURL + '/settings/nothing')
   await expect(page).toHaveURL(/\/settings$/)
   await page.goto(loadState().baseURL + '/settings/network')

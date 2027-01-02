@@ -46,6 +46,5 @@ func (f *facts) applyMessage(l line, at time.Time) {
 func (f *facts) clone() *facts {
 	out := *f
 	out.asks, out.calls = slices.Clone(f.asks), slices.Clone(f.calls)
-	out.work = f.work.clone()
 	return &out
 }

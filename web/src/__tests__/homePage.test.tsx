@@ -60,7 +60,7 @@ it('leaves quota out of session cards', async () => {
   expect(container.querySelector('[data-quota]')).toBeNull()
 })
 
-const rows = (region: HTMLElement) => within(region).getAllByRole('link', { name: /^Open session / }).map((link) => link.textContent)
+const rows = (region: HTMLElement) => within(region).getAllByRole('link', { name: /^Open session / }).map((link) => (link.querySelector(':scope > span:last-child') ?? link).textContent)
 
 describe('Overview hierarchy', () => {
   it('puts welcome and urgent requests before the two columns, including when the clock is disabled', async () => {
@@ -206,6 +206,18 @@ describe('HomePage: progress and pauses', () => {
 })
 
 describe('HomePage: live', () => {
+  it('leads to a ticket of this server only', async () => {
+    const more = { kind: 'ticket' as const, ticket_key: 'AB-1', board: 'shop' }
+    world.snapshot = snapshotOf([make({ id: 'a' }), make({ id: 'abcdef~b' })], {
+      groups: [groupOf('ticket:AB-1', ['a'], { ...more, title: 'Here' }), groupOf('abcdef~ticket:AB-1', ['abcdef~b'], { ...more, title: 'There' })],
+    })
+    renderSessions()
+    expect(within(await screen.findByRole('region', { name: 'Here' })).getByRole('link', { name: 'Open ticket AB-1' })).toHaveAttribute('href', expect.stringContaining('/tasks?'))
+    const there = screen.getByRole('region', { name: 'There' })
+    expect(there).toHaveTextContent('AB-1')
+    expect(within(there).queryByRole('link', { name: 'Open ticket AB-1' })).toBeNull()
+  })
+
   it('shows the groups and their sessions in the order of the server', async () => {
     const one = make({ id: 'a', label: 'alpha' })
     const two = make({ id: 'b', label: 'beta' })
@@ -238,6 +250,80 @@ describe('HomePage: live', () => {
     fireEvent.click(within(group).getByRole('button', { name: '1 more helper' }))
     expect(rows(group)).toEqual(['lead', 'helper b', 'helper c', 'helper d', 'helper e'])
     expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('helper of lead')).toBeInTheDocument()
+  })
+
+  it('has each helper below its own session, indented twice at most and with its level', async () => {
+    const one = (id: string, under: string | undefined, minute: number) => make({ id, label: id, under, parent_id: under, created_at: `2026-06-27T12:0${minute}:00Z` } as never)
+    world.snapshot = snapshotOf([one('top', undefined, 0), one('a', 'top', 1), one('b', 'top', 2), one('a1', 'a', 3), one('a11', 'a1', 4)], {
+      groups: [groupOf('parent_session:top', ['top', 'a', 'b', 'a1', 'a11'], { kind: 'parent_session', title: 'top' })],
+    })
+    renderSessions()
+    const group = await screen.findByRole('region', { name: 'top' })
+    expect(rows(group)).toEqual(['top', 'a', 'a1', 'a11'])
+    fireEvent.click(within(group).getByRole('button', { name: '1 more helper' }))
+    expect(rows(group)).toEqual(['top', 'a', 'a1', 'a11', 'b'])
+    const pane = (id: string) => group.querySelector(`[data-session="${id}"]`)!
+    expect(pane('a')).toHaveClass('ml-8')
+    expect(pane('a1')).toHaveClass('ml-14')
+    expect(pane('a11')).toHaveClass('ml-14')
+    expect(group.querySelectorAll('[data-depth]')).toHaveLength(1)
+    const mark = pane('a11').querySelector('[data-depth="3"]')!
+    expect(mark).toHaveAttribute('title', 'top › a › a1 › a11')
+    // The mark is a part of the link, above what covers the pane, and the link says the level too.
+    const link = within(group).getByRole('link', { name: 'Open session a11, level 3, started by a1' })
+    expect(link).toContainElement(mark as HTMLElement)
+    expect(mark).toHaveClass('relative', 'z-[1]')
+  })
+
+  it('counts the level of a mark as the indent does where a group has no lead', async () => {
+    const one = (id: string, under?: string) => make({ id, label: id, under, parent_id: under } as never)
+    world.snapshot = snapshotOf([one('a'), one('b', 'a'), one('c', 'b'), one('d', 'c')], { groups: [groupOf('g', ['a', 'b', 'c', 'd'])] })
+    renderSessions()
+    const group = await screen.findByRole('region', { name: 'g' })
+    expect([...group.querySelectorAll('[data-depth]')].map((mark) => `${mark.closest('[data-session]')!.getAttribute('data-session')} ${mark.getAttribute('data-depth')}`)).toEqual(['d 3'])
+  })
+
+  it('keeps what hangs under the top together, before what fell from one that waits', async () => {
+    const one = (id: string, minute: number, under?: string) => make({ id, label: id, under, created_at: `2026-06-27T12:0${minute}:00Z` } as never)
+    const sessions = [one('top', 0), one('mid', 1, 'top'), one('b', 2, 'top'), one('low', 3, 'mid'), one('lower', 4, 'low'), one('b1', 5, 'b')]
+    const ids = sessions.map(({ id }) => id)
+    const groups = [groupOf('parent_session:top', ids, { kind: 'parent_session', title: 'top' })]
+    world.snapshot = snapshotOf(sessions, { groups, needs_you: [waitOf({ ledger_id: 'mid', name: 'mid' })] })
+    const first = renderSessions()
+    let group = await screen.findByRole('region', { name: 'top' })
+    fireEvent.click(within(group).getByRole('button', { name: '1 more helper' }))
+    expect(rows(group)).toEqual(['top', 'b', 'b1', 'low', 'lower'])
+    first.unmount()
+    // Where the top itself waits, each part that fell from it stays together too.
+    world.snapshot = snapshotOf(sessions, { groups, needs_you: [waitOf({ ledger_id: 'top', name: 'top' })] })
+    renderSessions()
+    group = await screen.findByRole('region', { name: 'top' })
+    fireEvent.click(within(group).getByRole('button', { name: '2 more helpers' }))
+    expect(rows(group)).toEqual(['mid', 'low', 'lower', 'b', 'b1'])
+  })
+
+  it('keeps one below the top where the one between them is of another group, and names only who started it', async () => {
+    const one = (id: string, under?: string) => make({ id, label: id, under, parent_id: under } as never)
+    world.snapshot = snapshotOf([one('top'), one('mid', 'top'), one('low', 'mid')], {
+      groups: [groupOf('parent_session:top', ['top', 'low'], { kind: 'parent_session', title: 'top' }), groupOf('other', ['mid'])],
+    })
+    renderSessions()
+    const group = await screen.findByRole('region', { name: 'top' })
+    expect(group.querySelector('[data-session="low"]')).toHaveClass('ml-8')
+  })
+
+  it('keeps the helpers of one that waits in the middle, which say whom they help', async () => {
+    const one = (id: string, under?: string) => make({ id, label: id, under } as never)
+    world.snapshot = snapshotOf([one('top'), one('mid', 'top'), one('low', 'mid'), one('lower', 'low')], {
+      groups: [groupOf('parent_session:top', ['top', 'mid', 'low', 'lower'], { kind: 'parent_session', title: 'top' })],
+      needs_you: [waitOf({ ledger_id: 'mid', name: 'mid' })],
+    })
+    renderSessions()
+    const group = await screen.findByRole('region', { name: 'top' })
+    expect(rows(group)).toEqual(['top', 'low', 'lower'])
+    expect(group.querySelector('[data-session="low"]')).toHaveTextContent('helper of mid')
+    expect(group.querySelector('[data-session="low"]')).not.toHaveClass('ml-8')
+    expect(group.querySelector('[data-session="lower"]')).toHaveClass('ml-8')
   })
 
   it('shows only the sessions that need attention or finished', async () => {
@@ -517,9 +603,17 @@ describe('HomePage: where to start', () => {
     expect(await screen.findByRole('button', { name: 'Start Shell in /two/app' })).toBeInTheDocument()
   })
 
+  it('names the tickets to who has them', async () => {
+    world.home = homeOf({ sessions: 0 })
+    world.healthz = { status: 'ok', default_cwd: '/home/u', tasks: 'on' } as never
+    renderHome()
+    const setup = await screen.findByRole('region', { name: 'Your setup' })
+    expect(await within(setup).findByText('Your tickets are under Tasks.')).toBeInTheDocument()
+  })
+
   it('welcomes who has no session yet, with what is left to set up', async () => {
     world.home = homeOf({ sessions: 0 })
-    world.healthz = { status: 'ok', default_cwd: '/home/u', hooks: { claude: false, codex: false }, tasks: 'off', jira: true } as never
+    world.healthz = { status: 'ok', default_cwd: '/home/u', hooks: { claude: false, codex: false }, tasks: 'off' } as never
     renderHome()
     const start = await screen.findByRole('region', { name: 'Start your first session' })
     expect(await within(start).findByRole('button', { name: 'Start Claude in /home/u' })).toBeInTheDocument()
@@ -527,7 +621,8 @@ describe('HomePage: where to start', () => {
     expect(setup).toHaveTextContent('The hooks of claude are not installed')
     expect(within(setup).getByRole('link', { name: 'Install them in the setup' })).toHaveAttribute('href', '/setup')
     expect(within(setup).getByRole('link', { name: 'Turn on ntfy or web push in the settings' })).toHaveAttribute('href', '/settings/notifications')
-    expect(within(setup).getByRole('link', { name: 'Connect Jira in the settings' })).toHaveAttribute('href', '/settings/projects')
+    // Who has no tickets hears nothing of them.
+    expect(setup).not.toHaveTextContent(/ticket|Jira/)
     expect(screen.queryByRole('region', { name: 'Live' })).toBeNull()
   })
 })

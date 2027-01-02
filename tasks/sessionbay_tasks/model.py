@@ -125,6 +125,9 @@ class Ticket:
     # Which models may work on the ticket. The engine does not read the names; empty means
     # any.
     allowed_models: tuple[str, ...] = ()
+    # Where the work of a ticket is now that a restructuring closed: always the present place, so
+    # nobody has to follow one redirect after another.
+    replaced_by: tuple[str, ...] = ()
     # Which state of the ticket this is, on a board that counts them. It is no part of what the
     # ticket says, so two tickets are equal without it.
     revision: str | None = dataclasses.field(default=None, compare=False)

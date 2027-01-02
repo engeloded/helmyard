@@ -12,16 +12,17 @@ the database. See "Moving a board" in the design document.
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import tempfile
 from collections import Counter
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sessionbay_tasks import database, projects
+from sessionbay_tasks import change_log, database, projects
 from sessionbay_tasks.board_reader import WholeBoard
 from sessionbay_tasks.database import Database, Transaction
 from sessionbay_tasks.errors import BoardError
@@ -29,6 +30,7 @@ from sessionbay_tasks.files_backend import FilesBackend
 from sessionbay_tasks.history import links_in
 from sessionbay_tasks.import_proof import Copy, Proof, fingerprint, prove
 from sessionbay_tasks.projects import Places, Registry
+from sessionbay_tasks.publishing import folder_of, not_meanwhile
 from sessionbay_tasks.settings import FILES, SQLITE, Project
 from sessionbay_tasks.sqlite_backend import SqliteBackend
 
@@ -60,7 +62,10 @@ def import_board(places: Places, name: str, *, path: Path | None = None, apply: 
         raise BoardError(f"the tickets of {name} are in a database already: {project.sqlite_path}")
     path = _full(path) if path is not None else project.sqlite_path or places.boards / f"{name}.db"
     files = _files(project, places)
-    with _alone(project, places, files, for_write=apply) as whole:
+    left = dataclasses.replace(project, backend=SQLITE, sqlite_path=path)
+    # A database that the board has left can lie there, and a pass that began before that.
+    alone = not_meanwhile(left) if apply and folder_of(left).is_dir() else nullcontext()
+    with alone, _alone(project, places, files, for_write=apply) as whole:
         target, text = projects.moved_settings(project, places, SQLITE, path)
         _check_target(target, places)
         there = os.path.lexists(path)
@@ -102,6 +107,8 @@ def import_board(places: Places, name: str, *, path: Path | None = None, apply: 
 
 
 def _full(path: Path) -> Path:
+    if not path.name:
+        raise BoardError(f"{path} is a folder: name the file of the database")
     return path.parent.resolve() / path.name  # ".." after a link is another folder than the text says
 
 
@@ -145,6 +152,8 @@ def _make(path: Path, target: Project, whole: WholeBoard, files: FilesBackend) -
 
     def complete(unnamed: Path) -> None:
         whole.copy_to(SqliteBackend(unnamed, target))
+        with Database(unnamed, target).write() as tx:
+            change_log.note_files(tx, files.digests())
         with Database(unnamed, target).read() as tx:
             found.append(_proven(tx, target, whole, files))
 
@@ -161,6 +170,7 @@ def _use(path: Path, target: Project, whole: WholeBoard, files: FilesBackend) ->
             found = _proven(tx, target, whole, files)
             if found.fingerprint != fresh.fingerprint:
                 raise _NotProven(["it holds other values than a new one would, as after a change of the settings"])
+            change_log.note_files(tx, files.digests())
             return found
     except (_NotProven, BoardError) as exc:
         raise BoardError(
@@ -201,6 +211,9 @@ def _contents(whole: WholeBoard, files: FilesBackend) -> dict[str, Any]:
     }
 
 
+ENDS = "Publishing ends with it, as only a database is published. What is in the repository stays"
+
+
 def _notes(project: Project, path: Path, *, there: bool, done: bool, ready: bool, apply: bool) -> list[str]:
     if done:
         return [
@@ -228,7 +241,7 @@ def undo(places: Places, name: str, *, apply: bool = False) -> dict[str, Any]:
         raise BoardError(f"the tickets of {name} are in files already: {project.tasks_dir}")
     projects.check_places(project, places)
     target, text = projects.moved_settings(project, places, FILES, project.sqlite_path)
-    with projects.registering(places):
+    with not_meanwhile(project) if apply else nullcontext(), projects.registering(places):
         projects.require_same_settings(project, places)
         projects.check_places(target, places)
         Registry.read(places).refuse_twins(target)
@@ -259,8 +272,10 @@ def undo(places: Places, name: str, *, apply: bool = False) -> dict[str, Any]:
                 "problems": problems,
                 "blocked_by": blocks,
                 "notes": [
-                    f"The database at {project.sqlite_path} stays there, and no command uses it any more", RESTART,
-                ] if done else ["Nothing was changed"] + ["Going back is made with --apply"] * (ready and not apply),
+                    f"The database at {project.sqlite_path} stays there, and no command uses it any more",
+                    *([ENDS] if project.publish is not None else []), RESTART,
+                ] if done else ["Nothing was changed"] + ["Going back is made with --apply"] * (ready and not apply)
+                + [ENDS] * (ready and not apply and project.publish is not None),
             }
 
 

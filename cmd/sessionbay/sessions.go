@@ -61,7 +61,7 @@ func sessionCommand(name string, setup func(*flag.FlagSet), do func(c *call) err
 				return exitOK
 			}
 			if err != nil {
-				fmt.Fprint(stderr, usage())
+				fmt.Fprint(stderr, usageText)
 				return exitUsage
 			}
 			if c.flags.NArg() == 0 {
@@ -74,7 +74,7 @@ func sessionCommand(name string, setup func(*flag.FlagSet), do func(c *call) err
 		case err == nil:
 			return exitOK
 		case errors.Is(err, errUsage):
-			fmt.Fprint(stderr, usage())
+			fmt.Fprint(stderr, usageText)
 			return exitUsage
 		case errors.Is(err, errNoSession):
 			fmt.Fprintln(stderr, "sessionbay:", err)

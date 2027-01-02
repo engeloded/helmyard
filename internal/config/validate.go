@@ -19,6 +19,9 @@ import (
 
 	"github.com/engeloded/sessionbay/internal/recovery"
 	"github.com/engeloded/sessionbay/internal/store"
+	"github.com/engeloded/sessionbay/internal/tracker"
+	"github.com/engeloded/sessionbay/internal/tracker/github"
+	"github.com/engeloded/sessionbay/internal/tracker/jiracloud"
 )
 
 var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
@@ -34,10 +37,15 @@ func (r *reader) top(root *yaml.Node, c *Config) {
 		"agents":        func(n *yaml.Node, f field) { c.Agents = r.agents(n, f) },
 		"default_agent": r.into(&c.DefaultAgent),
 		"shell":         func(n *yaml.Node, f field) { c.Shell = r.commandLine(n, f) },
+		// Old files have the switches that tickets once needed. They have no effect, whatever they say.
 		"experimental": func(n *yaml.Node, f field) {
-			r.mapping(n, f, keys{"jira": r.flag(&c.Experimental.Jira), "tasks": r.flag(&c.Experimental.Tasks)})
+			none := func(*yaml.Node, field) {}
+			r.mapping(n, f, keys{"jira": none, "github": none, "tasks": none})
+			if n.Kind == yaml.MappingNode && len(n.Content) > 0 {
+				r.warnings = append(r.warnings, fmt.Sprintf("%s:%d: experimental: tickets need no switch any more, so you can remove this", r.file, r.at[f.path].Line))
+			}
 		},
-		"tasks":    func(n *yaml.Node, f field) { r.tasks(n, f, &c.Tasks) },
+		"tasks":    func(n *yaml.Node, f field) { r.tasks(n, f, &c.OldTasks) },
 		"projects": func(n *yaml.Node, f field) { c.Projects, c.ProjectOrder = r.projects(n, f) },
 		"actions":  func(n *yaml.Node, f field) { c.Actions = r.actions(n, f) },
 		"group_by": func(n *yaml.Node, f field) { c.GroupBy = r.groupBy(n, f) },
@@ -128,15 +136,18 @@ func (r *reader) projects(n *yaml.Node, f field) (map[string]Project, []string) 
 	out := map[string]Project{}
 	var order []string
 	r.entries(n, f, func(name string, _, value *yaml.Node, at field) {
-		var project Project
-		r.mapping(value, at, keys{"folder": func(n *yaml.Node, f field) {
-			if text, ok := r.text(n, f); ok {
-				if dir, ok := r.folder(n, f, text); ok {
-					project.Folder = dir
-					r.warnMissing(n, f, dir)
+		project := Project{Tasks: Tasks{Mode: TasksOff, MyTickets: defaultMyTickets}}
+		r.mapping(value, at, keys{
+			"folder": func(n *yaml.Node, f field) {
+				if text, ok := r.text(n, f); ok {
+					if dir, ok := r.folder(n, f, text); ok {
+						project.Folder = dir
+						r.warnMissing(n, f, dir)
+					}
 				}
-			}
-		}})
+			},
+			"tasks": func(n *yaml.Node, f field) { r.tasks(n, f, &project.Tasks) },
+		})
 		out[name] = project
 		order = append(order, name)
 	})
@@ -199,18 +210,24 @@ func isOrigin(value string) bool {
 
 func (r *reader) tasks(n *yaml.Node, f field, t *Tasks) {
 	r.mapping(n, f, keys{
-		"mode": func(n *yaml.Node, f field) {
-			if n.Value == "builtin" {
-				r.fail(n, f, `"builtin" is not in this version`)
-				return
-			}
-			oneOf(r, &t.Mode, TasksOff, TasksJira)(n, f)
-		},
+		"mode":       oneOf(r, &t.Mode, TasksOff, TasksJira, TasksGitHub, TasksBuiltin),
 		"site":       r.into(&t.Site),
 		"cloud_id":   r.into(&t.CloudID),
 		"email":      r.into(&t.Email),
 		"token":      func(n *yaml.Node, f field) { t.Token = r.secret(n, f) },
 		"my_tickets": r.into(&t.MyTickets),
+		"boards": func(n *yaml.Node, f field) {
+			r.list(n, f, func(item *yaml.Node, value string) {
+				if slices.Contains(t.Boards, value) {
+					r.fail(item, f, "%q is there twice", value)
+					return
+				}
+				t.Boards = append(t.Boards, value)
+			})
+		},
+		"write":              r.flag(&t.Write),
+		"start_moves_ticket": r.flag(&t.StartMoves),
+		"ticket_pattern":     func(n *yaml.Node, f field) { t.Pattern = r.pattern(n, f) },
 	})
 }
 
@@ -237,16 +254,124 @@ func (r *reader) check(c *Config) {
 			r.warnings = append(r.warnings, fmt.Sprintf("%s: agents.%s: its command runs %s, but its program is set to %s; set harness: %s", r.file, a.Name, other, a.Harness, other))
 		}
 	}
-	if !c.Experimental.Jira {
-		// The settings of Jira stay in the file and do nothing.
-		if c.Tasks.Mode == TasksJira {
-			r.warnings = append(r.warnings, r.file+": tasks.mode: jira is experimental and off; set experimental.jira: true to turn it on")
+	r.checkTasks(c)
+}
+
+// noStartMove says why no ticket moves when a session is started from it, although that is on.
+func noStartMove(block field, t Tasks) string {
+	switch {
+	case !t.StartMoves:
+		return ""
+	case t.Mode == TasksGitHub:
+		return "GitHub issues have no status for work in progress, so this does nothing"
+	case t.Mode == TasksJira && !t.Write:
+		return "it does nothing in Jira without " + block.child("write").path + ": true"
+	}
+	return ""
+}
+
+// maxBoards is how many boards can be named: each one is asked about when the page opens.
+const maxBoards = 20
+
+// checkTasks looks at the source of each project.
+func (r *reader) checkTasks(c *Config) {
+	if at := r.at["tasks"]; at != nil {
+		c.OldTasksWarning = fmt.Sprintf("%s:%d: tasks: each project has its own tickets now, so this does nothing; give each project whose tickets you want its own projects.NAME.tasks, with boards: [KEY] for its project in Jira", r.file, at.Line)
+		r.warnings = append(r.warnings, c.OldTasksWarning)
+	}
+	folders := map[string]string{}
+	for _, name := range c.ProjectOrder {
+		p := c.Projects[name]
+		at := field{path: "projects"}.child(name)
+		if p.Tasks.Mode != TasksOff {
+			r.checkSource(c, at, &p.Tasks)
+			switch real := tracker.RealFolder(p.Folder); {
+			case p.Folder == "":
+				r.fail(r.at[at.path], at.child("folder"), "tickets need it: it says which sessions are of this project")
+			case folders[real] != "":
+				r.fail(r.at[at.child("folder").path], at.child("folder"), "is the folder of project %q too, and only one of them can have tickets", folders[real])
+			default:
+				folders[real] = name
+			}
 		}
-		c.Tasks.Mode, c.Actions = TasksOff, nil
-	} else if c.Tasks.Mode == TasksJira {
-		r.checkJira(&c.Tasks)
-	} else if len(c.Actions) > 0 {
-		r.warnings = append(r.warnings, r.file+": actions: they are for tickets, and tasks.mode is off")
+		c.Projects[name] = p
+	}
+	if !c.HasTasks() && len(c.Actions) > 0 {
+		r.warnings = append(r.warnings, r.file+": actions: they are for tickets, and no project has any: see projects.NAME.tasks")
+	}
+}
+
+// inBoards holds a query to some projects of Jira, so that others take no room in the answer.
+func inBoards(boards []string, jql string) string {
+	what, order := jql, ""
+	quote := byte(0)
+	for i := 0; i < len(jql); i++ {
+		switch c := jql[i]; {
+		case c == '\\':
+			i++
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case (i == 0 || strings.ContainsRune(" \t\r\n)\"'", rune(jql[i-1]))) && orderBy.MatchString(jql[i:]):
+			what, order = jql[:i], " "+jql[i:]
+			i = len(jql)
+		}
+	}
+	out := `project in ("` + strings.Join(boards, `", "`) + `")`
+	if what = strings.TrimSpace(what); what != "" {
+		out += " AND (" + what + ")"
+	}
+	return out + order
+}
+
+var orderBy = regexp.MustCompile(`(?i)^order\s+by\s`)
+
+func (r *reader) checkSource(c *Config, project field, t *Tasks) {
+	block := project.child("tasks")
+	f := block.child("boards")
+	at := r.at[f.path]
+	pattern := c.TicketPattern
+	if why := noStartMove(block, *t); why != "" {
+		r.warnings = append(r.warnings, r.file+": "+block.child("start_moves_ticket").path+": "+why)
+	}
+	valid, shape := jiracloud.ValidProject, "is not the key of a project, such as AB"
+	switch t.Mode {
+	case TasksBuiltin:
+		if len(t.Boards) > 0 {
+			r.warnings = append(r.warnings, r.file+": "+f.path+": with builtin, the boards are those of sessionbay taskctl in the project's folder, so this does nothing")
+		}
+		valid = nil
+	case TasksJira:
+		r.checkJira(block, t)
+		// Also with a query of the user's own: of what it finds, only the tickets of these boards are shown.
+		t.OnlyBoards = len(t.Boards) > 0
+		if t.OnlyBoards {
+			t.MyTickets = inBoards(t.Boards, t.MyTickets)
+		}
+	case TasksGitHub:
+		valid, shape = github.ValidRepo, "is not a repository, such as owner/repo"
+		t.OnlyBoards = true
+		pattern = regexp.MustCompile(github.Pattern)
+		if len(t.Boards) == 0 {
+			r.fail(r.at[block.child("mode").path], f, "github needs the repositories of this project, such as owner/repo")
+		}
+	}
+	if t.Pattern == nil {
+		t.Pattern = pattern
+	}
+	if valid == nil {
+		return
+	}
+	for _, board := range t.Boards {
+		if !valid(board) {
+			r.fail(at, f, "%q %s", board, shape)
+		}
+	}
+	if len(t.Boards) > maxBoards {
+		r.fail(at, f, "has more than %d", maxBoards)
 	}
 }
 
@@ -270,24 +395,25 @@ func otherHarness(a Agent) string {
 
 var validCloudID = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 
-func (r *reader) checkJira(t *Tasks) {
+func (r *reader) checkJira(block field, t *Tasks) {
+	site, token, id := block.child("site"), block.child("token"), block.child("cloud_id")
 	for _, need := range []struct {
-		key   string
+		key   field
 		given bool
-	}{{"site", t.Site != ""}, {"email", t.Email != ""}, {"token", r.at["tasks.token"] != nil}} {
+	}{{site, t.Site != ""}, {block.child("email"), t.Email != ""}, {token, r.at[token.path] != nil}} {
 		if !need.given {
-			r.fail(r.at["tasks.mode"], field{path: "tasks." + need.key}, "jira needs it")
+			r.fail(r.at[block.child("mode").path], need.key, "jira needs it")
 		}
 	}
 	if t.Site != "" {
 		t.Site = strings.TrimSuffix(t.Site, "/")
 		if _, ok := webURL(t.Site, "https"); !ok {
-			r.fail(r.at["tasks.site"], field{path: "tasks.site"}, "needs an https URL")
+			r.fail(r.at[site.path], site, "needs an https URL")
 		} else if !isOrigin(t.Site) {
-			r.fail(r.at["tasks.site"], field{path: "tasks.site"}, "needs a scheme and a host only, such as https://company.atlassian.net")
+			r.fail(r.at[site.path], site, "needs a scheme and a host only, such as https://company.atlassian.net")
 		}
 	}
 	if t.CloudID != "" && !validCloudID.MatchString(t.CloudID) {
-		r.fail(r.at["tasks.cloud_id"], field{path: "tasks.cloud_id"}, "has letters, digits and - only")
+		r.fail(r.at[id.path], id, "has letters, digits and - only")
 	}
 }

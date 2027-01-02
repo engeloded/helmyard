@@ -43,7 +43,10 @@ func asPeer(secret string) func(*http.Request) {
 
 // Every route is asked as another SessionBay. What is open is the list and nothing else.
 func TestWhatIsOpenToAnotherSessionBay(t *testing.T) {
-	r := newRig(t)
+	r := newRigOf(t, func(c string) string { return c }, &keeps{}) // its boards have settings, so every route is there
+	if _, there := r.server.table()["PUT /api/tasks/settings"]; !there {
+		t.Fatal("the routes of the settings of boards are not asked about")
+	}
 	r.add("a")
 	registration, _ := r.connectPeer()
 	open := peer.Routes()

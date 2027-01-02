@@ -3,6 +3,9 @@ package supervisor
 import (
 	"context"
 	"os"
+
+	"github.com/engeloded/sessionbay/internal/envelope"
+	"github.com/engeloded/sessionbay/internal/tmux"
 )
 
 // Program is the path of a program as a session would find it.
@@ -27,5 +30,5 @@ func (s *Supervisor) Getenv(name string) string {
 // ProgramEnv is the environment in which a program that belongs to no session is asked something:
 // with the PATH of a session, and without what the daemon keeps to itself.
 func (s *Supervisor) ProgramEnv() []string {
-	return append(s.cfg.Tmux.ClientEnv(), pathName+"="+s.pathOf(AgentSpec{}))
+	return envelope.MergeEnv(s.cfg.Tmux.ClientEnv(), map[string]string{pathName: s.pathOf(AgentSpec{})}, []string{tmux.SessionEnv, tmux.RunEnv})
 }
