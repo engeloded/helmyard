@@ -38,7 +38,6 @@ import (
 	"github.com/engeloded/sessionbay/internal/mail"
 	"github.com/engeloded/sessionbay/internal/marker"
 	"github.com/engeloded/sessionbay/internal/notifier"
-	"github.com/engeloded/sessionbay/internal/overview"
 	"github.com/engeloded/sessionbay/internal/photos"
 	"github.com/engeloded/sessionbay/internal/procfs"
 	"github.com/engeloded/sessionbay/internal/recovery"
@@ -50,6 +49,7 @@ import (
 	"github.com/engeloded/sessionbay/internal/tailscale"
 	"github.com/engeloded/sessionbay/internal/tasks"
 	"github.com/engeloded/sessionbay/internal/tmux"
+	"github.com/engeloded/sessionbay/internal/tracker"
 	"github.com/engeloded/sessionbay/internal/update"
 	"github.com/engeloded/sessionbay/internal/watcher"
 	"github.com/engeloded/sessionbay/internal/webui"
@@ -111,8 +111,10 @@ type Daemon struct {
 	bell       *notifier.InApp
 	switches   *notifier.Switches
 	mail       *mail.Room
-	rules      overview.Rules
-	jira       []*jira.Cache // one for each project with its tickets in Jira
+	groupBy    []string
+	pattern    *regexp.Regexp    // finds the keys of tickets where no project with tickets says how
+	tickets    *tracker.Projects // nil while no project has any
+	jira       []*jira.Cache     // one for each project with its tickets in Jira
 	pulls      *github.Cache
 	api        *api.Server
 	servers    *servers.Hub
@@ -306,7 +308,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 	if d.pulls, err = d.pullRequests(); err != nil {
 		return err
 	}
-	d.rules = overview.Rules{GroupBy: opts.Config.GroupBy, Pattern: func(string) *regexp.Regexp { return opts.Config.TicketPattern }}
+	d.groupBy, d.pattern = opts.Config.GroupBy, opts.Config.TicketPattern
 	tickets, err := d.tasks(opts)
 	if err != nil {
 		return err

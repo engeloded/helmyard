@@ -64,6 +64,32 @@ type Rules struct {
 	Ticket func(key, folder, project string) tracker.Home
 }
 
+// RulesFor are the rules for one pass over the sessions. find says which project with tickets a folder is of, such as
+// tracker.Projects.Finder, and pattern finds the keys where it says none. They are for one goroutine and one pass, since
+// what was asked once is kept.
+func RulesFor(groupBy []string, pattern *regexp.Regexp, find func(folder string) (tracker.Project, bool)) Rules {
+	rules := Rules{GroupBy: groupBy, Pattern: func(folder string) *regexp.Regexp {
+		if p, ok := find(folder); ok {
+			return p.Pattern
+		}
+		return pattern
+	}}
+	// One view asks for the same key again and again.
+	known := map[[3]string]tracker.Home{}
+	rules.Ticket = func(key, folder, project string) tracker.Home {
+		at := [3]string{key, folder, project}
+		home, ok := known[at]
+		if !ok {
+			if p, ok := find(folder); ok && (project == "" || project == p.Name) {
+				home, _ = p.Home("", key, folder)
+			}
+			known[at] = home
+		}
+		return home
+	}
+	return rules
+}
+
 // Group is sessions that belong together.
 type Group struct {
 	Key       string   `json:"key"`
