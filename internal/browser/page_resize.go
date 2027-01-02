@@ -16,6 +16,8 @@ type resizeRefresh struct {
 	cancel context.CancelFunc
 	child  *chromium
 	epoch  uint64
+	// taking is set once the page is being looked at.
+	taking bool
 }
 
 func (p *pane) cancelResizeRefreshLocked() bool {
@@ -49,6 +51,7 @@ func (p *pane) refreshResizedPage(ctx context.Context, refresh *resizeRefresh, s
 			p.cancelResizeRefreshLocked()
 		}
 	}()
+	refresh.taking = true
 	// Give the latest geometry another chance while preserving capture order.
 	for range maxResizeStills {
 		if !p.captureResizedPageLocked(ctx, refresh, session) {

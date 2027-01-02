@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/jpeg"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -174,6 +176,63 @@ func TestResizeRefreshOutlivesALoad(t *testing.T) {
 	still := s.capture(200, nil)
 	waitResizeRefresh(t, s.view)
 	s.shows(still)
+}
+
+// The picture that the refresh is taking when the page completes is of the unfinished page. It must not stand
+// for the finished one.
+func TestALoadDuringTheResizeRefreshIsShown(t *testing.T) {
+	s := newStillTest(t)
+	p := s.view.p
+	p.keepImageLocked(frameTestImage(t, 0), 2, 2, 1000, 492)
+	s.m.mu.Lock()
+	p.scheduleResizeRefreshLocked()
+	s.m.mu.Unlock()
+	s.answer("Page.getLayoutMetrics", stillTestMetrics)
+	early := s.read("Page.captureScreenshot")
+	s.m.mu.Lock()
+	p.refreshPageLocked(true)
+	s.m.mu.Unlock()
+	picture := func(data []byte) json.RawMessage {
+		result, err := json.Marshal(map[string][]byte{"data": data})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	s.child.pipe.deliver(cdpMessage{ID: early.ID, Result: picture(frameTestImage(t, 100))})
+	finished := frameTestImage(t, 200)
+	// The load takes its own picture after the history, so that waits for the end of the refresh that is under way.
+	var history *cdpMessage
+	for {
+		s.m.mu.Lock()
+		done := p.resizeRefresh == nil && !p.refreshing
+		taking := p.resizeRefresh != nil && p.resizeRefresh.taking
+		s.m.mu.Unlock()
+		if done {
+			break
+		}
+		if history != nil && !taking {
+			s.child.pipe.deliver(cdpMessage{ID: history.ID, Result: json.RawMessage(`{"currentIndex":0,"entries":[]}`)})
+			history = nil
+		}
+		command, err := s.next(50 * time.Millisecond)
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := json.RawMessage(stillTestMetrics)
+		switch command.Method {
+		case "Page.captureScreenshot":
+			result = picture(finished)
+		case "Page.getNavigationHistory":
+			history = &command
+			continue
+		}
+		s.child.pipe.deliver(cdpMessage{ID: command.ID, Result: result})
+	}
+	s.shows(finished)
 }
 
 func TestResizeRefreshSkipsScreenshotForMatchingScreencast(t *testing.T) {
