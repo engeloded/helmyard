@@ -148,7 +148,7 @@ export function SessionListContent({ isPhone = false, inDrawer = false, pageFilt
     const isShut = isFolded(fold)
     const idle = section.key === 'idle' ? section.blocks.flatMap((block) => block.items).filter((item) => stateOf(item) === 'idle') : []
     return (
-      <section key={section.key} aria-label={section.title} {...sectionPin(section, fold, isShut)}>
+      <section key={section.key} aria-label={section.title} {...sectionPin(section, fold, isShut, idle.length > 0)}>
         <SectionHeading section={section} isFolded={isShut} isPhone={isPhone} tabIndex={tabIndexOf(fold)} onToggle={() => toggle(fold)} onEnd={idle.length > 0 ? () => setEnding({ from: 'idle', refs: idle.map(({ ref }) => ref) }) : undefined} />
         {!isShut && section.blocks.map((block) => blockOf(block, section))}
         {!isShut && section.outside.map((wait) => (

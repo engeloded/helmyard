@@ -5,16 +5,17 @@ import { useMediaQuery } from '@/lib/useMediaQuery'
 import { cn } from '@/lib/utils'
 
 /** What a section or a group of the list says about itself, for the title that stands in for its own. */
-export const pinData = (fold: string, title: string, count: number, isShut: boolean, section: ListSection['key'], isNested = false) => ({
+export const pinData = (fold: string, title: string, count: number, isShut: boolean, section: ListSection['key'], isNested = false, hasMenu = false) => ({
   'data-fold': fold,
   'data-title': title,
   'data-count': count,
   'data-section': section,
   'data-nested': isNested || undefined,
   'data-shut': isShut || undefined,
+  'data-menu': hasMenu || undefined,
 })
 
-export const sectionPin = (section: ListSection, fold: string, isShut: boolean) => pinData(fold, section.title, countOf(section), isShut, section.key)
+export const sectionPin = (section: ListSection, fold: string, isShut: boolean, hasMenu: boolean) => pinData(fold, section.title, countOf(section), isShut, section.key, false, hasMenu)
 
 interface Pinned {
   fold: string
@@ -22,6 +23,8 @@ interface Pinned {
   count: string
   section: string
   isNested: boolean
+  /** Its own title has a menu after the count. */
+  hasMenu: boolean
   /** How far the next section has pushed it out, as a negative number of pixels. */
   push: number
   height: number
@@ -54,12 +57,14 @@ export function usePinnedTitle(list: RefObject<HTMLElement | null>, isPhone: boo
       const { bottom } = one.getBoundingClientRect()
       const head = one.firstElementChild!.getBoundingClientRect()
       const isNested = one.dataset.nested !== undefined
-      // A section's title is taken over as it leaves. A group's lies under its section's until then.
-      const isGone = isNested ? head.bottom <= top + bar && bottom > top + bar : head.top < top - 4 && bottom > top + 8
+      // A section's title is taken over where the pinned one has its words, so that they do not jump.
+      // A group's lies under its section's until then.
+      const line = isNested ? head : one.firstElementChild!.firstElementChild!.getBoundingClientRect()
+      const isGone = isNested ? head.bottom <= top + bar && bottom > top + bar : line.top + line.bottom < 2 * top + bar && bottom > top + 8
       if (!isGone) continue
       source.current = one
       const { fold, title, count, section } = one.dataset as Record<string, string>
-      found = { fold, title, count, section, isNested, push: isNested ? 0 : Math.min(0, Math.round(bottom - top - bar)), height: bar }
+      found = { fold, title, count, section, isNested, hasMenu: one.dataset.menu !== undefined, push: isNested ? 0 : Math.min(0, Math.round(bottom - top - bar)), height: bar }
     }
     fadeUnder(box, found ? top + found.height + found.push : 0)
     setPinned((was) => (JSON.stringify(was) === JSON.stringify(found) ? was : found))
@@ -116,14 +121,12 @@ export function PinnedTitle({ pinned, isPhone, onMinimize }: { pinned: Pinned; i
           aria-label={`Minimize ${pinned.title}`}
           onClick={onMinimize}
           style={{ transform: `translateY(${pinned.push}px)`, height: pinned.height }}
-          className={cn('group/pin flex w-full items-center gap-1.5 rounded-lg px-1 text-left font-medium outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', isPhone ? 'text-[13px]' : 'text-xs', toneOf(pinned.section))}
+          className={cn('group/pin flex w-full items-center gap-1.5 rounded-lg px-1 text-left font-medium outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', isPhone ? 'text-[13px]' : 'text-xs', pinned.hasMenu && (isPhone ? 'pr-12' : 'pointer-coarse:pr-12'), toneOf(pinned.section))}
         >
-          {/* The chevron of the title itself, on a tile: here it reads as a button. */}
-          <span aria-hidden="true" className={cn('grid shrink-0 place-items-center rounded bg-foreground/10 group-hover/pin:bg-foreground/15', isPhone ? '-ml-[5px] h-6 w-6' : '-ml-[3px] h-5 w-5')}>
-            <ChevronRight className="h-3.5 w-3.5 rotate-90" />
-          </span>
+          {/* Laid out as the title it stands for, so that nothing moves when it takes over. */}
+          <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 rotate-90" />
           <span className={cn('min-w-0 truncate', pinned.isNested && 'font-semibold')}>{pinned.title}</span>
-          <span className="ml-auto pr-1.5 tabular-nums pointer-fine:group-hover/pin:hidden">{pinned.count}</span>
+          <span className={cn('ml-auto pr-1.5 tabular-nums pointer-fine:group-hover/pin:hidden', pinned.section !== 'needs you' && 'text-muted-foreground')}>{pinned.count}</span>
           <span className="ml-auto hidden pr-1.5 pointer-fine:group-hover/pin:inline">Minimize</span>
         </button>
       </div>

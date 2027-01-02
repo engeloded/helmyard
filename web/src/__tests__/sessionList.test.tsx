@@ -349,8 +349,9 @@ describe('the title that stays at the top', () => {
   function layOut(places: Record<string, { top: number; bottom: number; head?: number }>) {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       const own = places[this.dataset.title ?? '']
-      const parent = places[this.parentElement?.dataset.title ?? '']
-      const top = own?.top ?? parent?.top ?? 0
+      const parent = places[this.closest<HTMLElement>('[data-title]')?.dataset.title ?? '']
+      // A section's title button has room above it.
+      const top = own?.top ?? (parent ? parent.top + (this.tagName === 'BUTTON' ? 8 : 0) : 0)
       const bottom = own?.bottom ?? (parent ? top + (parent.head ?? 24) : 0)
       return { top, bottom, left: 0, right: 0, x: 0, y: top, width: 0, height: bottom - top, toJSON: () => ({}) }
     })
