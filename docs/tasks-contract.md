@@ -43,8 +43,9 @@ Every write of a ticket sends it back as `origin`: `create`, `change`, `comment`
 it before it writes. The page keeps the one that it read first until it is loaded again, and keeps what was typed.
 
 `create` and `comment` take an `operation`, an id that the caller makes. The same request with the same id gets the first answer and writes nothing,
-also while the first still runs. The answer is kept in memory for ten minutes. The page sends the same id again only while the daemon has not
-answered, such as after a lost connection.
+also while the first still runs. A refusal that certainly wrote nothing, such as a 4xx or a 429, is not kept, so the same id can be tried
+again. A success and an answer that says `unsure` are kept for ten minutes. They are kept in memory only: after a restart of SessionBay the same
+id can write a second time. The page sends the same id again only while the daemon has not answered, such as after a lost connection.
 
 ## Changes and conflicts
 
