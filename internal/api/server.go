@@ -96,9 +96,7 @@ type Config struct {
 	// ActivityHeld are the sessions whose Activity is the one of before, as nothing tells it
 	// now; nil holds none.
 	ActivityHeld func() map[string]bool
-	// SeenEnds gives the read turns still standing in idle sessions.
-	SeenEnds func() map[string]SeenEnd
-	Bell     *notifier.InApp
+	Bell         *notifier.InApp
 	// AlertSwitches are the kinds of alert that the user wants; nil has none to choose.
 	AlertSwitches *notifier.Switches
 	// Tell sends an alert that is about no session, once; nil tells nobody.

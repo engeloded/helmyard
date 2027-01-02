@@ -13,7 +13,9 @@ import (
 // removeHooks takes the app's hooks out of every file that can hold them: those of the
 // manifest, and those of the login shell, of this terminal and the usual ones, where the app,
 // "sessionbay hooks install" or an install whose manifest is lost can have put them.
-func (h *Host) removeHooks(ctx context.Context, m *manifest) error {
+// Those that run the program of another home, which the manifest of a shared folder or a copied home lists, are left.
+func (h *Host) removeHooks(ctx context.Context, m *manifest, p paths) error {
+	other, _ := m.other(p)
 	files := slices.Clone(m.Hooks)
 	login := map[string]string{}
 	if h.LoginEnv != nil {
@@ -35,6 +37,9 @@ func (h *Host) removeHooks(ctx context.Context, m *manifest) error {
 		}
 	}
 	for _, file := range files {
+		if other != "" && runs(file.Path, other) {
+			continue
+		}
 		if err := h.removeHooksOf(file); err != nil {
 			return err
 		}
