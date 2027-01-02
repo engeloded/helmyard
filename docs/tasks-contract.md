@@ -69,7 +69,8 @@ What is added has to be in one of `boards` or in the changed issue's own reposit
 is there can be taken away wherever it is. A sub-issue that has another parent is not moved by adding it: its own `parent` is changed for that.
 In a repository the open milestones can be chosen. "My issues" spans several, so there the title is typed and looked up. GitHub's Projects are
 not part of this.
-Of an issue in another repository only the key and the address are shown, not its title or status.
+Of an issue in none of `boards` only the key and the address are shown, not its title or status.
+While it is open it still counts as what blocks an issue, and it counts among the closed sub-issues once it is closed.
 
 A login that may not do something on one ticket does not get it offered there. In a repository of others you can change your own issues, one
 at a time.

@@ -290,6 +290,7 @@ func TestLiveTrouble(t *testing.T) {
 	if boards, err := s.Boards(context.Background()); err != nil || boards[1].Problem != messageNoRepo {
 		t.Errorf("no such repository: %+v, %v", boards, err)
 	}
+	s.Repos = []string{l.repo}
 	s.Client.Program = func() (string, error) { return "", os.ErrNotExist }
 	if _, err := s.Read(context.Background(), l.repo, l.repo+"#1"); tracker.As(err).Reason != tracker.NotSetUp {
 		t.Errorf("no gh: %v", err)
