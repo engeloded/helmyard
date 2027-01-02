@@ -121,6 +121,22 @@ describe('CommandPalette', () => {
     expect(row('Idle', /dozes/)).not.toHaveTextContent('idle')
   })
 
+  it('keeps its rows in place while it is open, and finds a session by a state that only its heading says', async () => {
+    const dozes = { ...make({ id: 'i', label: 'dozes' }), activity: 'idle' as const }
+    const works = { ...make({ id: 'w', label: 'works' }), activity: 'working' as const }
+    world.snapshot = snapshotOf([dozes, works])
+    const { open } = await setUp()
+    const input = await open()
+    type(input, 'running')
+    expect(labels()).toContain('works')
+    expect(labels()).not.toContain('dozes')
+    world.snapshot = snapshotOf([{ ...dozes, activity: 'working' }, { ...works, activity: 'idle' }])
+    type(input, 's')
+    const live = within(screen.getByRole('group', { name: 'Live' }))
+    expect(live.getByRole('option', { name: /works/ })).toHaveTextContent('idle')
+    expect(within(screen.getByRole('group', { name: 'Idle' })).getByRole('option', { name: /dozes/ })).toHaveTextContent('running')
+  })
+
   it('begins with what waits, and goes to it on Enter', async () => {
     const { router, open } = await setUp()
     const input = await open()

@@ -16,10 +16,11 @@ import { arrange, inOrder, isBlocked, rosterView } from '@/lib/sessionOrder'
 import { sidebarChoice, useSidebar } from '@/lib/sidebar'
 import { useSidebarLayout } from '@/lib/view'
 import { navItems } from '@/routes/Nav'
-import { isQuestion, LOOKS } from '@/lib/sessionState'
+import { isQuestion, LOOKS, type SessionView } from '@/lib/sessionState'
 import { useShell } from '@/routes/shellContext'
 import { useOpenSession } from './useOpenSession'
 import { useSessionSource, type ListedSession } from './useSessionSource'
+import { useSteadyOrder } from './useSteadyOrder'
 import { startersOf, useAgents, useQuickStart } from './useQuickStart'
 
 /** How long typing must pause before the daemon is asked. */
@@ -27,6 +28,9 @@ const SEARCH_DELAY_MS = 200
 const ENDED_SHOWN = 6
 /** How many projects are offered before the user types. */
 const PROJECTS_SHOWN = 2
+
+/** Under these headings a row does not say how its session stands. */
+const SAID_BY_HEADING: Partial<Record<SessionView, string>> = { running: 'Live', idle: 'Idle', away: 'Out of reach' }
 
 const wordsOf = (s: Session) => [s.id, s.ticket_key, s.group_name, s.cwd, s.model, s.tmux_session].filter(Boolean).join(' ')
 
@@ -90,7 +94,8 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
   const here = useOpenSession()
   const order = inOrder(arrange(source))
   // Each session under how it stands itself, not with its group: a search would scatter a group anyway.
-  const sections = arrange({ sessions: source.sessions.map((item) => ({ ...item, group: undefined })), outside: source.outside })
+  // Held from when the palette opens, so that no row moves away from under a finger or Enter.
+  const sections = useSteadyOrder({ sessions: source.sessions.map((item) => ({ ...item, group: undefined })), outside: source.outside }, true, null)
   const next = order[(order.findIndex((item) => item.ref === here) + 1) % order.length]
   const navigation: PaletteItem[] = [
     ...(next && next.ref !== here
@@ -107,9 +112,8 @@ export function usePaletteItems(query: string, onNew: () => void, onResume: () =
     const urgent = isBlocked(item)
     if (waits && wait) return waitItem(wait, ref, title, urgent)
     const view = rosterView(item)
-    // The heading says it already.
-    const state = view === 'running' || view === 'idle' || view === 'away' ? '' : LOOKS[view].label
-    return { id: `live ${ref}`, section: title, label: sessionLabel(s), hint: [state, kindOf(s), folderName(s.cwd), serverName(ref)].filter(Boolean).join(', '), words: `${wordsOf(s)} ${serverName(ref)}`, icon: iconOf(s), run: () => open(ref) }
+    const state = SAID_BY_HEADING[view] === title ? '' : LOOKS[view].label
+    return { id: `live ${ref}`, section: title, label: sessionLabel(s), hint: [state, kindOf(s), folderName(s.cwd), serverName(ref)].filter(Boolean).join(', '), words: `${wordsOf(s)} ${serverName(ref)} ${LOOKS[view].label}`, icon: iconOf(s), run: () => open(ref) }
   }
 
   return [
