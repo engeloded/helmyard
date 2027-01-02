@@ -301,6 +301,7 @@ func (s *Source) search(ctx context.Context, board, words string) ([]tracker.Tic
 			}
 			t := i.ticket()
 			t.MarkAway(func(key string) bool { _, err := s.on(board, key); return err == nil })
+			s.bare(t.BlockedBy)
 			out = append(out, t)
 		}
 		if !page.Search.PageInfo.More {
@@ -314,6 +315,20 @@ func (s *Source) search(ctx context.Context, board, words string) ([]tracker.Tic
 // has reports that the issue is in a repository of the project. Without any named, all are.
 func (s *Source) has(k issueKey) bool {
 	return len(s.Repos) == 0 || slices.ContainsFunc(s.Repos, func(r string) bool { return strings.EqualFold(r, k.repo()) })
+}
+
+// named is another issue as the project may name it. Of one in none of its repositories only the key is told.
+func (s *Source) named(r tracker.Ref) tracker.Ref {
+	if k, err := parseKey(r.Key); err == nil && !s.has(k) {
+		return tracker.Ref{Key: r.Key, URL: r.URL, Away: r.Away}
+	}
+	return r
+}
+
+func (s *Source) bare(refs []tracker.Ref) {
+	for i := range refs {
+		refs[i] = s.named(refs[i])
+	}
 }
 
 // on returns the key, if the board can hold it.
@@ -374,6 +389,12 @@ func (s *Source) Read(ctx context.Context, board, key string) (tracker.Detail, e
 	}
 	d := i.detail()
 	d.MarkAway(func(key string) bool { _, err := s.on(board, key); return err == nil })
+	for _, refs := range [][]tracker.Ref{d.BlockedBy, d.Members, d.DependsOn, d.Blocks, d.ReplacedBy} {
+		s.bare(refs)
+	}
+	if d.Epic != nil {
+		*d.Epic = s.named(*d.Epic)
+	}
 	if s.Write {
 		d.Moves, d.Editable = moves(i), editable(i)
 		writes := slices.Contains([]string{"ADMIN", "MAINTAIN", "WRITE"}, i.Repository.Permission)
@@ -838,6 +859,8 @@ func (s *Source) askNames() {
 		home := tracker.Home{Missing: true}
 		if r := found[alias(i)]; r != nil && r.Issue != nil && r.Issue.key() != "" {
 			home = r.Issue.home()
+			home.Epic = s.named(home.Epic)
+			s.bare(home.Ticket.BlockedBy)
 		}
 		next[wanted[i]] = named{home, now}
 	}

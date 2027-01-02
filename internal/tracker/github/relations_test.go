@@ -229,6 +229,46 @@ func TestALimitBeforeARemoval(t *testing.T) {
 	}
 }
 
+// Of an issue in none of the project's repositories only the key and the address are told, wherever it is named.
+func TestRelationsOutOfTheProject(t *testing.T) {
+	const other = "demo/other#1"
+	w := newWorld(t)
+	w.update(func(g *ghtest.World) {
+		g.Issues = append(g.Issues, &ghtest.Issue{Repo: "demo/other", Number: 1, Title: "Secret plan", People: []string{"ann"}, Parent: key("3"), BlockedBy: []string{key("3")}})
+		three := g.Issue(key("3"))
+		three.Parent, three.BlockedBy = other, []string{other}
+	})
+	ctx := context.Background()
+	for _, c := range []struct {
+		repos []string
+		told  bool
+	}{{[]string{repo}, false}, {[]string{repo, "demo/other"}, true}} {
+		s := w.source(true, c.repos...)
+		d, err := s.Read(ctx, repo, key("3"))
+		if err != nil || d.Epic == nil {
+			t.Fatalf("%+v, %v", d, err)
+		}
+		l, err := s.List(ctx, repo, tracker.Query{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := slices.IndexFunc(l.Items, func(i tracker.Ticket) bool { return i.Key == key("3") })
+		names := w.source(true, c.repos...) // has read no list
+		names.Home("", key("3"), "")
+		names.askNames()
+		home, _ := names.Home("", key("3"), "")
+		for where, refs := range map[string][]tracker.Ref{
+			"parent": {*d.Epic}, "sub-issues": d.Members, "blocked by": d.DependsOn, "blocks": d.Blocks, "waits": d.BlockedBy,
+			"list": l.Items[at].BlockedBy, "group": {home.Epic}, "session": home.Ticket.BlockedBy,
+		} {
+			i := slices.IndexFunc(refs, func(r tracker.Ref) bool { return r.Key == other })
+			if i < 0 || refs[i].URL == "" || (refs[i].Title != "") != c.told || (refs[i].Status != "") != c.told || (refs[i].State != "") != c.told {
+				t.Errorf("%s with %q: %+v", where, c.repos, refs)
+			}
+		}
+	}
+}
+
 func TestMilestonesOfManyRepositories(t *testing.T) {
 	w := newWorld(t)
 	s := tracker.Guard{Source: w.source(true, repo)}
