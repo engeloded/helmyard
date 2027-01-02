@@ -298,35 +298,82 @@ func TestTheDataOfAnotherHomeIsRefused(t *testing.T) {
 	}
 }
 
-// The user can want it all the same. An update after that cannot give the flag again.
-func TestTheDataOfAnotherHomeIsUsedWhenTheUserSaysSo(t *testing.T) {
-	r := newRig(t)
+// twoHomes is an install with a service and hooks, whose data a second home without a service uses too. The
+// host is that of the second.
+func twoHomes(t *testing.T) (r *rig, first, second string) {
+	t.Helper()
+	r = newRig(t)
+	r.check(r.install())
+	first, second = r.home, filepath.Join(filepath.Dir(r.home), "second")
+	r.write(filepath.Join(r.paths().data, "token"), "x")
+	r.host.Env["SESSIONBAY_DATA_DIR"] = r.paths().data
+	r.host.Home = second
+	r.check(os.MkdirAll(second, 0o700))
 	service := false
-	r.options.Service = &service
+	r.options.Service, r.options.OtherHome = &service, true
 	r.check(r.install())
-	data, installed := r.paths().data, r.paths().program
-	token := filepath.Join(data, "token")
-	r.write(token, "x")
-	r.host.Env["SESSIONBAY_DATA_DIR"] = data
-	r.host.Home = filepath.Join(filepath.Dir(r.home), "second")
-	r.check(os.MkdirAll(r.host.Home, 0o700))
-	r.options.OtherHome = true
-	r.check(r.install())
-	if !strings.Contains(r.out.String(), "warning: the data in "+data+" belongs to the SessionBay at "+installed) {
+	if !strings.Contains(r.out.String(), "belongs to the SessionBay at "+filepath.Join(first, ".local", "bin", "sessionbay")+" too") {
 		t.Errorf("it does not say whose data it is:\n%s", r.out)
 	}
-	r.options.OtherHome = false
-	r.check(r.install())
+	r.options.Service, r.options.OtherHome = nil, false
+	return r, first, second
+}
 
-	if err := r.uninstall(Removal{Purge: true}); err == nil || !strings.Contains(err.Error(), "--other-home") {
-		t.Errorf("a purge without the flag: %v", err)
+// An update cannot give the flag again, and each home keeps its own answer about the service.
+func TestTwoHomesWithOneDataFolderCanBothBeUpgraded(t *testing.T) {
+	r, first, second := twoHomes(t)
+	for home, service := range map[string]bool{first: true, second: false} {
+		r.host.Home = home
+		r.check(r.install())
+		if got := slices.ContainsFunc(r.calls, func(call string) bool { return strings.HasPrefix(call, "systemctl --user restart") }); got != service {
+			t.Errorf("%s: restarted the service: %v, want %v", home, got, service)
+		}
 	}
+}
+
+func TestAnUninstallLeavesTheOtherHomeWithTheSameData(t *testing.T) {
+	r, first, second := twoHomes(t)
+	r.host.Home = first
+	hooks := r.tree(filepath.Join(".local", "share"))
+	// The usual folder of the first home is not its own alone any more.
+	for _, home := range []string{first, second} {
+		r.host.Home = home
+		if err := r.uninstall(Removal{}); err == nil || !strings.Contains(err.Error(), "sessionbay uninstall --other-home") {
+			t.Errorf("%s: without the flag: %v", home, err)
+		}
+	}
+	r.check(r.uninstall(Removal{OtherHome: true}))
+	if r.exists(filepath.Join(second, ".local", "bin", "sessionbay")) {
+		t.Error("the program of the second home stays")
+	}
+	if after := r.tree(filepath.Join(".local", "share")); !maps.Equal(hooks, after) {
+		t.Errorf("the first home was changed:\n%v\n%v", hooks, after)
+	}
+	// It goes on as before the second one came, without a flag.
+	r.host.Home = first
+	r.write(r.source, "program two")
+	r.check(r.install())
+	if !slices.ContainsFunc(r.calls, func(call string) bool { return strings.HasPrefix(call, "systemctl --user restart") }) {
+		t.Errorf("its service was not restarted: %q", r.calls)
+	}
+	r.check(r.uninstall(Removal{}))
+	if r.exists(filepath.Join(first, ".local", "bin", "sessionbay")) || r.exists(r.paths().unit) {
+		t.Error("the first home cannot be uninstalled")
+	}
+}
+
+func TestAPurgeOfSharedDataStillAsks(t *testing.T) {
+	r, first, _ := twoHomes(t)
+	token := filepath.Join(r.paths().data, "token")
 	r.host.In = strings.NewReader("no\ndelete\n") // the host reads all its answers from one reader
 	if err := r.uninstall(Removal{Purge: true, OtherHome: true}); err == nil || !r.exists(token) {
-		t.Errorf("the flag answers the question of the purge: %v", err)
+		t.Errorf("the flag answers the question: %v", err)
+	}
+	if !strings.Contains(r.out.String(), "only be removed by hand") {
+		t.Error("it does not say what the other install loses")
 	}
 	r.check(r.uninstall(Removal{Purge: true, OtherHome: true}))
-	if r.exists(token) || !r.exists(installed) {
+	if r.exists(token) || !r.exists(filepath.Join(first, ".local", "bin", "sessionbay")) {
 		t.Error("the purge left the data, or took the program of the other home")
 	}
 }

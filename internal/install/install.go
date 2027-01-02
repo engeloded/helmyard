@@ -144,11 +144,14 @@ func (in *installation) prepare(ctx context.Context) error {
 	// A stale manifest is that of this home's earlier folder, and not of the chosen one. When this home's
 	// program is listed the user allowed it before, and an update cannot give the flag again.
 	if in.stale == "" && in.m.Files[in.p.program] == "" {
-		if err := in.h.foreign(in.m, in.p, in.o.OtherHome); err != nil {
-			return err
+		if other := in.h.foreign(in.m, in.p); other != "" {
+			if !in.o.OtherHome {
+				return in.h.notYours("install", other, in.p)
+			}
+			in.h.say("warning: the data in %s belongs to the SessionBay at %s too", in.p.data, other)
 		}
 	}
-	in.service = choose(in.o.Service, in.m.Answers.Service, true)
+	in.service = choose(in.o.Service, in.m.service(in.p), true)
 	if in.o.Listen != "" {
 		switch {
 		case !in.service:

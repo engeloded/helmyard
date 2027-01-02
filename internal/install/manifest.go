@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -117,16 +118,14 @@ func (m *manifest) owns(path, sum string) bool {
 	return m != nil && sum != "" && (m.Files[path] == sum || m.Before[path] == sum)
 }
 
-// foreign refuses the data folder of a SessionBay that is installed in another home, as a test gets it that
-// has a HOME of its own in a shell with the SESSIONBAY_DATA_DIR of a session. The usual folder of this home
-// is its own in any case, also in a copy of a home. So is one whose other program is gone, as after a move.
-// With allowed the user wants it all the same, and is only told.
-func (h *Host) foreign(m *manifest, p paths, allowed bool) error {
-	if m == nil || p.data == filepath.Join(h.Home, ".local", "share", appName) {
-		return nil
-	}
-	for file := range m.Files {
-		if file == p.program || !strings.HasSuffix(file, filepath.Join("/.local", "bin", appName)) {
+// programPath is where the program is in a home.
+var programPath = filepath.Join("/", ".local", "bin", appName)
+
+// other is the program in another home that this manifest lists too, "" without one. One that is gone, as
+// after a move of the home, or that is this one by another name, does not count.
+func (m *manifest) other(p paths) (program string, err error) {
+	for _, file := range slices.Sorted(maps.Keys(m.Files)) {
+		if file == p.program || !strings.HasSuffix(file, programPath) {
 			continue
 		}
 		there, err := os.Stat(file)
@@ -134,15 +133,65 @@ func (h *Host) foreign(m *manifest, p paths, allowed bool) error {
 			continue
 		}
 		if here, hereErr := os.Stat(p.program); err != nil || hereErr != nil || !os.SameFile(here, there) {
-			if allowed {
-				h.say("warning: the data in %s belongs to the SessionBay at %s too", p.data, file)
-				return nil
-			}
-			return fmt.Errorf("the data in %s belongs to the SessionBay at %s, and your home is %s, so nothing was changed. "+
-				"Check HOME and %s. If you do mean that data: --other-home", p.data, file, h.Home, appdir.DataEnv)
+			return file, err
 		}
 	}
-	return nil
+	return "", nil
+}
+
+// foreign is the program in another home that the data folder belongs to, "" without one. A test gets such a
+// folder that has a HOME of its own in a shell with the SESSIONBAY_DATA_DIR of a session. The usual folder of
+// this home is its own, also in a copy of a home, unless the other home is set up to use it.
+func (h *Host) foreign(m *manifest, p paths) string {
+	if m == nil {
+		return ""
+	}
+	program, err := m.other(p)
+	if program == "" || p.data != filepath.Join(h.Home, ".local", "share", appName) {
+		return program
+	}
+	if err != nil {
+		return ""
+	}
+	at, err := appdir.FindOn(h.OS, strings.TrimSuffix(program, programPath), func(string) string { return "" })
+	if err != nil || at.Data != p.data {
+		return ""
+	}
+	return program
+}
+
+// notYours refuses the data folder of the SessionBay at program.
+func (h *Host) notYours(command, program string, p paths) error {
+	return fmt.Errorf("the data in %s belongs to the SessionBay at %s, and your home is %s, so nothing was changed. "+
+		"Check HOME and %s. If you do mean that data: sessionbay %s --other-home", p.data, program, h.Home, appdir.DataEnv, command)
+}
+
+// service is the earlier answer about the service. Two homes with one manifest have one answer, so there
+// the unit of this home says it.
+func (m *manifest) service(p paths) *bool {
+	if other, _ := m.other(p); other != "" && m.Files[p.program] != "" {
+		_, listed := m.Files[p.unit]
+		return &listed
+	}
+	return m.Answers.Service
+}
+
+// leaveTo takes out what was this home's, so that the SessionBay at program can still be updated and
+// uninstalled.
+func (m *manifest) leaveTo(program, goos string, p paths) {
+	for _, file := range []string{p.program, p.previous, p.unit} {
+		delete(m.Files, file)
+		delete(m.Before, file)
+	}
+	home := strings.TrimSuffix(program, programPath)
+	m.Hooks = slices.DeleteFunc(m.Hooks, func(f hookFile) bool { return !within(f.Path, home) })
+	_, service := m.Files[appdir.UnitFileOn(goos, home)]
+	m.Answers.Service = &service
+}
+
+// within reports that the file lies in the folder.
+func within(file, dir string) bool {
+	return strings.HasPrefix(file, dir+string(filepath.Separator))
 }
 
 // free refuses a file at path that is neither the installer's nor already what it would be.

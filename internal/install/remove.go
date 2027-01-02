@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/engeloded/sessionbay/internal/hooks"
 )
@@ -12,7 +13,8 @@ import (
 // removeHooks takes the app's hooks out of every file that can hold them: those of the
 // manifest, and those of the login shell, of this terminal and the usual ones, where the app,
 // "sessionbay hooks install" or an install whose manifest is lost can have put them.
-func (h *Host) removeHooks(m *manifest) error {
+// Those in the home of another program that uses this manifest too are left.
+func (h *Host) removeHooks(m *manifest, other string) error {
 	files := slices.Clone(m.Hooks)
 	login := map[string]string{}
 	if h.LoginEnv != nil {
@@ -34,6 +36,9 @@ func (h *Host) removeHooks(m *manifest) error {
 		}
 	}
 	for _, file := range files {
+		if other != "" && within(file.Path, strings.TrimSuffix(other, programPath)) && !within(file.Path, h.Home) {
+			continue
+		}
 		if err := h.removeHooksOf(file); err != nil {
 			return err
 		}
