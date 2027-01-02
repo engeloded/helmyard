@@ -1,112 +1,12 @@
-import { chromium, devices, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { chromium, expect, test, type Browser, type Page } from '@playwright/test'
 import * as cp from 'node:child_process'
 import * as fs from 'node:fs'
 import { startDaemon, stopDaemon } from '../e2e/daemon'
-import { showTerminal } from '../e2e/helpers'
+import { daemonApi, showTerminal } from '../e2e/helpers'
 import { inPane, panes, pick, tabBar, tabs } from '../e2e/tabs'
+import { OUT, PHONE, pause, record, showPointer, visitor, type World } from './capture'
 import { code, makeFarWorld, makeWorld } from './world'
 import { hasChromium, prepareChromium, startBakeryPreview, startDemoEditor } from './runtimes'
-
-const OUT = '/out'
-// The clip is 390 by 760 points; the start page shows it in the frame of a phone.
-const PHONE = { viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, userAgent: devices['iPhone 13'].userAgent, isMobile: true, hasTouch: true }
-
-type World = Awaited<ReturnType<typeof makeWorld>>
-
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
-
-/** A browser that is logged in, in the dark theme. */
-async function visitor(browser: Browser, world: World, options: Parameters<Browser['newContext']>[0], kept: Record<string, string> = {}) {
-  const context = await browser.newContext({ ...options, colorScheme: 'dark', serviceWorkers: 'block' })
-  await context.addInitScript((kept) => Object.entries(kept).forEach(([key, value]) => localStorage.setItem(key, value)), { 'vite-ui-theme': 'dark', ...kept })
-  // The home page tells the load of the machine that runs it. These pictures show an invented one.
-  await context.addInitScript(() => {
-    const real = window.fetch.bind(window)
-    window.fetch = async (input, init) => {
-      const answer = await real(input, init)
-      const url = input instanceof Request ? input.url : String(input)
-      if (!url.endsWith('/api/home') || !answer.ok) return answer
-      const home = await answer.json()
-      const GB = 2 ** 30
-      if (home.host) home.host = { ...home.host, load: [1.4, 1.2, 1.1], cpus: 8, memory_used: 6 * GB, memory_total: 16 * GB, disk_used: 120 * GB, disk_total: 500 * GB }
-      return new Response(JSON.stringify(home), { status: answer.status, headers: { 'Content-Type': 'application/json' } })
-    }
-  })
-  // A thing that is not found says so, long before the whole test gives up.
-  context.setDefaultTimeout(20_000)
-  const page = await context.newPage()
-  await page.goto(`${world.state.baseURL}/login#code=${world.login().code}`)
-  await page.getByRole('button', { name: 'Log in' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeAttached()
-  // A phone's browser is offered to install the app, which would hide part of the page.
-  if (options?.isMobile) await page.getByRole('button', { name: 'Not now' }).click()
-  return { context, page }
-}
-
-/** What a viewer of the clip cannot see otherwise: where the mouse is, and where a finger tapped. */
-async function showPointer(context: BrowserContext, touch: boolean) {
-  await context.addInitScript((touch) => {
-    addEventListener('DOMContentLoaded', () => {
-      const dot = document.createElement('div')
-      const size = touch ? 34 : 16
-      dot.style.cssText = `position:fixed;left:-99px;top:-99px;width:${size}px;height:${size}px;margin:-${size / 2}px;border-radius:50%;background:rgba(255,255,255,${touch ? 0.35 : 0.75});border:1px solid rgba(0,0,0,.5);z-index:2147483647;pointer-events:none;transition:opacity .3s`
-      document.body.appendChild(dot)
-      const move = (e: PointerEvent) => {
-        dot.style.left = `${e.clientX}px`
-        dot.style.top = `${e.clientY}px`
-        dot.style.opacity = '1'
-      }
-      if (touch) {
-        addEventListener('pointerdown', move, true)
-        addEventListener('pointerup', () => setTimeout(() => (dot.style.opacity = '0'), 350), true)
-      } else addEventListener('pointermove', move, true)
-    })
-  }, touch)
-}
-
-/** The two clips: upright for a phone, wide for a computer. */
-const CAPTIONS = { phone: { width: 390, height: 70, font: 22 }, desk: { width: 1280, height: 80, font: 30 } }
-type Kind = keyof typeof CAPTIONS
-
-/** A part of a clip: a folder with what it says. The parts play in the order of their names. */
-let parts = 0
-async function part(browser: Browser, kind: Kind, caption: string) {
-  const dir = `${OUT}/frames/${kind}/${String(++parts).padStart(2, '0')}`
-  fs.mkdirSync(dir, { recursive: true })
-  const { width, height, font } = CAPTIONS[kind]
-  fs.writeFileSync(`${dir}/caption.txt`, caption.replace(/<br>/g, '\n'))
-  const card = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: kind === 'phone' ? 2 : 1 })
-  await card.setContent(`<body style="margin:0;height:${height}px;display:flex;align-items:center;justify-content:center;background:#e9f5ee;color:#08130e;font:700 ${font}px/1.25 sans-serif;text-align:center">${caption}</body>`)
-  await card.screenshot({ path: `${dir}/caption.png` })
-  await card.close()
-  return dir
-}
-
-const listFrames = (dir: string, frames: { file: string; seconds: number }[]) =>
-  // The last one is named twice, or its time does not count.
-  fs.writeFileSync(`${dir}/list.txt`, [...frames.flatMap((f) => [`file ${f.file}`, `duration ${f.seconds}`]), `file ${frames.at(-1)!.file}`, ''].join('\n'))
-
-/** Takes pictures of the page until it is told to stop, so that no waiting is in the clip. */
-async function record(browser: Browser, kind: Kind, page: Page, caption: string) {
-  const dir = await part(browser, kind, caption)
-  const frames: { file: string; at: number }[] = []
-  let on = true
-  const taking = (async () => {
-    while (on) {
-      const file = `${String(frames.length).padStart(5, '0')}.jpg`
-      const at = Date.now()
-      await page.screenshot({ path: `${dir}/${file}`, type: 'jpeg', quality: 92, caret: 'initial' })
-      frames.push({ file, at })
-      await pause(40)
-    }
-  })()
-  return async () => {
-    on = false
-    await taking
-    const end = Date.now()
-    listFrames(dir, frames.map((f, n) => ({ file: f.file, seconds: ((frames[n + 1]?.at ?? end) - f.at) / 1000 })))
-  }
-}
 
 const planCard = (page: Page) => page.getByRole('region', { name: 'The agent wants your approval for its plan' })
 const question = (page: Page) => page.getByRole('region', { name: 'Waiting for your choice' })
@@ -126,7 +26,8 @@ async function inWorld(tour: (world: World, browser: Browser, seeded: Awaited<Re
 async function still(page: Page, name: string) {
   await pause(1200) // colours and lists fade in
   await page.mouse.move(0, 0)
-  await page.screenshot({ path: `${OUT}/${name}.png`, animations: 'disabled' })
+  // The pointer is for the clips. Each pane is a frame with one of its own.
+  await page.screenshot({ path: `${OUT}/${name}.png`, animations: 'disabled', style: '#demo-pointer { display: none }' })
 }
 
 /** A computer's whole window, for the stills, and a smaller one for the clip, so that its text can be read. */
@@ -135,13 +36,20 @@ const FILMED = { viewport: { width: 1120, height: 700 }, deviceScaleFactor: 1.25
 
 /** The terminal of a session, sharp: Chromium imitates more pixels a point for a page without telling
  *  the terminal's canvas, so this browser has them from its start. */
-async function terminalStill(world: World, id: string, name: string, window: string, scale: number, touch: boolean) {
+async function terminalStill(world: World, id: string, name: string, window: string, scale: number, touch: boolean, search?: string) {
   const sharp = await chromium.launch({ args: [`--force-device-scale-factor=${scale}`, `--window-size=${window}`] })
   const { page } = await visitor(sharp, world, { viewport: null, hasTouch: touch }, touch ? { 'sessionbay-terminal-font-size': '12' } : {})
   await page.goto(`${world.state.baseURL}/sessions/${id}`)
   await showTerminal(page)
   if (!touch) await page.getByRole('button', { name: 'Files and timeline' }).click()
   await pause(2500)
+  if (search) {
+    const field = page.getByPlaceholder('Search terminal')
+    await field.fill(search)
+    await field.press('Enter')
+    await page.mouse.move(0, 0)
+    await pause(1500)
+  }
   await page.screenshot({ path: `${OUT}/${name}.png`, animations: 'disabled' })
   await sharp.close()
 }
@@ -202,20 +110,88 @@ test('stills', async () => {
         await still(page, `${kind}-diff`)
       })
       await attempt(`${kind}-model`, async () => { await chat(bakery.id); await page.getByRole('button', { name: /^Model/ }).click(); await pause(2500); await still(page, `${kind}-model`) })
-      await attempt(`${kind}-new`, async () => { await page.goto(url + '/'); await page.getByRole('button', { name: 'New session' }).click(); await fillNewSession(page); await still(page, `${kind}-new`) })
+      await attempt(`${kind}-new`, async () => { if (kind === 'desk') await page.setViewportSize({ width: 1600, height: 1000 }); await page.goto(url + '/'); await page.getByRole('button', { name: 'New session' }).click(); await fillNewSession(page); await still(page, `${kind}-new`); await page.setViewportSize(options.viewport) })
       await attempt(`${kind}-resume`, async () => { await page.goto(url + '/'); await page.getByRole('button', { name: 'Resume a conversation' }).click(); await pause(3000); await still(page, `${kind}-resume`) })
       await attempt(`${kind}-search`, async () => { await page.goto(url + '/'); await expect(page.getByText('Plan to approve').first()).toBeVisible(); await page.keyboard.press('Control+k'); await page.getByRole('combobox').fill('hours'); await pause(1000); await still(page, `${kind}-search`) })
       await attempt(`${kind}-settings-notifications`, async () => { await page.goto(`${url}/settings/notifications`); await pause(1200); await still(page, `${kind}-settings-notifications`) })
     }
-    const { page } = await visitor(browser, world, { viewport: { width: 1000, height: 640 }, deviceScaleFactor: 1 })
-    for (const palette of ['fern', 'lichen', 'lagoon', 'iris', 'paper', 'graphite'])
-      for (const theme of ['light', 'dark'])
-        await attempt(`look-${palette}-${theme}`, async () => {
-          await page.evaluate(([p, t]) => { document.documentElement.dataset.palette = p; document.documentElement.classList.remove('light', 'dark'); document.documentElement.classList.add(t) }, [palette, theme])
-          await still(page, `look-${palette}-${theme}`)
-        })
     await terminalStill(world, bakery.id, 'desk-terminal', '1280,800', 1.5, false)
     await terminalStill(world, bakery.id, 'phone-terminal', '390,760', 2, true)
+  })
+})
+
+test('looks', async () => {
+  test.setTimeout(600_000)
+  await inWorld(async (world, browser) => {
+    const take = async (name: string, options: Parameters<Browser['newContext']>[0], palette: string, theme: string) => {
+      const { context, page } = await visitor(browser, world, options, { 'sessionbay-theme': theme, 'sessionbay-palette': palette, 'demo-palette': palette })
+      await expect(page.locator('html')).toHaveAttribute('data-palette', palette)
+      await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`))
+      await expect(page.getByText('Plan to approve').first()).toBeVisible()
+      // The art of a season is loaded after the page.
+      await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {})
+      await pause(1500)
+      await still(page, name)
+      await context.close()
+    }
+    for (const theme of ['light', 'dark']) {
+      for (const palette of ['bay', 'fern', 'lagoon', 'lichen', 'iris', 'paper', 'graphite'])
+        await attempt(`look-${palette}-${theme}`, () => take(`look-${palette}-${theme}`, { viewport: { width: 1000, height: 640 }, deviceScaleFactor: 1 }, palette, theme))
+      for (const palette of ['bay', 'fern', 'lagoon', 'lichen', 'iris'])
+        await attempt(`look-phone-${palette}-${theme}`, () => take(`look-phone-${palette}-${theme}`, PHONE, palette, theme))
+    }
+  })
+})
+
+test('session groups and search', async () => {
+  await inWorld(async (world, browser, { bakery, bikes, trails }) => {
+    await terminalStill(world, bakery.id, 'desk-find', '1280,800', 1.5, false, 'open')
+    const group = (id: string, name: string) => daemonApi().patch(`/sessions/${id}`, { group: name })
+    const recipe = await world.launch('claude', 'recipe-box', 'Scale recipes')
+    await world.shows(recipe, 'enter to select')
+    const banner = await world.launch('codex', 'bakery-orders', 'Holiday banner')
+    await world.shows(banner, 'Working')
+    const shell = async (project: string, label: string, name: string) =>
+      daemonApi().post('/sessions', { shell: true, cwd: code(project), label, group: name })
+    await group(bakery.id, 'Holiday week')
+    await group(banner.id, 'Holiday week')
+    await group(bikes.id, 'Holiday week')
+    await shell('bakery-orders', 'Preview server', 'Holiday week')
+    await group(trails.id, 'Offline trips')
+    await shell('trail-map', 'Tile build log', 'Offline trips')
+    await shell('recipe-box', 'Test runner', 'Recipe scaling')
+    // Taller than the other stills, in the same shape, so that all groups are in sight.
+    const { page } = await visitor(browser, world, { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 4 / 3 })
+    await page.goto(`${world.state.baseURL}/sessions/${bakery.id}?view=chat`)
+    await expect(page.getByText('The page now says').first()).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Sessions' }).getByText('Offline trips')).toBeVisible()
+    await still(page, 'desk-groups')
+  })
+})
+
+test('settings stills', async () => {
+  await inWorld(async (world, browser) => {
+    const url = world.state.baseURL
+    const desk = await visitor(browser, world, SCREEN)
+    await desk.page.goto(`${url}/settings/keyboard`)
+    await expect(desk.page.getByText('Split right').first()).toBeVisible()
+    await still(desk.page, 'desk-shortcuts')
+    await desk.context.close()
+    // The machine of someone who follows the seasons, so that the box says so. The daemon reads it at its start.
+    fs.appendFileSync(world.state.env.SESSIONBAY_CONFIG, 'theme: { palette: seasons }\n')
+    await stopDaemon(world.state)
+    await startDaemon(world.state, '127.0.0.1:0')
+    world.state.baseURL = new URL(world.login().links[0]).origin
+    for (const [kind, options] of [['desk', SCREEN], ['phone', PHONE]] as const) {
+      const { context, page } = await visitor(browser, world, options)
+      await page.goto(`${world.state.baseURL}/settings/general`)
+      await expect(page.locator('html')).toHaveAttribute('data-palette', 'iris')
+      await expect(page.getByLabel('Day and night')).toBeVisible()
+      await page.getByRole('heading', { name: 'Look', exact: true }).evaluate((heading) => heading.scrollIntoView({ block: 'start' }))
+      await pause(1500)
+      await still(page, `${kind}-appearance`)
+      await context.close()
+    }
   })
 })
 
@@ -253,8 +229,8 @@ test('session roster and servers', async () => {
       for (const [kind, options] of kinds) {
         const { context, page } = await visitor(browser, world, options)
         await attempt(`${kind}-servers`, async () => {
-          await page.getByRole('link', { name: 'Session list' }).click()
-          await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible()
+          await page.goto(`${url}/sessions`)
+          await expect(page.getByRole('heading', { level: 1, name: /sessions/i })).toBeAttached()
           await expect(page.locator('main [data-session]').getByText('studio', { exact: true }).first()).toBeVisible()
           await still(page, `${kind}-servers`)
         })
@@ -283,7 +259,8 @@ test('feature tour', async () => {
         await expect(panes(page)).toHaveCount(2)
         const terminal = panes(page).nth(1).frameLocator('iframe')
         await expect(terminal.locator('.xterm')).toBeVisible()
-        await page.mouse.move(0, 0)
+        // The focus goes back to the Split button, which would show its tip over the chat.
+        await terminal.locator('.xterm').click()
         await still(page, 'desk-workspace')
       } finally {
         await context.close()
@@ -340,7 +317,7 @@ test('setup stills', async () => {
     world.state.baseURL = new URL(world.login().links[0]).origin
     for (const [kind, options] of [['desk', SCREEN], ['phone', { ...PHONE, viewport: { width: 390, height: 760 } }]] as const) {
       const context = await browser.newContext({ ...options, colorScheme: 'dark', serviceWorkers: 'block' })
-      await context.addInitScript(() => localStorage.setItem('vite-ui-theme', 'dark'))
+      await context.addInitScript(() => localStorage.setItem('sessionbay-theme', 'dark'))
       const page = await context.newPage()
       page.setDefaultTimeout(10_000)
       await page.goto(`${world.state.baseURL}/login#code=${world.login().code}`)

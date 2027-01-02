@@ -1,45 +1,47 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-palette="bay">
 <head>
 <meta charset="utf-8">
-<title>Helmyard: run Claude Code and Codex from your desk or phone</title>
-<meta name="claude:search" content="Run Claude Code and Codex on your own machine. Answer agents from your phone, track progress and pull requests, and work in a desktop workspace.">
+<title>SessionBay: run Claude Code and Codex from your desk or phone</title>
+<meta name="claude:search" content="Run Claude Code and Codex on your own machine, in one calm page. Answer your agents from your desk or your phone, and keep Chat, Terminal, editor and browser together.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Run Claude Code and Codex on your own machine. Answer agents from your phone, track progress and pull requests, and work in a desktop workspace.">
-<link rel="canonical" href="https://engeloded.github.io/helmyard/">
+<meta name="description" content="Run Claude Code and Codex on your own machine, in one calm page. Answer your agents from your desk or your phone, and keep Chat, Terminal, editor and browser together.">
+<link rel="canonical" href="https://engeloded.github.io/sessionbay/">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Helmyard">
-<meta property="og:title" content="Helmyard: run Claude Code and Codex from your desk or phone">
-<meta property="og:description" content="Run Claude Code and Codex on your own machine. Answer agents from your phone, track progress and pull requests, and work in a desktop workspace.">
-<meta property="og:url" content="https://engeloded.github.io/helmyard/">
-<meta property="og:image" content="https://engeloded.github.io/helmyard/img/share.png">
+<meta property="og:site_name" content="SessionBay">
+<meta property="og:title" content="SessionBay: run Claude Code and Codex from your desk or phone">
+<meta property="og:description" content="Run Claude Code and Codex on your own machine, in one calm page. Answer your agents from your desk or your phone, and keep Chat, Terminal, editor and browser together.">
+<meta property="og:url" content="https://engeloded.github.io/sessionbay/">
+<meta property="og:image" content="https://engeloded.github.io/sessionbay/img/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Helmyard showing Chat and a local browser preview on desktop, with Progress on a phone">
+<meta property="og:image:alt" content="SessionBay: a cove at dusk with a lighthouse and moored boats">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#dcf3e4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#07130b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#dee8f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10192d" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="icon" href="img/icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="img/icon-192.png">
+<link rel="preload" href="fonts/young-serif-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/themes.css">
 <link rel="stylesheet" href="css/site.css">
+<script>try{const d=document.documentElement.dataset,s=localStorage;d.palette=s.sitePalette||'bay';if(s.siteTime)d.time=s.siteTime}catch{}</script>
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
  "@graph": [
   {
    "@type": "SoftwareApplication",
-   "name": "Helmyard",
-   "description": "Run Claude Code and Codex on your own machine. Answer agents from your phone, track progress and pull requests, and work in a desktop workspace.",
-   "url": "https://engeloded.github.io/helmyard/",
-   "image": "https://engeloded.github.io/helmyard/img/share.png",
+   "name": "SessionBay",
+   "description": "Run Claude Code and Codex on your own machine, in one calm page. Answer your agents from your desk or your phone, and keep Chat, Terminal, editor and browser together.",
+   "url": "https://engeloded.github.io/sessionbay/",
+   "image": "https://engeloded.github.io/sessionbay/img/share.png",
    "applicationCategory": "DeveloperApplication",
    "operatingSystem": "Linux, macOS",
-   "softwareVersion": "0.5.5",
    "license": "https://www.gnu.org/licenses/agpl-3.0.html",
-   "downloadUrl": "https://github.com/engeloded/helmyard/releases",
-   "sameAs": "https://github.com/engeloded/helmyard",
+   "downloadUrl": "https://github.com/engeloded/sessionbay/releases",
+   "sameAs": "https://github.com/engeloded/sessionbay",
    "offers": {
     "@type": "Offer",
     "price": "0",
@@ -54,7 +56,7 @@
      "name": "Can I use Claude Code from my phone?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Yes. Helmyard runs Claude Code on your own computer or server and gives you a page to use it from. On a phone you can read the conversation, answer questions and permission requests, approve plans, send photos and start new sessions. You need a private way to reach your machine first, and the phone guide shows how."
+      "text": "Yes. SessionBay runs Claude Code on your own computer or server and gives you a page to use it from. On a phone you can read the conversation, answer questions and permission requests, approve plans, send photos and start new sessions. You need a private way to reach your machine first, and the phone guide shows how."
      }
     },
     {
@@ -70,7 +72,7 @@
      "name": "Can it show the agents of more than one machine?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Yes. Install Helmyard on each and connect them over SSH from Settings. The sessions of all of them are then on one page, and only the first machine has to be reachable from your phone. Whoever is logged in to the first can run programs on the others too."
+      "text": "Yes. Install SessionBay on each and connect them over SSH from Settings. The sessions of all of them are then on one page, and only the first machine has to be reachable from your phone. Whoever is logged in to the first can run programs on the others too."
      }
     },
     {
@@ -78,7 +80,7 @@
      "name": "Do sessions keep running when I close the browser?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Yes. Each agent runs in tmux on your machine. Closing the browser, restarting Helmyard or updating it does not stop them. After a reboot, Helmyard opens the sessions again in the same conversations."
+      "text": "Yes. Each agent runs in tmux on your machine. Closing the browser, restarting SessionBay or updating it does not stop them. After a reboot, SessionBay opens the sessions again in the same conversations."
      }
     },
     {
@@ -86,23 +88,23 @@
      "name": "Can I continue a conversation I started in the terminal?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Yes. Resume lists the past Claude Code and Codex conversations on the machine, including the ones Helmyard never started, and continues the one you pick."
+      "text": "Yes. Resume lists the past Claude Code and Codex conversations on the machine, including the ones SessionBay never started, and continues the one you pick."
      }
     },
     {
      "@type": "Question",
-     "name": "Does Helmyard cost anything or use more tokens?",
+     "name": "Does SessionBay cost anything or use more tokens?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Helmyard is free. Your agents use your own Claude or Codex login. Progress reporting is optional. If you ask an agent to post updates, its instructions and tool calls use extra model tokens. Resuming and telling an agent to continue after a reboot or running a shell command from Claude Chat can also use a model turn."
+      "text": "SessionBay is free. Your agents use your own Claude or Codex login. Progress reporting is optional. If you ask an agent to post updates, its instructions and tool calls use extra model tokens. Resuming and telling an agent to continue after a reboot or running a shell command from Claude Chat can also use a model turn."
      }
     },
     {
      "@type": "Question",
-     "name": "Does my code go through a Helmyard server?",
+     "name": "Does my code go through a SessionBay server?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "No. There is no Helmyard server, no account and no telemetry. Claude Code and Codex talk to their providers as they always do. Helmyard asks GitHub for new releases, which you can turn off, and uses other services, such as those for alerts, only if you turn them on."
+      "text": "No. There is no SessionBay server, no account and no telemetry. Claude Code and Codex talk to their providers as they always do. SessionBay asks GitHub for new releases, which you can turn off, and uses other services, such as those for alerts, only if you turn them on."
      }
     },
     {
@@ -118,7 +120,7 @@
      "name": "Does it run on Windows?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Helmyard runs on Linux and macOS. You can use it from any device with a browser, a Windows computer included."
+      "text": "SessionBay runs on Linux and macOS. You can use it from any device with a browser, a Windows computer included."
      }
     }
    ]
@@ -130,43 +132,49 @@
 <body>
 <a class="skip" href="#main">Skip to the text</a>
 <header class="top"><div class="wrap">
-<a class="logo" href="index.html" aria-label="Helmyard, start page"><svg class="helm" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="d" r="37"/><g class="h"><path d="M-2.3-37.5L-1.8-39.4C-3.9-41-3.8-44-2.6-47.2Q-2-49.6 0-49.6T2.6-47.2C3.8-44 3.9-41 1.8-39.4L2.3-37.5Z" transform="rotate(0)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(30)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(60)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(90)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(120)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(150)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(180)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(210)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(240)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(270)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(300)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(330)"/></g><g class="r" stroke-width="1.3"><path d="M0-6V-37" transform="rotate(0)"/><path d="M0-6V-37" transform="rotate(30)"/><path d="M0-6V-37" transform="rotate(60)"/><path d="M0-6V-37" transform="rotate(90)"/><path d="M0-6V-37" transform="rotate(120)"/><path d="M0-6V-37" transform="rotate(150)"/><path d="M0-6V-37" transform="rotate(180)"/><path d="M0-6V-37" transform="rotate(210)"/><path d="M0-6V-37" transform="rotate(240)"/><path d="M0-6V-37" transform="rotate(270)"/><path d="M0-6V-37" transform="rotate(300)"/><path d="M0-6V-37" transform="rotate(330)"/></g><circle class="r" r="37" stroke-width="1.8"/><circle class="r" r="30" stroke-width="1.2"/><circle class="h" r="6"/></svg>Helmyard</a>
-<nav aria-label="Site"><a href="guide.html">Guide</a><a href="phone.html">Phone</a><a class="wide" href="https://github.com/engeloded/helmyard">GitHub</a><a class="button" href="#install">Install</a></nav>
+<a class="logo" href="index.html" aria-label="SessionBay, start page"><img src="img/icon.svg" width="34" height="34" alt="">SessionBay</a>
+<nav aria-label="Site"><a href="guide.html">Guide</a><a href="phone.html">Phone</a><a class="wide" href="https://github.com/engeloded/sessionbay">GitHub</a><a class="button" href="#install">Install</a></nav>
 </div></header>
 <main id="main">
-<section class="hero light"><svg class="leaves" viewBox="0 0 1200 800" preserveAspectRatio="xMaxYMin slice" aria-hidden="true"><g transform="translate(1230 -30) rotate(-118) scale(1.25)" opacity="0.8"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1250 60) rotate(-88) scale(1.35)" opacity="0.6"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1150 -60) rotate(-150) scale(1.1)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-40 860) rotate(38) scale(1.3)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-60 800) rotate(70) scale(1.1)" opacity="0.55"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g></svg><div class="wrap">
-<div>
-<h1>Run Claude Code and Codex from your desk or your phone</h1>
-<p class="lead">Run your coding agents on your own machine. Answer them from your phone, follow their progress and pull requests, and keep Chat, Terminal and your editor together at your desk.</p>
-<div class="command"><pre tabindex="0" aria-label="Command"><code>curl -fsSL https://github.com/<wbr>engeloded/<wbr>helmyard/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.sh | sh</code></pre><button class="copy" type="button">Copy</button></div>
-<p class="links"><a class="button" href="#tour">Watch the desktop demo</a><a href="guide.html">Read the guide</a></p>
-<p class="small">Free and open source for Linux and macOS. <a href="https://github.com/engeloded/helmyard/releases/latest">Stable release v0.5.5</a>.</p>
-</div>
-<div class="steer"><svg class="helm" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="d" r="37"/><g class="h"><path d="M-2.3-37.5L-1.8-39.4C-3.9-41-3.8-44-2.6-47.2Q-2-49.6 0-49.6T2.6-47.2C3.8-44 3.9-41 1.8-39.4L2.3-37.5Z" transform="rotate(0)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(30)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(60)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(90)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(120)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(150)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(180)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(210)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(240)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(270)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(300)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(330)"/></g><g class="r" stroke-width="1.3"><path d="M0-6V-37" transform="rotate(0)"/><path d="M0-6V-37" transform="rotate(30)"/><path d="M0-6V-37" transform="rotate(60)"/><path d="M0-6V-37" transform="rotate(90)"/><path d="M0-6V-37" transform="rotate(120)"/><path d="M0-6V-37" transform="rotate(150)"/><path d="M0-6V-37" transform="rotate(180)"/><path d="M0-6V-37" transform="rotate(210)"/><path d="M0-6V-37" transform="rotate(240)"/><path d="M0-6V-37" transform="rotate(270)"/><path d="M0-6V-37" transform="rotate(300)"/><path d="M0-6V-37" transform="rotate(330)"/></g><circle class="r" r="37" stroke-width="1.8"/><circle class="r" r="30" stroke-width="1.2"/><circle class="h" r="6"/></svg>
-<div class="phone"><video src="video/phone.mp4" poster="img/phone-poster.webp" width="780" height="1520" muted loop playsinline preload="metadata" aria-label="A clip of Helmyard on a phone: Overview, a plan to approve, a new session, its question and its result"></video></div>
-<div class="steps" role="group" aria-label="Parts of the clip"><button type="button" data-at="0" aria-pressed="true">Overview</button><button type="button" data-at="3.6" aria-pressed="false">Plan</button><button type="button" data-at="8.467" aria-pressed="false">Start</button><button type="button" data-at="11.534" aria-pressed="false">Question</button><button type="button" data-at="16.734" aria-pressed="false">Done</button><button type="button" class="play">Play</button></div>
+<section class="scene hero"><div class="bay" aria-hidden="true"><div class="stars"></div><div class="shore"></div><div class="shore"></div><svg class="fleet" viewBox="0 0 900 520"><g class="beam"><defs><linearGradient id="beam" gradientUnits="userSpaceOnUse" x1="600" x2="60" y1="0" y2="0"><stop stop-color="#fdb73f" stop-opacity=".5"/><stop offset=".2" stop-color="#fdb73f" stop-opacity=".17"/><stop offset=".6" stop-color="#fdb73f" stop-opacity=".05"/><stop offset="1" stop-color="#fdb73f" stop-opacity="0"/></linearGradient><linearGradient id="back" gradientUnits="userSpaceOnUse" x1="600" x2="860" y1="0" y2="0"><stop stop-color="#fdb73f" stop-opacity=".34"/><stop offset="1" stop-color="#fdb73f" stop-opacity="0"/></linearGradient><radialGradient id="halo"><stop stop-color="#fdb73f" stop-opacity=".75"/><stop offset=".3" stop-color="#fdb73f" stop-opacity=".26"/><stop offset="1" stop-color="#fdb73f" stop-opacity="0"/></radialGradient></defs><path d="M600 142L60 62V156L600 147Z" fill="url(#beam)"/><path d="M600 143L60 82V142L600 146Z" fill="url(#beam)"/><path d="M600 142L860 120V152L600 147Z" fill="url(#back)"/><circle cx="600" cy="144.5" r="74" fill="url(#halo)"/><rect x="595.5" y="139.5" width="9" height="10.5" rx="1.5" fill="#fdb73f"/><g fill="#fdb73f"><ellipse cx="600" cy="292" rx="9" ry="1.4" opacity=".9"/><ellipse cx="602" cy="301" rx="14" ry="1.4" opacity=".75"/><ellipse cx="597" cy="312" rx="10" ry="1.4" opacity=".6"/><ellipse cx="601" cy="324" rx="17" ry="1.4" opacity=".45"/><ellipse cx="604" cy="338" rx="12" ry="1.4" opacity=".32"/></g></g><g class="boat" transform="translate(250 272) scale(-0.46 0.46)"><g opacity=".34"><path class="hull" d="M-22 1H23L16 7H-14Z"/><path class="mast" d="M-1 7L1 20L-2 31L1 44" stroke-width="1.2"/></g><path class="mast" d="M0-6V-54" stroke-width="1.5"/><path class="mast" d="M0-53L24-5M0-53L-22-5" stroke-width=".55" opacity=".7"/><path class="sail" d="M0-15H-19Q-20-19-15-18.6L0-19.5ZM-13-5L-10-10H5L9-5Z"/><path class="lamp" d="M-8-8.6h3.4v2.2h-3.4zM-2-8.6h3.4v2.2h-3.4z"/><g class="light" data-light="3"><circle cy="-56" r="7" opacity=".25"/><circle cy="-56" r="3"/></g><path class="hull" d="M-23-6H26Q21 1 15 1H-16Q-21 0-23-6Z"/><path d="M-22.5-4.6H24.8" stroke="var(--sail)" opacity=".8"/><path class="snow" d="M-23-6Q-18-10-12-8Q-4-12 4-9Q12-11 18-8L26-6ZM-20-17Q-12-24 0-21V-18Z"/></g><g class="boat" transform="translate(470 278) scale(-0.58 0.58)"><g opacity=".34"><path class="hull" d="M-22 1H23L16 7H-14Z"/><path class="mast" d="M-1 7L1 20L-2 31L1 44" stroke-width="1.2"/></g><path class="mast" d="M0-6V-54" stroke-width="1.5"/><path class="mast" d="M0-53L24-5M0-53L-22-5" stroke-width=".55" opacity=".7"/><path class="sail" d="M0-15H-19Q-20-19-15-18.6L0-19.5ZM-13-5L-10-10H5L9-5Z"/><path class="lamp" d="M-8-8.6h3.4v2.2h-3.4zM-2-8.6h3.4v2.2h-3.4z"/><g class="light" data-light="1"><circle cy="-56" r="7" opacity=".25"/><circle cy="-56" r="3"/></g><path class="hull" d="M-23-6H26Q21 1 15 1H-16Q-21 0-23-6Z"/><path d="M-22.5-4.6H24.8" stroke="var(--sail)" opacity=".8"/><path class="snow" d="M-23-6Q-18-10-12-8Q-4-12 4-9Q12-11 18-8L26-6ZM-20-17Q-12-24 0-21V-18Z"/></g><g class="boat" transform="translate(654 289) scale(0.6 0.6)"><g opacity=".34"><path class="hull" d="M-22 1H23L16 7H-14Z"/><path class="mast" d="M-1 7L1 20L-2 31L1 44" stroke-width="1.2"/></g><path class="mast" d="M0-6V-54" stroke-width="1.5"/><path class="mast" d="M0-53L24-5M0-53L-22-5" stroke-width=".55" opacity=".7"/><path class="sail" d="M0-15H-19Q-20-19-15-18.6L0-19.5ZM-13-5L-10-10H5L9-5Z"/><path class="lamp" d="M-8-8.6h3.4v2.2h-3.4zM-2-8.6h3.4v2.2h-3.4z"/><g class="light on" data-light="2"><circle cy="-56" r="7" opacity=".25"/><circle cy="-56" r="3"/></g><path class="hull" d="M-23-6H26Q21 1 15 1H-16Q-21 0-23-6Z"/><path d="M-22.5-4.6H24.8" stroke="var(--sail)" opacity=".8"/><path class="snow" d="M-23-6Q-18-10-12-8Q-4-12 4-9Q12-11 18-8L26-6ZM-20-17Q-12-24 0-21V-18Z"/></g><g class="boat" transform="translate(356 297) scale(0.95 0.95)"><g opacity=".34"><path class="hull" d="M-22 1H23L16 7H-14Z"/><path class="mast" d="M-1 7L1 20L-2 31L1 44" stroke-width="1.2"/></g><path class="mast" d="M0-6V-54" stroke-width="1.5"/><path class="mast" d="M0-53L24-5M0-53L-22-5" stroke-width=".55" opacity=".7"/><path class="sail" d="M0-15H-19Q-20-19-15-18.6L0-19.5ZM-13-5L-10-10H5L9-5Z"/><path class="lamp" d="M-8-8.6h3.4v2.2h-3.4zM-2-8.6h3.4v2.2h-3.4z"/><g class="light" data-light="0"><circle cy="-56" r="7" opacity=".25"/><circle cy="-56" r="3"/></g><path class="hull" d="M-23-6H26Q21 1 15 1H-16Q-21 0-23-6Z"/><path d="M-22.5-4.6H24.8" stroke="var(--sail)" opacity=".8"/><path class="snow" d="M-23-6Q-18-10-12-8Q-4-12 4-9Q12-11 18-8L26-6ZM-20-17Q-12-24 0-21V-18Z"/></g></svg><div class="snowfall"></div></div><div class="wrap">
+<div class="hour"><div class="clock" aria-hidden="true"><svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="31" fill="var(--pane)"/><circle r="33.5" fill="none" stroke="currentColor" stroke-width="7" opacity=".2"/><g fill="currentColor"><path d="M-2.3-37.5L-1.8-39.4C-3.9-41-3.8-44-2.6-47.2Q-2-49.6 0-49.6T2.6-47.2C3.8-44 3.9-41 1.8-39.4L2.3-37.5Z" transform="rotate(0)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(30)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(60)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(90)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(120)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(150)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(180)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(210)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(240)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(270)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(300)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(330)"/></g><g stroke="currentColor" stroke-width="1.3"><path d="M0-30V-37" transform="rotate(0)"/><path d="M0-30V-37" transform="rotate(30)"/><path d="M0-30V-37" transform="rotate(60)"/><path d="M0-30V-37" transform="rotate(90)"/><path d="M0-30V-37" transform="rotate(120)"/><path d="M0-30V-37" transform="rotate(150)"/><path d="M0-30V-37" transform="rotate(180)"/><path d="M0-30V-37" transform="rotate(210)"/><path d="M0-30V-37" transform="rotate(240)"/><path d="M0-30V-37" transform="rotate(270)"/><path d="M0-30V-37" transform="rotate(300)"/><path d="M0-30V-37" transform="rotate(330)"/></g><g fill="none" stroke="currentColor"><circle r="37" stroke-width="1.8"/><circle r="30" stroke-width="1.2"/></g><g stroke="var(--brand)" stroke-linecap="round"><path data-hand="hour" d="M0 0V-16" stroke-width="3.6"/><path data-hand="minute" d="M0 0V-26.5" stroke-width="2"/></g><circle r="4.2" fill="var(--brand)"/></svg><div><time></time> <span></span></div></div><div class="themes" hidden><div class="chips" role="group" aria-label="Season"><button type="button" data-palette-choice="bay" aria-pressed="true"><i style="--c:#b0718a"></i>Bay</button><button type="button" data-palette-choice="fern" aria-pressed="false"><i style="--c:#f394b0"></i>Spring</button><button type="button" data-palette-choice="lagoon" aria-pressed="false"><i style="--c:#2bb3c4"></i>Summer</button><button type="button" data-palette-choice="lichen" aria-pressed="false"><i style="--c:#c96c38"></i>Autumn</button><button type="button" data-palette-choice="iris" aria-pressed="false"><i style="--c:#8f78d8"></i>Winter</button></div><div class="chips" role="group" aria-label="Time of day"><button type="button" data-time-choice="day" aria-pressed="false">Day</button><button type="button" data-time-choice="night" aria-pressed="false">Night</button></div></div></div>
+<h1>A quiet bay for your coding agents</h1>
+<p class="lead">Run Claude Code and Codex on your own machine, and answer them from your desk or your phone. When one of them needs you, the lighthouse lights up.</p>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>curl -fsSL https://github.com/<wbr>engeloded/<wbr>sessionbay/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.sh | sh</code></pre><button class="copy" type="button">Copy</button></div>
+</div></section>
+
+<section class="look"><div class="wrap">
+<div class="dock">
+<ul class="berths">
+<li class="ask" data-boat="0"><span class="state">Plan to approve</span><strong>Stop double refunds</strong><p>Pay each refund only once.</p><button type="button" hidden data-then="Changing the refund job.">Approve</button></li>
+<li class="ask" data-boat="1"><span class="state">Asks permission</span><strong>Remove double photos</strong><p>Wants to run a command.</p><button type="button" hidden data-then="Looking for copies.">Allow</button></li>
+<li class="run" data-boat="2"><span class="state">Running</span><strong>Offline map tiles</strong><p>Saving a test route.</p></li>
+<li data-boat="3"><span class="state">Idle</span><strong>Show opening hours</strong><p>All 14 tests pass.</p></li>
+</ul>
+<div class="told" hidden><p class="small" role="status">Try it: answer the two that wait, and watch the light.</p><button type="button" class="again" hidden>Start again</button></div>
 </div>
 </div></section>
 
-<section class="night" id="tour"><div class="wrap tour">
-<div class="head"><h2>See the desktop workspace in action</h2>
-<p class="lead">See what needs an answer, follow a Progress report, open a worktree in the editor, preview a local app in Chromium and check a pull request.</p></div>
-<video class="shot" src="video/desk.mp4" poster="img/desk-poster.webp" width="1400" height="874" controls muted playsinline preload="none" aria-label="A walkthrough of the Helmyard desktop workspace">
-<track kind="captions" src="video/desk.vtt" srclang="en" label="English" default>
-</video>
-<p class="small tour-note">Recorded with sample projects, stand-in agents and a demo editor.</p>
+<section class="look" id="seasons"><div class="wrap">
+<div class="head"><h2>It changes with the seasons</h2>
+<p class="lead">Every open session is a boat in the bay. Bay is the theme for the whole year, and four others bring blossom, palms, red leaves and snow, each by day and by night. Or let SessionBay follow the calendar.</p></div>
+<div class="themes" hidden><div class="chips" role="group" aria-label="Season"><button type="button" data-palette-choice="bay" aria-pressed="true"><i style="--c:#b0718a"></i>Bay</button><button type="button" data-palette-choice="fern" aria-pressed="false"><i style="--c:#f394b0"></i>Spring</button><button type="button" data-palette-choice="lagoon" aria-pressed="false"><i style="--c:#2bb3c4"></i>Summer</button><button type="button" data-palette-choice="lichen" aria-pressed="false"><i style="--c:#c96c38"></i>Autumn</button><button type="button" data-palette-choice="iris" aria-pressed="false"><i style="--c:#8f78d8"></i>Winter</button></div><div class="chips" role="group" aria-label="Time of day"><button type="button" data-time-choice="day" aria-pressed="false">Day</button><button type="button" data-time-choice="night" aria-pressed="false">Night</button></div></div>
+<figure><picture><source media="(max-width:560px) and (prefers-color-scheme:dark)" srcset="img/look-phone-bay-dark.webp" width="780" height="1520"><source media="(max-width:560px)" srcset="img/look-phone-bay-light.webp" width="780" height="1520"><source media="(prefers-color-scheme:dark)" srcset="img/look-bay-dark.webp" width="1000" height="640"><img class="shot" id="look" src="img/look-bay-light.webp" width="1000" height="640" alt="Overview in the theme Bay" style="width:100%"></picture></figure>
+<p class="small tour-note">The terminal, the editor and the frame of Browser take the colours too. While you work, the scene steps back. Paper and Graphite are plain themes without one.</p>
 </div></section>
 
-<section><div class="wrap split wide-right">
+<section class="pale"><div class="wrap split">
 <div>
-<h2>See what needs your attention</h2>
-<p>Overview puts waiting questions, permission requests and plans first, followed by finished turns and any reported progress. Use the buttons beside a project to start an agent or a shell.</p>
-</div>
-<picture><source media="(max-width:560px)" srcset="img/phone-home.webp" width="780" height="1520"><img class="shot" src="img/desk-home.webp" width="1600" height="1000" alt="Overview with requests awaiting an answer" loading="lazy"></picture>
+<h2>Your agents, from the sofa</h2>
+<p class="lead">See who waits, read the plan, answer with a tap and start the next one. The pages are made for a phone as much as for a desk.</p>
+<p>SessionBay can set up the private way to your machine with you, through Tailscale or Cloudflare. Then you scan a QR code to log your phone in. Over HTTPS it installs as an app.</p>
+<p><a href="phone.html">Set up your phone</a></p></div>
+<div class="clip"><div class="phone"><video src="video/phone.mp4" poster="img/phone-poster.webp" width="780" height="1520" muted loop playsinline preload="none" aria-label="A clip of SessionBay on a phone: Overview, a plan to approve, a new session, its question and its result"></video></div>
+<div class="steps chips" role="group" aria-label="Parts of the clip" hidden><button type="button" data-at="0" aria-pressed="true">Overview</button><button type="button" data-at="3.733" aria-pressed="false">Plan</button><button type="button" data-at="8.6" aria-pressed="false">Start</button><button type="button" data-at="11.733" aria-pressed="false">Question</button><button type="button" data-at="16.933" aria-pressed="false">Done</button><button type="button" class="play">Play</button></div></div>
 </div></section>
 
 <section><div class="wrap">
-<div class="head"><h2>Answer an agent without going to its terminal</h2><p class="lead">When an agent waits, Chat shows what it wants as a card with large buttons. It works the same at your desk and on the train.</p></div>
+<div class="head"><h2>Answer an agent without going to its terminal</h2><p class="lead">When an agent waits, Chat shows what it wants as a card with large buttons.</p></div>
 <div class="row">
 <figure><div class="phone"><img src="img/phone-permission.webp" width="780" height="1520" alt="A permission request for a command, with the choices Yes, Yes and don’t ask again, and No" loading="lazy"></div><figcaption><h3>Permission</h3><p>Read the command, then allow it or not.</p></figcaption></figure>
 <figure><div class="phone"><img src="img/phone-question.webp" width="780" height="1520" alt="A question with three answers and room for something else" loading="lazy"></div><figcaption><h3>Question</h3><p>Pick an answer, or write your own.</p></figcaption></figure>
@@ -174,107 +182,124 @@
 </div>
 </div></section>
 
-<section class="pale"><div class="wrap split wide-left">
+<section class="pale" id="tour"><div class="wrap tour">
+<div class="head"><h2>At your desk, all in one window</h2>
+<p class="lead">See what needs an answer, follow a progress report, open a worktree in the editor, preview a local app and check a pull request.</p></div>
+<video class="shot" src="video/desk.mp4" poster="img/desk-poster.webp" width="1400" height="874" controls muted playsinline preload="none" aria-label="A walkthrough of the SessionBay desktop workspace">
+<track kind="captions" src="video/desk.vtt" srclang="en" label="English" default>
+</video>
+<p class="small tour-note">Recorded with sample projects, stand-in agents and a demo editor.</p>
+</div></section>
+
+<section><div class="wrap split wide-left">
 <div>
-<div class="switch" role="group" aria-label="View" data-views="view"><button type="button" data-view="chat" aria-pressed="true">Chat</button><button type="button" data-view="terminal" aria-pressed="false">Terminal</button></div>
-<div class="stack" id="view">
+<div class="chips switch" role="group" aria-label="View" data-views="view" hidden><button type="button" data-view="chat" aria-pressed="true">Chat</button><button type="button" data-view="terminal" aria-pressed="false">Terminal</button></div>
+<div id="view">
 <picture><source media="(max-width:560px)" srcset="img/phone-chat.webp" width="780" height="1520"><img class="shot" src="img/desk-chat.webp" width="1600" height="1000" alt="Chat showing a conversation and a code change" loading="lazy" data-view="chat"></picture>
 <picture><source media="(max-width:560px)" srcset="img/phone-terminal.webp" width="780" height="1520"><img class="shot" src="img/desk-terminal.webp" width="1600" height="1000" alt="The same session in the agent’s terminal" loading="lazy" data-view="terminal" hidden></picture>
 </div>
 </div>
 <div><h2>One session, two views</h2>
-<p>Chat is the readable one. Messages appear as they are written, tool calls are folded and edits are shown as diffs. You can queue messages, attach photos, stop the agent, change its model or edit an earlier message and go on from there.</p>
-<p>Underneath is still the real Claude Code or Codex in a terminal. Switch over at any moment, or attach from a terminal of your own.</p>
-<p>The Git panel shows the branch, each changed file and the last commits.</p></div>
+<p>Chat is the readable one. Messages appear as they are written, tool calls are folded and edits are shown as diffs. Queue messages, attach photos, edit an earlier message, or change the model, effort and permission mode from one menu while the agent works.</p>
+<p>Underneath is still the real Claude Code or Codex in a terminal. Switch over at any moment, or attach from a terminal of your own.</p></div>
 </div></section>
 
-<section id="workspace"><div class="wrap">
-<div class="head"><h2>Build your desktop workspace</h2>
-<p class="lead">Split a tab to put Chat beside Terminal, follow two agents, or keep your code and a preview in view. Name your tabs and drag the divider to give a pane more room.</p>
-<p>Open a session in a separate window when you need another screen. Helmyard restores your tabs and panes when you reload. <a href="guide.html#workspace">See how to use tabs and split panes</a>.</p></div>
-<a href="img/desk-workspace.webp" aria-label="Open the full-size workspace screenshot"><img class="shot" src="img/desk-workspace.webp" width="1600" height="1000" alt="Helmyard on desktop with multiple tabs and two panes open side by side" loading="lazy"></a>
+<section class="pale" id="terminal"><div class="wrap split wide-right">
+<div><h2>A terminal that behaves like a page</h2>
+<p>SessionBay draws the agent’s screen itself, in the colours of your theme. Scroll back through 50,000 lines, also after a reload or on another device. New output does not move you while you read.</p>
+<p>Search the history, go from one of your messages to the next, and copy without surprises. On a phone you get a message box and the keys that phones lack.</p>
+<p><a href="guide.html#terminal">See what the terminal can do</a></p></div>
+<img class="shot" src="img/desk-find.webp" width="1600" height="1000" alt="The terminal with its search open and the matches marked" loading="lazy">
 </div></section>
 
-<section class="pale" id="tools"><div class="wrap">
+<section id="groups"><div class="wrap split wide-left">
+<img class="shot" src="img/desk-groups.webp" width="1600" height="1000" alt="A session beside the sidebar, where sessions stand in named groups" loading="lazy">
+<div><h2>Keep a busy bay in order</h2>
+<p>The sidebar keeps every session at hand, with those that need you on top. Put sessions that belong together in a group, start another one there, or end several at once after you have seen which.</p>
+<p>Drag the edge of the sidebar to the width you like. On a phone the same list has a page of its own.</p></div>
+</div></section>
+
+<section class="pale" id="workspace"><div class="wrap">
+<div class="head"><h2>Split it the way you work</h2>
+<p class="lead">Put Chat beside Terminal, follow two agents, or keep your code and a preview in view. Drag sessions, panes and tabs to where you want them.</p>
+<p>SessionBay restores your tabs and panes when you reload. <a href="guide.html#workspace">See how to use tabs and split panes</a>.</p></div>
+<a href="img/desk-workspace.webp" aria-label="Open the full-size workspace screenshot"><img class="shot" src="img/desk-workspace.webp" width="1600" height="1000" alt="SessionBay on desktop with multiple tabs and two panes open side by side" loading="lazy"></a>
+</div></section>
+
+<section id="tools"><div class="wrap">
 <div class="head"><h2>Edit and preview beside your agents</h2></div>
 <div class="tool-grid">
-<article><h3>VS Code editor</h3><p>Install VS Code as an optional editor. Open a session’s folder in a pane or another window. Helmyard can open the active Git worktree, and you can choose a different one.</p><p><a href="guide.html#editor">Set up the editor</a></p>
-<a href="img/desk-editor.webp"><img class="shot" src="img/desk-editor.webp" width="1600" height="1000" loading="lazy" alt="Helmyard’s editor showing files from the session’s project"></a></article>
-<article><h3>Chromium Browser</h3><p>Open a local app from the Helmyard host and inspect it with Chromium DevTools. Browser panes keep their own pages and history.</p><p><a href="guide.html#browser">Set up Browser</a></p>
-<a href="img/desk-browser.webp"><img class="shot" src="img/desk-browser.webp" width="1600" height="1000" loading="lazy" alt="The Chromium Browser pane showing a local web app"></a></article>
+<article><h3>VS Code</h3><p>Install VS Code as an optional editor and open a session’s folder in a pane or another window. SessionBay finds the Git worktree the agent works in, and you can choose a different one. <a href="guide.html#editor">Set up the editor</a></p>
+<a href="img/desk-editor.webp"><img class="shot" src="img/desk-editor.webp" width="1600" height="1000" alt="A demo editor in a pane, showing files from the session’s project" loading="lazy"></a></article>
+<article><h3>Browser</h3><p>Open a local app from the machine that runs SessionBay, and inspect it with Chromium DevTools. Each pane keeps its own page and history. <a href="guide.html#browser">Set up Browser</a></p>
+<a href="img/desk-browser.webp"><img class="shot" src="img/desk-browser.webp" width="1600" height="1000" alt="The Chromium Browser pane showing a local web app" loading="lazy"></a></article>
 </div>
 </div></section>
 
-<section id="progress"><div class="wrap split wide-right">
+<section class="pale" id="progress"><div class="wrap split wide-right">
 <div><h2>Follow the work in Progress</h2>
-<p>See the current step, status, blockers and links on Overview. Tell an agent to use <code>helmyard progress</code> for the tasks you want to track.</p>
+<p>See the current step, status, blockers and links on Overview. Tell an agent to use <code>sessionbay progress</code> for the tasks you want to track.</p>
 <p>Agent reporting is optional and uses extra model tokens for the instructions and tool calls. A script can post updates through the same command without calling a model.</p>
 <p><a href="guide.html#progress">Get a copyable prompt and CLI example</a></p></div>
 <picture><source media="(max-width:560px)" srcset="img/phone-progress.webp" width="780" height="1520"><img class="shot" src="img/desk-progress.webp" width="1600" height="1000" alt="Overview showing a progress report with the current step and status" loading="lazy"></picture>
 </div></section>
 
-<section class="pale" id="pulls"><div class="wrap split wide-left">
+<section id="pulls"><div class="wrap split wide-left">
 <picture><source media="(max-width:560px)" srcset="img/phone-pulls.webp" width="780" height="1520"><img class="shot" src="img/desk-pulls.webp" width="1600" height="1000" alt="Pull requests grouped by status" loading="lazy"></picture>
 <div><h2>See which pull requests need you</h2>
-<p>See failed checks by name, watch checks in progress, and find pull requests ready to merge or waiting for your review. Open PR details in Helmyard and link a PR to the session that created it. Review and merge on GitHub.</p>
-<p>With the GitHub CLI signed in on the Helmyard machine, <a href="guide.html#pulls">turn on Pull requests</a> and choose which events should alert you.</p></div>
-</div></section>
-
-<section id="remote"><div class="wrap split wide-right">
-<div><h2>Reach your sessions away from your desk</h2>
-<p>Open Settings, then Remote access, to set up private access from your phone with Tailscale or a Cloudflare tunnel protected by Access. Once the address is ready, scan a QR code to add your phone.</p>
-<p>A laptop can also connect through an SSH tunnel. <a href="phone.html#choose">Choose a way to connect</a>.</p></div>
-<picture><source media="(max-width:560px)" srcset="img/phone-remote-access.webp" width="780" height="1520"><img class="shot" src="img/desk-remote-access.webp" width="1600" height="1000" alt="Remote access settings with Tailscale, Cloudflare and a custom HTTPS address" loading="lazy"></picture>
+<p>See failed checks by name, watch checks in progress, and find pull requests ready to merge or waiting for your review. Open a pull request’s details in SessionBay and link it to the session that made it. Review and merge on GitHub.</p>
+<p>With the GitHub CLI signed in on the SessionBay machine, <a href="guide.html#pulls">turn on Pull requests</a> and choose which events should alert you.</p></div>
 </div></section>
 
 <section class="pale" id="servers"><div class="wrap split wide-right">
-<div><h2>Several machines on one page</h2>
-<p>Link another Helmyard in Settings, under Servers. The hub connects over SSH and shows those sessions beside its own. Filter by server, start an agent there, and get its questions in the same bell.</p>
-<p>Your phone only needs to reach the hub. <a href="guide.html#servers">Connect another server</a>.</p></div>
-<picture><source media="(max-width:560px)" srcset="img/phone-servers.webp" width="780" height="1520"><img class="shot" src="img/desk-servers.webp" width="1600" height="1000" alt="Sessions from two servers with a filter for each server" loading="lazy"></picture>
+<div><h2>Several machines, one bay</h2>
+<p>Link another SessionBay in Settings, under Servers. The first one connects over SSH and shows those sessions beside its own. Filter by server, start an agent there, and get its questions in the same bell.</p>
+<p>Your phone only needs to reach the first. <a href="guide.html#servers">Connect another server</a>.</p></div>
+<picture><source media="(max-width:560px)" srcset="img/phone-servers.webp" width="780" height="1520"><img class="shot" src="img/desk-servers.webp" width="1600" height="1000" alt="Sessions from two servers, each with the name of its server" loading="lazy"></picture>
 </div></section>
 
-<section><div class="wrap split wide-right">
-<div><h2>A reboot does not lose your sessions</h2>
-<p>Helmyard opens the sessions that were open, each in the same conversation, and they wait for you. You can also have them told to go on, be asked about each one, or leave them closed.</p>
-<p>An agent that crashed gets a Resume button. It is never restarted behind your back.</p></div>
+<section><div class="wrap split wide-left">
 <picture><source media="(max-width:560px)" srcset="img/phone-setup-reboot.webp" width="780" height="1520"><img class="shot" src="img/desk-setup-reboot.webp" width="1600" height="1000" alt="The setup asks what happens to sessions after a reboot: resume, resume and go on, ask or off" loading="lazy"></picture>
+<div><h2>A reboot does not lose your sessions</h2>
+<p>SessionBay opens the sessions that were open, each in the same conversation, and they wait for you. You can also have them told to go on, be asked about each one, or leave them closed.</p>
+<p>An agent that crashed gets a Resume button. It is never restarted behind your back.</p></div>
 </div></section>
 
-<section class="night light"><svg class="leaves" viewBox="0 0 1200 800" preserveAspectRatio="xMaxYMin slice" aria-hidden="true"><g transform="translate(1230 -30) rotate(-118) scale(1.25)" opacity="0.8"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1250 60) rotate(-88) scale(1.35)" opacity="0.6"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1150 -60) rotate(-150) scale(1.1)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-40 860) rotate(38) scale(1.3)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-60 800) rotate(70) scale(1.1)" opacity="0.55"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g></svg><div class="wrap">
-<div class="head"><h2>It stays on your machine</h2><p class="lead">Helmyard is one program that runs as a service of your user. There is no Helmyard server and no Helmyard account.</p></div>
+<section class="pale"><div class="wrap">
+<div class="head"><h2>Small things that save the day</h2></div>
+<ul class="list two">
+<li><strong>Alerts</strong>When an agent asks, finishes or is paused by a usage limit: in the browser, as web push, or through ntfy.</li>
+<li><strong>Search</strong>Ctrl+K, or Cmd+K on a Mac, finds sessions, projects, settings and actions.</li>
+<li><strong>Your own shortcuts</strong>Split, move and search from the keyboard, in a terminal too. Change any of these keys in Settings.</li>
+<li><strong>Resume</strong>Continue any past conversation on the machine, also one you started in a terminal.</li>
+<li><strong>Temporary sessions</strong>One that a script or an agent starts for a small job can stop by itself when its work is done.</li>
+<li><strong>Scripts</strong>The <code>sessionbay</code> command starts a session, waits for it and sends it a message.</li>
+</ul>
+</div></section>
+
+<section><div class="wrap">
+<div class="head"><h2>It stays on your machine</h2><p class="lead">SessionBay is one program that runs as a service of your user. There is no SessionBay server, no SessionBay account and no telemetry.</p></div>
 <ul class="chain">
 <li><h3>Your browser</h3><p>On this computer, or on a phone or laptop that you let in.</p></li>
-<li><h3>Helmyard</h3><p>Serves the page, watches the sessions and sends the alerts.</p></li>
+<li><h3>SessionBay</h3><p>Serves the page, watches the sessions and sends the alerts.</p></li>
 <li><h3>tmux</h3><p>Holds each agent in a session of its own, so they outlive the page.</p></li>
 <li><h3>Claude Code or Codex</h3><p>With your files, your tools and your own login.</p></li>
 </ul>
 </div></section>
 
-<section><div class="wrap split top-line">
-<div><h2>Get back to work quickly</h2><p>Search for any live session or resume a conversation you started in your own terminal. Set alerts for the events you want to hear about.</p></div>
-<ul class="list">
-<li><strong>Alerts</strong>When an agent asks, finishes or is paused by a usage limit: in the browser, as web push, or through ntfy.</li>
-<li><strong>Search</strong>Ctrl+K, or Cmd+K on a Mac, finds sessions, projects, settings and actions.</li>
-<li><strong>Resume</strong>Continue any past conversation on the machine, also one you started in a terminal.</li>
-<li><strong>Scripts</strong>The <code>helmyard</code> command starts a session, waits for it and sends it a message.</li>
-</ul>
+<section id="questions" class="pale"><div class="wrap split wide-right top-line">
+<h2>Questions</h2>
+<div class="faq"><details><summary>Can I use Claude Code from my phone?</summary><div class="answer"><p>Yes. SessionBay runs Claude Code on your own computer or server and gives you a page to use it from. On a phone you can read the conversation, answer questions and permission requests, approve plans, send photos and start new sessions. You need a private way to reach your machine first, and <a href="phone.html">the phone guide</a> shows how.</p></div></details><details><summary>Does it work with Codex too?</summary><div class="answer"><p>Yes. Claude Code and Codex are both supported, and you can run them side by side. An agent that runs through a wrapper of your own can be added as well.</p></div></details><details><summary>Can it show the agents of more than one machine?</summary><div class="answer"><p>Yes. Install SessionBay on each and connect them over SSH from Settings. The sessions of all of them are then on one page, and only the first machine has to be reachable from your phone. Whoever is logged in to the first can run programs on the others too.</p></div></details><details><summary>Do sessions keep running when I close the browser?</summary><div class="answer"><p>Yes. Each agent runs in tmux on your machine. Closing the browser, restarting SessionBay or updating it does not stop them. After a reboot, SessionBay opens the sessions again in the same conversations.</p></div></details><details><summary>Can I continue a conversation I started in the terminal?</summary><div class="answer"><p>Yes. Resume lists the past Claude Code and Codex conversations on the machine, including the ones SessionBay never started, and continues the one you pick.</p></div></details><details><summary>Does SessionBay cost anything or use more tokens?</summary><div class="answer"><p>SessionBay is free. Your agents use your own Claude or Codex login. Progress reporting is optional. If you ask an agent to post updates, its instructions and tool calls use extra model tokens. Resuming and telling an agent to continue after a reboot or running a shell command from Claude Chat can also use a model turn.</p></div></details><details><summary>Does my code go through a SessionBay server?</summary><div class="answer"><p>No. There is no SessionBay server, no account and no telemetry. Claude Code and Codex talk to their providers as they always do. SessionBay asks GitHub for new releases, which you can turn off, and uses other services, such as those for alerts, only if you turn them on.</p></div></details><details><summary>Can I put it on the public internet?</summary><div class="answer"><p>No. Whoever is logged in can run programs as you. Keep it behind something that shuts others out, such as Tailscale, a client certificate or Cloudflare Access.</p></div></details><details><summary>Does it run on Windows?</summary><div class="answer"><p>SessionBay runs on Linux and macOS. You can use it from any device with a browser, a Windows computer included.</p></div></details></div>
 </div></section>
 
-<section class="pale"><div class="wrap split wide-right">
-<div><h2>Six palettes, by day and by night</h2>
-<div class="palettes" role="group" aria-label="Palette"><button type="button" data-palette="fern" aria-pressed="true"><i style="--c:#1c8a49"></i>Fern</button><button type="button" data-palette="lichen" aria-pressed="false"><i style="--c:#6f9d2c"></i>Lichen</button><button type="button" data-palette="lagoon" aria-pressed="false"><i style="--c:#178f82"></i>Lagoon</button><button type="button" data-palette="iris" aria-pressed="false"><i style="--c:#7a4fd0"></i>Iris</button><button type="button" data-palette="paper" aria-pressed="false"><i style="--c:#f4f4f4;box-shadow:inset 0 0 0 1px #999"></i>Paper</button><button type="button" data-palette="graphite" aria-pressed="false"><i style="--c:#3a3d42"></i>Graphite</button></div>
-<div class="switch" role="group" aria-label="Time of day"><button type="button" data-time="light" aria-pressed="true">Day</button><button type="button" data-time="dark" aria-pressed="false">Night</button></div></div>
-<img class="shot" id="look" src="img/look-fern-light.webp" width="1000" height="640" alt="Overview in the palette Fern, by day" loading="lazy">
-</div></section>
-
-<section id="install" class="night light"><svg class="leaves" viewBox="0 0 1200 800" preserveAspectRatio="xMaxYMin slice" aria-hidden="true"><g transform="translate(1230 -30) rotate(-118) scale(1.25)" opacity="0.8"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1250 60) rotate(-88) scale(1.35)" opacity="0.6"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1150 -60) rotate(-150) scale(1.1)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-40 860) rotate(38) scale(1.3)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-60 800) rotate(70) scale(1.1)" opacity="0.55"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g></svg><div class="wrap split">
-<div><h2>Install it in one line</h2>
+<section id="install" class="scene landfall install"><div class="bay" aria-hidden="true"><div class="stars"></div><div class="shore"></div><div class="shore"></div><svg class="fleet" viewBox="0 0 900 520"><g class="boat" transform="translate(470 278) scale(-0.58 0.58)"><g opacity=".34"><path class="hull" d="M-22 1H23L16 7H-14Z"/><path class="mast" d="M-1 7L1 20L-2 31L1 44" stroke-width="1.2"/></g><path class="mast" d="M0-6V-54" stroke-width="1.5"/><path class="mast" d="M0-53L24-5M0-53L-22-5" stroke-width=".55" opacity=".7"/><path class="sail" d="M0-15H-19Q-20-19-15-18.6L0-19.5ZM-13-5L-10-10H5L9-5Z"/><path class="lamp" d="M-8-8.6h3.4v2.2h-3.4zM-2-8.6h3.4v2.2h-3.4z"/><g class="light" data-light="1"><circle cy="-56" r="7" opacity=".25"/><circle cy="-56" r="3"/></g><path class="hull" d="M-23-6H26Q21 1 15 1H-16Q-21 0-23-6Z"/><path d="M-22.5-4.6H24.8" stroke="var(--sail)" opacity=".8"/><path class="snow" d="M-23-6Q-18-10-12-8Q-4-12 4-9Q12-11 18-8L26-6ZM-20-17Q-12-24 0-21V-18Z"/></g><g class="boat" transform="translate(654 289) scale(0.6 0.6)"><g opacity=".34"><path class="hull" d="M-22 1H23L16 7H-14Z"/><path class="mast" d="M-1 7L1 20L-2 31L1 44" stroke-width="1.2"/></g><path class="mast" d="M0-6V-54" stroke-width="1.5"/><path class="mast" d="M0-53L24-5M0-53L-22-5" stroke-width=".55" opacity=".7"/><path class="sail" d="M0-15H-19Q-20-19-15-18.6L0-19.5ZM-13-5L-10-10H5L9-5Z"/><path class="lamp" d="M-8-8.6h3.4v2.2h-3.4zM-2-8.6h3.4v2.2h-3.4z"/><g class="light on" data-light="2"><circle cy="-56" r="7" opacity=".25"/><circle cy="-56" r="3"/></g><path class="hull" d="M-23-6H26Q21 1 15 1H-16Q-21 0-23-6Z"/><path d="M-22.5-4.6H24.8" stroke="var(--sail)" opacity=".8"/><path class="snow" d="M-23-6Q-18-10-12-8Q-4-12 4-9Q12-11 18-8L26-6ZM-20-17Q-12-24 0-21V-18Z"/></g><g class="boat" transform="translate(356 297) scale(0.95 0.95)"><g opacity=".34"><path class="hull" d="M-22 1H23L16 7H-14Z"/><path class="mast" d="M-1 7L1 20L-2 31L1 44" stroke-width="1.2"/></g><path class="mast" d="M0-6V-54" stroke-width="1.5"/><path class="mast" d="M0-53L24-5M0-53L-22-5" stroke-width=".55" opacity=".7"/><path class="sail" d="M0-15H-19Q-20-19-15-18.6L0-19.5ZM-13-5L-10-10H5L9-5Z"/><path class="lamp" d="M-8-8.6h3.4v2.2h-3.4zM-2-8.6h3.4v2.2h-3.4z"/><g class="light" data-light="0"><circle cy="-56" r="7" opacity=".25"/><circle cy="-56" r="3"/></g><path class="hull" d="M-23-6H26Q21 1 15 1H-16Q-21 0-23-6Z"/><path d="M-22.5-4.6H24.8" stroke="var(--sail)" opacity=".8"/><path class="snow" d="M-23-6Q-18-10-12-8Q-4-12 4-9Q12-11 18-8L26-6ZM-20-17Q-12-24 0-21V-18Z"/></g></svg><div class="snowfall"></div></div><div class="wrap split top-line">
+<div><h2>Drop anchor in one line</h2>
 <p>Run this as yourself, not as root:</p>
-<div class="command"><pre tabindex="0" aria-label="Command"><code>curl -fsSL https://github.com/<wbr>engeloded/<wbr>helmyard/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.sh | sh</code></pre><button class="copy" type="button">Copy</button></div>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>curl -fsSL https://github.com/<wbr>engeloded/<wbr>sessionbay/<wbr>releases/<wbr>latest/<wbr>download/<wbr>install.sh | sh</code></pre><button class="copy" type="button">Copy</button></div>
 <p style="margin-top:1.4em">Then log your browser in:</p>
-<div class="command"><pre tabindex="0" aria-label="Command"><code>helmyard login</code></pre><button class="copy" type="button">Copy</button></div>
-<p style="margin-top:1.6em"><a class="button" href="guide.html">Follow the guide</a></p></div>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>sessionbay login</code></pre><button class="copy" type="button">Copy</button></div>
+<p class="next" style="margin-top:1.6em"><a class="button" href="guide.html">Follow the guide</a><a href="https://github.com/engeloded/sessionbay/releases">See the releases</a></p>
+<p class="small" style="margin-top:1.6em">Coming from Helmyard? <a href="https://github.com/engeloded/sessionbay#install">Run the move script once</a> and your sessions come along.</p></div>
 <div><h3>You need</h3>
 <ul class="list">
 <li>Linux on x86_64 with a systemd user session, or a Mac with an Apple or Intel processor</li>
@@ -282,19 +307,15 @@
 <li>Claude Code, Codex or both, installed and logged in</li>
 </ul>
 <h3 style="margin-top:1.6em">Before you open it to other devices</h3>
-<p><strong>A login to Helmyard is a shell on your machine.</strong> Out of the box only the machine itself can reach it. Never put it on the public internet with only its own login in front. Agents run as your user, with the permissions you give them.</p></div>
-</div></section>
-
-<section id="questions" class="pale"><div class="wrap split wide-right" style="align-items:start">
-<h2>Questions</h2>
-<div class="faq"><details><summary>Can I use Claude Code from my phone?</summary><div class="answer"><p>Yes. Helmyard runs Claude Code on your own computer or server and gives you a page to use it from. On a phone you can read the conversation, answer questions and permission requests, approve plans, send photos and start new sessions. You need a private way to reach your machine first, and <a href="phone.html">the phone guide</a> shows how.</p></div></details><details><summary>Does it work with Codex too?</summary><div class="answer"><p>Yes. Claude Code and Codex are both supported, and you can run them side by side. An agent that runs through a wrapper of your own can be added as well.</p></div></details><details><summary>Can it show the agents of more than one machine?</summary><div class="answer"><p>Yes. Install Helmyard on each and connect them over SSH from Settings. The sessions of all of them are then on one page, and only the first machine has to be reachable from your phone. Whoever is logged in to the first can run programs on the others too.</p></div></details><details><summary>Do sessions keep running when I close the browser?</summary><div class="answer"><p>Yes. Each agent runs in tmux on your machine. Closing the browser, restarting Helmyard or updating it does not stop them. After a reboot, Helmyard opens the sessions again in the same conversations.</p></div></details><details><summary>Can I continue a conversation I started in the terminal?</summary><div class="answer"><p>Yes. Resume lists the past Claude Code and Codex conversations on the machine, including the ones Helmyard never started, and continues the one you pick.</p></div></details><details><summary>Does Helmyard cost anything or use more tokens?</summary><div class="answer"><p>Helmyard is free. Your agents use your own Claude or Codex login. Progress reporting is optional. If you ask an agent to post updates, its instructions and tool calls use extra model tokens. Resuming and telling an agent to continue after a reboot or running a shell command from Claude Chat can also use a model turn.</p></div></details><details><summary>Does my code go through a Helmyard server?</summary><div class="answer"><p>No. There is no Helmyard server, no account and no telemetry. Claude Code and Codex talk to their providers as they always do. Helmyard asks GitHub for new releases, which you can turn off, and uses other services, such as those for alerts, only if you turn them on.</p></div></details><details><summary>Can I put it on the public internet?</summary><div class="answer"><p>No. Whoever is logged in can run programs as you. Keep it behind something that shuts others out, such as Tailscale, a client certificate or Cloudflare Access.</p></div></details><details><summary>Does it run on Windows?</summary><div class="answer"><p>Helmyard runs on Linux and macOS. You can use it from any device with a browser, a Windows computer included.</p></div></details></div>
+<p><strong>A login to SessionBay is a shell on your machine.</strong> Out of the box only the machine itself can reach it. Never put it on the public internet with only its own login in front. Agents run as your user, with the permissions you give them.</p></div>
 </div></section>
 </main>
-<footer class="night"><div class="wrap">
-<div class="about"><p>Helmyard is free software under the <a href="https://github.com/engeloded/helmyard/blob/develop/LICENSE">GNU AGPL v3.0</a>. It is an independent project, not affiliated with Anthropic, OpenAI or Microsoft.</p>
-<p>The pictures and clips here show made-up projects and stand-in agents. No model was used for them.</p></div>
+<footer><div class="wrap">
+<div class="about"><p>SessionBay is free software under the <a href="https://github.com/engeloded/sessionbay/blob/develop/LICENSE">GNU AGPL v3.0</a>. It is an independent project, not affiliated with Anthropic, OpenAI or Microsoft.</p>
+<p>The pictures and clips here show made-up projects and stand-in agents. No model was used for them.</p>
+</div>
 <ul><li><a href="guide.html">Guide</a></li><li><a href="phone.html">On your phone</a></li><li><a href="index.html#questions">Questions</a></li></ul>
-<ul><li><a href="https://github.com/engeloded/helmyard">Source on GitHub</a></li><li><a href="https://github.com/engeloded/helmyard/releases">Releases</a></li><li><a href="https://github.com/engeloded/helmyard/issues">Issues</a></li><li><a href="https://github.com/engeloded/helmyard/blob/develop/SECURITY.md">Security</a></li></ul>
+<ul><li><a href="https://github.com/engeloded/sessionbay">Source on GitHub</a></li><li><a href="https://github.com/engeloded/sessionbay/releases">Releases</a></li><li><a href="https://github.com/engeloded/sessionbay/issues">Issues</a></li><li><a href="https://github.com/engeloded/sessionbay/blob/develop/SECURITY.md">Security</a></li></ul>
 </div></footer>
 <script src="js/site.js"></script>
 </body>

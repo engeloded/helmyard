@@ -1,29 +1,32 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-palette="bay">
 <head>
 <meta charset="utf-8">
-<title>Use Claude Code and Codex from your phone | Helmyard</title>
-<meta name="claude:search" content="A step by step guide to using Claude Code and Codex from a phone with Helmyard, through Tailscale or a Cloudflare Tunnel, with app install, push and ntfy alerts and security warnings. Phone screenshots and copyable commands. A remote access tutorial.">
+<title>Use Claude Code and Codex from your phone | SessionBay</title>
+<meta name="claude:search" content="Reach Claude Code and Codex on your own machine from a phone with SessionBay: set up Tailscale or Cloudflare safely, install it as an app and get alerts.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Reach Claude Code and Codex on your own machine from a phone with Helmyard: set up Tailscale or Cloudflare safely, install it as an app and get alerts.">
-<link rel="canonical" href="https://engeloded.github.io/helmyard/phone.html">
+<meta name="description" content="Reach Claude Code and Codex on your own machine from a phone with SessionBay: set up Tailscale or Cloudflare safely, install it as an app and get alerts.">
+<link rel="canonical" href="https://engeloded.github.io/sessionbay/phone.html">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Helmyard">
-<meta property="og:title" content="Use Claude Code and Codex from your phone | Helmyard">
-<meta property="og:description" content="Reach Claude Code and Codex on your own machine from a phone with Helmyard: set up Tailscale or Cloudflare safely, install it as an app and get alerts.">
-<meta property="og:url" content="https://engeloded.github.io/helmyard/phone.html">
-<meta property="og:image" content="https://engeloded.github.io/helmyard/img/share.png">
+<meta property="og:site_name" content="SessionBay">
+<meta property="og:title" content="Use Claude Code and Codex from your phone | SessionBay">
+<meta property="og:description" content="Reach Claude Code and Codex on your own machine from a phone with SessionBay: set up Tailscale or Cloudflare safely, install it as an app and get alerts.">
+<meta property="og:url" content="https://engeloded.github.io/sessionbay/phone.html">
+<meta property="og:image" content="https://engeloded.github.io/sessionbay/img/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Helmyard showing Chat and a local browser preview on desktop, with Progress on a phone">
+<meta property="og:image:alt" content="SessionBay: a cove at dusk with a lighthouse and moored boats">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#dcf3e4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#07130b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#dee8f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10192d" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="icon" href="img/icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="img/icon-192.png">
+<link rel="preload" href="fonts/young-serif-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/themes.css">
 <link rel="stylesheet" href="css/site.css">
+<script>try{const d=document.documentElement.dataset,s=localStorage;d.palette=s.sitePalette||'bay';if(s.siteTime)d.time=s.siteTime}catch{}</script>
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -31,13 +34,13 @@
   {
    "@type": "TechArticle",
    "headline": "Use Claude Code and Codex from your phone",
-   "description": "Reach Claude Code and Codex on your own machine from a phone with Helmyard: set up Tailscale or Cloudflare safely, install it as an app and get alerts.",
-   "url": "https://engeloded.github.io/helmyard/phone.html",
-   "image": "https://engeloded.github.io/helmyard/img/share.png",
+   "description": "Reach Claude Code and Codex on your own machine from a phone with SessionBay: set up Tailscale or Cloudflare safely, install it as an app and get alerts.",
+   "url": "https://engeloded.github.io/sessionbay/phone.html",
+   "image": "https://engeloded.github.io/sessionbay/img/share.png",
    "inLanguage": "en",
    "about": {
     "@type": "SoftwareApplication",
-    "name": "Helmyard"
+    "name": "SessionBay"
    }
   }
  ]
@@ -47,17 +50,18 @@
 <body>
 <a class="skip" href="#main">Skip to the text</a>
 <header class="top"><div class="wrap">
-<a class="logo" href="index.html" aria-label="Helmyard, start page"><svg class="helm" viewBox="-50 -50 100 100" aria-hidden="true"><circle class="d" r="37"/><g class="h"><path d="M-2.3-37.5L-1.8-39.4C-3.9-41-3.8-44-2.6-47.2Q-2-49.6 0-49.6T2.6-47.2C3.8-44 3.9-41 1.8-39.4L2.3-37.5Z" transform="rotate(0)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(30)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(60)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(90)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(120)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(150)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(180)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(210)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(240)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(270)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(300)"/><path d="M-1.5-37.5L-1.1-39.4C-2.5-40.8-2.5-43-1.7-45.2Q-1.3-47 0-47T1.7-45.2C2.5-43 2.5-40.8 1.1-39.4L1.5-37.5Z" transform="rotate(330)"/></g><g class="r" stroke-width="1.3"><path d="M0-6V-37" transform="rotate(0)"/><path d="M0-6V-37" transform="rotate(30)"/><path d="M0-6V-37" transform="rotate(60)"/><path d="M0-6V-37" transform="rotate(90)"/><path d="M0-6V-37" transform="rotate(120)"/><path d="M0-6V-37" transform="rotate(150)"/><path d="M0-6V-37" transform="rotate(180)"/><path d="M0-6V-37" transform="rotate(210)"/><path d="M0-6V-37" transform="rotate(240)"/><path d="M0-6V-37" transform="rotate(270)"/><path d="M0-6V-37" transform="rotate(300)"/><path d="M0-6V-37" transform="rotate(330)"/></g><circle class="r" r="37" stroke-width="1.8"/><circle class="r" r="30" stroke-width="1.2"/><circle class="h" r="6"/></svg>Helmyard</a>
-<nav aria-label="Site"><a href="guide.html">Guide</a><a href="phone.html" aria-current="page">Phone</a><a class="wide" href="https://github.com/engeloded/helmyard">GitHub</a><a class="button" href="guide.html#install">Install</a></nav>
+<a class="logo" href="index.html" aria-label="SessionBay, start page"><img src="img/icon.svg" width="34" height="34" alt="">SessionBay</a>
+<nav aria-label="Site"><a href="guide.html">Guide</a><a href="phone.html" aria-current="page">Phone</a><a class="wide" href="https://github.com/engeloded/sessionbay">GitHub</a><a class="button" href="guide.html#install">Install</a></nav>
 </div></header>
 <main id="main">
-<section class="opening light"><svg class="leaves" viewBox="0 0 1200 800" preserveAspectRatio="xMaxYMin slice" aria-hidden="true"><g transform="translate(1230 -30) rotate(-118) scale(1.25)" opacity="0.8"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1250 60) rotate(-88) scale(1.35)" opacity="0.6"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(1150 -60) rotate(-150) scale(1.1)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-40 860) rotate(38) scale(1.3)" opacity="0.7"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g><g transform="translate(-60 800) rotate(70) scale(1.1)" opacity="0.55"><path class="a" d="M0 0C-70 -60 -80 -190 0 -300C80 -190 70 -60 0 0Z"/><path class="b" d="M0 0C10 -90 8 -200 0 -300C80 -190 70 -60 0 0Z"/></g></svg><div class="wrap"><h1>Use Claude Code and Codex from your phone</h1>
-<p class="lead">The agents stay on your computer or server. Your phone opens their page through a private connection. Do this after <a href="guide.html">installing Helmyard</a>.</p></div></section>
+<section class="scene opening"><div class="bay" aria-hidden="true"><div class="stars"></div><div class="shore"></div><div class="shore"></div><svg class="fleet" viewBox="0 0 900 520"><g class="boat" transform="translate(470 278) scale(-0.58 0.58)"><g opacity=".34"><path class="hull" d="M-22 1H23L16 7H-14Z"/><path class="mast" d="M-1 7L1 20L-2 31L1 44" stroke-width="1.2"/></g><path class="mast" d="M0-6V-54" stroke-width="1.5"/><path class="mast" d="M0-53L24-5M0-53L-22-5" stroke-width=".55" opacity=".7"/><path class="sail" d="M0-15H-19Q-20-19-15-18.6L0-19.5ZM-13-5L-10-10H5L9-5Z"/><path class="lamp" d="M-8-8.6h3.4v2.2h-3.4zM-2-8.6h3.4v2.2h-3.4z"/><g class="light" data-light="1"><circle cy="-56" r="7" opacity=".25"/><circle cy="-56" r="3"/></g><path class="hull" d="M-23-6H26Q21 1 15 1H-16Q-21 0-23-6Z"/><path d="M-22.5-4.6H24.8" stroke="var(--sail)" opacity=".8"/><path class="snow" d="M-23-6Q-18-10-12-8Q-4-12 4-9Q12-11 18-8L26-6ZM-20-17Q-12-24 0-21V-18Z"/></g><g class="boat" transform="translate(654 289) scale(0.6 0.6)"><g opacity=".34"><path class="hull" d="M-22 1H23L16 7H-14Z"/><path class="mast" d="M-1 7L1 20L-2 31L1 44" stroke-width="1.2"/></g><path class="mast" d="M0-6V-54" stroke-width="1.5"/><path class="mast" d="M0-53L24-5M0-53L-22-5" stroke-width=".55" opacity=".7"/><path class="sail" d="M0-15H-19Q-20-19-15-18.6L0-19.5ZM-13-5L-10-10H5L9-5Z"/><path class="lamp" d="M-8-8.6h3.4v2.2h-3.4zM-2-8.6h3.4v2.2h-3.4z"/><g class="light on" data-light="2"><circle cy="-56" r="7" opacity=".25"/><circle cy="-56" r="3"/></g><path class="hull" d="M-23-6H26Q21 1 15 1H-16Q-21 0-23-6Z"/><path d="M-22.5-4.6H24.8" stroke="var(--sail)" opacity=".8"/><path class="snow" d="M-23-6Q-18-10-12-8Q-4-12 4-9Q12-11 18-8L26-6ZM-20-17Q-12-24 0-21V-18Z"/></g></svg><div class="snowfall"></div></div><div class="wrap"><h1>Use Claude Code and Codex from your phone</h1>
+<p class="lead">The agents stay on your computer or server. Your phone opens their page through a private connection. Do this after <a href="guide.html">installing SessionBay</a>.</p></div></section>
 <div class="wrap guide"><nav class="toc" aria-label="On this page"><ol><li><a href="#choose">Choose a way in</a></li><li><a href="#tailscale">Tailscale</a></li><li><a href="#cloudflare">Cloudflare Tunnel</a></li><li><a href="#app">Install it as an app</a></li><li><a href="#alerts">Alerts</a></li><li><a href="#use">What you can do</a></li><li><a href="#more">More than one machine</a></li><li><a href="#ssh">A laptop over SSH</a></li></ol></nav><article>
 <section id="choose"><h2>Choose a way in</h2>
-<p>Start on the Helmyard machine in <strong>Settings → Remote access</strong>. The guided setup checks what Tailscale or Cloudflare needs. When it finishes, scan the QR code from your phone to log in. The steps below are for setting up the connection by hand.</p>
-<p>By default only the machine that runs Helmyard can reach it, at <code>127.0.0.1:7171</code>. A phone needs a way in that keeps everyone else out.</p>
-<div class="note"><p><strong>A login to Helmyard is a shell on your machine.</strong> Never put it on the public internet with only its own login in front.</p></div>
+<p>Start on the SessionBay machine in <strong>Settings → Remote access</strong>. The guided setup checks what Tailscale or Cloudflare needs. When it finishes, scan the QR code from your phone to log in.</p>
+<figure><picture><source media="(max-width:560px)" srcset="img/phone-remote-access.webp" width="780" height="1520"><img class="shot" src="img/desk-remote-access.webp" width="1600" height="1000" alt="Remote access in Settings, with Tailscale, Cloudflare and an address of your own" loading="lazy"></picture><figcaption>Choose a way, and SessionBay says what is still missing.</figcaption></figure>
+<p>By default only the machine that runs SessionBay can reach it, at <code>127.0.0.1:7171</code>. A phone needs a way in that keeps everyone else out.</p>
+<div class="note"><p><strong>A login to SessionBay is a shell on your machine.</strong> Never put it on the public internet with only its own login in front.</p></div>
 <p>Before you rely on one of these, open the address from a device that should be kept out and make sure it is.</p>
 <div class="scroll"><table><thead><tr><th>Way</th><th>Good for</th><th>Who can reach it</th></tr></thead><tbody>
 <tr><td><a href="#tailscale">Tailscale</a></td><td>Your own devices, without a domain</td><td>Only devices on your tailnet</td></tr>
@@ -65,43 +69,45 @@
 </section>
 
 <section id="tailscale"><h2>Tailscale</h2>
+<p>Only devices on your own Tailscale network reach the address. Your phone needs the Tailscale app, signed in to the same account.</p>
 <ol class="do">
-<li>In the Tailscale admin console, open <strong>DNS</strong>, turn on MagicDNS, then <strong>Enable HTTPS</strong> under HTTPS Certificates. Your machine names then show up in public certificate logs.</li>
-<li>On the server, run this, with <code>sudo</code> if it asks:
-<div class="command"><pre tabindex="0" aria-label="Command"><code>tailscale serve --bg 7171</code></pre><button class="copy" type="button">Copy</button></div></li>
-<li>See your address with <code>tailscale serve status</code>, and put it in <code>~/.config/helmyard/config.yaml</code>:
-<div class="command"><pre tabindex="0" aria-label="Command"><code>allowed_origins: [https://&lt;machine&gt;.&lt;tailnet&gt;.ts.net]</code></pre><button class="copy" type="button">Copy</button></div></li>
-<li>Restart Helmyard. On the server, <code>helmyard login</code> now prints a link for that address too. Open it on your phone.</li>
+<li>Install Tailscale on the computer and on the phone, and sign in on both. On Linux that is <code>sudo tailscale up</code>.</li>
+<li>On the DNS page of the Tailscale admin console, turn on MagicDNS and HTTPS certificates. The names of your machines then show up in public certificate logs.</li>
+<li>Open <strong>Settings → Remote access</strong> in SessionBay and choose Tailscale, or run this:
+<div class="command"><pre tabindex="0" aria-label="Command"><code>sessionbay remote</code></pre><button class="copy" type="button">Copy</button></div></li>
+<li>Do what it says is still missing, then choose a port. 7443 is suggested, because Funnel cannot open that one.</li>
+<li>Scan the QR code with your phone, and press <strong>Log in</strong>.</li>
 </ol>
-<p>Use <code>serve</code>, not <code>funnel</code>: Funnel is public. To stop it, run <code>tailscale serve --https=443 off</code>.</p>
+<p>Never turn Funnel on for this port, because Funnel is public. To undo the address, run <code>sessionbay remote off</code>.</p>
 </section>
 
 <section id="cloudflare"><h2>Cloudflare Tunnel</h2>
+<p>The guided way is in <strong>Settings → Remote access</strong>: SessionBay makes the tunnel, and checks that Cloudflare Access turns strangers away. The steps here are for a tunnel that you make and look after yourself. SessionBay does not check Access’s token there.</p>
 <div class="note"><p><strong>A tunnel alone is public.</strong> Anyone who knows the name reaches your login page. Set up a client certificate or Cloudflare Access before you add the route.</p><p>Cloudflare ends TLS on its own servers, so it can see everything that passes, including your terminal.</p></div>
 <h3>First, keep others out</h3>
 <p><strong>With a client certificate,</strong> only a device that holds it gets through:</p>
 <ol class="do">
-<li>In your domain’s <strong>SSL/TLS</strong>, <strong>Client Certificates</strong>, edit <strong>Hosts</strong> and add <code>helmyard.example.com</code>.</li>
+<li>In your domain’s <strong>SSL/TLS</strong>, <strong>Client Certificates</strong>, edit <strong>Hosts</strong> and add <code>sessionbay.example.com</code>.</li>
 <li>Press <strong>Add Certificate</strong>, and save the certificate and the key. The key is shown only once.</li>
 <li>Add a WAF custom rule with the action <strong>Block</strong> and this expression:
-<div class="command"><pre tabindex="0" aria-label="Command"><code>(http.host eq "helmyard.example.com" and (not cf.tls_client_auth.cert_verified or cf.tls_client_auth.cert_revoked))</code></pre><button class="copy" type="button">Copy</button></div></li>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>(http.host eq "sessionbay.example.com" and (not cf.tls_client_auth.cert_verified or cf.tls_client_auth.cert_revoked))</code></pre><button class="copy" type="button">Copy</button></div></li>
 <li>Pack the two files and import the result on your phone and in your browsers:
-<div class="command"><pre tabindex="0" aria-label="Command"><code>openssl pkcs12 -export -out helmyard.p12 -inkey private-key.pem -in cert.pem</code></pre><button class="copy" type="button">Copy</button></div></li>
+<div class="command"><pre tabindex="0" aria-label="Command"><code>openssl pkcs12 -export -out sessionbay.p12 -inkey private-key.pem -in cert.pem</code></pre><button class="copy" type="button">Copy</button></div></li>
 </ol>
 <p><strong>Or with Cloudflare Access,</strong> which asks you to sign in. Under <strong>Zero Trust</strong>, <strong>Access controls</strong>, <strong>Applications</strong>, create a <strong>Self-hosted and private</strong> application for the public hostname, with an Allow policy whose <strong>Emails</strong> selector is only your address.</p>
 <h3>Then add the tunnel</h3>
 <ol class="do">
 <li>Under <strong>Networking</strong>, <strong>Tunnels</strong>, create a tunnel and run the command it shows on the server.</li>
-<li>On its <strong>Routes</strong> tab, add a <strong>Published application</strong> for <code>helmyard.example.com</code> with the service URL <code>http://127.0.0.1:7171</code>. Leave <strong>HTTP Host Header</strong> empty.</li>
-<li>Give Helmyard a hostname of its own, because the login cookie goes to everything on that hostname. Add it to <code>~/.config/helmyard/config.yaml</code>:
-<div class="command"><pre tabindex="0" aria-label="Command"><code>allowed_origins: [https://helmyard.example.com]</code></pre><button class="copy" type="button">Copy</button></div></li>
-<li>Restart Helmyard. Before you log in, open the address from a device without the certificate, or in a private window for Access. <strong>You should be turned away.</strong></li>
-<li>Run <code>helmyard login</code> on the server and open the link for that address on your phone.</li>
+<li>On its <strong>Routes</strong> tab, add a <strong>Published application</strong> for <code>sessionbay.example.com</code> with the service URL <code>http://127.0.0.1:7171</code>. Leave <strong>HTTP Host Header</strong> empty.</li>
+<li>Give SessionBay a hostname of its own, because the login cookie goes to everything on that hostname. Add it to <code>~/.config/sessionbay/config.yaml</code>:
+<div class="command"><pre tabindex="0" aria-label="Command"><code>allowed_origins: [https://sessionbay.example.com]</code></pre><button class="copy" type="button">Copy</button></div></li>
+<li>Restart SessionBay. Before you log in, open the address from a device without the certificate, or in a private window for Access. <strong>You should be turned away.</strong></li>
+<li>Run <code>sessionbay login</code> on the server and open the link for that address on your phone.</li>
 </ol>
 </section>
 
 <section id="app"><h2>Install it as an app</h2>
-<p>Over HTTPS, your phone’s browser can install Helmyard as an app from its menu. Helmyard offers this when you first open it on a phone. If you pass it by, the browser’s menu still has it.</p>
+<p>Over HTTPS, your phone’s browser can install SessionBay as an app from its menu. SessionBay offers this when you first open it on a phone. If you pass it by, the browser’s menu still has it.</p>
 </section>
 
 <section id="alerts"><h2>Alerts</h2>
@@ -109,7 +115,7 @@
 <figure><div class="phone"><img src="img/phone-settings-notifications.webp" width="780" height="1520" alt="The notification settings on a phone" loading="lazy"></div><figcaption>Choose which events you hear about and how they reach your phone.</figcaption></figure>
 <figure><div class="phone"><img src="img/phone-home.webp" width="780" height="1520" alt="Overview on a phone, with requests awaiting an answer" loading="lazy"></div><figcaption>Overview puts requests that need you first.</figcaption></figure>
 </div>
-<p><strong>Web push</strong> comes also while the page is closed. It needs HTTPS, and it is off at first: turn it on under Settings, Notifications, then press Enable on each device that should get alerts. On an iPhone or iPad, add Helmyard to the Home Screen first. Web push alerts go through your browser vendor’s push service, and by default they say only that a session needs you, has finished or has stopped.</p>
+<p><strong>Web push</strong> comes also while the page is closed. It needs HTTPS, and it is off at first: turn it on under Settings, Notifications, then press Enable on each device that should get alerts. On an iPhone or iPad, add SessionBay to the Home Screen first. Web push alerts go through your browser vendor’s push service, and by default they say only that a session needs you, has finished or has stopped.</p>
 <p><strong>ntfy</strong> needs no HTTPS, so it is the quickest way to reach a phone. Install the ntfy app and set a topic:</p>
 <div class="command"><pre tabindex="0" aria-label="Command"><code>alerts:
   ntfy: { enabled: true, topic: a-long-random-name }</code></pre><button class="copy" type="button">Copy</button></div>
@@ -129,22 +135,23 @@
 </section>
 
 <section id="more"><h2>More than one machine</h2>
-<p>Your phone needs access to only one Helmyard. <a href="guide.html#servers">Link your other Helmyards</a> over SSH from the hub’s Servers settings. You can then switch between their sessions and see their questions in the same bell.</p>
+<p>Your phone needs access to only one SessionBay. <a href="guide.html#servers">Link your other SessionBays</a> over SSH from the hub’s Servers settings. You can then switch between their sessions and see their questions in the same bell.</p>
 </section>
 
 <section id="ssh"><h2>A laptop over SSH</h2>
 <p>For a laptop, an SSH tunnel is the simplest way and changes nothing on the server:</p>
 <div class="command"><pre tabindex="0" aria-label="Command"><code>ssh -L 7171:127.0.0.1:7171 my-server</code></pre><button class="copy" type="button">Copy</button></div>
-<p>Then run <code>helmyard login</code> on the server and open the link on the laptop, in Chrome or Firefox.</p>
+<p>Then run <code>sessionbay login</code> on the server and open the link on the laptop, in Chrome or Firefox.</p>
 </section>
 </article></div>
-<section class="night"><div class="wrap split"><h2>New here?</h2><p class="next"><a class="button" href="guide.html">Start with the guide</a><a href="https://github.com/engeloded/helmyard/blob/develop/SECURITY.md">Read about security</a></p></div></section>
+<section class="scene landfall"><div class="bay" aria-hidden="true"><div class="stars"></div><div class="shore"></div><div class="shore"></div><svg class="fleet" viewBox="0 0 900 520"><g class="boat" transform="translate(470 278) scale(-0.58 0.58)"><g opacity=".34"><path class="hull" d="M-22 1H23L16 7H-14Z"/><path class="mast" d="M-1 7L1 20L-2 31L1 44" stroke-width="1.2"/></g><path class="mast" d="M0-6V-54" stroke-width="1.5"/><path class="mast" d="M0-53L24-5M0-53L-22-5" stroke-width=".55" opacity=".7"/><path class="sail" d="M0-15H-19Q-20-19-15-18.6L0-19.5ZM-13-5L-10-10H5L9-5Z"/><path class="lamp" d="M-8-8.6h3.4v2.2h-3.4zM-2-8.6h3.4v2.2h-3.4z"/><g class="light" data-light="1"><circle cy="-56" r="7" opacity=".25"/><circle cy="-56" r="3"/></g><path class="hull" d="M-23-6H26Q21 1 15 1H-16Q-21 0-23-6Z"/><path d="M-22.5-4.6H24.8" stroke="var(--sail)" opacity=".8"/><path class="snow" d="M-23-6Q-18-10-12-8Q-4-12 4-9Q12-11 18-8L26-6ZM-20-17Q-12-24 0-21V-18Z"/></g><g class="boat" transform="translate(356 297) scale(0.95 0.95)"><g opacity=".34"><path class="hull" d="M-22 1H23L16 7H-14Z"/><path class="mast" d="M-1 7L1 20L-2 31L1 44" stroke-width="1.2"/></g><path class="mast" d="M0-6V-54" stroke-width="1.5"/><path class="mast" d="M0-53L24-5M0-53L-22-5" stroke-width=".55" opacity=".7"/><path class="sail" d="M0-15H-19Q-20-19-15-18.6L0-19.5ZM-13-5L-10-10H5L9-5Z"/><path class="lamp" d="M-8-8.6h3.4v2.2h-3.4zM-2-8.6h3.4v2.2h-3.4z"/><g class="light" data-light="0"><circle cy="-56" r="7" opacity=".25"/><circle cy="-56" r="3"/></g><path class="hull" d="M-23-6H26Q21 1 15 1H-16Q-21 0-23-6Z"/><path d="M-22.5-4.6H24.8" stroke="var(--sail)" opacity=".8"/><path class="snow" d="M-23-6Q-18-10-12-8Q-4-12 4-9Q12-11 18-8L26-6ZM-20-17Q-12-24 0-21V-18Z"/></g></svg><div class="snowfall"></div></div><div class="wrap split"><h2>New here?</h2><p class="next"><a class="button" href="guide.html">Start with the guide</a><a href="https://github.com/engeloded/sessionbay/blob/develop/SECURITY.md">Read about security</a></p></div></section>
 </main>
-<footer class="night"><div class="wrap">
-<div class="about"><p>Helmyard is free software under the <a href="https://github.com/engeloded/helmyard/blob/develop/LICENSE">GNU AGPL v3.0</a>. It is an independent project, not affiliated with Anthropic, OpenAI or Microsoft.</p>
-<p>The pictures and clips here show made-up projects and stand-in agents. No model was used for them.</p></div>
+<footer><div class="wrap">
+<div class="about"><p>SessionBay is free software under the <a href="https://github.com/engeloded/sessionbay/blob/develop/LICENSE">GNU AGPL v3.0</a>. It is an independent project, not affiliated with Anthropic, OpenAI or Microsoft.</p>
+<p>The pictures and clips here show made-up projects and stand-in agents. No model was used for them.</p>
+<div class="themes" hidden><div class="chips" role="group" aria-label="Season"><button type="button" data-palette-choice="bay" aria-pressed="true"><i style="--c:#b0718a"></i>Bay</button><button type="button" data-palette-choice="fern" aria-pressed="false"><i style="--c:#f394b0"></i>Spring</button><button type="button" data-palette-choice="lagoon" aria-pressed="false"><i style="--c:#2bb3c4"></i>Summer</button><button type="button" data-palette-choice="lichen" aria-pressed="false"><i style="--c:#c96c38"></i>Autumn</button><button type="button" data-palette-choice="iris" aria-pressed="false"><i style="--c:#8f78d8"></i>Winter</button></div><div class="chips" role="group" aria-label="Time of day"><button type="button" data-time-choice="day" aria-pressed="false">Day</button><button type="button" data-time-choice="night" aria-pressed="false">Night</button></div></div></div>
 <ul><li><a href="guide.html">Guide</a></li><li><a href="phone.html">On your phone</a></li><li><a href="index.html#questions">Questions</a></li></ul>
-<ul><li><a href="https://github.com/engeloded/helmyard">Source on GitHub</a></li><li><a href="https://github.com/engeloded/helmyard/releases">Releases</a></li><li><a href="https://github.com/engeloded/helmyard/issues">Issues</a></li><li><a href="https://github.com/engeloded/helmyard/blob/develop/SECURITY.md">Security</a></li></ul>
+<ul><li><a href="https://github.com/engeloded/sessionbay">Source on GitHub</a></li><li><a href="https://github.com/engeloded/sessionbay/releases">Releases</a></li><li><a href="https://github.com/engeloded/sessionbay/issues">Issues</a></li><li><a href="https://github.com/engeloded/sessionbay/blob/develop/SECURITY.md">Security</a></li></ul>
 </div></footer>
 <script src="js/site.js"></script>
 </body>
