@@ -61,6 +61,8 @@ type TaskSettings struct {
 	MyTickets string          `json:"my_tickets"`
 	Boards    []string        `json:"boards"`
 	Write     bool            `json:"write"`
+	// StartMoves moves a ticket when a session is started from it.
+	StartMoves bool `json:"start_moves_ticket"`
 }
 
 // ProjectSettings is one project of the tickets.
@@ -130,7 +132,7 @@ func (c *Config) Settings() Settings {
 	out := Settings{
 		Agents: []AgentSettings{}, DefaultAgent: c.DefaultAgent, Shell: some(c.Shell), Projects: []ProjectSettings{}, Actions: []ActionSettings{},
 		Tasks: TaskSettings{Mode: c.Tasks.Mode, Site: c.Tasks.Site, CloudID: c.Tasks.CloudID, Email: c.Tasks.Email,
-			Token: c.Tasks.Token.settings(), MyTickets: c.Tasks.MyTickets, Boards: some(c.Tasks.Boards), Write: c.Tasks.Write},
+			Token: c.Tasks.Token.settings(), MyTickets: c.Tasks.MyTickets, Boards: some(c.Tasks.Boards), Write: c.Tasks.Write, StartMoves: c.Tasks.StartMoves},
 		GroupBy: some(c.GroupBy), TicketPattern: c.TicketPattern.String(), Permissions: c.Permissions,
 		Recovery: RecoverySettings(c.Recovery), Alerts: AlertSettings(c.Alerts), Theme: ThemeSettings(c.Theme), Updates: UpdateSettings(c.Updates),
 		HookFolders: some(c.HookFolders), Listen: c.Listen, AllowedOrigins: some(c.AllowedOrigins), PublicURL: c.PublicURL,

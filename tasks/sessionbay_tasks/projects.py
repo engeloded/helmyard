@@ -380,7 +380,7 @@ class Made:
 def init_board(project: Project, places: Places, *, adopt: bool = False) -> Made:
     """Make the project's empty board, or find it there. With *adopt* a database that has
     another name or root becomes this project's."""
-    _check_new_board(project, places, adopt=adopt)
+    check_new_board(project, places, adopt=adopt)
     if project.backend == FILES:
         files = FilesBackend(project.tasks_dir, project)
         return Made(files.make_board(), files.board()["total"] or None)
@@ -392,7 +392,7 @@ def init_board(project: Project, places: Places, *, adopt: bool = False) -> Made
     return Made(False, SqliteBackend(path, project).board()["total"])
 
 
-def _check_new_board(project: Project, places: Places, *, adopt: bool) -> None:
+def check_new_board(project: Project, places: Places, *, adopt: bool = False) -> None:
     """All that can be known before anything is written."""
     check_places(project, places)
     if project.backend == FILES:
@@ -454,6 +454,10 @@ def _tickets_of(project: Project) -> _Tickets:
         tuple(sorted(name for name in committed if _ANY_TICKET.fullmatch(name) and name not in here)),
         os.path.lexists(folder / index_file.FILE_NAME) or index_file.FILE_NAME in committed,
     )
+
+
+def has_ticket_files(project: Project) -> bool:
+    return bool(_tickets_of(project).any)
 
 
 def _refuse_half_a_board(project: Project) -> None:
@@ -522,7 +526,7 @@ def add_project(
     registry.refuse_twins(project, new=True)
     refuse_linked_worktree(project)
     _refuse_board_beside(project, places, adopt=adopt)
-    _check_new_board(project, places, adopt=adopt)
+    check_new_board(project, places, adopt=adopt)
     write_new_settings(places, name, text)
     return project
 

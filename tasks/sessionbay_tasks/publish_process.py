@@ -88,6 +88,25 @@ def turn(folder: Path, *, wait: bool) -> Iterator[bool]:
             os.close(following)
 
 
+@contextmanager
+def turn_now(folder: Path) -> Iterator[bool]:
+    """As :func:`turn`, and False at once if a pass runs or waits."""
+    private_folder(folder)
+    held: list[int] = []
+    try:
+        for name in ("next", "pass"):
+            held.append(_lock(folder, name))
+            try:
+                fcntl.flock(held[-1], fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                yield False
+                return
+        yield True
+    finally:
+        for number in held:
+            os.close(number)
+
+
 # ---------------------------------------------------------------------- an end for each
 
 

@@ -300,7 +300,7 @@ jobs:
         include:
           - { project: desktop, shard: 1, shards: 12, specs: "agent-settings chat-shell terminal-photos" }
           - { project: desktop, shard: 2, shards: 12, specs: "canopy chat-commands home hostile" }
-          - { project: desktop, shard: 3, shards: 12, specs: "back chat-servers remote shells simple-view" }
+          - { project: desktop, shard: 3, shards: 12, specs: "back chat-servers remote shells simple-view task-settings" }
           - { project: desktop, shard: 4, shards: 12, specs: "chat-agent-photos chat-touch pulls signals splits" }
           - { project: desktop, shard: 5, shards: 12, specs: "chat connected editor push session-states" }
           - { project: desktop, shard: 6, shards: 12, specs: "alert-switches chat-plan chat-write drag label remote-tailscale sessions" }

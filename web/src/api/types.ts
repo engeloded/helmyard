@@ -614,6 +614,8 @@ export interface APIErrorBody {
   reason?: string
   /** What the user runs so that it works the next time. */
   command?: string
+  /** The setting of a board that is refused. */
+  key?: string
   /** The photo of a message that is no longer stored. */
   photo?: string
   /** A change of a ticket was sent and no answer came: it may have happened. */

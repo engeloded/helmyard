@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parent.parent
-RARE = ("importing", "mcp_server", "publication_status", "publish_commands", "publishing", "restoring", "returning",
+RARE = ("configuring", "importing", "mcp_server", "publication_status", "publish_commands", "publishing", "restoring", "returning",
         "document_edit", "restructure_files", "restructure_plan", "restructure_result", "restructuring", "staged_write")
 
 

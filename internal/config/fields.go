@@ -39,6 +39,7 @@ var fields = []Field{
 	{Path: "tasks.my_tickets", Type: "text", Description: "The JQL query that finds them."},
 	{Path: "tasks.boards", Type: "list", Description: "What the page offers beside your own tickets: keys of Jira projects, such as AB, or repositories, such as owner/repo."},
 	{Path: "tasks.write", Type: "flag", Description: "Lets you change tickets, write comments and make new ones in Jira or on GitHub. Off, they are only read. SessionBay Tasks does not need it."},
+	{Path: "tasks.start_moves_ticket", Type: "flag", Description: "Moves a ticket to In Progress when you start a session from it. In Jira it needs tasks.write too. GitHub issues have no such status."},
 	{Path: "projects", Type: "group", Description: "Folders to start in, each under a short name. For tickets it is the part of the key before the number."},
 	{Path: "projects.*.folder", Type: "folder", Description: "Where its sessions open."},
 	{Path: "actions", Type: "group", Description: "The buttons of a ticket, each under a name of your choice. The first that matches is the main one."},

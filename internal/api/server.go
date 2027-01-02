@@ -174,6 +174,7 @@ type Config struct {
 type Server struct {
 	lookAgain time.Duration // how often the line of an open connection is looked for
 	cfg       Config
+	keeper    tracker.SettingsKeeper // nil where the boards have no settings here
 	handler   http.Handler
 	gate      gate
 	feed      feed
@@ -228,10 +229,11 @@ func New(cfg Config) (*Server, error) {
 	if (cfg.Config.Tasks.Mode == config.TasksOff) != (cfg.Tickets == nil) {
 		return nil, errors.New("api: tickets are needed exactly when tasks are on")
 	}
+	keeper, _ := cfg.Tickets.(tracker.SettingsKeeper) // the guard would hide it
 	if cfg.Tickets != nil {
 		cfg.Tickets = tracker.Guard{Source: cfg.Tickets}
 	}
-	s := &Server{lookAgain: lookAgainEvery, cfg: cfg, now: time.Now, git: gitview.New(), started: time.Now().UTC(), limits: streamLimits{stall: writeStall, ping: pingEvery, peerTimeout: peerTimeout}}
+	s := &Server{lookAgain: lookAgainEvery, cfg: cfg, keeper: keeper, now: time.Now, git: gitview.New(), started: time.Now().UTC(), limits: streamLimits{stall: writeStall, ping: pingEvery, peerTimeout: peerTimeout}}
 	s.feed.snapshot = emptySnapshot()
 	s.codes.now = time.Now
 	if cfg.DataDir != "" {
@@ -352,6 +354,7 @@ func (s *Server) table() map[string]http.HandlerFunc {
 		table["GET /api/actions"] = s.actions
 		table["POST /api/actions/{name}/prompt"] = s.actionPrompt
 		maps.Copy(table, s.tasksTable())
+		maps.Copy(table, s.settingsTable())
 	}
 	return table
 }

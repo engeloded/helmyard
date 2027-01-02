@@ -1,0 +1,120 @@
+package api
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/engeloded/sessionbay/internal/jira/jiratest"
+	"github.com/engeloded/sessionbay/internal/tracker"
+)
+
+// oneTicket is a source with one ticket, which counts how it is used.
+type oneTicket struct {
+	tracker.Source
+	ticket  tracker.Detail
+	board   tracker.Board
+	outcome tracker.Outcome
+	asked   int
+	changes []tracker.Change
+}
+
+func (o *oneTicket) Boards(context.Context) ([]tracker.Board, error) {
+	o.asked++
+	return []tracker.Board{o.board}, nil
+}
+
+func (o *oneTicket) Read(context.Context, string, string) (tracker.Detail, error) {
+	o.asked++
+	return o.ticket, nil
+}
+
+func (o *oneTicket) Change(_ context.Context, _ string, changes []tracker.Change, _ []string) ([]tracker.Outcome, error) {
+	o.changes = append(o.changes, changes...)
+	return []tracker.Outcome{o.outcome}, nil
+}
+
+func waiting(state tracker.State, moves ...tracker.Status) *oneTicket {
+	return &oneTicket{
+		ticket:  tracker.Detail{Ticket: tracker.Ticket{Key: "AB-2", Status: "Ready", State: state}, Moves: moves},
+		board:   tracker.Board{ID: "shop", Fields: []tracker.Field{{ID: tracker.FieldStatus, Name: "Status", Kind: tracker.Choice, Change: true}}},
+		outcome: tracker.Outcome{Key: "AB-2", Done: true},
+	}
+}
+
+func startMoves(c string) string {
+	return strings.Replace(c, "mode: jira,", "mode: jira, start_moves_ticket: true,", 1)
+}
+
+const started = `{"board":"shop","key":"AB-2"}`
+
+func TestStartingMovesATicket(t *testing.T) {
+	status := func(name string, state tracker.State) tracker.Status { return tracker.Status{Name: name, State: state} }
+	review, progress := status("In Review", tracker.Doing), status("In progress", tracker.Doing)
+	readOnly := waiting(tracker.Todo)
+	readOnly.board.Fields[0].Change, readOnly.board.WhyNot = false, "Turn it on."
+	conflict := waiting(tracker.Todo, progress)
+	conflict.outcome = tracker.Outcome{Key: "AB-2", Conflict: &tracker.Conflict{Field: tracker.FieldStatus}}
+	unsure := waiting(tracker.Todo, progress)
+	unsure.outcome = tracker.Outcome{Key: "AB-2", Error: "No answer.", Unsure: true}
+	cut := waiting(tracker.Todo, progress)
+	cut.ticket.Seen = map[string]string{tracker.FieldStatus: "sha256:1"}
+	for name, one := range map[string]struct {
+		source   *oneTicket
+		want     string
+		from, to string
+	}{
+		"by its name":       {waiting(tracker.Todo, review, progress), `{"moved":true,"status":"In progress"}`, "Ready", "In progress"},
+		"the only one":      {waiting(tracker.Later, status("Done", tracker.Done), status("Doing", tracker.Doing)), `{"moved":true,"status":"Doing"}`, "Ready", "Doing"},
+		"its exact value":   {cut, `{"moved":true,"status":"In progress"}`, "sha256:1", "In progress"},
+		"two that could be": {waiting(tracker.Todo, review, status("Testing", tracker.Doing)), `{"moved":false,"why":"It has no one status that means in progress to go to."}`, "", ""},
+		"under way":         {waiting(tracker.Doing, progress), `{"moved":false}`, "", ""},
+		"closed":            {waiting(tracker.Done, progress), `{"moved":false}`, "", ""},
+		"read only":         {readOnly, `{"moved":false,"why":"Turn it on."}`, "", ""},
+		"no answer":         {unsure, `{"moved":false,"unsure":true,"why":"No answer."}`, "Ready", "In progress"},
+		"changed meanwhile": {conflict, `{"moved":false,"why":"Somebody else changed its status meanwhile."}`, "Ready", "In progress"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRigOf(t, startMoves, one.source)
+			r.golden("POST", "/api/tasks/started", started, 200, one.want)
+			if one.to == "" {
+				if len(one.source.changes) != 0 {
+					t.Errorf("changed %+v", one.source.changes)
+				}
+				return
+			}
+			want := tracker.Change{Key: "AB-2", Field: tracker.FieldStatus, From: one.from, To: one.to}
+			if len(one.source.changes) != 1 || one.source.changes[0] != want {
+				t.Errorf("changed %+v", one.source.changes)
+			}
+		})
+	}
+}
+
+func TestStartingAsksNobodyWhenOff(t *testing.T) {
+	source := waiting(tracker.Todo, tracker.Status{Name: "In Progress", State: tracker.Doing})
+	r := newRigOf(t, func(c string) string { return c }, source)
+	source.asked = 0
+	r.golden("POST", "/api/tasks/started", started, 200, `{"moved":false}`)
+	if source.asked != 0 || len(source.changes) != 0 {
+		t.Errorf("asked %d times, changed %+v", source.asked, source.changes)
+	}
+}
+
+func TestStartingWritesToJiraOnlyWithTasksWrite(t *testing.T) {
+	for _, write := range []bool{false, true} {
+		r := newRigWith(t, func(c string) string {
+			if write {
+				c = strings.Replace(c, "mode: jira,", "mode: jira, write: true,", 1)
+			}
+			return startMoves(c)
+		})
+		r.jira.Put(jiratest.Ticket{Key: "AB-2", Title: "Pay by card", Type: "Story", Status: "To Do", Category: "new"})
+		r.jira.Mine("AB-2")
+		r.load()
+		status, raw := r.call("POST", "/api/tasks/started", `{"board":"mine","key":"AB-2"}`)
+		if status != 200 || strings.Contains(raw, `"moved":true`) != write || !write && !strings.Contains(raw, "tasks.write") {
+			t.Errorf("write %v: %d %s", write, status, raw)
+		}
+	}
+}

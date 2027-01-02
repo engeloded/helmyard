@@ -214,7 +214,8 @@ func (r *reader) tasks(n *yaml.Node, f field, t *Tasks) {
 				t.Boards = append(t.Boards, value)
 			})
 		},
-		"write": r.flag(&t.Write),
+		"write":              r.flag(&t.Write),
+		"start_moves_ticket": r.flag(&t.StartMoves),
 	})
 }
 
@@ -244,6 +245,19 @@ func (r *reader) check(c *Config) {
 	r.checkTasks(c)
 }
 
+// noStartMove says why no ticket moves when a session is started from it, although that is on.
+func noStartMove(t Tasks) string {
+	switch {
+	case !t.StartMoves:
+		return ""
+	case t.Mode == TasksGitHub:
+		return "GitHub issues have no status for work in progress, so this does nothing"
+	case t.Mode == TasksJira && !t.Write:
+		return "it does nothing in Jira without tasks.write: true"
+	}
+	return ""
+}
+
 // maxBoards is how many boards can be named: each one is asked about when the page opens.
 const maxBoards = 20
 
@@ -258,6 +272,9 @@ func (r *reader) checkTasks(c *Config) {
 			r.warnings = append(r.warnings, fmt.Sprintf("%s: tasks.mode: %s is experimental and off; set %s: true to turn it on", r.file, one.mode, one.path))
 			c.Tasks.Mode, c.Actions = TasksOff, nil
 		}
+	}
+	if why := noStartMove(c.Tasks); why != "" {
+		r.warnings = append(r.warnings, r.file+": tasks.start_moves_ticket: "+why)
 	}
 	valid, shape := jiracloud.ValidProject, "is not the key of a project, such as AB"
 	switch c.Tasks.Mode {

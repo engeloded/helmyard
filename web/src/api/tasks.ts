@@ -125,6 +125,8 @@ export interface TaskBoard {
   why_not?: string
   /** Why this board cannot be used. */
   problem?: string
+  /** It has settings of its own, with a page for them. */
+  settings?: boolean
 }
 
 export interface TaskBoards {
@@ -209,6 +211,33 @@ export interface TaskMade {
   unread?: boolean
 }
 
+/** What is wrong with settings, at which key; "" for the whole. */
+export interface SettingsFault {
+  key: string
+  message: string
+}
+
+/** The settings file of a board, which is JSON. */
+export interface BoardSettings {
+  file: string
+  /** null where `withheld` or `error` says why it is not shown. */
+  text: string | null
+  withheld: string | null
+  revision: string
+  error: SettingsFault | null
+  /** The keys that cannot be changed now, with the reason. */
+  fixed: Record<string, string>
+}
+
+/** What became of a ticket when a session was started from it. */
+export interface StartedMove {
+  moved: boolean
+  status?: string
+  /** No answer came, so it may have been moved. */
+  unsure?: boolean
+  why?: string
+}
+
 // --- Tickets; these routes exist only with tasks on ---
 
 const board = (id: string, more: Record<string, string> = {}) => new URLSearchParams({ board: id, ...more }).toString()
@@ -242,4 +271,23 @@ export async function changeTasks(id: string, changes: TaskChange[], confirmed: 
 
 export async function commentTask(id: string, key: string, text: string): Promise<void> {
   await change('POST', '/tasks/comment', { board: id, key, text })
+}
+
+/** Tells that a session was started from the ticket, which a setting then moves. */
+export function startedTask(id: string, key: string): Promise<StartedMove> {
+  return change('POST', '/tasks/started', { board: id, key })
+}
+
+export function getTaskSettings(id: string): Promise<BoardSettings> {
+  return get(`/tasks/settings?${board(id)}`)
+}
+
+/** Rejects with what is wrong, and writes nothing. */
+export async function checkTaskSettings(id: string, text: string, revision: string): Promise<void> {
+  await change('POST', '/tasks/settings/check', { board: id, text, revision })
+}
+
+/** Gives the new revision. */
+export function saveTaskSettings(id: string, text: string, revision: string): Promise<{ revision: string }> {
+  return change('PUT', '/tasks/settings', { board: id, text, revision })
 }

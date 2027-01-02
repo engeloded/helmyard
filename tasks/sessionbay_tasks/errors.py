@@ -19,6 +19,18 @@ class SettingsError(TaskCoreError):
         return ": ".join(part for part in (self.file, self.key, self.reason) if part)
 
 
+class SettingsRefused(TaskCoreError):
+    """New settings are not taken, and nothing was written. The *code* is ``invalid``,
+    ``changed``, ``busy`` or ``missing``."""
+
+    def __init__(self, code: str, key: str, reason: str) -> None:
+        super().__init__(code, key, reason)
+        self.code, self.key, self.reason = code, key, reason
+
+    def __str__(self) -> str:
+        return ": ".join(part for part in (self.key, self.reason) if part)
+
+
 class ProjectChoiceError(TaskCoreError):
     """No project, or more than one, is meant by a command."""
 

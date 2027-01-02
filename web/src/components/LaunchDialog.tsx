@@ -9,11 +9,13 @@ import { ServerSelect } from '@/components/ServerSelect'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { launchSession } from '@/api/client'
+import { startedTask } from '@/api/tasks'
 import { APIError, type ActionPrompt, type PermissionMode } from '@/api/types'
 import { useActionPrompt, type TicketStart } from '@/hooks/useActionPrompt'
 import { useAgentsOf } from '@/hooks/useAgentsOf'
 import { useDialogAction } from '@/hooks/useDialogAction'
 import { useFolderChoices } from '@/hooks/useFolderChoices'
+import { errorMessage } from '@/lib/errorMessage'
 import { passFocus } from '@/lib/passFocus'
 import { modeFor, modesOf, modeWords } from '@/lib/permissionModes'
 import { cn } from '@/lib/utils'
@@ -75,7 +77,7 @@ function Field({ label, children }: { label: string; children: (id: string) => R
  *  `shell` it opens on the shell, in that place, and else on `server`. */
 export function LaunchDialog({ onClose, start, shell, server: first = '', returnFocus }: { onClose: () => void; start?: TicketStart; shell?: ShellStart; server?: string; returnFocus?: string }) {
   const navigate = useNavigate()
-  const { healthz, openResume, servers = [] } = useShell()
+  const { healthz, openResume, servers = [], toast } = useShell()
   const [server, setServer] = useState(shell?.server ?? first)
   const [asShell, setAsShell] = useState(Boolean(shell))
   const { agents, error: loadError } = useAgentsOf(server)
@@ -137,6 +139,16 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', return
 
   const machine = servers.find(({ key }) => key === server)?.name ?? 'this machine'
 
+  /** The session runs already, so a ticket that stays where it is stops nothing. */
+  const moveTicket = ({ board, ticket: { key } }: TicketStart) =>
+    startedTask(board, key).then(
+      ({ moved, status, unsure, why }) => {
+        if (moved) toast({ title: `${key} is now ${status}` })
+        else if (why) toast({ title: unsure ? `${key} may not have been moved` : `${key} was not moved`, description: why, variant: 'warning' })
+      },
+      (failure: unknown) => toast({ title: `${key} may not have been moved`, description: errorMessage(failure), variant: 'warning' }),
+    )
+
   const launch = () =>
     run(async () => {
       try {
@@ -157,6 +169,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', return
               },
           server,
         )
+        if (start) void moveTicket(start)
         onClose()
         // The user wants to work in that session, so go straight to it. No note: it would cover the
         // head of the page, and the command to attach is behind Attach there.
