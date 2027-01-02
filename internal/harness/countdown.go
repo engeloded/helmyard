@@ -12,8 +12,9 @@ import (
 // and what is left is then the same as well.
 //
 // A command can have the words of a timer, and nothing of a command may be left out of what a
-// person reads. So a timer counts only where the agent itself draws it: at the edge of the dialog,
-// where no command is, or in the last lines, which say what the keys do.
+// person reads. So a timer counts only where the agent itself draws it: below any command that is
+// between dashed rules, and there as the notice at the edge of the dialog, or in the last lines,
+// which say what the keys do.
 
 // blockNotice is Claude's countdown below a permission, which the width of the screen wraps. It is
 // told without white space, and only as a whole.
@@ -24,6 +25,19 @@ const noticeRows = 10
 
 // edge is the deepest indent of what the agent draws at the edge of a dialog. Commands are deeper.
 const edge = 1
+
+// dashedRule is above and below a command that Claude shows apart. Such a command can be at the
+// edge and can say anything, so nothing above the last of these rules is a timer.
+var dashedRule = regexp.MustCompile(`^\s*╌{20}`)
+
+func belowDashed(rows []string) int {
+	for i := len(rows) - 1; i >= 0; i-- {
+		if dashedRule.MatchString(rows[i]) {
+			return i + 1
+		}
+	}
+	return 0
+}
 
 // timers are the ones of Claude's and of Codex's questions. Their words can wrap.
 var timers = []*regexp.Regexp{
@@ -42,16 +56,12 @@ func withoutTimers(rows []string) (still []string, left string) {
 	return still, left
 }
 
-// withoutNotices leaves out the timers that have rows of their own at the edge.
+// withoutNotices leaves out the notices, which have rows of their own at the edge.
 func withoutNotices(rows []string) (still []string, left string) {
-	still = make([]string, 0, len(rows))
-	for i := 0; i < len(rows); i++ {
+	from := belowDashed(rows)
+	still = append(make([]string, 0, len(rows)), rows[:from]...)
+	for i := from; i < len(rows); i++ {
 		end, time := noticeAt(rows, i)
-		if end == i {
-			if rest, t := cutTimers(strings.TrimSpace(rows[i])); t != "" && rest == "" && atEdge(rows[i]) {
-				end, time = i+1, t
-			}
-		}
 		if end == i {
 			still = append(still, rows[i])
 			continue
@@ -75,8 +85,8 @@ func withoutHintTimers(rows []string) (still []string, left string) {
 	for end > 0 && Bare(rows[end-1]) == "" {
 		end--
 	}
-	first := end
-	for first > 0 && !hintsEnd.MatchString(rows[first-1]) {
+	first, from := end, belowDashed(rows[:end])
+	for first > from && !hintsEnd.MatchString(rows[first-1]) {
 		first--
 	}
 	rest, left := cutTimers(strings.Join(rows[first:end], "\n"))

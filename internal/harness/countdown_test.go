@@ -93,3 +93,20 @@ func TestAChoiceHasNoTimer(t *testing.T) {
 		t.Errorf("%q %+v, want %q %+v", rows, options, wantRows, want)
 	}
 }
+
+// Claude also shows a command between dashed rules, no deeper than its own words.
+func TestRowsKeepATimerInACommandBetweenDashedRules(t *testing.T) {
+	dashed := " " + strings.Repeat("╌", 40)
+	for _, command := range []string{
+		" ./prepare &&\n auto-resolves in 5s",
+		" cat <<EOF\n ⚠ Claude Code will automatically block this request in 1:16, to avoid\n holding up an unattended session\n EOF",
+		" auto-continue in 45s · any key to stay",
+	} {
+		for _, below := range []string{"\n Do you want to proceed?\n ❯ 1. Yes", ""} {
+			shown := Screen{Styled: " Bash command\n" + dashed + "\n" + command + "\n" + dashed + below}
+			if got := shown.Rows(); !slices.Equal(got, shown.PlacedRows()) || shown.TimeLeft() != "" {
+				t.Errorf("rows = %q, time left %q", got, shown.TimeLeft())
+			}
+		}
+	}
+}
