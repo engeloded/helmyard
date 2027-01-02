@@ -131,16 +131,21 @@ function BrowserViewer({ back }: { back: ReactNode }) {
             {disconnected && <Button type="button" variant="outline" size="sm" onClick={stream.reconnect}>Reconnect</Button>}
           </div>
         )}
-        {state && (!control || state.secondary || state.loading) && (
+        {state && (!control || state.secondary) && (
           <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5 text-sm text-muted-foreground">
             {!control && <><p>View only</p><Button type="button" variant="outline" size="sm" onClick={() => send({ kind: 'take' })}>Take control</Button></>}
             {control && state.secondary && <Button type="button" variant="outline" size="sm" onClick={() => send({ kind: 'return' })}>Return to main page</Button>}
-            {state.loading && <p role="status">Loading…</p>}
           </div>
         )}
         {error && control && <p id={errorId} role="alert" className="px-3 py-2 text-sm text-destructive-text">{error}</p>}
         {state?.error && <p role="alert" className="break-words px-3 py-2 text-sm text-destructive-text">{state.error}</p>}
         <p id={description} className="sr-only">{state?.title && `${state.title}. `}Press F6 to move focus out of the webpage.</p>
+        {/* Over the picture: a row of its own would resize the webpage at the start and end of each load. */}
+        {state?.loading && (
+          <div className="pointer-events-none relative z-10 h-0">
+            <p role="status" className="absolute left-3 top-2 rounded-md border border-border bg-background px-2 py-0.5 text-sm text-muted-foreground">Loading…</p>
+          </div>
+        )}
         <BrowserScreen control={control} target={state?.target} image={image} imageHost={imageHost} send={send} focusAddress={focusAddress} copySelection={() => clipboard.current?.click()} description={description} />
         {toolsOpen && (
           <iframe

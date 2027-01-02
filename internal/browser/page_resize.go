@@ -8,11 +8,14 @@ import (
 
 const resizeSettle = 120 * time.Millisecond
 
+// A new document and a late frame of the old size can each overtake a still.
+const maxResizeStills = 3
+
 type resizeRefresh struct {
-	timer                       *time.Timer
-	cancel                      context.CancelFunc
-	child                       *chromium
-	epoch, navigation, document uint64
+	timer  *time.Timer
+	cancel context.CancelFunc
+	child  *chromium
+	epoch  uint64
 }
 
 func (p *pane) cancelResizeRefreshLocked() bool {
@@ -28,10 +31,7 @@ func (p *pane) cancelResizeRefreshLocked() bool {
 func (p *pane) scheduleResizeRefreshLocked() {
 	p.cancelResizeRefreshLocked()
 	ctx, cancel := context.WithCancel(p.work)
-	refresh := &resizeRefresh{
-		cancel: cancel, child: p.child, epoch: p.targetEpoch,
-		navigation: p.navigationEpoch, document: p.documentEpoch,
-	}
+	refresh := &resizeRefresh{cancel: cancel, child: p.child, epoch: p.targetEpoch}
 	session := p.activeTargetLocked().Session
 	refresh.timer = time.AfterFunc(resizeSettle, func() {
 		p.refreshResizedPage(ctx, refresh, session)
@@ -49,25 +49,30 @@ func (p *pane) refreshResizedPage(ctx context.Context, refresh *resizeRefresh, s
 			p.cancelResizeRefreshLocked()
 		}
 	}()
-	// An old-sized screencast can arrive during the first still. Give the
-	// latest geometry one more chance while preserving capture order.
-	for range 2 {
+	// Give the latest geometry another chance while preserving capture order.
+	for range maxResizeStills {
 		if !p.captureResizedPageLocked(ctx, refresh, session) {
 			return
 		}
 	}
 }
 
-// Request a retry only when another capture arrived with different dimensions.
+// Request a retry when the page changed meanwhile, or another capture arrived with different dimensions.
+// A page that loads right after the resize still needs the refresh: a late frame of the old size can
+// stop the still of its load.
 func (p *pane) captureResizedPageLocked(ctx context.Context, refresh *resizeRefresh, session string) bool {
 	if !p.currentResizeRefreshLocked(refresh) {
 		return false
 	}
+	document, navigation := p.documentEpoch, p.navigationEpoch
 	p.mu.Unlock()
 	width, height, err := readViewport(ctx, refresh.child, session)
 	p.mu.Lock()
 	if err != nil || width <= 0 || height <= 0 || !p.currentResizeRefreshLocked(refresh) || p.frameMatchesViewportLocked(width, height) {
 		return false
+	}
+	if p.documentEpoch != document || p.navigationEpoch != navigation {
+		return true
 	}
 
 	revision := p.captureRevision
@@ -79,7 +84,7 @@ func (p *pane) captureResizedPageLocked(ctx context.Context, refresh *resizeRefr
 	if !p.currentResizeRefreshLocked(refresh) {
 		return false
 	}
-	if p.captureRevision != revision {
+	if p.captureRevision != revision || p.documentEpoch != document || p.navigationEpoch != navigation {
 		return !p.frameMatchesViewportLocked(width, height)
 	}
 	if !ok {
@@ -94,6 +99,5 @@ func (p *pane) frameMatchesViewportLocked(width, height float64) bool {
 }
 
 func (p *pane) currentResizeRefreshLocked(refresh *resizeRefresh) bool {
-	return p.resizeRefresh == refresh && p.child == refresh.child && p.targetEpoch == refresh.epoch &&
-		p.navigationEpoch == refresh.navigation && p.documentEpoch == refresh.document
+	return p.resizeRefresh == refresh && p.child == refresh.child && p.targetEpoch == refresh.epoch
 }

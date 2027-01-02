@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/jpeg"
+	"strings"
 	"testing"
 	"time"
 )
@@ -79,7 +80,8 @@ func TestResizeRefreshesStaticPaneWithoutTouchingPeer(t *testing.T) {
 }
 
 func TestResizeRefreshKeepsNewerContext(t *testing.T) {
-	for _, interrupt := range []string{"newer frame", "old-sized frame", "navigation", "new document", "viewport override"} {
+	for _, interrupt := range []string{"newer frame", "old-sized frame", "navigation", "new document",
+		"navigation with an old-sized frame", "new document with an old-sized frame", "viewport override"} {
 		t.Run(interrupt, func(t *testing.T) {
 			testResizeRefreshKeepsNewerContext(t, interrupt)
 		})
@@ -112,12 +114,14 @@ func testResizeRefreshKeepsNewerContext(t *testing.T, interrupt string) {
 	switch interrupt {
 	case "newer frame":
 		view.p.captureRevision++
-	case "old-sized frame":
+	case "old-sized frame", "navigation with an old-sized frame", "new document with an old-sized frame":
 		view.p.captureRevision++
 		width, height = 1000, 492
-	case "navigation":
+	}
+	if strings.HasPrefix(interrupt, "navigation") {
 		view.p.navigationEpoch++
-	case "new document":
+	}
+	if strings.HasPrefix(interrupt, "new document") {
 		view.p.documentEpoch++
 	}
 	view.p.keepImageLocked(newer, 2, 2, width, height)
@@ -134,7 +138,8 @@ func testResizeRefreshKeepsNewerContext(t *testing.T, interrupt string) {
 		metrics = json.RawMessage(`{"cssVisualViewport":{"clientWidth":375,"clientHeight":667}}`)
 	}
 	pipe.deliver(cdpMessage{ID: verified.ID, Result: metrics})
-	if interrupt == "old-sized frame" {
+	oldSize := strings.HasSuffix(interrupt, "old-sized frame")
+	if oldSize {
 		retryLayout := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
 		pipe.deliver(cdpMessage{ID: retryLayout.ID, Result: metrics})
 		retryCapture := readManagerCommand(t, reader, "Page.captureScreenshot", view.ID)
@@ -144,7 +149,7 @@ func testResizeRefreshKeepsNewerContext(t *testing.T, interrupt string) {
 	}
 	waitResizeRefresh(t, view)
 	_, frame, _, _ := view.Snapshot()
-	if interrupt == "old-sized frame" {
+	if oldSize {
 		if !bytes.Equal(frame, still) {
 			t.Fatal("late old-sized frame prevented the viewport refresh")
 		}
@@ -153,6 +158,22 @@ func testResizeRefreshKeepsNewerContext(t *testing.T, interrupt string) {
 	if !bytes.Equal(frame, newer) {
 		t.Fatal("resize screenshot replaced the displayed frame despite a newer context")
 	}
+}
+
+// A page can load between the resize and its refresh. The old-sized frame that arrives meanwhile stops
+// the still of the load, so the refresh is all that gives the page its new size.
+func TestResizeRefreshOutlivesALoad(t *testing.T) {
+	s := newStillTest(t)
+	s.view.p.keepImageLocked(frameTestImage(t, 0), 2, 2, 1000, 492)
+	s.m.mu.Lock()
+	s.view.p.scheduleResizeRefreshLocked()
+	s.view.p.navigationEpoch++
+	s.view.p.documentEpoch++
+	s.view.p.captureRevision++
+	s.m.mu.Unlock()
+	still := s.capture(200, nil)
+	waitResizeRefresh(t, s.view)
+	s.shows(still)
 }
 
 func TestResizeRefreshSkipsScreenshotForMatchingScreencast(t *testing.T) {
