@@ -8,11 +8,15 @@ import (
 
 const resizeSettle = 120 * time.Millisecond
 
+// A page can change its address all the time. The limit ends the refreshes that each change puts off.
+const maxResizeRefreshes = 5
+
 type resizeRefresh struct {
 	timer                       *time.Timer
 	cancel                      context.CancelFunc
 	child                       *chromium
 	epoch, navigation, document uint64
+	putOff                      int
 }
 
 func (p *pane) cancelResizeRefreshLocked() bool {
@@ -45,8 +49,17 @@ func (p *pane) refreshResizedPage(ctx context.Context, refresh *resizeRefresh, s
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	defer func() {
-		if p.resizeRefresh == refresh {
-			p.cancelResizeRefreshLocked()
+		if p.resizeRefresh != refresh {
+			return
+		}
+		p.cancelResizeRefreshLocked()
+		// A page that loaded meanwhile needs its picture at the new size as well.
+		if p.child == refresh.child && p.targetEpoch == refresh.epoch &&
+			(p.navigationEpoch != refresh.navigation || p.documentEpoch != refresh.document) {
+			if putOff := refresh.putOff + 1; putOff < maxResizeRefreshes {
+				p.scheduleResizeRefreshLocked()
+				p.resizeRefresh.putOff = putOff
+			}
 		}
 	}()
 	// An old-sized screencast can arrive during the first still. Give the
@@ -89,8 +102,12 @@ func (p *pane) captureResizedPageLocked(ctx context.Context, refresh *resizeRefr
 	return false
 }
 
+// Right after a resize, Chromium can send the page at its new size but scaled down to the old
+// window, and nothing better until the page paints again.
 func (p *pane) frameMatchesViewportLocked(width, height float64) bool {
-	return len(p.frame) != 0 && math.Abs(p.frameViewportWidth-width) <= 1 && math.Abs(p.frameViewportHeight-height) <= 1
+	scale := max(1, width/maxScreencastWidth, height/maxScreencastHeight)
+	return len(p.frame) != 0 && math.Abs(p.frameViewportWidth-width) <= 1 && math.Abs(p.frameViewportHeight-height) <= 1 &&
+		max(p.pixelScaleX, p.pixelScaleY) <= scale*1.01
 }
 
 func (p *pane) currentResizeRefreshLocked(refresh *resizeRefresh) bool {

@@ -120,7 +120,7 @@ func testResizeRefreshKeepsNewerContext(t *testing.T, interrupt string) {
 	case "new document":
 		view.p.documentEpoch++
 	}
-	view.p.keepImageLocked(newer, 2, 2, width, height)
+	view.p.keepImageLocked(newer, int(width), int(height), width, height)
 	manager.mu.Unlock()
 	still := frameTestImage(t, 0)
 	payload, err := json.Marshal(map[string]string{"data": base64.StdEncoding.EncodeToString(still)})
@@ -141,6 +141,11 @@ func testResizeRefreshKeepsNewerContext(t *testing.T, interrupt string) {
 		pipe.deliver(cdpMessage{ID: retryCapture.ID, Result: payload})
 		retryVerified := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
 		pipe.deliver(cdpMessage{ID: retryVerified.ID, Result: metrics})
+	}
+	if interrupt == "navigation" || interrupt == "new document" {
+		// What loaded is looked at again, and here it has its picture already.
+		again := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
+		pipe.deliver(cdpMessage{ID: again.ID, Result: metrics})
 	}
 	waitResizeRefresh(t, view)
 	_, frame, _, _ := view.Snapshot()
@@ -164,7 +169,7 @@ func TestResizeRefreshSkipsScreenshotForMatchingScreencast(t *testing.T) {
 	defer pipe.close()
 	view := managerFixtureView(manager, "resized", &chromium{pipe: pipe})
 	manager.mu.Lock()
-	view.p.keepImageLocked(frameTestImage(t, 0), 2, 2, 1200, 590)
+	view.p.keepImageLocked(frameTestImage(t, 0), 1200, 590, 1200, 590)
 	view.p.scheduleResizeRefreshLocked()
 	manager.mu.Unlock()
 	if err := commandRead.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
@@ -174,6 +179,78 @@ func TestResizeRefreshSkipsScreenshotForMatchingScreencast(t *testing.T) {
 	layout := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
 	pipe.deliver(cdpMessage{ID: layout.ID, Result: json.RawMessage(`{"cssVisualViewport":{"clientWidth":1200,"clientHeight":590}}`)})
 	waitResizeRefresh(t, view)
+}
+
+// The page is loaded while the still of the resize is taken, which shows it before that.
+func TestResizeRefreshStartsAgainWhenThePageIsLoaded(t *testing.T) {
+	manager := New(t.TempDir())
+	t.Cleanup(manager.cancel)
+	p := managerFixtureView(manager, "resized", &chromium{}).p
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	defer p.cancelResizeRefreshLocked()
+	p.refreshing = true // no worker of its own here
+	p.refreshPageLocked(true)
+	if p.resizeRefresh != nil {
+		t.Fatal("a load without a resize owes no still of one")
+	}
+	p.scheduleResizeRefreshLocked()
+	before := p.resizeRefresh
+	p.refreshPageLocked(false)
+	if p.resizeRefresh != before {
+		t.Fatal("only a load shows something new")
+	}
+	p.refreshPageLocked(true)
+	if p.resizeRefresh == nil || p.resizeRefresh == before {
+		t.Fatal("the still from before the load counts for the loaded page")
+	}
+}
+
+func TestResizeRefreshEndsForAPageThatKeepsChangingItsAddress(t *testing.T) {
+	manager := New(t.TempDir())
+	t.Cleanup(manager.cancel)
+	p := managerFixtureView(manager, "resized", &chromium{}).p
+	manager.mu.Lock()
+	p.scheduleResizeRefreshLocked()
+	manager.mu.Unlock()
+	for range maxResizeRefreshes {
+		manager.mu.Lock()
+		refresh := p.resizeRefresh
+		if refresh == nil {
+			t.Fatal("given up too early")
+		}
+		refresh.timer.Stop()
+		p.documentEpoch++
+		manager.mu.Unlock()
+		p.refreshResizedPage(t.Context(), refresh, "resized")
+	}
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	if p.resizeRefresh != nil {
+		t.Fatal("the refresh goes on without an end")
+	}
+}
+
+func TestFrameMatchesViewport(t *testing.T) {
+	for _, step := range []struct {
+		name                  string
+		imageWidth, imageHigh int
+		width, height         float64
+		want                  bool
+	}{
+		{"as large as the page", 1200, 590, 1200, 590, true},
+		{"scaled down to the old window", 1000, 492, 1200, 590, false},
+		{"scaled down in its height", 1200, 590, 1200, 800, false},
+		{"a screen with more pixels", 2400, 1180, 1200, 590, true},
+		{"a page wider than the limit", 2400, 1350, 3840, 2160, true},
+		{"a page taller than the limit", 800, 1600, 1080, 2160, true},
+	} {
+		p := New(t.TempDir()).newPane("secret", step.name)
+		p.keepImageLocked(frameTestImage(t, 0), step.imageWidth, step.imageHigh, step.width, step.height)
+		if got := p.frameMatchesViewportLocked(step.width, step.height); got != step.want {
+			t.Errorf("%s: %v", step.name, got)
+		}
+	}
 }
 
 func waitResizeRefresh(t *testing.T, view *View) {
