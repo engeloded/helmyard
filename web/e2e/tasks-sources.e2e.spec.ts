@@ -566,7 +566,8 @@ test.describe('with a source for each of two projects', () => {
     await expect(page).toHaveURL(/\/sessions\/[^/]+$/)
     const id = new URL(page.url()).pathname.split('/').pop()!
     if (isMobile) await page.getByRole('button', { name: 'Session actions' }).click()
-    await page.getByRole('button', { name: 'Files and timeline' }).click()
+    // In Chat the button of the panel is Git.
+    await page.getByRole('button', { name: isMobile ? 'Files and timeline' : /^Git/ }).click()
     const side = isMobile ? page.getByRole('dialog', { name: 'Files and timeline' }) : page.getByRole('complementary', { name: 'Files and timeline' })
     const ticket = side.getByRole('region', { name: 'Ticket' })
     await expect(ticket.getByRole('link', { name: other.first.title, exact: true })).toHaveAttribute('href', /project=shop/)
