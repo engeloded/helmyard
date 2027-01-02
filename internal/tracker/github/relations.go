@@ -67,7 +67,7 @@ func (s *Source) other(ctx context.Context, home, text string) (*issue, error) {
 	if i.key() == "" || i.ID == "" {
 		return nil, broken()
 	}
-	return i, nil
+	return i, stays(k.repo(), i.Repository.Name)
 }
 
 // mayRelate says whether the login can give the issue a parent, sub-issues and blockers.
@@ -89,6 +89,9 @@ func (s *Source) relate(ctx context.Context, k issueKey, c tracker.Change) (*tra
 	}
 	i := &issue{}
 	if err := s.issue(ctx, k, detailFields, i); err != nil {
+		return nil, err
+	}
+	if err := stays(k.repo(), i.Repository.Name); err != nil {
 		return nil, err
 	}
 	switch {

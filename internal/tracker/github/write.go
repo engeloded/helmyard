@@ -39,6 +39,9 @@ func (s *Source) change(ctx context.Context, board string, c tracker.Change) (*t
 	if err := s.issue(ctx, k, detailFields, i); err != nil {
 		return nil, err
 	}
+	if err := stays(k.repo(), i.Repository.Name); err != nil {
+		return nil, err
+	}
 	if !slices.Contains(editable(i), c.Field) {
 		return nil, tracker.Fail(tracker.Forbidden, messageNotYours)
 	}
@@ -247,7 +250,7 @@ type found struct {
 func (s *Source) ids(ctx context.Context, repo string, labels, people []string) (found, error) {
 	owner, name, _ := strings.Cut(repo, "/")
 	variables := map[string]any{"o": owner, "n": name}
-	head, inside, outside := "$o:String!,$n:String!", "id", ""
+	head, inside, outside := "$o:String!,$n:String!", "id nameWithOwner", ""
 	for i, label := range labels {
 		v := "l" + strconv.Itoa(i)
 		variables[v] = label
@@ -271,6 +274,11 @@ func (s *Source) ids(ctx context.Context, repo string, labels, people []string) 
 	var out found
 	if json.Unmarshal(answer["repository"], &in) != nil || json.Unmarshal(in["id"], &out.repo) != nil {
 		return found{}, tracker.Fail(tracker.NotFound, messageNoRepo)
+	}
+	var called string
+	_ = json.Unmarshal(in["nameWithOwner"], &called) // none is refused below
+	if err := stays(repo, called); err != nil {
+		return found{}, err
 	}
 	read := func(raw json.RawMessage, what, name string) (string, error) {
 		var one *thing
@@ -367,7 +375,10 @@ func (s *Source) Comment(ctx context.Context, board, key, text string) error {
 		return err
 	}
 	i := &issue{}
-	if err := s.issue(ctx, k, "id", i); err != nil {
+	if err := s.issue(ctx, k, "id repository{nameWithOwner}", i); err != nil {
+		return err
+	}
+	if err := stays(k.repo(), i.Repository.Name); err != nil {
 		return err
 	}
 	return s.Client.say(ctx, i.ID, text)

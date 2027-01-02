@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -517,5 +518,52 @@ func TestListsThatAreCutShort(t *testing.T) {
 	out, err := s.Change(ctx, repo, []tracker.Change{{Key: key("2"), Field: fieldMilestone, To: "m100"}}, nil)
 	if err != nil || !out[0].Done {
 		t.Errorf("%+v, %v", out, err)
+	}
+}
+
+// A repository that was renamed is still found by GraphQL and no longer by a search: the board says
+// so, and nothing is written there, also while the boards that were read before are still in use.
+func TestARenamedRepository(t *testing.T) {
+	w := newWorld(t)
+	s, ctx := w.source(true, repo), context.Background()
+	if _, err := s.Boards(ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.update(func(g *ghtest.World) {
+		g.Repos[0].Name, g.Repos[0].Was = "demo/store", repo
+		for _, i := range g.Issues {
+			i.Repo, i.Parent, i.BlockedBy = "demo/store", "", nil
+		}
+	})
+	named := func(what, said string) {
+		t.Helper()
+		if !strings.Contains(said, "demo/store") {
+			t.Errorf("%s: %q", what, said)
+		}
+	}
+	_, err := s.Create(ctx, repo, tracker.New{Fields: map[string][]string{tracker.FieldTitle: {"Fresh"}}})
+	named("a new issue", fmt.Sprint(err))
+	named("a comment", fmt.Sprint(s.Comment(ctx, repo, key("2"), "Hello")))
+	for _, c := range []tracker.Change{
+		{Key: key("2"), Field: tracker.FieldTitle, From: trackertest.PlainTitle, To: "Mine"},
+		{Key: key("2"), Field: tracker.FieldLabels, Add: "bug"},
+		{Key: key("2"), Field: tracker.FieldDepends, Add: key("3")},
+	} {
+		out, _ := s.Change(ctx, mine, []tracker.Change{c}, nil)
+		named(c.Field, out[0].Error)
+	}
+	w.update(func(g *ghtest.World) {
+		if g.Writes != 0 {
+			t.Errorf("%d writes", g.Writes)
+		}
+	})
+	boards, err := w.source(true, repo).Boards(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named("the board", boards[1].Problem)
+	named("my issues", boards[0].WhyNot)
+	if boards[0].Problem != "" || boards[1].Can.Create {
+		t.Errorf("%+v", boards)
 	}
 }

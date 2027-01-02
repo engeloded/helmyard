@@ -83,6 +83,9 @@ A list that a source cuts short says so: `more` of an opened ticket names `membe
 `truncated`. A board has no such mark. Where a repository has more than 100 open milestones, the title is typed and looked up, and
 where a project of Jira has more ticket types than the 20 that are looked at, `why_not` says so.
 
+A repository that was renamed or transferred has to be named anew in `boards`: GitHub follows the old name everywhere but in a
+search. Until then its board says the new name and cannot be used, and nothing is written there.
+
 A login that may not do something on one ticket does not get it offered there. In a repository of others you can change your own issues, one
 at a time.
 

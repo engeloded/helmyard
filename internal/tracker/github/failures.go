@@ -25,6 +25,7 @@ const (
 	messageLimited    = "GitHub asks to wait: too many requests. Try again in %s."
 	messageNotFound   = "GitHub has no such issue, or your login may not see it. Look at its address on GitHub."
 	messageNoRepo     = "GitHub has no such repository, or your login may not see it. Look at its name in the configuration."
+	messageRenamed    = "GitHub now calls the repository %s %s. Change its name in \"boards\" in the configuration, and try again."
 	messageInvalid    = "GitHub refused these values. Change them, or try it on GitHub to see why."
 	messageBroken     = "GitHub's answer cannot be read. Try again, and update gh if that does not help."
 	messageOwn        = "GitHub has an error of its own. Try again in a few minutes, or look at githubstatus.com."

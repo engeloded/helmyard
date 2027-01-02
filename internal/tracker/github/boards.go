@@ -2,7 +2,9 @@ package github
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/engeloded/sessionbay/internal/tracker"
@@ -71,6 +73,7 @@ func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 			return out, nil // not kept: the next look asks again
 		}
 		out = append(out, found...)
+		out[0].WhyNot = strings.TrimSpace(out[0].WhyNot + s.missing())
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -79,6 +82,18 @@ func (s *Source) Boards(ctx context.Context) ([]tracker.Board, error) {
 		s.since = time.Time{} // the next look asks again
 	}
 	return out, nil
+}
+
+// missing says which repositories "My issues" cannot show.
+func (s *Source) missing() (out string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, repo := range s.Repos {
+		if now := s.renamed[strings.ToLower(repo)]; now != "" {
+			out += fmt.Sprintf(" Issues of %s are missing here: GitHub now calls it %s.", repo, now)
+		}
+	}
+	return out
 }
 
 func (s *Source) board(id, name string, o offers, change, manage bool) tracker.Board {
@@ -150,9 +165,22 @@ func (s *Source) repositories(ctx context.Context, before []tracker.Board) (out 
 				milestones = append(milestones, m.Title)
 			}
 		}
+		moved := stays(repo, r.Name)
+		s.mu.Lock()
+		delete(s.renamed, strings.ToLower(repo))
+		if moved != nil && r.Name != "" {
+			if s.renamed == nil {
+				s.renamed = map[string]string{}
+			}
+			s.renamed[strings.ToLower(repo)] = tracker.Clean(r.Name, tracker.MaxWord)
+		}
+		s.mu.Unlock()
 		may := canTriage(r.Permission)
 		b := s.board(repo, repo, offers{labels: tracker.Plain(r.Labels.raw()), people: people, milestones: milestones, cut: r.Milestones.Total > len(r.Milestones.Nodes)}, !r.Archived, may && !r.Archived)
 		switch {
+		case moved != nil:
+			// A search does not follow the new name, so the board would look empty.
+			b.Can.Create, b.Can.Comment, b.Can.Bulk, b.Problem = false, false, "", tracker.As(moved).Message
 		case !r.HasIssues:
 			b.Problem = "Issues are turned off in this repository."
 		case r.Archived:

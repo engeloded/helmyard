@@ -53,7 +53,9 @@ type Event struct {
 
 // Repo is a repository.
 type Repo struct {
-	Name       string   `json:"name"`
+	Name string `json:"name"`
+	// Was is the name before a rename or a transfer. GraphQL follows it, and a search does not.
+	Was        string   `json:"was"`
 	Permission string   `json:"permission"`
 	Labels     []string `json:"labels"`
 	Milestones []string `json:"milestones"` // the open ones
@@ -305,7 +307,7 @@ func (w *World) run(kind string, of []field) (data any, failed string, silent bo
 	root := object{"__typename": "Query", "viewer": object{"__typename": "User", "login": w.Login}}
 	root["repository"] = resolver(func(args map[string]any) any {
 		for _, r := range w.Repos {
-			if strings.EqualFold(r.Name, fmt.Sprint(args["owner"], "/", args["name"])) {
+			if asked := fmt.Sprint(args["owner"], "/", args["name"]); strings.EqualFold(r.Name, asked) || strings.EqualFold(r.Was, asked) {
 				return w.repo(r)
 			}
 		}
