@@ -24,26 +24,18 @@ func (h *Host) removeHooks(ctx context.Context, m *manifest, p paths) error {
 		var err error
 		if login, err = h.LoginEnv(ctx); err != nil {
 			h.say("warning: your login shell could not be asked where Claude Code and Codex keep their files: %v.\n"+
-				"If your profile sets CLAUDE_CONFIG_DIR or CODEX_HOME, look for hooks of sessionbay in settings.json and hooks.json in those folders and for skills/sessionbay, and delete them.", err)
+				"If your profile sets CLAUDE_CONFIG_DIR or CODEX_HOME, look for hooks of sessionbay in settings.json and hooks.json in those folders and for skills/sessionbay-agent-sessions, and delete them.", err)
 		}
 	}
-	var looked []string
-	for _, getenv := range []func(string) string{
-		func(name string) string { return login[name] },
-		func(name string) string { return h.Env[name] },
-		func(string) string { return "" },
-	} {
+	for _, getenv := range h.environments(login) {
 		for _, file := range hooks.DefaultFiles(h.Home, getenv) {
 			if !slices.ContainsFunc(files, func(f hookFile) bool { return f.Path == file.Path }) && hooks.Mentioned(file.Path) {
 				files = append(files, hookFile{Harness: file.Harness, Path: file.Path})
 			}
 		}
-		for _, file := range agentskill.LinksLast(agentskill.DefaultFiles(h.Home, getenv)) {
-			if !slices.Contains(looked, file.Path) {
-				looked = append(looked, file.Path)
-				h.removeSkill(file, other)
-			}
-		}
+	}
+	for _, file := range h.skills(login) {
+		h.removeSkill(file, other)
 	}
 	for _, file := range files {
 		if other != "" && runs(file.Path, other) {
@@ -54,6 +46,47 @@ func (h *Host) removeHooks(ctx context.Context, m *manifest, p paths) error {
 		}
 	}
 	return nil
+}
+
+// environments are where the agents' folders can be named: the login shell, this terminal, and nowhere.
+func (h *Host) environments(login map[string]string) []func(string) string {
+	return []func(string) string{
+		func(name string) string { return login[name] },
+		func(name string) string { return h.Env[name] },
+		func(string) string { return "" },
+	}
+}
+
+// skills are all places where the skill for the agents can be.
+func (h *Host) skills(login map[string]string) []agentskill.File {
+	var out []agentskill.File
+	for _, getenv := range h.environments(login) {
+		for _, file := range agentskill.DefaultFiles(h.Home, getenv) {
+			if !slices.Contains(out, file) {
+				out = append(out, file)
+			}
+		}
+	}
+	return agentskill.LinksLast(out)
+}
+
+// updateSkills gives a skill that the user installed the text of this version. None is added, and an edited
+// one stays. It comes last and never fails an install: the agents can work with the old text.
+func (h *Host) updateSkills(ctx context.Context) {
+	login := map[string]string{}
+	if h.LoginEnv != nil {
+		if got, err := h.LoginEnv(ctx); err == nil {
+			login = got
+		}
+	}
+	for _, file := range h.skills(login) {
+		switch changed, err := agentskill.Update(file); {
+		case err != nil:
+			h.say("warning: %s is from another version and was not updated: %v", file.Path, err)
+		case changed:
+			h.say("updated the skill for agents: %s", file.Path)
+		}
+	}
 }
 
 // removeSkill takes out the skill for the agents. It names no program, so beside the program of another

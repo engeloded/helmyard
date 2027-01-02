@@ -109,7 +109,7 @@ func (in *installation) apply(ctx context.Context) error {
 		do   func(context.Context) error
 	}{
 		{"manifest", in.begin}, {"program", in.copyProgram}, {"hooks", in.installHooks},
-		{"service", in.startService},
+		{"service", in.startService}, {"skills", func(ctx context.Context) error { in.h.updateSkills(ctx); return nil }},
 	} {
 		if err := s.do(ctx); err != nil {
 			return err

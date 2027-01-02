@@ -43,10 +43,10 @@ func copies(t *testing.T, f File) int {
 func TestTheFoldersOfTheAgents(t *testing.T) {
 	env := map[string]string{"CLAUDE_CONFIG_DIR": "/c", "CODEX_HOME": "/x"}
 	files := DefaultFiles("/h", func(name string) string { return env[name] })
-	if files[0].Path != "/c/skills/sessionbay/SKILL.md" || files[1].Path != "/h/.agents/skills/sessionbay/SKILL.md" {
+	if files[0].Path != "/c/skills/sessionbay-agent-sessions/SKILL.md" || files[1].Path != "/h/.agents/skills/sessionbay-agent-sessions/SKILL.md" {
 		t.Error(files)
 	}
-	if files = DefaultFiles("/h", func(string) string { return "" }); files[0].Path != "/h/.claude/skills/sessionbay/SKILL.md" {
+	if files = DefaultFiles("/h", func(string) string { return "" }); files[0].Path != "/h/.claude/skills/sessionbay-agent-sessions/SKILL.md" {
 		t.Error(files)
 	}
 }
@@ -171,10 +171,10 @@ func TestSetupChangesOnlyWhatWasShown(t *testing.T) {
 
 // Every session pays for the first number, so the description stays short.
 func TestTheSkillStaysSmall(t *testing.T) {
-	if cost := CostOf(); cost.Always == 0 || cost.Always > 70 || cost.Used > 160 {
+	if cost := CostOf(); cost.Always == 0 || cost.Always > 90 || cost.Used > 440 {
 		t.Errorf("%+v", cost)
 	}
-	if !strings.HasPrefix(body, "---\nname: "+name+"\ndescription: ") {
+	if !strings.HasPrefix(body, "---\nname: "+name+"\ndescription: ") || !strings.Contains(body, "\nuser-invocable: false\n---\n") {
 		t.Error("the agents do not read this head")
 	}
 }

@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"crypto/sha256"
+	"fmt"
+	"github.com/engeloded/sessionbay/internal/agentskill"
 	"github.com/engeloded/sessionbay/internal/update"
 )
 
@@ -166,6 +169,52 @@ func TestWithoutServiceAndWithAnswersAtATerminal(t *testing.T) {
 }
 
 // Hooks are never installed or taken out but on the user's word, also by an upgrade.
+// An upgrade brings the skill up to date where the user has it, and only there.
+func TestAnUpgradeUpdatesTheSkillThatIsThere(t *testing.T) {
+	old := "the text of an earlier version\n"
+	old += fmt.Sprintf("<!-- sessionbay-skill %x -->\n", sha256.Sum256([]byte(old)))
+	old = strings.Replace(old, old[strings.LastIndex(old, "skill ")+14:], " -->\n", 1) // the mark has 8 digits of it
+	edited := "my words\n" + old
+	r := newRig(t)
+	named := filepath.Join(filepath.Dir(r.home), "claude of the login shell")
+	r.host.LoginEnv = func(context.Context) (map[string]string, error) {
+		return map[string]string{"CLAUDE_CONFIG_DIR": named}, nil
+	}
+	usual := agentskill.DefaultFiles(r.home, func(string) string { return "" })
+	inShell := agentskill.DefaultFiles(r.home, func(string) string { return named })[0]
+	r.check(r.install())
+	for _, file := range append(usual, inShell) {
+		if agentskill.Of(file).State != agentskill.StateMissing {
+			t.Errorf("an install added %s", file.Path)
+		}
+	}
+	r.write(inShell.Path, old)
+	r.write(usual[1].Path, edited)
+	if agentskill.Of(inShell).State != agentskill.StateOld || agentskill.Of(usual[1]).State != agentskill.StateEdited {
+		t.Fatalf("%+v %+v", agentskill.Of(inShell), agentskill.Of(usual[1]))
+	}
+	r.write(r.source, "program two")
+	r.check(r.install())
+	if agentskill.Of(inShell).State != agentskill.StateOK || !strings.Contains(r.out.String(), "updated the skill for agents: "+inShell.Path) {
+		t.Errorf("it was not updated: %+v\n%s", agentskill.Of(inShell), r.out)
+	}
+	if got, err := os.ReadFile(usual[1].Path); err != nil || string(got) != edited {
+		t.Errorf("the edited one was changed: %v %s", err, got)
+	}
+	if agentskill.Of(usual[0]).State != agentskill.StateMissing {
+		t.Error("the upgrade added a skill")
+	}
+	// What cannot be written is a warning, and the upgrade succeeds.
+	r.write(inShell.Path, old)
+	folder := filepath.Dir(inShell.Path)
+	r.check(os.Chmod(folder, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
+	r.check(r.install())
+	if os.Getuid() != 0 && !strings.Contains(r.out.String(), "was not updated: ") {
+		t.Errorf("it does not say that the old text stays:\n%s", r.out)
+	}
+}
+
 func TestTheHooksStayAsTheyAreWithoutTheFlag(t *testing.T) {
 	r := newRig(t)
 	claude, codex := filepath.Join(r.home, ".claude", "settings.json"), filepath.Join(r.home, ".codex", "hooks.json")
@@ -327,7 +376,7 @@ func TestAServiceThatDoesNotStartShowsItsJournal(t *testing.T) {
 	}
 }
 
-var installSteps = []string{"manifest", "program", "hooks", "unit", "linger", "enable", "service"}
+var installSteps = []string{"manifest", "program", "hooks", "unit", "linger", "enable", "service", "skills"}
 
 func TestCutOffAfterEachStepAndRunAgain(t *testing.T) {
 	cut := errors.New("cut")

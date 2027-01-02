@@ -105,7 +105,7 @@ test('a new install opens its setup, installs the hooks on a click and has Codex
   await page.getByRole('button', { name: 'Approve in Codex' }).click()
   await expect(page.getByText('The hooks are in place')).toBeVisible()
   // The skill costs tokens, so it comes only on a click of its own, and for that agent alone.
-  const skillOf = (folder: string) => inHome(folder, 'skills', 'sessionbay', 'SKILL.md')
+  const skillOf = (folder: string) => inHome(folder, 'skills', 'sessionbay-agent-sessions', 'SKILL.md')
   expect([skillOf('.claude'), skillOf('.agents')].some((file) => fs.existsSync(file))).toBe(false)
   const skill = page.getByRole('region', { name: 'Skill for agents (optional)' })
   await expect(skill).toContainText('It uses tokens')

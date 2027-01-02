@@ -84,19 +84,25 @@ A shell cannot be temporary.
 ### The skill for agents
 
 An agent that writes these commands from memory gets some of them wrong. `sessionbay skill install` gives Claude Code and Codex
-a skill of a few lines: what the command is for, the names of its commands, and to read their help first. The setup and
-Settings > Agents offer it too, with its whole text.
+a short skill: what SessionBay is, which commands there are, and to read their help first. It lets an agent find, message and wait
+for your other sessions also without being asked. It tells it to start or resume sessions, report progress or stop a session that it
+did not start only when you ask. The setup and Settings > Agents offer it too, with its whole text.
 
-It is optional and only you install it, since it uses tokens: its name and description, about 60 tokens, are in every session of
-the agent, also outside SessionBay. An agent that uses it reads about 140 more, and the help of the commands.
+The agents find the skill and decide by themselves when to read it. In Claude Code it is not in the menu of `/`, since it is nothing
+for you to start. Codex has no setting for that. Its sandbox hides SessionBay from the command, so Codex may ask you to let it run
+outside.
+
+It is optional and only you install it, since it uses tokens: its name and description, about 90 tokens, are in every session of
+the agent, also outside SessionBay. An agent that uses it reads about 440 more, and the help of the commands.
+Codex usually lists only the name of a skill, which is less.
 
 | Command | What it does |
 |---|---|
-| `sessionbay skill install [claude] [codex]` | Writes `skills/sessionbay/SKILL.md` in `~/.claude` (or `CLAUDE_CONFIG_DIR`) and in `~/.agents`, where Codex looks. Without a name it is for the agents found on this machine. Run it again when `sessionbay doctor` says that it is from another version |
+| `sessionbay skill install [claude] [codex]` | Writes `skills/sessionbay-agent-sessions/SKILL.md` in `~/.claude` (or `CLAUDE_CONFIG_DIR`) and in `~/.agents`, where Codex looks. Without a name it is for the agents found on this machine. An update of SessionBay updates it too, unless you edited it |
 | `sessionbay skill status` | Says whether it is there |
 | `sessionbay skill uninstall` | Removes it. `sessionbay uninstall` does so too |
 
-`--dry-run` only shows what would be done. Another skill with the name `sessionbay` is left alone, and a copy is kept of one that
+`--dry-run` only shows what would be done. Another skill with the same name is left alone, and a copy is kept of one that
 you edited. A link that you made there is not changed either.
 
 ## Reporting progress

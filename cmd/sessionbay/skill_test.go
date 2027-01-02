@@ -15,8 +15,8 @@ func TestSkillInstallStatusAndUninstall(t *testing.T) {
 	h := newHome(t)
 	bin := filepath.Join(h.dir, "bin")
 	h.more = []string{"SESSIONBAY_SESSION_PATH=" + bin, "PATH=" + bin}
-	claude := filepath.Join(h.dir, ".claude", "skills", "sessionbay", "SKILL.md")
-	codex := filepath.Join(h.dir, ".agents", "skills", "sessionbay", "SKILL.md")
+	claude := filepath.Join(h.dir, ".claude", "skills", "sessionbay-agent-sessions", "SKILL.md")
+	codex := filepath.Join(h.dir, ".agents", "skills", "sessionbay-agent-sessions", "SKILL.md")
 	there := func(path string) bool { _, err := os.Stat(path); return err == nil }
 	says := func(code int, want string, args ...string) {
 		t.Helper()
@@ -104,15 +104,13 @@ func TestHelpOfOneCommand(t *testing.T) {
 // What the skill tells the agents has to be true of this program.
 func TestTheSkillNamesWhatThereIs(t *testing.T) {
 	text := agentskill.Text()
-	names := regexp.MustCompile("`sessionbay ([a-z]+)").FindAllStringSubmatch(text, -1)
-	_, list, _ := strings.Cut(text, "Session commands: ")
-	list, _, _ = strings.Cut(list, "\n")
-	names = append(names, regexp.MustCompile("`([a-z]+)`").FindAllStringSubmatch(list, -1)...)
+	_, text, _ = strings.Cut(text, "\n---\n")
+	names := regexp.MustCompile("`([a-z]+)`").FindAllStringSubmatch(text, -1)
 	if len(names) < 13 {
 		t.Error("too few commands were found:", names)
 	}
 	for _, one := range names {
-		if one[1] != "help" && commands[one[1]] == nil {
+		if one[1] != "sessionbay" && commands[one[1]] == nil {
 			t.Errorf("there is no command %s", one[1])
 		}
 	}

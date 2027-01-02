@@ -29,7 +29,8 @@ import (
 var body string
 
 const (
-	name     = "sessionbay"
+	// name says what the skill is for, since Codex shows its model no more than the names.
+	name     = "sessionbay-agent-sessions"
 	fileName = "SKILL.md"
 	// mark starts the last line of the file. A hash of all before it follows, which tells a text of
 	// another version from one that the user edited.
@@ -114,7 +115,7 @@ func markOf(text []byte) string {
 
 // CostOf says what the skill takes, at about four characters a token.
 func CostOf() Cost {
-	head, _, _ := strings.Cut(strings.TrimPrefix(body, "---\n"), "\n---\n")
+	head, _, _ := strings.Cut(strings.TrimPrefix(body, "---\n"), "\nuser-invocable:") // the agents see what is before it
 	tens := func(text string) int { return (len(text)/4 + 9) / 10 * 10 }
 	// Codex lists the path too.
 	return Cost{Always: tens(head + "~/.agents/skills/" + name + "/" + fileName), Used: tens(Text())}
@@ -208,6 +209,15 @@ func Install(f File) error {
 		raw = nil
 	}
 	return hooks.Replace(f.Path, raw, []byte(Text()), 0o644)
+}
+
+// Update replaces the text of another version and says whether it did. Nothing else is touched: no skill
+// is added, and one that the user edited stays.
+func Update(f File) (bool, error) {
+	if Of(f).State != StateOld {
+		return false, nil
+	}
+	return true, Install(f)
 }
 
 // Remove takes the skill out, and its folder when nothing else is in it.

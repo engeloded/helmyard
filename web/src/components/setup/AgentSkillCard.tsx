@@ -34,7 +34,7 @@ export function AgentSkillCard() {
         {skill && (
           <>
             <p>
-              Tells an agent how to use the <code className="font-mono text-[13px]">sessionbay</code> command, so that it does not guess when you ask it to start another session, send it a message or report progress.
+              Tells an agent what SessionBay is and how to use its <code className="font-mono text-[13px]">sessionbay</code> command. It can then find your other sessions, message them and wait for them, also without being asked. It is told to start sessions and report progress only when you ask. Updates of SessionBay keep the skill current.
             </p>
             <p>
               <strong className="font-semibold">It uses tokens:</strong> about {skill.cost.always} in every session of the agent, also outside SessionBay, and about {skill.cost.used} more when the agent reads it. SessionBay works the same without it.

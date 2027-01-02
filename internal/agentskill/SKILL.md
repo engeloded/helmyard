@@ -1,8 +1,23 @@
 ---
-name: sessionbay
-description: The `sessionbay` command starts, lists, messages, waits for and stops agent sessions in SessionBay, and reports progress there. Use when the user asks for that.
+name: sessionbay-agent-sessions
+description: SessionBay runs the user's coding agents, each in its own session. Use its `sessionbay` command to find, message or wait for other sessions. Do so without asking, such as to tell one about a change that affects it. Start one only when the user asks.
+user-invocable: false
 ---
 
-Session commands: `list`, `show`, `launch`, `send`, `message`, `wait`, `events`, `stop`, `resume`, `keep`, `label`, `group`, `progress`.
-Before you use one, read `sessionbay COMMAND --help`. `sessionbay help` shows everything.
-Start, message or stop sessions only when the user asked for it.
+If `$SESSIONBAY_SESSION_ID` is set, you run in a session of SessionBay yourself. The command reaches all sessions there, of Claude Code, Codex and others. Your own tools for agents may not.
+
+Read `sessionbay COMMAND --help` before you first use a command. If `sessionbay` is not found, use `"$SESSIONBAY_BIN"`. If it says that no daemon is running, a sandbox may hide it from you: run the command outside the sandbox, with approval.
+
+Use these without asking, whenever they help. If your work affects another session, tell it:
+- `list`, `show`, `events`: the sessions, and what happened in them
+- `send`: write to a session. `message`: what became of it
+- `wait`: until a session finished or needs the user
+- `label`, `group`, `keep`: name or group your session, or keep a temporary one
+
+Use these only when the user or your instructions ask for it, as they cost many tokens, end work or change settings:
+- `launch`, `resume`: start a session, or bring one back
+- `progress`: report how far you are on the user's home page
+- `stop`: end a session. One that you launched you may stop yourself
+- `recovery`, `doctor`, `servers` and the rest of `sessionbay help`
+
+The receiver of a message is told your ID and how to answer. A session that you launch is not: if you need its result, say so in its prompt, with your ID. A message arrives once its receiver is idle, so end your turn to get an answer.
