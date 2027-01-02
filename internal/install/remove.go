@@ -57,10 +57,10 @@ func (h *Host) removeHooks(ctx context.Context, m *manifest, p paths) error {
 }
 
 // removeSkill takes out the skill for the agents. It names no program, so beside the program of another
-// home only the one in the usual folders of this home goes.
+// home only the one in the usual folders of this home goes, and not through a link that leads out of it.
 func (h *Host) removeSkill(file agentskill.File, other string) {
 	usual := agentskill.DefaultFiles(h.Home, func(string) string { return "" })
-	if other != "" && !slices.Contains(usual, file) {
+	if other != "" && (!slices.Contains(usual, file) || !inside(file.Path, h.Home)) {
 		if state := agentskill.Of(file).State; state != agentskill.StateMissing && state != agentskill.StateBlocked {
 			h.say("warning: %s stays: it can be for the SessionBay at %s", file.Path, other)
 		}
@@ -69,6 +69,19 @@ func (h *Host) removeSkill(file agentskill.File, other string) {
 	if err := agentskill.Remove(file); err != nil {
 		h.say("warning: %s stays: %v", file.Path, err)
 	}
+}
+
+// inside reports that the file is in the folder once all links are followed.
+func inside(file, folder string) bool {
+	file, err := filepath.EvalSymlinks(file)
+	if err != nil {
+		return false
+	}
+	if folder, err = filepath.EvalSymlinks(folder); err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(folder, file)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 // removeHooksOf takes them out of one file. A file that the install made and that is empty

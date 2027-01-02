@@ -91,8 +91,12 @@ func DefaultFiles(home string, getenv func(string) string) []File {
 // that the link is then looked at as it will be.
 func LinksLast(files []File) []File {
 	linked := func(f File) int {
-		if info, err := os.Lstat(filepath.Dir(f.Path)); err == nil && info.Mode()&fs.ModeSymlink != 0 {
-			return 1
+		dir := filepath.Dir(f.Path)
+		for range 3 { // the skill, the folder of all skills, and that of the agent
+			if info, err := os.Lstat(dir); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+				return 1
+			}
+			dir = filepath.Dir(dir)
 		}
 		return 0
 	}

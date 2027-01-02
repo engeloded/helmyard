@@ -408,6 +408,22 @@ func TestTheSkillThatCanBeOfTheOtherHomeStays(t *testing.T) {
 	}
 }
 
+func TestTheSkillOfTheOtherHomeStaysBehindALink(t *testing.T) {
+	r, first, second := twoHomes(t)
+	none := func(string) string { return "" }
+	r.check(agentskill.Install(agentskill.DefaultFiles(first, none)[0]))
+	r.check(os.RemoveAll(filepath.Join(second, ".claude")))
+	r.check(os.Symlink(filepath.Join(first, ".claude"), filepath.Join(second, ".claude")))
+	r.host.Home = second
+	r.check(r.uninstall(Removal{OtherHome: true}))
+	if !r.exists(agentskill.DefaultFiles(first, none)[0].Path) {
+		t.Error("the skill of the first home is gone")
+	}
+	if !strings.Contains(r.out.String(), agentskill.DefaultFiles(second, none)[0].Path+" stays") {
+		t.Errorf("it does not name the skill that stays:\n%s", r.out)
+	}
+}
+
 func TestTheHooksOfTheHomeThatWasCopiedStay(t *testing.T) {
 	r := newRig(t)
 	r.check(r.install())

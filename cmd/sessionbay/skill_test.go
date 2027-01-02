@@ -54,6 +54,21 @@ func TestSkillInstallStatusAndUninstall(t *testing.T) {
 	}
 	says(exitOK, claude+": nothing to change: ", "install", "claude", "codex")
 	says(exitOK, codex+": remove the skill", "uninstall")
+	// The same with one folder of all skills for both.
+	skills := func(file string) string { return filepath.Dir(filepath.Dir(file)) }
+	for _, folder := range []string{skills(claude), skills(codex)} {
+		if err := os.RemoveAll(folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(skills(codex), skills(claude)); err != nil {
+		t.Fatal(err)
+	}
+	says(exitOK, codex+": ", "install", "claude", "codex")
+	if !there(claude) || !there(codex) {
+		t.Error("it is not installed through the link")
+	}
+	says(exitOK, codex+": remove the skill", "uninstall")
 	says(exitUsage, "sessionbay skill install", "install", "cursor")
 	says(exitUsage, "sessionbay skill install")
 }

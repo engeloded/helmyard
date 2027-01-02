@@ -176,7 +176,7 @@ SessionBay session. Both `install` and `uninstall` refuse a data folder that bel
 `HOME` or `SESSIONBAY_DATA_DIR` is mostly set wrong then. If you do mean it, add `--other-home`. After such an install,
 updates need no flag, and each uninstall does, from either home. An uninstall ends the sessions and removes the remote
 access, VS Code, Chromium and the ticket engine for both homes. It leaves the files and hooks of the other one, and a skill
-for agents outside the usual folders of this home, but can stop its service: `sessionbay install` there starts it again.
+for agents that is not in the usual folders of this home, but can stop its service: `sessionbay install` there starts it again.
 `--purge` also deletes the shared data and the record of the other install, whose program, service and hooks you then have
 to remove by hand.
 
