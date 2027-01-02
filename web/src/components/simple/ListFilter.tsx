@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tip'
 import type { Listed, SessionSource } from '@/hooks/useSessionSource'
-import { hiddenWaits, isBlocked, onProject, onServer, waitCount } from '@/lib/sessionOrder'
+import { hiddenWaits, NO_PROJECT, onProject, onServer, waitCount } from '@/lib/sessionOrder'
 import { LOOKS } from '@/lib/sessionState'
 import { cn } from '@/lib/utils'
 
@@ -37,9 +37,12 @@ export const projectPart = (source: SessionSource, names: string[], value: strin
   all: 'All projects',
   value,
   onChoose,
-  options: names.map((name) => {
-    const { sessions } = onProject(source, name)
-    return { value: name, name, count: sessions.length, waits: sessions.filter(isBlocked).length }
+  options: [...names, NO_PROJECT].flatMap((key) => {
+    const of = onProject(source, key)
+    const count = of.sessions.length + of.outside.length
+    // "No project" is a choice while something is in it, and stays while it is the chosen one.
+    if (key === NO_PROJECT && count === 0 && value !== NO_PROJECT) return []
+    return [{ value: key, name: key === NO_PROJECT ? 'No project' : key, count, waits: waitCount(of) }]
   }),
 })
 

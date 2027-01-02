@@ -55,8 +55,8 @@ A wide window keeps the full session list in the sidebar beside the page:
   with a count for each. **X** shows all again, and a note says how many more need you while some are hidden. The choice is
   kept in this browser.
 - A session belongs to the project whose folder holds its folder, the deepest such one, also from a git worktree of it
-  elsewhere. A group is where its lead is, and without a lead where its oldest session is. One of no project is only under
-  **All projects**. Projects of one name on several servers count as one. **New session** starts in the chosen project's folder.
+  elsewhere. A group is where its lead is, and without a lead where its oldest session is. Those of no project are under
+  **No project**, which is there while there are any, also what waits from a session that SessionBay did not start. Projects of one name on several servers count as one. **New session** starts in the chosen project's folder.
 - With connected servers, each row names its server.
 - A server that is offline has an icon on that button and in its menu, and in the collapsed sidebar. **Try again** is
   below it in the menu. Choose the server to see why it is away. The page of one of its sessions says the same. Overview and

@@ -113,6 +113,37 @@ describe('the project filter', () => {
     expect(screen.getByRole('menuitemradio', { name: /^site/ }).querySelector('.text-warning-foreground')).toBeNull()
   })
 
+  it('shows those of no project, also what waits from outside the app', async () => {
+    world.snapshot = two({ needs_you: [waitOf({ ledger_id: 'gamma' }), waitOf({ key: 'y', name: 'by hand', outside: true })] })
+    const { list } = await show()
+    await openFilter('All sessions')
+    const option = screen.getByRole('menuitemradio', { name: /^No project\s*2\s*1\s*needs you$/ })
+    fireEvent.click(option)
+    expect(list).toHaveTextContent('delta')
+    expect(list).toHaveTextContent('by hand')
+    expect(list).not.toHaveTextContent('alpha')
+    expect(list).not.toHaveTextContent('gamma')
+    expect(screen.getByRole('button', { name: 'Filter: No project' })).toBeInTheDocument()
+    expect(localStorage.getItem('sessionbay-project-filter')).toBe('')
+  })
+
+  it('offers "No project" only while something is in it', async () => {
+    world.snapshot = two({ needs_you: [] })
+    world.snapshot.sessions = world.snapshot.sessions.filter(({ project }) => project)
+    await show()
+    await openFilter('All sessions')
+    expect(screen.queryByRole('menuitemradio', { name: /^No project/ })).toBeNull()
+  })
+
+  it('a chosen "No project" that has drained says so, and offers all again', async () => {
+    projectChoice.set('')
+    world.snapshot = two({ needs_you: [] })
+    world.snapshot.sessions = world.snapshot.sessions.filter(({ project }) => project)
+    const { list } = await show()
+    expect(screen.getByRole('button', { name: 'Filter: No project' })).toBeInTheDocument()
+    expect(list).toHaveTextContent('Nothing runs outside a project.')
+  })
+
   it('a remembered project that is gone means all', async () => {
     projectChoice.set('gone')
     world.snapshot = two()
