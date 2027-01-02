@@ -155,9 +155,30 @@ func TestAnIdleSessionCanBeMarkedUnreadAfterARestartOfItsAgent(t *testing.T) {
 		d.activity.now()[row.ID] != watcher.Finished {
 		t.Fatalf("marked: %+v, %q", waits, d.activity.now()[row.ID])
 	}
-	r.check(d.store.SeeTurn(row.ID, row.ConversationID, waits[0].TurnEnd))
-	r.check(d.observe(ctx))
+	// After a restart of the daemon nothing tells for a moment how it stands, and it is taken to work: the
+	// mark stays.
+	r.check(d.Close())
+	d, err = Start(ctx, r.opts)
+	r.check(err)
+	says := func(status string) {
+		t.Helper()
+		d.activity.claudeNow = func(string) map[string]harness.ClaudeProcess {
+			return map[string]harness.ClaudeProcess{row.ConversationID: {Status: status}}
+		}
+		r.check(d.observe(ctx))
+	}
+	says("later")
+	if !d.activity.heldNow()[row.ID] || d.activity.now()[row.ID] != watcher.Working {
+		t.Fatalf("not held: %q", d.activity.now()[row.ID])
+	}
+	says("idle")
+	if waits := d.Waits(); len(waits) != 1 || d.activity.now()[row.ID] != watcher.Finished {
+		t.Fatalf("after a held standing: %+v, %q", waits, d.activity.now()[row.ID])
+	}
+	// Work takes it away for good, also when no hook tells how the work ended.
+	says("busy")
+	says("idle")
 	if waits := d.Waits(); len(waits) != 0 || d.activity.now()[row.ID] != watcher.Idle {
-		t.Fatalf("seen: %+v, %q", waits, d.activity.now()[row.ID])
+		t.Fatalf("after work: %+v, %q", waits, d.activity.now()[row.ID])
 	}
 }

@@ -26,7 +26,7 @@ call a model.
 | State | When | Its mark |
 |---|---|---|
 | needs you | The agent asks a question, a permission or for a plan to be approved | amber diamond |
-| finished | Its turn ended and you have not looked since | orchid square |
+| finished | Its turn ended and you have not looked since, or you marked it unread | orchid square |
 | running | It works, or will be called again by its own work in the background | lit disc |
 | idle | None of these | empty ring |
 
@@ -38,7 +38,7 @@ device, it sends no alert if none has gone yet, and its pop-up on the device whe
 stays.
 
 **Mark unread** in the menu of an idle session puts it back in finished, as your own reminder: however its last turn ended, and
-also after a restart. It sends no alert. It stays until you open the session, and does not show while the agent works or asks.
+also after a restart. It sends no alert. It stays until you open the session or the agent works again, and does not show while the agent asks.
 
 A background command of Claude Code or of its subagents that goes on after a turn counts as running for up to an hour.
 

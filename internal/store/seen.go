@@ -59,6 +59,16 @@ func (s *Store) SeenTurns() (map[string]SeenTurn, error) {
 
 const schemaV17 = `ALTER TABLE seen_turns ADD COLUMN unread INTEGER NOT NULL DEFAULT 0 CHECK (unread IN (0, 1));`
 
+// ClearUnread takes a mark of a conversation away for good, once its agent works again.
+func (s *Store) ClearUnread(id, conversation string) error {
+	return s.write(func(tx *sql.Tx, _ string) error {
+		if _, err := tx.Exec(`UPDATE seen_turns SET unread=0 WHERE session_id=? AND conversation_id=?`, id, conversation); err != nil {
+			return fmt.Errorf("store: clear unread: %w", err)
+		}
+		return nil
+	})
+}
+
 // MarkUnread puts the conversation of a running session back in Finished, as of at, whether a turn of
 // it was seen or not. Within one conversation the time never goes back.
 func (s *Store) MarkUnread(id, conversation string, at time.Time) error {

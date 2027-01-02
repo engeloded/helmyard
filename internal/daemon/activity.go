@@ -217,12 +217,18 @@ func finishedTurns(asks []watcher.Ask, byID map[string]store.Session, seen map[s
 }
 
 // marked is what waits of a session that the user marked unread. last is its finished turn that is hidden,
-// if there is one: what the agent said then is said again, unless it was interrupted.
+// if there is one: it waits since that turn, and what the agent said then is said again, unless it was
+// interrupted. ID and TurnEnd are of the mark, so that a second mark is a wait of its own.
 func marked(row store.Session, was store.SeenTurn, last watcher.Ask) watcher.Ask {
 	ask := watcher.Ask{SessionID: row.ID, Conversation: row.ConversationID, Cwd: row.Cwd, Asks: marker.Message,
 		ID: was.TurnEndedAt.UTC().Format(time.RFC3339Nano), Since: was.TurnEndedAt, TurnEnd: was.TurnEndedAt, ReadAgain: true}
-	if last.Conversation == row.ConversationID && !last.Stopped {
-		ask.Prompt = last.Prompt
+	if last.Conversation == row.ConversationID {
+		if !last.TurnEnd.IsZero() {
+			ask.Since = last.TurnEnd
+		}
+		if !last.Stopped {
+			ask.Prompt = last.Prompt
+		}
 	}
 	return ask
 }

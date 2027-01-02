@@ -282,6 +282,10 @@ func TestAMarkedSessionIsFinishedOnceItIsIdle(t *testing.T) {
 	}
 	check("nothing on record", "idle", nil, watcher.Finished, true, "")
 	check("its turn", "idle", turn(mark.Add(-time.Second)), watcher.Finished, true, "Done.")
+	snap, _ := r.look(row, store.Run{}, turn(mark.Add(-time.Hour)), seen)
+	if got := snap.Asks[0]; !got.Since.Equal(mark.Add(-time.Hour)) || !got.TurnEnd.Equal(mark) || got.ID != mark.UTC().Format(time.RFC3339Nano) {
+		t.Errorf("since the turn, named by the mark: %+v", got)
+	}
 	check("interrupted", "idle", turn(mark.Add(time.Second), func(a *watcher.Ask) { a.Stopped = true }), watcher.Finished, true, "")
 	check("a newer turn", "idle", turn(mark.Add(time.Second)), watcher.Finished, false, "")
 	check("working", "busy", nil, watcher.Working, false, "")
