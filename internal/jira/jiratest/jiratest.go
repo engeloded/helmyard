@@ -128,6 +128,8 @@ type Fake struct {
 	behind     map[string]Ticket
 	hookPath   string
 	hook       func(http.ResponseWriter) bool
+	without    map[string][]string
+	moreTypes  int
 	reconciled []int64
 }
 
@@ -219,6 +221,19 @@ func (f *Fake) Reconciled() (out []int64) {
 func (f *Fake) OnPath(suffix string, do func(w http.ResponseWriter) (answered bool)) {
 	f.locked(func() { f.hookPath, f.hook = suffix, do })
 }
+
+// Without takes fields off a type of new tickets, by its id.
+func (f *Fake) Without(id string, fields ...string) {
+	f.locked(func() {
+		if f.without == nil {
+			f.without = map[string][]string{}
+		}
+		f.without[id] = fields
+	})
+}
+
+// MoreTypes gives every project that many more ticket types.
+func (f *Fake) MoreTypes(n int) { f.locked(func() { f.moreTypes = n }) }
 
 // PageSize makes the search answer in pages of n; 0 answers all at once.
 func (f *Fake) PageSize(n int) { f.locked(func() { f.pageSize = n }) }

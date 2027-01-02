@@ -231,9 +231,18 @@ func (f *Fake) read(name string, parts []string, answer func(int, any)) {
 		}
 		answer(http.StatusOK, m{"permissions": out})
 	case "GET types":
-		answer(http.StatusOK, m{"issueTypes": []m{{"id": "1", "name": "Task"}, {"id": "2", "name": "Bug"}, {"id": "3", "name": "Risk"}, {"id": "4", "name": "Sub-task", "subtask": true}}})
+		types := []m{{"id": "1", "name": "Task"}, {"id": "2", "name": "Bug"}, {"id": "3", "name": "Risk"}, {"id": "4", "name": "Sub-task", "subtask": true}}
+		for i := range f.moreTypes {
+			types = append(types, m{"id": strconv.Itoa(100 + i), "name": "Kind " + strconv.Itoa(i)})
+		}
+		answer(http.StatusOK, m{"total": len(types), "issueTypes": types})
 	case "GET type":
 		fields := []m{{"fieldId": "summary", "required": true}, {"fieldId": "issuetype", "required": true}, {"fieldId": "project", "required": true}, {"fieldId": "reporter", "required": true, "hasDefaultValue": true}}
+		for _, id := range []string{"description", "priority", "labels"} {
+			if !slices.Contains(f.without[parts[2]], id) {
+				fields = append(fields, m{"fieldId": id, "required": false})
+			}
+		}
 		if parts[2] == "3" {
 			fields = append(fields, m{"fieldId": "customfield_1", "required": true})
 		}
@@ -345,6 +354,13 @@ func (f *Fake) write(w http.ResponseWriter, r *http.Request, name string, parts 
 			said = m{"id": "1"}
 		}
 	case "POST issue":
+		kind, _ := body.Fields["issuetype"].(map[string]any)["name"].(string)
+		for _, id := range f.without[map[string]string{"Task": "1", "Bug": "2"}[kind]] {
+			if _, given := body.Fields[id]; given {
+				answer(http.StatusBadRequest, m{"errors": m{id: "not on the screen"}})
+				return
+			}
+		}
 		t = f.create(body.Fields, next == "cut")
 		status, said = http.StatusCreated, m{"id": strconv.FormatInt(number(t.Key), 10), "key": t.Key}
 	}

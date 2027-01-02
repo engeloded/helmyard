@@ -553,3 +553,31 @@ func (s *Source) round(t *testing.T) []tracker.Board {
 	}
 	return boards
 }
+
+// The form offers what some type has, and a field that the chosen one lacks is named.
+func TestFieldsThatATypeHasNot(t *testing.T) {
+	fake := newFake(t)
+	fake.Without("1", "priority", "description")
+	fake.Without("2", "description")
+	s := newSource(t, fake, true)
+	board := s.round(t)[1]
+	for id, want := range map[string]bool{tracker.FieldPriority: true, tracker.FieldLabels: true, tracker.FieldText: false} {
+		if f, _ := board.Field(id); f.New != want {
+			t.Errorf("%s is offered: %v", id, f.New)
+		}
+	}
+	_, err := s.Create(context.Background(), "SHOP", tracker.New{Fields: map[string][]string{"title": {"Fresh"}, "type": {"Task"}, "priority": {"High"}}})
+	if err == nil || tracker.As(err).Reason != tracker.Invalid || !strings.Contains(err.Error(), "no field Priority") || fake.Writes() != 0 {
+		t.Errorf("%v, %d writes", err, fake.Writes())
+	}
+}
+
+func TestMoreTypesThanAreLookedAt(t *testing.T) {
+	fake := newFake(t)
+	fake.MoreTypes(25)
+	s := newSource(t, fake, true)
+	board := s.round(t)[1]
+	if f, _ := board.Field(tracker.FieldType); len(f.Values) != 19 || !strings.Contains(board.WhyNot, "Not every ticket type") {
+		t.Errorf("%d types, %q", len(f.Values), board.WhyNot)
+	}
+}

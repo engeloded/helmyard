@@ -199,6 +199,9 @@ func (s *Source) Create(ctx context.Context, board string, n tracker.New) (track
 		}
 		fields["labels"] = names
 	}
+	if err := s.typed(board, one(tracker.FieldType), fields); err != nil {
+		return tracker.Made{}, err
+	}
 	defer s.outdate()
 	var full jira.Full
 	key, sending := "", false
@@ -229,6 +232,19 @@ func (s *Source) Create(ctx context.Context, board string, n tracker.New) (track
 	}
 	slices.Sort(out.Lost)
 	return out, nil
+}
+
+// typed refuses a field that the type has not, by its name: Jira would only say that it refuses the values.
+func (s *Source) typed(board, kind string, fields map[string]any) error {
+	s.mu.Lock()
+	lacks := s.lacks[board][kind]
+	s.mu.Unlock()
+	for id, name := range map[string]string{"description": "Description", "labels": "Labels", "priority": "Priority"} {
+		if _, given := fields[id]; given && slices.Contains(lacks, id) {
+			return tracker.Fail(tracker.Invalid, fmt.Sprintf("A ticket of the type %s has no field %s in Jira. Leave it empty, or choose another type.", tracker.Clean(kind, tracker.MaxWord), name))
+		}
+	}
+	return nil
 }
 
 // Comment adds one, as it was typed.

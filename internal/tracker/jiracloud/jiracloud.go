@@ -51,6 +51,8 @@ type Source struct {
 	priorities []string
 	// read is when each project was last read, by the start of that round.
 	read map[string]time.Time
+	// lacks are, by project and type, the fields that a new ticket has not.
+	lacks map[string]map[string][]string
 	// roundFor is set by tests only: how long a round of reading the projects may take.
 	roundFor time.Duration
 	reading  chan struct{} // closed when what is asked for is there, nil if nothing is
@@ -184,7 +186,7 @@ func (s *Source) readBoards(ctx context.Context, before []tracker.Board) (out []
 		s.priorities = priorities
 	}
 	if s.read == nil {
-		s.read = map[string]time.Time{}
+		s.read, s.lacks = map[string]time.Time{}, map[string]map[string][]string{}
 	}
 	round, read := s.tried, maps.Clone(s.read)
 	s.mu.Unlock()
@@ -217,6 +219,7 @@ func (s *Source) readBoards(ctx context.Context, before []tracker.Board) (out []
 			boards[key] = s.board(key, p.Name, p, false)
 			s.mu.Lock()
 			s.read[key] = round
+			s.lacks[key] = p.Lacks
 			s.mu.Unlock()
 			continue
 		}
@@ -289,14 +292,18 @@ func (s *Source) board(id, name string, p jira.Project, own bool) tracker.Board 
 	if types == nil {
 		types = []string{}
 	}
+	// The form is the same for every type, so a field is offered if one of them has it.
+	offered := func(id string) bool {
+		return len(types) == 0 || slices.ContainsFunc(types, func(t string) bool { return !slices.Contains(p.Lacks[t], id) })
+	}
 	b.Fields = []tracker.Field{
 		{ID: tracker.FieldTitle, Name: "Title", Kind: tracker.Line, Values: []string{}, Change: edit, New: true, Required: true},
 		{ID: tracker.FieldType, Name: "Type", Kind: tracker.Choice, Values: types, New: true, Required: true},
 		{ID: tracker.FieldStatus, Name: "Status", Kind: tracker.Choice, Values: statuses, Change: move, Bulk: move},
-		{ID: tracker.FieldPriority, Name: "Priority", Kind: tracker.Choice, Values: priorities, Change: edit, Bulk: edit, New: true},
-		{ID: tracker.FieldLabels, Name: "Labels", Kind: tracker.List, Values: []string{}, Change: edit, Bulk: edit, New: true},
+		{ID: tracker.FieldPriority, Name: "Priority", Kind: tracker.Choice, Values: priorities, Change: edit, Bulk: edit, New: offered("priority")},
+		{ID: tracker.FieldLabels, Name: "Labels", Kind: tracker.List, Values: []string{}, Change: edit, Bulk: edit, New: offered("labels")},
 		{ID: tracker.FieldPeople, Name: "Assignee", Kind: tracker.List, Values: []string{}},
-		{ID: tracker.FieldText, Name: "Description", Kind: tracker.Text, Values: []string{}, New: true},
+		{ID: tracker.FieldText, Name: "Description", Kind: tracker.Text, Values: []string{}, New: offered("description")},
 	}
 	if edit || move {
 		b.Can.Bulk = tracker.Each
@@ -306,6 +313,10 @@ func (s *Source) board(id, name string, p jira.Project, own bool) tracker.Board 
 		b.WhyNot = readOnly
 	case !own && !p.Edit:
 		b.WhyNot = "Your login may not change tickets in this project."
+	}
+	if p.MoreTypes {
+		// A list of a board has no mark that it is cut short, so it is said here.
+		b.WhyNot = strings.TrimSpace(b.WhyNot + " Not every ticket type is offered for a new ticket: make one of another type in Jira.")
 	}
 	return b
 }

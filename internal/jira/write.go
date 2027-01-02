@@ -254,13 +254,17 @@ func (c *Client) Priorities(ctx context.Context, login Login) ([]string, error) 
 
 // Project is what a new ticket and a board of the project need to know.
 type Project struct {
-	Name     string
-	Types    []string // for a new ticket, without subtasks
-	Statuses []ProjectStatus
-	Create   bool
-	Edit     bool
-	Move     bool
-	Comment  bool
+	Name  string
+	Types []string // for a new ticket, without subtasks
+	// Lacks are, by type, the fields of description, priority and labels that a new ticket of it has not.
+	Lacks map[string][]string
+	// MoreTypes says that not every type was looked at.
+	MoreTypes bool
+	Statuses  []ProjectStatus
+	Create    bool
+	Edit      bool
+	Move      bool
+	Comment   bool
 }
 
 // ProjectStatus is one of a project's, with its category.
@@ -272,25 +276,31 @@ var given = []string{"project", "issuetype", "summary", "description", "priority
 // maxTypes bounds the types that are asked about, each with a request of its own.
 const maxTypes = 20
 
-// creatable are the types whose required fields are all given.
-func (c *Client) creatable(ctx context.Context, login Login, project string) ([]string, error) {
+// optional are the fields of a new ticket that a type may be without.
+var optional = []string{"description", "priority", "labels"}
+
+// creatable sets the types whose required fields are all given, what each of them is without, and
+// whether there are more types than were looked at.
+func (c *Client) creatable(ctx context.Context, login Login, project string, out *Project) error {
 	path := "/rest/api/3/issue/createmeta/" + url.PathEscape(project) + "/issuetypes"
+	type kind struct {
+		ID      string `json:"id"`
+		Name    string `json:"name"`
+		Subtask bool   `json:"subtask"`
+	}
 	var types struct {
-		Types []struct {
-			ID      string `json:"id"`
-			Name    string `json:"name"`
-			Subtask bool   `json:"subtask"`
-		} `json:"issueTypes"`
+		Total int    `json:"total"`
+		Types []kind `json:"issueTypes"`
 	}
 	if err := c.do(ctx, login, http.MethodGet, path, nil, &types); err != nil {
-		return nil, err
+		return err
 	}
-	var out []string
-	for _, t := range types.Types[:min(len(types.Types), maxTypes)] {
+	all := len(types.Types)
+	usable := slices.DeleteFunc(types.Types, func(t kind) bool { return t.Subtask || Clean(t.Name, maxText) == "" })
+	out.MoreTypes = types.Total > all || len(usable) > maxTypes
+	out.Lacks = map[string][]string{}
+	for _, t := range usable[:min(len(usable), maxTypes)] {
 		name := Clean(t.Name, maxText)
-		if t.Subtask || name == "" {
-			continue
-		}
 		var fields struct {
 			Total  int `json:"total"`
 			Fields []struct {
@@ -300,17 +310,25 @@ func (c *Client) creatable(ctx context.Context, login Login, project string) ([]
 			} `json:"fields"`
 		}
 		if err := c.do(ctx, login, http.MethodGet, path+"/"+url.PathEscape(t.ID)+"?maxResults=200", nil, &fields); err != nil {
-			return nil, err
+			return err
 		}
 		asks := fields.Total > len(fields.Fields) // one that is not seen could be required
+		has := []string{}
 		for _, f := range fields.Fields {
 			asks = asks || f.Required && !f.HasDefault && !slices.Contains(given, f.ID)
+			has = append(has, f.ID)
 		}
-		if !asks {
-			out = append(out, name)
+		if asks {
+			continue
+		}
+		out.Types = append(out.Types, name)
+		for _, field := range optional {
+			if !slices.Contains(has, field) {
+				out.Lacks[name] = append(out.Lacks[name], field)
+			}
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // may asks what the login can do in one place.
@@ -358,7 +376,7 @@ func (c *Client) Project(ctx context.Context, login Login, key string, write boo
 	}
 	out := Project{Name: Clean(about.Name, maxText), Create: have["CREATE_ISSUES"], Edit: have["EDIT_ISSUES"], Move: have["TRANSITION_ISSUES"], Comment: have["ADD_COMMENTS"]}
 	if out.Create && write {
-		if out.Types, err = c.creatable(ctx, login, key); err != nil {
+		if err = c.creatable(ctx, login, key, &out); err != nil {
 			return Project{}, err
 		}
 	}
