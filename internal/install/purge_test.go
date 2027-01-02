@@ -330,9 +330,9 @@ func TestACopiedHomeCanTakeANewDataFolder(t *testing.T) {
 	r.check(os.CopyFS(to, os.DirFS(r.home)))
 	r.host.Home = to
 	r.host.Env["SESSIONBAY_DATA_DIR"] = filepath.Join(to, "new data")
-	if err := r.install(); err != nil && strings.Contains(err.Error(), "belongs to") {
-		t.Error(err)
-	}
+	service := false // the copied unit names the folders of the old home, and is refused for that
+	r.options.Service = &service
+	r.check(r.install())
 }
 
 // The folders of an install stay known to a shell that lacks the variables, also after it.
