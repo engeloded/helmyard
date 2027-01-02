@@ -27,3 +27,20 @@ func TestBoardsOfAProjectThatLeftAreNotSent(t *testing.T) {
 		}
 	}
 }
+
+func TestBoardsInAnyFolderOfAProjectCount(t *testing.T) {
+	home := t.TempDir()
+	c, err := config.Parse([]byte(`projects:
+  own: {folder: ~/own, folders: [~/left/mine], tasks: {mode: builtin}}
+  left: {folder: ~/left, folders: [~/more], tasks: {mode: "off"}}
+`), filepath.Join(home, "config.yaml"), home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	skips := leftBoards(c)
+	for folder, want := range map[string]bool{"left/mine": false, "left/web": true, "more": true} {
+		if got := skips(filepath.Join(home, folder)); got != want {
+			t.Errorf("%s: %v", folder, got)
+		}
+	}
+}

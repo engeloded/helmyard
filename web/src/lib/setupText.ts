@@ -24,6 +24,8 @@ export const NO_TASKS: TasksChoice = { mode: 'off', site: '', cloudId: '', email
 export interface ProjectDraft {
   name: string
   folder: string
+  /** More folders of the project, beside the main one. */
+  folders: string[]
   tasks: TasksChoice
   /** The file has it under this key, which the setup therefore cannot change. */
   saved?: boolean
@@ -76,7 +78,7 @@ export const draftOf = (settings: SetupSettings, fields: ConfigField[], defaultA
   hideDetails: settings.alerts.hide_titles,
   updateCheck: settings.updates.check,
   palette: settings.theme.palette,
-  projects: settings.projects.map(({ name, folder, tasks }) => ({ name, folder, tasks: choiceOf(tasks), saved: true })),
+  projects: settings.projects.map(({ name, folder, folders = [], tasks }) => ({ name, folder, folders, tasks: choiceOf(tasks), saved: true })),
   listen: readListen(settings.listen),
   ntfy: ntfyOf(settings),
   publicUrl: settings.public_url,
@@ -170,6 +172,11 @@ export function applyDraft(text: string, settings: SetupSettings, draft: Draft, 
     if (old?.folder !== folder) {
       next = setValue(next, ['projects', name, 'folder'], folder)
       changes.push({ what: `Tickets of ${name} open in`, is: folder })
+    }
+    const { folders } = project
+    if (!same(folders, old?.folders ?? [])) {
+      next = setValue(next, ['projects', name, 'folders'], folders.length > 0 ? folders : undefined)
+      changes.push({ what: `More folders of ${name}`, is: folders.join(', ') || 'none' })
     }
     const tickets = applyTasks(next, project, old?.tasks)
     next = tickets.text
@@ -286,6 +293,7 @@ export function wrongDraft({ projects, listen, ntfy, wrapper }: Draft, agents: s
   if (!isPort(listen.port)) return 'The port is a number from 1 to 65535.'
   if (listen.host === '') return 'Enter the address to listen at.'
   if (projects.some(({ name, folder }) => (name === '') !== (folder === ''))) return 'Each project needs its key and its folder.'
+  if (projects.some(({ folder, folders }) => folder === '' && folders.length > 0)) return 'A project with more folders needs its first one, the main folder.'
   const names = projects.map(({ name }) => name).filter(Boolean)
   return new Set(names).size < names.length ? 'Two projects have the same key.' : ''
 }

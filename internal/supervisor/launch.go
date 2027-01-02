@@ -347,6 +347,7 @@ func (s *Supervisor) env(spec AgentSpec, row store.Session, runID string) (env m
 func (s *Supervisor) start(ctx context.Context, row store.Session, run store.Run, spec AgentSpec) (store.Session, error) {
 	startErr := s.withLease(ctx, func() error { return s.cfg.Store.RenewStart(row.ID, run.ID) }, func(ctx context.Context) error {
 		env, unset := s.env(spec, row, run.ID)
+		s.addTasksProject(ctx, env, row)
 		s.addReportEnv(env, row.ID, run.Argv)
 		command, err := envelope.Write(s.launch, envelope.Launch{RunID: run.ID, Argv: run.Argv, Cwd: row.Cwd, Env: env, Unset: unset})
 		if err != nil {

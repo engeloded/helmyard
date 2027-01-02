@@ -22,6 +22,9 @@ permissions: ask                  # ask | accept_edits | plan | auto | yolo
 
 projects:
   shop: { folder: ~/code/shop }
+  office:
+    folder: ~/work/office         # the main folder: it can hold many repositories
+    folders: [~/work/billing, ~/oss/forms]  # more folders of the same project
 
 recovery:
   default: resume                 # resume | continue | ask | off
@@ -76,6 +79,17 @@ These are the defaults, also in Settings, General.
 On the normal screen neither Claude Code nor Codex offers its side pane. So what SessionBay reads from the side pane is there only
 with `agent_screen: agent`.
 
+## Projects and folders
+
+`folder` is the project's main one, and where its sessions open unless you choose another. If several repositories belong to one
+project, either give a folder that holds them all, or name the others under `folders`, or both. Settings, Projects has a list for
+them, and the browser setup too.
+
+- A session belongs to the project that has its folder, or a folder around it, also from a git worktree of a repository there.
+  Of two folders inside each other the inner one counts, whichever project it is of.
+- A folder that is in two projects belongs to the one with tickets, else to the first in the file. You are warned of that.
+- A folder that is gone is not offered any more, and you are warned. It stays in the file until you take it out.
+
 ## Tickets
 
 A project has no tickets until it names a source: SessionBay Tasks, Jira Cloud or GitHub Issues. The
@@ -83,8 +97,8 @@ A project has no tickets until it names a source: SessionBay Tasks, Jira Cloud o
 of each project and offers SessionBay Tasks, Jira or none. GitHub Issues is chosen in Settings, Projects, or in the file.
 Another choice later removes no board and no ticket.
 
-Each project has its own source and login, and several work at the same time. These keys are under `projects.NAME.tasks`, and the
-project needs its `folder`:
+Each project has its own source and login, and several work at the same time. All [folders of a project](#projects-and-folders)
+share its tickets. These keys are under `projects.NAME.tasks`, and the project needs its `folder`:
 
 | Key | Default | For | Meaning |
 |---|---|---|---|
@@ -108,8 +122,11 @@ projects:
     tasks: { mode: builtin }
 ```
 
-It needs [its install](install.md#sessionbay-tasks), and a board in the folder, made once with
-`sessionbay taskctl project add shop --root ~/work/shop --database`. It shows the boards whose folder is in that of the project.
+It needs [its install](install.md#sessionbay-tasks), and a board in a folder of the project, made once with
+`sessionbay taskctl project add shop --root ~/work/shop --database`. It shows the boards whose folder is one of the project's or
+in one. One board can serve all folders: a session in another folder of the project can be about its tickets too, as long as no
+second board of the project has keys with the same start. `taskctl` finds that board there by itself, if the session is about a ticket
+of it or the project has no other.
 It needs neither `boards` nor `write`.
 
 ### Jira Cloud
@@ -148,10 +165,10 @@ the repositories in `boards`.
 
 ### Sessions and folders
 
-A session belongs to the project whose folder it is in, also from a worktree of its repository; of two folders inside each other,
-the inner one counts. So a session can only be about a ticket of its own project, and the same key in another project is another
-ticket. Two projects with a source cannot share a folder. Worktrees are known of the repository that the project's folder is in,
-and of those up to four folders below it (the first 2000 folders are looked through, and none inside a linked worktree or a
+A session can only be about a ticket of its own [project](#projects-and-folders), and the same key in another project is another
+ticket. It can start in any folder of the project. The start of a ticket offers the folder that was last used for it, else the main
+one or that of its board. Two projects with a source cannot share a folder. Worktrees are known of the repositories that the
+project's folders are in, and of those up to four folders below them (the first 2000 folders below each are looked through, and none inside a linked worktree or a
 submodule); one that was moved without `git worktree move` needs `git worktree repair`. A session keeps the project that it was
 linked in: if its folder belongs to another one after a change of the configuration, or the project has a new name, its ticket is
 no more than a key until you link it again.
@@ -187,7 +204,7 @@ projects:
 ```
 
 Without `boards` a project lists the tickets of every Jira project. One whose key starts with the name of another
-project that has its own folder, such as `CD-5` above, never opens in this project's folder by itself: give that project
+project that has its own folder, such as `CD-5` above, never opens in a folder of this project by itself: give that project
 its own tickets, as above.
 
 ### Actions

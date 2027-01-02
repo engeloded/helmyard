@@ -180,7 +180,7 @@ export function SetupPage() {
   // A wrapper is checked where it is typed: the daemon takes no agent whose program it cannot find.
   const next = async () => {
     // One that was warned of is kept when the user goes on.
-    const folders = name === 'Projects' ? (draft?.projects ?? []).map(({ folder }) => folder).filter((folder) => folder !== '' && !badFolders[folder]) : []
+    const folders = name === 'Projects' ? (draft?.projects ?? []).flatMap(({ folder, folders }) => [folder, ...folders]).filter((folder) => folder !== '' && !badFolders[folder]) : []
     if (folders.length > 0) {
       setLooking(true)
       const found = await wrongFolders(folders)

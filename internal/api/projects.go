@@ -9,13 +9,18 @@ import (
 
 	"github.com/engeloded/sessionbay/internal/gitview"
 	"github.com/engeloded/sessionbay/internal/overview"
+	"github.com/engeloded/sessionbay/internal/tracker"
 )
 
 // ProjectFolder is a project of the configuration, by which the page can filter.
 type ProjectFolder struct {
-	Name   string `json:"name"`
-	Folder string `json:"folder"`
+	Name string `json:"name"`
+	// Folder is the main one, Folders are the others.
+	Folder  string   `json:"folder"`
+	Folders []string `json:"folders,omitempty"`
 }
+
+func (p ProjectFolder) all() []string { return append([]string{p.Folder}, p.Folders...) }
 
 // projectCache keeps which project a folder belongs to: the list is read far too often to look at
 // the files of each session every time.
@@ -24,69 +29,101 @@ type projectCache struct{ byFolder sync.Map }
 func (s *Server) projectFolders() []ProjectFolder {
 	var out []ProjectFolder
 	for _, name := range s.cfg.Config.ProjectOrder {
-		if folder := s.cfg.Config.Projects[name].Folder; folder != "" {
-			out = append(out, ProjectFolder{Name: name, Folder: folder})
+		if p := s.cfg.Config.Projects[name]; p.Folder != "" {
+			out = append(out, ProjectFolder{Name: name, Folder: p.Folder, Folders: p.Folders})
 		}
 	}
 	return out
 }
 
-// projectPlaces are the projects with their folders free of links, and whether all answered in time.
-// One that did not has its folder as configured.
-func (s *Server) projectPlaces() ([]ProjectFolder, bool) {
-	projects := s.projectFolders()
-	looks := make([]*job[string], len(projects))
-	for i, project := range projects {
-		looks[i] = s.looks.places.run(project.Folder, func() string {
-			s.looks.touching(project.Folder)
-			return filepath.Join(gitview.RealPath(project.Folder))
-		})
+// projectPlace is one folder of a project.
+type projectPlace struct {
+	project string
+	// at is the folder without links, and name what tracker.RealFolder calls it: of a linked worktree the same
+	// place of its main checkout.
+	at, name string
+	// tickets says that the project has some.
+	tickets bool
+}
+
+// projectPlaces are the folders of all projects in the order of the file, and whether all answered in time. One that
+// did not is as configured.
+func (s *Server) projectPlaces() ([]projectPlace, bool) {
+	var places []projectPlace
+	var looks []*job[projectPlace]
+	for _, project := range s.projectFolders() {
+		_, err := s.cfg.Tickets.Named(project.Name)
+		// One job for each folder, so that one that hangs holds up no other.
+		for _, folder := range project.all() {
+			own := filepath.Clean(folder)
+			places = append(places, projectPlace{project.Name, own, own, err == nil})
+			looks = append(looks, s.looks.places.run(folder, func() projectPlace {
+				s.looks.touching(folder)
+				return projectPlace{at: filepath.Join(gitview.RealPath(folder)), name: tracker.RealFolder(folder)}
+			}))
+		}
 	}
-	places, all := make([]ProjectFolder, len(projects)), true
-	for i, project := range projects {
+	all := true
+	for i, look := range looks {
 		// From its start: one that hangs is not waited for again.
-		ctx, cancel := context.WithDeadline(context.Background(), looks[i].since.Add(placeWait))
-		folder, ok := looks[i].wait(ctx)
+		ctx, cancel := context.WithDeadline(context.Background(), look.since.Add(placeWait))
+		found, ok := look.wait(ctx)
 		cancel()
 		if !ok {
-			folder, all = filepath.Clean(project.Folder), false
+			all = false
+			continue
 		}
-		places[i] = ProjectFolder{Name: project.Name, Folder: folder}
+		places[i].at, places[i].name = found.at, found.name
 	}
 	return places, all
 }
 
-// projectOf is the name of the project that cwd belongs to, "" for none: the one whose folder holds
-// it, or holds the same place of the main checkout when cwd is in a worktree. The deepest folder wins.
+// projectOf is the name of the project that cwd belongs to, "" for none: the one with the deepest folder around it. A
+// linked worktree belongs where its main checkout does, and where it lies itself only if that is in no project. Of two
+// with the same folder, the one with tickets, else the first. So tracker.Projects.Of says too. Only a worktree that is
+// the folder of a project has its sessions in that one here, also where another project has the main checkout.
 func (s *Server) projectOf(cwd string) string { return s.projectIn(cwd, s.projectPlaces) }
 
 // projectIn is projectOf with the answer of projectPlaces, which it asks for only when it has to.
-func (s *Server) projectIn(cwd string, projects func() ([]ProjectFolder, bool)) string {
+func (s *Server) projectIn(cwd string, projects func() ([]projectPlace, bool)) string {
 	if known, ok := s.finder.byFolder.Load(cwd); ok {
 		return known.(string)
 	}
-	var places []string
+	var own, main string
 	if filepath.IsAbs(cwd) {
-		places = []string{filepath.Join(gitview.RealPath(cwd))}
-		if main := gitview.MainPlace(cwd); main != "" {
-			places = append(places, main)
-		}
+		own, main = filepath.Join(gitview.RealPath(cwd)), gitview.MainPlace(cwd)
 	}
-	name, depth := "", 0
+	var best projectPlace
+	rank := 0
 	folders, all := projects()
-	for _, project := range folders {
-		for _, place := range places {
-			below, err := filepath.Rel(project.Folder, place)
-			if err == nil && below != ".." && !strings.HasPrefix(below, ".."+string(filepath.Separator)) && len(project.Folder) > depth {
-				name, depth = project.Name, len(project.Folder)
+	for _, place := range []string{main, own} {
+		for _, one := range folders {
+			if !tracker.Within(place, one.name) {
+				continue
 			}
+			near := 0
+			switch {
+			case tracker.Within(own, one.at):
+				near = 2
+			case tracker.Within(main, one.at):
+				near = 1
+			case !one.tickets: // the folder is another worktree
+				continue
+			}
+			better := cmp.Or(len(one.name)-len(best.name), near-rank)
+			if better > 0 || better == 0 && one.tickets && !best.tickets {
+				best, rank = one, near
+			}
+		}
+		if best.project != "" {
+			break
 		}
 	}
 	// The folder of one that did not answer may lead elsewhere.
 	if all {
-		s.finder.byFolder.Store(cwd, name)
+		s.finder.byFolder.Store(cwd, best.project)
 	}
-	return name
+	return best.project
 }
 
 // gatherProjects gives all of a group the project of its lead, the session that the others are the

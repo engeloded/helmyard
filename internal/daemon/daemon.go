@@ -276,6 +276,8 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		Env:       map[string]string{appdir.DataEnv: d.dataDir, "SESSIONBAY_BIN": executable},
 		Questions: d.asked.waits,
 		Login:     opts.Login,
+		// Asked at a start, when d.tickets is set.
+		TasksProject: d.tasksProject,
 	})
 	if err != nil {
 		return err

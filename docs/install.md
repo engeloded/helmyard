@@ -187,7 +187,9 @@ claude mcp add --scope user sessionbay-tasks -- ~/.local/bin/sessionbay taskctl 
 codex mcp add sessionbay-tasks -- ~/.local/bin/sessionbay taskctl mcp
 ```
 
-The server serves the board of the project whose folder the agent runs in.
+The server serves the board of the folder that the agent runs in. In a session of SessionBay in another folder of the same
+[project](configuration.md#projects-and-folders), it is the board of the session's ticket, else the project's only one.
+Codex passes that on only if the server's entry in its `config.toml` has `env_vars = ["SESSIONBAY_TASKS_PROJECT"]`.
 
 ## Uninstall
 

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -137,7 +138,16 @@ func (r *reader) projects(n *yaml.Node, f field) (map[string]Project, []string) 
 	var order []string
 	r.entries(n, f, func(name string, _, value *yaml.Node, at field) {
 		project := Project{Tasks: Tasks{Mode: TasksOff, MyTickets: defaultMyTickets}}
+		var extras []*yaml.Node // one for each of project.Folders
 		r.mapping(value, at, keys{
+			"folders": func(n *yaml.Node, f field) {
+				r.list(n, f, func(item *yaml.Node, value string) {
+					if dir, ok := r.folder(item, f, value); ok {
+						project.Folders, extras = append(project.Folders, dir), append(extras, item)
+						r.warnMissing(item, f, dir)
+					}
+				})
+			},
 			"folder": func(n *yaml.Node, f field) {
 				if text, ok := r.text(n, f); ok {
 					if dir, ok := r.folder(n, f, text); ok {
@@ -148,6 +158,15 @@ func (r *reader) projects(n *yaml.Node, f field) (map[string]Project, []string) 
 			},
 			"tasks": func(n *yaml.Node, f field) { r.tasks(n, f, &project.Tasks) },
 		})
+		// Only now: the main folder can come after the others in the file.
+		if project.Folder == "" && len(extras) > 0 {
+			r.fail(extras[0], at.child("folders"), "needs %s, the main one", at.child("folder").path)
+		}
+		for i, dir := range project.Folders {
+			if dir == project.Folder || slices.Contains(project.Folders[:i], dir) {
+				r.fail(extras[i], at.child("folders"), "%s is there twice", dir)
+			}
+		}
 		out[name] = project
 		order = append(order, name)
 	})
@@ -279,25 +298,69 @@ func (r *reader) checkTasks(c *Config) {
 		c.OldTasksWarning = fmt.Sprintf("%s:%d: tasks: each project has its own tickets now, so this does nothing; give each project whose tickets you want its own projects.NAME.tasks, with boards: [KEY] for its project in Jira", r.file, at.Line)
 		r.warnings = append(r.warnings, c.OldTasksWarning)
 	}
-	folders := map[string]string{}
+	folders := map[string]string{} // the project with tickets that has each real folder
 	for _, name := range c.ProjectOrder {
 		p := c.Projects[name]
 		at := field{path: "projects"}.child(name)
 		if p.Tasks.Mode != TasksOff {
 			r.checkSource(c, at, &p.Tasks)
-			switch real := tracker.RealFolder(p.Folder); {
-			case p.Folder == "":
+			if p.Folder == "" {
 				r.fail(r.at[at.path], at.child("folder"), "tickets need it: it says which sessions are of this project")
-			case folders[real] != "":
-				r.fail(r.at[at.child("folder").path], at.child("folder"), "is the folder of project %q too, and only one of them can have tickets", folders[real])
-			default:
-				folders[real] = name
+			}
+			for i, folder := range p.All() {
+				key := at.child("folder")
+				if i > 0 {
+					key = at.child("folders")
+				}
+				switch real := tracker.RealFolder(folder); folders[real] {
+				case "":
+					folders[real] = name
+				case name:
+				default:
+					r.fail(r.at[key.path], key, "is the folder of project %q too, and only one of them can have tickets", folders[real])
+				}
 			}
 		}
 		c.Projects[name] = p
 	}
+	r.warnShared(c, folders)
 	if !c.HasTasks() && len(c.Actions) > 0 {
 		r.warnings = append(r.warnings, r.file+": actions: they are for tickets, and no project has any: see projects.NAME.tasks")
+	}
+}
+
+// warnShared says of a folder that is in several projects which of them its sessions belong to: the one with tickets,
+// which ticketed names, else the first of the file.
+func (r *reader) warnShared(c *Config, ticketed map[string]string) {
+	in := map[string][]string{}
+	var order []string
+	for _, name := range c.ProjectOrder {
+		for _, folder := range c.Projects[name].All() {
+			// A worktree that is a folder of its own project keeps its sessions, so only links are followed.
+			real, err := filepath.EvalSymlinks(folder)
+			if err != nil {
+				real = folder
+			}
+			if in[real] == nil {
+				order = append(order, real)
+			}
+			if !slices.Contains(in[real], name) {
+				in[real] = append(in[real], name)
+			}
+		}
+	}
+	for _, real := range order {
+		// Two with tickets are an error already.
+		withTickets := 0
+		for _, name := range in[real] {
+			if c.Projects[name].Tasks.Mode != TasksOff {
+				withTickets++
+			}
+		}
+		if len(in[real]) > 1 && withTickets < 2 {
+			r.warnings = append(r.warnings, fmt.Sprintf("%s: projects: %s is a folder of %s: sessions there belong to %s",
+				r.file, real, strings.Join(in[real], " and "), cmp.Or(ticketed[tracker.RealFolder(real)], in[real][0])))
+		}
 	}
 }
 
@@ -341,7 +404,7 @@ func (r *reader) checkSource(c *Config, project field, t *Tasks) {
 	switch t.Mode {
 	case TasksBuiltin:
 		if len(t.Boards) > 0 {
-			r.warnings = append(r.warnings, r.file+": "+f.path+": with builtin, the boards are those of sessionbay taskctl in the project's folder, so this does nothing")
+			r.warnings = append(r.warnings, r.file+": "+f.path+": with builtin, the boards are those of sessionbay taskctl in the project's folders, so this does nothing")
 		}
 		valid = nil
 	case TasksJira:

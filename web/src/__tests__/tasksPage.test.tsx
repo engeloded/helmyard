@@ -18,6 +18,7 @@ vi.mock('../api/client', async () => {
   return {
     ...taskClient,
     getAgents: () => Promise.resolve(world.agents),
+    getFolderChoices: () => world.choices(),
     getAgentConfig: () => Promise.resolve(world.agentConfig),
     getAgentModels: (agent: string) => world.modelsOf(agent),
     launchSession: (request: unknown) => calls.launch(request),
@@ -587,6 +588,17 @@ describe('starting a ticket action', () => {
     expect(dialog).toHaveTextContent('which other people can write')
     expect(dialog).toHaveTextContent('Nothing is known for {type}')
     expect(within(dialog).getByRole('button', { name: "Use the action's prompt" })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['those of its project', [{ path: '/w', project: 'P' }, { path: '/w-api', project: 'P' }, { path: '/other', project: 'Q' }, { path: '/loose' }], ['/w', '/w-api']],
+    ['all, where the server names no project', [{ path: '/w' }, { path: '/loose' }], ['/w', '/loose']],
+  ])('offers as folders %s', async (_what, choices, offered) => {
+    world.choices = () => Promise.resolve(choices)
+    taskApi.prompt.mockResolvedValue(answer())
+    const { dialog, field } = await openStart()
+    fireEvent.click(field('Folder'))
+    await waitFor(() => expect(within(dialog).getAllByRole('option').map((one) => one.getAttribute('title')).filter((title) => title?.startsWith('/')).sort()).toEqual([...offered].sort()))
   })
 
   it('warns of ticket text and of missing values, and needs a folder', async () => {

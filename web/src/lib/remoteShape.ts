@@ -80,7 +80,7 @@ const progress = shape({
 
 const snapshot = shape({
   sessions: list(live), needs_you: list(wait), groups: list(group), progress: list(progress), recovery_count: number, unparseable_count: number, updated_at: time,
-  projects: maybe(list(shape({ name: text, folder: text }))),
+  projects: maybe(list(shape({ name: text, folder: text, folders: maybe(list(text)) }))),
 })
 
 const related = shape({

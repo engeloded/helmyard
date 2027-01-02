@@ -27,6 +27,7 @@ type Source struct {
 	listing  sync.Mutex // held while the projects are asked for
 	mu       sync.Mutex
 	projects []project
+	roots    []string // of every board on this machine, also those of other projects
 	stamped  string
 	boards   map[string]*kept
 	// good has each project as it was when its settings could be read last. It belongs to listing.
@@ -46,8 +47,8 @@ type kept struct {
 
 // About names the source.
 func (s *Source) About() tracker.About {
-	return tracker.About{ID: "builtin", Name: "SessionBay Tasks", Note: "Boards on this machine, in the folder of the project.",
-		None: "Make one with: `sessionbay taskctl project add NAME --root FOLDER --prefix KEY`, where FOLDER is the project's folder or one in it."}
+	return tracker.About{ID: "builtin", Name: "SessionBay Tasks", Note: "Boards on this machine, in the folders of the project.",
+		None: "Make one with: `sessionbay taskctl project add NAME --root FOLDER --prefix KEY`, where FOLDER is one of the project's folders or one in it."}
 }
 
 // Changed moves whenever a list may have changed.
@@ -77,11 +78,17 @@ func (s *Source) known(ctx context.Context) ([]project, error) {
 		return nil, err
 	}
 	projects = s.asLastKnown(projects)
+	var roots []string
+	for _, p := range projects {
+		if p.Root != "" {
+			roots = append(roots, p.Root)
+		}
+	}
 	// One with an error stays, so that the page can say what is wrong with it.
 	projects = slices.DeleteFunc(projects, func(p project) bool { return s.Owns != nil && (p.Root == "" || !s.Owns(p.Root)) })
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.projects, s.stamped, s.changed = projects, stamp, time.Now().UTC()
+	s.projects, s.roots, s.stamped, s.changed = projects, roots, stamp, time.Now().UTC()
 	return projects, nil
 }
 
@@ -327,7 +334,8 @@ func (s *Source) Comment(context.Context, string, string, string) error {
 }
 
 // Home finds the project by its board, or as the one whose folder holds the session's, the
-// deepest if several do. A key of another project's form is none of its tickets.
+// deepest if several do. A session in another folder of the project, such as a sibling repository, is
+// about the one board that has keys of that form. A key of another project's form is none of its tickets.
 func (s *Source) Home(board, key, folder string) (tracker.Home, bool) {
 	s.lookSometimes()
 	if board == "" {
@@ -350,6 +358,9 @@ func (s *Source) Home(board, key, folder string) (tracker.Home, bool) {
 			of = p
 		}
 	}
+	if board == "" && folder != "" && (of == nil || !of.has(key)) {
+		of = s.onlyWith(key)
+	}
 	if of == nil || !of.has(key) {
 		return tracker.Home{}, false
 	}
@@ -371,6 +382,49 @@ func (s *Source) Home(board, key, folder string) (tracker.Home, bool) {
 		home.Epic = k.board.ref(key) // it is in the group of its own tickets
 	}
 	return home, true
+}
+
+// onlyWith is the one board that has keys of that form, nil if none or several do: never a guess. One whose settings
+// cannot be read now counts if it could be it. The caller holds mu.
+func (s *Source) onlyWith(key string) *project {
+	var of *project
+	for i := range s.projects {
+		p := &s.projects[i]
+		if !p.has(key) && (p.Error == nil || p.Prefix != "") {
+			continue
+		}
+		if of != nil || p.Error != nil {
+			return nil
+		}
+		of = p
+	}
+	return of
+}
+
+// BoardFor is the board to name to a session whose folder is in no board's, so that taskctl there finds the one that
+// is meant: that of its ticket, else the only one. "" to name none, which also a folder of a board gets: the engine
+// finds that itself.
+func (s *Source) BoardFor(ctx context.Context, key, folder string) string {
+	projects, err := s.known(ctx)
+	if err != nil {
+		return ""
+	}
+	s.mu.Lock()
+	roots := s.roots
+	s.mu.Unlock()
+	real := tracker.RealFolder(folder)
+	if slices.ContainsFunc(roots, func(root string) bool {
+		return tracker.Within(folder, root) || tracker.Within(real, tracker.RealFolder(root))
+	}) {
+		return ""
+	}
+	if home, _ := s.Home("", key, folder); home.Board != "" {
+		return home.Board
+	}
+	if len(projects) == 1 && projects[0].Error == nil {
+		return projects[0].Name
+	}
+	return ""
 }
 
 // lookSometimes has the boards looked at in the background, so that the names of sessions follow.

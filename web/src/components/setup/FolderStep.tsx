@@ -1,5 +1,6 @@
 import { Plus } from 'lucide-react'
 import { FolderField } from '@/components/FolderField'
+import { FolderList } from '@/components/FolderList'
 import { inputClass } from '@/components/settings/inputClass'
 import { Button } from '@/components/ui/button'
 import { useFolderChoices } from '@/hooks/useFolderChoices'
@@ -33,14 +34,26 @@ export function FolderStep({ draft, onChange, wrong = {} }: { draft: Draft; onCh
               <input className={`${inputClass} !w-28 shrink-0 read-only:bg-muted read-only:text-muted-foreground`} readOnly={project.saved} aria-describedby={project.saved ? SAVED : undefined} aria-label="Key" placeholder="PROJ" value={project.name} onChange={(e) => setProject(i, { name: e.target.value.trim() })} {...plain} />
               <FolderField className={`${inputClass} font-mono md:text-[13px]`} aria-label="Folder" placeholder="~/code/project" value={project.folder} choices={choices} onPick={(folder) => setProject(i, { folder })} />
             </div>
-            {wrong[project.folder] && (
-              <p role="alert" className="break-words text-warning-foreground">
-                {project.folder}: {wrong[project.folder]}. No session can start there. Correct it, or press Next again to keep it.
-              </p>
-            )}
+            <FolderList
+              folders={project.folders}
+              besides={[project.folder]}
+              choices={choices}
+              project={project.name || undefined}
+              rowLabel={(at) => `Folder ${at + 2} of ${project.name || `project ${i + 1}`}`}
+              addLabel="Add another folder"
+              quiet
+              onChange={(folders) => setProject(i, { folders })}
+            />
+            {[...new Set([project.folder, ...project.folders])]
+              .filter((folder) => wrong[folder])
+              .map((folder) => (
+                <p key={folder} role="alert" className="break-words text-warning-foreground">
+                  {folder}: {wrong[folder]}. No session can start there. Correct it, or press Next again to keep it.
+                </p>
+              ))}
           </div>
         ))}
-        <Button variant="outline" size="sm" className="gap-1" onClick={() => onChange({ ...draft, projects: [...draft.projects, { name: '', folder: '', tasks: NO_TASKS }] })}>
+        <Button variant="outline" size="sm" className="gap-1" onClick={() => onChange({ ...draft, projects: [...draft.projects, { name: '', folder: '', folders: [], tasks: NO_TASKS }] })}>
           <Plus aria-hidden="true" className="h-4 w-4" />
           Add a project
         </Button>

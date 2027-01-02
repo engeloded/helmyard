@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -91,6 +92,40 @@ func (s *Server) promptTicket(ctx context.Context, p tracker.Project, board, key
 	return detail.Ticket
 }
 
+// lastFolder is the folder of the newest session about the ticket, also an ended one, that is still there and still of
+// the project, "" for none. A disk that hangs does not hold the answer.
+func (s *Server) lastFolder(ctx context.Context, p tracker.Project, board, key string) (string, error) {
+	rows, view, err := s.view()
+	if err != nil {
+		return "", err
+	}
+	slices.SortStableFunc(rows, func(a, b store.Session) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	space := known(ctx, p, board, key).Space
+	look, cancel := context.WithTimeout(ctx, choiceWait)
+	defer cancel()
+	for _, row := range rows {
+		// Only what can be about the ticket is looked at.
+		if row.LinkedElsewhere(p.Name) || row.TicketKey != key && (row.TicketKey != "" || row.GroupName != key && !strings.Contains(row.Label, key)) {
+			continue
+		}
+		there, _ := s.looks.there.run(row.Cwd, func() bool {
+			s.looks.touching(row.Cwd)
+			info, err := os.Stat(row.Cwd)
+			return err == nil && info.IsDir()
+		}).wait(look)
+		if !there {
+			continue
+		}
+		if of, ok := s.cfg.Tickets.Of(row.Cwd); !ok || of.Name != p.Name {
+			continue
+		}
+		if about, home := view.About(row); about == key && home.Space == space {
+			return row.Cwd, nil
+		}
+	}
+	return "", nil
+}
+
 // actionPrompt fills in an action's template for the user to edit. It starts nothing.
 func (s *Server) actionPrompt(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -143,7 +178,14 @@ func (s *Server) actionPrompt(w http.ResponseWriter, r *http.Request) {
 	// No folder is better than the one of other code.
 	cwd := ""
 	if ForeignTicket(c, p.Name, key) == "" {
-		cwd = ticketFolder(r.Context(), p, body.TicketBoard, key)
+		// Where this ticket was last worked on, else the folder of its board.
+		if cwd, err = s.lastFolder(r.Context(), p, body.TicketBoard, key); err != nil {
+			writeError(w, r, err)
+			return
+		}
+		if cwd == "" {
+			cwd = ticketFolder(r.Context(), p, body.TicketBoard, key)
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"prompt": out.Prompt, "agent": name, "cwd": cwd, "uses": out.Uses, "unfilled": out.Unfilled,

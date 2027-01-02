@@ -70,6 +70,15 @@ describe('LaunchDialog', () => {
     projectChoice.set('*')
   })
 
+  it('counts every folder of a project when the list shows those of none', async () => {
+    world.snapshot = snapshotOf([], { projects: [{ name: 'shop', folder: '/w/shop', folders: ['/w/api'] }, { name: 'site', folder: '/w/site' }] })
+    world.choices = () => Promise.resolve([{ path: '/w/api/x' }, { path: '/elsewhere', project: 'shop' }, { path: '/free' }])
+    projectChoice.set('')
+    const { field } = await open()
+    await waitFor(() => expect(field('Folder')).toHaveValue('/free'))
+    projectChoice.set('*')
+  })
+
   it('lists an agent that cannot be used, with why, and says it when that is the default', async () => {
     world.agents = {
       default: 'work',

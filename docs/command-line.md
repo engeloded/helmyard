@@ -76,7 +76,8 @@ These are for [SessionBay Tasks](features.md#tickets), the boards on this machin
 | `sessionbay taskctl create`, `update ID` | Make and change tickets |
 | `sessionbay taskctl mcp` | The MCP server for agents, on standard input and output |
 
-`taskctl` takes the project of the folder that you are in, or `--project`. `sessionbay taskctl --help` lists all, and
+`taskctl` takes the project of the folder that you are in, or `--project`. In a session of SessionBay it also finds the board in
+[another folder of the same project](configuration.md#sessionbay-tasks). `sessionbay taskctl --help` lists all, and
 [the design](tasks-design.md) describes import, publishing and backups.
 
 `sessionbay launch --ticket KEY` says which ticket a session is for, and `--action NAME` takes the agent and the reboot setting of

@@ -217,6 +217,26 @@ describe('SetupPage', () => {
     expect(await screen.findByRole('region', { name: 'Tasks' })).toBeInTheDocument()
   })
 
+  it('takes more folders of a project, looks at each and writes them', async () => {
+    api.getFolders.mockImplementation((path: string) => (path === '/gone' ? Promise.reject(new APIError('there is no such folder', 404)) : Promise.resolve({ path, folders: [] })))
+    api.saveConfig.mockResolvedValue(file())
+    await openAt(2)
+    press('Add a project')
+    fireEvent.change(screen.getByLabelText('Key'), { target: { value: 'AB' } })
+    press('Add another folder')
+    fireEvent.change(screen.getByLabelText('Folder 2 of AB'), { target: { value: '/gone' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('its key and its folder')
+    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/w/ab' } })
+    press('Next')
+    expect(await screen.findByRole('alert')).toHaveTextContent('/gone: there is no such folder')
+    press('Next')
+    await screen.findByRole('region', { name: 'Tasks' })
+    for (let i = 0; i < 6; i++) press('Next')
+    expect(screen.getByText('More folders of AB')).toBeInTheDocument()
+    press('Finish')
+    await waitFor(() => expect(api.saveConfig).toHaveBeenCalledWith('projects:\n  AB:\n    folder: /w/ab\n    folders: [/gone]\n', 'r1'))
+  })
+
   it('says at the alerts that push begins after the setup, and shows the device only where it runs', async () => {
     await openAt(4)
     fireEvent.click(screen.getByRole('switch', { name: 'Web push' }))
