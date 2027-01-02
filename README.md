@@ -53,7 +53,7 @@ _Made-up projects and stand-in agents. The [website](https://engeloded.github.io
 You need:
 
 - Linux on x86_64 with a systemd user session, or a Mac with an Apple or Intel processor
-- tmux 3.2 or later, bash and curl
+- tmux 3.2 or later, and bash
 - Claude Code, Codex or both, installed and logged in. Plain shells work without them.
 
 <!-- before-release: remove this note with the first release of SessionBay -->
@@ -79,7 +79,7 @@ On a server without a screen, `sessionbay login` also says how to open it
 A short setup opens in the browser. Please take the hooks it offers: they are how Claude Code and Codex tell SessionBay that
 they finished or need an answer.
 
-[Install, update and remove](docs/install.md) has the details, also for macOS and for an install by hand.
+[Install, update and remove](docs/install.md) has the details, also for macOS and for an install by hand, without curl.
 
 Coming from Helmyard? Once SessionBay is released, run this once: `curl -fsSL https://github.com/engeloded/sessionbay/releases/latest/download/migrate-from-helmyard.sh | sh`
 
