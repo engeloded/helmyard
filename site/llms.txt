@@ -11,7 +11,7 @@ Each agent runs in tmux as your own user, with your own Claude or Codex login. T
 
 Progress reports appear in Overview when an agent or script calls `sessionbay progress`. Agents need explicit instructions to report, and their reporting uses additional model tokens. A script can post updates without calling a model.
 
-The look is a cove with a lighthouse: each boat is an open session, and the lamp is lit while something needs the user. Themes: Bay (default), Fern (spring), Lagoon (summer), Lichen (autumn), Iris (winter), and the plain Paper and Graphite, each by day and by night. SessionBay can follow the seasons.
+The look is a cove with a lighthouse: each boat is an open session, up to eight, and the lamp is lit while something needs the user. Themes: Bay (default), Fern (spring), Lagoon (summer), Lichen (autumn), Iris (winter), and the plain Paper and Graphite, each by day and by night. SessionBay can follow the seasons.
 
 Also there: SessionBay's own terminal with searchable history, session groups, a resizable sidebar, changeable keyboard shortcuts, and temporary sessions that stop by themselves.
 
