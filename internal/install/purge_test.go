@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/engeloded/sessionbay/internal/agentname"
 	"github.com/engeloded/sessionbay/internal/remote"
 )
 
@@ -78,13 +79,14 @@ func TestPurgeFollowsLinkedFolders(t *testing.T) {
 	}
 }
 
-// Logins of websites and the names of sessions are data too.
+// What the daemon keeps of sessions and of Browser is data too, logins of websites among it.
 func TestPurgeDeletesWhatTheDaemonKeeps(t *testing.T) {
 	r := newRig(t)
 	data := filepath.Join(r.home, ".local", "share", "sessionbay")
+	r.check(agentname.Write(data, "one", agentname.Handover{Name: "a name"}))
 	for _, name := range []string{
-		"names/one.json", "browser/login/Cookies", "context-limits.json", "builtin-commands.json", "pulls-cache.json",
-		".pulls-cache-1", ".context-limits.json-1", ".builtin-commands.json-1",
+		"names/.name-1", "browser/profiles/1.2.3/work/Cookies", "browser/runtime/lock", "context-limits.json", "builtin-commands.json",
+		"builtin-commands.json.home/.claude/a", "pulls-cache.json", ".pulls-cache-1", ".context-limits.json-1", ".builtin-commands.json-1",
 	} {
 		r.write(filepath.Join(data, filepath.FromSlash(name)), "x")
 	}
@@ -92,6 +94,52 @@ func TestPurgeDeletesWhatTheDaemonKeeps(t *testing.T) {
 	r.check(r.purge("delete\n"))
 	if r.exists(data) {
 		t.Errorf("left %q", names(r.tree()))
+	}
+}
+
+// The data folder can be one that the user has other things in, also under the same plain words.
+func TestPurgeInASharedFolder(t *testing.T) {
+	r := newRig(t)
+	data, away := filepath.Join(r.home, "project"), filepath.Join(r.home, "away")
+	r.host.Env["SESSIONBAY_DATA_DIR"] = data
+	mine := []string{
+		"project/browser/src/main.ts", "project/names/girls.json", "project/names/list.txt", "project/names.txt", "project/browser-old/a",
+		"project/.pulls-cache", "project/context-limits.json.bak", "away/profiles/a",
+	}
+	for _, name := range mine {
+		r.write(filepath.Join(r.home, filepath.FromSlash(name)), `{"name": 1, "mine": true}`)
+	}
+	r.check(agentname.Write(data, "one", agentname.Handover{Name: "a name"}))
+	r.write(filepath.Join(data, "browser", "profiles", "1.2.3", "work", "Cookies"), "x")
+	r.check(os.Symlink(away, filepath.Join(data, "browser", "profiles", "1.2.3", "linked")))
+	r.check(r.install())
+	r.check(r.purge("delete\n"))
+	for _, name := range mine {
+		if !r.exists(filepath.Join(r.home, filepath.FromSlash(name))) {
+			t.Errorf("%s is gone", name)
+		}
+	}
+	for _, name := range []string{"browser/profiles", "names/one.json"} {
+		if r.exists(filepath.Join(data, filepath.FromSlash(name))) {
+			t.Errorf("%s is left", name)
+		}
+	}
+	if !strings.Contains(r.out.String(), "in "+filepath.Join(data, "browser")+": profiles") || !strings.Contains(r.out.String(), "stays: girls.json, list.txt") {
+		t.Errorf("%s", r.out)
+	}
+}
+
+// A link can lead to anybody's folder, and a file is no folder of SessionBay's.
+func TestPurgeLeavesALinkInPlaceOfAFolder(t *testing.T) {
+	r := newRig(t)
+	data, away := r.paths().data, filepath.Join(r.home, "away")
+	r.write(filepath.Join(away, "profiles", "a"), "mine")
+	r.write(filepath.Join(data, "names"), "mine")
+	r.check(os.Symlink(away, filepath.Join(data, "browser")))
+	r.check(r.install())
+	r.check(r.purge("delete\n"))
+	if !r.exists(filepath.Join(away, "profiles", "a")) || !r.exists(filepath.Join(data, "names")) || !strings.Contains(r.out.String(), "stays: browser, names") {
+		t.Errorf("%s", r.out)
 	}
 }
 
