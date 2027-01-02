@@ -30,7 +30,7 @@ vi.mock('../hooks/useSessionSource', async (original) => {
 import { SessionList } from '../components/simple/SessionList'
 import { foldChoice } from '../hooks/useFolds'
 import { filterChoice, projectChoice } from '../hooks/useServerFilter'
-import { STILL_MS } from '../hooks/useStill'
+import { STILL_MS, TAP_MS } from '../hooks/useStill'
 import { listedOf } from '../hooks/useSessionSource'
 import { told } from './told'
 
@@ -528,7 +528,7 @@ describe('the order while the pointer is in the list', () => {
     expect(within(list).getByRole('region', { name: 'Live' })).toContainElement(working)
     expect(working).toHaveFocus()
     expect(row(list, 'recent')).toBeInTheDocument()
-    fireEvent.pointerLeave(list)
+    fireEvent.pointerLeave(list, { pointerType: 'mouse' })
     expect(names(list)).toEqual([['Live', 'recent'], ['Idle', 'working']])
   })
 
@@ -552,7 +552,30 @@ describe('the order while the pointer is in the list', () => {
     snapshotNow(usual())
     expect(names(list)).toEqual(moved)
     expect(row(list, 'beta')).toHaveTextContent('Edit queue.py')
-    fireEvent.pointerLeave(list)
+    fireEvent.pointerLeave(list, { pointerType: 'mouse' })
+    expect(names(list)).toEqual(before)
+  })
+
+  it.each(['touch', 'pen'])('waits with a move until a tap by %s is over', async (pointerType) => {
+    world.snapshot = after()
+    const { list } = await show()
+    vi.useFakeTimers()
+    fireEvent.pointerDown(row(list, 'beta'), { pointerType })
+    snapshotNow(usual())
+    expect(names(list)).toEqual(moved)
+    fireEvent.pointerLeave(list, { pointerType })
+    expect(names(list)).toEqual(moved) // the click is still to come
+    act(() => void vi.advanceTimersByTime(TAP_MS))
+    expect(names(list)).toEqual(before)
+  })
+
+  it('moves at once when the finger scrolls instead', async () => {
+    world.snapshot = after()
+    const { list } = await show()
+    fireEvent.pointerDown(row(list, 'beta'), { pointerType: 'touch' })
+    snapshotNow(usual())
+    expect(names(list)).toEqual(moved)
+    fireEvent.pointerCancel(list, { pointerType: 'touch' })
     expect(names(list)).toEqual(before)
   })
 
