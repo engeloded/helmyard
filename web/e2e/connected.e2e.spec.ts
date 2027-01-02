@@ -3,7 +3,7 @@ import * as path from 'node:path'
 import { test, expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { claudeTalk, endsTurn, needsPermission, waits } from './chat-talk'
 import { startDaemon, stopDaemon } from './daemon'
-import { openSessionList, daemonApi, kill, launch, showTerminal, tmux } from './helpers'
+import { openSessionList, daemonApi, kill, launch, layersInHistory, showTerminal, tmux } from './helpers'
 import { fixtureSSHFingerprint, fixtureSSHPassword, twoServers } from './two-servers'
 
 // Two real daemons. Only ssh is a stand-in, which starts the bridge with the folders of the other one.
@@ -78,6 +78,7 @@ test('the sessions of a connected server are in the list, and one of them works 
       if (phone) await chooseServer(main, /my-vm/)
       else await chips.filter({ hasText: 'my-vm' }).click()
       if (!phone) await expect(page).toHaveURL(/\?server=[a-z0-9]{6}$/)
+      await layersInHistory(page, 0)
       await page.reload()
       await sessionLink.click()
 
@@ -254,6 +255,7 @@ test('the Settings list the server with its state and can remove it', async ({ b
         const said = await answer.json()
         await route.fulfill({ response: answer, json: { ...said, items: said.items.map((one: object) => ({ ...one, version: '0.1.0', update: 'there' })) } })
       })
+      await layersInHistory(page, 0)
       await page.reload()
       await expect(list.getByRole('button', { name: 'Look for an update of my-vm…' })).toBeVisible()
       await picture('settings-old')

@@ -126,7 +126,7 @@ func testResizeRefreshKeepsNewerContext(t *testing.T, interrupt string) {
 	if strings.HasPrefix(interrupt, "new document") {
 		view.p.documentEpoch++
 	}
-	view.p.keepImageLocked(newer, 2, 2, width, height)
+	view.p.keepImageLocked(newer, int(width), int(height), width, height)
 	manager.mu.Unlock()
 	still := frameTestImage(t, 0)
 	payload, err := json.Marshal(map[string]string{"data": base64.StdEncoding.EncodeToString(still)})
@@ -244,7 +244,7 @@ func TestResizeRefreshSkipsScreenshotForMatchingScreencast(t *testing.T) {
 	defer pipe.close()
 	view := managerFixtureView(manager, "resized", &chromium{pipe: pipe})
 	manager.mu.Lock()
-	view.p.keepImageLocked(frameTestImage(t, 0), 2, 2, 1200, 590)
+	view.p.keepImageLocked(frameTestImage(t, 0), 1200, 590, 1200, 590)
 	view.p.scheduleResizeRefreshLocked()
 	manager.mu.Unlock()
 	if err := commandRead.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
@@ -254,6 +254,30 @@ func TestResizeRefreshSkipsScreenshotForMatchingScreencast(t *testing.T) {
 	layout := readManagerCommand(t, reader, "Page.getLayoutMetrics", view.ID)
 	pipe.deliver(cdpMessage{ID: layout.ID, Result: json.RawMessage(`{"cssVisualViewport":{"clientWidth":1200,"clientHeight":590}}`)})
 	waitResizeRefresh(t, view)
+}
+
+func TestFrameMatchesViewport(t *testing.T) {
+	for _, step := range []struct {
+		name                  string
+		imageWidth, imageHigh int
+		width, height         float64
+		want                  bool
+	}{
+		{"as large as the page", 1200, 590, 1200, 590, true},
+		{"scaled down to the old window", 1000, 492, 1200, 590, false},
+		{"scaled down in its height", 1200, 590, 1200, 800, false},
+		{"scaled down after a small resize", 1200, 590, 1209, 594, false},
+		{"rounded to whole pixels", 1200, 590, 1200.6, 590.4, true},
+		{"a screen with more pixels", 2400, 1180, 1200, 590, true},
+		{"a page wider than the limit", 2400, 1350, 3840, 2160, true},
+		{"a page taller than the limit", 800, 1600, 1080, 2160, true},
+	} {
+		p := New(t.TempDir()).newPane("secret", step.name)
+		p.keepImageLocked(frameTestImage(t, 0), step.imageWidth, step.imageHigh, step.width, step.height)
+		if got := p.frameMatchesViewportLocked(step.width, step.height); got != step.want {
+			t.Errorf("%s: %v", step.name, got)
+		}
+	}
 }
 
 func waitResizeRefresh(t *testing.T, view *View) {

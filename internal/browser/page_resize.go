@@ -97,8 +97,14 @@ func (p *pane) captureResizedPageLocked(ctx context.Context, refresh *resizeRefr
 	return false
 }
 
+// Right after a resize, Chromium can send the page at its new size but scaled down to the old
+// window, and nothing better until the page paints again. A pixel is left for rounding.
 func (p *pane) frameMatchesViewportLocked(width, height float64) bool {
-	return len(p.frame) != 0 && math.Abs(p.frameViewportWidth-width) <= 1 && math.Abs(p.frameViewportHeight-height) <= 1
+	if len(p.frame) == 0 || math.Abs(p.frameViewportWidth-width) > 1 || math.Abs(p.frameViewportHeight-height) > 1 {
+		return false
+	}
+	scale := max(1, width/maxScreencastWidth, height/maxScreencastHeight)
+	return p.frameViewportWidth/p.pixelScaleX >= width/scale-1 && p.frameViewportHeight/p.pixelScaleY >= height/scale-1
 }
 
 func (p *pane) currentResizeRefreshLocked(refresh *resizeRefresh) bool {

@@ -90,9 +90,13 @@ def safari(root):
     driver = Safari(port)
     with process([SAFARIDRIVER, "-p", str(port)], root, "safaridriver") as child:
         wait_for_listener(child, lambda: driver.request("GET", "/status")["ready"], "safaridriver")
-        session = driver.request("POST", "/session", {
-            "capabilities": {"alwaysMatch": {"browserName": "safari"}},
-        })
+        try:
+            session = driver.request("POST", "/session", {
+                "capabilities": {"alwaysMatch": {"browserName": "safari"}},
+            })
+        except RuntimeError:
+            session_diagnostics()
+            raise
         driver.session = session["sessionId"]
         try:
             caps = session["capabilities"]
@@ -102,6 +106,21 @@ def safari(root):
             yield driver
         finally:
             driver.command("DELETE", "")
+
+
+def session_diagnostics():
+    """Now and then safaridriver waits 30 s for a Safari that has started. Only the system's log tells why."""
+    programs = '{"safaridriver", "webinspectord", "Safari"}'
+    try:
+        shown = subprocess.run(
+            ["/usr/bin/log", "show", "--last", "1m", "--style", "compact", "--predicate", f"process IN {programs}"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=60, check=False,
+        ).stdout.splitlines()
+    except (OSError, subprocess.SubprocessError) as error:
+        shown = [f"no system log: {error}"]
+    print("System log of the Safari start", *shown[:150], sep="\n", flush=True)
+    if len(shown) > 150:
+        print(f"... {len(shown)} lines, the last:", *shown[150:][-150:], sep="\n", flush=True)
 
 
 def require(condition, message):
@@ -268,9 +287,20 @@ def check_browser(driver, base, origin, marker):
     driver.type(driver.find(address), urlsplit(origin).netloc + "/blocked")
     driver.click(driver.find("button[type=submit]", "Go"))
     driver.click(driver.find("button", "Allow and open"))
-    until("normalized private fixture URL", lambda: driver.script(
-        "return document.querySelector(arguments[0])?.value === arguments[1];", address, origin + "/blocked"
-    ))
+    try:
+        until("normalized private fixture URL", lambda: driver.script(
+            "return document.querySelector(arguments[0])?.value === arguments[1];", address, origin + "/blocked"
+        ))
+    except RuntimeError:
+        try:
+            says = driver.script(
+                "return [document.querySelector(arguments[0])?.value, location.href,"
+                " ...[...document.querySelectorAll('[role=alert], [role=status]')].map(e => e.textContent)];", address
+            )
+        except (RuntimeError, OSError, http.client.HTTPException, ValueError, KeyError):
+            says = "nothing: unavailable"
+        print("The page says", says, flush=True)
+        raise
     wait_for_pixels(driver, (181, 29, 131))
 
     driver.click(driver.find(IMAGE))

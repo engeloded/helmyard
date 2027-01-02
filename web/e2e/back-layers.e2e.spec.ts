@@ -3,7 +3,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { asksOnScreen, claudeTalk, needsPermission, now, planText, sessionURL } from './chat-talk'
 import { start } from './model-talk'
-import { openSessionList, authenticate, inTerminal, kill, launch, loadState } from './helpers'
+import { openSessionList, authenticate, inTerminal, kill, launch, layersInHistory, loadState } from './helpers'
 
 // The Back button of the phone, or of the browser, closes what lies on top, one layer at a time.
 
@@ -68,6 +68,7 @@ test('Back closes the sheets of Chat, one layer at a time, and leaves nothing be
   // A reload forgets the sheet and keeps the way back.
   await commands.tap()
   await expect(sheet(page, 'Commands')).toBeVisible()
+  await layersInHistory(page, 1)
   await page.reload()
   await expect(log).toBeVisible()
   await expect(sheet(page)).toHaveCount(0)

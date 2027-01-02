@@ -15,9 +15,12 @@ func (m *pane) captureLocked(ctx context.Context, tgt *pageTarget) error {
 	return m.eventCallLocked(ctx, tgt.Session, "Page.startScreencast", screencastOptions())
 }
 
+// The screencast scales a larger page down to this.
+const maxScreencastWidth, maxScreencastHeight = 2400, 1600
+
 func screencastOptions() map[string]any {
 	return map[string]any{
-		"format": "jpeg", "quality": 75, "maxWidth": 2400, "maxHeight": 1600,
+		"format": "jpeg", "quality": 75, "maxWidth": maxScreencastWidth, "maxHeight": maxScreencastHeight,
 		"everyNthFrame": 1, "maxFramesInFlight": screencastFramesInFlight,
 	}
 }

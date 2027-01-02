@@ -95,19 +95,26 @@ test('keeps split Browser panes responsive through scrolling, iframe churn, and 
                 frames: received,
               }))
               await info.attach(name, { contentType: 'application/json', path })
-            })
+            }, view === 'first' ? () => expect.poll(fixture.churned).toBe(true) : undefined)
           } finally {
             stopCollecting()
           }
         }
 
         // The first wheel adds 180 child documents in the target renderer. Check the
-        // decoded pixels in the displayed image, including intermediate positions.
+        // decoded pixels in the displayed image, including intermediate positions. The second
+        // wheel comes while the page stands still to add them. What is scrolled then shows in one step, so the
+        // others come after that.
         await scroll(picture(first), 'first', firstTransport)
         await expect.poll(fixture.churned).toBe(true)
+        const pageHeight = () => picture(first).evaluate((canvas: HTMLCanvasElement) => canvas.parentElement!.clientHeight)
+        const heightBefore = await pageHeight()
         await address(first).fill(fixture.origin + '/slow')
         await address(first).press('Enter')
         await expect.poll(fixture.waiting).toBe(true)
+        // A row that comes and goes above the page would resize it twice at every load.
+        await expect(first.getByText('Loading…', { exact: true })).toBeVisible()
+        expect(await pageHeight(), 'height of the page while it loads').toBe(heightBefore)
         await scroll(picture(second), 'second', secondTransport)
         expect(fixture.waiting()).toBe(true)
         await capture(page, info, 'second-pane-during-navigation')
@@ -332,14 +339,16 @@ async function waitForDisplayedViewport(image: Locator, fixture: Awaited<ReturnT
   await expect(image).toBeInViewport()
   let matched: ReturnType<typeof fixture.viewport>
   // Chromium can report the new dimensions before the corresponding frame is painted.
+  // A new page has a size of its own until it gets that of the pane, so the two can match before.
   await expect.poll(async () => {
     const raster = await rasterSize(image)
+    const paneWidth = await image.evaluate((canvas: HTMLCanvasElement) => canvas.parentElement!.clientWidth)
     const viewport = fixture.viewport(view)
-    if (viewport && raster.width === viewport.width && raster.height === viewport.height) {
+    if (viewport && raster.width === viewport.width && raster.height === viewport.height && Math.abs(raster.width - paneWidth) <= 2) {
       matched = viewport
       return undefined
     }
-    return { viewport, raster }
+    return { viewport, raster, paneWidth }
   }, {
     message: 'wait for a decoded frame matching the native viewport',
   }).toBeUndefined()
@@ -640,6 +649,7 @@ async function scrollOnScreen(
   image: Locator,
   green: number,
   attachFailure: (bands: { time: number; band: number }[], start: number) => Promise<void>,
+  afterSecond?: () => Promise<void>,
 ) {
   const start = performance.timeOrigin + performance.now()
   const observer = await image.evaluateHandle((frame: HTMLCanvasElement) => {
@@ -686,6 +696,7 @@ async function scrollOnScreen(
       for (let tick = 0; tick < 4; tick++) {
         await sample()
       }
+      if (step === 2) await afterSecond?.()
     }
     await expect.poll(sample).toBe(8)
     const bands = await stop()
