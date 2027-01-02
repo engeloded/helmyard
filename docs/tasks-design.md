@@ -250,7 +250,7 @@ are a copy that no command for tickets reads or updates; only `--undo` looks at 
   also one that no ticket names. The next number follows from the ids. Not taken: the index, the date in a list of members, the Git
   history, and what the answer names: other files in the folder and further keys in a list of members. The answer names the commit that was read.
 - **Conflicts** are never settled by the program. It lists all of them, makes no database and exits with 1. Correct the files,
-  commit, and run it again. A conflict is every error of `validate`, and:
+  commit, and run it again. A conflict is every error of `validate` except a row of the index that nobody can place, as the index is not taken along, and:
   - two files with one id; everything that refers to it is named, as only the owner knows which one is meant;
   - a value that a reader replaces by a default, a dependency on an id in another spelling (`7`, `task-7`), and `None` among the
     entries of a list;

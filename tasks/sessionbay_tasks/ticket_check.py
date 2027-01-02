@@ -13,7 +13,7 @@ from sessionbay_tasks.model import Priority, Ticket
 from sessionbay_tasks.settings import Project
 from sessionbay_tasks.ticket_file import (
     ALL_ROWS, FIELD_RE, REPLACED_BY, REQUIRED_ROWS, fields_of, fields_table, first_table, inline_fields,
-    parse_inline_meta, parse_meta, parse_text, split_dependency_cell, split_list, status_cell, status_of_cell, unescape_cell, unknown_word,
+    dependency_parts, parse_inline_meta, parse_meta, parse_text, status_cell, status_of_cell, unescape_cell, unknown_word,
 )
 
 #: A run of table lines.
@@ -217,8 +217,9 @@ def _doubts(project: Project, ticket: Ticket, meta: dict[str, str]) -> Iterator[
     rows = [(row["key"].strip(), row["val"].strip()) for row in FIELD_RE.finditer(table)]
     yield from (f"the row {name} is there twice, with {values}" for name, values in unequal(rows))
     for cell in LIST_CELLS:
-        entries = [part.strip() for part in meta.get(cell, "").split(",") if part.strip()]
-        if "None" in entries and (split_dependency_cell if cell == "Depends On" else split_list)(meta[cell]):
+        text = meta.get(cell, "")
+        entries = dependency_parts(text) if cell == "Depends On" else [part.strip() for part in text.split(",")]
+        if "None" in entries and any(part not in ("", "None") for part in entries):
             yield f"{cell} names both None and entries: {meta[cell]!r}"
     bold = [(name, value) for name, value in inline_fields(project, ticket.body) if name != "Status"]
     yield from (

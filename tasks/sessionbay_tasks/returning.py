@@ -140,7 +140,8 @@ def _plan(files: FilesBackend, target: Project, stored: Sequence[Stored]) -> Pla
 def _engine_files(files: FilesBackend) -> set[Path]:
     """The files of the board that have a name that the engine gives, and its index. Others, like a README among
     the detail texts, are left alone."""
-    return {path for path in files.board_files() if path.name == index_file.FILE_NAME or files.key_of(path) is not None}
+    index = files.project.tasks_dir / index_file.FILE_NAME
+    return {path for path in files.board_files() if path == index or files.key_of(path) is not None}
 
 
 def _unknown(tx: Transaction, files: FilesBackend, stored: Sequence[Stored]) -> list[str]:

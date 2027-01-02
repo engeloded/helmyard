@@ -258,10 +258,18 @@ class CorpusReader:
             return [f"INDEX.md cannot be read: {exc}"]
         return [
             *self.index_errors(text, {entry.ticket.id: entry.dir_name for entry in scanned}),
-            *index_file.unclear_rows(
-                self.project.ids, text, ((entry.ticket, f"{entry.dir_name}/{entry.path.name}") for entry in scanned)
-            ),
+            *self.unclear_index_rows(scanned),
         ]
+
+    def unclear_index_rows(self, scanned: Sequence[Scanned]) -> list[str]:
+        """Why a write to some tickets would be refused because of their rows. Nothing else depends on them."""
+        try:
+            text = read_own_file(self._index_path)
+        except (OSError, UnicodeError):
+            return []  # the other checks of the index say so
+        return index_file.unclear_rows(
+            self.project.ids, text, ((entry.ticket, f"{entry.dir_name}/{entry.path.name}") for entry in scanned)
+        )
 
     def index_errors(self, text: str, folders: Mapping[str, str]) -> list[str]:
         """The same for an index that is not written yet. *folders* are by ticket id."""

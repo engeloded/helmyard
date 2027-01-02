@@ -107,6 +107,8 @@ def import_board(places: Places, name: str, *, path: Path | None = None, apply: 
 
 
 def _full(path: Path) -> Path:
+    if not path.name:
+        raise BoardError(f"{path} is a folder: name the file of the database")
     return path.parent.resolve() / path.name  # ".." after a link is another folder than the text says
 
 

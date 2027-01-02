@@ -193,6 +193,17 @@ def test_a_ticket_that_the_database_never_had_stops_the_way_back(moved):
     assert moved.move("--undo", "--write", "--apply")["applied"] and readme.read_text() == "About these texts.\n"
 
 
+@pytest.mark.parametrize("name", ["_history/INDEX.md", "chunks/INDEX.md"])
+def test_an_index_of_somebody_elses_is_not_removed(moved, name):
+    """Only the one of the board is the engine's. Among the lists of members it stops the readers."""
+    written(moved)
+    moved.write(name, "Mine.\n")
+    moved.commit(index=False)
+    told = moved.move("--undo", "--write", "--apply")
+    assert name not in told["removed_files"] and (moved.folder / name).read_text() == "Mine.\n"
+    assert told["applied"] is (name == "_history/INDEX.md"), told["problems"]
+
+
 def refuses(moved, *paths) -> dict:
     """Both the look and --apply name exactly these files, and nothing changes."""
     moved.commit(index=False)

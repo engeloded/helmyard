@@ -168,10 +168,11 @@ class BoardReader(CorpusReader):
     def problems_of(self, whole: WholeBoard) -> list[str]:
         """Everything that keeps the board from being moved, but for :meth:`compared_with_commit`."""
         twice = self._files_by_id()
+        rows = self.unclear_index_rows(whole.tickets)  # a database keeps no index
         found = [
             *whole.problems,
             *(error for error in self.validate_scanned(whole.tickets)["errors"]
-              if not error.endswith(": duplicate ticket id")),
+              if error not in rows and not error.endswith(": duplicate ticket id")),
             *self._unlike_one_by_one(whole, twice),
             *self._several_files(whole, twice),
             *(f"{entry.ticket.id}: {error}" for entry in whole.tickets
