@@ -347,7 +347,7 @@ func (s *Server) chatScreen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	response := map[string]any{"hold": screen.Hold, "text": screen.Text, "reading": screen.Reading, "answered": screen.Answered, "now": screen.Now, "began": screen.Began, "fresh": screen.Fresh, "said": screen.Said, "servers": screen.Servers, "waits": screen.Waits, "works": screen.Works, "idle": screen.Idle, "start": screen.Start, "cut": screen.Cut, "unread": screen.Unread, "line": screen.Line}
+	response := map[string]any{"hold": screen.Hold, "text": screen.Text, "reading": screen.Reading, "answered": screen.Answered, "now": screen.Now, "began": screen.Began, "fresh": screen.Fresh, "said": screen.Said, "servers": screen.Servers, "waits": screen.Waits, "works": screen.Works, "idle": screen.Idle, "start": screen.Start, "cut": screen.Cut, "unread": screen.Unread, "line": screen.Line, "time_left": screen.TimeLeft}
 	if screen.ModelQuestion != nil {
 		response["model_question"] = screen.ModelQuestion
 	}

@@ -310,6 +310,7 @@ export function ChatDialog({ wait, menu, screen, canWrite, folder, onTerminal }:
     <>
       {cutOff && <p className="px-4 pt-3 text-base font-medium leading-snug">{screen.dialog?.unread ? 'Chat does not know this kind of question, so it cannot answer it. Read it in Terminal and answer there.' : 'Not all of this is on the agent’s screen. Read the rest in Terminal and answer there.'}</p>}
       {!cutOff && !isMenu && screen.dialog?.shortened && <p className="px-4 pt-3 text-sm font-medium leading-snug">The agent shows only part of this, in Terminal too.</p>}
+      {screen.timeLeft && !screen.spent && <p className="px-4 pt-2 text-sm font-medium leading-snug">The agent goes on without you in {screen.timeLeft}.</p>}
       {answers && (
         <p role="status" className={cn('min-h-5 px-4 pt-2 text-[13px]', screen.problem ? 'text-warning-foreground' : 'text-muted-foreground')}>
           {screen.problem ?? (screen.spent ? 'Answered. Waiting for the agent to go on.' : screen.settling && !screen.opening ? 'This is new on the screen. Read it first.' : null)}

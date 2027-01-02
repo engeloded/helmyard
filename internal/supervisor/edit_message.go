@@ -187,7 +187,7 @@ func (r rewinding) marked(shown harness.Screen) (harness.Marked, bool) {
 	if shown.Scrolled {
 		return harness.Marked{}, false
 	}
-	rows := shown.Rows()
+	rows := shown.PlacedRows() // as the styled ones are
 	return r.Marked(rows, harness.InverseOnly(shown.Styled))
 }
 

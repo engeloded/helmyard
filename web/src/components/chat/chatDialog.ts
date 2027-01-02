@@ -268,6 +268,7 @@ export interface AgentDialog {
   spent: boolean
   /** The agent asks it at its start. */
   start: boolean
+  timeLeft: string
   problem: string | null
   /** Esc was tried, and the page is still there. */
   stays: boolean
@@ -293,6 +294,7 @@ interface Shown {
   settling: boolean
   spent: boolean
   start: boolean
+  timeLeft: string
 }
 
 interface DialogUse {
@@ -315,7 +317,7 @@ interface DialogUse {
 /** The user opened it. Only the daemon knows that: a command that Chat remembers can be long over. */
 const isOwn = (hold: AgentHold) => hold === 'menu' || hold === 'page'
 
-const NOTHING: Shown = { hold: '', dialog: null, settling: false, spent: false, start: false }
+const NOTHING: Shown = { hold: '', dialog: null, settling: false, spent: false, start: false, timeLeft: '' }
 const CHANGED = 'The screen has changed, so nothing was chosen. Look again.'
 const REFUSALS: Partial<Record<ChatRefusal, string>> = {
   busy: 'Something else is on its way to this session, so nothing was chosen. Try again in a moment.',
@@ -413,9 +415,9 @@ export function useAgentDialog(sessionId: string, { active, canWrite, announced,
     setShown((s) => {
       const told = screen?.hold ?? s.hold
       const sure = announced || menu !== null || told === 'message' || told === 'plan' || told === 'menu' || s.hold !== '' || count >= SURE
-      const now: Shown = { hold: sure ? told : '', dialog: next, settling: next !== null && (hasToRead || s.settling), spent: spent.current, start: screen?.start ?? false }
+      const now: Shown = { hold: sure ? told : '', dialog: next, settling: next !== null && (hasToRead || s.settling), spent: spent.current, start: screen?.start ?? false, timeLeft: screen?.time_left ?? '' }
       // Most of the time nothing has changed, and nothing is drawn again.
-      return s.hold === now.hold && s.dialog?.seen === next?.seen && s.dialog?.whole === next?.whole && s.dialog?.unread === next?.unread && sameServers(s.dialog, next) && s.settling === now.settling && s.spent === now.spent && s.start === now.start ? s : now
+      return s.hold === now.hold && s.dialog?.seen === next?.seen && s.dialog?.whole === next?.whole && s.dialog?.unread === next?.unread && sameServers(s.dialog, next) && s.settling === now.settling && s.spent === now.spent && s.start === now.start && s.timeLeft === now.timeLeft ? s : now
     })
   }, [sessionId, canWrite, announced, menu, onMenuGone, onScreen, waitForReader])
 
