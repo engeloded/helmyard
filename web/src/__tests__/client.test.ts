@@ -204,7 +204,8 @@ describe('a session on another server', () => {
     const cases: [() => Promise<unknown>, string, unknown, unknown, unknown][] = [
       [() => getAgents('kf3x9a'), '/agents', agents, agents, { ...agents, items: [{ name: {} }] }],
       [() => getAgentModels('x', 'kf3x9a'), '/agents/x/models', { models: [{ id: 'm', name: 'M', runs: '' }] }, [{ id: 'm', name: 'M', runs: '' }], { models: [{ id: 'm', name: {} }] }],
-      [() => getFolderChoices('kf3x9a'), '/folders/choices', { folders: ['/w'] }, ['/w'], { folders: [{}] }],
+      [() => getFolderChoices('kf3x9a'), '/folders/choices', { folders: ['/w'] }, [{ path: '/w', bare: true }], { folders: [{}] }],
+      [() => getFolderChoices('kf3x9a'), '/folders/choices', { folders: ['/w'], details: [{ path: '/w', project: 'A' }] }, [{ path: '/w', project: 'A' }], { folders: ['/w'], details: [{}] }],
       [() => getPlaces('kf3x9a'), '/home', { projects: [{ folder: '/w' }] }, ['/w'], { projects: [{ folder: {} }] }],
       [() => getFolders('/w', false, 'kf3x9a'), '/folders?path=%2Fw', { path: '/w', folders: [{ name: 'a' }], truncated: false }, { path: '/w', folders: [{ name: 'a' }], truncated: false }, { path: '/w', folders: null }],
       [() => findConversations('x', 'q', 3, undefined, 'kf3x9a'), '/conversations?agent=x&q=q&limit=3', { agent: 'x', items: [talk], more: false, unread: 0 },

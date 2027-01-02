@@ -3,8 +3,9 @@
 
 import { openFrontSignIn } from '@/lib/frontSignIn'
 import { PAGE_ID } from '@/lib/pageUse'
-import { isAgents, isFolders, isModels, isPlaces, isTexts, isUpdate } from '@/lib/remoteShape'
+import { isAgents, isFolderChoices, isFolders, isModels, isPlaces, isUpdate } from '@/lib/remoteShape'
 import { adoptAbout, adoptBell, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
+import type { FolderChoice } from './folderChoice'
 import type { AgentChanges, AgentConfig, AgentPlan } from './agentConfig'
 import type { EditorSetup } from './editor'
 import type { CloudflareStatus, LoginCode, RemoteAnswer, RemoteRequest, RemoteStatus, TailscaleStatus } from './remote'
@@ -273,14 +274,16 @@ async function ask<T>(server: string, path: string, fits: (value: unknown) => bo
   return server ? checked(answer, fits) : answer
 }
 
-export function getFolders(path: string, hidden: boolean, server = ''): Promise<Folders> {
-  return ask(server, `/folders?${new URLSearchParams({ path, ...(hidden && { hidden: '1' }) })}`, isFolders)
+/** With `prefix` only the folders whose names start so, in any case. An older server gives all of them. */
+export function getFolders(path: string, hidden: boolean, server = '', prefix = '', signal?: AbortSignal): Promise<Folders> {
+  return ask(server, `/folders?${new URLSearchParams({ path, ...(hidden && { hidden: '1' }), ...(prefix && { prefix }) })}`, isFolders, { signal })
 }
 
 /** The folders to offer where one is asked for, the one to take first at the front. */
-export async function getFolderChoices(server = ''): Promise<string[]> {
-  const { folders } = await get<{ folders: string[] }>(serverPath(server, '/folders/choices'))
-  return server ? checked(folders, isTexts) : folders
+export async function getFolderChoices(server = ''): Promise<FolderChoice[]> {
+  const answer = await ask<{ folders: string[]; details?: FolderChoice[] }>(server, '/folders/choices', isFolderChoices)
+  // An older server sends only the paths.
+  return answer.details ?? answer.folders.map((path) => ({ path, bare: true }))
 }
 
 /** Where the projects of a server are. */

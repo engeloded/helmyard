@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react'
-import { FolderField } from '@/components/FolderPicker'
+import { FolderField } from '@/components/FolderField'
 import { inputClass } from '@/components/settings/inputClass'
 import { Button } from '@/components/ui/button'
 import { useFolderChoices } from '@/hooks/useFolderChoices'
