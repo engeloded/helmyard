@@ -44,9 +44,6 @@ func (h *Host) check(ctx context.Context, p paths, withService bool) error {
 	if h.UID == 0 {
 		return errors.New("do not run this as root: it installs for the user who runs it")
 	}
-	if _, err := h.LookPath("bash"); err != nil {
-		return fmt.Errorf("bash is missing: %s", h.hint("bash"))
-	}
 	if withService && h.mac() {
 		if err := h.launchd().Reachable(ctx); err != nil {
 			return fmt.Errorf("%w. Run this in Terminal while logged in at the Mac's desktop. "+
@@ -63,14 +60,14 @@ func (h *Host) check(ctx context.Context, p paths, withService bool) error {
 			return fmt.Errorf("a daemon that was not started by the service runs (pid %d): stop it first", info.PID)
 		}
 	}
-	h.lookForAgents(ctx, p)
+	h.lookForAgents(p)
 	return portFree(p)
 }
 
 // lookForAgents warns of the agents that sessions would not find. One of the two that nobody
 // configured is enough.
-func (h *Host) lookForAgents(ctx context.Context, p paths) {
-	missing := func(name string) bool { return !h.hasAgent(ctx, name, p) }
+func (h *Host) lookForAgents(p paths) {
+	missing := func(name string) bool { return !h.hasAgent(name, p) }
 	var configured []string
 	if c, err := config.Load(p.config, h.Home); err == nil { // a file that is refused is the daemon's to complain about
 		for _, a := range c.Agents {
@@ -89,14 +86,14 @@ func (h *Host) lookForAgents(ctx context.Context, p paths) {
 	}
 }
 
-// hasAgent looks where the sessions will: in the PATH of the login shell. On a Mac that is the
-// user's own one, started with the PATH that the service gets.
-func (h *Host) hasAgent(ctx context.Context, name string, p paths) bool {
+// hasAgent looks where the sessions will: in the PATH of the user's login shell. On a Mac that is started
+// with the PATH that the service gets.
+func (h *Host) hasAgent(name string, p paths) bool {
+	path := h.Env["PATH"]
 	if h.mac() {
-		return h.FindAgent(name, agentEnv(h, p)["PATH"]) == nil
+		path = agentEnv(h, p)["PATH"]
 	}
-	_, err := h.Run(ctx, "bash", "-lc", "command -v '"+strings.ReplaceAll(name, "'", `'\''`)+"'")
-	return err == nil
+	return h.FindAgent(name, path) == nil
 }
 
 // portFree refuses an address that another program has on it or on either loopback.

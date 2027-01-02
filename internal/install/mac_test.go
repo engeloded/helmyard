@@ -47,13 +47,13 @@ func TestMacInstallAndUninstall(t *testing.T) {
 	if env["LANG"] == "" || env["SESSIONBAY_ADDR"] == "" {
 		t.Errorf("environment %v", env)
 	}
-	if !strings.Contains(plist, "<string>/bin/zsh</string>") {
-		t.Error("not the login shell of the user")
+	if !strings.Contains(plist, "<string>/bin/sh</string>") || env["SHELL"] != r.host.Env["SHELL"] {
+		t.Error("it needs another shell than sh, or does not say which one is the user's")
 	}
 	if r.called("launchctl bootstrap gui/1000 "+r.agentFile()) != 1 {
 		t.Errorf("calls %q", r.calls)
 	}
-	r.none("systemctl", "loginctl", "journalctl", "bash -lc")
+	r.none("systemctl", "loginctl", "journalctl", "bash")
 
 	// An upgrade replaces the loaded job.
 	r.write(r.source, "program two")

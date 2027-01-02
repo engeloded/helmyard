@@ -252,8 +252,11 @@ func TestAgentsThatTheInstallerWarnsOf(t *testing.T) {
 		if c.config != "" {
 			r.write(filepath.Join(r.home, ".config", "sessionbay", "config.yaml"), c.config)
 		}
-		for _, program := range c.missing {
-			r.fails["bash -lc command -v '"+program+"'"] = true
+		r.host.FindAgent = func(name, _ string) error {
+			if slices.Contains(c.missing, name) {
+				return errors.New("not there")
+			}
+			return nil
 		}
 		r.check(r.install())
 		out := r.out.String()
@@ -271,7 +274,7 @@ func TestAgentsThatTheInstallerWarnsOf(t *testing.T) {
 // The way into the PATH is said once, last, and what is to be typed works before it was gone.
 func TestAnInstallOutsideThePATH(t *testing.T) {
 	const command = "~/.local/bin/sessionbay"
-	for _, c := range []struct{ shell, profile string }{{"/usr/bin/zsh", "~/.zshrc"}, {"/bin/bash", "~/.profile"}, {"", "~/.profile"}} {
+	for _, c := range []struct{ shell, profile string }{{"/usr/bin/zsh", "~/.zshrc"}, {"/bin/bash", "~/.profile"}, {"/bin/dash", "~/.profile"}, {"", "~/.profile"}} {
 		r := newRig(t)
 		r.host.Env["PATH"], r.host.Env["SHELL"] = "/usr/bin:/bin", c.shell
 		r.options.Login = func(string) error { r.host.say("LOGIN"); return nil }

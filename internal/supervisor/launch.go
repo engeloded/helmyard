@@ -349,7 +349,7 @@ func (s *Supervisor) start(ctx context.Context, row store.Session, run store.Run
 		}
 		return s.cfg.Tmux.Start(ctx, tmux.NewSession{
 			Name: row.TmuxSession, RunID: run.ID, Cwd: row.Cwd, Title: row.Label,
-			Argv: paneArgv(row.Harness, s.exitFile(run.ID), run.ID, append([]string{s.cfg.Executable}, command...)),
+			Argv: paneArgv(row.Harness, s.shell, s.exitFile(run.ID), run.ID, append([]string{s.cfg.Executable}, command...)),
 		})
 	})
 	if startErr == nil {

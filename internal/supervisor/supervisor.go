@@ -25,6 +25,7 @@ import (
 	"github.com/engeloded/sessionbay/internal/chat"
 	"github.com/engeloded/sessionbay/internal/conversations"
 	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/procfs"
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/tmux"
@@ -110,7 +111,7 @@ type Config struct {
 	Resolve  Resolver
 	// NormalScreen starts the agents on the normal screen, where the user chose no other.
 	NormalScreen bool
-	// Shell is what a session without an agent runs, as it is configured; by default bash.
+	// Shell is what a session without an agent runs, as it is configured; by default the user's own.
 	Shell func() AgentSpec
 	// Executable is the program whose ExecCommand is envelope.Exec; by default this one.
 	Executable string
@@ -121,6 +122,9 @@ type Config struct {
 	Env map[string]string
 	// SessionPath is the PATH for agents; by default that of the user's login shell.
 	SessionPath string
+	// Login is the login shell whose environment this process has already, with none in it when that one hung.
+	// nil means that nobody asked yet.
+	Login *loginshell.Shell
 	// HostStopping reports that the host is shutting down; by default systemd is asked,
 	// and on macOS the daemon's own signal to end tells.
 	HostStopping func(ctx context.Context) (bool, error)
@@ -132,6 +136,7 @@ type Config struct {
 type Supervisor struct {
 	cfg     Config
 	login   map[string]string // what the login shell says of loginNames
+	shell   loginshell.Shell  // the login shell that sessions ask
 	exits   string            // the folder of the exit records
 	launch  string            // the folder of the launch envelopes
 	runs    sessionLocks
@@ -212,11 +217,14 @@ func New(cfg Config) (*Supervisor, error) {
 	}
 	if cfg.Shell == nil {
 		cfg.Shell = func() AgentSpec {
-			return AgentSpec{Name: string(store.HarnessShell), Harness: store.HarnessShell, Command: []string{"bash"}}
+			return AgentSpec{Name: string(store.HarnessShell), Harness: store.HarnessShell, Command: []string{loginshell.Find(os.Getenv("SHELL"))}}
 		}
 	}
-	login, err := LoginEnv()
-	if err != nil {
+	var login map[string]string
+	var shell loginshell.Shell
+	if cfg.Login != nil {
+		login, shell = pinned(ownEnv()), *cfg.Login
+	} else if login, shell, err = askLogin(); err != nil {
 		log.Printf("supervisor: the login shell did not answer, using the daemon's environment: %v", err)
 	}
 	cfg.SessionPath = cmp.Or(cfg.SessionPath, login[pathName])
@@ -224,6 +232,7 @@ func New(cfg Config) (*Supervisor, error) {
 		cfg:       cfg,
 		startedAt: time.Now(),
 		login:     login,
+		shell:     shell,
 		exits:     filepath.Join(cfg.DataDir, "exits"),
 		launch:    LaunchDir(cfg.Tmux.Dir()),
 		kin:       procfs.NewKin(tmux.RunEnv, filepath.Join(cfg.DataDir, "processes.json")),

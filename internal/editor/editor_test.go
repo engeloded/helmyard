@@ -398,10 +398,10 @@ func TestAnEditorThatCannotBeStoppedStays(t *testing.T) {
 func TestUnit(t *testing.T) {
 	r := newRig(t)
 	dir := Dir(r.e.DataDir)
-	raw, err := unit(dir, r.e.Pin)
+	raw, err := unitWith(unitStart, r.program(), dir, serverData(dir), r.e.Pin)
 	r.check(err)
 	text := string(raw)
-	for _, want := range []string{`/my 100%% $$data/editor/cli/1.2.3/code" "%t/sessionbay-editor" serve-web`, "RuntimeDirectoryMode=0700\n", `--socket-path "%t/sessionbay-editor/editor.sock"`,
+	for _, want := range []string{`"%t/sessionbay-editor" "` + strings.NewReplacer("%", "%%", "$", "$$").Replace(r.e.DataDir) + `/editor/cli/1.2.3/code" serve-web`, "RuntimeDirectoryMode=0700\n", `--socket-path "%t/sessionbay-editor/editor.sock"`,
 		"--server-base-path /vscode ", `--default-folder "%h"`, "--commit-id abc", "--disable-telemetry\n", "MemoryHigh=50%\n", "MemoryMax=75%\n", "OOMPolicy=continue\n"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in\n%s", want, text)
@@ -411,19 +411,16 @@ func TestUnit(t *testing.T) {
 		t.Error("the unit sets variables")
 	}
 
-	// The login shell's command, as systemd hands it on: the program gets its arguments, and
-	// nothing of the app's own variables.
-	_, rest, _ := strings.Cut(text, "-lc '")
+	// The command as systemd hands it on: the program gets its arguments, and nothing of the app's own variables.
+	// VS Code puts a socket that asks for no token into the folder for temporary files, whatever the profile
+	// says of it.
+	_, rest, _ := strings.Cut(text, "-c '")
 	script, _, _ := strings.Cut(rest, "'")
 	script = strings.ReplaceAll(script, "$$", "$")
-	print := filepath.Join(r.home, "print it")
-	r.check(os.WriteFile(print, []byte("#!/bin/sh\necho \"$SESSIONBAY_DATA_DIR|$SESSIONBAY_X|$OTHER|$TMPDIR|$1|$2\"\n"), 0o700))
-	// VS Code puts a socket that asks for no token into the folder for temporary files, whatever
-	// the profile says of it.
-	r.check(os.WriteFile(filepath.Join(r.home, ".bash_profile"), []byte("export TMPDIR=/of/the/profile\n"), 0o600))
-	cmd := exec.Command("/bin/bash", "-lc", script, print, "/private run", "a b", "c")
-	cmd.Env = []string{"HOME=" + r.home, "PATH=/usr/bin:/bin", "TMPDIR=/tmp", "SESSIONBAY_DATA_DIR=secret", "SESSIONBAY_X=secret", "OTHER=kept"}
-	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "||kept|/private run|a b|c\n" {
+	print := r.printer()
+	cmd := exec.Command("/bin/sh", "-c", script, r.program(), ExecCommand, "/private run", print, "a b", "c")
+	cmd.Env = r.printEnv("/bin/bash")
+	if out, err := cmd.Output(); err != nil || string(out) != "||kept|of the profile|/private run|a b|c\n" {
 		t.Errorf("%v %q", err, out)
 	}
 
@@ -446,5 +443,65 @@ func TestABrokenRecordIsNoEditor(t *testing.T) {
 	r.check(os.WriteFile(filepath.Join(Dir(r.e.DataDir), recordName), []byte("{"), 0o600))
 	if s, err := Read(r.e.DataDir); err == nil || s.Installed || r.e.Installed() {
 		t.Errorf("%+v %v", s, err)
+	}
+}
+
+// program is the app's own, which here is this test.
+func (r *rig) program() string {
+	r.t.Helper()
+	program, err := r.e.program()
+	r.check(err)
+	return program
+}
+
+// printer stands for VS Code and prints what it was given, below a login shell with a profile.
+func (r *rig) printer() string {
+	r.t.Helper()
+	path := filepath.Join(r.home, "print it")
+	r.check(os.WriteFile(path, []byte("#!/bin/sh\necho \"$SESSIONBAY_DATA_DIR|$SESSIONBAY_X|$OTHER|$NAMED|$TMPDIR|$1|$2\"\n"), 0o700))
+	for _, name := range []string{".bash_profile", ".zprofile"} {
+		r.check(os.WriteFile(filepath.Join(r.home, name), []byte("export TMPDIR=/of/the/profile NAMED='of the profile'\necho noise\n"), 0o600))
+	}
+	return path
+}
+
+func (r *rig) printEnv(shell string) []string {
+	return []string{"HOME=" + r.home, "SHELL=" + shell, "PATH=/usr/bin:/bin", "TMPDIR=/tmp", "SESSIONBAY_DATA_DIR=secret", "SESSIONBAY_X=secret", "OTHER=kept"}
+}
+
+// The editor that an older version of the app started does the same. Its service stays as it is, since a restart
+// would end what runs in its terminals.
+func TestAnOlderServiceOfTheSameVersionStays(t *testing.T) {
+	for _, goos := range []string{"linux", "darwin"} {
+		r := newRig(t)
+		if goos == "darwin" {
+			r = newMac(t)
+		}
+		dir := Dir(r.e.DataDir)
+		of := func(pin Pin) []byte {
+			e := *r.e
+			e.Pin = pin
+			if goos == "darwin" {
+				before, err := e.plistBefore(map[string]string{"SHELL": "/bin/zsh", "PATH": "/other"})
+				r.check(err)
+				return before
+			}
+			before, err := unitWith(unitStartBefore, "", dir, serverData(dir), pin)
+			r.check(err)
+			return before
+		}
+		r.check(os.MkdirAll(filepath.Dir(r.e.unitPath()), 0o700))
+		for _, c := range []struct {
+			pin   Pin
+			stays bool
+		}{{r.e.Pin, true}, {Pin{Version: "1.0.0", Commit: "old"}, false}} {
+			before := of(c.pin)
+			r.check(os.WriteFile(r.e.unitPath(), before, 0o600))
+			got, err := r.e.wanted()
+			r.check(err)
+			if _, err := os.Stat("/bin/bash"); string(got) == string(before) != (c.stays && err == nil) || !c.stays && !strings.Contains(string(got), ExecCommand) {
+				t.Errorf("%s, %s:\n%s", goos, c.pin.Version, got)
+			}
+		}
 	}
 }

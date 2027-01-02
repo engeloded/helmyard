@@ -14,7 +14,7 @@ agents:
     api_key: { env: OTHER_API_KEY }  # env | file | command; never the key itself. See Agents
     models: [<model>]
 default_agent: claude-work
-shell: [zsh, -l]                     # sessions without an agent; default: your $SHELL, else bash
+shell: [zsh, -l]                     # sessions without an agent; default: your login shell
 
 tasks:
   mode: jira                         # off (default) | jira | builtin (later)

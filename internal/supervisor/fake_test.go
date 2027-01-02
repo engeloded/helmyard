@@ -23,6 +23,7 @@ import (
 	"github.com/engeloded/sessionbay/internal/claudemod"
 	"github.com/engeloded/sessionbay/internal/envelope"
 	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/procfs"
 	"github.com/engeloded/sessionbay/internal/store"
 )
@@ -33,6 +34,12 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == envelope.ExecCommand {
 		fmt.Fprintln(os.Stderr, envelope.Exec(os.Args[2:]))
 		os.Exit(75)
+	}
+	if len(os.Args) > 1 && os.Args[1] == loginshell.ReportCommand {
+		if loginshell.Report(os.Stdout) != nil {
+			os.Exit(75)
+		}
+		os.Exit(0)
 	}
 	// A real Claude of a test calls the test program as its hook for names.
 	if len(os.Args) > 1 && os.Args[1] == harness.NameHookCommand {

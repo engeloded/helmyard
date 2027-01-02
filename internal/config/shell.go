@@ -1,23 +1,16 @@
 package config
 
 import (
-	"cmp"
 	"os"
-	"path/filepath"
 	"slices"
 
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/supervisor"
 )
 
-// defaultShell is the user's own shell, else bash.
-func defaultShell() []string {
-	shell := os.Getenv("SHELL")
-	if !filepath.IsAbs(shell) {
-		shell = ""
-	}
-	return []string{cmp.Or(shell, "bash")}
-}
+// defaultShell is the user's own login shell.
+func defaultShell() []string { return []string{loginshell.Find(os.Getenv("SHELL"))} }
 
 // ShellSpec is what a session runs that is only a shell.
 func (c *Config) ShellSpec() supervisor.AgentSpec {

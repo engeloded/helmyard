@@ -4,16 +4,12 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/store"
 )
 
@@ -29,76 +25,46 @@ const (
 // supervisor has to know.
 var loginNames = append([]string{pathName, harness.ConfigDirEnv(store.HarnessClaude), harness.ConfigDirEnv(store.HarnessCodex)}, harness.ScreenEnv...)
 
-// loginMark comes before the answer of the login shell, and skips what a profile prints.
-const loginMark = "sessionbay-login:"
-
-// loginCommand is what prints these variables as the login shell has them. On Linux that is bash,
-// as for the panes. On macOS most have zsh, and set their PATH in a file that only an
-// interactive one reads. Any other shell than these two has a syntax of its own.
-func loginCommand(goos, shell string, names []string) []string {
-	if goos != "darwin" {
-		return append([]string{"bash", "-lc",
-			`printf '\n` + loginMark + `'; for name; do printf '%s\0' "${!name-}"; done`, "sessionbay-login"}, names...)
-	}
-	script := `printf '\n` + loginMark + `'; printf '%s\0'`
-	for _, name := range names {
-		script += ` "${` + name + `-}"`
-	}
-	switch filepath.Base(shell) {
-	case "bash":
-		return []string{shell, "-lc", script}
-	case "zsh":
-		return []string{shell, "-ilc", script}
-	}
-	return []string{"/bin/zsh", "-ilc", script}
-}
-
 // LoginEnv is what the user has in a terminal for loginNames, and so what sessions get. With an error
 // it is what this process has, since the shell gave no answer. The PATH can be pinned.
 //
-// A daemon started by systemd or
-// launchd has a short PATH that lacks the folders agents are installed in, and does not see
-// what a profile exports. The shell starts with the daemon's own variables, as those of the
-// panes do.
+// A daemon started by systemd or launchd has a short PATH that lacks the folders agents are installed in,
+// and does not see what a profile exports. The shell starts with the daemon's own variables, as those of
+// the panes do.
 func LoginEnv() (map[string]string, error) {
-	found, err := askLogin(runtime.GOOS, os.Getenv("SHELL"), nil, loginNames)
-	if err != nil {
-		found = map[string]string{}
-		for _, name := range loginNames {
-			found[name] = os.Getenv(name)
-		}
-	}
-	found[pathName] = cmp.Or(strings.TrimSpace(os.Getenv(sessionPathEnv)), found[pathName])
+	found, _, err := askLogin()
 	return found, err
 }
 
-// LoginPath is the PATH that sessions get from a daemon with this one, for the installer.
-func LoginPath(goos, shell, path string) (string, error) {
-	found, err := askLogin(goos, shell, []string{pathName + "=" + path}, loginNames)
-	return found[pathName], err
+// askLogin is LoginEnv, and the shell that sessions ask. One that hung is none: each session would wait for it.
+// Any other that failed may do better in a terminal.
+func askLogin() (map[string]string, loginshell.Shell, error) {
+	found, shell, err := loginshell.Variables(nil, loginNames, profileTimeout)
+	if err != nil {
+		found = ownEnv()
+		if !errors.Is(err, context.DeadlineExceeded) {
+			shell = loginshell.Users()
+		}
+	}
+	return pinned(found), shell, err
 }
 
-// askLogin asks the login shell, started with this environment on top of the process's own.
-func askLogin(goos, shell string, env, names []string) (map[string]string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), profileTimeout)
-	defer cancel()
-	argv := loginCommand(goos, shell, names)
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Env = append(os.Environ(), env...)
-	if goos == "darwin" {
-		// An interactive shell would take the terminal of a daemon that was started in one.
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	}
-	cmd.WaitDelay = time.Second // for what a profile leaves running with our pipe
-	out, err := cmd.Output()
-	_, listed, _ := strings.Cut(string(out), "\n"+loginMark)
-	values := strings.Split(listed, "\x00")
-	if len(values) <= len(names) {
-		return nil, fmt.Errorf("%s gave no answer: %w", argv[0], cmp.Or(err, errors.New("it printed something else")))
-	}
+// ownEnv are loginNames as this process has them.
+func ownEnv() map[string]string {
 	found := map[string]string{}
-	for i, name := range names {
-		found[name] = values[i]
+	for _, name := range loginNames {
+		found[name] = os.Getenv(name)
 	}
-	return found, nil
+	return found
+}
+
+func pinned(found map[string]string) map[string]string {
+	found[pathName] = cmp.Or(strings.TrimSpace(os.Getenv(sessionPathEnv)), found[pathName])
+	return found
+}
+
+// LoginPath is the PATH that sessions get from a daemon with this one, for the installer.
+func LoginPath(path string) (string, error) {
+	found, _, err := loginshell.Variables([]string{pathName + "=" + path}, loginNames, profileTimeout)
+	return found[pathName], err
 }

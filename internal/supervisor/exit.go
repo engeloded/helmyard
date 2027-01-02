@@ -14,33 +14,44 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/store"
 )
 
 // paneScript runs in the pane. It keeps the terminal open after the agent ends, so its last
-// words can be read, and records the exit. Its arguments are the record's file, the run, and
-// the command that becomes the agent.
+// words can be read, and records the exit. Its arguments are the record's file, the run, the user's shell and
+// its flag, and the command that becomes the agent. Any POSIX shell runs it the same.
 //
 // The agent is no part of the script's text, so nothing of it is ever read by the shell. The
 // trap keeps Ctrl+C from ending the script along with an agent that ends on it.
 const paneScript = recordScript + `
 printf '\n[sessionbay] The agent ended with status %d. This shell stays until the session is stopped.\n' "$status"
-exec bash -l -i`
+exec "$shell" ${flag:+"$flag"}`
 
 // recordScript is all of it for a shell: when that ends, the session is over.
 const recordScript = `trap : INT
-record=$1 run=$2
-shift 2
+record=$1 run=$2 shell=$3 flag=$4
+shift 4
 "$@"
 status=$?
 if printf '{"run_id":"%s","status":%d}\n' "$run" "$status" > "$record.tmp"; then mv -f "$record.tmp" "$record"; fi`
 
-func paneArgv(h store.Harness, record, runID string, command []string) []string {
+// paneArgv is what runs in the pane. command is the daemon's own program, which asks the login shell before
+// it becomes the agent. Without a login shell that works, neither it nor the user gets to see that one.
+func paneArgv(h store.Harness, login loginshell.Shell, record, runID string, command []string) []string {
 	script := paneScript
 	if h.IsShell() {
 		script = recordScript
 	}
-	return append([]string{"/bin/bash", "-lc", script, "sessionbay-session", record, runID}, command...)
+	stays, flag := loginshell.Sh, ""
+	if login.Path != "" {
+		stays, flag = login.Path, "-l" // it is interactive by itself, as it has a terminal
+	}
+	if h.IsShell() {
+		login = login.Plain() // the shell of the session reads the rest itself
+	}
+	argv := append([]string{loginshell.Sh, "-c", script, "sessionbay-session", record, runID, stays, flag}, command...)
+	return append(argv, login.Args()...)
 }
 
 // exitRecord is what the pane's script writes. It holds nothing of the agent's.

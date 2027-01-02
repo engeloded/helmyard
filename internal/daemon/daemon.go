@@ -34,6 +34,7 @@ import (
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/hooks"
 	"github.com/engeloded/sessionbay/internal/jira"
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/mail"
 	"github.com/engeloded/sessionbay/internal/marker"
 	"github.com/engeloded/sessionbay/internal/notifier"
@@ -75,6 +76,8 @@ type Options struct {
 	// Service runs systemctl or launchctl, with which the daemon restarts itself to apply a configuration. Without
 	// it the user is told to.
 	Service service.Runner
+	// Login is supervisor.Config.Login.
+	Login *loginshell.Shell
 	// Tailscale is the program of this machine. Without it that way of the remote access is not offered.
 	Tailscale *tailscale.Program
 	// Cloudflared is the program of this machine, and Tunnel makes the service that runs it for the files in a
@@ -257,6 +260,7 @@ func (d *Daemon) assemble(opts Options, token string) error {
 		// What an agent's own calls of this program need to find the daemon. No token.
 		Env:       map[string]string{appdir.DataEnv: d.dataDir, "SESSIONBAY_BIN": executable},
 		Questions: d.asked.waits,
+		Login:     opts.Login,
 	})
 	if err != nil {
 		return err

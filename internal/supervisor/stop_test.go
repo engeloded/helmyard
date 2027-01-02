@@ -5,13 +5,13 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/engeloded/sessionbay/internal/envelope"
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/procfs"
 	"github.com/engeloded/sessionbay/internal/store"
 	"github.com/engeloded/sessionbay/internal/tmux"
@@ -262,7 +262,7 @@ func TestALatePaneStartsNoAgent(t *testing.T) {
 		t.Helper()
 		err := r.cfg.Tmux.Start(ctx, tmux.NewSession{
 			Name: row.TmuxSession, RunID: old.ID, Cwd: row.Cwd,
-			Argv: paneArgv(store.HarnessClaude, r.exitFile(old.ID), old.ID, []string{r.cfg.Executable, envelope.ExecCommand, r.launch, old.ID}),
+			Argv: paneArgv(store.HarnessClaude, r.Supervisor.shell, r.exitFile(old.ID), old.ID, []string{r.cfg.Executable, envelope.ExecCommand, r.launch, old.ID}),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -304,8 +304,18 @@ func TestDelete(t *testing.T) {
 }
 
 func TestPaneArgvIsData(t *testing.T) {
-	argv := paneArgv(store.HarnessClaude, "/x/a.json", "run", []string{"/bin/x", "$(touch y)", "it's"})
-	if strings.Contains(argv[2], "touch") || argv[len(argv)-1] != "it's" || filepath.Base(argv[0]) != "bash" {
+	command := []string{"/bin/x", "$(touch y)", "it's"}
+	argv := paneArgv(store.HarnessClaude, loginshell.Shell{}, "/x/a.json", "run", command)
+	if strings.Contains(argv[2], "touch") || argv[len(argv)-1] != "it's" || argv[0] != "/bin/sh" {
+		t.Fatalf("%q", argv)
+	}
+	// What is asked for its environment stays open afterwards. A session that is a shell reads .zshrc itself.
+	zsh := loginshell.Shell{Path: "/bin/zsh", Flags: []string{"-l", "-i"}}
+	argv = paneArgv(store.HarnessClaude, zsh, "/x/a.json", "run", command)
+	if !slices.Equal(argv[6:8], []string{"/bin/zsh", "-l"}) || !slices.Equal(argv[len(argv)-3:], []string{"/bin/zsh", "-l", "-i"}) {
+		t.Fatalf("%q", argv)
+	}
+	if argv = paneArgv(store.HarnessShell, zsh, "/x/a.json", "run", command); !slices.Equal(argv[len(argv)-2:], []string{"/bin/zsh", "-l"}) {
 		t.Fatalf("%q", argv)
 	}
 }

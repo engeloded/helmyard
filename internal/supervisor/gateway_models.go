@@ -13,7 +13,6 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -22,6 +21,7 @@ import (
 
 	"github.com/engeloded/sessionbay/internal/gateway"
 	"github.com/engeloded/sessionbay/internal/harness"
+	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/store"
 )
 
@@ -136,7 +136,7 @@ func (s *Supervisor) gatewayOf(ctx context.Context, spec AgentSpec, row store.Se
 func (s *Supervisor) agentVariables(spec AgentSpec, names []string) func(string) string {
 	own := s.ownVariables(spec)
 	login := sync.OnceValue(func() map[string]string {
-		found, err := askLogin(runtime.GOOS, os.Getenv("SHELL"), nil, names)
+		found, _, err := loginshell.Variables(nil, names, profileTimeout)
 		if err != nil {
 			log.Printf("agent %s: the login shell did not answer, using the daemon's environment", spec.Name)
 			found = map[string]string{}

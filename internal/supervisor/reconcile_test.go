@@ -33,7 +33,7 @@ func (r *rig) halfStarted(withPane bool) (store.Session, store.Run) {
 	}
 	if withPane {
 		if err := r.cfg.Tmux.Start(ctx, tmux.NewSession{Name: row.TmuxSession, RunID: run.ID, Cwd: row.Cwd,
-			Argv: paneArgv(store.HarnessClaude, r.exitFile(run.ID), run.ID, append([]string{r.cfg.Executable}, command...))}); err != nil {
+			Argv: paneArgv(store.HarnessClaude, r.Supervisor.shell, r.exitFile(run.ID), run.ID, append([]string{r.cfg.Executable}, command...))}); err != nil {
 			r.t.Fatal(err)
 		}
 	}

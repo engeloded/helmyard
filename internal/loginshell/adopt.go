@@ -1,0 +1,157 @@
+package loginshell
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+// ReportCommand is the subcommand of our own program that runs Report.
+const ReportCommand = "login-report"
+
+const filesEnv = "SESSIONBAY_LOGIN_FILES"
+
+// own are the variables that each shell sets for itself.
+var own = []string{"PWD", "OLDPWD", "SHLVL", "_", scriptEnv, filesEnv}
+
+// limits are those of ulimit that a profile sets, next to that of open files. Go changes that one in its own
+// process, so the script asks for it.
+var limits = []int{unix.RLIMIT_CORE, unix.RLIMIT_DATA, unix.RLIMIT_FSIZE, unix.RLIMIT_STACK, unix.RLIMIT_AS}
+
+// State is what a login shell hands on to the programs that it starts.
+type State struct {
+	// Env are all variables.
+	Env    []string
+	umask  int
+	limits map[int]unix.Rlimit
+}
+
+// Report prints the state of this process, for the one that asked the login shell.
+func Report(to io.Writer) error {
+	umask := syscall.Umask(0)
+	syscall.Umask(umask)
+	said := []string{strconv.Itoa(umask), os.Getenv(filesEnv)}
+	for _, which := range limits {
+		var limit unix.Rlimit
+		if err := unix.Getrlimit(which, &limit); err != nil {
+			return err
+		}
+		said = append(said, fmt.Sprint(limit.Cur, limit.Max))
+	}
+	said = append(said, without(os.Environ(), own...)...)
+	_, err := io.WriteString(to, beginMark+strings.Join(said, "\x00")+"\x00"+endMark)
+	return err
+}
+
+// Ask asks the login shell for all that it hands on. Of a shell that answered before, only that way is tried;
+// the zero one is looked for. program is ours, which runs ReportCommand.
+func Ask(ctx context.Context, program string, shell Shell, stdin *os.File, timeout time.Duration) (State, Shell, error) {
+	from := []Shell{shell}
+	if shell.Path == "" {
+		from = ways(Find(os.Getenv("SHELL")))
+	}
+	answer, by, err := ask(ctx, from, question{
+		script: filesEnv + `="$(ulimit -S -n) $(ulimit -H -n)"; export ` + filesEnv + `; exec ` + quote(program) + " " + ReportCommand,
+		env:    os.Environ(), stdin: stdin, timeout: timeout,
+	})
+	if err != nil {
+		return State{}, Shell{}, err
+	}
+	state, err := parse(answer)
+	return state, by, err
+}
+
+func quote(word string) string { return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'" }
+
+func parse(answer string) (State, error) {
+	said := strings.Split(strings.TrimSuffix(answer, "\x00"), "\x00")
+	if len(said) < 2+len(limits) {
+		return State{}, errNoAnswer
+	}
+	umask, err := strconv.Atoi(said[0])
+	if err != nil {
+		return State{}, errNoAnswer
+	}
+	s := State{umask: umask, limits: map[int]unix.Rlimit{}, Env: said[2+len(limits):]}
+	for i, which := range append([]int{unix.RLIMIT_NOFILE}, limits...) {
+		if limit, ok := readLimit(said[1+i]); ok {
+			s.limits[which] = limit
+		}
+	}
+	for _, kv := range os.Environ() { // those of this process stay
+		if name, _, _ := strings.Cut(kv, "="); slices.Contains(own[:4], name) {
+			s.Env = append(s.Env, kv)
+		}
+	}
+	return s, nil
+}
+
+func readLimit(text string) (limit unix.Rlimit, ok bool) {
+	soft, hard, _ := strings.Cut(text, " ")
+	read := func(s string) uint64 {
+		if s == "unlimited" {
+			return unix.RLIM_INFINITY
+		}
+		n, err := strconv.ParseUint(s, 10, 64)
+		if err != nil {
+			ok = false
+		}
+		return n
+	}
+	ok = true
+	limit.Cur, limit.Max = read(soft), read(hard)
+	return limit, ok
+}
+
+// SetEnv gives this process the variables and the umask. The limits are for programs that it becomes.
+func (s State) SetEnv() error {
+	os.Clearenv()
+	for _, kv := range s.Env {
+		if name, value, ok := strings.Cut(kv, "="); ok && name != "" {
+			if err := os.Setenv(name, value); err != nil {
+				return err
+			}
+		}
+	}
+	syscall.Umask(s.umask)
+	return nil
+}
+
+// SetAll gives this process everything. It is for one that is about to become another program.
+func (s State) SetAll() error {
+	errs := []error{s.SetEnv()}
+	for which, want := range s.limits {
+		var now syscall.Rlimit
+		if err := syscall.Getrlimit(which, &now); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		next := now
+		setLimit(&next.Cur, want.Cur)
+		setLimit(&next.Max, want.Max)
+		next.Max = min(next.Max, now.Max) // only root may raise it
+		next.Cur = min(next.Cur, next.Max)
+		if which == unix.RLIMIT_NOFILE || next != now { // Go has changed the first, and would undo it otherwise
+			errs = append(errs, syscall.Setrlimit(which, &next))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// setLimit is for systems on which the numbers have a sign.
+func setLimit[T int64 | uint64](to *T, n uint64) {
+	if T(n) < 0 {
+		n = math.MaxInt64
+	}
+	*to = T(n)
+}

@@ -7,6 +7,7 @@
 package envelope
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -22,6 +24,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/engeloded/sessionbay/internal/loginshell"
 )
 
 // ExecCommand is the subcommand of the daemon's own program that runs Exec.
@@ -31,6 +35,8 @@ const (
 	maxSize = 8 << 20
 	// maxArg is the longest single argument Linux passes to a program.
 	maxArg = 128<<10 - 1
+	// profileTimeout keeps a profile that hangs from holding up the agent.
+	profileTimeout = 10 * time.Second
 	// oomScoreStep makes the kernel end an agent before the tmux server that holds them all.
 	oomScoreStep = 250
 )
@@ -250,10 +256,16 @@ func checkPrivate(f *os.File) error {
 }
 
 // Exec replaces the process with the agent. args are those Write returned, without the
-// subcommand. It returns only when that failed.
+// subcommand, and after them the user's login shell, if its environment is to be had. It returns only
+// when that failed.
 func Exec(args []string) error {
-	if len(args) != 2 {
-		return fmt.Errorf("usage: %s <folder> <run>", ExecCommand)
+	if len(args) < 2 {
+		return fmt.Errorf("usage: %s <folder> <run> [<login shell> [<flag> ...]]", ExecCommand)
+	}
+	if len(args) > 2 {
+		if err := enter(loginshell.FromArgs(args[2:])); err != nil {
+			return err
+		}
 	}
 	l, err := take(args[0], args[1])
 	if err != nil {
@@ -266,6 +278,46 @@ func Exec(args []string) error {
 	preferAsVictim()
 	if err := unix.Exec(l.Argv[0], l.Argv, MergeEnv(os.Environ(), l.Env, l.Unset)); err != nil {
 		return &exec.Error{Name: l.Argv[0], Err: err}
+	}
+	return nil
+}
+
+// enter takes over what the login shell hands on. An agent without that is better than none, so a shell that
+// does not answer, or that the user does not want to wait for, is only told of.
+func enter(shell loginshell.Shell) error {
+	program, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), unix.SIGINT)
+	defer stop() // before the agent, which gets the signals as they were
+	ended := make(chan os.Signal, 1)
+	signal.Notify(ended, unix.SIGHUP, unix.SIGTERM)
+	defer signal.Stop(ended)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	over := make(chan struct{})
+	defer close(over)
+	killed := make(chan struct{})
+	go func() {
+		select {
+		case <-ended:
+			close(killed)
+			cancel()
+		case <-over:
+		}
+	}()
+	state, _, err := loginshell.Ask(ctx, program, shell, os.Stdin, profileTimeout)
+	select {
+	case <-killed:
+		return errors.New("the session was ended")
+	default:
+	}
+	if err == nil {
+		err = state.SetAll()
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[sessionbay] Going on without your login shell: %v\n", err)
 	}
 	return nil
 }
