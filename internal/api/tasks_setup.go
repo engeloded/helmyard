@@ -5,11 +5,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/engeloded/sessionbay/internal/config"
+	"github.com/engeloded/sessionbay/internal/hooks"
 	"github.com/engeloded/sessionbay/internal/tasks"
 )
 
@@ -52,9 +54,15 @@ func (s *Server) answerTasksSetup(w http.ResponseWriter, r *http.Request, code i
 		writeError(w, r, err)
 		return
 	}
+	var program string
+	if home, err := os.UserHomeDir(); err == nil {
+		program, _ = hooks.Program(home)
+	}
 	writeJSON(w, code, map[string]any{
 		"supported": true, "installed": ready.Installed, "usable": ready.Usable, "mcp": ready.MCP,
 		"python": ready.Version, "problem": ready.Problem, "used_by": s.builtinProjects(), "job": job,
+		// For the command that connects an agent to the MCP server.
+		"program": program,
 	})
 }
 
