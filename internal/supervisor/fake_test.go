@@ -21,9 +21,8 @@ import (
 
 	"github.com/engeloded/sessionbay/internal/agentname"
 	"github.com/engeloded/sessionbay/internal/claudemod"
-	"github.com/engeloded/sessionbay/internal/envelope"
+	"github.com/engeloded/sessionbay/internal/envelope/envelopetest"
 	"github.com/engeloded/sessionbay/internal/harness"
-	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/procfs"
 	"github.com/engeloded/sessionbay/internal/store"
 )
@@ -31,16 +30,7 @@ import (
 // The test program plays every other program too: the daemon's launch-exec, the agents and
 // a wrapper around them. It is told apart by its name or its first argument.
 func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && os.Args[1] == envelope.ExecCommand {
-		fmt.Fprintln(os.Stderr, envelope.Exec(os.Args[2:]))
-		os.Exit(75)
-	}
-	if len(os.Args) > 1 && os.Args[1] == loginshell.ReportCommand {
-		if loginshell.Report(os.Stdout) != nil {
-			os.Exit(75)
-		}
-		os.Exit(0)
-	}
+	envelopetest.Main()
 	// A real Claude of a test calls the test program as its hook for names.
 	if len(os.Args) > 1 && os.Args[1] == harness.NameHookCommand {
 		agentname.Hook(os.Stdin, os.Stdout)

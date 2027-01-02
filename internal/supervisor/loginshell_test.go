@@ -42,7 +42,8 @@ func TestTheSessionOfEachShell(t *testing.T) {
 			}
 			r.endByItself(agent, row)
 			waitFor(t, "the shell of the user", func() bool {
-				return r.tmux("display-message", "-p", "-t", row.TmuxSession, "#{pane_current_command}") == filepath.Base(r.login.Load().shell.Path)
+				now := r.tmux("display-message", "-p", "-t", row.TmuxSession, "#{pane_current_command}")
+				return now == filepath.Base(r.login.Load().shell.Path) || name == "sh" && now == "bash" // which it is on a Mac
 			})
 		})
 	}
