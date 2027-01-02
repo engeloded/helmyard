@@ -2,7 +2,7 @@ import { expect, test, type Browser, type BrowserContextOptions, type Page } fro
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { claudeTalk, codexTalk, endsTurn, needsPermission, PHONE, sessionURL, typeIn, waits } from './chat-talk'
-import { daemonApi, kill, layersGone, loadState } from './helpers'
+import { daemonApi, kill, layersInHistory, loadState } from './helpers'
 
 // The states of a session against the real daemon: needs you, finished, running and idle, and that a
 // finished turn is seen once its page is looked at, on every device.
@@ -230,7 +230,7 @@ for (const agent of ['claude', 'codex'] as const) {
         await page.getByRole('button', { name: /^Notifications/ }).filter({ visible: true }).first().click()
         await expect(page.getByRole('list', { name: 'Notification history' }).getByText('Its turn ended')).toBeVisible()
         await page.keyboard.press('Escape')
-        await layersGone(page)
+        await layersInHistory(page, 0)
       }
       await page.goto(`${sessionURL(talk.id)}?view=chat`)
       await expect(page.getByRole('button', { name: /running command/ })).toHaveText('1 running', { timeout: 30_000 })

@@ -294,7 +294,8 @@ def check_browser(driver, base, origin, marker):
     except RuntimeError:
         try:
             says = driver.script(
-                "return [...document.querySelectorAll('[role=alert], [role=status]')].map(e => e.textContent);"
+                "return [document.querySelector(arguments[0])?.value, location.href,"
+                " ...[...document.querySelectorAll('[role=alert], [role=status]')].map(e => e.textContent)];", address
             )
         except (RuntimeError, OSError, http.client.HTTPException, ValueError, KeyError):
             says = "nothing: unavailable"

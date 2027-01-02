@@ -17,9 +17,10 @@ export function hasTmux(name: string): boolean {
   return cp.spawnSync('tmux', ['-S', socket, 'has-session', '-t', `=${name}`], { env, stdio: 'ignore' }).status === 0
 }
 
-/** Waits until what was closed has taken its step out of the history, which would abort a page load. */
-export const layersGone = (page: Page) =>
-  expect.poll(() => page.evaluate(() => (history.state as { __layer?: number } | null)?.__layer ?? 0)).toBe(0)
+/** Waits until the history has the steps of so many open layers. One that opens or closes takes its step a
+ *  moment later, and that would abort a page load. */
+export const layersInHistory = (page: Page, open: number) =>
+  expect.poll(() => page.evaluate(() => (history.state as { __layer?: number } | null)?.__layer ?? 0)).toBe(open)
 
 /** Opens the app. The browser holds the login of the run already. */
 export async function authenticate(page: Page) {

@@ -5,7 +5,7 @@ import * as path from 'node:path'
 import * as readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { startDaemon, stopDaemon } from './daemon'
-import { daemonApi, layersGone } from './helpers'
+import { daemonApi, layersInHistory } from './helpers'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
 import { inPane, pick } from './tabs'
@@ -243,7 +243,7 @@ for (const source of [jira(), gitHub(), builtin()]) {
       await page.keyboard.press('Escape')
       await expect(choice).toHaveCount(0)
       await expect(page.getByRole('list', { name: 'Filtered by' })).toContainText('Ready to start')
-      await layersGone(page)
+      await layersInHistory(page, 0)
       await page.reload()
       await expect(row(page, source.first)).toBeVisible()
       if (source.after) await expect(row(page, source.after)).toHaveCount(0)
@@ -467,6 +467,7 @@ for (const source of [jira(), gitHub(), builtin()]) {
       await dialog(page).getByRole('button', { name: 'Merge 2' }).click()
       await expect(dialog(page)).toHaveCount(0)
       await expect(row(page, source.second)).toHaveCount(0)
+      await layersInHistory(page, 0)
       await page.goto(`${run.state.baseURL}/tasks?board=shop&ticket=${source.second.key}`)
       await panel(page, source.second).getByRole('region', { name: 'Replaced by' }).getByRole('link', { name: source.first.key }).click()
       await expect(panel(page, source.first)).toBeVisible()
@@ -688,7 +689,6 @@ test.describe('with a source for each of two projects', () => {
       await shot(page, 'kept-other-boards')
       await kept.getByRole('button', { name: 'Close and drop it' }).click()
       await expect(kept).toHaveCount(0)
-      await layersGone(page)
       await page.reload()
       await expect(page.getByText('There is no board of that name.')).toBeVisible()
       await expect(kept).toHaveCount(0)
