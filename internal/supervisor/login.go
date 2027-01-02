@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/engeloded/sessionbay/internal/envelope"
 	"github.com/engeloded/sessionbay/internal/harness"
 	"github.com/engeloded/sessionbay/internal/loginshell"
 	"github.com/engeloded/sessionbay/internal/store"
@@ -72,9 +73,8 @@ type loginState struct {
 }
 
 const (
-	againTimeout = 2 * time.Minute
-	againPause   = 5 * time.Minute
-	againTries   = 3
+	againPause = 5 * time.Minute
+	againTries = 3
 )
 
 // AskLoginAgain is for a login shell that gave no answer in time when the daemon started. A computer that has just
@@ -91,7 +91,7 @@ func (s *Supervisor) AskLoginAgain(ctx context.Context) {
 			case <-time.After(againPause):
 			}
 		}
-		found, shell, err := loginshell.Variables(ctx, nil, loginNames, againTimeout)
+		found, shell, err := loginshell.Variables(ctx, nil, loginNames, envelope.ProfileTimeout) // as each session will
 		if err == nil {
 			s.login.Store(&loginState{pinned(found), shell})
 			log.Printf("supervisor: the login shell answered now: new sessions get its environment. The daemon itself gets it when it is restarted")

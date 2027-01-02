@@ -133,6 +133,12 @@ func UntilSignal(do func(context.Context)) {
 	close(over)
 	<-watched
 	signal.Stop(signals)
+	if got == nil { // one that came just now
+		select {
+		case got = <-signals:
+		default:
+		}
+	}
 	if which, ok := got.(syscall.Signal); ok {
 		_ = syscall.Kill(os.Getpid(), which)
 		time.Sleep(time.Second) // it ends here

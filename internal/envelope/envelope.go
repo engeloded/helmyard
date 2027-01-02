@@ -35,8 +35,8 @@ const (
 	maxSize = 8 << 20
 	// maxArg is the longest single argument Linux passes to a program.
 	maxArg = 128<<10 - 1
-	// profileTimeout keeps a profile that hangs from holding up the agent.
-	profileTimeout = 30 * time.Second
+	// ProfileTimeout keeps a profile that hangs from holding up the agent.
+	ProfileTimeout = 30 * time.Second
 	// patience is how long nothing is said of waiting for it.
 	patience = 3 * time.Second
 	// oomScoreStep makes the kernel end an agent before the tmux server that holds them all.
@@ -312,7 +312,7 @@ func enter(shell loginshell.Shell) error {
 	waiting := time.AfterFunc(patience, func() {
 		fmt.Fprintln(os.Stderr, "[sessionbay] Waiting for your login shell. Ctrl+C goes on without it.")
 	})
-	state, _, err := loginshell.Ask(ctx, program, shell, profileTimeout)
+	state, _, err := loginshell.Ask(ctx, program, shell, ProfileTimeout)
 	waiting.Stop()
 	select {
 	case <-killed:

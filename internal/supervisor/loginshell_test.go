@@ -65,14 +65,14 @@ func TestTheSessionOfABrokenProfile(t *testing.T) {
 	for name, hung := range map[string]bool{"it ends the shell": false, "it hung": true} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t)
-			t.Setenv("SHELL", "/bin/bash")
-			r.profile(".bash_profile", "exit 3\n")
+			t.Setenv("SHELL", loginshell.Sh)
+			r.profile(".profile", "exit 3\n")
 			r.restart()
-			if r.login.Load().shell.Path != "/bin/bash" {
+			if r.login.Load().shell.Path != loginshell.Sh {
 				t.Fatalf("%+v", r.login.Load().shell)
 			}
 			if hung {
-				r.profile(".bash_profile", "sleep 300\n")
+				r.profile(".profile", "sleep 300\n")
 				r.login.Store(&loginState{r.login.Load().env, loginshell.Shell{}})
 			}
 			row := r.launched(r.request("plain-claude"))
@@ -127,9 +127,9 @@ func TestCtrlCSkipsTheProfile(t *testing.T) {
 // A shell that was too slow at the start of the daemon is asked again.
 func TestASlowLoginShellIsAskedAgain(t *testing.T) {
 	r := newRig(t)
-	t.Setenv("SHELL", "/bin/bash")
+	t.Setenv("SHELL", loginshell.Sh)
 	dir := filepath.Join(r.dir, "of the profile")
-	r.profile(".bash_profile", "export CLAUDE_CONFIG_DIR='"+dir+"' GPG_TTY=$(tty)\n")
+	r.profile(".profile", "export CLAUDE_CONFIG_DIR='"+dir+"' GPG_TTY=$(tty)\n")
 	r.login.Store(&loginState{ownEnv(), loginshell.Shell{}})
 	r.AskLoginAgain(ctx)
 	r.launched(r.request("plain-claude"))
