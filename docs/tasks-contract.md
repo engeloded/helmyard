@@ -4,78 +4,8 @@
 source for each project: SessionBay Tasks, Jira Cloud or GitHub Issues. They know only the types in `internal/tracker`. A source says itself what its
 boards can do, and the page offers exactly that. No page asks which source it has.
 
-## Turning one on
-
-The browser setup asks for the source of each project and writes what is below. For SessionBay Tasks it also offers to install what that
-needs. It offers SessionBay Tasks, Jira or none; GitHub is set in the file. Another choice later removes no board and no ticket.
-
-```yaml
-projects:
-  shop:
-    folder: ~/work/shop            # says which sessions are of the project; a source needs it
-    tasks:
-      mode: jira                   # off, jira, github or builtin
-      site: https://company.atlassian.net
-      email: me@company.example
-      token: { file: ~/.config/sessionbay/jira-token }
-      boards: [AB, SHOP]           # projects of Jira, or owner/repo on GitHub
-      write: true                  # lets you change tickets in Jira and on GitHub; off by default
-  tool:
-    folder: ~/work/tool
-    tasks: { mode: github, boards: [demo/tool] }
-  notes: { folder: ~/notes }       # no tickets, and nobody is asked for any
-```
-
-**Each project has its own source**, with its own login, and several work at the same time. A session belongs to the project whose folder it
-is in, also from a worktree of its repository; of two folders inside each other, the inner one counts. Worktrees
-are known of the repository that the project's folder is in, and of those up to four folders below it (the first 2000 folders are looked
-through, and none inside a linked worktree or a submodule); one that was moved without
-`git worktree move` needs `git worktree repair`. So a session can only be about a
-ticket of its own project, and the same key in another project is another ticket. A session keeps the project that it was linked in: if its
-folder belongs to another one after a change of the configuration, or the project has a new name, its ticket is no more than a key until you
-link it again. Two projects with a source cannot share a folder.
-
-With `boards`, your own tickets in Jira are those of these boards, and nothing else of the site is shown or changed. Without it they are
-all that are yours on the site. GitHub needs at least one repository, and shows your issues of those. SessionBay Tasks shows the boards whose
-folder is in that of the project.
-
-The block `tasks:` at the top of the file, which was one source for the whole app, does nothing any more, and SessionBay says so at the
-start. Move it under the project that it is for.
-
-`github` needs no login here: it runs `gh`, which has yours (`gh auth login`), and only ever asks github.com. `builtin` needs
-`sessionbay tasks install` and a board in the folder (`sessionbay taskctl project add`), and neither `boards` nor `write`. `ticket_pattern` of
-the block finds the keys in the names of its sessions. By default that is `owner/repo#12` with `github`, and else the `ticket_pattern` at the
-top of the file.
-
-**Starting a session can move the ticket.** With `start_moves_ticket: true` in the `tasks` of a project, off by default, a ticket that waits goes to In Progress once
-you have started a session from it on the page. It goes to the status of that name, else to the only one that means work under way; with several
-it stays. One that is under way or closed stays too. Off, the source is not even asked. Jira needs `write` as well. GitHub issues have no such
-status, and a board that can only be read here is not changed: the page says so. As with every change in Jira, somebody else can be faster in
-the moment between the look and the write.
-
-## What each source can do
-
-| | SessionBay Tasks | Jira Cloud | GitHub Issues |
-|---|---|---|---|
-| Boards | its projects | my tickets, each project of `boards` | my issues, each repository of `boards` |
-| Change | everything a ticket has: title, type, status, priority, component, effort, labels, models, what it waits for, text | title, status, priority, labels | title, status, labels, assignees, text, milestone, parent, sub-issues, blocked by |
-| New ticket | yes | in a project, for types that ask for no more than the form has | in a repository |
-| Comments | none | read and write | read and write |
-| History | its log, kept since the board had one; boards in files have theirs in Git | changelog | timeline |
-| Closed tickets, search in all texts | yes | in a project | in a repository, my issues too |
-| Many at once | all or none | one after the other | one after the other |
-| Merge, split, order in an epic | yes | no | no |
-
-**Relations on GitHub.** `depends_on`, `members` and `parent` can be changed: an entry is `owner/repo#12`, or `#12` in the issue's own repository.
-What is added has to be in one of `boards` or in the changed issue's own repository, and anything else is refused before GitHub is asked. What
-is there can be taken away wherever it is. A sub-issue that has another parent is not moved by adding it: its own `parent` is changed for that.
-In a repository the open milestones can be chosen. "My issues" spans several, so there the title is typed and looked up. GitHub's Projects are
-not part of this.
-Of an issue in none of `boards` only the key and the address are shown, not its title or status.
-While it is open it still counts as what blocks an issue, and it counts among the closed sub-issues once it is closed.
-
-A login that may not do something on one ticket does not get it offered there. In a repository of others you can change your own issues, one
-at a time.
+For users: [how to turn one on and set it up](configuration.md#tickets), and
+[what the Tasks page does and what each source can do](features.md#tickets). The rest is how it is built.
 
 ## The parts
 
@@ -161,14 +91,6 @@ The ticket of a session is the one it was started for, else the key in its group
 (`board`, `key`) links another by hand, also from the page of the session and from the ticket. An empty key says that it is about none,
 and then a key in its name links it no more. A ticket of another project than the one the session works in is refused.
 A request without a key is refused too, and a key outside `ticket_pattern` is linked once the source has found the ticket.
-
-## Views of the page
-
-- **List** and **columns**: in groups by state, or by any field that the tickets have. **Tree**: what holds others stands above it.
-- **Order**: what can start now, and what comes after it, in steps. What waits for a ticket that is not listed never counts as ready. Where
-  the source does not tell all, the page says so.
-- The filters are the values that the listed tickets have: one of the chosen values in each field, and all the fields. Labels with a
-  prefix, such as `area:web`, are a field of their own. Filters, view, groups and sorting are in the address.
 
 ## Care with logins and texts
 
