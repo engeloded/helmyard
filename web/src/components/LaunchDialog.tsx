@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { Bot, RotateCcw, SquareTerminal } from 'lucide-react'
 import { AgentModelSelect, OWN_CHOICE, type ModelChoice } from '@/components/AgentModelSelect'
 import { DialogError } from '@/components/DialogError'
-import { FolderField } from '@/components/FolderPicker'
+import { FolderField } from '@/components/FolderField'
 import { GroupField } from '@/components/GroupField'
 import { PromptNotes, RunningNote } from '@/components/TicketStartNotes'
 import { ServerSelect } from '@/components/ServerSelect'
@@ -107,9 +107,12 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
   const { filter: project } = useProjectFilter(projectNames(snapshot?.projects))
   const projectFolder = snapshot?.projects?.find((one) => one.name === project && (one.server ?? '') === server)?.folder
   // A ticket's session opens in its project's folder, or in one that the user says.
-  const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : (projectFolder ?? (choices ? (choices[0] ?? (server ? '' : healthz?.default_cwd) ?? '') : '')))
+  // Not one that is gone: the choices have only folders that are there. Where they cannot be read, nothing says so.
+  const usable = projectFolder && choices && (choices.length === 0 || choices.some((one) => one.path === projectFolder))
+  const preselected = choices ? ((usable ? projectFolder : choices[0]?.path) ?? (server ? '' : healthz?.default_cwd) ?? '') : ''
+  const folder = ownFolder ?? shell?.cwd ?? (start ? (filled.answer?.cwd ?? '') : preselected)
   /** The folder to preselect is still being read. */
-  const waitingForFolder = !start && choices === null && ownFolder === null && !shell?.cwd && !projectFolder
+  const waitingForFolder = !start && choices === null && ownFolder === null && !shell?.cwd
   const name = ownName ?? filled.answer?.label ?? ''
   const prompt = edited?.text ?? filled.answer?.prompt ?? ''
   /** The answer whose text is shown: an edited one keeps its own, however late another comes. */
@@ -283,7 +286,7 @@ export function LaunchDialog({ onClose, start, shell, server: first = '', group 
             </>
           )}
           <Field label="Folder">
-            {(id) => <FolderField id={id} className={fieldClass} required={Boolean(start)} value={folder} choices={choices} server={server} onPick={pickFolder} />}
+            {(id) => <FolderField id={id} className={fieldClass} required={Boolean(start)} value={folder} choices={choices} server={server} project={project} showProject onPick={pickFolder} />}
           </Field>
           <Field label="Name">
             {(id) => <input id={id} className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="optional" />}

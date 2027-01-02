@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 )
 
@@ -28,13 +27,10 @@ func (s *Server) folders(w http.ResponseWriter, r *http.Request) {
 	if path == "" {
 		path = s.cfg.Home
 	}
-	if path == "~" || strings.HasPrefix(path, "~/") {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			writeError(w, r, err)
-			return
-		}
-		path = home + path[1:]
+	path, err := expandHome(path)
+	if err != nil {
+		writeError(w, r, err)
+		return
 	}
 	if !filepath.IsAbs(path) {
 		writeJSON(w, http.StatusBadRequest, apiError{Error: "the path has to start with / or ~/"})
@@ -55,33 +51,16 @@ func (s *Server) folders(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// maxRecentFolders bounds the folders of sessions among the choices.
-const maxRecentFolders = 20
-
-// folderChoices lists the folders to offer where one is asked for: those of the configured projects
-// in the file's order, then those of sessions, the latest first, then the home folder. Only folders
-// that are there, each once.
-func (s *Server) folderChoices(w http.ResponseWriter, r *http.Request) {
-	recent, err := s.cfg.Store.Folders(maxRecentFolders)
+// expandHome puts the user's home folder in the place of a leading ~.
+func expandHome(path string) (string, error) {
+	if path != "~" && !strings.HasPrefix(path, "~/") {
+		return path, nil
+	}
+	home, err := os.UserHomeDir()
 	if err != nil {
-		writeError(w, r, err)
-		return
+		return "", err
 	}
-	out := []string{}
-	add := func(folder string) {
-		if info, err := os.Stat(folder); err == nil && info.IsDir() && !slices.Contains(out, folder) {
-			out = append(out, folder)
-		}
-	}
-	for _, key := range s.cfg.Config.ProjectOrder {
-		add(s.cfg.Config.Projects[key].Folder)
-	}
-	for _, f := range recent {
-		add(f.Cwd)
-	}
-	add(s.cfg.Home)
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"folders": out})
+	return home + path[1:], nil
 }
 
 // readFolders are the folders in dir, those that links lead to included, sorted by name.

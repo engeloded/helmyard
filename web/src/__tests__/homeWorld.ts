@@ -1,3 +1,4 @@
+import type { FolderChoice } from '../api/folderChoice'
 import { vi } from 'vitest'
 import type { AgentModel, Agents, Group, Healthz, History, Home, LiveSession, PastSession, RecoveryItem, SessionListQuery, Snapshot, Wait } from '../api/types'
 import type { ServerStatus } from '../api/servers'
@@ -40,7 +41,7 @@ export const world = {
   modelsOf: (_agent: string): Promise<AgentModel[]> => Promise.resolve([]),
   recovery: [] as RecoveryItem[],
   home: {} as Home,
-  choices: (): Promise<string[]> => Promise.resolve([]),
+  choices: (): Promise<FolderChoice[]> => Promise.resolve([]),
   history: (_query: SessionListQuery): History => ({ items: [], page: 1, limit: 25, total: 0 }),
   toast: vi.fn(),
 }
