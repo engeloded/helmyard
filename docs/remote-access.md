@@ -172,7 +172,9 @@ For an address of your own, choose **Other**.
 ## Logging in a phone
 
 **Settings > Remote access** on a device that is logged in, or `sessionbay remote qr` on the machine itself, shows a QR code. Scan it
-with the camera of the phone, and press **Log in**. The code in letters beside it does the same when you type it into the login page.
+with the camera of the phone, and press **Log in**. Where the login page is open already, as in the app on the Home Screen, tap
+**Scan QR code** there instead: it is offered on phones and tablets, over HTTPS, and takes only a code for the address you are on.
+The code in letters beside the picture does the same when you type it into the login page.
 You need the letters when a sign-in page comes first, which can lose the code of the link, and for the app on the Home Screen of an iPhone,
 which can need a login of its own.
 

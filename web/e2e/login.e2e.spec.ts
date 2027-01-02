@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import encodeQR from 'qr'
 import { kill, launch, loadState, loginCode } from './helpers'
 
 // A browser without a login, from the link of "sessionbay login" to the app and back out, and what
@@ -126,3 +127,39 @@ for (const type of ['chromium', 'firefox'] as const) {
     }
   })
 }
+
+test('@small a phone scans the code off a screen, and only the button logs in', async ({ page, hasTouch }) => {
+  const { baseURL } = loadState()
+  const { code } = loginCode()
+  const errors = watch(page)
+  // A camera that sees the QR code of the link, so the real decoder reads a real video.
+  await page.addInitScript((squares) => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = squares.length * 8
+      const context = canvas.getContext('2d')!
+      const draw = () => {
+        squares.forEach((row, y) => row.forEach((dark, x) => {
+          context.fillStyle = dark ? '#000' : '#fff'
+          context.fillRect(x * 8, y * 8, 8, 8)
+        }))
+        // A canvas that does not change sends no more pictures.
+        requestAnimationFrame(draw)
+      }
+      draw()
+      return canvas.captureStream()
+    }
+  }, encodeQR(`${new URL(baseURL).origin}/login#code=${code}`, 'raw', { border: 4 }))
+
+  await page.goto(`${baseURL}/login`)
+  await expect(field(page)).toBeVisible()
+  const scan = page.getByRole('button', { name: 'Scan QR code' })
+  // A computer has nothing to hold up to the code.
+  if (!hasTouch) return expect(scan).toHaveCount(0)
+  await scan.click()
+  await expect(field(page)).toHaveValue(code)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await button(page).click()
+  await expect(home(page)).toBeVisible()
+  expect(errors).toEqual([])
+})
