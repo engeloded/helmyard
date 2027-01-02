@@ -119,7 +119,7 @@ function Content({ outbox, box, file, canWrite, isBusy, afterStart }: ChatBeside
       {canWrite && (
         <div className="max-h-[60%] shrink-0 space-y-2 overflow-y-auto border-t border-border px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:px-5">
           {quote && (
-            <div className="flex items-center gap-1 rounded-md bg-muted pl-3 text-[13px] text-muted-foreground">
+            <div className="flex items-center gap-1 rounded-md bg-muted pl-3 text-xs text-muted-foreground">
               <span className="min-w-0 flex-1 truncate">About “{quote}”</span>
               <Tip label="Comment on all of it">
                 <Button variant="ghost" size="sm" className="min-tap-44 h-9 w-9 shrink-0 p-0" aria-label="Comment on all of it" onClick={() => pick(null)}>

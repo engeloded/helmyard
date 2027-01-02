@@ -76,7 +76,12 @@ not in each page **(checked)**.
   A number that changes in place has `tabular-nums`.
 - Words side by side in one line stand on one baseline, also when their face or size differs: `items-baseline`, with an icon
   inside the text and not before it. A badge, a button or a row with a fixed height is centred instead.
-- Sizes: `text-sm` for the app, `text-xs` for side notes, `text-base` for reading and for fields on a phone.
+- Sizes, and no others **(checked)**. Two sizes side by side differ enough to be seen as two:
+  - `text-sm` (14 px) for the app: names, buttons, rows, errors, and what the user has to act on.
+  - `text-xs` (12 px) for side notes: times, counts, badges, the heading of a group, a description below a name.
+  - `text-base` (16 px) for reading, titles of cards, and fields on a phone.
+  - `text-lg` and larger steps for headings. The titles in Young Serif have their own sizes.
+  - 13 px only for code (`font-mono text-[13px]`), because JetBrains Mono looks larger than Geist at the same size.
 - Sentence case. No capitals-only labels, and no small label above a heading.
 - Corners: `rounded-md` for controls, `rounded-lg` for banners, `rounded-xl` or `2xl` for cards and dialogs, `rounded-full` for
   badges and dots.

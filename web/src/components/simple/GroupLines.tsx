@@ -17,7 +17,7 @@ const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-inset focus-
 const lineLook = (isPhone: boolean, isOpen: boolean, amber: boolean) =>
   cn(
     'flex w-full items-center gap-2 rounded-xl px-2.5 text-left',
-    isPhone ? 'min-h-12 text-sm' : 'min-h-[2.125rem] text-[13px]',
+    isPhone ? 'min-h-12 text-sm' : 'min-h-[2.125rem] text-sm',
     !isOpen && 'hover:bg-foreground/5',
     amber && AMBER,
     amber && !isOpen && 'hover:bg-warning-soft',
@@ -59,7 +59,7 @@ export function SectionHeading({ section, isFolded, isPhone, tabIndex, onToggle,
   onToggle: () => void
 }) {
   return (
-    <h2 data-row={onEnd ? true : undefined} className={cn(onEnd && 'group/row relative', 'pt-2 font-medium', isPhone ? 'text-[13px]' : 'text-xs', section.key === 'needs you' ? 'text-warning-foreground' : section.key === 'finished' ? 'text-news-text' : 'text-muted-foreground')}>
+    <h2 data-row={onEnd ? true : undefined} className={cn(onEnd && 'group/row relative', 'pt-2 font-medium', 'text-xs', section.key === 'needs you' ? 'text-warning-foreground' : section.key === 'finished' ? 'text-news-text' : 'text-muted-foreground')}>
       <button type="button" data-item={`section ${section.key}`} data-name={section.title} tabIndex={tabIndex} aria-expanded={!isFolded} onClick={onToggle} className={cn('min-tap-44 flex w-full items-center gap-1.5 rounded-lg px-1 py-1 text-left', onEnd && (isPhone ? 'pr-12' : 'pointer-coarse:pr-12'), FOCUS)}>
         <Chevron isOpen={!isFolded} />
         <span className="min-w-0 truncate" title={section.title}>{section.title}</span>

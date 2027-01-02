@@ -99,7 +99,7 @@ export function SessionRow({ session, view: stands, helperOf, indent = 0, depth 
           params={{ sessionId: session.id }}
           className={cn(
             'flex min-w-0 items-center gap-1.5 font-semibold tracking-[-0.01em] outline-none after:absolute after:inset-0 after:rounded-[1.375rem] hover:after:bg-foreground/[0.03] focus-visible:after:ring-2 focus-visible:after:ring-ring',
-            indent ? 'text-[15px]' : 'text-[17px]',
+            indent ? 'text-sm' : 'text-base',
           )}
           aria-label={depth > DEEPEST_INDENT ? `Open session ${name}, ${levelWords(depth, by)}` : `Open session ${name}`}
         >
@@ -111,7 +111,7 @@ export function SessionRow({ session, view: stands, helperOf, indent = 0, depth 
           {!isAway && (session.state === 'pending' || session.state === 'stopping') && <Badge variant={LOOKS[session.state === 'pending' ? 'starting' : 'stopping'].badge}>{session.state}</Badge>}
           {!isAway && <SessionBadge view={view} agentExited={session.agent_exited} exitCode={session.exit_code} />}
           {active && (
-            <span className="text-[13px] tabular-nums text-muted-foreground" title={`active ${formatRelative(active)}`}>
+            <span className="text-xs tabular-nums text-muted-foreground" title={`active ${formatRelative(active)}`}>
               <span className="sr-only">active </span>
               {formatElapsed(active)}
               <span className="sr-only"> ago</span>
@@ -120,7 +120,7 @@ export function SessionRow({ session, view: stands, helperOf, indent = 0, depth 
           <SessionMenu session={session} name={name} {...actions} />
         </span>
       </div>
-      {paused && <p data-paused className="mt-1 break-words text-[15px]">{pauseText(paused)}</p>}
+      {paused && <p data-paused className="mt-1 break-words text-base">{pauseText(paused)}</p>}
       {latest && <Latest latest={latest} />}
       <SessionFacts session={session} helperOf={helperOf}>
         {session.ticket_key && !name.includes(session.ticket_key) && <span className="font-mono">{session.ticket_key}</span>}

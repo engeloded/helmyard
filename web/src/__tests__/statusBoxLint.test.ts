@@ -60,6 +60,14 @@ describe('status-box-lint', () => {
     expect(found.map((message) => message.slice(0, 9)).sort()).toEqual(['Bad.tsx:1', 'Bad.tsx:2', 'Bad.tsx:3', 'Bad.tsx:4', 'Bad.tsx:5', 'bad.css:2'])
   })
 
+  it('fails on a text size that is not on the scale', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'size-'))
+    writeFileSync(path.join(dir, 'Bad.tsx'), `<p className="text-[13px]" />\n<p className="md:text-[1.1rem]" />\n<p className="font-mono text-[15px]" />\n<p className="font-mono text-[13px]" />\n<h1 className="font-display text-[2rem]" />\n<p className="text-sm text-[0.5em]" />`)
+    const found = lintStatusBoxes(dir)
+    rmSync(dir, { recursive: true })
+    expect(found.map((message) => message.slice(0, 9))).toEqual(['Bad.tsx:1', 'Bad.tsx:2', 'Bad.tsx:3'])
+  })
+
   it('fails on a state that looks its own way', () => {
     const { looks } = findInSource('Example.tsx', '<><StateDot tone="live" label="" /><Badge variant="news">finished</Badge></>')
     expect(looks).toHaveLength(2)

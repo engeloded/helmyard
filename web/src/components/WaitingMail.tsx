@@ -48,7 +48,7 @@ export function WaitingMail({ messages }: { messages: SessionMessage[] }) {
         <SheetContent side="right" className="flex w-full max-w-md flex-col gap-0 p-0">
           <SheetHeader className="border-b border-border px-4 py-3 pr-16">
             <SheetTitle className="text-base">Messages from other sessions</SheetTitle>
-            <SheetDescription className="text-[13px]">Each is typed in once the agent has finished its turn and its input box is empty.</SheetDescription>
+            <SheetDescription className="text-xs">Each is typed in once the agent has finished its turn and its input box is empty.</SheetDescription>
           </SheetHeader>
           <div className="flex-1 overflow-y-auto px-3 py-3">
             {messages.length === 0 && <p className="px-1 text-sm text-muted-foreground">Nothing waits any more.</p>}
@@ -89,8 +89,8 @@ function WaitingMessage({ message }: { message: SessionMessage }) {
   return (
     <li className="glass space-y-1.5 rounded-2xl px-4 py-3">
       <div className="flex items-baseline gap-2">
-        <span className="min-w-0 truncate text-[15px] font-semibold">From {senderOf(message)}</span>
-        <time dateTime={message.created_at} title={formatTime(message.created_at)} className="ml-auto shrink-0 text-[13px] tabular-nums text-muted-foreground">
+        <span className="min-w-0 truncate text-base font-semibold">From {senderOf(message)}</span>
+        <time dateTime={message.created_at} title={formatTime(message.created_at)} className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
           {formatRelative(message.created_at)}
         </time>
       </div>

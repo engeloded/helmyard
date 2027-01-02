@@ -91,7 +91,7 @@ function FolderPart({ session, editor }: { session: Session; editor?: EditorChoi
     <section aria-label="Folder" className="space-y-1 px-4 py-3">
       <div className="flex items-center gap-1">
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[15px] font-semibold tracking-[-0.01em]">{folderName(cwd)}</h2>
+          <h2 className="truncate text-base font-semibold tracking-[-0.01em]">{folderName(cwd)}</h2>
           <p className="truncate font-mono text-xs text-muted-foreground" title={cwd}>
             {cwd}
           </p>
@@ -128,7 +128,7 @@ function AboutParts({ about: { timeline, ticket, parent, started_by: startedBy, 
     <>
       {ticket && (
         <Part title="Ticket">
-          <div className="px-2 text-[13px]">
+          <div className="px-2 text-sm">
             {ticket.url ? (
               <a href={ticket.url} target="_blank" rel="noreferrer" className="inline-flex min-tap-44 max-w-full items-center gap-1.5 underline-offset-2 hover:underline">
                 <TicketName ticket={ticket} />
@@ -176,7 +176,7 @@ function Related({ title, sessions, onLeave }: { title: string; sessions: Relate
                 to="/sessions/$sessionId"
                 params={{ sessionId: s.id }}
                 onClick={onLeave}
-                className="flex min-h-8 min-tap-44 items-center gap-2.5 rounded-lg px-2 text-[13px] hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex min-h-8 min-tap-44 items-center gap-2.5 rounded-lg px-2 text-sm hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <StateDot tone={tone} label={label} />
                 <span className="min-w-0 flex-1 truncate">{s.name}</span>

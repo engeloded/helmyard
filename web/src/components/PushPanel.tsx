@@ -49,13 +49,13 @@ export function PushPanel({ look, className }: { look?: unknown; className?: str
         </Button>
       </div>
       {push.available ? (
-        <p className="text-[11px] text-muted-foreground">{stateOf(isSubscribed)}</p>
+        <p className="text-xs text-muted-foreground">{stateOf(isSubscribed)}</p>
       ) : (
-        <p className="text-[11px] text-warning-foreground">{push.reason}</p>
+        <p className="text-xs text-warning-foreground">{push.reason}</p>
       )}
-      {!isSubscribed && push.available && onMac && <p className="text-[11px] text-muted-foreground">{onMac}</p>}
+      {!isSubscribed && push.available && onMac && <p className="text-xs text-muted-foreground">{onMac}</p>}
       {isSubscribed && push.lastError && (
-        <p className="text-[11px] text-destructive-text" role="alert">
+        <p className="text-xs text-destructive-text" role="alert">
           The last notification to this device did not arrive: {push.lastError}.
         </p>
       )}
@@ -65,12 +65,12 @@ export function PushPanel({ look, className }: { look?: unknown; className?: str
             Send a test notification
           </Button>
           {push.sent && (
-            <p className="text-[11px] text-muted-foreground" role="status">
+            <p className="text-xs text-muted-foreground" role="status">
               {push.sent}
             </p>
           )}
-          {onMac && <p className="text-[11px] text-muted-foreground">Nothing arrived? {onMac}</p>}
-          <details className="text-[11px] text-muted-foreground">
+          {onMac && <p className="text-xs text-muted-foreground">Nothing arrived? {onMac}</p>}
+          <details className="text-xs text-muted-foreground">
             <summary className="cursor-pointer">{onMac ? 'More to check' : 'Nothing shows?'}</summary>
             <p>
               {onMac && 'On this Mac: choose Banners or Alerts there, and turn Focus off. '}
@@ -80,7 +80,7 @@ export function PushPanel({ look, className }: { look?: unknown; className?: str
         </>
       )}
       {push.error && (
-        <p className="text-[11px] text-destructive-text" role="alert">
+        <p className="text-xs text-destructive-text" role="alert">
           {push.error}
         </p>
       )}

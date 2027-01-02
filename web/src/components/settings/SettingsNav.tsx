@@ -38,7 +38,7 @@ export function SettingsNav({ section, marks, className }: { section: SectionId;
                   {title}
                   <span className="block text-xs font-normal text-muted-foreground md:hidden">{about}</span>
                 </span>
-                {mark && <Badge variant={mark.variant} className={cn('shrink-0 px-1.5 py-0 text-[11px] leading-[1.125rem]', mark.className)}>{mark.text}</Badge>}
+                {mark && <Badge variant={mark.variant} className={cn('shrink-0 px-1.5 py-0 text-xs leading-[1.125rem]', mark.className)}>{mark.text}</Badge>}
                 <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground md:hidden" />
               </Link>
             </li>

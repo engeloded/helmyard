@@ -53,7 +53,7 @@ export function PullRow({ pull, chosen, compact }: { pull: Pull; chosen: boolean
       </span>
       <div className={cn('min-w-0 flex-1', !compact && 'md:flex md:items-start md:gap-6')}>
         <div className="min-w-0 flex-1">
-          <p className={cn('break-words font-semibold leading-snug tracking-[-0.01em] [overflow-wrap:anywhere]', compact ? 'text-sm' : 'text-[17px]')}>
+          <p className={cn('break-words font-semibold leading-snug tracking-[-0.01em] [overflow-wrap:anywhere]', compact ? 'text-sm' : 'text-base')}>
             <Link
               ref={rowLink}
               to="/pulls"

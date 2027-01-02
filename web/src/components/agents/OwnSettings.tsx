@@ -135,7 +135,7 @@ export function OwnSettings({ agents, disabled, chosen, onChoose }: Props) {
                 onClick={() => (harness === chosen ? close() : onChoose(harness))}
               >
                 {agentName(harness)}{' '}
-                {hasDraft(config, draft, harness) && <span className="rounded-full border border-primary/50 bg-primary/10 px-1.5 text-[11px] leading-[1.125rem]">Edited</span>}
+                {hasDraft(config, draft, harness) && <span className="rounded-full border border-primary/50 bg-primary/10 px-1.5 text-xs leading-[1.125rem]">Edited</span>}
               </Button>
             ))}
           </div>

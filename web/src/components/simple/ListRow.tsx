@@ -121,9 +121,9 @@ export function ListRow({ item, server, isOpen, place, isDimmed, chevron, group,
               {when}
             </span>
           </span>
-          <span className={cn('flex min-w-0 items-center gap-2', isPhone ? 'text-sm' : 'text-[13px] leading-5')}>
+          <span className={cn('flex min-w-0 items-center gap-2', isPhone ? 'text-sm' : 'text-xs leading-5')}>
             <span className={cn('min-w-0 flex-1 truncate', blocked ? 'text-foreground' : 'text-muted-foreground')}>{what}</span>
-            <TemporaryBadge session={session} className="shrink-0 px-1.5 py-0 text-[11px]" />
+            <TemporaryBadge session={session} className="shrink-0 px-1.5 py-0 text-xs" />
             {server && <ServerName server={server} className="max-w-[5.25rem] shrink-0" />}
           </span>
           {mailCount > 0 && (

@@ -45,8 +45,8 @@ export function ProgressPanel({ progress, from, ended, apart, compact }: Progres
   return (
     <div role="group" aria-label={`Progress: ${name}`} data-progress className={cn(compact ? 'px-3.5 pb-2.5 pt-1.5' : 'glass rounded-[1.375rem] px-4 pb-3.5 pt-2')}>
       <div className="flex min-h-9 items-center gap-2.5">
-        <h3 className="min-w-0 break-words text-[15px] font-semibold tracking-[-0.01em]">{name}</h3>
-        <span className={cn('ml-auto flex shrink-0 items-center gap-1.5 text-[13px] tabular-nums', compact ? 'text-primary' : 'text-muted-foreground')}>
+        <h3 className="min-w-0 break-words text-base font-semibold tracking-[-0.01em]">{name}</h3>
+        <span className={cn('ml-auto flex shrink-0 items-center gap-1.5 text-xs tabular-nums', compact ? 'text-primary' : 'text-muted-foreground')}>
           {current > 0 && `${current} of ${steps.length}`}
           {/* Another server takes that only from its own pages. */}
           {!serverOf(progress.group_key) && <Tip label="Remove">
@@ -67,7 +67,7 @@ export function ProgressPanel({ progress, from, ended, apart, compact }: Progres
         )
       ) : (
         <>
-          {current > 0 && <p className="mt-2 break-words text-[15px]">{steps[current - 1]}</p>}
+          {current > 0 && <p className="mt-2 break-words text-base">{steps[current - 1]}</p>}
           {status && <p className="mt-1 break-words text-sm text-muted-foreground">{status}</p>}
         </>
       )}

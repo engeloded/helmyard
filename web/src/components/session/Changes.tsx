@@ -15,7 +15,7 @@ import { Tip } from '@/components/ui/tip'
 /** An agent edits files all the time, and nothing tells when. */
 const GIT_EVERY_MS = 15_000
 
-const quiet = 'px-2 text-[13px] text-muted-foreground'
+const quiet = 'px-2 text-xs text-muted-foreground'
 
 /** How many files changed, those included that are too many to be listed. */
 const countOf = ({ files, more = 0 }: Repository) => files.length + more
@@ -127,7 +127,7 @@ export function Part({ title, aside, children }: { title: string; aside?: ReactN
 
 export function Branch({ repository: { branch, commit, upstream, ahead, behind } }: { repository: Repository }) {
   return (
-    <p className="flex min-w-0 items-center gap-2 text-[13px]">
+    <p className="flex min-w-0 items-center gap-2 text-sm">
       <GitBranch aria-label="branch" className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span className="min-w-0 truncate font-mono text-xs" title={branch}>
         {branch ?? (commit ? `no branch, at ${commit.slice(0, 7)}` : 'no commit yet')}
@@ -176,7 +176,7 @@ export function ChangesParts({ sessionId, cwd, changes, unfolds }: ChangesPartsP
           <div className="space-y-2 pb-2">
             {folders.length > 1 && <FolderChoice folders={folders} value={shown} onChoose={choose} />}
             {folders.length <= 1 && shown && shown !== cwd && (
-              <p className="truncate px-2 text-[13px]" title={shown}>
+              <p className="truncate px-2 text-sm" title={shown}>
                 <span className="text-muted-foreground">In </span>
                 {nameFirst(shown)}
               </p>
@@ -187,7 +187,7 @@ export function ChangesParts({ sessionId, cwd, changes, unfolds }: ChangesPartsP
         )}
         {gone && <p role="status" className={cn(quiet, 'break-words pb-1')}>{showHidden(gone)} is no longer there.</p>}
         {error && (
-          <p role="alert" className="break-words px-2 pb-1 text-[13px] text-destructive-text">
+          <p role="alert" className="break-words px-2 pb-1 text-sm text-destructive-text">
             {data ? `This is from before. Reading it again failed: ${error}` : error}
           </p>
         )}
@@ -244,7 +244,7 @@ function FolderChoice({ folders, value, onChoose }: { folders: string[]; value: 
         value={value}
         onChange={(e) => onChoose(e.target.value)}
         aria-label="Folder of the changes"
-        className="h-9 w-full min-tap-44 appearance-none truncate rounded-lg border border-input bg-card pl-2.5 pr-8 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:text-base"
+        className="h-9 w-full min-tap-44 appearance-none truncate rounded-lg border border-input bg-card pl-2.5 pr-8 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:text-base"
       >
         {!value && <option value="" disabled>Choose a folder</option>}
         {known.map((path) => (
@@ -287,7 +287,7 @@ function Commits({ commits }: { commits: Repository['commits'] }) {
     <Part title="Last commits">
       <ul>
         {commits.map(({ id, subject, at }) => (
-          <li key={id} className="flex items-baseline gap-2 px-2 py-1 text-[13px]">
+          <li key={id} className="flex items-baseline gap-2 px-2 py-1 text-sm">
             <span className="shrink-0 font-mono text-xs text-muted-foreground">{id.slice(0, 7)}</span>
             <span className="min-w-0 flex-1 truncate" title={subject}>
               {subject}

@@ -247,7 +247,7 @@ export function TaskRow({ line, ...context }: { line: TaskLine } & RowContext) {
           tabIndex={tabIndex}
           aria-current={open === task.key || undefined}
           className={cn(
-            'break-words text-[15px] font-medium leading-snug after:absolute after:inset-0 after:rounded-[inherit] after:content-[""] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring',
+            'break-words text-base font-medium leading-snug after:absolute after:inset-0 after:rounded-[inherit] after:content-[""] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring',
             (isClosed(task.state) || isPassed) && 'text-muted-foreground',
           )}
         >

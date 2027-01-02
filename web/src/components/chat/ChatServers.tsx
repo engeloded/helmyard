@@ -80,7 +80,7 @@ export function ChatServers({ page, screen }: { page: ServersPage; screen?: Agen
       {page.kind === 'unread' && <p className="px-2 py-1.5 text-sm">Chat cannot read this page, so it is not shown here: it can have commands and addresses with secrets. Open Terminal to see it.</p>}
       {servers.map((s, i) => (
         <div key={s.line ?? `${s.name} ${i}`}>
-          {s.group && s.group !== servers[i - 1]?.group && <p className="break-words px-2 pb-1 pt-2 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{s.group}</p>}
+          {s.group && s.group !== servers[i - 1]?.group && <p className="break-words px-2 pb-1 pt-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{s.group}</p>}
           <ServerRow server={s} screen={screen} />
         </div>
       ))}
@@ -97,7 +97,7 @@ export function ChatServers({ page, screen }: { page: ServersPage; screen?: Agen
       {tools.map((t, i) => (
         <Row key={t.line ?? `${t.name} ${i}`} line={t.line} screen={screen}>
           <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{t.name}</span>
-          {t.note && <span className="shrink-0 text-[13px] text-muted-foreground">{t.note}</span>}
+          {t.note && <span className="shrink-0 text-xs text-muted-foreground">{t.note}</span>}
         </Row>
       ))}
       {more('PageDown', page.below)}
@@ -114,7 +114,7 @@ export function ChatServers({ page, screen }: { page: ServersPage; screen?: Agen
                   {asking ? `Yes, ${a.line.toLowerCase()}` : a.line}
                 </Button>
                 {asking && <Button size="sm" variant="ghost" className="min-tap-44" onClick={() => setAsks(null)}>Keep it</Button>}
-                {a.reach && <span className="text-[13px] text-muted-foreground">{a.reach}</span>}
+                {a.reach && <span className="text-xs text-muted-foreground">{a.reach}</span>}
               </div>
             )
           })}
@@ -145,7 +145,7 @@ function ServerRow({ server: { name, state, note, line, tools }, screen }: { ser
     <>
       <Icon className={cn('h-4 w-4 shrink-0', tone)} aria-hidden="true" />
       <span className="min-w-0 flex-1 break-words font-medium [overflow-wrap:anywhere]">{name}</span>
-      <span className="max-w-[55%] text-right text-[13px] text-muted-foreground">
+      <span className="max-w-[55%] text-right text-xs text-muted-foreground">
         <span className={tone}>{word}</span>
         {note && `${word && ' · '}${note}`}
       </span>

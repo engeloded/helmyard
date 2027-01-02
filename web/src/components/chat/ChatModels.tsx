@@ -242,7 +242,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
       <Button
         variant="ghost"
         size="sm"
-        className="min-tap-44 h-9 w-9 shrink-0 gap-1.5 p-0 text-[13px] font-medium md:w-auto md:px-2"
+        className="min-tap-44 h-9 w-9 shrink-0 gap-1.5 p-0 text-sm font-medium md:w-auto md:px-2"
         aria-label={setup.model ? `Model: ${setup.model}` : 'Model'}
         data-asks={question ? true : undefined}
       >
@@ -302,20 +302,20 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
             <Item key={m.id} checked={m === current} disabled={off || Boolean(m.restart && restartBlocked)} onChoose={() => void choose(m)}>
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{m.name}</span>
-                {m.description && <span className="block text-[13px] text-muted-foreground">{m.description}</span>}
-                {m.restart && m !== current && <span className="block text-[13px] text-muted-foreground">{restartBlocked ? 'Available after the turn' : 'Restarts the agent'}</span>}
+                {m.description && <span className="block text-xs text-muted-foreground">{m.description}</span>}
+                {m.restart && m !== current && <span className="block text-xs text-muted-foreground">{restartBlocked ? 'Available after the turn' : 'Restarts the agent'}</span>}
               </span>
-              {choosing?.id === m.id && !choosing.effort ? <span className="shrink-0 text-[13px] text-muted-foreground">Changing…</span> : m === current && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+              {choosing?.id === m.id && !choosing.effort ? <span className="shrink-0 text-xs text-muted-foreground">Changing…</span> : m === current && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
             </Item>
           ))}
         </div>
       )}
       {!asked && !question && current && hasEfforts && (
         <div role="group" aria-label={`Effort of ${current.runs}`} className="shrink-0 border-t border-border px-2 pb-1 pt-2">
-          <p className="pb-1.5 text-[13px] text-muted-foreground" aria-hidden="true">Effort of {current.runs}</p>
+          <p className="pb-1.5 text-xs text-muted-foreground" aria-hidden="true">Effort of {current.runs}</p>
           <div className="flex flex-wrap gap-1.5">
             {/* Which level that is the agent has not told. It is no choice. */}
-            {!effortNow && <span className="flex items-center rounded-md border border-ring bg-accent px-3 py-1 text-[13px] font-medium">default</span>}
+            {!effortNow && <span className="flex items-center rounded-md border border-ring bg-accent px-3 py-1 text-sm font-medium">default</span>}
             {current.efforts?.map((effort) => (
               <Item key={effort} chip checked={effort === effortNow} disabled={off || Boolean(current.restart && restartBlocked)} onChoose={() => void choose(current, effort)}>
                 {choosing?.effort === effort ? 'Changing…' : effortName(effort)}
@@ -340,7 +340,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
             {nowLine}
           </div>
           <div className="scroll-hint flex min-h-0 flex-col overflow-y-auto pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            <SheetDescription className="shrink-0 px-2 pb-2 pt-1 text-[13px]">{hint}</SheetDescription>
+            <SheetDescription className="shrink-0 px-2 pb-2 pt-1 text-xs">{hint}</SheetDescription>
             {list(SheetItem)}
           </div>
         </SheetContent>
@@ -352,7 +352,7 @@ export function ChatModels({ sessionId, setup, open, onOpen, blocked, restartBlo
       <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
       <DropdownMenuContent onInteractOutside={holdOpen} side="top" align="start" aria-label="Model" className="max-h-[min(34rem,var(--radix-dropdown-menu-content-available-height))] scroll-hint flex w-80 flex-col overflow-y-auto">
         <div className="sticky -top-1 z-10 -mx-1 -mt-1 shrink-0 border-b border-border bg-popover px-3 py-2">{nowLine}</div>
-        <p className="px-2 py-1.5 text-[13px] text-muted-foreground">{hint}</p>
+        <p className="px-2 py-1.5 text-xs text-muted-foreground">{hint}</p>
         {list(MenuItem)}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -368,7 +368,7 @@ interface ItemProps {
   children: ReactNode
 }
 
-const CHIP = 'min-tap-44 justify-center rounded-md border border-input px-3 py-1 text-[13px] aria-checked:border-ring aria-checked:bg-accent aria-checked:font-medium'
+const CHIP = 'min-tap-44 justify-center rounded-md border border-input px-3 py-1 text-sm aria-checked:border-ring aria-checked:bg-accent aria-checked:font-medium'
 
 function SheetItem({ checked, disabled, chip, onChoose, children }: ItemProps) {
   return (

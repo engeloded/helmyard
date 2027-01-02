@@ -101,7 +101,7 @@ function FileRow({ file, isUnfolded, onRead }: { file: ChangedFile; isUnfolded?:
       disabled={noDiff !== undefined}
       aria-expanded={isUnfolded}
       onClick={onRead}
-      className="flex min-h-8 min-tap-44 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] enabled:hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex min-h-8 min-tap-44 w-full items-center gap-2 rounded-lg px-2 text-left text-sm enabled:hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span aria-hidden="true" className={cn('w-3 shrink-0 text-center font-mono text-xs font-semibold', tone)}>
         {letter}

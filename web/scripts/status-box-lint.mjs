@@ -104,6 +104,11 @@ export const PULSES = /\banimate-(pulse|ping|bounce)\b/;
 /** Another face than the three of the app. font-[inherit] is none, and the terminal has the user's own. */
 export const OTHER_FACE = /\bfont-serif\b|\bfont-\[(?:family-name:|['"_]*(?!inherit\b)[A-Za-z])|\bfontFamily\s*(?::|=\{?)\s*['"`]|\bfont-family:\s*(?!\s|['"]?(?:Geist|JetBrains Mono|Young Serif)\b|inherit\b)/;
 
+/** A size that is not on the scale. Code has one of its own, 13px, and the display face has its titles. What is
+ *  measured by the text around it (em) is none. Takes a line. */
+export const offScale = (line) =>
+  (line.match(/\btext-\[[\d.]+(?:px|rem|pt)\]/g) ?? []).some((size) => !(size === "text-[13px]" && /\bfont-mono\b/.test(line)) && !(size.endsWith("rem]") && /\bfont-display\b/.test(line)));
+
 const everywhere = (dir, wrong, files = /\.tsx?$/) =>
   readdirSync(dir).flatMap((entry) => {
     const full = path.join(dir, entry);
@@ -116,7 +121,8 @@ const everywhere = (dir, wrong, files = /\.tsx?$/) =>
 export function lintStatusBoxes(src) {
   const faces = everywhere(src, OTHER_FACE, /\.(tsx?|css)$/).map((hit) => `${path.relative(src, hit.file)}:${hit.line} takes another face: use font-sans, font-mono or font-display (docs/design.md)`);
   const moving = everywhere(src, PULSES).map((hit) => `${path.relative(src, hit.file)}:${hit.line} pulses: nothing moves but a small spinner while something is waited for (docs/design.md)`);
-  return faces.concat(moving, sources(src).flatMap((file) => {
+  const sizes = everywhere(src, { test: offScale }).map((hit) => `${path.relative(src, hit.file)}:${hit.line} has a text size of its own: use text-xs, text-sm or text-base, or font-mono text-[13px] for code (docs/design.md)`);
+  return faces.concat(sizes, moving, sources(src).flatMap((file) => {
     const { boxes, looks } = findInSource(file, readFileSync(file, "utf8"));
     const at = (hit) => `${path.relative(src, file)}:${hit.line}`;
     return [

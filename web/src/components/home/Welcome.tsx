@@ -15,7 +15,7 @@ function Step({ done, title, children }: { done: boolean; title: string; childre
     <li className="flex gap-3 px-4 py-3">
       <Icon aria-label={done ? 'done' : 'not yet'} className={done ? 'mt-0.5 h-5 w-5 shrink-0 text-success' : 'mt-0.5 h-5 w-5 shrink-0 text-muted-foreground'} />
       <div className="min-w-0 space-y-0.5">
-        <p className="text-[15px] font-medium">{title}</p>
+        <p className="text-base font-medium">{title}</p>
         <div className="break-words text-sm text-muted-foreground">{children}</div>
       </div>
     </li>

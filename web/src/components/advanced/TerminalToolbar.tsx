@@ -93,7 +93,7 @@ export function TerminalToolbar({
       <FontSizeControls {...font} />
       <div className="ml-auto flex flex-wrap items-center gap-1 in-data-pane:flex-nowrap in-data-pane:*:shrink-0">
         {isOutputPaused && pausedChunkCount > 0 ? (
-          <Badge variant="warning" className="rounded py-1 text-[11px]">
+          <Badge variant="warning" className="rounded py-1 text-xs">
             {pausedChunkCount} buffered
           </Badge>
         ) : null}
@@ -123,7 +123,7 @@ export function TerminalToolbar({
               className="h-8 w-[calc(16ch+4.75rem)] rounded-md border border-input bg-background pl-7 pr-12 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-ring in-data-pane:max-md:w-24 in-data-pane:max-md:pr-2 in-data-pane:max-md:focus:w-44 in-data-pane:max-md:focus:pr-12"
             />
             {hasActiveSearch ? (
-              <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
+              <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
                 {search.resultCount > 0 ? `${search.resultIndex || 1}/${search.resultCount}` : "0"}
               </span>
             ) : null}
@@ -131,7 +131,7 @@ export function TerminalToolbar({
           {search.error ? (
             <Badge
               variant="error"
-              className="rounded py-1 text-[11px]"
+              className="rounded py-1 text-xs"
               title={search.error}
             >
               Invalid regex

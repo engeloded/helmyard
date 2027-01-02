@@ -34,7 +34,7 @@ export function ChatCommandList({ id, completion, onChoose }: { id: string; comp
             {command.name}
             {command.hint && <span className="font-normal text-muted-foreground"> {command.hint}</span>}
           </span>
-          {command.description && <span className="min-w-0 truncate text-[13px] text-muted-foreground">{command.description}</span>}
+          {command.description && <span className="min-w-0 truncate text-xs text-muted-foreground">{command.description}</span>}
         </li>
       ))}
     </ul>

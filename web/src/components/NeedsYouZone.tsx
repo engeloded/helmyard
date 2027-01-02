@@ -45,7 +45,7 @@ export function NeedsYouZone({ waits, instead, kind = 'needs', overview = false,
     ? <Badge variant="warning" className="rounded-lg tabular-nums">{waits.length}</Badge>
     : <span className="tabular-nums">{overview ? `${waits.length} unseen` : waits.length}</span>
   return (
-    <Section collapsible={waits.length > 0} title={title} overview={overview} className={urgent ? '[&_h2]:text-[22px]' : undefined} badge={urgent && waits.length > 0 ? count : undefined} aside={urgent ? undefined : count}>
+    <Section collapsible={waits.length > 0} title={title} overview={overview} className={urgent ? '[&_h2]:text-xl' : undefined} badge={urgent && waits.length > 0 ? count : undefined} aside={urgent ? undefined : count}>
       {waits.length > 0 ? (
         <div className={cn('grid grid-cols-1', urgent ? 'gap-2 @[38rem]:grid-cols-2 @[54rem]:grid-cols-3 @[38rem]:gap-3'
           : overview ? 'glass divide-y divide-border rounded-[0.875rem]' : 'gap-3 md:grid-cols-2 xl:grid-cols-3')}>
@@ -102,12 +102,12 @@ function WaitCard({ wait, instead, kind, overview }: { wait: Wait; instead: Need
             search={answerView(wait)}
             aria-label={`Open session ${wait.name}`}
             aria-describedby={messageId}
-            className={cn('min-w-0 truncate font-semibold tracking-[-0.01em] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring', overview ? 'text-base after:rounded-[0.875rem]' : 'text-[17px] after:rounded-[1.375rem]')}
+            className={cn('min-w-0 truncate font-semibold tracking-[-0.01em] outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring', 'text-base', overview ? 'after:rounded-[0.875rem]' : 'after:rounded-[1.375rem]')}
           >
             {wait.name}
           </Link>
         ) : (
-          <span className="min-w-0 truncate text-[17px] font-semibold tracking-[-0.01em]">{wait.name}</span>
+          <span className="min-w-0 truncate text-base font-semibold tracking-[-0.01em]">{wait.name}</span>
         )}
         {!urgent && age}
         {session && actions && (
@@ -116,7 +116,7 @@ function WaitCard({ wait, instead, kind, overview }: { wait: Wait; instead: Need
           </span>
         )}
       </div>
-      <div id={messageId} className={cn('break-words', overview ? 'line-clamp-3 text-sm text-muted-foreground' : kind === 'finished' ? 'line-clamp-2 text-sm' : 'line-clamp-5 text-[15px]')}>{urgent ? wait.plan_preview || wait.prompt || wait.message : wait.message}</div>
+      <div id={messageId} className={cn('break-words', overview ? 'line-clamp-3 text-sm text-muted-foreground' : kind === 'finished' ? 'line-clamp-2 text-sm' : 'line-clamp-5 text-base')}>{urgent ? wait.plan_preview || wait.prompt || wait.message : wait.message}</div>
       <div className={cn(urgent && 'mt-auto flex min-w-0 items-end gap-2')}>
         <div className="min-w-0 flex-1">
           {session ? (

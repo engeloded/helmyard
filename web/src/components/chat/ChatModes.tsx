@@ -126,7 +126,7 @@ export function ChatModes({ sessionId, shown, Item, blocked, refusal, onNotice, 
   const off = blocked || choosing !== null
   return (
     <div role="group" aria-label="Permission mode" className="shrink-0 border-t border-border px-2 pb-1 pt-2">
-      <p className="pb-1.5 text-[13px] text-muted-foreground" aria-hidden="true">Permission mode</p>
+      <p className="pb-1.5 text-xs text-muted-foreground" aria-hidden="true">Permission mode</p>
       {problem && <p role={problem.strong ? 'alert' : 'status'} className={cn('pb-1.5 text-sm', problem.strong ? 'font-medium text-destructive-text' : 'text-warning-foreground')}>{problem.text}</p>}
       {offered && asked ? (
         <>
@@ -147,7 +147,7 @@ export function ChatModes({ sessionId, shown, Item, blocked, refusal, onNotice, 
               </Item>
             ))}
           </div>
-          <p className="pt-1.5 text-[13px] text-muted-foreground">
+          <p className="pt-1.5 text-xs text-muted-foreground">
             {current ? words(current).about : 'It is not known which one the agent has now.'}
             {offered.harness === 'claude' && !offered.modes.includes('yolo') && ' Bypass permissions is only there when a session is started with it.'}
           </p>

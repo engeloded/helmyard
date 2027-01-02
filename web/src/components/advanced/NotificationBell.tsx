@@ -86,7 +86,7 @@ export function NotificationBell({ className, daemon, github, pulls, waits, serv
             <Badge
               aria-hidden="true"
               variant={urgent ? 'warning' : 'muted'}
-              className={cn('absolute -right-0.5 -top-0.5 h-4 min-w-[1rem] justify-center px-1 py-0 text-[10px] leading-none tabular-nums', unread > 9 && 'px-1.5')}
+              className={cn('absolute -right-0.5 -top-0.5 h-4 min-w-[1rem] justify-center px-1 py-0 text-xs leading-none tabular-nums', unread > 9 && 'px-1.5')}
             >
               {unread > 99 ? '99+' : unread}
             </Badge>
@@ -111,7 +111,7 @@ export function NotificationBell({ className, daemon, github, pulls, waits, serv
                 <Bell className={cn('h-4 w-4 shrink-0', urgent ? 'text-warning-foreground' : 'text-muted-foreground')} />
                 <SheetTitle className="text-base">Notifications</SheetTitle>
                 {unread > 0 && (
-                  <Badge variant={urgent ? 'warning' : 'news'} className="text-[10px]">
+                  <Badge variant={urgent ? 'warning' : 'news'} className="text-xs">
                     {unread} unread
                   </Badge>
                 )}
@@ -167,7 +167,7 @@ export function NotificationBell({ className, daemon, github, pulls, waits, serv
                   <NotificationItem
                     key={n.id}
                     item={n}
-                    label={<ServerTag server={n.server ?? ''} servers={servers} selfName={selfName} className="text-[11px]" />}
+                    label={<ServerTag server={n.server ?? ''} servers={servers} selfName={selfName} className="text-xs" />}
                     onDismiss={() => void dismiss(n.id)}
                     onFollow={() => setOpen(false)}
                   />
@@ -258,15 +258,15 @@ function NotificationItem({ item, label, onDismiss, onFollow }: { item: BellItem
         )}
 
         {item.cwd && (
-          <p className="text-[11px] font-mono text-muted-foreground truncate">{item.cwd}</p>
+          <p className="text-xs font-mono text-muted-foreground truncate">{item.cwd}</p>
         )}
         <div className="flex items-center justify-between gap-2 pt-0.5">
-          <span className="flex min-w-0 items-center gap-2 text-[10px] text-muted-foreground">
+          <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
             <span className="shrink-0">{formatRelative(item.timestamp)}</span>
             {label}
           </span>
           {(hasSession || isDevice || pull) && (
-            <span className={cn('shrink-0 text-[10px] underline-offset-2 hover:underline', loud)}>
+            <span className={cn('shrink-0 text-xs underline-offset-2 hover:underline', loud)}>
               {pull ? 'Open pull request' : isDevice ? 'Show devices' : 'Open session'}
             </span>
           )}

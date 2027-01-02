@@ -63,7 +63,7 @@ function Linked({ linking, onLinking, session, ticket, project, stamp, onLinked,
   const title = task?.title || ticket?.title
   const url = task?.url ?? ticket?.url
   return (
-    <div className="space-y-2.5 px-2 text-[13px]">
+    <div className="space-y-2.5 px-2 text-sm">
       {ticket ? (
         <>
           <div className="flex min-w-0 items-start gap-2">

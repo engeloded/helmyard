@@ -27,7 +27,7 @@ export function SubagentState({ agent }: { agent: Pick<Subagent, 'state' | 'star
   const now = useNow(isRunning)
   const ms = (isRunning ? now : Date.parse(agent.ended_at ?? '')) - Date.parse(agent.started_at ?? '')
   return (
-    <span className="flex shrink-0 items-center gap-2 text-[13px] tabular-nums text-muted-foreground">
+    <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums text-muted-foreground">
       <StateDot tone={tone} label="" />
       {says}
       {Number.isFinite(ms) && ` ${formatDuration(Math.max(1000, ms))}`}
