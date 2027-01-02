@@ -10,6 +10,7 @@ import type { BoardAt, Task, TaskBoard, TaskDetail, TaskRef } from '@/api/tasks'
 import type { SaveTask } from '@/hooks/useTaskChanges'
 import { offersFor, refsOf } from '@/lib/tasks/fields'
 import type { LineStore } from '@/lib/tasks/lines'
+import { isReloading, useTyped } from '@/lib/tasks/origins'
 import { isClosed } from '@/lib/tasks/groups'
 import { holdersOf, isBlocked, type Relations } from '@/lib/tasks/relations'
 import { cn } from '@/lib/utils'
@@ -140,9 +141,14 @@ function Body({ board, task, tasks, relations, alone, wish, lines: allLines, sav
       // UnsavedTasks asks when Tasks itself is left.
       return isDirty && next.pathname === current.pathname && at(current) !== at(next)
     },
-    enableBeforeUnload: () => isDirty,
+    enableBeforeUnload: () => isDirty && !isReloading(),
     withResolver: true,
   })
+  useTyped(() => [
+    ...(draft !== null && draft.text !== draft.first ? [{ project, label: `${task.key}, text`, text: draft.text }] : []),
+    ...(comment.text.trim() !== '' ? [{ project, label: `${task.key}, comment`, text: comment.text }] : []),
+    ...(isOrdering ? [{ project, label: `${task.key}, order`, text: '' }] : []),
+  ])
   useEffect(() => {
     allLines.setText(isDirty)
     return () => allLines.setText(false)

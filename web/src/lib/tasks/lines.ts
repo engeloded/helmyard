@@ -1,4 +1,5 @@
 import type { BoardAt, TaskChange } from '@/api/tasks'
+import type { Typed } from './origins'
 
 /** A line being written: the change as it stood when that began, and why it was not saved. */
 export interface LineDraft {
@@ -31,6 +32,13 @@ export class LineStore {
 
   /** Whether something was typed that is not saved, or is still on its way. */
   hasUnsaved = () => [...this.drafts.values()].some(({ text, first, error, busy }) => busy || error !== '' || text.trim() !== first.trim())
+
+  /** What was typed and is not saved, for lib/tasks/origins. */
+  typed = (): Typed[] =>
+    [...this.drafts].flatMap(([at, { text, first, error, busy }]) => {
+      const [project, , ticket, field] = JSON.parse(at) as string[]
+      return busy || error !== '' || text.trim() !== first.trim() ? [{ project, label: `${ticket}, ${field}`, text }] : []
+    })
 
   private isWriting = false
   /** Whether the open ticket has other text that is not saved, such as a comment. */

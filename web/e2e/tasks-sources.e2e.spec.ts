@@ -4,6 +4,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import * as readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { startDaemon, stopDaemon } from './daemon'
 import { daemonApi } from './helpers'
 import { config, makeRun } from './setup'
 import { STATE_ENV } from './state'
@@ -579,5 +580,62 @@ test.describe('with a source for each of two projects', () => {
     await expect(choice).not.toContainText(one.second.key)
     await page.keyboard.press('Escape')
     await daemonApi().post(`/sessions/${id}/kill`)
+  })
+
+  test('takes another source after a restart without a reload, and keeps what was typed for the old one', async ({ page }) => {
+    test.setTimeout(120_000)
+    const file = run.state.env.SESSIONBAY_CONFIG
+    const before = fs.readFileSync(file, 'utf8')
+    /** Another owner among the repositories is another source. Only a daemon that starts anew reads it. */
+    const restartWith = async (text: string) => {
+      await stopDaemon(run.state)
+      fs.writeFileSync(file, text)
+      await startDaemon(run.state, new URL(run.state.apiURL).host)
+    }
+    const changed = before.replace(`boards: [${other.board}]`, `boards: [${other.board}, extra/shop]`)
+    expect(changed).not.toBe(before)
+    const panel = page.getByRole('region', { name: `Ticket ${other.first.key}` })
+    const comment = panel.getByRole('textbox', { name: 'New comment' })
+    const send = panel.getByRole('button', { name: 'Comment', exact: true })
+    const address = `${run.state.baseURL}/tasks?project=shop&board=${encodeURIComponent(other.board)}`
+    try {
+      await page.goto(address)
+      await page.locator(`[data-ticket="${other.first.key}"]`).getByRole('link', { name: other.first.title }).click()
+      await expect(comment).toBeVisible()
+      // A reload would drop this.
+      await page.evaluate(() => Object.assign(window, { isSameLoad: true }))
+      const loadedOnce = () => page.evaluate(() => 'isSameLoad' in window)
+      await page.goBack()
+      await page.getByRole('link', { name: 'Overview' }).first().click()
+      await expect(page).not.toHaveURL(/\/tasks/)
+      await restartWith(changed)
+      await page.goBack()
+      await expect(page).toHaveURL(/\/tasks/)
+      await page.locator(`[data-ticket="${other.first.key}"]`).getByRole('link', { name: other.first.title }).click()
+      await comment.fill('Written after the change.')
+      await send.click()
+      await expect(panel.getByText('Written after the change.')).toBeVisible()
+      await expect(comment).toHaveValue('')
+      expect(await loadedOnce()).toBe(true)
+
+      // With something typed the old origin stays: the write is refused, and the way out is beside the error.
+      await comment.fill('Half a thought.')
+      await restartWith(before)
+      await send.click()
+      await expect(panel.getByRole('alert')).toContainText('now come from somewhere else')
+      await expect(comment).toHaveValue('Half a thought.')
+      expect(await loadedOnce()).toBe(true)
+      await panel.getByRole('button', { name: 'Read the tickets anew' }).click()
+      const kept = page.getByRole('dialog', { name: 'What you had typed' })
+      await expect(kept).toContainText('Half a thought.')
+      expect(await loadedOnce()).toBe(false)
+      await shot(page, 'kept-typed')
+      await kept.getByRole('button', { name: 'Close and drop it' }).click()
+      await comment.fill('Typed again.')
+      await send.click()
+      await expect(panel.getByText('Typed again.')).toBeVisible()
+    } finally {
+      await restartWith(before)
+    }
   })
 })

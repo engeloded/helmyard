@@ -132,6 +132,8 @@ type launchBody struct {
 	// given. Without them the project is the one of the folder.
 	TicketProject string `json:"ticket_project"`
 	TicketBoard   string `json:"ticket_board"`
+	// Origin is what the project had when the page read the ticket. A page sends it, a script need not.
+	Origin string `json:"origin"`
 	// Join is the key of the group to start in, see joinGroup. Not with Group.
 	Join     *string        `json:"join"`
 	Action   string         `json:"action"`
@@ -153,6 +155,10 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
+	if err := s.startedFrom(ctx, body.TicketProject, body.Origin); err != nil {
+		writeTrackerError(w, r, err)
+		return
+	}
 	request, err := s.launchRequest(ctx, body)
 	if err != nil {
 		writeError(w, r, err)

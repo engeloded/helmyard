@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -54,14 +55,27 @@ func (o *operations) once(ctx context.Context, kind string, body any, act func()
 			return first.out, first.err
 		}
 	}
+	forget := func() {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		delete(o.all, key)
+	}
 	defer func() {
+		// Those who wait get this answer either way.
+		if wroteNothing(first.err) {
+			forget()
+		} else {
+			time.AfterFunc(keepOperations, forget)
+		}
 		close(first.done)
-		time.AfterFunc(keepOperations, func() {
-			o.mu.Lock()
-			defer o.mu.Unlock()
-			delete(o.all, key)
-		})
 	}()
 	first.out, first.err = act()
 	return first.out, first.err
+}
+
+// wroteNothing reports that the source said why it did not do it, so the same can be tried again. An unsure error, and
+// one that is no answer of the source, may have written.
+func wroteNothing(err error) bool {
+	var e *tracker.Error
+	return errors.As(err, &e) && !e.Unsure
 }

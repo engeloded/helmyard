@@ -82,6 +82,24 @@ func (s *Source) known(ctx context.Context) ([]project, error) {
 	return projects, nil
 }
 
+// Places are the boards with where each is kept: a restored database is another one, beside the old. It runs the engine
+// only when a settings file changed.
+func (s *Source) Places(ctx context.Context) ([]string, error) {
+	if s.Engine == nil {
+		return nil, nil
+	}
+	projects, err := s.known(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(projects))
+	for _, p := range projects {
+		out = append(out, p.Name+"\x00"+p.Board)
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
 func (s *Source) kept(name string) *kept {
 	s.mu.Lock()
 	defer s.mu.Unlock()

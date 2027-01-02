@@ -5,6 +5,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import type { BoardAt, TaskLook, TaskPlan, TaskRef } from '@/api/tasks'
 import { useTaskPlan } from '@/hooks/useTaskPlan'
 import { useUnsaved } from '@/lib/workspace/edits'
+import { isReloading, useTyped } from '@/lib/tasks/origins'
+import { ReadAnew } from './ElsewhereNotes'
 import { LoseTextDialog } from './TaskQuestions'
 
 const Key = ({ of }: { of: string }) => <span className="whitespace-nowrap font-mono text-xs">{of}</span>
@@ -61,6 +63,8 @@ interface Props {
   verb: string
   /** Something was written in it, which a slip beside it would lose. */
   isDirty?: boolean
+  /** What was written. */
+  typed?: string[]
   children?: ReactNode
   onChanged: () => Promise<unknown>
   onDone: (done: TaskLook) => void
@@ -68,17 +72,18 @@ interface Props {
 }
 
 /** Shows what the choices in it would do before anything happens. */
-export function PlanDialog({ board, title, description, plan, missing, verb, isDirty, children, onChanged, onDone, onClose }: Props) {
+export function PlanDialog({ board, title, description, plan, missing, verb, isDirty, typed, children, onChanged, onDone, onClose }: Props) {
   const { look, error, isLooking, pending, isLate, apply, again } = useTaskPlan(board, plan, onChanged)
   const active = look ? keysOf(look.active) : []
   const [isSure, setSure] = useState(false)
   const [isLeaving, setLeaving] = useState(false)
   const agree = useId()
   useUnsaved(Boolean(isDirty), '/tasks?')
+  useTyped(() => (isDirty ? [{ project: board.project, label: title, text: (typed ?? []).filter(Boolean).join('\n') }] : []))
   // Back asks by itself, and a reload would not.
   useEffect(() => {
     if (!isDirty) return
-    const hold = (event: BeforeUnloadEvent) => event.preventDefault()
+    const hold = (event: BeforeUnloadEvent) => void (isReloading() || event.preventDefault())
     window.addEventListener('beforeunload', hold)
     return () => window.removeEventListener('beforeunload', hold)
   }, [isDirty])
@@ -114,6 +119,7 @@ export function PlanDialog({ board, title, description, plan, missing, verb, isD
                 <Button type="button" size="sm" variant="outline" className="min-tap-44" onClick={again}>
                   Look again
                 </Button>
+                <ReadAnew />
               </div>
             )}
             {look && look.problems.length > 0 && (

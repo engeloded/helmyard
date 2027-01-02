@@ -11,6 +11,7 @@ import { errorMessage } from '@/lib/errorMessage'
 import { sessionLabel } from '@/lib/sessionName'
 import { LineStore } from '@/lib/tasks/lines'
 import { LinkTicketDialog } from './LinkTicketDialog'
+import { ReadAnew } from './ElsewhereNotes'
 import { FieldEdit } from './TaskFields'
 import { TaskQuestions } from './TaskQuestions'
 
@@ -98,6 +99,7 @@ export function SessionTicket({ session, ticket, project, stamp, onLinked, onLea
           {failure}
         </p>
       )}
+      {failure && <ReadAnew />}
       {isLinking && (
         <LinkTicketDialog
           boards={usable}

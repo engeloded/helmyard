@@ -430,9 +430,10 @@ func (r *rig) asAPage(method, path, body string) string {
 	if method == "GET" || !ofTicket || strings.Contains(body, `"origin"`) {
 		return body
 	}
-	for name := range r.server.cfg.Config.Projects {
-		field := `"project":"` + name + `"`
-		body = strings.ReplaceAll(body, field, field+`,"origin":"`+r.server.originOf(name)+`"`)
+	for _, p := range r.server.cfg.Tickets.WithTickets() {
+		field := `"project":"` + p.Name + `"`
+		origin, _ := r.server.originOf(context.Background(), p)
+		body = strings.ReplaceAll(body, field, field+`,"origin":"`+origin+`"`)
 	}
 	return body
 }

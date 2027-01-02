@@ -9,6 +9,8 @@ import { outcomeText } from '@/hooks/useTaskChanges'
 import { plural } from '@/lib/plural'
 import { bulkChanges, isBarred, isListed, MAX_CHANGES, meantBy, offersOf } from '@/lib/tasks/fields'
 import { fieldLook } from '@/lib/tasks/look'
+import { useTyped } from '@/lib/tasks/origins'
+import { ReadAnew } from './ElsewhereNotes'
 import type { PlanWish } from './PlanDialogs'
 
 interface BulkProps {
@@ -30,6 +32,7 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
   const [told, setTold] = useState<{ outcomes: TaskOutcome[]; cannot: string[] } | null>(null)
   const { pending, error, run, clearError, onOpenChange } = useDialogAction(onClose)
   const listed = isListed(field)
+  useTyped(() => (!told && field.kind !== 'choice' && value.trim() ? [{ project: board.project, label: field.name, text: value }] : []))
   const together = board.can.bulk === 'together'
   const wanted = picked ? bulkChanges(chosen, field, listed ? how : 'set', value.trim()) : []
   const isUnclear = picked && listed && how === 'remove' && meantBy(chosen, field, value.trim()).length > 1
@@ -140,6 +143,7 @@ function BulkDialog({ field, board, tasks, all, saveMany, onDone, onClose }: Bul
               {error}
             </p>
           )}
+          {error && <ReadAnew />}
           <DialogFooter>
             <Button type="button" variant="outline" className="min-tap-44" disabled={pending} onClick={onClose}>
               Cancel

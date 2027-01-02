@@ -464,6 +464,8 @@ export interface LaunchRequest {
   ticket_key?: string
   ticket_project?: string
   ticket_board?: string
+  /** Where the project's tickets came from when the ticket was read. */
+  origin?: string
   group?: string
   /** The group to start in, as lib/groups says it. Not with group, and unknown to an older server. */
   join?: string

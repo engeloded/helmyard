@@ -2,6 +2,7 @@
 // login cookie goes along by itself: no script ever holds a credential.
 
 import { openFrontSignIn } from '@/lib/frontSignIn'
+import { originOf, watched } from '@/lib/tasks/origins'
 import { PAGE_ID } from '@/lib/pageUse'
 import { isAgents, isFolders, isModels, isPlaces, isTexts, isUpdate } from '@/lib/remoteShape'
 import { adoptAbout, adoptBell, adoptConversations, adoptHistory, adoptMessage, adoptSession, adoptSnapshot, checked, refOf, serverPath, splitRef, webUrl } from '@/lib/serverRef'
@@ -574,7 +575,7 @@ export function connectGitHub(on: boolean): Promise<PullList> {
 }
 
 export function getActionPrompt(action: string, ticket: { key: string; board: BoardAt }, agent?: string): Promise<ActionPrompt> {
-  return change<ActionPrompt>('POST', `/actions/${encodeURIComponent(action)}/prompt`, { ticket_key: ticket.key, ticket_project: ticket.board.project, ticket_board: ticket.board.id, agent })
+  return watched(ticket.board.project, change<ActionPrompt>('POST', `/actions/${encodeURIComponent(action)}/prompt`, { ticket_key: ticket.key, ticket_project: ticket.board.project, ticket_board: ticket.board.id, origin: originOf(ticket.board.project), agent }))
 }
 
 // --- Terminal ---

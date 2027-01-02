@@ -92,7 +92,7 @@ async function openTasks(page: Page, isNew = true) {
 /** Restarts as the service would, once the daemon wants it. */
 async function restartWanted() {
   const wanted = inRoot('restart-wanted')
-  await expect.poll(() => fs.existsSync(wanted)).toBe(true)
+  await expect.poll(() => fs.existsSync(wanted), { message: 'no restart was asked for' }).toBe(true)
   fs.rmSync(wanted)
   await stopDaemon(run!.state)
   await startDaemon(run!.state, new URL(run!.state.apiURL).host)
@@ -150,7 +150,7 @@ test('SessionBay Tasks is installed, and its tickets outlive another choice', as
   const install = page.getByRole('button', { name: 'Install SessionBay Tasks' })
   await expect(install).toBeEnabled()
   await expect(builtin(page)).toHaveAttribute('disabled', '')
-  expect(fs.existsSync(engineFolder())).toBe(false)
+  expect(fs.existsSync(engineFolder()), 'the engine is there before it was installed').toBe(false)
   await shot(page, 'install')
   await install.click()
   // Without a network the boards work, and the page says what does not.
@@ -164,7 +164,7 @@ test('SessionBay Tasks is installed, and its tickets outlive another choice', as
 
   const sessionbay = (...args: string[]) => cp.execFileSync(state.bin, args, { env: state.env, cwd: state.work, stdio: ['ignore', 'pipe', 'pipe'] })
   // The command as the page shows it, in a folder that is no repository.
-  expect(fs.existsSync(path.join(state.work, '.git'))).toBe(false)
+  expect(fs.existsSync(path.join(state.work, '.git')), 'the folder is a repository').toBe(false)
   sessionbay(...command.slice(1))
   sessionbay('taskctl', '--project', 'shop', 'create', '--title', 'Round the sum', '--type', 'Task', '--priority', 'P1', '--component', 'web', '--effort', 'S')
   await shows(page, 'Round the sum')

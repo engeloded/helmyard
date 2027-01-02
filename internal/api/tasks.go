@@ -65,7 +65,7 @@ func writeTrackerError(w http.ResponseWriter, r *http.Request, err error) {
 		status = http.StatusBadRequest
 	case tracker.NotFound:
 		status = http.StatusNotFound
-	case tracker.Unsupported, tracker.Forbidden, tracker.NotSetUp:
+	case tracker.Unsupported, tracker.Forbidden, tracker.NotSetUp, tracker.Elsewhere:
 		status = http.StatusConflict
 	case tracker.Limited:
 		status = http.StatusTooManyRequests
@@ -96,11 +96,15 @@ type taskProject struct {
 	Origin string `json:"origin"`
 }
 
-// taskProjects are the projects with tickets. No source is asked.
-func (s *Server) taskProjects(w http.ResponseWriter, _ *http.Request) {
+// taskProjects are the projects with tickets. No ticket is asked for.
+func (s *Server) taskProjects(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
+	defer cancel()
 	out := []taskProject{}
 	for _, p := range s.cfg.Tickets.WithTickets() {
-		out = append(out, taskProject{p.Name, p.Folder, p.Source.About(), s.originOf(p.Name)})
+		// A source that cannot say where its boards are gives no origin: reading its boards says why.
+		origin, _ := s.originOf(ctx, p)
+		out = append(out, taskProject{p.Name, p.Folder, p.Source.About(), origin})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"projects": out})
 }
@@ -118,8 +122,13 @@ func look[T any](s *Server, w http.ResponseWriter, r *http.Request, find func(co
 
 func (s *Server) taskBoards(w http.ResponseWriter, r *http.Request) {
 	look(s, w, r, func(ctx context.Context, p tracker.Project) (any, error) {
+		// First: boards that are replaced meanwhile are then told with the old origin, which refuses.
+		origin, err := s.originOf(ctx, p)
+		if err != nil {
+			return nil, err
+		}
 		boards, err := p.Tickets().Boards(ctx)
-		return map[string]any{"source": p.Source.About(), "origin": s.originOf(p.Name), "boards": boards}, err
+		return map[string]any{"source": p.Source.About(), "origin": origin, "boards": boards}, err
 	})
 }
 
@@ -188,8 +197,8 @@ func changeTickets[B interface{ of() inProject }](s *Server, w http.ResponseWrit
 	defer done()
 	var out any
 	p, err := s.cfg.Tickets.Named(body.of().Project)
-	if err == nil && body.of().Origin != s.originOf(p.Name) {
-		err = errElsewhere
+	if err == nil {
+		err = s.sameSource(ctx, p, body.of().Origin)
 	}
 	if err == nil {
 		out, err = do(ctx, p, body)

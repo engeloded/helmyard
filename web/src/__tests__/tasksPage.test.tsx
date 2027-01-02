@@ -9,6 +9,7 @@ import { TasksPage } from '../routes/pages/TasksPage'
 import { renderInRouter } from './renderInRouter'
 import { openPage } from './tasksHarness'
 import { LOADING_POLL_MS } from '../hooks/useTasks'
+import { tellOrigin } from '../lib/tasks/origins'
 
 vi.mock('../api/tasks', async () => (await import('./tasksWorld')).taskClient)
 vi.mock('../api/client', async () => {
@@ -512,6 +513,7 @@ describe('the sessions of a ticket', () => {
 
 describe('starting a ticket action', () => {
   it('fills the dialog from the action and sends the edited text as it is', async () => {
+    tellOrigin('P', 'seen')
     taskApi.prompt.mockResolvedValue(answer())
     calls.launch.mockResolvedValue({ session: make({ id: 'new' }), attach_command: 'a' })
     const { dialog, field } = await openStart()
@@ -526,7 +528,7 @@ describe('starting a ticket action', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Launch' }))
     await waitFor(() => expect(calls.launch).toHaveBeenCalled())
     expect(calls.launch.mock.calls[0][0]).toMatchObject({
-      prompt: ' mine\nsecond ', ticket_key: 'PROJ-2', ticket_project: 'P', ticket_board: 'b', action: 'build', label: 'PROJ-2 Build', cwd: '/w', agent: 'work',
+      prompt: ' mine\nsecond ', ticket_key: 'PROJ-2', ticket_project: 'P', ticket_board: 'b', origin: 'seen', action: 'build', label: 'PROJ-2 Build', cwd: '/w', agent: 'work',
     })
   })
 

@@ -784,6 +784,9 @@ describe('a status chosen with the keys', () => {
       fireEvent.change(status, { target: { value: 'Doing' } })
     }
     arrow()
+    // The hint is said once as it appears, and belongs to the field.
+    expect(status).toHaveAccessibleDescription('Press Enter to save, or Escape to leave it.')
+    expect(within(panel).getByText('Press Enter to save, or Escape to leave it.')).toHaveAttribute('aria-live', 'polite')
     expect(status).toHaveValue('Doing')
     expect(taskApi.change).not.toHaveBeenCalled()
     fireEvent.keyDown(status, { key: 'Escape' })
