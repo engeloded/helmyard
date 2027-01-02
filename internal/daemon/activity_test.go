@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -233,4 +234,26 @@ func TestTheFileOfACodexIsFoundOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	finds("when it is gone", first, 4)
+}
+
+func TestACodexWithoutAFileIsNotLookedForAtEveryLook(t *testing.T) {
+	r := newActivityRig("")
+	searched := 0
+	var fails error
+	r.a.transcript = func(store.Session) (string, error) { searched++; return "", fails }
+	row := runningClaude
+	row.Harness = store.HarnessCodex
+	look := func(after time.Duration, want int, what string) {
+		t.Helper()
+		r.at = r.at.Add(after)
+		if r.look(row, store.Run{}, nil, nil); searched != want {
+			t.Errorf("%s: %d searches, want %d", what, searched, want)
+		}
+	}
+	look(0, 1, "at first")
+	look(150*time.Millisecond, 1, "soon after")
+	look(time.Second, 2, "a second later")
+	fails = errors.New("no")
+	look(time.Second, 3, "when it fails")
+	look(150*time.Millisecond, 3, "soon after that")
 }

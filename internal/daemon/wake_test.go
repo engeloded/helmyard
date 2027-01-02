@@ -301,3 +301,55 @@ func TestAClaudeThatLeavesItsConversation(t *testing.T) {
 		t.Error("that it left is told once")
 	}
 }
+
+// However long a look takes, the next one comes as soon as the tick would have it.
+func TestSlowLooksAreNotFarApart(t *testing.T) {
+	for took, want := range map[time.Duration]time.Duration{
+		0: lookPause, 100 * time.Millisecond: 400 * time.Millisecond, 600 * time.Millisecond: time.Second, time.Minute: time.Second,
+	} {
+		if got := pauseAfter(took); got != want {
+			t.Errorf("after %s: %s, want %s", took, got, want)
+		}
+	}
+}
+
+// Codex makes the folder of a day with its first conversation, which can be there before the folder is watched.
+func TestTheFolderOfANewDayWakes(t *testing.T) {
+	dir := t.TempDir()
+	w := newWaker(filepath.Join(dir, "markers"), filepath.Join(dir, "exits"))
+	defer w.close()
+	go w.run(t.Context())
+	w.want(map[string]bool{dir: true})
+	drain(w.look)
+	if err := os.Mkdir(filepath.Join(dir, "07"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for what, woken := range map[string]chan struct{}{"the look": w.look, "Reconcile": w.settle} {
+		select {
+		case <-woken:
+		case <-time.After(10 * time.Second):
+			t.Errorf("%s is not woken", what)
+		}
+	}
+}
+
+func TestAWakerWithoutItsFolderLeavesNothingOpen(t *testing.T) {
+	watches := func() (n int) {
+		files, _ := filepath.Glob("/proc/self/fd/*") // none on a Mac
+		for _, file := range files {
+			if to, err := os.Readlink(file); err == nil && to == "anon_inode:inotify" {
+				n++
+			}
+		}
+		return n
+	}
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := watches()
+	w := newWaker(filepath.Join(file, "markers"), "")
+	if w.files != nil || !w.warned || watches() != before {
+		t.Errorf("files %v, warned %t, %d watches, before %d", w.files, w.warned, watches(), before)
+	}
+}

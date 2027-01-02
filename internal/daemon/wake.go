@@ -30,6 +30,8 @@ const (
 	lookShare = 4
 	// lookSettle is how long a look waits for the rest of what is being written.
 	lookSettle = 10 * time.Millisecond
+	// longestPause keeps slow looks from being further apart than the tick.
+	longestPause = time.Second
 )
 
 // afterwards is when Reconcile looks again: a shell's record is written just before tmux closes its
@@ -52,8 +54,12 @@ type waker struct {
 // newWaker makes the folder of the markers, which the first hook would make else, so that it can be watched.
 func newWaker(markers, exits string) *waker {
 	w := &waker{watched: map[string]bool{}, exits: exits, look: make(chan struct{}, 1), settle: make(chan struct{}, 1)}
+	if err := os.MkdirAll(markers, 0o700); err != nil {
+		w.warn(err)
+		return w
+	}
 	files, err := fsnotify.NewWatcher()
-	if err = errors.Join(err, os.MkdirAll(markers, 0o700)); err != nil {
+	if err != nil {
 		w.warn(err)
 		return w
 	}
@@ -163,10 +169,12 @@ func (w *waker) changed(event fsnotify.Event) {
 	// What a file is called while it is written says nothing yet.
 	name := filepath.Base(event.Name)
 	ext := filepath.Ext(name)
-	if ext != ".json" && ext != ".jsonl" || strings.HasPrefix(name, ".") {
+	folder := strings.Trim(name, "0123456789") == "" // in which Codex keeps a day, a month or a year
+	if ext != ".json" && ext != ".jsonl" && !folder || strings.HasPrefix(name, ".") {
 		return
 	}
-	began := ext == ".jsonl" && event.Has(fsnotify.Create) // a conversation of Codex
+	// A conversation of Codex. In a new folder it can be there before that is watched.
+	began := (folder || ext == ".jsonl") && event.Has(fsnotify.Create)
 	if began || filepath.Dir(event.Name) == w.exits && !event.Has(fsnotify.Remove) {
 		signal(w.settle)
 		for _, later := range afterwards {
@@ -248,8 +256,13 @@ func (w *waker) loop(ctx context.Context, changed <-chan struct{}, look func() t
 		began := time.Now()
 		soon = look()
 		ended = time.Now()
-		pause = max(lookPause, lookShare*ended.Sub(began))
+		pause = pauseAfter(ended.Sub(began))
 	}
+}
+
+// pauseAfter is how long nobody looks after a look that took so long.
+func pauseAfter(took time.Duration) time.Duration {
+	return min(max(lookPause, lookShare*took), longestPause)
 }
 
 func drain(from <-chan struct{}) {

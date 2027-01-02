@@ -48,6 +48,9 @@ type Ask struct {
 	Stopped bool
 	// Unexplained marks a dialog that only the agent's status tells of so far, and not what it is.
 	Unexplained bool
+	// Request marks what the agent's status tells of, whether a dialog or a plan. Which of them can turn out
+	// later, so an alert must not go by it.
+	Request bool
 	// ReadAgain marks a turn the user deliberately put back in Finished.
 	ReadAgain bool
 }
@@ -100,6 +103,7 @@ type Watcher struct {
 	// that in this pass, by conversation.
 	requests, requestsSeen map[string]statusSight
 	notices                map[string]string
+	processes              map[string]processSight // by conversation
 	// codex and backs are what was read of Codex's transcripts, by their paths.
 	codex, codexUsed map[string]*codexLook
 	backs, backsUsed map[string]codexBack
@@ -124,6 +128,7 @@ func (w *Watcher) Refresh(sessions []Session) Snapshot {
 	snap := Snapshot{At: w.cfg.Now(), Ended: map[string]bool{}, Background: map[string]bool{}}
 	w.seen, w.requestsSeen, w.notices = map[string]dialogSight{}, map[string]statusSight{}, map[string]string{}
 	w.codexUsed, w.backsUsed, w.lookAgain = map[string]*codexLook{}, map[string]codexBack{}, 0
+	w.readProcesses(sessions, snap.At)
 	markers, unparseable := marker.List(w.cfg.Markers)
 	snap.Unparseable = unparseable
 	byConversation := map[string]Session{}
@@ -208,6 +213,9 @@ func (w *Watcher) recordWait(snap *Snapshot, m marker.Marker, session Session, o
 	}
 	if ask.SessionID = session.ID; !own && !w.open(m) {
 		return
+	}
+	if own {
+		w.sameRequest(&ask, m, session)
 	}
 	if ask.SessionID != "" && ask.Asks != marker.Message && w.dialogGone(ask, m.WrittenAt, snap.At) {
 		if ask.Asks != marker.Plan || m.Asks != marker.Message {

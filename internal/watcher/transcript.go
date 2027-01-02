@@ -2,6 +2,7 @@ package watcher
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -27,9 +28,9 @@ type facts struct {
 	stopped  bool      // the user stopped it, and the agent has not answered since
 	asked    time.Time // of the last line of the user, a tool's result among them
 	asks     []askCall
-	tool     toolCall  // the last call of a tool, while it has no result
-	last     string    // the last text the agent wrote to the user
-	lastAt   time.Time // of its line
+	calls    []toolCall // of tools, that have no result yet
+	last     string     // the last text the agent wrote to the user
+	lastAt   time.Time  // of its line
 	plan     planLook
 	work     backgroundWork
 	corrupt  bool // a whole line was not JSON
@@ -83,6 +84,9 @@ func (f *facts) apply(raw []byte) {
 		f.spoke, f.stopped = latest(f.spoke, at), false
 	case "user":
 		f.asked = latest(f.asked, at)
+		if !bytes.Contains(l.Message.Content, []byte(`"tool_result"`)) {
+			f.calls = nil // the user said something else: what was open was given up
+		}
 		// A command such as /model writes such lines too, and only an answer shows a new turn.
 		f.stopped = f.stopped || harness.ClaudeStopped(raw)
 	}

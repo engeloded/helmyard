@@ -76,6 +76,7 @@ const pathEvery = 900 * time.Millisecond
 type codexFile struct {
 	path     string
 	lookedAt time.Time // for the path
+	failed   bool      // it could not be looked for
 	size     int64
 	at       time.Time
 	runs     bool
@@ -241,15 +242,16 @@ func (a *activities) codexSays(row store.Session, run store.Run, now time.Time, 
 	}
 	key := row.ID + "|" + row.ConversationID
 	file := a.codex[key]
-	if file.path == "" || now.Sub(file.lookedAt) >= pathEvery {
+	if now.Sub(file.lookedAt) >= pathEvery {
 		path, err := a.codexPath(row, file.path)
-		if err != nil {
-			return ""
-		}
-		if path != file.path {
+		if err == nil && path != file.path {
 			file = codexFile{path: path}
 		}
-		file.lookedAt = now
+		file.lookedAt, file.failed = now, err != nil
+	}
+	next[key] = file // also that there is none
+	if file.failed {
+		return ""
 	}
 	if file.path == "" {
 		return watcher.Idle // no turn was written yet

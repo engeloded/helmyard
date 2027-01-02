@@ -23,9 +23,9 @@ func TestTheLaterNoticeOfAWaitAlertsNobodyAgain(t *testing.T) {
 		later    time.Duration
 		settling time.Duration
 	}{
-		"the end of a turn": {harness.ClaudeProcess{Status: "idle"}, map[string]any{"hook_event_name": "Stop"},
+		"the end of a turn": {harness.ClaudeProcess{PID: 1, Status: "idle"}, map[string]any{"hook_event_name": "Stop"},
 			map[string]any{"hook_event_name": "Notification", "notification_type": "idle_prompt"}, time.Minute, settle},
-		"a dialog": {harness.ClaudeProcess{Status: "waiting", WaitingFor: "permission prompt"}, nil,
+		"a dialog": {harness.ClaudeProcess{PID: 1, Status: "waiting", WaitingFor: "permission prompt"}, nil,
 			map[string]any{"hook_event_name": "Notification", "notification_type": "permission_prompt", "message": "Claude needs your permission"}, 6 * time.Second, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -83,4 +83,21 @@ func TestTheLaterNoticeOfAWaitAlertsNobodyAgain(t *testing.T) {
 			r.want(1, "after a restart")
 		})
 	}
+}
+
+// Whether a dialog is about a plan can turn out after it was told.
+func TestARequestThatTurnsOutToBeAPlanIsOneWait(t *testing.T) {
+	r := newRig(t)
+	dialog := ask(marker.Dialog, "d1", "")
+	dialog.Request = true
+	plan := dialog
+	plan.Asks = marker.Plan
+	first := r.see(0, dialog)[0].Key
+	r.want(1, "the dialog")
+	if got := r.see(time.Second, plan)[0]; got.Key != first || got.Asks != marker.Plan {
+		t.Errorf("then %+v, before %s", got, first)
+	}
+	r.n = New(r.cfg)
+	r.see(time.Second, dialog)
+	r.want(1, "one wait")
 }

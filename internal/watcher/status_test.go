@@ -241,3 +241,130 @@ func TestADialogAboutThePlanStaysOne(t *testing.T) {
 		t.Fatalf("a call = %+v", got)
 	}
 }
+
+func dialogNotice(path, prompt string, at time.Duration) marker.Marker {
+	return marker.Marker{Transcript: path, SessionID: "row", Asks: marker.Dialog, Prompt: prompt, WrittenAt: t0.Add(at)}
+}
+
+func (r *statusRig) same(got, first Ask, why string) {
+	r.t.Helper()
+	if got.ID != first.ID || !got.Since.Equal(first.Since) || !got.Request || !first.Request {
+		r.t.Fatalf("%s: %+v, before %+v", why, got, first)
+	}
+}
+
+// Claude writes its file in place, and takes it away before its end is known.
+func TestADialogStaysOneWhileTheStatusCannotBeRead(t *testing.T) {
+	r := newStatusRig(t)
+	r.w.cfg.Screen = nil
+	path := r.file("t.jsonl", said(-time.Minute, "before"))
+	r.says("waiting", "permission prompt", 0)
+	first := r.oneAt(time.Second)
+	there := r.process
+	r.process = harness.ClaudeProcess{}
+	r.same(r.oneAt(2*time.Second), first, "without a notice")
+	r.process = there
+	r.mark(dialogNotice(path, "Claude needs your permission", 6*time.Second))
+	r.oneAt(7 * time.Second)
+	r.process = harness.ClaudeProcess{}
+	r.same(r.oneAt(8*time.Second), first, "for a moment")
+	r.same(r.oneAt(time.Minute), first, "for long")
+	r.same(r.oneAt(2*time.Minute), first, "and longer")
+	r.process = there
+	r.same(r.oneAt(3*time.Minute), first, "once it is back")
+	r.process = harness.ClaudeProcess{}
+	r.sessions[0].Ended = true
+	r.noneAt(4*time.Minute, "its agent has ended")
+}
+
+func TestATurnThatRunsHasNotEndedWhileTheStatusCannotBeRead(t *testing.T) {
+	r := newStatusRig(t)
+	r.mark(stop(r.file("t.jsonl", said(-time.Second, "done")), 0))
+	r.says("busy", "", -time.Minute)
+	r.noneAt(time.Second, "while hooks run")
+	r.process = harness.ClaudeProcess{}
+	r.noneAt(2*time.Second, "for a moment")
+	r.oneAt(time.Minute)
+}
+
+func TestALateNoticeIsOfTheSameDialog(t *testing.T) {
+	r := newStatusRig(t)
+	path := r.file("t.jsonl", said(-time.Minute, "before"))
+	r.says("waiting", "permission prompt", 0)
+	first := r.oneAt(time.Second)
+	r.mark(dialogNotice(path, "Claude needs your permission", 5*time.Minute))
+	got := r.oneAt(5*time.Minute + time.Second)
+	r.same(got, first, "after minutes")
+	if got.Prompt != "Claude needs your permission" || got.Unexplained {
+		t.Fatalf("notice = %+v", got)
+	}
+}
+
+// planRig has a plan that waits to be approved in the conversation.
+func planRig(t *testing.T, plan string) (r *statusRig, path, mode string) {
+	r = newStatusRig(t)
+	cfg := r.sessions[0].ConfigDir
+	for _, folder := range []string{"projects/p", "plans"} {
+		if err := os.MkdirAll(filepath.Join(cfg, folder), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := r.file("cfg/plans/a-plan.md", plan)
+	mode = `{"type":"attachment","timestamp":"` + at(-time.Minute) + `","attachment":{"type":"plan_mode","planFilePath":"` + name + `","planExists":true}}`
+	return r, r.file("cfg/projects/p/conv.jsonl", mode), mode
+}
+
+func called(offset time.Duration, id, name string) string {
+	return `{"type":"assistant","timestamp":"` + at(offset) + `","message":{"content":[{"type":"tool_use","id":"` + id + `","name":"` + name + `"}]}}`
+}
+
+// Claude asks about the first of two calls while the second, which needs no permission, is done.
+func TestACallThatIsStillOpenIsNoPlan(t *testing.T) {
+	r, _, mode := planRig(t, "# Add a cart")
+	r.file("cfg/projects/p/conv.jsonl", mode, called(-3*time.Second, "b1", "Bash"), called(-2*time.Second, "r1", "Read"), result(-time.Second, "r1"))
+	r.says("waiting", "permission prompt", 0)
+	if got := r.oneAt(time.Second); got.Asks != marker.Dialog {
+		t.Fatalf("a call = %+v", got)
+	}
+	// A turn that was given up leaves its calls without a result. They say nothing of the next one.
+	prompt := `{"type":"user","timestamp":"` + at(time.Minute) + `","message":{"content":"go on"}}`
+	r.file("cfg/projects/p/conv.jsonl", mode, called(-3*time.Second, "b1", "Bash"), prompt)
+	r.says("waiting", "permission prompt", 2*time.Minute)
+	if got := r.oneAt(2*time.Minute + time.Second); got.Asks != marker.Plan {
+		t.Fatalf("the next turn = %+v", got)
+	}
+}
+
+func TestTheNoticeSaysWhetherItIsAPlan(t *testing.T) {
+	r, path, _ := planRig(t, "# Add a cart")
+	r.says("waiting", "permission prompt", 0)
+	first := r.oneAt(time.Second)
+	if first.Asks != marker.Plan {
+		t.Fatalf("the guess = %+v", first)
+	}
+	r.mark(dialogNotice(path, "Claude needs your permission", 6*time.Second))
+	got := r.oneAt(7 * time.Second)
+	if r.same(got, first, "no plan"); got.Asks != marker.Dialog || got.PlanPreview != "" || got.Prompt != "Claude needs your permission" {
+		t.Fatalf("no plan: %+v", got)
+	}
+
+	r, path, _ = planRig(t, "")
+	r.says("waiting", "permission prompt", 0)
+	if first = r.oneAt(time.Second); first.Asks != marker.Dialog {
+		t.Fatalf("without a plan to read: %+v", first)
+	}
+	r.mark(dialogNotice(path, "Claude Code needs your approval for the plan", 6*time.Second))
+	got = r.oneAt(7 * time.Second)
+	if r.same(got, first, "a plan"); got.Asks != marker.Plan || got.Prompt != "" {
+		t.Fatalf("a plan: %+v", got)
+	}
+	r.file("cfg/plans/a-plan.md", "# Add a cart")
+	if got = r.oneAt(20 * time.Second); got.PlanPreview != "Add a cart" {
+		t.Fatalf("once it can be read: %+v", got)
+	}
+	r.w = New(r.w.cfg)
+	again := r.oneAt(21 * time.Second)
+	if r.same(again, first, "after a restart"); again != got {
+		t.Fatalf("after a restart: %+v, before %+v", again, got)
+	}
+}

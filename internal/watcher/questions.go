@@ -43,9 +43,9 @@ func (f *facts) applyQuestions(l line, at time.Time) {
 	}
 	for _, b := range blocks {
 		if l.Type == "assistant" && b.Type == "tool_use" {
-			f.tool = toolCall{id: b.ID, name: b.Name}
-		} else if b.Type == "tool_result" && b.ToolUseID == f.tool.id {
-			f.tool = toolCall{}
+			f.calls = append(f.calls, toolCall{id: b.ID, name: b.Name})
+		} else if b.Type == "tool_result" {
+			f.calls = slices.DeleteFunc(f.calls, func(call toolCall) bool { return call.id == b.ToolUseID })
 		}
 		switch {
 		case l.Type == "assistant" && b.Type == "tool_use" && b.Name == questionTool:
