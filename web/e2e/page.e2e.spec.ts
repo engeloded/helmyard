@@ -58,6 +58,17 @@ test.describe('a page whose script the browser cancelled', () => {
   // The worker would answer for the script, out of sight of the test.
   test.use({ serviceWorkers: 'block' })
 
+  test('and one whose script came is loaded only once', async ({ page }) => {
+    const { baseURL } = await authenticate(page)
+    const tab = await page.context().newPage() // without the notes of the first
+    let seen = 0
+    tab.on('request', (request) => void (/\/assets\/index-[^/]*\.js$/.test(request.url()) && seen++))
+    await tab.goto(baseURL + '/sessions')
+    await expect(tab.getByRole('main')).toBeVisible()
+    await tab.waitForTimeout(1000)
+    expect(seen).toBe(1)
+  })
+
   for (const [times, asked] of [[1, 2], [99, 2]]) {
     test(times === 1 ? 'is loaded again' : 'is loaded again once, not for ever', async ({ page }) => {
       const { baseURL } = await authenticate(page)

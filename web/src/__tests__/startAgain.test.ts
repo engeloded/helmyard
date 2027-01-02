@@ -3,18 +3,19 @@ import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const script = readFileSync(resolve(__dirname, '../../public/start-again.js'), 'utf8')
-const KEY = 'sessionbay-start-again'
+const KEY = 'sessionbay-start-again:'
 
 /** Runs the script as a page does, up to the page's load event. */
-function load(started: boolean, storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = sessionStorage) {
+function load(started: boolean, storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = sessionStorage, name = '') {
   const reload = vi.fn()
   let loaded = () => {}
   const dataset = started ? { started: '' } : {}
-  new Function('addEventListener', 'document', 'sessionStorage', 'location', script)(
+  new Function('addEventListener', 'document', 'sessionStorage', 'location', 'window', script)(
     (_: string, listener: () => void) => (loaded = listener),
     { documentElement: { dataset } },
     storage,
     { reload },
+    { name },
   )
   expect(reload).not.toHaveBeenCalled()
   loaded()
@@ -38,6 +39,13 @@ describe('start-again.js', () => {
     load(true)
     expect(sessionStorage.getItem(KEY)).toBeNull()
     expect(load(false)).toHaveBeenCalledOnce()
+  })
+
+  it('does it for each pane, whatever the others did', () => {
+    expect(load(false, sessionStorage, 'pane-1')).toHaveBeenCalledOnce()
+    expect(load(false, sessionStorage, 'pane-2')).toHaveBeenCalledOnce()
+    load(true, sessionStorage, 'pane-2')
+    expect(load(false, sessionStorage, 'pane-1')).not.toHaveBeenCalled()
   })
 
   it('does nothing where the browser keeps no note of it', () => {
