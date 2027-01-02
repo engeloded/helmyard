@@ -117,7 +117,9 @@ func (h *Host) confirmPurge(p paths, peers peerKeys) (*purge, error) {
 			if err != nil {
 				return err
 			}
-			if inner != nil {
+			if inner == nil {
+				out.link(filepath.Join(folder.real, part.name)) // it can hold logins all the same
+			} else {
 				// First, so that the folder around it can be empty after it.
 				folder.parts = append(folder.parts, part.name)
 				out.folders = append(out.folders, *inner)

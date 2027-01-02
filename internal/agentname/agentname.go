@@ -112,8 +112,13 @@ func isHandover(file string) bool {
 		return false
 	}
 	var found map[string]json.RawMessage
-	if json.Unmarshal(raw, &found) != nil || found["name"] == nil {
+	if json.Unmarshal(raw, &found) != nil {
 		return false
+	}
+	for _, key := range []string{"conversation", "over", "name"} { // Write leaves out none
+		if found[key] == nil {
+			return false
+		}
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
